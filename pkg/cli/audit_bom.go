@@ -297,6 +297,10 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 	if err := bom.CheckBinding(sbomData, lock, workflowHash); err != nil {
 		return errAuditBOMHistorical
 	}
+	raiRecord, err := bom.RAIRecordFromSBOM(sbomData)
+	if err != nil {
+		return errAuditBOMHistorical
+	}
 	serial, err := bom.SerialNumber(sbomData)
 	if err != nil {
 		return errAuditBOMHistorical
@@ -317,5 +321,6 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 	}
 	evidence.execution["sbom_sha256"] = bom.LockHash(sbomData)
 	evidence.execution["sbom_ref"] = fmt.Sprintf("urn:cdx:%s/%d#%s", strings.TrimPrefix(serial, "urn:uuid:"), document.Version, document.Metadata.Component.Ref)
+	evidence.compiledRAI = raiRecord
 	return nil
 }

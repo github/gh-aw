@@ -51,3 +51,32 @@ func TestAgBOMCanonicalDocumentHash(t *testing.T) {
 	ambiguous := strings.Replace(unordered, `"number":4.50`, `"number":4.50,"\u006eumber":4.50`, 1)
 	require.ErrorContains(t, ValidateAgBOM([]byte(ambiguous)), "invalid canonical AgBOM JSON")
 }
+
+func TestAgBOMRAILinkMustMatchExecutionIdentity(t *testing.T) {
+	record := RAIRecord{
+		Version: RAIRecordVersion, Phase: "runtime_posture",
+		SafeOutputs: RAISafeOutputs{
+			State: RAIStateDisabled, GlobalStaging: RAISetting{State: RAIStateNotApplicable},
+		},
+		ThreatDetection: RAIThreatDetection{
+			State: RAIStateNotApplicable, Mode: RAISetting{State: RAIStateNotApplicable},
+			Reference: RAISetting{State: RAIStateNotApplicable},
+		},
+		Sandbox: RAISandbox{
+			State: RAIStateDisabled, Selected: RAISetting{State: RAIStateDisabled},
+			AgentRuntime: RAISetting{State: RAIStateDisabled}, Network: RAISetting{State: RAIStateNotApplicable},
+			ToolRestrictions: RAISetting{State: RAIStateNotApplicable}, Firewall: RAISetting{State: RAIStateNotApplicable},
+		},
+		SBOM: &RAISBOMLink{
+			State: RAIStateResolved, Ref: "urn:cdx:12345678-1234-5234-8234-123456789abc/1#gh-aw:component:lock",
+			SHA256: strings.Repeat("a", 64),
+		},
+	}
+	err := validateAgBOMRAI(map[string]any{
+		"x-gh-aw": map[string]any{
+			"execution": map[string]any{"sbom_ref": record.SBOM.Ref, "sbom_sha256": strings.Repeat("b", 64)},
+			"rai":       record,
+		},
+	})
+	require.ErrorContains(t, err, "must match execution identity")
+}

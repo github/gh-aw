@@ -8,10 +8,10 @@ sidebar:
 
 # Compile-Time Responsible AI Assessment Specification
 
-**Version:** 0.1.0  
-**Publication date:** 2026-12-17  
-**Status:** Draft Specification  
-**Feature status:** Experimental  
+**Version:** 0.1.0
+**Publication date:** 2026-12-17
+**Status:** Draft Specification
+**Feature status:** Experimental
 **Report schema:** 1
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY**
@@ -143,7 +143,99 @@ The compiler MUST preserve the optional report through all result conversion,
 validation, sanitization, and JSON serialization paths. Omitting the option
 MUST preserve backward-compatible output.
 
-## 7. Acceptance requirements
+## 7. Artifact records
+
+When `gh aw compile --sbom` exports a CycloneDX SBOM, its
+`metadata.properties` MAY contain a `gh-aw:rai-assessment` property. The
+property value is JSON text containing the shared RAI record. Its `version`
+identifies the RAI record schema independently of CycloneDX and ACS versions.
+The `phase` is `compile_assessment` for SBOM records and `runtime_posture` for
+AGBOM records.
+
+The shared record contains `safe_outputs`, `threat_detection`, and `sandbox`.
+Each control and setting uses one of four states:
+
+| State | Meaning |
+|---|---|
+| `resolved` | The value is established; a setting includes `value`. |
+| `unresolved` | The value depends on runtime information or cannot be established; omit `value`. |
+| `disabled` | The control is applicable and explicitly disabled or absent. |
+| `not_applicable` | The control does not apply to this workflow. |
+
+Safe-output records list enabled output types and their staging mode (`staged`
+or `direct`). Staging describes routing only: it does not indicate approval,
+promotion, or execution, and safe-output result events are not posture. Threat
+detection mode and detector reference describe configuration; detector
+findings remain separate runtime evidence. Sandbox records describe the
+selected sandbox and resolved network, firewall, or tool restrictions. Records
+MUST omit secrets, raw expressions, and unresolved payloads. An output's
+`local_staging` records its per-output setting separately from the effective
+`staging` value, allowing runtime global staging to be applied without losing
+local overrides.
+
+The following paired fragments describe one workflow. At compile time, the
+global staging expression is unresolved. At runtime, `workflow.info` resolves
+it to `true`, so the AGBOM reports the enabled output as staged. This is not a
+claim that the output was approved or executed.
+
+The SBOM stores the compact JSON record as a CycloneDX property value:
+
+```json
+{
+  "name": "gh-aw:rai-assessment",
+  "value": "{\"version\":1,\"phase\":\"compile_assessment\",\"safe_outputs\":{\"state\":\"unresolved\",\"global_staging\":{\"state\":\"unresolved\"},\"outputs\":[{\"type\":\"create_issue\",\"state\":\"resolved\",\"staging\":{\"state\":\"unresolved\"},\"local_staging\":{\"state\":\"resolved\",\"value\":\"direct\"}}]},\"threat_detection\":{\"state\":\"resolved\",\"mode\":{\"state\":\"resolved\",\"value\":\"engine\"},\"reference\":{\"state\":\"resolved\",\"value\":\"gh-aw:threat-detection\"}},\"sandbox\":{\"state\":\"resolved\",\"selected\":{\"state\":\"resolved\",\"value\":\"awf\"},\"agent_runtime\":{\"state\":\"resolved\",\"value\":\"docker\"},\"network\":{\"state\":\"resolved\",\"value\":\"allowlist\"},\"tool_restrictions\":{\"state\":\"not_applicable\"},\"firewall\":{\"state\":\"resolved\",\"value\":\"enabled\"}}}"
+}
+```
+
+The run-specific AGBOM carries a separate `x-gh-aw.rai` record and links it
+to that exact SBOM by the same CycloneDX BOM-Link and SHA-256 recorded under
+`x-gh-aw.execution`:
+
+```json
+{
+  "x-gh-aw": {
+    "execution": {
+      "sbom_ref": "urn:cdx:12345678-1234-5234-8234-123456789abc/1#gh-aw:component:workflow",
+      "sbom_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "rai": {
+      "version": 1,
+      "phase": "runtime_posture",
+      "safe_outputs": {
+        "state": "resolved",
+        "global_staging": {"state": "resolved", "value": "staged"},
+        "outputs": [
+          {"type": "create_issue", "state": "resolved", "staging": {"state": "resolved", "value": "staged"}, "local_staging": {"state": "resolved", "value": "direct"}}
+        ]
+      },
+      "threat_detection": {
+        "state": "resolved",
+        "mode": {"state": "resolved", "value": "engine"},
+        "reference": {"state": "resolved", "value": "gh-aw:threat-detection"}
+      },
+      "sandbox": {
+        "state": "resolved",
+        "selected": {"state": "resolved", "value": "awf"},
+        "agent_runtime": {"state": "resolved", "value": "docker"},
+        "network": {"state": "resolved", "value": "allowlist"},
+        "tool_restrictions": {"state": "not_applicable"},
+        "firewall": {"state": "resolved", "value": "enabled"}
+      },
+      "sbom": {
+        "state": "resolved",
+        "ref": "urn:cdx:12345678-1234-5234-8234-123456789abc/1#gh-aw:component:workflow",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  }
+}
+```
+
+An absent RAI property in a CycloneDX SBOM or absent `x-gh-aw.rai` in an
+AGBOM is valid for older artifacts. Absence means that the artifact does not
+carry an RAI record; readers MUST NOT interpret it as disabled or compliant.
+
+## 8. Acceptance requirements
 
 An implementation conforms to this specification when tests demonstrate that:
 

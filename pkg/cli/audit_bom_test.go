@@ -239,6 +239,8 @@ func TestAuditBOMInfoMatchesExecutionIgnoresPRHeadSHA(t *testing.T) {
 func TestAuditBOMHistoricalCompanion(t *testing.T) {
 	t.Parallel()
 	lock := []byte("name: historical\njobs: {}\n")
+	lock, err := workflow.WithSBOMMetadata(lock, &workflow.WorkflowData{}, nil)
+	require.NoError(t, err)
 	original, err := workflow.ExportSBOM(lock, "test.lock.yml")
 	require.NoError(t, err)
 	stale, err := workflow.ExportSBOM([]byte("name: stale\njobs: {}\n"), "test.lock.yml")
@@ -281,6 +283,15 @@ func TestAuditBOMHistoricalCompanion(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, string(data), "urn:cdx:"+strings.TrimPrefix(serial, "urn:uuid:")+"/1#")
 			require.Contains(t, string(data), bom.LockHash(lock))
+			var document struct {
+				Extension struct {
+					RAI bom.RAIRecord `json:"rai"`
+				} `json:"x-gh-aw"`
+			}
+			require.NoError(t, json.Unmarshal(data, &document))
+			require.Equal(t, "runtime_posture", document.Extension.RAI.Phase)
+			require.Equal(t, bom.LockHash(companion), document.Extension.RAI.SBOM.SHA256)
+			require.Contains(t, document.Extension.RAI.SBOM.Ref, strings.TrimPrefix(serial, "urn:uuid:"))
 			require.Contains(t, string(data), `"compiler_version"`)
 			require.Contains(t, string(data), `"v1.2.3"`)
 			require.NotContains(t, string(data), "engine-version")
@@ -288,6 +299,94 @@ func TestAuditBOMHistoricalCompanion(t *testing.T) {
 			require.NotContains(t, string(data), "historical SBOM unavailable")
 		})
 	}
+}
+
+func TestAuditBOMRecordsRuntimeRAIPostureAndSBOMLink(t *testing.T) {
+	t.Parallel()
+	compiled := &bom.RAIRecord{
+		Version: bom.RAIRecordVersion, Phase: "compile_assessment",
+		SafeOutputs: bom.RAISafeOutputs{
+			State:         bom.RAIStateUnresolved,
+			GlobalStaging: bom.RAISetting{State: bom.RAIStateUnresolved},
+			Outputs: []bom.RAISafeOutput{{
+				Type: "create_issue", State: bom.RAIStateResolved,
+				Staging: bom.RAISetting{State: bom.RAIStateUnresolved},
+			}},
+		},
+		ThreatDetection: bom.RAIThreatDetection{
+			State: bom.RAIStateUnresolved,
+			Mode:  bom.RAISetting{State: bom.RAIStateUnresolved}, Reference: bom.RAISetting{State: bom.RAIStateUnresolved},
+		},
+		Sandbox: bom.RAISandbox{
+			State:            bom.RAIStateResolved,
+			Selected:         bom.RAISetting{State: bom.RAIStateResolved, Value: "awf"},
+			AgentRuntime:     bom.RAISetting{State: bom.RAIStateResolved, Value: "docker"},
+			Network:          bom.RAISetting{State: bom.RAIStateResolved, Value: "allowlist"},
+			ToolRestrictions: bom.RAISetting{State: bom.RAIStateNotApplicable},
+			Firewall:         bom.RAISetting{State: bom.RAIStateUnresolved},
+		},
+	}
+	sbomRef := "urn:cdx:12345678-1234-5234-8234-123456789abc/1#gh-aw:component:lock"
+	sbomHash := strings.Repeat("a", 64)
+	evidence := auditAgBOMEvidence{
+		info: map[string]any{
+			"staged": true, "agent_runtime": "cloud-hypervisor",
+			"firewall_enabled": true, "firewall_type": "squid",
+		},
+		execution:   map[string]any{"sbom_ref": sbomRef, "sbom_sha256": sbomHash},
+		compiledRAI: compiled,
+	}
+	data, err := exportAuditAgBOM(evidence, 42, time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.NoError(t, bom.ValidateAgBOM(data))
+	var document struct {
+		Extension struct {
+			RAI bom.RAIRecord `json:"rai"`
+		} `json:"x-gh-aw"`
+	}
+	require.NoError(t, json.Unmarshal(data, &document))
+	record := document.Extension.RAI
+	require.Equal(t, "runtime_posture", record.Phase)
+	require.Equal(t, sbomRef, record.SBOM.Ref)
+	require.Equal(t, sbomHash, record.SBOM.SHA256)
+	require.Equal(t, "staged", record.SafeOutputs.GlobalStaging.Value)
+	require.Equal(t, "staged", record.SafeOutputs.Outputs[0].Staging.Value)
+	require.Equal(t, bom.RAIStateUnresolved, record.ThreatDetection.State)
+	require.Empty(t, record.ThreatDetection.Mode.Value)
+	require.Equal(t, "cloud-hypervisor", record.Sandbox.AgentRuntime.Value)
+	require.Equal(t, "enabled", record.Sandbox.Firewall.Value)
+	require.NotContains(t, string(data), `"findings"`)
+}
+
+func TestAuditBOMRuntimeRAILeavesLocalStagingSeparate(t *testing.T) {
+	t.Parallel()
+	compiled := &bom.RAIRecord{
+		Version: bom.RAIRecordVersion, Phase: "compile_assessment",
+		SafeOutputs: bom.RAISafeOutputs{
+			State: bom.RAIStateResolved, GlobalStaging: bom.RAISetting{State: bom.RAIStateUnresolved},
+			Outputs: []bom.RAISafeOutput{{
+				Type: "create_issue", State: bom.RAIStateResolved,
+				Staging: bom.RAISetting{State: bom.RAIStateResolved, Value: "staged"},
+			}, {
+				Type: "create_discussion", State: bom.RAIStateResolved,
+				Staging:      bom.RAISetting{State: bom.RAIStateUnresolved},
+				LocalStaging: &bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"},
+			}},
+		},
+		ThreatDetection: bom.RAIThreatDetection{
+			State: bom.RAIStateNotApplicable, Mode: bom.RAISetting{State: bom.RAIStateNotApplicable},
+			Reference: bom.RAISetting{State: bom.RAIStateNotApplicable},
+		},
+		Sandbox: bom.RAISandbox{
+			State: bom.RAIStateDisabled, Selected: bom.RAISetting{State: bom.RAIStateDisabled},
+			AgentRuntime: bom.RAISetting{State: bom.RAIStateDisabled}, Network: bom.RAISetting{State: bom.RAIStateNotApplicable},
+			ToolRestrictions: bom.RAISetting{State: bom.RAIStateNotApplicable}, Firewall: bom.RAISetting{State: bom.RAIStateNotApplicable},
+		},
+	}
+	record := runtimeRAIRecord(compiled, map[string]any{"staged": false}, nil)
+	require.Equal(t, "direct", record.SafeOutputs.GlobalStaging.Value)
+	require.Equal(t, "staged", record.SafeOutputs.Outputs[0].Staging.Value)
+	require.Equal(t, "direct", record.SafeOutputs.Outputs[1].Staging.Value)
 }
 
 func TestAuditBOMTopLevelReportsRunnerTrust(t *testing.T) {

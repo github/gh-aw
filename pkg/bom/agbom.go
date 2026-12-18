@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"sync"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -65,10 +66,14 @@ func ExportAgBOM(document map[string]any) ([]byte, error) {
 		agbomLog.Print("Rejecting AgBOM export: agbom_hash already supplied")
 		return nil, errors.New("AgBOM hash must not be supplied to the exporter")
 	}
+	if err := validateAgBOMRAI(document); err != nil {
+		return nil, err
+	}
 	digest, err := AgBOMDigest(document)
 	if err != nil {
 		return nil, err
 	}
+
 	sealed := make(map[string]any, len(document)+1)
 	maps.Copy(sealed, document)
 	sealed["agbom_hash"] = digest
@@ -86,6 +91,43 @@ func ExportAgBOM(document map[string]any) ([]byte, error) {
 	return append(canonical, '\n'), nil
 }
 
+func validateAgBOMRAI(document map[string]any) error {
+	extension, ok := document["x-gh-aw"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	raw, exists := extension["rai"]
+	if !exists {
+		return nil
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return fmt.Errorf("marshal AgBOM RAI record: %w", err)
+	}
+	var record RAIRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return fmt.Errorf("decode AgBOM RAI record: %w", err)
+	}
+	if err := record.Validate(); err != nil {
+		return fmt.Errorf("invalid AgBOM RAI record: %w", err)
+	}
+	if record.Phase != "runtime_posture" {
+		return errors.New("AgBOM RAI record must have phase runtime_posture")
+	}
+	if record.SBOM.State == RAIStateResolved {
+		execution, ok := extension["execution"].(map[string]any)
+		if !ok {
+			return errors.New("resolved AgBOM RAI SBOM link requires execution identity")
+		}
+		ref, refOK := execution["sbom_ref"].(string)
+		digest, digestOK := execution["sbom_sha256"].(string)
+		if !refOK || !digestOK || record.SBOM.Ref != ref || !strings.EqualFold(record.SBOM.SHA256, digest) {
+			return errors.New("AgBOM RAI SBOM link must match execution identity")
+		}
+	}
+	return nil
+}
+
 // ValidateAgBOM checks the pinned ACS schemas and, if present, the ACS hash.
 func ValidateAgBOM(data []byte) error {
 	agbomLog.Printf("Validating AgBOM: %d bytes", len(data))
@@ -100,6 +142,9 @@ func ValidateAgBOM(data []byte) error {
 	}
 	if err := schema.Validate(document); err != nil {
 		return errors.New("OBOM does not conform to the pinned ACS AgBOM schemas")
+	}
+	if err := validateAgBOMRAI(document); err != nil {
+		return err
 	}
 	if expected, ok := document["agbom_hash"].(string); ok {
 		// Canonicalize the original JSON first so ambiguous duplicate keys are rejected.

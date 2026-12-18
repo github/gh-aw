@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -11,9 +12,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/bom"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const sbomEntryHeader = "# gh-aw-sbom-entry: "
+const raiAssessmentHeader = "# gh-aw-rai-assessment: "
 
 // WithSBOMMetadata records allowlisted effective compiler dependencies only when
 // SBOM export is requested. No environment, headers, or arbitrary arguments are
@@ -24,6 +27,7 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 	}
 	input := bom.Input{}
 	if data != nil {
+		input.RAI = compileRAIRecord(data)
 		for _, spec := range data.Document.ImportedFiles {
 			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "import", "file"))
 		}
@@ -76,6 +80,13 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 		}
 		headers = append(headers, sbomEntryHeader+string(encoded))
 	}
+	if input.RAI != nil {
+		encoded, err := json.Marshal(input.RAI)
+		if err != nil {
+			return nil, fmt.Errorf("encode workflow RAI assessment: %w", err)
+		}
+		headers = append(headers, raiAssessmentHeader+string(encoded))
+	}
 	slices.Sort(headers)
 	headers = slices.Compact(headers)
 	// Replacing rather than accumulating headers keeps repeated export stable.
@@ -85,7 +96,7 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 		if !bytes.HasPrefix(line, []byte("#")) && len(bytes.TrimSpace(line)) != 0 {
 			inHeader = false
 		}
-		if !inHeader || !bytes.HasPrefix(line, []byte(sbomEntryHeader)) {
+		if !inHeader || (!bytes.HasPrefix(line, []byte(sbomEntryHeader)) && !bytes.HasPrefix(line, []byte(raiAssessmentHeader))) {
 			clean.Write(line)
 		}
 	}
@@ -113,6 +124,225 @@ func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([
 	}
 	output.Write(content[offset:])
 	return output.Bytes(), nil
+}
+
+func compileRAIRecord(data *WorkflowData) *bom.RAIRecord {
+	record := &bom.RAIRecord{
+		Version: bom.RAIRecordVersion,
+		Phase:   "compile_assessment",
+		SafeOutputs: bom.RAISafeOutputs{
+			State:         bom.RAIStateDisabled,
+			GlobalStaging: bom.RAISetting{State: bom.RAIStateNotApplicable},
+		},
+		ThreatDetection: bom.RAIThreatDetection{
+			State:     bom.RAIStateNotApplicable,
+			Mode:      bom.RAISetting{State: bom.RAIStateNotApplicable},
+			Reference: bom.RAISetting{State: bom.RAIStateNotApplicable},
+		},
+		Sandbox: bom.RAISandbox{
+			State:            bom.RAIStateDisabled,
+			Selected:         bom.RAISetting{State: bom.RAIStateDisabled},
+			AgentRuntime:     bom.RAISetting{State: bom.RAIStateDisabled},
+			Network:          bom.RAISetting{State: bom.RAIStateNotApplicable},
+			ToolRestrictions: bom.RAISetting{State: bom.RAIStateNotApplicable},
+			Firewall:         bom.RAISetting{State: bom.RAIStateNotApplicable},
+		},
+	}
+	if data.SafeOutputs != nil {
+		record.SafeOutputs.GlobalStaging = compileRAIGlobalStaging(data.SafeOutputs.Staged)
+		seen := make(map[string]bool)
+		unresolvedOutputType := false
+		addOutput := func(name string, local *TemplatableBool) {
+			if name == "" || seen[name] {
+				return
+			}
+			if model.IsExpression(name) {
+				unresolvedOutputType = true
+				return
+			}
+			seen[name] = true
+			localStaging := compileRAILocalStaging(local)
+			record.SafeOutputs.Outputs = append(record.SafeOutputs.Outputs, bom.RAISafeOutput{
+				Type: name, State: bom.RAIStateResolved, Staging: compileRAIOutputStaging(data.SafeOutputs.Staged, local),
+				LocalStaging: &localStaging,
+			})
+		}
+		for _, handler := range safeOutputHandlers {
+			if local, enabled := handlerStaging(data.SafeOutputs, handler.StructField); enabled {
+				addOutput(handler.ToolName, local)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(data.SafeOutputs.Scripts)) {
+			addOutput(name, safeScriptAuthorizationStaged(data.SafeOutputs.Scripts[name]))
+		}
+		for _, name := range slices.Sorted(maps.Keys(data.SafeOutputs.Actions)) {
+			addOutput(name, data.SafeOutputs.Actions[name].Staged)
+		}
+		for _, name := range slices.Sorted(maps.Keys(data.SafeOutputs.Jobs)) {
+			addOutput(name, data.SafeOutputs.Jobs[name].Staged)
+		}
+		if data.SafeOutputs.DispatchRepository != nil {
+			for _, name := range slices.Sorted(maps.Keys(data.SafeOutputs.DispatchRepository.Tools)) {
+				addOutput(name, data.SafeOutputs.DispatchRepository.Tools[name].Staged)
+			}
+		}
+		slices.SortFunc(record.SafeOutputs.Outputs, func(a, b bom.RAISafeOutput) int {
+			return strings.Compare(a.Type, b.Type)
+		})
+		if len(record.SafeOutputs.Outputs) > 0 {
+			record.SafeOutputs.State = bom.RAIStateResolved
+			if unresolvedOutputType {
+				record.SafeOutputs.State = bom.RAIStateUnresolved
+			} else {
+				for _, output := range record.SafeOutputs.Outputs {
+					if output.Staging.State == bom.RAIStateUnresolved {
+						record.SafeOutputs.State = bom.RAIStateUnresolved
+						break
+					}
+				}
+			}
+		} else if unresolvedOutputType {
+			record.SafeOutputs.State = bom.RAIStateUnresolved
+		} else {
+			record.SafeOutputs.GlobalStaging = bom.RAISetting{State: bom.RAIStateNotApplicable}
+		}
+		record.ThreatDetection = compileRAIThreatDetection(data.SafeOutputs)
+	}
+	record.Sandbox = compileRAISandbox(data)
+	return record
+}
+
+func compileRAIGlobalStaging(staged *TemplatableBool) bom.RAISetting {
+	if staged == nil {
+		return bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"}
+	}
+	if model.IsExpression(staged.String()) {
+		return bom.RAISetting{State: bom.RAIStateUnresolved}
+	}
+	if string(*staged) == "true" {
+		return bom.RAISetting{State: bom.RAIStateResolved, Value: "staged"}
+	}
+	return bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"}
+}
+
+func compileRAIOutputStaging(global, local *TemplatableBool) bom.RAISetting {
+	if global != nil && string(*global) == "true" || local != nil && string(*local) == "true" {
+		return bom.RAISetting{State: bom.RAIStateResolved, Value: "staged"}
+	}
+	if global != nil && model.IsExpression(global.String()) || local != nil && model.IsExpression(local.String()) {
+		return bom.RAISetting{State: bom.RAIStateUnresolved}
+	}
+	return bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"}
+}
+
+func compileRAILocalStaging(local *TemplatableBool) bom.RAISetting {
+	if local == nil {
+		return bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"}
+	}
+	if model.IsExpression(local.String()) {
+		return bom.RAISetting{State: bom.RAIStateUnresolved}
+	}
+	if string(*local) == "true" {
+		return bom.RAISetting{State: bom.RAIStateResolved, Value: "staged"}
+	}
+	return bom.RAISetting{State: bom.RAIStateResolved, Value: "direct"}
+}
+
+func compileRAIThreatDetection(config *SafeOutputsConfig) bom.RAIThreatDetection {
+	if config.ThreatDetection == nil {
+		return bom.RAIThreatDetection{
+			State:     bom.RAIStateDisabled,
+			Mode:      bom.RAISetting{State: bom.RAIStateDisabled},
+			Reference: bom.RAISetting{State: bom.RAIStateDisabled},
+		}
+	}
+	detection := config.ThreatDetection
+	if detection.EnabledExpr != nil {
+		return bom.RAIThreatDetection{
+			State:     bom.RAIStateUnresolved,
+			Mode:      bom.RAISetting{State: bom.RAIStateUnresolved},
+			Reference: bom.RAISetting{State: bom.RAIStateUnresolved},
+		}
+	}
+	if !detection.HasRunnableDetection() {
+		return bom.RAIThreatDetection{
+			State:     bom.RAIStateDisabled,
+			Mode:      bom.RAISetting{State: bom.RAIStateDisabled},
+			Reference: bom.RAISetting{State: bom.RAIStateDisabled},
+		}
+	}
+	mode := "engine"
+	reference := bom.RAISetting{State: bom.RAIStateResolved, Value: "gh-aw:threat-detection"}
+	if detection.EngineDisabled {
+		mode = "custom_steps"
+		reference = bom.RAISetting{State: bom.RAIStateNotApplicable}
+	}
+	return bom.RAIThreatDetection{
+		State:     bom.RAIStateResolved,
+		Mode:      bom.RAISetting{State: bom.RAIStateResolved, Value: mode},
+		Reference: reference,
+	}
+}
+
+func compileRAISandbox(data *WorkflowData) bom.RAISandbox {
+	if !isSandboxEnabled(&data.Sandbox, &NetworkPermissions{Firewall: data.Network.Firewall}) {
+		return bom.RAISandbox{
+			State:            bom.RAIStateDisabled,
+			Selected:         bom.RAISetting{State: bom.RAIStateDisabled},
+			AgentRuntime:     bom.RAISetting{State: bom.RAIStateDisabled},
+			Network:          bom.RAISetting{State: bom.RAIStateNotApplicable},
+			ToolRestrictions: bom.RAISetting{State: bom.RAIStateNotApplicable},
+			Firewall:         bom.RAISetting{State: bom.RAIStateNotApplicable},
+		}
+	}
+	selected := "awf"
+	if data.Sandbox.Agent != nil && data.Sandbox.Agent.EffectiveType() != "" {
+		selected = string(data.Sandbox.Agent.EffectiveType())
+	}
+	if data.Sandbox.Type != "" {
+		selected = string(data.Sandbox.Type)
+	}
+	runtime := "docker"
+	if data.Sandbox.Agent != nil && data.Sandbox.Agent.Runtime != "" {
+		runtime = string(data.Sandbox.Agent.Runtime)
+	}
+	network := bom.RAISetting{State: bom.RAIStateUnresolved}
+	hasExpression := false
+	for _, restriction := range append(slices.Clone(data.Network.Allowed), data.Network.Blocked...) {
+		if model.IsExpression(restriction) {
+			hasExpression = true
+			break
+		}
+	}
+	if !hasExpression {
+		switch {
+		case len(data.Network.Allowed) > 0 && len(data.Network.Blocked) > 0:
+			network = bom.RAISetting{State: bom.RAIStateResolved, Value: "allowlist_and_blocklist"}
+		case len(data.Network.Allowed) > 0:
+			network = bom.RAISetting{State: bom.RAIStateResolved, Value: "allowlist"}
+		case len(data.Network.Blocked) > 0:
+			network = bom.RAISetting{State: bom.RAIStateResolved, Value: "blocklist"}
+		case data.Network.ExplicitlyDefined:
+			network = bom.RAISetting{State: bom.RAIStateResolved, Value: "deny_all"}
+		}
+	}
+	firewall := bom.RAISetting{State: bom.RAIStateUnresolved}
+	if data.Network.Firewall != nil {
+		firewall = bom.RAISetting{State: bom.RAIStateResolved, Value: "disabled"}
+		if data.Network.Firewall.Enabled {
+			firewall.Value = "enabled"
+		}
+	}
+	toolRestrictions := bom.RAISetting{State: bom.RAIStateNotApplicable}
+	if data.Tools != nil && data.Tools.GitHub != nil && len(data.Tools.GitHub.Allowed) > 0 {
+		toolRestrictions = bom.RAISetting{State: bom.RAIStateResolved, Value: "github_allowlist"}
+	}
+	return bom.RAISandbox{
+		State:        bom.RAIStateResolved,
+		Selected:     bom.RAISetting{State: bom.RAIStateResolved, Value: selected},
+		AgentRuntime: bom.RAISetting{State: bom.RAIStateResolved, Value: runtime},
+		Network:      network, ToolRestrictions: toolRestrictions, Firewall: firewall,
+	}
 }
 
 func sbomLogicalImport(spec string) string {
@@ -175,6 +405,22 @@ func collectSBOMMetadata(input *bom.Input, lock string) error {
 			if entry.Kind == "compiler" && entry.Name == "gh-aw" && input.CompilerVersion == "" {
 				input.CompilerVersion = entry.Version
 			}
+		}
+		if raw, found := strings.CutPrefix(line, raiAssessmentHeader); found {
+			if input.RAI != nil {
+				return fmt.Errorf("duplicate workflow RAI assessment metadata")
+			}
+			var record bom.RAIRecord
+			if err := json.Unmarshal([]byte(raw), &record); err != nil {
+				return fmt.Errorf("parse workflow RAI assessment metadata: %w", err)
+			}
+			if err := record.Validate(); err != nil {
+				return fmt.Errorf("validate workflow RAI assessment metadata: %w", err)
+			}
+			if record.Phase != "compile_assessment" {
+				return fmt.Errorf("workflow SBOM metadata must contain a compile-time RAI assessment")
+			}
+			input.RAI = &record
 		}
 	}
 	return nil

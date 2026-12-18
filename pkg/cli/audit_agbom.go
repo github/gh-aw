@@ -15,11 +15,12 @@ import (
 )
 
 type auditAgBOMEvidence struct {
-	info      map[string]any
-	entries   []bom.Entry
-	missing   []string
-	execution map[string]any
-	changes   []auditInventoryChange
+	info        map[string]any
+	entries     []bom.Entry
+	missing     []string
+	execution   map[string]any
+	changes     []auditInventoryChange
+	compiledRAI *bom.RAIRecord
 }
 
 func readAuditAgBOMEvidence(ctx context.Context, dir string, runID int64) (auditAgBOMEvidence, error) {
@@ -199,6 +200,7 @@ func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) (
 	if err != nil {
 		return nil, err
 	}
+	raiRecord := runtimeRAIRecord(evidence.compiledRAI, evidence.info, evidence.execution)
 	evidence.execution["run_id"] = fmtRunID(runID)
 	if len(partial) > 0 {
 		evidence.missing = append(evidence.missing, "required ACS fields unavailable for partial components")
@@ -210,16 +212,77 @@ func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) (
 		evidence.missing = append(evidence.missing, category+" may be incomplete; engine metadata varies")
 	}
 	slices.Sort(evidence.missing)
+	extension := map[string]any{
+		"projection_version": 1, "inventory_sha256": inventoryHash, "partial_components": partial,
+		"execution": evidence.execution, "usage": usage, "runtime_observations": runtime,
+		"inventory_changes": evidence.changes,
+		"completeness":      "incomplete", "missing": slices.Compact(evidence.missing),
+	}
+	if raiRecord != nil {
+		extension["rai"] = raiRecord
+	}
 	return bom.ExportAgBOM(map[string]any{
 		"agbom_version": bom.ACSAgBOMVersion, "agent": agent, "components": graph,
-		"generated_at": now.UTC().Format(time.RFC3339Nano),
-		ghAWAgBOMExtension: map[string]any{
-			"projection_version": 1, "inventory_sha256": inventoryHash, "partial_components": partial,
-			"execution": evidence.execution, "usage": usage, "runtime_observations": runtime,
-			"inventory_changes": evidence.changes,
-			"completeness":      "incomplete", "missing": slices.Compact(evidence.missing),
-		},
+		"generated_at":     now.UTC().Format(time.RFC3339Nano),
+		ghAWAgBOMExtension: extension,
 	})
+}
+
+func runtimeRAIRecord(compiled *bom.RAIRecord, info, execution map[string]any) *bom.RAIRecord {
+	if compiled == nil {
+		return nil
+	}
+	record := *compiled
+	record.Phase = "runtime_posture"
+	record.SafeOutputs.Outputs = slices.Clone(compiled.SafeOutputs.Outputs)
+	record.SBOM = &bom.RAISBOMLink{State: bom.RAIStateUnresolved}
+	if ref, ok := execution["sbom_ref"].(string); ok && ref != "" {
+		if digest, ok := execution["sbom_sha256"].(string); ok && auditBOMSHA.MatchString(digest) {
+			record.SBOM = &bom.RAISBOMLink{State: bom.RAIStateResolved, Ref: ref, SHA256: strings.ToLower(digest)}
+		}
+	}
+	if staged, ok := info["staged"].(bool); ok &&
+		record.SafeOutputs.State != bom.RAIStateDisabled && record.SafeOutputs.State != bom.RAIStateNotApplicable {
+		value := "direct"
+		if staged {
+			value = "staged"
+		}
+		record.SafeOutputs.GlobalStaging = bom.RAISetting{State: bom.RAIStateResolved, Value: value}
+		for i := range record.SafeOutputs.Outputs {
+			output := &record.SafeOutputs.Outputs[i]
+			if staged {
+				output.Staging = bom.RAISetting{State: bom.RAIStateResolved, Value: "staged"}
+			} else if output.LocalStaging != nil {
+				output.Staging = *output.LocalStaging
+			}
+		}
+		if len(record.SafeOutputs.Outputs) > 0 {
+			record.SafeOutputs.State = bom.RAIStateResolved
+			for _, output := range record.SafeOutputs.Outputs {
+				if output.Staging.State == bom.RAIStateUnresolved {
+					record.SafeOutputs.State = bom.RAIStateUnresolved
+					break
+				}
+			}
+		}
+	}
+	if runtime, ok := info["agent_runtime"].(string); ok && runtime != "" {
+		record.Sandbox.AgentRuntime = bom.RAISetting{State: bom.RAIStateResolved, Value: runtime}
+	}
+	if enabled, ok := info["firewall_enabled"].(bool); ok {
+		value := "disabled"
+		if enabled {
+			value = "enabled"
+		}
+		record.Sandbox.Firewall = bom.RAISetting{State: bom.RAIStateResolved, Value: value}
+		if enabled {
+			if firewallType, ok := info["firewall_type"].(string); ok && firewallType == "squid" {
+				record.Sandbox.State = bom.RAIStateResolved
+				record.Sandbox.Selected = bom.RAISetting{State: bom.RAIStateResolved, Value: "awf"}
+			}
+		}
+	}
+	return &record
 }
 
 func auditComponentID(kind, owner, name string) (string, error) {

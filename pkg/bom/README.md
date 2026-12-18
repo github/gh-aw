@@ -15,8 +15,9 @@ uses embedded schemas offline.
 
 | Type | Description |
 |------|-------------|
-| `Input` | Inventory name and kind, lock and workflow hashes, compiler version, run ID, optional external BOM-Link, entries, and missing-evidence explanations. `Kind` must be `sbom`. |
+| `Input` | Inventory name and kind, lock and workflow hashes, compiler version, run ID, optional external BOM-Link, entries, missing-evidence explanations, and an optional compile-time `RAIRecord`. `Kind` must be `sbom`. |
 | `Entry` | One supplied component or service, with its CycloneDX type, name, optional version, `declared`, `observed`, or `unresolved` state, inventory kind, properties, hashes, and (for services) endpoints. |
+| `RAIRecord` | Versioned shared RAI record for compile-time assessments and runtime posture, with explicit resolved, unresolved, disabled, and not-applicable states. |
 
 ### Constants
 
@@ -36,6 +37,13 @@ uses embedded schemas offline.
 | `Validate` | `func Validate(data []byte) error` | Validates one JSON document against the embedded CycloneDX 1.7 schemas and requires `specVersion` to be `1.7`. It does not prove inventory completeness or authenticity. |
 | `SerialNumber` | `func SerialNumber(data []byte) (string, error)` | Validates the document and returns its canonical UUID URN serial number. |
 | `CheckBinding` | `func CheckBinding(data, lock []byte, workflowHash string) error` | Verifies that an SBOM's root component binds the exact lock bytes and supplied workflow hash. It rejects OBOMs and is not a signature or authenticity check. |
+| `RAIRecordFromSBOM` | `func RAIRecordFromSBOM(data []byte) (*RAIRecord, error)` | Reads and validates the optional `gh-aw:rai-assessment` CycloneDX metadata property; returns `nil` when absent in an older SBOM. |
+
+CycloneDX SBOMs serialize the compile-time record as JSON text in the
+`gh-aw:rai-assessment` metadata property. Runtime AGBOMs use the `rai` member
+of `x-gh-aw`, with a `sbom` link to the exact companion SBOM. The record's own
+version is independent of CycloneDX and ACS AgBOM versions. An absent record
+is valid for older artifacts and does not mean that controls were disabled.
 
 The internal method `offlineLoader.Load` loads embedded schemas and is excluded
 from the public API because its receiver is private.

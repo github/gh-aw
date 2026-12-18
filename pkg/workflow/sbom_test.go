@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/bom"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/stretchr/testify/require"
 )
 
@@ -92,6 +93,11 @@ func TestSBOMCollectorIncompleteLegacyLock(t *testing.T) {
 	require.Empty(t, input.WorkflowHash)
 	require.Contains(t, input.Missing, "compiled dependency manifest is not available")
 	require.Contains(t, input.Missing, "compiler and engine lock metadata are not available")
+	legacySBOM, err := ExportSBOM([]byte("name: Legacy\njobs: {}\n"), "legacy.lock.yml")
+	require.NoError(t, err)
+	raiRecord, err := bom.RAIRecordFromSBOM(legacySBOM)
+	require.NoError(t, err)
+	require.Nil(t, raiRecord)
 	_, err = ExportSBOM([]byte("# gh-aw-metadata: {bad}\n"), "broken")
 	require.Error(t, err)
 	_, err = ExportSBOM([]byte("jobs: [\n"), "broken")
@@ -294,14 +300,23 @@ func TestSBOMMetadataPreservesCanonicalHeaders(t *testing.T) {
 	lines := strings.Split(string(withMetadata), "\n")
 	require.Equal(t, "# gh-aw-metadata: {\"schema_version\":\"v4\"}", lines[0])
 	require.Equal(t, "# gh-aw-manifest: {\"version\":1}", lines[1])
-	require.True(t, strings.HasPrefix(lines[2], sbomEntryHeader))
+	require.True(t, strings.HasPrefix(lines[2], raiAssessmentHeader))
+	require.True(t, strings.HasPrefix(lines[3], sbomEntryHeader))
 	require.True(t, strings.HasSuffix(string(withMetadata), "# other comment\nname: test\njobs: {}\n"))
 	again, err := WithSBOMMetadata(withMetadata, data, nil)
 	require.NoError(t, err)
 	require.Equal(t, withMetadata, again)
 	without, err := WithSBOMMetadata(withMetadata, &WorkflowData{}, nil)
 	require.NoError(t, err)
-	require.Equal(t, lock, without)
+	require.NotContains(t, string(without), sbomEntryHeader)
+	require.Contains(t, string(without), raiAssessmentHeader)
+	require.True(t, strings.HasSuffix(string(without), "# other comment\nname: test\njobs: {}\n"))
+	withoutInput, err := collectSBOM(without, "test.lock.yml")
+	require.NoError(t, err)
+	require.NotNil(t, withoutInput.RAI)
+	for _, entry := range withoutInput.Entries {
+		require.NotEqual(t, "import", entry.Kind)
+	}
 }
 
 func TestSBOMUvxVersions(t *testing.T) {
@@ -320,4 +335,76 @@ func TestSBOMUvxVersions(t *testing.T) {
 		require.Equal(t, expected.state, input.Entries[i].State)
 		require.Equal(t, "pypi", input.Entries[i].Properties["gh-aw:ecosystem"])
 	}
+}
+
+func TestSBOMIncludesRedactedRAIAssessment(t *testing.T) {
+	lock := []byte("name: test\njobs: {}\n")
+	enabled := "${{ inputs.detect }}"
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			Staged:       templatableBoolPtr("${{ inputs.staged }}"),
+			CreateIssues: &CreateIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: templatableBoolPtr("false")}},
+			ThreatDetection: &ThreatDetectionConfig{
+				EnabledExpr: &enabled,
+				Prompt:      "PRIVATE_DETECTOR_PROMPT",
+			},
+			Env: map[string]string{"API_TOKEN": "PRIVATE_SAFE_OUTPUT_SECRET"},
+		},
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+			Type: SandboxTypeAWF, Runtime: AgentRuntimeCloudHypervisor,
+		}},
+		Network: network.Config{
+			Allowed:  []string{"github"},
+			Firewall: &network.FirewallConfig{Enabled: true},
+		},
+		Tools: &ToolsConfig{GitHub: &GitHubToolConfig{Allowed: GitHubAllowedTools{"issue_read"}}},
+	}
+	withMetadata, err := WithSBOMMetadata(lock, data, nil)
+	require.NoError(t, err)
+	require.NotContains(t, string(withMetadata), "inputs.staged")
+	require.NotContains(t, string(withMetadata), "inputs.detect")
+	require.NotContains(t, string(withMetadata), "PRIVATE_DETECTOR_PROMPT")
+	require.NotContains(t, string(withMetadata), "PRIVATE_SAFE_OUTPUT_SECRET")
+
+	input, err := collectSBOM(withMetadata, "test.lock.yml")
+	require.NoError(t, err)
+	require.NotNil(t, input.RAI)
+	require.Equal(t, bom.RAIStateUnresolved, input.RAI.SafeOutputs.GlobalStaging.State)
+	require.Equal(t, bom.RAIStateUnresolved, input.RAI.SafeOutputs.Outputs[0].Staging.State)
+	require.Empty(t, input.RAI.SafeOutputs.Outputs[0].Staging.Value)
+	require.Equal(t, bom.RAIStateUnresolved, input.RAI.ThreatDetection.State)
+	require.Empty(t, input.RAI.ThreatDetection.Mode.Value)
+	require.Equal(t, "awf", input.RAI.Sandbox.Selected.Value)
+	require.Equal(t, "cloud-hypervisor", input.RAI.Sandbox.AgentRuntime.Value)
+	require.Equal(t, "allowlist", input.RAI.Sandbox.Network.Value)
+	require.Equal(t, "github_allowlist", input.RAI.Sandbox.ToolRestrictions.Value)
+
+	exported, err := ExportSBOM(withMetadata, "test.lock.yml")
+	require.NoError(t, err)
+	roundTripped, err := bom.RAIRecordFromSBOM(exported)
+	require.NoError(t, err)
+	require.Equal(t, input.RAI, roundTripped)
+	require.NotContains(t, string(exported), "PRIVATE")
+}
+
+func TestSBOMRAIAssessmentDistinguishesDisabledAndStaged(t *testing.T) {
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			Staged: templatableBoolPtr("true"),
+			CreateIssues: &CreateIssuesConfig{
+				BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: templatableBoolPtr("false")},
+			},
+			ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true},
+		},
+	}
+	record := compileRAIRecord(data)
+	require.Equal(t, bom.RAIStateResolved, record.SafeOutputs.State)
+	require.Equal(t, "staged", record.SafeOutputs.Outputs[0].Staging.Value)
+	require.Equal(t, bom.RAIStateDisabled, record.ThreatDetection.State)
+
+	disabled := compileRAIRecord(&WorkflowData{})
+	require.Equal(t, bom.RAIStateDisabled, disabled.SafeOutputs.State)
+	require.Equal(t, bom.RAIStateNotApplicable, disabled.ThreatDetection.State)
+	require.Equal(t, bom.RAIStateDisabled, disabled.Sandbox.State)
+	require.NoError(t, disabled.Validate())
 }

@@ -41,7 +41,7 @@ func TestCompileSBOMCompanion(t *testing.T) {
 	require.NoError(t, err)
 	var withoutSBOM strings.Builder
 	for _, line := range strings.SplitAfter(string(lockWithSBOM), "\n") {
-		if !strings.HasPrefix(line, "# gh-aw-sbom-entry: ") {
+		if !strings.HasPrefix(line, "# gh-aw-sbom-entry: ") && !strings.HasPrefix(line, "# gh-aw-rai-assessment: ") {
 			withoutSBOM.WriteString(line)
 		}
 	}
@@ -52,6 +52,10 @@ func TestCompileSBOMCompanion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expected, exported, "historical exact-lock regeneration must match")
 	require.NoError(t, bom.Validate(exported))
+	raiRecord, err := bom.RAIRecordFromSBOM(exported)
+	require.NoError(t, err)
+	require.NotNil(t, raiRecord)
+	require.Equal(t, "compile_assessment", raiRecord.Phase)
 
 	config.SBOM = false
 	config.Validate = true

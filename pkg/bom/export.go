@@ -25,6 +25,7 @@ type Input struct {
 	Name, Kind, LockSHA256, WorkflowHash, CompilerVersion, RunID, BOMLink string
 	Entries                                                               []Entry
 	Missing                                                               []string
+	RAI                                                                   *RAIRecord
 }
 
 // Entry records supplied evidence. Type is a CycloneDX component type or
@@ -153,6 +154,19 @@ func Export(in Input) ([]byte, error) {
 		if p.Value != "" {
 			d.Metadata.Properties = append(d.Metadata.Properties, p)
 		}
+	}
+	if in.RAI != nil {
+		if err := in.RAI.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid RAI record: %w", err)
+		}
+		if in.RAI.Phase != "compile_assessment" {
+			return nil, errors.New("CycloneDX SBOM RAI record must have phase compile_assessment")
+		}
+		raiJSON, err := json.Marshal(in.RAI)
+		if err != nil {
+			return nil, fmt.Errorf("marshal RAI record: %w", err)
+		}
+		d.Metadata.Properties = append(d.Metadata.Properties, property{Name: RAIPropertyName, Value: string(raiJSON)})
 	}
 	missing := slices.Clone(in.Missing)
 	if len(in.Entries) == 0 {
