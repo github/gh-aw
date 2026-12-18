@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -162,6 +163,35 @@ describe("skill inventory", () => {
     main({ stagedRoot: root, inventoryPath, historyPath });
     const evidence = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
     expect(evidence.conflicts).toContainEqual({ name: "review", kind: "name_collision", sources: ["frontmatter-1", "frontmatter-2"] });
+  });
+
+  it("attributes unchanged successful installation receipts to declarations only when staged digests match", () => {
+    process.env.GITHUB_WORKSPACE = root;
+    process.env.GH_AW_SKILL_DIR = ".claude/skills";
+    const staged = path.join(root, ".claude/skills/review");
+    fs.mkdirSync(staged, { recursive: true });
+    fs.writeFileSync(path.join(staged, "SKILL.md"), "# review");
+    const digest = `sha256:${crypto.createHash("sha256").update("# review").digest("hex")}`;
+    const historyPath = path.join(root, "skill_install_history.json");
+    const inventoryPath = path.join(root, "skill_inventory.json");
+    fs.writeFileSync(
+      historyPath,
+      JSON.stringify([
+        { name: "review", source: "frontmatter-1", digest },
+        { name: "review", source: "frontmatter-2", digest },
+        { name: "review", source: "frontmatter-3", digest: "sha256:stale" },
+      ])
+    );
+    fs.writeFileSync(path.join(root, "aw_info.json"), JSON.stringify({ skills: ["owner/skills/review@one", "owner/skills/review@two", "owner/skills/review@three"] }));
+
+    main({ stagedRoot: root, inventoryPath, historyPath });
+
+    const evidence = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
+    expect(evidence.declarations).toEqual([
+      { skill: "owner/skills/review@one", enabled: true, names: ["review"] },
+      { skill: "owner/skills/review@two", enabled: true, names: ["review"] },
+      { skill: "owner/skills/review@three", enabled: true, names: [] },
+    ]);
   });
 
   it("merges overwrite-history sources with current repository collision sources", () => {
