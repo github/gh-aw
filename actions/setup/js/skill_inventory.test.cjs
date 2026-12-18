@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 const { inventoryDirectory, detectSkillConflicts, main } = createRequire(import.meta.url)("./skill_inventory.cjs");
 const { writeBundle } = createRequire(import.meta.url)("./system_prompt_skills.cjs");
 const { renderSystemPrompt } = createRequire(import.meta.url)("./system_prompt.cjs");
+const { main: resolveSkills } = createRequire(import.meta.url)("./resolve_skills.cjs");
 
 describe("skill inventory", () => {
   let root;
@@ -28,6 +29,27 @@ describe("skill inventory", () => {
     else process.env.GH_AW_SKILL_DIR = oldSkillDir;
     global.core = oldCore;
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("rejects missing or invalid assignments even inside an otherwise true condition", () => {
+    global.core.setOutput = vi.fn();
+    const comparison = { op: "!=", experiment: "review", variant: "control" };
+    vi.stubEnv("GH_AW_SKILL_CONDITIONS", JSON.stringify({ conditions: { 1: { op: "||", args: [{ op: "true" }, comparison] } }, variants: { review: ["control", "treatment"] } }));
+    for (const assignment of ["", "{}", '{"review":"invalid"}', '{"review":false}']) {
+      vi.stubEnv("GH_AW_SKILL_ASSIGNMENTS", assignment);
+      expect(resolveSkills).toThrow(/skills\[0\].enabled.*assignment for experiments.review/);
+    }
+    vi.stubEnv("GH_AW_SKILL_ASSIGNMENTS", "{");
+    expect(resolveSkills).toThrow(/invalid experiment assignment JSON/);
+    expect(global.core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("resolves literal boolean gates without any experiment", () => {
+    global.core.setOutput = vi.fn();
+    vi.stubEnv("GH_AW_SKILL_CONDITIONS", JSON.stringify({ conditions: { 1: { op: "false" }, 2: { op: "true" } } }));
+    resolveSkills();
+    expect(global.core.setOutput).toHaveBeenCalledWith("skill_1", "false");
+    expect(global.core.setOutput).toHaveBeenCalledWith("skill_2", "true");
   });
 
   it("includes verified AW system skills without disclosing their bodies", () => {

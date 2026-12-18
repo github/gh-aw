@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/bom"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,6 +30,83 @@ func auditAgBOMInventoryHash(t *testing.T, data []byte) string {
 	require.NoError(t, json.Unmarshal(data, &document))
 	require.Len(t, document.Extension.Hash, 64)
 	return document.Extension.Hash
+}
+
+func TestExperimentSkillAgBOM(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+experiments:
+  review: [control, treatment]
+skills:
+  - skill: skills/review
+    enabled: ${{ experiments.review == 'treatment' }}
+---
+# Review
+`
+	compiler := workflow.NewCompiler(workflow.WithVersion("dev"))
+	data, err := compiler.ParseWorkflowString(source, "review.md")
+	require.NoError(t, err)
+	compiled, err := compiler.CompileToYAML(data, "review.md")
+	require.NoError(t, err)
+	var lock struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID  string            `yaml:"id"`
+				Env map[string]string `yaml:"env"`
+				If  string            `yaml:"if"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(compiled), &lock))
+	var experiments, conditions, spec string
+	for _, step := range lock.Jobs["activation"].Steps {
+		if step.ID == "pick-experiment" {
+			experiments = step.Env["GH_AW_EXPERIMENT_SPEC"]
+		}
+		if step.ID == "resolve-skills" {
+			require.NotEmpty(t, experiments)
+			require.Equal(t, "${{ steps.pick-experiment.outputs.experiments }}", step.Env["GH_AW_SKILL_ASSIGNMENTS"])
+			conditions = step.Env["GH_AW_SKILL_CONDITIONS"]
+		}
+		if step.Env["GH_AW_FRONTMATTER_SKILLS"] != "" {
+			require.NotEmpty(t, conditions)
+			require.Equal(t, "steps.resolve-skills.outputs.skill_1 == 'true'", step.If)
+			spec = step.Env["GH_AW_FRONTMATTER_SKILLS"]
+		}
+	}
+	require.Equal(t, "skills/review", spec)
+	var treatmentHash string
+	for _, tc := range []struct{ variant, status string }{
+		{"control", "disabled"}, {"treatment", "loaded"}, {"treatment", "not_loaded"}, {"treatment", "unknown"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "experiment_skills.cjs"), dir, experiments, conditions, spec, tc.variant, tc.status)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", out)
+			session, err := os.ReadFile(filepath.Join(dir, "usage", "aw_session.jsonl"))
+			require.NoError(t, err)
+			require.Contains(t, string(session), `"assignments":{"review":"`+tc.variant+`"}`)
+			require.Contains(t, string(session), `"loadStatus":"`+tc.status+`"`)
+			evidence, err := readAuditAgBOMEvidence(t.Context(), dir, 42)
+			require.NoError(t, err)
+			document, err := exportAuditAgBOM(evidence, 42, time.Unix(100, 0))
+			require.NoError(t, err)
+			require.Contains(t, string(document), `"load_status":"`+tc.status+`"`)
+			if tc.variant == "control" {
+				require.Contains(t, string(document), `"enabled":false`)
+				require.NoDirExists(t, filepath.Join(dir, ".github/skills/review"))
+			} else {
+				require.Contains(t, string(document), `"enabled":true`)
+				require.FileExists(t, filepath.Join(dir, ".github/skills/review/SKILL.md"))
+				if treatmentHash == "" {
+					treatmentHash = auditAgBOMInventoryHash(t, document)
+				}
+				require.Equal(t, treatmentHash, auditAgBOMInventoryHash(t, document))
+			}
+		})
+	}
 }
 
 func TestAuditBOMUsesOriginalTerminalCheckpoint(t *testing.T) {

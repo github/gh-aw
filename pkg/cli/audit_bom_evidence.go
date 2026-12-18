@@ -391,6 +391,25 @@ func runtimeAgBOMEntries(event unifiedDetectionEvent, data map[string]any) []bom
 				entries = append(entries, auditMCPTool("safeoutputs", name, "used"))
 			}
 		}
+	case "agbom.skills":
+		if event.Provenance.Component != "skill" || event.Provenance.Phase != "conclusion" {
+			break
+		}
+		items, _ := data["skills"].([]any)
+		for _, item := range items {
+			skill, _ := item.(map[string]any)
+			spec := auditBOMString(skill, "skill")
+			enabled, ok := skill["enabled"].(bool)
+			status := auditBOMString(skill, "loadStatus")
+			if !ok || !auditBOMIdentifier.MatchString(strings.TrimPrefix(strings.TrimPrefix(spec, "./"), ".")) ||
+				(!enabled && status != "disabled") || (enabled && status != "loaded" && status != "not_loaded" && status != "unknown") {
+				continue
+			}
+			add("skill", spec, "declared", map[string]string{"enabled": strconv.FormatBool(enabled), "load_status": status})
+			if names, _ := skill["names"].([]any); enabled && len(names) > 0 {
+				add("skill", spec, "available", nil)
+			}
+		}
 	case "skill.inventory":
 		if event.Provenance.Component != "skill" {
 			break

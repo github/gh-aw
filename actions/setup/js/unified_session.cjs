@@ -4,7 +4,7 @@ const { isIntegrityBelowMinimumDenial } = require("./parse_mcp_gateway_log.cjs")
 
 const fs = require("fs");
 const path = require("path");
-const { isSessionEvent, isNestedSessionEvent, redactArtifactToolCalls } = require("./agent_session.cjs");
+const { isSessionEvent, isNestedSessionEvent, redactArtifactToolCalls, sessionScopeKey, sessionToolSuccess } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -99,6 +99,28 @@ function isModelResolutionData(data) {
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
 /** @typedef {{component: string, phase: string, path: string, events: SessionEvent[], attemptId?: string, startupAttemptId?: string, indices?: number[], timestampUnit?: import("./unified_session_order.cjs").TimestampUnit}} SessionSource */
+
+/** @param {SessionSource[]} sources */
+function observedSkillLoads(sources) {
+  const loaded = new Set();
+  for (const source of sources) {
+    const pending = new Map();
+    for (const event of source.events) {
+      const { type, data } = event;
+      if (type === "skill.invoked" && typeof data.name === "string") loaded.add(data.name);
+      if (!data.toolCallId || (type !== "tool.execution_start" && type !== "tool.execution_complete")) continue;
+      const key = JSON.stringify([sessionScopeKey(event), data.toolCallId]);
+      if (type === "tool.execution_start") {
+        const input = data.input ?? data.arguments;
+        if (typeof data.toolName === "string" && data.toolName.toLowerCase() === "skill" && input && typeof input === "object" && "skill" in input && typeof input.skill === "string") pending.set(key, input.skill);
+      } else if (pending.has(key)) {
+        if (sessionToolSuccess(data) === true) loaded.add(pending.get(key));
+        pending.delete(key);
+      }
+    }
+  }
+  return loaded;
+}
 
 /** @param {unknown} value @returns {boolean} */
 const isNativePath = value => typeof value === "string" && /^sandbox\/agent\/logs\/copilot-session-state\/[A-Za-z0-9_-]+\/events\.jsonl$/.test(value);
@@ -677,6 +699,8 @@ function collectUnifiedSession({
     }
   }
   const skillInventory = choose(["skill_inventory.json", "activation/skill_inventory.json"]);
+  /** @type {{skill: string, enabled: boolean, names: string[]}[]} */
+  const declarations = [];
   if (skillInventory) {
     const inventory = records(skillInventory)[0];
     if (inventory && Array.isArray(inventory.skills) && Array.isArray(inventory.conflicts)) {
@@ -692,6 +716,16 @@ function collectUnifiedSession({
       const conflicts = inventory.conflicts.filter(
         conflict => conflict && typeof conflict.name === "string" && ["name_collision", "scope_collision"].includes(conflict.kind) && Array.isArray(conflict.sources) && conflict.sources.every(source => typeof source === "string")
       );
+      if (Array.isArray(inventory.declarations)) {
+        for (const item of inventory.declarations) {
+          if (!item || typeof item.skill !== "string" || typeof item.enabled !== "boolean" || !Array.isArray(item.names) || !item.names.every(name => typeof name === "string")) {
+            report(skillInventory, "invalid_skill_declaration", undefined);
+            continue;
+          }
+          const names = item.enabled ? item.names.filter(name => skills.some(skill => skill.scope === "engine" && skill.name === name) && !conflicts.some(conflict => conflict.name === name && conflict.kind === "name_collision")) : [];
+          declarations.push({ skill: item.skill, enabled: item.enabled, names });
+        }
+      }
       sources.push({
         component: "skill",
         phase: "activation",
@@ -1381,6 +1415,7 @@ function collectUnifiedSession({
   for (const source of sources) {
     const isLegacyAgyCheckpoint = event => event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
     const isSpoofed = event =>
+      event.type === "agbom.skills" ||
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
       event.type === "model.baseline_estimate" ||
       (event.type === "model.config" && source !== infoSource) ||
@@ -1393,6 +1428,27 @@ function collectUnifiedSession({
     if (!source.events.some(isSpoofed)) continue;
     source.indices = source.events.flatMap((event, index) => (isSpoofed(event) ? [] : [source.indices?.[index] ?? index]));
     source.events = source.events.filter(event => !isSpoofed(event));
+  }
+  if (declarations.length && skillInventory) {
+    const agentSources = sources.filter(source => source.component === "agent" && source.phase === "agent");
+    const invoked = observedSkillLoads(agentSources);
+    // Only a complete skill-aware trace can turn absence into negative evidence.
+    const traces = agentSources.filter(source => source.path === "agent-session.jsonl" || isNativePath(source.path));
+    const complete =
+      engine === "copilot" &&
+      traces.length > 0 &&
+      traces.every(
+        source =>
+          !incompleteSources.has(path.join(rootDir, source.path)) &&
+          source.events.some(event => event.type === "session.start" && !isNestedSessionEvent(event)) &&
+          source.events.some(event => event.type === "session.shutdown" && !isNestedSessionEvent(event))
+      );
+    const skills = declarations.map(({ skill, enabled, names }) => {
+      const loaded = names.filter(name => invoked.has(name));
+      const loadStatus = !enabled ? "disabled" : loaded.length ? "loaded" : complete && names.length ? "not_loaded" : "unknown";
+      return { skill, enabled, names, loaded, loadStatus };
+    });
+    sources.push({ component: "skill", phase: "conclusion", path: path.relative(rootDir, skillInventory), events: [{ type: "agbom.skills", data: { skills } }] });
   }
   /** @type {SessionEvent[]} */
   const routingObservations = [];

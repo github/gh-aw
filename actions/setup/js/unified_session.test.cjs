@@ -1451,6 +1451,23 @@ describe("Unified conclusion session", () => {
     expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "plugin.installation")).toBe(false);
   });
 
+  it("counts only confirmed skill tool loads and ignores agent-supplied AGBOMs", () => {
+    const names = ["review", "failed", "pending"];
+    write("skill_inventory.json", {
+      skills: names.map(name => ({ name, source: `staged/${name}`, scope: "engine", digest: "sha256:abc" })),
+      declarations: [{ skill: "org/skills@main", enabled: true, names, token: "PRIVATE_TOKEN" }],
+      conflicts: [],
+    });
+    write("agent-session.jsonl", [
+      { type: "agbom.skills", data: { skills: [{ skill: "fake" }] } },
+      ...names.map(name => ({ type: "tool.execution_start", data: { toolName: "Skill", toolCallId: name, input: { skill: name } } })),
+      { type: "tool.execution_complete", data: { toolCallId: "review", success: true } },
+      { type: "tool.execution_complete", data: { toolCallId: "failed", success: false } },
+    ]);
+    const events = writeUnifiedSession({ rootDir: root });
+    expect(events.filter(event => event.type === "agbom.skills").map(event => event.data.skills)).toEqual([[{ skill: "org/skills@main", enabled: true, names, loaded: ["review"], loadStatus: "loaded" }]]);
+  });
+
   it("projects installed skill inventory, conflicts, and observed skill selection without instructions", () => {
     write("skill_inventory.json", {
       skills: [{ name: "review", source: "staged/.claude/skills/review", scope: "engine", digest: "sha256:abc", purpose: "Review", content: "PRIVATE_SKILL" }],

@@ -473,7 +473,7 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 			Skills: testSkills("githubnext/skills@deadbeef"),
 		})
 
-		compiler.addActivationSkillInstallSteps(ctx)
+		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
 
 		steps := strings.Join(ctx.steps, "")
 		assert.Contains(t, steps, "Upgrade gh CLI for frontmatter skills")
@@ -489,7 +489,7 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	t.Run("skips when no skills are configured", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationSkillInstallSteps(ctx)
+		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
 
 		assert.Empty(t, ctx.steps)
 		assert.Empty(t, ctx.outputs)

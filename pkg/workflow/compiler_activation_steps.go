@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"path"
 	"strconv"
@@ -220,10 +221,37 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 	return fmt.Sprintf("%q", "Install frontmatter skill: "+identifier)
 }
 
-func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildContext) error {
 	skillRefs := ctx.data.Skills.References
 	if len(skillRefs) == 0 {
-		return
+		return nil
+	}
+
+	conditions := make(map[int]*skills.Condition)
+	for i, ref := range skillRefs {
+		if ref.Enabled != nil {
+			conditions[i+1] = ref.Enabled
+		}
+	}
+	if len(conditions) > 0 {
+		encoded, err := json.Marshal(struct {
+			Conditions map[int]*skills.Condition `json:"conditions"`
+			Variants   map[string][]string       `json:"variants"`
+		}{conditions, ctx.data.Experiments.Variants()})
+		if err != nil {
+			return fmt.Errorf("encode skill conditions: %w", err)
+		}
+		ctx.steps = append(ctx.steps,
+			"      - name: Resolve skill enablement\n",
+			"        id: resolve-skills\n",
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
+			"        env:\n",
+			formatYAMLEnv("          ", "GH_AW_SKILL_CONDITIONS", strings.ReplaceAll(string(encoded), "$", `\u0024`)),
+		)
+		if len(ctx.data.Experiments.Experiments) > 0 {
+			ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_ASSIGNMENTS", "${{ steps.pick-experiment.outputs.experiments }}"))
+		}
+		ctx.steps = append(ctx.steps, "        with:\n", "          script: |\n", generateGitHubScriptWithRequire("resolve_skills.cjs"))
 	}
 
 	engineID := resolveActivationEngineID(ctx.data)
@@ -240,6 +268,7 @@ func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildCont
 	}
 
 	c.addActivationSkillFailureCollectionStep(ctx)
+	return nil
 }
 
 func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildContext) {
@@ -248,8 +277,15 @@ func (c *compilerInputs) addActivationSkillUpgradeStep(ctx *activationJobBuildCo
 }
 
 func (c *compilation) addActivationSingleSkillInstallStep(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int, engineID, skillInstallAgentName, skillDir string) {
-	tokenExpr := c.resolveFrontmatterSkillToken(ctx, skillRef, stepNumber)
+	condition := ""
+	if skillRef.Enabled != nil {
+		condition = fmt.Sprintf("steps.resolve-skills.outputs.skill_%d == 'true'", stepNumber)
+	}
+	tokenExpr := c.resolveFrontmatterSkillToken(ctx, skillRef, stepNumber, condition)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: %s\n", frontmatterSkillStepName(skillRef.Skill, stepNumber)))
+	if condition != "" {
+		ctx.steps = append(ctx.steps, "        if: "+condition+"\n")
+	}
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_TOKEN: %s\n", tokenExpr))
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_INFO_ENGINE_ID", engineID))
@@ -263,7 +299,7 @@ func (c *compilation) addActivationSingleSkillInstallStep(ctx *activationJobBuil
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("install_frontmatter_skills.cjs"))
 }
 
-func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int) string {
+func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int, condition string) string {
 	tokenExpr := c.resolveActivationToken(ctx.data)
 	if skillRef.GitHubToken != "" {
 		tokenExpr = skillRef.GitHubToken
@@ -280,6 +316,7 @@ func (c *compilation) resolveFrontmatterSkillToken(ctx *activationJobBuildContex
 		"",
 		fmt.Sprintf("Generate GitHub App token for frontmatter skill %d", stepNumber),
 		stepID,
+		condition,
 	)...)
 	stepTokenExpr := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
 	if skillRef.GitHubApp.ShouldIgnoreMissingKey() {

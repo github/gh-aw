@@ -320,6 +320,7 @@ const EVENT_FIELDS = {
   "skill.invoked": { name: ["name"], path: ["path"], source: ["source"], trigger: ["trigger"], model: ["model"], invokedAtTurn: ["invokedAtTurn"] },
   "skill.context_delivered_ref": { interactionId: ["interactionId"], source: ["source"], contentId: ["contentId"] },
   "skill.inventory": { skills: ["skills"] },
+  "agbom.skills": { skills: ["skills"] },
   "skill.conflict": { name: ["name"], kind: ["kind"], sources: ["sources"] },
   "session.init": {
     sourceEngine: ["sourceEngine"],

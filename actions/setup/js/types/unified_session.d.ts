@@ -1097,6 +1097,14 @@ export interface SkillInventoryData {
   skills: { name: string; source: string; scope: string; digest: string; purpose?: string }[];
 }
 
+export interface RuntimeSkillData {
+  skill: string;
+  enabled: boolean;
+  names: string[];
+  loaded: string[];
+  loadStatus: "disabled" | "loaded" | "not_loaded" | "unknown";
+}
+
 export interface SkillConflictData {
   name: string;
   kind: "name_collision" | "scope_collision";
@@ -1256,6 +1264,7 @@ export interface UnifiedSessionEventDataMap {
   "model.baseline_estimate": ModelBaselineEstimateData;
   "routing.observation": RoutingObservationData;
   "skill.inventory": SkillInventoryData;
+  "agbom.skills": { skills: RuntimeSkillData[] };
   "skill.conflict": SkillConflictData;
   "skill.invoked": SkillInvokedData;
   "skill.context_delivered_ref": { interactionId?: JsonValue; source?: JsonValue; contentId?: JsonValue };
