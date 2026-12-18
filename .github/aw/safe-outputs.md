@@ -15,6 +15,8 @@ Safe outputs are the write path for agentic workflows. Keep the main agent job r
 
 For inline comments on pull-request code lines, use [`create-pull-request-review-comment`](safe-outputs-content.md#create-pull-request-review-comment).
 
+For versioned review evidence, use [`create-pull-request-artifact`](https://github.github.com/gh-aw/reference/safe-outputs-pull-requests/#pull-request-artifacts-create-pull-request-artifact), not a conversation comment or downloadable Actions artifact. Keep AI threat detection enabled. Evaluate the PR head, not the merge commit. Pass `head_sha` if the event lacks that PR's head. Reuse the same `name` and `artifact_type` (`generic` Markdown or `embedded_html` with `details`/`summary`, no scripts or resources). Pass `content` or a `file` basename under `/tmp/gh-aw/agent/`. Never include secrets, private logs or sensitive screenshots.
+
 ## Shared Rules
 
 - Prefer the most specific built-in safe output before creating a custom job.

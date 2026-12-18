@@ -198,6 +198,9 @@ func collectIssueTargetConfigs(config *SafeOutputsConfig) []safeOutputTargetConf
 
 func collectPullRequestTargetConfigs(config *SafeOutputsConfig) []safeOutputTargetConfig {
 	var configs []safeOutputTargetConfig
+	if config.CreatePullRequestArtifact != nil {
+		configs = append(configs, safeOutputTargetConfig{"create-pull-request-artifact", config.CreatePullRequestArtifact.Target})
+	}
 	if config.UpdatePullRequests != nil {
 		configs = append(configs, safeOutputTargetConfig{"update-pull-request", config.UpdatePullRequests.Target})
 	}

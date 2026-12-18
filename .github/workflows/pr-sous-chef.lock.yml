@@ -1965,6 +1965,40 @@ jobs:
                   "type": "object"
                 }
               },
+              "create_pull_request_artifact": {
+                "defaultMax": 1,
+                "fields": {
+                  "artifact_type": {
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "embedded_html"
+                    ]
+                  },
+                  "attachments": {
+                    "type": "array"
+                  },
+                  "content": {
+                    "type": "string",
+                    "maxLength": 32768,
+                    "rejectIfOversized": true
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "head_sha": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "required": true,
+                    "type": "string"
+                  },
+                  "pull_request_number": {
+                    "issueOrPRNumber": true
+                  }
+                },
+                "customValidation": "requiresOneOf:content,file"
+              },
               "create_pull_request_review_comment": {
                 "defaultMax": 1,
                 "fields": {

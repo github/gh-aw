@@ -1620,6 +1620,17 @@ describe("Safe Output Handler Manager", () => {
       expect(result.results[0].success).toBe(true);
     });
 
+    it("preserves partial PR artifact evidence when publication is indeterminate", async () => {
+      process.env.GH_AW_DETECTION_CONCLUSION = "success";
+      const type = "create_pull_request_artifact";
+      const artifact = { name: "Checks", outcome: "indeterminate", error_class: "invalid_response" };
+      const handler = vi.fn().mockResolvedValue({ success: false, operation_outcome: "indeterminate", error: "Unconfirmed", artifact: { ...artifact, content: "PRIVATE" } });
+      const { results } = await processMessages(new Map([[type, handler]]), [{ type, name: "Checks", content: "PRIVATE" }]);
+      const [event] = buildSafeOutputExecutions(results);
+      expect(event).toMatchObject({ status: "failed", operation_outcome: "indeterminate", artifact });
+      expect(JSON.stringify(event)).not.toContain("PRIVATE");
+    });
+
     it.each(["success", "warning", "failure", "skipped", ""])("requires a successful detector verdict for issue artifacts (got %j)", async conclusion => {
       process.env.GH_AW_DETECTION_CONCLUSION = conclusion;
       const handler = vi.fn().mockResolvedValue({ success: true });

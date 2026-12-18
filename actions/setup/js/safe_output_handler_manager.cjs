@@ -17,7 +17,7 @@ const { getStalePullRequestReason } = require("./pr_lifecycle.cjs");
 const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_REPO, SAFE_OUTPUT_E007, SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
 const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult, isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
 const { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } = require("./safe_output_dependencies.cjs");
-const { projectSafeOutputData, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
+const { projectSafeOutputData, projectPullRequestArtifact, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
 const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId, ISSUE_TARGET_ALIASES } = require("./temporary_id.cjs");
 const { generateMissingInfoSections } = require("./missing_info_formatter.cjs");
 const { setCollectedMissings } = require("./missing_messages_helper.cjs");
@@ -93,6 +93,7 @@ const HANDLER_MAP = {
   create_security_advisory: "./create_security_advisory.cjs",
   create_issue: "./create_issue.cjs",
   create_issue_artifact: "./create_issue_artifact.cjs",
+  create_pull_request_artifact: "./create_pull_request_artifact.cjs",
   add_comment: "./add_comment.cjs",
   comment_memory: "./comment_memory.cjs",
   create_discussion: "./create_discussion.cjs",
@@ -174,6 +175,7 @@ const MENTION_HANDLER_TYPES = new Set(["add_comment", "close_discussion", "creat
 const TARGET_SELECTOR_KINDS = {
   add_comment: "issue_or_pull_request",
   create_issue_artifact: "issue",
+  create_pull_request_artifact: "pull_request",
   update_issue: "issue",
   close_issue: "issue",
   set_issue_status: "issue",
@@ -316,6 +318,7 @@ const THREAT_WARNING_ABORT_TYPES = new Set([
   "upload_asset",
   "upload_artifact",
   "create_issue_artifact",
+  "create_pull_request_artifact",
   "upload_code_coverage",
   "dispatch_workflow",
   "dispatch_repository",
@@ -472,7 +475,7 @@ const connectorBudgetsByHandlerMap = new WeakMap();
 const localDiagnosticHandlers = new WeakSet();
 const handlerConfigurations = new WeakMap();
 const authorizationBatchContexts = new WeakMap();
-const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "create_issue_artifact", "set_issue_status"]);
+const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "create_issue_artifact", "create_pull_request_artifact", "set_issue_status"]);
 
 function trustedDescriptor(config, type, /** @type {any} */ message = null) {
   const descriptor = config[type] || {};
@@ -1485,7 +1488,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     const nativeIssueArtifact = type === "create_issue_artifact" && !scriptTypes.has(type) && !actionTypes.has(type) && !preparedAdapter;
     const preparedInputs = normalizeInvocationInputs(
       nativeIssueArtifact ? { ...message, artifact: undefined } : message,
-      preparedAdapter ? new Map() : temporaryIdMap,
+      preparedAdapter || type === "create_pull_request_artifact" ? new Map() : temporaryIdMap,
       getDefaultTargetRepo(descriptor),
       "",
       preservedTargetFields,
@@ -1796,8 +1799,8 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       return;
     }
 
-    const issueArtifactDetectionMissing = messageType === "create_issue_artifact" && detectionConclusion !== "success" && detectionConclusion !== "warning";
-    if (detectionConclusion === "failure" || detectionConclusionMissing || issueArtifactDetectionMissing) {
+    const artifactDetectionMissing = ["create_issue_artifact", "create_pull_request_artifact"].includes(messageType) && detectionConclusion !== "success" && detectionConclusion !== "warning";
+    if (detectionConclusion === "failure" || detectionConclusionMissing || artifactDetectionMissing) {
       // Defence in depth: a failure conclusion that is not a warn-mode tooling failure
       // (those are normalized to "warning" above), or a missing conclusion when detection
       // was required, never reaches safe_outputs in a valid run. Never apply outputs
@@ -2088,13 +2091,20 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       if (result && result.success === false && !result.deferred) {
         const errorMsg = result.error || "Handler returned success: false";
         core.error(`✗ Message ${i + 1} (${messageType}) failed: ${errorMsg}`);
+        const failedResult =
+          messageType === "merge_pull_request"
+            ? projectMergeFailure(result)
+            : {
+                ...(result.operation_outcome === "indeterminate" ? { operation_outcome: "indeterminate" } : {}),
+                ...(messageType === "create_pull_request_artifact" ? { artifact: projectPullRequestArtifact(result.artifact) } : {}),
+              };
         results.push({
           type: messageType,
           messageIndex: i,
           success: false,
           error: errorMsg,
           ...projectFailedHandlerEvidence(messageType, result, trustedRepoSelector(messageType, i)),
-          ...(messageType === "merge_pull_request" ? { result: projectMergeFailure(result) } : result.operation_outcome === "indeterminate" ? { result: { operation_outcome: "indeterminate" } } : {}),
+          ...(Object.keys(failedResult).length ? { result: failedResult } : {}),
         });
         // Track code-push failures for later comment annotations and conclusion reporting.
         if (CODE_PUSH_TYPES.has(messageType)) {

@@ -7,7 +7,7 @@ const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
 // Keep complete structured output small enough to fit in detector context.
-const issueArtifactEvidenceLimit = 64 * 1024;
+const artifactEvidenceLimit = 64 * 1024;
 const entryLimit = 256;
 
 const labels = {
@@ -15,6 +15,14 @@ const labels = {
   prompt_template: "aw-prompts/prompt-template.txt",
   prompt_import_tree: "aw-prompts/prompt-import-tree.json",
 };
+
+function artifactEvidenceFailure(warnings) {
+  if (!warnings.length) return "";
+  if (warnings.some(({ field }) => field === "agent_output")) {
+    return "Artifact publication requires readable, complete agent output; refusing to proceed.";
+  }
+  return "Artifact publication requires complete, readable detection evidence; refusing to proceed.";
+}
 
 function uninspectable(what, reason) {
   return `${what} was NOT analyzed: ${reason}. Treat this channel as unexamined rather than empty, and do not draw any conclusion about its contents. This is a staging or configuration failure, not evidence of a threat: do NOT report a threat on the basis of this notice alone.`;
@@ -73,7 +81,7 @@ function inspect(dir, relative, { probe = false, limit = fileLimit, budget = und
 
 /** @param {string} dir @param {{remaining:number}} [budget] */
 function inspectAgentOutput(dir, budget) {
-  return inspect(dir, "agent_output.json", process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? { limit: issueArtifactEvidenceLimit } : { budget });
+  return inspect(dir, "agent_output.json", process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? { limit: artifactEvidenceLimit } : { budget });
 }
 
 // Bound enumeration itself, not just the number of matching entries retained.
@@ -305,12 +313,14 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
 
   const output = inspectAgentOutput(dir, budget);
   let validOutput = false;
+  let hasPullRequestArtifacts = false;
   if (output.error) warn("agent_output", `Agent output at ${output.path} could not be read: ${output.error}.`);
   else if (!output.path) warn("agent_output", `Missing agent output file at ${path.join(dir, "agent_output.json")}. Detection will run without the agent's structured output.`);
   else if (!output.size) warn("agent_output", `Agent output file at ${output.path} is empty. Detection will run without the agent's structured output.`);
   else {
     try {
       const parsed = JSON.parse(output.content);
+      hasPullRequestArtifacts = Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_pull_request_artifact");
       validOutput = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT !== "true" || Array.isArray(parsed?.items);
       if (!validOutput) warn("agent_output", `Agent output file at ${output.path} does not contain an items array.`);
     } catch {
@@ -324,6 +334,7 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   return {
     inputs,
     outputSize: output.size,
+    hasPullRequestArtifacts,
     outputUnreadable: output.status === "unreadable",
     outputPath: output.error ? uninspectable("Agent output", "it could not be read") : output.path || "No agent output file found",
     activation,
@@ -342,4 +353,14 @@ function readHostPrompt(file) {
   return input.content;
 }
 
-module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect, inspectAgentOutput, listPatchFiles };
+module.exports = {
+  loadArtifacts,
+  labels,
+  uninspectable,
+  warning,
+  readHostPrompt,
+  inspect,
+  inspectAgentOutput,
+  listPatchFiles,
+  artifactEvidenceFailure,
+};
