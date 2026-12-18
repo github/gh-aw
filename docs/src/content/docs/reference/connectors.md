@@ -1578,7 +1578,8 @@ and [CaseComment fields and visibility](https://developer.salesforce.com/docs/pl
 Self-Service portal; it is not private from Salesforce users with Case access.
 Salesforce automations and notifications may still react. The golden stages
 only; staging performs the selected Case read but resolves no writer token and
-sends no comment request. A successful provider response, if separately
+sends no comment request. Without `staged: true`, the selected operation can
+resolve the writer token and post a live comment. A successful provider response, if separately
 authorized later, is not independent proof of persistence or visibility.
 
 ### GitLab
