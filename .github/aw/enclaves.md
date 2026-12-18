@@ -62,6 +62,8 @@ GitHub-hosted Ubuntu x86_64 KVM runners are supported. Self-hosted enclaves requ
 
 Starting with AWF `v0.29.29`, set `sandbox.agent.runtime: cloud-hypervisor` and use matching enclave runtimes. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture. For a two-VM HTTP server, use one `enclaves[].server` with `server.runtime: cloud-hypervisor` (default), a digest-pinned Linux/amd64 image and MCPG `v0.5.20` or newer. Access it through `enclave_http_request`.
 
+For browser checks, add `enclaves[].server.browser.image` with a registry-qualified `@sha256:` digest for Chromium and the AWF guest runner. Use AWF `v0.29.33` or newer (provisional minimum; verify AWF #13447 and #13465 are included) and MCPG `v0.5.20` or newer. The primary, server and browser must all use Cloud Hypervisor, without Docker fallback. Set `server.sensitivity` to `public` or `trusted`. Browser `readiness_timeout` defaults to 60 seconds and `receipts` to `true`. Use `enclave_browser_run` for a declarative sequence or `enclave_browser_open`, `enclave_browser_action` and `enclave_browser_close` for a session against the paired server.
+
 ### Legacy GitHub-hosted Docker primary with VM repository enclaves (AWF `v0.28.47`–`v0.29.28`)
 
 Set entry-level `runtime: cloud-hypervisor` on every enclave; omitted or `docker` runtimes cannot mix with VM entries. The compiler stages release-attested artifacts without changing the Docker primary's mounts or TTY.

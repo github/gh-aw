@@ -230,6 +230,10 @@ const AWFEnclaveCloudHypervisorMinVersion Version = "v0.28.47"
 // AWFServerEnclaveMinVersion supports the HTTP server contract including binary bodies and raw paths.
 const AWFServerEnclaveMinVersion Version = "v0.29.28"
 
+// AWFBrowserEnclaveMinVersion is the provisional floor for AWF #13447 and #13465.
+// Verify against the first release after v0.29.32 before updating the default pin.
+const AWFBrowserEnclaveMinVersion Version = "v0.29.33"
+
 // AWFEnclaveBackendMatchMinVersion requires matching backends and supports a VM primary with a server enclave.
 const AWFEnclaveBackendMatchMinVersion Version = "v0.29.29"
 

@@ -32,7 +32,7 @@ enclaves:
     timeout: 120
 ```
 
-To check connectivity, call `enclave_http_request` with `{"path":"/health"}`. This is the only tool on the `awf-enclave` route. AWF fixes the destination; the agent receives no direct URL or published port. Use an origin-relative path, not a full URL. The broker defaults to GET, accepts `bodyEncoding: "base64"` for binary request bodies, and supports `rawPath: true` to preserve the original path without changing the origin.
+To check connectivity, call `enclave_http_request` with `{"path":"/health"}`. This is the only tool on the `awf-enclave` route unless you add a browser. AWF fixes the destination; the agent receives no direct URL or published port. Use an origin-relative path, not a full URL. The broker defaults to GET, accepts `bodyEncoding: "base64"` for binary request bodies, and supports `rawPath: true` to preserve the original path without changing the origin.
 
 Server enclaves require AWF `v0.29.28` or newer and MCPG `v0.5.20` or newer. AWF `v0.29.28` requires a Docker primary. Starting with AWF `v0.29.29`, the primary and enclave runtimes must match. The default `server.runtime` is `cloud-hypervisor`; set `sandbox.agent.runtime: cloud-hypervisor` to run the primary and server in separate microVMs on a GitHub-hosted Ubuntu x86_64 KVM runner.
 
@@ -50,6 +50,26 @@ For example, a Juice Shop image that writes data and uploads can use `writable_p
 
 > [!CAUTION]
 > HTTP responses do not use repository disclosure budgets. Use only services whose responses may be returned in full to the agent. `server.sensitivity` is a required gh-aw compile-time policy, not an AWF field. Specify `public` or `trusted` to allow the HTTP tool. The compiler rejects `internal`, `confidential`, and `sealed` because the broker cannot enforce those restrictions. `trusted` does not grant credentials or additional network access.
+
+### Pair a browser with the server
+
+Add `browser` under the same `enclaves[].server` entry, alongside `image` and `port`. Replace the example digest with a pinned image containing headless Chromium and the AWF guest runner. The browser runs in a separate microVM and can reach only the paired server through AWF's proxy.
+
+```yaml
+browser:
+  image: ghcr.io/example/browser@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  readiness_timeout: 60
+  receipts: true
+  limits:
+    shm_limit: 256m
+    max_requests: 512
+```
+
+The compiler requires AWF `v0.29.33` or newer (provisional minimum; verify the release includes [#13447](https://github.com/github/gh-aw-firewall/pull/13447) and [#13465](https://github.com/github/gh-aw-firewall/pull/13465)) and MCPG `v0.5.20` or newer. Set `sandbox.agent.runtime: cloud-hypervisor`. Both `server.runtime` and `browser.runtime` default to `cloud-hypervisor` and reject Docker. Keep `server.sensitivity` at `public` or `trusted`.
+
+Use `enclave_browser_run` for a declarative sequence, or `enclave_browser_open`, `enclave_browser_action`, and `enclave_browser_close` for a session. These tools share the `awf-enclave` route with `enclave_http_request`.
+
+Browser receipts default to `true`. Set `redact_headers` to a list of unique lowercase header names for audit redaction. Browser `writable_paths` follow the server path rules. Browser `limits` also support `shm_limit` for Chromium and `max_static_asset_requests` for a separate asset budget. AWF starts the server before the browser, so allow time for both in the enclave lifetime.
 
 ## Repository executors
 

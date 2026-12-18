@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	stdcmp "cmp"
 	"errors"
 	"fmt"
 	"strconv"
@@ -173,6 +174,15 @@ func enabledEnclaveTools(workflowData *WorkflowData) []string {
 	return workflowData.Enclaves.EnabledTools()
 }
 
+func enclaveReadinessTimeoutMS(server *enclaves.ServerConfig) int {
+	if server == nil || server.Browser == nil {
+		return enclaveMCPReadinessTimeoutMS
+	}
+	// AWF starts both VMs sequentially and rejects gateway waits over ten minutes.
+	seconds := stdcmp.Or(server.ReadinessTimeout, 30) + stdcmp.Or(server.Browser.ReadinessTimeout, 60) + enclaveMCPTransportAllowance
+	return min(600000, max(enclaveMCPReadinessTimeoutMS, seconds*1000))
+}
+
 func enclaveToolTimeout(workflowData *WorkflowData) int {
 	if !enclavesEnabled(workflowData) {
 		return 0
@@ -209,6 +219,9 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		// repository guards can enforce a finite disclosure budget on them.
 		switch server.Sensitivity {
 		case "public", "trusted":
+			if server.Browser != nil {
+				return validateEnclaveComponentVersions(workflowData, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+			}
 			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 		default:
 			return fmt.Errorf("enclaves[].server.sensitivity %q requires disclosure controls unavailable for HTTP responses; use a repository enclave for restricted data", server.Sensitivity)

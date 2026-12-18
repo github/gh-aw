@@ -908,8 +908,73 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins, nil)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
+	browser := &enclaves.BrowserConfig{Image: "ghcr.io/example/browser@sha256:" + strings.Repeat("b", 64)}
+	data.Enclaves.Server().Browser = browser
+	configJSON, err = BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: newMainEngineRun(data, pins, nil)})
+	require.NoError(t, err)
+	require.Contains(t, configJSON, `"browser"`)
+	require.NoError(t, validateAWFConfigJSON(configJSON))
+	require.Error(t, validateAWFConfigJSON(strings.Replace(configJSON, browser.Image, "browser:latest", 1)))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"ghcr.io/example/api@sha256:`+strings.Repeat("a", 64)+`","port":3000,"healthcheck":"/"},"repos":[]}]}`))
+}
+
+func TestCompileBrowserEnclaveRejections(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    runtime: cloud-hypervisor
+    version: v0.29.32
+enclaves:
+  - server:
+      image: ghcr.io/example/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      port: 3000
+      healthcheck: /health
+      sensitivity: public
+      browser:
+        image: ghcr.io/example/browser@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+---
+Check the server.
+`
+	for _, tc := range []struct{ name, field, replacement, want string }{
+		{"old AWF", "", "", "server.browser requires AWF " + string(constants.AWFBrowserEnclaveMinVersion)},
+		{"server Docker", "server:", "server:\n      runtime: docker", "cloud-hypervisor"},
+		{"browser Docker", "browser:", "browser:\n        runtime: docker", "runtime"},
+		{"restricted", "public", "sealed", "sensitivity"},
+		{"zero timeout", "browser:", "browser:\n        readiness_timeout: 0", "readiness_timeout"},
+		{"unknown limit", "browser:", "browser:\n        limits: {unknown: 1}", "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "browser.md")
+			content := strings.Replace(workflow, tc.field, tc.replacement, 1)
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			require.ErrorContains(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path), tc.want)
+		})
+	}
+}
+
+func TestBrowserEnclavePolicy(t *testing.T) {
+	data := enclaveWorkflowData(false, false, 0, 0)
+	data.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	server := &enclaves.ServerConfig{Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64), Port: 3000, Healthcheck: "/", Sensitivity: "public"}
+	data.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
+	assert.Equal(t, 120000, enclaveReadinessTimeoutMS(server))
+	server.Browser = &enclaves.BrowserConfig{Image: "ghcr.io/example/browser@sha256:" + strings.Repeat("b", 64)}
+	assert.Equal(t, 150000, enclaveReadinessTimeoutMS(server))
+	server.ReadinessTimeout, server.Browser.ReadinessTimeout = 300, 300
+	assert.Equal(t, 600000, enclaveReadinessTimeoutMS(server))
+	data.Network.Firewall.Version = "v0.29.32"
+	require.ErrorContains(t, validateEnclavesConfig(data), "server.browser requires AWF "+string(constants.AWFBrowserEnclaveMinVersion))
+	data.Network.Firewall.Version = string(constants.AWFBrowserEnclaveMinVersion)
+	require.NoError(t, validateEnclavesConfig(data))
+	server.Sensitivity = "sealed"
+	require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
+	server.Sensitivity = "trusted"
+	data.Sandbox.MCP = &sandbox.MCPConfig{Version: "v0.5.19"}
+	require.ErrorContains(t, validateEnclavesConfig(data), "requires MCPG")
 }
 
 func TestServerEnclavePolicy(t *testing.T) {
