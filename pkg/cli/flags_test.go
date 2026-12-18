@@ -103,7 +103,7 @@ func TestDurationTimeoutFlags(t *testing.T) {
 				{"-1", -time.Minute},
 			} {
 				cmd := command.new()
-				require.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+				require.Contains(t, cmd.Flags().Lookup("timeout").Usage, "integer minutes or a Go duration")
 				require.NoError(t, cmd.ParseFlags([]string{"--timeout=" + tc.input}))
 				got, err := cmd.Flags().GetDuration("timeout")
 				require.NoError(t, err)

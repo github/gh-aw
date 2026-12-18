@@ -57,18 +57,25 @@ func NewDoctorCommand() *cobra.Command {
   gh aw doctor --json
   gh aw doctor --repo github/gh-aw
   gh aw doctor --repo github/gh-aw --json
-  gh aw doctor --repo github/gh-aw --dir ./gh-aw --require-owner-type org`,
+  gh aw doctor --repo github/gh-aw --checkout-dir ./gh-aw --require-owner-type org`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repo, _ := cmd.Flags().GetString("repo")
 			jsonOutput, _ := cmd.Flags().GetBool("json")
 			dir, _ := cmd.Flags().GetString("dir")
+			checkoutDir, _ := cmd.Flags().GetString("checkout-dir")
+			if dir != "" && checkoutDir != "" && dir != checkoutDir {
+				return errors.New("--checkout-dir and deprecated --dir cannot specify different paths")
+			}
+			if checkoutDir != "" {
+				dir = checkoutDir
+			}
 			requireOwnerType, _ := cmd.Flags().GetString("require-owner-type")
 			verbose, _ := cmd.Flags().GetBool("verbose")
 
 			if repo == "" {
-				if cmd.Flags().Changed("dir") || cmd.Flags().Changed("require-owner-type") {
-					return errors.New("--dir and --require-owner-type require --repo")
+				if cmd.Flags().Changed("dir") || cmd.Flags().Changed("checkout-dir") || cmd.Flags().Changed("require-owner-type") {
+					return errors.New("--checkout-dir (formerly --dir) and --require-owner-type require --repo")
 				}
 
 				doctorCommandLog.Print("Running authentication diagnostics (no --repo provided)")
@@ -89,7 +96,9 @@ func NewDoctorCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringP("repo", "r", "", repoNoHostUsage)
-	cmd.Flags().StringP("dir", "d", "", "Checkout directory to inspect (defaults to the repo name)")
+	cmd.Flags().String("checkout-dir", "", "Checkout directory to inspect (defaults to the repo name)")
+	cmd.Flags().StringP("dir", "d", "", "Deprecated alias for --checkout-dir")
+	_ = cmd.Flags().MarkDeprecated("dir", "use --checkout-dir instead")
 	cmd.Flags().String("require-owner-type", "any", "Require a specific owner type: any, org, or user")
 	addJSONFlag(cmd)
 

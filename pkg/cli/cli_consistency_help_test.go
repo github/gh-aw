@@ -37,8 +37,50 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	assert.Contains(t, NewEditCommand().Long, `"path=value"`)
 
 	for _, cmd := range []*cobra.Command{NewLogsCommand(), NewForecastCommand(), NewTrialCommand(validateEngineStub)} {
-		assert.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+		assert.Contains(t, cmd.Flags().Lookup("timeout").Usage, "integer minutes or whole-minute durations")
 	}
+	for _, cmd := range []*cobra.Command{NewAuditCommand(), NewHealthCommand(), NewValueCommand(), newLogsEpisodeCommand()} {
+		assert.Contains(t, cmd.Flags().Lookup("timeout").Usage, "integer minutes or a Go duration")
+	}
+
+	sessions, _, err := NewSessionsCommand().Find([]string{"download"})
+	require.NoError(t, err)
+	assert.NotNil(t, sessions.Flags().Lookup("file"))
+	assert.Equal(t, "use --file instead", sessions.Flags().Lookup("output").Deprecated)
+	for _, tc := range []struct {
+		name    string
+		flags   map[string]string
+		want    string
+		wantErr string
+	}{
+		{name: "canonical file flag", flags: map[string]string{"file": "session.jsonl"}, want: "session.jsonl"},
+		{name: "deprecated output flag", flags: map[string]string{"output": "session.jsonl"}, want: "session.jsonl"},
+		{name: "same value on both flags", flags: map[string]string{"file": "session.jsonl", "output": "session.jsonl"}, want: "session.jsonl"},
+		{name: "conflicting paths", flags: map[string]string{"file": "session.jsonl", "output": "other.jsonl"}, wantErr: "--file and deprecated --output cannot specify different paths"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd, _, err := NewSessionsCommand().Find([]string{"download"})
+			require.NoError(t, err)
+			for name, value := range tc.flags {
+				require.NoError(t, cmd.Flags().Set(name, value))
+			}
+			got, err := sessionOutputPath(cmd)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+
+	logs := NewLogsCommand()
+	assert.NotNil(t, logs.Flags().Lookup("no-staged"))
+	assert.Equal(t, "use --no-staged instead", logs.Flags().Lookup("exclude-staged").Deprecated)
+	assert.Contains(t, NewHealthCommand().Flags().Lookup("start-date").Usage, "cannot be combined with --days")
+	assert.Contains(t, NewHealthCommand().Long, "Named checks (one workflow argument)")
+	assert.Contains(t, NewJSONSchemaCommand().Long, "Valid schemas: audit, logs, logs-jsonl")
+	assert.Equal(t, codespacesCurrentRepoSentinel, NewInitCommand().Flags().Lookup("codespaces").NoOptDefVal)
 }
 
 func TestRestrictedRepositoryFlagHelp(t *testing.T) {
@@ -160,15 +202,21 @@ func TestCLIDocsReflectStatusAuditExperimentsAndGradersCommands(t *testing.T) {
 	assert.Contains(t, text, "Use `--json` to inspect the raw `on` data, including schedules", "status docs should direct schedule inspection to JSON output")
 	assert.Contains(t, text, "runs codemods, action version updates, and workflow compilation by default and uses `--no-fix` to skip all three steps", "upgrade docs should explain the inverse --fix/--no-fix behavior")
 	assert.Contains(t, text, "Print the current version and build information for the gh aw CLI extension.", "version docs should match the command help text")
-	assert.Contains(t, text, "**Options:** `--repo/-r`, `--dir/-d`, `--require-owner-type`, `--json/-j`", "doctor docs should include the --dir shorthand")
+	assert.Contains(t, text, "**Options:** `--repo/-r`, `--checkout-dir`, `--dir/-d` (deprecated alias for `--checkout-dir`), `--require-owner-type`, `--json/-j`", "doctor docs should include the new checkout flag and legacy alias")
 	assert.Contains(t, text, "`--require-owner-type` accepts `any`, `user`, or `org` and defaults to `any`", "doctor docs should document the full owner type set and default")
-	assert.Contains(t, text, "`--dir` and `--require-owner-type` require `--repo`", "doctor docs should document the repo requirement for repository-only flags")
+	assert.Contains(t, text, "both directory flags and `--require-owner-type` require `--repo`", "doctor docs should document the repo requirement for repository-only flags")
 	assert.Contains(t, text, "Outside a checkout, run `gh auth login --hostname <host>` to authenticate and set `GH_HOST=<host>` so repository diagnostics target the correct host.", "doctor docs should explain that enterprise hosts outside a checkout require both authentication and host selection")
 	assert.Contains(t, text, "`doctor --repo` currently accepts `owner/repo` only.", "doctor docs should explicitly distinguish their narrower repo format")
 	assert.Contains(t, text, "For repository scope, `--repo` currently accepts `owner/repo` only.", "env docs should explicitly distinguish their narrower repo format")
 	assert.Contains(t, text, "**Options:** `--engine/-e` ("+engineFlagHelpList+"), `--non-interactive`, `--repo/-r`", "secrets bootstrap docs should include the --repo shorthand")
 	assert.Contains(t, text, "**Options:** `--concurrency`, `--days`, `--period`, `--sample`, `--eval`, `--timeout`, `--repo/-r`, `--json/-j`", "forecast docs should include --concurrency")
-	assert.Contains(t, text, "| `-h`, `--help` | Show help (`gh aw help [command]` for command-specific help) |\n| `-v`, `--verbose` | Enable verbose output showing detailed information |\n| `--banner` | Display ASCII logo banner with purple GitHub color theme |", "global options table rows should remain contiguous")
+	assert.Contains(t, text, "| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check for this invocation |")
+	assert.Contains(t, text, "| `--update-gh-aw-version[=current]` | Set `gh_aw_version` in `aw.json` to the running version, or to a compatible range supplied with `=` |")
+	assert.Contains(t, text, "accept only whole-minute durations; the other commands listed here accept sub-minute durations")
+	assert.Contains(t, text, "#### `json-schema`")
+	assert.Contains(t, text, "`--file` (output file), `--output/-o` (deprecated alias for `--file`)")
+	assert.Contains(t, text, "`--exclude-staged` (deprecated alias for `--no-staged`)")
+	assert.Contains(t, text, "Valid schemas are `audit`, `logs`, and `logs-jsonl`.")
 }
 
 func TestCLIDocsDocumentTimeoutFlagFormats(t *testing.T) {
@@ -181,12 +229,12 @@ func TestCLIDocsDocumentTimeoutFlagFormats(t *testing.T) {
 	require.NoError(t, err, "should read CLI setup docs")
 
 	text := string(content)
-	assert.Contains(t, text, "| `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |")
-	assert.Contains(t, text, "| `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |")
+	assert.Contains(t, text, "| `audit` | Integer minutes or Go duration | `0s` | `--timeout 5m` | No additional deadline |")
+	assert.Contains(t, text, "| `health` | Integer minutes or Go duration | `2m0s` | `--timeout 5m` | Disables its collection deadline |")
 	assert.Contains(t, text, "| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |")
-	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |")
-	assert.Contains(t, text, "| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |")
-	assert.Contains(t, text, "| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |")
+	assert.Contains(t, text, "| `logs episode` | Integer minutes or Go duration | `5m0s` | `--timeout 10` or `--timeout 10m` | Rejected |")
+	assert.Contains(t, text, "| `logs`, `forecast` | Integer minutes or whole-minute duration | `0s` | `--timeout 5` or `--timeout 5m` | No timeout |")
+	assert.Contains(t, text, "| `trial` | Integer minutes or whole-minute duration | `30m0s` | `--timeout 10` or `--timeout 10m` | No timeout |")
 	assert.Equal(t, 2, strings.Count(text, "`--repos`, `--interactive/-i`, `--dry-run`"))
 }
 

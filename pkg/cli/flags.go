@@ -15,6 +15,10 @@ type minuteTimeoutValue struct {
 	pflag.Value
 }
 
+func (v minuteTimeoutValue) Type() string {
+	return "minutes"
+}
+
 func (v minuteTimeoutValue) Set(value string) error {
 	if minutes, err := parseTimeoutMinutes(value); err == nil {
 		return v.Value.Set(strconv.FormatInt(minutes, 10))
@@ -71,9 +75,10 @@ func allowMinuteDurationTimeout(cmd *cobra.Command) {
 }
 
 func addMinuteTimeoutFlag(cmd *cobra.Command, defaultValue int, usage string) {
-	cmd.Flags().Int("timeout", defaultValue, "Accepts `minutes|duration` (whole minutes, e.g. 10 or 1h). "+usage)
+	cmd.Flags().Int("timeout", defaultValue, "Accepts integer minutes or whole-minute durations (e.g. 10 or 1h). "+usage)
 	flag := cmd.Flags().Lookup("timeout")
 	flag.Value = minuteTimeoutValue{Value: flag.Value}
+	flag.DefValue = (time.Duration(defaultValue) * time.Minute).String()
 }
 
 const engineFlagHelpList = "copilot, claude, codex, gemini, pi, agy (experimental)"

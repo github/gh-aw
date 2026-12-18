@@ -27,6 +27,8 @@ func TestNewDoctorCommand(t *testing.T) {
 	assert.NotNil(t, cmd.Flags().Lookup("json"), "should expose --json flag")
 	assert.NotNil(t, cmd.Flags().Lookup("repo"), "should expose --repo flag")
 	assert.NotNil(t, cmd.Flags().Lookup("dir"), "should expose --dir flag")
+	assert.NotNil(t, cmd.Flags().Lookup("checkout-dir"), "should expose --checkout-dir flag")
+	assert.Equal(t, "use --checkout-dir instead", cmd.Flags().Lookup("dir").Deprecated)
 	assert.NotNil(t, cmd.Flags().Lookup("require-owner-type"), "should expose --require-owner-type flag")
 	assert.False(t, cmd.HasSubCommands())
 	assert.Contains(t, cmd.Flags().Lookup("repo").Usage, "owner/repo format only", "doctor --repo help should explicitly document its narrower repo format")
@@ -129,7 +131,7 @@ func TestDoctorCommandRunsRepositoryCheckWhenRepoProvided(t *testing.T) {
 	var verbose bool
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output showing detailed information")
 	root.AddCommand(NewDoctorCommand())
-	root.SetArgs([]string{"doctor", "--repo", "github/gh-aw", "--dir", ".", "--require-owner-type", "org", "--json", "--verbose"})
+	root.SetArgs([]string{"doctor", "--repo", "github/gh-aw", "--checkout-dir", ".", "--require-owner-type", "org", "--json", "--verbose"})
 
 	require.NoError(t, root.Execute())
 	assert.Equal(t, "github/gh-aw", got.Repo)
@@ -170,9 +172,10 @@ func TestDoctorCommandRejectsRepoOnlyFlagsWithoutRepo(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "dir only", args: []string{"doctor", "--dir", "."}},
+		{name: "checkout-dir only", args: []string{"doctor", "--checkout-dir", "."}},
+		{name: "deprecated dir only", args: []string{"doctor", "--dir", "."}},
 		{name: "require-owner-type only", args: []string{"doctor", "--require-owner-type", "org"}},
-		{name: "dir and require-owner-type", args: []string{"doctor", "--dir", ".", "--require-owner-type", "org"}},
+		{name: "checkout-dir and require-owner-type", args: []string{"doctor", "--checkout-dir", ".", "--require-owner-type", "org"}},
 	}
 
 	for _, tc := range tests {
@@ -199,7 +202,7 @@ func TestDoctorCommandRejectsRepoOnlyFlagsWithoutRepo(t *testing.T) {
 
 			err := root.Execute()
 			require.Error(t, err)
-			assert.Equal(t, "--dir and --require-owner-type require --repo", err.Error())
+			assert.Equal(t, "--checkout-dir (formerly --dir) and --require-owner-type require --repo", err.Error())
 		})
 	}
 }

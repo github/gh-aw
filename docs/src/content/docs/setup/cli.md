@@ -28,17 +28,17 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 ### Timeout flag formats
 
-The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
+The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. `logs`, `forecast`, and `trial` accept only whole-minute durations; the other commands listed here accept sub-minute durations where their limits allow. Defaults below use Go duration notation for consistency. Zero disables a deadline, means no additional deadline, or is rejected as shown:
 
 | Command | Accepted value | Default | Example | Meaning of `0` |
 |---------|----------------|---------|---------|----------------|
-| `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
-| `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
-| `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
+| `audit` | Integer minutes or Go duration | `0s` | `--timeout 5m` | No additional deadline |
+| `health` | Integer minutes or Go duration | `2m0s` | `--timeout 5m` | Disables its collection deadline |
+| `value` | Positive integer minutes or Go duration | `5m0s` | `--timeout 10m` | Rejected |
 | `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
-| `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
-| `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
-| `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |
+| `logs episode` | Integer minutes or Go duration | `5m0s` | `--timeout 10` or `--timeout 10m` | Rejected |
+| `logs`, `forecast` | Integer minutes or whole-minute duration | `0s` | `--timeout 5` or `--timeout 5m` | No timeout |
+| `trial` | Integer minutes or whole-minute duration | `30m0s` | `--timeout 10` or `--timeout 10m` | No timeout |
 
 ### Dry-run flag meanings
 
@@ -130,6 +130,8 @@ See the [setup-cli action README](https://github.com/github/gh-aw/blob/main/acti
 | `-v`, `--verbose` | Enable verbose output showing detailed information |
 | `--banner` | Display ASCII logo banner with purple GitHub color theme |
 | `--version` | Print the current version |
+| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check for this invocation |
+| `--update-gh-aw-version[=current]` | Set `gh_aw_version` in `aw.json` to the running version, or to a compatible range supplied with `=` |
 
 For invalid nested command paths, `gh aw` now fails explicitly instead of falling back to parent help output. For example, `gh aw secrets gh --help` returns an unknown-command error rather than reprinting `gh aw secrets` help.
 
@@ -355,12 +357,12 @@ When running inside a GitHub Enterprise checkout and `GH_HOST` is unset, `doctor
 gh aw doctor
 gh aw doctor --json
 gh aw doctor --repo github/gh-aw
-gh aw doctor --repo github/gh-aw --dir ./gh-aw --require-owner-type org
+gh aw doctor --repo github/gh-aw --checkout-dir ./gh-aw --require-owner-type org
 ```
 
-**Options:** `--repo/-r`, `--dir/-d`, `--require-owner-type`, `--json/-j`
+**Options:** `--repo/-r`, `--checkout-dir`, `--dir/-d` (deprecated alias for `--checkout-dir`), `--require-owner-type`, `--json/-j`
 
-Use `--repo` to verify a specific repository exists and inspect the local checkout that should correspond to it. `--require-owner-type` accepts `any`, `user`, or `org` and defaults to `any`; `--dir` and `--require-owner-type` require `--repo`.
+Use `--repo` to verify a specific repository exists and inspect the local checkout that should correspond to it. `--checkout-dir` selects the checkout directory; `--dir/-d` remains a deprecated compatibility alias. `--require-owner-type` accepts `any`, `user`, or `org` and defaults to `any`; both directory flags and `--require-owner-type` require `--repo`.
 
 Doctor queries the latest stable gh-aw release on GitHub.com with a 15-second timeout and compares semantic versions with the running CLI. `--json` includes a `release` check. Older versions produce upgrade guidance; development builds and failed lookups are reported explicitly. Doctor never upgrades automatically.
 
@@ -857,7 +859,7 @@ cat run-ids.txt | gh aw logs --stdin --repo owner/repo   # required for bare num
 gh aw logs --runtime cloud-hypervisor                    # Filter to runs using a specific sandbox agent runtime
 ```
 
-**Options:** `--additional-grader`, `--after-run-id`, `--artifacts`, `--audit`, `--before-run-id`, `--cache-before`, `--cached-jsonl`, `--count/-c`, `--delivery`, `--drain3-weights`, `--only-dry-run`, `--end-date`, `--engine/-e`, `--episodes`, `--evals`, `--exclude-staged`, `--filtered-integrity`, `--firewall`, `--format`, `--graders`, `--harbor`, `--ignore-workflow-runs`, `--json/-j`, `--last`, `--max-github-api-rate-limit`, `--max-storage`, `--no-dry-run`, `--no-firewall`, `--adoption`, `--adoption-dir`, `--output/-o`, `--parse`, `--prune-older-runs`, `--ref`, `--report-file`, `--repo/-r`, `--retained`, `--runtime`, `--safe-output`, `--start-date`, `--stdin`, `--summary-file`, `--timeout`, `--tool-graph`, `--train`
+**Options:** `--additional-grader`, `--after-run-id`, `--artifacts`, `--audit`, `--before-run-id`, `--cache-before`, `--cached-jsonl`, `--count/-c`, `--delivery`, `--drain3-weights`, `--only-dry-run`, `--end-date`, `--engine/-e`, `--episodes`, `--evals`, `--no-staged`, `--exclude-staged` (deprecated alias for `--no-staged`), `--filtered-integrity`, `--firewall`, `--format`, `--graders`, `--harbor`, `--ignore-workflow-runs`, `--json/-j`, `--last`, `--max-github-api-rate-limit`, `--max-storage`, `--no-dry-run`, `--no-firewall`, `--adoption`, `--adoption-dir`, `--output/-o`, `--parse`, `--prune-older-runs`, `--ref`, `--report-file`, `--repo/-r`, `--retained`, `--runtime`, `--safe-output`, `--start-date`, `--stdin`, `--summary-file`, `--timeout`, `--tool-graph`, `--train`
 
 `logs` defaults `--artifacts` to `usage` for faster, compact downloads. When usage lacks `aw_info.json`, metadata is fetched from the compact `info` artifact before falling back to legacy activation artifacts. The `--last` flag is an alias for `--count/-c`.
 `--only-dry-run` selects only dry-run runs; `--no-dry-run` excludes them. These filters are mutually exclusive and work with workflow targets or `--stdin`. The old `--dry-run` name remains available as a deprecated alias for `--only-dry-run`. Older valid metadata without `dry_run` counts as a normal run; missing or malformed `aw_info.json` is excluded when either filter is active. Unified sessions preserve the flag as `workflow.info.data.dryRun`, and audit engine configuration exposes `dry_run`.
@@ -1099,12 +1101,12 @@ Runs from older `gh-aw` versions are parsed into the current unified format from
 ```bash wrap
 gh aw sessions download 1234567890 --repo owner/repo
 gh aw sessions download https://github.com/owner/repo/actions/runs/1234567890 --format markdown
-gh aw sessions download 1234567890 -o session.jsonl
-gh aw sessions download 1234567890 --atif -o session.atif
+gh aw sessions download 1234567890 --file session.jsonl
+gh aw sessions download 1234567890 --atif --file session.atif
 ```
 
 **Options:** `--atif` (ATIF-v1.8 JSON instead of JSONL), `--format` (`jsonl` or `markdown`; default: `jsonl`),
-`--output/-o` (output file), `--repo/-r` (`[HOST/]owner/repo`; defaults to the
+`--file` (output file), `--output/-o` (deprecated alias for `--file`), `--repo/-r` (`[HOST/]owner/repo`; defaults to the
 current repository).
 
 JSONL preserves the complete unified session payload. Markdown uses the shared,
@@ -1853,7 +1855,7 @@ Imports use the compiler's resolver, including remote fetches, import-input subs
 
 #### `json-schema`
 
-Print the JSON Schema for structured command output.
+Print the JSON Schema for structured command output. Valid schemas are `audit`, `logs`, and `logs-jsonl`.
 
 ```bash wrap
 gh aw json-schema audit        # Schema for gh aw audit --json

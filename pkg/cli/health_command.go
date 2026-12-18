@@ -61,7 +61,7 @@ With a workflow name, shows detailed metrics including:
 - Warnings when success rate drops below threshold
 - Work-queue diagnostics when a selected published workflow uses work-queue
 
-Named checks scan non-PR runs on the repository's default branch before reviewing PR and other
+Named checks (one workflow argument) scan non-PR runs on the repository's default branch before reviewing PR and other
 branch runs, even when a PR's source branch has the default branch's name.
 Their failures may reflect unmerged code rather than a default-branch regression.
 Within each pass, inventories failure signals from run-list payloads, verifies one
@@ -154,12 +154,12 @@ func NewHealthCommand() *cobra.Command {
 
 func addHealthFlags(cmd *cobra.Command) {
 	cmd.Flags().Int("days", 7, "Maximum evidence horizon in days (allowed values: 7, 30, or 90)")
-	cmd.Flags().String("start-date", "", "Include runs created at or after this UTC date, RFC3339 timestamp, or relative time (e.g. -24h)")
+	cmd.Flags().String("start-date", "", "Include runs created at or after this UTC date, RFC3339 timestamp, or relative time (e.g. -24h; cannot be combined with --days)")
 	cmd.Flags().String("end-date", "", "Include runs created at or before this UTC date, RFC3339 timestamp, or relative time (default: now)")
 	cmd.MarkFlagsMutuallyExclusive("days", "start-date")
 	cmd.Flags().Float64("threshold", 80.0, "Success rate threshold for warnings (percentage)")
 	cmd.Flags().String("logs-dir", defaultLogsOutputDir, "Existing logs cache for failure clustering and sub-agent failures (reports cache compatibility; no artifact downloads)")
-	cmd.Flags().Duration("timeout", 2*time.Minute, "Maximum collection `minutes|duration` (e.g., 5, 30s or 5m; 0 disables the deadline). Returns explicitly partial results when exhausted")
+	cmd.Flags().Duration("timeout", 2*time.Minute, "Accepts integer minutes or a Go duration. Maximum collection time (e.g., 5, 30s or 5m; 0 disables the deadline). Returns explicitly partial results when exhausted")
 	allowMinuteDurationTimeout(cmd)
 	cmd.Flags().Bool("full", false, "Include per-workflow and full failure evidence in the fleet report")
 	cmd.Flags().String("checkpoint", "", "Create or resume a private fleet checkpoint at this path")

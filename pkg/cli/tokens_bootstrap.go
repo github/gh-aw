@@ -40,7 +40,7 @@ in workflow inputs or prompts. Presence of an Actions secret does not prove prov
 	}
 
 	cmd.Flags().BoolVar(&nonInteractiveFlag, "non-interactive", false, "Check secrets without prompting (display-only mode)")
-	cmd.Flags().StringVarP(&engineFlag, "engine", "e", "", "Check tokens for specific engine ("+engineFlagHelpList+")")
+	cmd.Flags().StringVarP(&engineFlag, "engine", "e", "", "Select an engine whose tokens to check ("+engineFlagHelpList+")")
 	addRepoFlag(cmd)
 
 	return cmd

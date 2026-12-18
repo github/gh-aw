@@ -256,7 +256,7 @@ func TestInitCommandCodespacesFlagParsing(t *testing.T) {
 		{
 			name:      "bare flag uses no-opt default",
 			args:      []string{"--codespaces"},
-			wantValue: " ",
+			wantValue: codespacesCurrentRepoSentinel,
 			wantArgs:  nil,
 		},
 		{

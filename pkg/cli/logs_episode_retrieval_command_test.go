@@ -18,7 +18,7 @@ import (
 )
 
 func TestEpisodeRetrievalTimeoutFlag(t *testing.T) {
-	require.Contains(t, newLogsEpisodeCommand().UsageString(), "--timeout minutes|duration")
+	require.Contains(t, newLogsEpisodeCommand().Flags().Lookup("timeout").Usage, "integer minutes or a Go duration")
 	for _, tc := range []struct {
 		input   string
 		want    time.Duration

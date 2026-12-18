@@ -72,7 +72,7 @@ const logsCommandExampleTemplate = `  # Basic usage
   %[1]s logs --filtered-integrity      # Filter logs containing items that were filtered by gateway integrity checks
   %[1]s logs --evals                    # Filter logs from workflows with evals results
   %[1]s logs --graders                  # Filter logs from workflows with grader results
-  %[1]s logs --exclude-staged          # Exclude staged workflow runs from results
+  %[1]s logs --no-staged               # Exclude staged workflow runs from results
 
   # Run ID range filtering
   %[1]s logs --after-run-id 1000       # Filter runs after run ID 1000
@@ -460,7 +460,7 @@ func loadCommonLogsOptions(cmd *cobra.Command) (LogsDownloadOptions, error) { //
 		RepoOverride:          getStringFlag(cmd, "repo"),
 		Verbose:               getBoolFlag(cmd, "verbose"),
 		ToolGraph:             getBoolFlag(cmd, "tool-graph"),
-		NoStaged:              getBoolFlag(cmd, "exclude-staged"),
+		NoStaged:              resolveDeprecatedBoolFlag(cmd, "no-staged", "exclude-staged"),
 		DryRun:                getBoolFlag(cmd, "only-dry-run") || getBoolFlag(cmd, "dry-run"),
 		NoDryRun:              getBoolFlag(cmd, "no-dry-run"),
 		FirewallOnly:          getBoolFlag(cmd, "firewall"),
@@ -709,7 +709,9 @@ func addLogsCommandFlags(logsCmd *cobra.Command, validArtifactSets string) {
 	logsCmd.Flags().StringSlice("ignore-workflow-runs", nil, "Workflow run IDs or slug/ID values to exclude (slug is informational; matching uses the numeric ID)")
 	addRepoFlag(logsCmd)
 	logsCmd.Flags().Bool("tool-graph", false, "Generate Mermaid tool sequence graph from agent logs")
-	logsCmd.Flags().Bool("exclude-staged", false, "Exclude workflow runs that executed in staged mode (safe outputs previewed but not applied)")
+	logsCmd.Flags().Bool("no-staged", false, "Exclude workflow runs that executed in staged mode (safe outputs previewed but not applied)")
+	logsCmd.Flags().Bool("exclude-staged", false, "Deprecated alias for --no-staged")
+	_ = logsCmd.Flags().MarkDeprecated("exclude-staged", "use --no-staged instead")
 	logsCmd.Flags().Bool("only-dry-run", false, "Filter to only dry-run workflow runs; does not preview log collection")
 	logsCmd.Flags().Bool("dry-run", false, "Deprecated alias for --only-dry-run")
 	_ = logsCmd.Flags().MarkDeprecated("dry-run", "use --only-dry-run to filter workflow runs")

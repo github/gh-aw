@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const codespacesCurrentRepoSentinel = "current repository"
+
 var initCommandLog = logger.New("cli:init_command")
 
 // NewInitCommand creates the init command
@@ -110,10 +112,12 @@ After running this command, you can:
 				mcp = mcpFlag
 			}
 
-			// Trim the codespace repos string after parsing. With NoOptDefVal set, bare
-			// --codespaces becomes the current-repo sentinel while explicit values use
-			// --codespaces=<repo1,repo2>.
+			// With NoOptDefVal set, bare --codespaces uses a readable sentinel that
+			// resolves to the current repository. Explicit values use --codespaces=<repo1,repo2>.
 			codespaceReposStr = strings.TrimSpace(codespaceReposStr)
+			if codespaceReposStr == codespacesCurrentRepoSentinel {
+				codespaceReposStr = ""
+			}
 
 			// Parse codespace repos from comma-separated string
 			var codespaceRepos []string
@@ -159,10 +163,9 @@ After running this command, you can:
 	cmd.Flags().Bool("no-gitattributes", false, "Skip updating .gitattributes file")
 	cmd.Flags().String("codespaces", "", "Create devcontainer.json for GitHub Codespaces with agentic workflow support. Specify comma-separated repository names in the same organization (e.g., repo1,repo2), or use without a value for the current repo only")
 	// Allow --codespaces without a value (e.g. "gh aw init --codespaces").
-	// pflag treats NoOptDefVal="" as "flag requires a value", so we use a single space as
-	// the no-value sentinel. The existing strings.TrimSpace call in RunE normalises it to ""
-	// (current repo only), while still distinguishing flag-present from flag-absent via Changed.
-	cmd.Flags().Lookup("codespaces").NoOptDefVal = " "
+	// pflag treats NoOptDefVal="" as "flag requires a value"; use a readable sentinel
+	// that cannot be a valid repository name and map it to the current repository in RunE.
+	cmd.Flags().Lookup("codespaces").NoOptDefVal = codespacesCurrentRepoSentinel
 	cmd.Flags().Bool("completions", false, "Install shell completion for the detected shell (bash, zsh, fish, or PowerShell)")
 	cmd.Flags().Bool("create-pull-request", false, "Create a pull request with the initialization changes")
 	addPRMessageFlag(cmd)

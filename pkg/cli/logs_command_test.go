@@ -170,6 +170,21 @@ func TestLogsCommandResourceBudgetFlags(t *testing.T) {
 	assert.True(t, opts.PruneOlderRuns)
 }
 
+func TestLogsStagedFilterFlagAliases(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"no-staged", "exclude-staged"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cmd := NewLogsCommand()
+			require.NoError(t, cmd.Flags().Set(name, "true"))
+			opts, err := loadCommonLogsOptions(cmd)
+			require.NoError(t, err)
+			assert.True(t, opts.NoStaged)
+		})
+	}
+}
+
 func TestLogsCommandStorageBudgetDefaultsAndOverrides(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

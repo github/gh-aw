@@ -102,19 +102,19 @@ func TestIntegerMinuteTimeoutFlagsExplainUnits(t *testing.T) {
 			name:        "logs",
 			cmd:         NewLogsCommand(),
 			want:        "Total download timeout across all targets in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
-			wantDefault: "0",
+			wantDefault: "0s",
 		},
 		{
 			name:        "forecast",
 			cmd:         NewForecastCommand(),
 			want:        "Gracefully stop forecast computation after this many minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
-			wantDefault: "0",
+			wantDefault: "0s",
 		},
 		{
 			name:        "trial",
 			cmd:         NewTrialCommand(func(string) error { return nil }),
 			want:        "Execution timeout in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)",
-			wantDefault: "30",
+			wantDefault: "30m0s",
 		},
 	}
 
@@ -122,8 +122,8 @@ func TestIntegerMinuteTimeoutFlagsExplainUnits(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			timeoutFlag := tt.cmd.Flags().Lookup("timeout")
 			require.NotNil(t, timeoutFlag, "%s command should register --timeout", tt.name)
-			assert.Equal(t, "Accepts `minutes|duration` (whole minutes, e.g. 10 or 1h). "+tt.want, timeoutFlag.Usage)
-			assert.Equal(t, "int", timeoutFlag.Value.Type())
+			assert.Equal(t, "Accepts integer minutes or whole-minute durations (e.g. 10 or 1h). "+tt.want, timeoutFlag.Usage)
+			assert.Equal(t, "minutes", timeoutFlag.Value.Type())
 			assert.Equal(t, tt.wantDefault, timeoutFlag.DefValue)
 		})
 	}
