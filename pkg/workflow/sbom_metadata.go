@@ -3,6 +3,7 @@ package workflow
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -408,7 +409,7 @@ func collectSBOMMetadata(input *bom.Input, lock string) error {
 		}
 		if raw, found := strings.CutPrefix(line, raiAssessmentHeader); found {
 			if input.RAI != nil {
-				return fmt.Errorf("duplicate workflow RAI assessment metadata")
+				return errors.New("duplicate workflow RAI assessment metadata")
 			}
 			var record bom.RAIRecord
 			if err := json.Unmarshal([]byte(raw), &record); err != nil {
@@ -418,7 +419,7 @@ func collectSBOMMetadata(input *bom.Input, lock string) error {
 				return fmt.Errorf("validate workflow RAI assessment metadata: %w", err)
 			}
 			if record.Phase != "compile_assessment" {
-				return fmt.Errorf("workflow SBOM metadata must contain a compile-time RAI assessment")
+				return errors.New("workflow SBOM metadata must contain a compile-time RAI assessment")
 			}
 			input.RAI = &record
 		}
