@@ -213,7 +213,7 @@ gh aw init --create-pull-request --auto-merge  # Initialize, open a PR, and enab
 
 ##### Initializing for non-Copilot engines
 
-With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `init` still performs the engine-independent setup and only skips the Copilot-specific artifacts:
+With `--engine claude`, `--engine codex`, `--engine gemini`, `--engine pi`, or `--engine agy` (experimental), `init` still performs the engine-independent setup and only skips the Copilot-specific artifacts:
 
 | Artifact | Explicit `--engine copilot` | Default or other engines | Notes |
 |---|:---:|:---:|---|
@@ -222,7 +222,7 @@ With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `
 | Legacy Agentic Workflows custom agent | Removed | Removed | Use the dispatcher skill |
 | MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Use `--no-mcp` to skip or [configure the MCP server manually](/gh-aw/reference/gh-aw-as-mcp-server/) |
 
-After `init`, the remaining steps are the same for every engine: pick the engine in workflow frontmatter (`engine: claude`, `engine: codex`, `engine: gemini`, `engine: pi`) and configure that engine's authentication secret. See [AI Engines](/gh-aw/reference/engines/) and [Authentication](/gh-aw/reference/auth/).
+After `init`, the remaining steps are the same for every engine: pick the engine in workflow frontmatter (`engine: claude`, `engine: codex`, `engine: gemini`, `engine: pi`, `engine: agy`) and configure that engine's authentication secret. See [AI Engines](/gh-aw/reference/engines/) and [Authentication](/gh-aw/reference/auth/).
 
 The engine chosen at `init` time does not restrict workflows: every workflow selects its own engine in frontmatter, and example workflows written for one engine can be adapted to another by changing `engine:` and its authentication secret.
 
