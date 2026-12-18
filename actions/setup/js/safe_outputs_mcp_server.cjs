@@ -25,7 +25,7 @@ const { attachHandlers, registerPredefinedTools, registerDynamicTools } = requir
 const { bootstrapSafeOutputsServer, cleanupConfigFile } = require("./safe_outputs_bootstrap.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { normalizeSafeOutputToolArguments, stripInternalSafeOutputSchemaMetadata } = require("./safe_outputs_mcp_arguments.cjs");
+const { normalizeSafeOutputToolArguments, publicSafeOutputToolSchema } = require("./safe_outputs_mcp_arguments.cjs");
 
 /**
  * Start the safe-outputs MCP server
@@ -69,7 +69,7 @@ function startSafeOutputsServer(options = {}) {
   for (const tool of toolsWithHandlers) {
     if (tool?.name && tool?.inputSchema) {
       normalizationSchemas.set(normalizeTool(tool.name), tool.inputSchema);
-      tool.inputSchema = stripInternalSafeOutputSchemaMetadata(tool.inputSchema);
+      tool.inputSchema = publicSafeOutputToolSchema(tool.name, tool.inputSchema);
     }
   }
 

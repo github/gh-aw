@@ -21,7 +21,7 @@ Each integration includes an example and its credential and resource requirement
 | --- | --- |
 | Issues and tasks | [Linear](#linear), [Jira](#jira), [Azure DevOps](#azure-devops), [GitLab](#gitlab), [Asana](#asana) |
 | Conversations and knowledge | [Slack](#slack), [Microsoft Teams](#microsoft-teams), [Confluence](#confluence), [Notion](#notion) |
-| Incidents and support | [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Splunk](#splunk), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
+| Incidents and support | [Salesforce](#salesforce), [Sentry](#sentry), [ServiceNow](#servicenow), [PagerDuty](#pagerduty), [Datadog](#datadog), [Splunk](#splunk), [Azure Monitor](#azure-monitor), [Zendesk](#zendesk) |
 | Browser operations | [Cloudbrowser](#cloudbrowser) |
 | Research and retrieval | [Microsoft Web IQ](#microsoft-web-iq), [Foundry IQ](#foundry-iq) |
 | Data and analytics | [Azure Databricks](#azure-databricks) |
@@ -231,6 +231,7 @@ duplicate detection.
 | Confluence | Deployment/rollback runbook readiness review with a deduplicated follow-up | [confluence-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/confluence-golden.md) |
 | Sentry | Known-error diagnostic evidence to an engineering investigation | [sentry-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/sentry-golden.md) |
 | ServiceNow | On-call incident shift handoff combining operator facts and record metadata | [servicenow-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/servicenow-golden.md) |
+| Salesforce | Approved Case metadata to a staged unpublished comment linking an engineering issue | [salesforce-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/salesforce-golden.md) |
 | GitLab | Open/draft merge-request intake and human-review handoff | [gitlab-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/gitlab-golden.md) |
 | PagerDuty | Active-incident handoff with observed facts and suggested responder checks | [pagerduty-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/pagerduty-golden.md) |
 | Datadog | Alert/Warn monitor metadata to a GitHub investigation issue | [datadog-golden.md](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/datadog-golden.md) |
@@ -1540,6 +1541,48 @@ A record receipt does not prove a durable journal entry. Field ACL filtering can
 `sys_id` without persisting `work_notes`, so verify journal persistence before treating a live note as delivered.
 Do not retry an ambiguous append. The golden combines a non-sensitive shift briefing with number, state, and
 revision metadata, and invents no diagnosis.
+
+### Salesforce
+
+Declaration: `.github/workflows/connectors/salesforce.md`.
+
+Read the number and status of one approved Salesforce Case, then stage an
+unpublished CaseComment linking it to a human-approved engineering issue.
+Released builds also provide the bundled declaration as `uses: connector:salesforce`;
+importing it selects no capabilities. Use the local declaration path while
+customizing the contract.
+Replace the example My Domain and 18-character Case ID in the import, prompt,
+and network policy together. The endpoint and API version are fixed to
+`https://<MyDomain>.my.salesforce.com` and REST API `v67.0`.
+
+Provision separate reader and writer integration users and OAuth apps. The
+reader needs only approved Case visibility and access to `Id`, `CaseNumber`,
+and `Status`; the writer needs CaseComment creation access to that Case.
+Provision raw bearer access tokens as `SALESFORCE_READ_ACCESS_TOKEN` and
+`SALESFORCE_WRITE_ACCESS_TOKEN`. The OAuth `api` scope enables API access but
+does not grant record permissions. Salesforce permissions and sharing remain
+authoritative. The connector does not exchange or renew tokens.
+
+See Salesforce's [OAuth authorization](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_res/intro_oauth_and_connected_apps.htm),
+[client credentials flow](https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_oauth_client_credentials_flow.htm&language=en_US&type=5),
+[sObject record read](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-get.html),
+[record creation](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api/dome_sobject_create.htm),
+and [CaseComment fields and visibility](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-casecomment.html).
+
+| Surface | Current declaration |
+| --- | --- |
+| Read | `get-case` returns only CaseNumber and Status for the exact granted Case ID. It does not expose subject, description, contacts, history, attachments, or related records. |
+| Safe output | `salesforce-add-case-comment` creates one CaseComment with `IsPublished:false`; the comment is capped at 850 code points. No Case field or status updates are available. |
+| Evidence | The read response ID must match the requested and granted Case ID. The create response must report success, a comment ID, and no errors; no readback verifies the comment's parent or visibility. |
+| Triggers | None. No event subscription, webhook, signature verification, or ingress is declared. |
+
+`IsPublished:false` means the CaseComment is not visible to customers in the
+Self-Service portal; it is not private from Salesforce users with Case access.
+Salesforce automations and notifications may still react. The golden stages
+only; staging performs the selected Case read but resolves no writer token and
+sends no comment request. Without `staged: true`, the selected operation can
+resolve the writer token and post a live comment. A successful provider response, if separately
+authorized later, is not independent proof of persistence or visibility.
 
 ### GitLab
 

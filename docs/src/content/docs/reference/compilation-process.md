@@ -61,19 +61,29 @@ SBOM.
 
 ## Repository Configuration (`aw.json`)
 
-`.github/workflows/aw.json` stores repository-wide compilation settings.
+The optional `.github/workflows/aw.json` file stores repository-wide compilation settings. If present, it must contain valid JSON; syntax errors stop commands even with `--ignore-gh-aw-version`.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
+| `gh_aw_version` | string | Unrestricted | Required semantic version or range for the `gh aw` CLI. |
 | `lock_file_logo` | boolean | `true` | Include the ASCII logo in generated workflow headers, including companion workflows. Set to `false` to omit only the logo. |
 | `issue_label` | string | `"agentic-workflows"` | Label used to create and find gh-aw's own issues, including detection trackers, failure issues, and maintenance reports. |
 | `model_routing.adaptive` | Boolean | `false` | Enable [adaptive routing](/gh-aw/reference/adaptive-routing/) on eligible workflows. Ineligible workflows are skipped; `model-routing.adaptive` in the workflow or an import takes precedence. |
 
 ```json title=".github/workflows/aw.json"
 {
+  "gh_aw_version": ">=1.2.0 <2.0.0",
   "lock_file_logo": false
 }
 ```
+
+`gh aw` checks `gh_aw_version` before running commands in the repository. The example accepts 1.2.0 and later versions below 2.0.0. Separate comparisons with spaces or commas. Use `<`, `<=`, `>`, `>=`, or `=`; a version without an operator is an exact match. The `v` prefix is optional.
+
+Invalid ranges, incompatible versions, and unversioned builds such as `dev` stop the command. Local Git describe builds use their base release tag. Help and `gh aw version` remain available.
+
+Use `gh aw compile --ignore-gh-aw-version` to skip the compatibility check once without changing the file. The range must still be valid.
+
+To replace the old requirement, run `gh aw --update-gh-aw-version` to pin the running version or `gh aw --update-gh-aw-version='>=1.5.0 <2.0.0'` to set a range that includes it. The flag creates `aw.json` if needed and preserves other settings. With a subcommand, the update happens before the command runs and persists even if the command fails.
 
 `gh aw compile --no-logo` disables the logo for a single invocation, even when `lock_file_logo` is `true`. Omitting the flag does not override `lock_file_logo: false`. Nothing else changes.
 

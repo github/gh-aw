@@ -3148,7 +3148,9 @@ check_merge_pull_request_hardening() {
             log_critical "TYPE-018: Merge decision audit records are not secret-redacted before persistence"
             failed=1
         fi
-        if ! sed -n '/^function writeMergePullRequestDecision/,/^}/p' "$manifest" | grep -q 'data_trust: "untrusted"'; then
+        # Capture first: with pipefail, grep -q exiting early can SIGPIPE sed and flip the result.
+        merge_decision_body=$(sed -n '/^function writeMergePullRequestDecision/,/^}/p' "$manifest")
+        if ! grep -q 'data_trust: "untrusted"' <<< "$merge_decision_body"; then
             log_high "TYPE-018: Merge decision audit records do not retain the untrusted-data marker"
             failed=1
         fi
@@ -4710,7 +4712,7 @@ check_fresh_review_snapshot() {
         failed=1
     fi
     # RFS-007: bounded duplicate detection with submitted states and authenticated identity
-    if ! grep -qE 'MAX_REVIEW_PAGES = 10\b' "$snapshot" || ! grep -q 'DISMISSED' "$snapshot" || ! grep -q 'submitted_at' "$snapshot" || ! grep -q 'getAuthenticated' "$snapshot"; then
+    if ! grep -qE 'MAX_REVIEW_PAGES = 10\b' "$snapshot" || ! grep -q 'DISMISSED' "$snapshot" || ! grep -q 'submitted_at' "$snapshot" || ! grep -qE 'getAuthenticated|viewer \{ login \}' "$snapshot"; then
         log_high "TYPE-029: Duplicate detection is not bounded to ten pages or does not check submitted state/identity (RFS-007)"
         failed=1
     fi

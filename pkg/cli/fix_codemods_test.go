@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -27,6 +28,45 @@ func TestCodemodTypes(t *testing.T) {
 	assert.Equal(t, "Test Description", codemod.Description, "Description should be set")
 	assert.Equal(t, "1.0.0", codemod.IntroducedIn, "IntroducedIn should be set")
 	require.NotNil(t, codemod.Apply, "Apply function should be set")
+}
+
+func TestAdvisoryOnlyCodemod(t *testing.T) {
+	t.Parallel()
+	advice := func(map[string]any) string { return "advice" }
+	tests := []struct {
+		name string
+		mod  Codemod
+		want bool
+	}{
+		{"advisory only", Codemod{Advise: advice}, true},
+		{"apply", Codemod{Advise: advice, Apply: func(s string, _ map[string]any) (string, bool, error) { return s, false, nil }}, false},
+		{"context", Codemod{Advise: advice, ApplyWithContext: func(s string, _ map[string]any, _ string) (string, bool, error) { return s, false, nil }}, false},
+		{"options", Codemod{Advise: advice, ApplyWithContextAndOptions: func(s string, _ map[string]any, _ string, _ bool) (string, bool, error) { return s, false, nil }}, false},
+		{"no advice", Codemod{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isAdvisoryOnly(tt.mod))
+		})
+	}
+}
+
+func TestFixOptionsOnlyCodemodWithAdvice(t *testing.T) {
+	t.Parallel()
+	input := "---\nengine: copilot\n---\n"
+	mod := Codemod{
+		Name:   "options",
+		Advise: func(map[string]any) string { return "advice" },
+		ApplyWithContextAndOptions: func(content string, _ map[string]any, path string, readOnly bool) (string, bool, error) {
+			assert.Equal(t, "workflow.md", path)
+			assert.False(t, readOnly)
+			return content + "updated", !strings.HasSuffix(content, "updated"), nil
+		},
+	}
+	result, applied, err := applyCodemodsUntilStable(input, "workflow.md", []Codemod{mod})
+	require.NoError(t, err)
+	assert.Equal(t, input+"updated", result)
+	assert.Equal(t, []string{"options"}, applied)
 }
 
 func TestCodemodResultType(t *testing.T) {
@@ -55,7 +95,7 @@ func TestGetAllCodemods_ReturnsAllCodemods(t *testing.T) {
 		assert.NotEmpty(t, codemod.Name, "Codemod %d should have a Name", i)
 		assert.NotEmpty(t, codemod.Description, "Codemod %d should have a Description", i)
 		assert.NotEmpty(t, codemod.IntroducedIn, "Codemod %d should have IntroducedIn version", i)
-		require.NotNil(t, codemod.Apply, "Codemod %d should have an Apply function", i)
+		require.True(t, codemod.Apply != nil || codemod.Advise != nil, "Codemod %d should transform or advise", i)
 	}
 }
 
@@ -79,6 +119,7 @@ func TestGetAllCodemods_ContainsExpectedCodemods(t *testing.T) {
 		"workflow-dispatch-aw-context-removal",
 		"mcp-scripts-mode-removal",
 		"upload-assets-to-upload-asset-migration",
+		"upload-asset-image-advisory",
 		"write-permissions-to-read-migration",
 		"permissions-read-to-read-all",
 		"agent-task-to-agent-session-migration",
@@ -213,6 +254,7 @@ func expectedCodemodOrder() []string {
 		"workflow-dispatch-aw-context-removal",
 		"mcp-scripts-mode-removal",
 		"upload-assets-to-upload-asset-migration",
+		"upload-asset-image-advisory",
 		"write-permissions-to-read-migration",
 		"permissions-read-to-read-all",
 		"agent-task-to-agent-session-migration",

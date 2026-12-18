@@ -161,7 +161,8 @@ After each completed in-scope review, call `ledger_append` with
 the current `head_sha`, outcome (`aligned`, `regression`, `updated`,
 `fork_proposal`, or `incomplete`), and integer `finding_count`. Do not use
 `record` or store finding text or raw PR content, and do not claim the event is
-durable until trusted persistence succeeds.
+durable until trusted persistence succeeds. Do not set `depends-on` on review
+or branch-push outputs to the queued ledger append; it is not yet persisted.
 
 Check `git rev-parse HEAD` against the captured PR head before preparing proposals
 or edits. If needed, check out the captured head on the metadata's PR head branch
