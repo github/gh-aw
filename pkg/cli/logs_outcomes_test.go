@@ -174,7 +174,9 @@ func TestLogsOutcomeRunEvidenceErrorsDoNotAbortBatch(t *testing.T) {
 			} {
 				dir := filepath.Join(root, fmt.Sprintf("run-%d", fixture.id))
 				require.NoError(t, os.Mkdir(dir, 0o700))
-				require.NoError(t, os.WriteFile(filepath.Join(dir, safeOutputItemsManifestFilename), []byte(manifest), 0o600))
+				if fixture.id != 2 {
+					require.NoError(t, os.WriteFile(filepath.Join(dir, safeOutputItemsManifestFilename), []byte(manifest), 0o600))
+				}
 				if fixture.session != "" {
 					require.NoError(t, os.WriteFile(filepath.Join(dir, "aw_session.jsonl"), []byte(fixture.session), 0o600))
 				}
