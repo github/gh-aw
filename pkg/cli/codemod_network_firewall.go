@@ -78,10 +78,8 @@ func migrateFirewallVersion(f *codemod.Frontmatter, version string) (bool, error
 		}
 	case string:
 		switch existing {
-		case "awf", "srt", "sandbox-runtime":
+		case "awf", "default", "srt", "sandbox-runtime":
 			return true, f.Set([]string{"sandbox"}, map[string]any{"agent": agentConfig})
-		case "default":
-			return true, nil
 		}
 	case map[string]any:
 		agent, hasAgent := existing["agent"]
@@ -101,10 +99,8 @@ func migrateFirewallVersion(f *codemod.Frontmatter, version string) (bool, error
 			return true, nil
 		case string:
 			switch existingAgent {
-			case "awf", "srt", "sandbox-runtime":
+			case "awf", "default", "srt", "sandbox-runtime":
 				return true, f.Set([]string{"sandbox", "agent"}, agentConfig)
-			case "default":
-				return true, nil
 			}
 		}
 	}

@@ -588,6 +588,7 @@ func TestNetworkFirewallCodemod_MigratesVersionInActualCodemodOrder(t *testing.T
 		sandboxYAML string
 		wantSandbox any
 		wantLegacy  bool
+		wantComment bool
 	}{
 		{
 			name:        "top-level AWF shorthand",
@@ -610,9 +611,10 @@ func TestNetworkFirewallCodemod_MigratesVersionInActualCodemodOrder(t *testing.T
 			wantSandbox: map[string]any{"agent": false},
 		},
 		{
-			name:        "default alias remains disabled",
-			sandboxYAML: "sandbox: default\n",
-			wantSandbox: "default",
+			name:        "default alias receives the pin and preserves comment",
+			sandboxYAML: "sandbox: default  # Keep sandbox alias comment\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+			wantComment: true,
 		},
 		{
 			name:        "srt alias receives the pin",
@@ -623,6 +625,27 @@ func TestNetworkFirewallCodemod_MigratesVersionInActualCodemodOrder(t *testing.T
 			name:        "sandbox-runtime alias receives the pin",
 			sandboxYAML: "sandbox: sandbox-runtime\n",
 			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "nested default alias receives the pin and preserves settings and comment",
+			sandboxYAML: "sandbox:\n  mcp: true\n  agent: default  # Keep agent alias comment\n",
+			wantSandbox: map[string]any{"mcp": true, "agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+			wantComment: true,
+		},
+		{
+			name:        "nested srt alias receives the pin",
+			sandboxYAML: "sandbox:\n  agent: srt\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "nested sandbox-runtime alias receives the pin",
+			sandboxYAML: "sandbox:\n  agent: sandbox-runtime\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "existing nested settings and explicit pin are preserved",
+			sandboxYAML: "sandbox:\n  mcp: true\n  agent:\n    id: awf\n    version: v0.29.25\n    token-steering: false\n",
+			wantSandbox: map[string]any{"mcp": true, "agent": map[string]any{"id": "awf", "version": "v0.29.25", "token-steering": false}},
 		},
 		{
 			name:        "unsupported scalar keeps legacy version",
@@ -650,6 +673,9 @@ func TestNetworkFirewallCodemod_MigratesVersionInActualCodemodOrder(t *testing.T
 			assert.NotContains(t, parsed.Frontmatter, "network")
 			assert.Equal(t, tt.wantSandbox, parsed.Frontmatter["sandbox"])
 			assert.Contains(t, result, suffix)
+			if tt.wantComment {
+				assert.Contains(t, result, "# Keep ")
+			}
 
 			again, applied, err := applyCodemodsUntilStable(result, "workflow.md", getEarlyCodemods())
 			require.NoError(t, err)
