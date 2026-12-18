@@ -1636,14 +1636,14 @@
   },
   {
     "name": "upload_code_coverage",
-    "description": "Upload a code coverage report (e.g. a Cobertura XML file) to GitHub's code coverage API via actions/upload-code-coverage. Before calling this tool, write or copy the coverage report file into the upload-code-coverage staging directory at /tmp/gh-aw/safeoutputs/upload-code-coverage/ (or provide an absolute path / workspace-relative path, which will be auto-copied into staging). Shell variable syntax (for example, \"$VAR/...\") must NOT appear in file values because variables are not expanded in JSON strings. Only one coverage report can be uploaded per run.",
+    "description": "Upload a code coverage report (e.g. a Cobertura XML file) to GitHub's code coverage API via actions/upload-code-coverage. Ordinary calls use /tmp/gh-aw/safeoutputs/upload-code-coverage/ and cannot read its reserved claims/ subtree; Claim-scoped calls use their private claims/<namespace>/ staging directory. Nested reports are copied to the applicable staging root, which requires Linux; on macOS and Windows, place the report directly at that root. A root-level report does not need copying. Shell variable syntax (for example, \"$VAR/...\") must NOT appear in file values because variables are not expanded in JSON strings. Only one coverage report can be uploaded per run.",
     "inputSchema": {
       "type": "object",
       "required": ["file", "language", "label"],
       "properties": {
         "file": {
           "type": "string",
-          "description": "Path to the Cobertura XML coverage report. Three formats are accepted: (1) filename or relative path (e.g., \"cobertura.xml\" or \"coverage/cobertura.xml\") for files already in the upload staging directory at /tmp/gh-aw/safeoutputs/upload-code-coverage/; (2) absolute path (e.g., \"/tmp/gh-aw/coverage/cobertura.xml\") to auto-copy from disk into the staging directory; (3) workspace-relative path resolved from the workspace root. Do NOT use shell variable syntax like \"$VAR/...\" because shell variables are not expanded in JSON string values."
+          "description": "Path to the Cobertura XML coverage report. Three formats are accepted: (1) filename or relative path (e.g., \"cobertura.xml\" or \"coverage/cobertura.xml\") for files already in the applicable staging directory; (2) absolute path (e.g., \"/tmp/gh-aw/coverage/cobertura.xml\") to auto-copy from disk into the staging directory; (3) workspace-relative path resolved from the workspace root. Copying nested or external files requires Linux; on macOS and Windows, place the report directly at the applicable staging root. Ordinary calls cannot read from the reserved claims/ subtree. Do NOT use shell variable syntax like \"$VAR/...\" because shell variables are not expanded in JSON string values."
         },
         "language": {
           "type": "string",
