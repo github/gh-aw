@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -24,9 +25,9 @@ type valueWindowPolicy struct {
 
 func defaultValueWindowPolicy() valueWindowPolicy {
 	return valueWindowPolicy{
-		Version: 1, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
+		Version: 2, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
 		DurabilityDays: 7, SampleEveryHours: 24, TrendEveryDays: 7,
-		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "workflow",
+		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "changed_files",
 	}
 }
 
@@ -37,7 +38,28 @@ func resolveValueWindowPolicy(recipe *valueRecipe) (valueWindowPolicy, error) {
 func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy, error) {
 	policy := defaultValueWindowPolicy()
 	policy.Baseline = baseline
+	if recipe != nil && recipe.Version == 1 {
+		policy.Version, policy.Overlap = 1, "workflow"
+	}
+	if baseline == "paired_observation" {
+		policy.Overlap = "workflow"
+	}
 	if recipe != nil && len(recipe.Window) != 0 {
+		var overrides struct {
+			Version *int    `json:"version"`
+			Overlap *string `json:"overlap"`
+		}
+		if err := json.Unmarshal(recipe.Window, &overrides); err != nil {
+			return policy, err
+		}
+		if overrides.Version != nil && overrides.Overlap == nil && baseline != "paired_observation" {
+			switch *overrides.Version {
+			case 1:
+				policy.Overlap = "workflow"
+			case 2:
+				policy.Overlap = "changed_files"
+			}
+		}
 		if err := decodeValueDeclaration(recipe.Window, &policy); err != nil {
 			return policy, err
 		}
@@ -46,9 +68,9 @@ func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy
 }
 
 func validateValueWindowPolicy(p valueWindowPolicy) error {
-	if p.Version != 1 || !slices.Contains([]string{"exact_parent", "paired_observation"}, p.Baseline) ||
+	if !slices.Contains([]int{1, 2}, p.Version) || !slices.Contains([]string{"exact_parent", "paired_observation"}, p.Baseline) ||
 		p.Overlap != "workflow" && p.Overlap != "changed_files" {
-		return errors.New("window requires version 1, baseline exact_parent or paired_observation, and overlap workflow or changed_files")
+		return errors.New("window requires version 1 or 2, baseline exact_parent or paired_observation, and overlap workflow or changed_files")
 	}
 	for _, days := range []int{p.BeforeDays, p.AfterDays, p.DurabilityDays, p.TrendEveryDays} {
 		if days < 1 || days > 365 {

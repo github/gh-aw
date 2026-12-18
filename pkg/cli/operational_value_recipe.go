@@ -59,9 +59,9 @@ func loadValueRecipe(filename string, definition valueMeasurementDefinition) (*v
 	if err != nil {
 		return nil, err
 	}
-	if recipe.Version != 1 || strings.TrimSpace(recipe.ID) == "" ||
+	if !slices.Contains([]int{1, 2}, recipe.Version) || strings.TrimSpace(recipe.ID) == "" ||
 		recipe.Repository != path.Join(definition.Host, definition.Repository) || recipe.Workflow != definition.Workflow {
-		return nil, errors.New("value recipe requires version 1, an id, and repository/workflow matching the selected [HOST/]OWNER/REPO and workflow")
+		return nil, errors.New("value recipe requires version 1 or 2, an id, and repository/workflow matching the selected [HOST/]OWNER/REPO and workflow")
 	}
 	if _, err := time.Parse(time.DateOnly, recipe.Start); err != nil {
 		return nil, fmt.Errorf("value recipe start: %w", err)

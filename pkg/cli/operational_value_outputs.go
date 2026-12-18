@@ -17,14 +17,17 @@ import (
 )
 
 type valueOutput struct {
-	PR        int       `json:"pr"`
-	URL       string    `json:"url"`
-	RunID     int64     `json:"run_id"`
-	Delivered time.Time `json:"delivered"`
-	Merged    time.Time `json:"merged,omitzero"`
-	SHA       string    `json:"merge_sha,omitempty"`
-	Files     []string  `json:"changed_files,omitempty"`
-	base      string    // Verified whole-PR baseline, not necessarily inferable from a linear merge SHA.
+	PR               int       `json:"pr"`
+	URL              string    `json:"url"`
+	RunID            int64     `json:"run_id"`
+	Delivered        time.Time `json:"delivered"`
+	Merged           time.Time `json:"merged,omitzero"`
+	SHA              string    `json:"merge_sha,omitempty"`
+	Files            []string  `json:"changed_files,omitempty"`
+	base             string    // Verified whole-PR baseline, not necessarily inferable from a linear merge SHA.
+	producerVerified bool
+	// mergeVerified records that GitHub's PR metadata confirmed this URL merged at Merged with SHA.
+	mergeVerified bool
 }
 
 type valuePullRequest struct {
@@ -127,7 +130,8 @@ func parseValueOutput(item valuePullRequest, definition valueMeasurementDefiniti
 		item.URL != fmt.Sprintf("https://%s/%s/pull/%d", definition.Host, definition.Repository, item.Number) {
 		return nil, fmt.Errorf("PR %d has duplicate or invalid producer evidence", item.Number)
 	}
-	if recipe != nil && recipe.AuthorLogin != "" && item.User.Login != recipe.AuthorLogin {
+	producerVerified := recipe != nil && recipe.AuthorLogin != "" && strings.EqualFold(item.User.Login, recipe.AuthorLogin)
+	if recipe != nil && recipe.AuthorLogin != "" && !producerVerified {
 		return nil, fmt.Errorf("PR %d does not match recipe author_login", item.Number)
 	}
 	match := matches[0] //nolint:uncheckedsliceindex // Exactly one regexp match is required above.
@@ -141,6 +145,7 @@ func parseValueOutput(item valuePullRequest, definition valueMeasurementDefiniti
 	}
 	return &valueOutput{
 		PR: item.Number, URL: item.URL, RunID: runID, Delivered: item.CreatedAt, Merged: item.PullRequest.MergedAt,
+		producerVerified: producerVerified,
 	}, nil
 }
 
@@ -161,7 +166,7 @@ func resolveValueMerge(git valueGit, definition valueMeasurementDefinition, outp
 	if err != nil {
 		return err
 	}
-	output.SHA = pull.SHA
+	output.SHA, output.mergeVerified = pull.SHA, !pull.MergedAt.IsZero()
 	output.base, output.Files = "", nil
 	parents := strings.Fields(result)
 	// A single-parent tip of a multi-commit PR could be the last rebased commit.

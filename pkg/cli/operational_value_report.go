@@ -50,6 +50,10 @@ type valueWindow struct {
 	Change               valueChange       `json:"change"`
 	Survival             *valueSurvival    `json:"survival"`
 	Adoption             *lifecycle.Record `json:"adoption"`
+	AcceptanceKind       string            `json:"acceptance_kind,omitempty"`
+	mergeVerified        bool
+	producerVerified     bool
+	adoptionRecords      int
 	Status               string            `json:"status"`
 	Reason               string            `json:"reason"`
 	Attributed           *float64          `json:"attributed_value"`
@@ -157,7 +161,7 @@ func newOperationalValueReport(definition valueMeasurementDefinition, start, end
 			"Retrospective replay, not a prospectively adopted measurement contract.",
 			"Repository measurements include all authors and do not prove exclusive causality or saved time.",
 			"PR search is a producer-linked subset, not complete native delivery history.",
-			"Merges are adoption proxies; only matching native explicit-human adoption can establish acceptance.",
+			"Adoption is the PR merge, by a person or automation; acceptance_kind separates them. Delivery fallbacks never count.",
 			"Attributed value is a verified subtotal; unavailable windows are not zero.",
 			"Isolation excludes other producer-linked workflow merges, not every possible confounder.",
 		},
@@ -167,8 +171,10 @@ func newOperationalValueReport(definition valueMeasurementDefinition, start, end
 func buildValueWindow(git valueGit, measurement valueMeasurement, tip string, output valueOutput, cutoff time.Time, outputs []valueOutput, records map[string]lifecycle.Record, policies ...valueWindowPolicy) (valueWindow, error) {
 	window := valueWindow{
 		PR: output.PR, RunID: output.RunID, MergedAt: output.Merged,
-		Samples:      []*valueSnapshot{},
-		ChangedFiles: output.Files,
+		Samples:          []*valueSnapshot{},
+		ChangedFiles:     output.Files,
+		mergeVerified:    output.mergeVerified,
+		producerVerified: output.producerVerified,
 	}
 	if len(policies) > 0 {
 		window.Policy = policies[0]
@@ -181,7 +187,8 @@ func buildValueWindow(git valueGit, measurement valueMeasurement, tip string, ou
 	if !slices.Contains(strings.Fields(chain), output.SHA) {
 		return window, errors.New("merge is not on the selected first-parent main history")
 	}
-	window.Adoption = findValueAdoption(measurement.definition(), output, records)
+	window.Adoption, window.adoptionRecords = findValueAdoption(measurement.definition(), output, records)
+	window.AcceptanceKind = valueAcceptanceKind(&window)
 	if output.base != "" {
 		window.Before, err = git.measure(measurement, output.base)
 		if err != nil {
@@ -263,27 +270,55 @@ func collectValueWindowEvidence(git valueGit, measurement valueMeasurement, tip 
 	return nil
 }
 
-func findValueAdoption(definition valueMeasurementDefinition, output valueOutput, records map[string]lifecycle.Record) *lifecycle.Record {
+// findValueAdoption returns the unique matching lifecycle record and the number of matches.
+func findValueAdoption(definition valueMeasurementDefinition, output valueOutput, records map[string]lifecycle.Record) (*lifecycle.Record, int) {
 	var found *lifecycle.Record
+	matches := 0
 	for _, record := range records {
-		if record.Host != definition.Host || record.Repository != definition.Repository || record.RunID != output.RunID ||
+		if !strings.EqualFold(record.Host, definition.Host) || !strings.EqualFold(record.Repository, definition.Repository) || record.RunID != output.RunID ||
 			record.Workflow != definition.WorkflowPath ||
 			record.Type != "create_pull_request" || record.TargetURL != output.URL {
 			continue
 		}
-		if found != nil {
-			return nil
-		}
+		matches++
 		copy := record
 		found = &copy
 	}
-	return found
+	if matches != 1 {
+		return nil, matches
+	}
+	return found, matches
+}
+
+// valueAcceptanceKind returns how the PR merge was accepted, or "" when acceptance is unproven.
+// A matching lifecycle record decides; only without any record does verified merge metadata suffice.
+func valueAcceptanceKind(window *valueWindow) string {
+	policyVersion := window.Policy.resolved().Version
+	if record := window.Adoption; record != nil {
+		a := record.Adoption
+		if record.Delivery.State != "delivered" || a.State != "accepted" || a.Coverage != "available" ||
+			a.Source != "github-api" || a.Signal != "merged" || !a.At.Equal(window.MergedAt) ||
+			a.AcceptanceKind == "explicit_human" && !a.HumanVerified ||
+			a.AcceptanceKind == "automation" && (a.HumanVerified || a.Actor.Login == "") ||
+			a.AcceptanceKind != "explicit_human" && a.AcceptanceKind != "automation" {
+			return ""
+		}
+		if policyVersion == 1 && a.AcceptanceKind != "explicit_human" {
+			return ""
+		}
+		return a.AcceptanceKind
+	}
+	if policyVersion == 2 && window.adoptionRecords == 0 && window.mergeVerified &&
+		window.producerVerified && !window.MergedAt.IsZero() {
+		return "merge_record"
+	}
+	return ""
 }
 
 func assessValueWindow(window *valueWindow, outputs []valueOutput) {
 	policy := window.Policy.resolved()
-	window.Status, window.Reason, window.Attributed = "unavailable", "native_human_adoption_missing", nil
-	adoption := window.Adoption
+	window.Status, window.Reason, window.Attributed = "unavailable", "adoption_missing", nil
+	window.AcceptanceKind = valueAcceptanceKind(window)
 	switch {
 	case window.End == nil || window.Survival == nil ||
 		!window.End.At.Equal(window.MergedAt.Add(valueDays(policy.DurabilityDays))) ||
@@ -291,10 +326,7 @@ func assessValueWindow(window *valueWindow, outputs []valueOutput) {
 		window.Status, window.Reason = "pending", "post_adoption_window_incomplete"
 	case !window.ObservationThrough.IsZero() && !window.ObservationsComplete:
 		window.Status, window.Reason = "pending", "outcome_window_incomplete"
-	case adoption == nil || adoption.Delivery.State != "delivered" || adoption.Adoption.State != "accepted" ||
-		adoption.Adoption.Coverage != "available" || adoption.Adoption.AcceptanceKind != "explicit_human" ||
-		adoption.Adoption.Source != "github-api" || !adoption.Adoption.HumanVerified ||
-		!adoption.Adoption.At.Equal(window.MergedAt):
+	case window.AcceptanceKind == "":
 	case window.Change.Value == nil:
 		window.Reason = window.Change.Reason
 	case !valueSamplesAvailable(window) || window.Before.Value == nil || window.After.Value == nil || window.End.Value == nil:
