@@ -3142,7 +3142,7 @@ async function main(config = {}) {
         const artifactResults = await publishCreatedPullRequestArtifacts(pullRequestArtifacts, {
           client: githubClient,
           pullNumber: pullRequest.number,
-          headSha: revisionStatus === "confirmed" ? headSha : pullRequest.head?.sha,
+          headSha: revisionStatus === "confirmed" ? headSha : undefined,
           itemRepo,
           temporaryId,
           resolvedTemporaryIds,

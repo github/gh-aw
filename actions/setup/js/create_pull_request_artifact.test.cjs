@@ -312,14 +312,16 @@ describe("create_pull_request artifacts", () => {
   it.each([
     ["detection did not succeed", { env: "warning" }],
     ["another repository", { itemRepo: "org/other" }],
-  ])("skips every artifact when %s, without failing the pull request", async (_, { env, itemRepo }) => {
+    ["the head SHA is unavailable", { headSha: undefined }],
+  ])("skips every artifact when %s, without failing the pull request", async (_, options) => {
+    const { env } = options;
     if (env) vi.stubEnv("GH_AW_DETECTION_CONCLUSION", env);
     const results = await publishCreatedPullRequestArtifacts(
       [
         { name: "A", content: "x" },
         { name: "B", content: "y" },
       ],
-      { ...target, ...(itemRepo ? { itemRepo } : {}) }
+      { ...target, ...options }
     );
     expect(results.map(result => result.success)).toEqual([false, false]);
     expect(request).not.toHaveBeenCalled();
