@@ -150,7 +150,7 @@ func (b BrowserConfig) validate(field string) error {
 		seen[header] = true
 	}
 	if b.Limits != nil {
-		return b.Limits.ServerLimits.validate(field+".limits", true, b.Limits)
+		return b.Limits.validate(field+".limits", true, b.Limits)
 	}
 	return nil
 }
