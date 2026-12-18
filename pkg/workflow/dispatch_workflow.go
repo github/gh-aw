@@ -13,7 +13,7 @@ const defaultDispatchWorkflowAllowedRef = "refs/heads/${{ github.event.repositor
 
 type DispatchWorkflowConfig = model.DispatchWorkflowConfig
 
-func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath string) {
 	outputs := data.SafeOutputs
 	if !data.Triggers.WorkflowRun || outputs == nil || !isSafeOutputHandlerEnabledAndUnstaged(outputs, "DispatchWorkflow") {
 		return
@@ -54,8 +54,7 @@ func (c *Compiler) warnWorkflowRunDispatchToken(data *WorkflowData, markdownPath
 	if conditionalFallback {
 		message += " Alternatively, set the GH_AW_GITHUB_TOKEN secret to a PAT with Actions: write."
 	}
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 }
 
 // parseDispatchWorkflowConfig handles dispatch-workflow configuration

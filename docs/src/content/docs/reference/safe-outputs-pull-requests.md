@@ -9,6 +9,103 @@ This page covers pull-request-focused safe outputs: [`create-pull-request`](#pul
 
 `create-pull-request`, `push-to-pull-request-branch`, and `merge-pull-request` enforce [Protected Files](#protected-files) by default. For other safe-output types, see [Safe Outputs](/gh-aw/reference/safe-outputs/).
 
+## Pull request artifacts (`create-pull-request-artifact:`)
+
+:::caution[Experimental]
+`gh aw compile` warns when you enable `create-pull-request-artifact`. Its configuration and behavior may change during GitHub's public preview.
+:::
+
+Publish a report on the PR's **Artifacts** tab with the [GitHub.com public preview](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Enable **Pull Request Artifacts** in your account's feature preview. The trusted safe-output job needs `pull-requests: write`; the agent does not. Fork PR tokens may be read-only. No CLI extension or writable GitHub MCP server is required.
+
+```yaml wrap
+safe-outputs:
+  create-pull-request-artifact:
+    max: 3
+    max-size: 16kb
+    allowed-types: [generic, embedded_html]
+    allowed-extensions: [.md, .html, .png]
+    max-attachments: 2
+    max-attachments-size: 12kb
+    target: triggering
+```
+
+`max` counts attempts across the run (1–5, default 1). `allowed-types` defaults to both types. Use `[generic]` for Markdown only. `target` defaults to the triggering PR. A fixed PR number or `"*"` selects another PR in the same repository. With `"*"`, pass `pull_request_number` on every call. If the event does not include that PR's head, read the PR **before** evaluating it and pass the evaluated `head_sha`. The publisher compares it with the live head and rejects stale reports. A push racing the final write cannot move the report to the new commit.
+
+Use the same `name` and `artifact_type` for subsequent versions. The name belongs to the authenticated publisher, not the workflow. Workflows using the same bot should choose distinct names. A type change needs a new name. GitHub retains version history. Use a PR comment for conversation, a check run for pass/fail status, an Actions artifact for downloadable files tied to a run, or an artifact attestation for signed provenance. A PR artifact is review evidence, not proof that a check passed.
+
+### Verify Markdown and interactive HTML
+
+Save this workflow as `.github/workflows/pr-evidence.md` in a test repository with a configured engine. Compile with `gh aw compile pr-evidence` and commit both the source and lock file. Open a same-repository PR and compare the two reports with its head SHA. Expand the HTML report, then push another commit. Check that the same reports have new versions and that the previous versions still reference the original SHA. Set `staged: true` under `create-pull-request-artifact` to validate without publishing or uploading.
+
+```aw wrap
+---
+on:
+  pull_request:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+  pull-requests: read
+tools:
+  github:
+    toolsets: [pull_requests, repos]
+safe-outputs:
+  create-pull-request-artifact:
+    max: 2
+---
+# Verify the change
+
+Inspect the changed files at the event's PR head, not the merge commit.
+Call create_pull_request_artifact twice. Do not claim tests you did not run.
+
+1. Use name "Verification", artifact_type "generic", and Markdown content
+   describing the checks performed and any remaining uncertainty.
+2. Use name "Code tour", artifact_type "embedded_html", and HTML content
+   with one expandable section per change, for example:
+   <details><summary>Parser</summary><p>Explain the change here.</p></details>
+```
+
+### Include visual evidence
+
+For a visual regression workflow, have the screenshot step save cropped, nonsensitive PNGs directly in `/tmp/gh-aw/agent/`. Supply basenames only, not paths or URLs.
+
+```aw wrap
+---
+on:
+  pull_request:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+  pull-requests: read
+safe-outputs:
+  create-pull-request-artifact:
+    allowed-types: [generic]
+---
+# Compare screenshots
+
+If before.png and after.png were captured for this comparison, call
+create_pull_request_artifact with name "Visual comparison",
+content "![Before](before.png)\n\n![After](after.png)" and
+attachments ["before.png", "after.png"]. Otherwise report missing evidence.
+```
+
+### Content limits and troubleshooting
+
+Pass exactly one of `content` or `file` (a basename in `/tmp/gh-aw/agent/`). Use `allowed-types` to restrict the published format, including inline reports. `allowed-extensions` filters local filenames only. It matches the final extension case-insensitively against lowercase entries such as `.md`. Omit it to accept any UTF-8 report filename. If you set it, include `.png` to permit screenshots. Other attachment formats are never allowed.
+
+| Setting | Per-report limit | Default and maximum |
+|---|---|---|
+| `max-size` | UTF-8 body bytes before and after sanitization, including final image URLs | 32 KiB |
+| `max-attachments` | Distinct PNGs in Markdown; set `0` to disable | 3 |
+| `max-attachments-size` | Combined PNG bytes before base64 encoding | 32 KiB |
+
+Use positive byte counts or sizes such as `1536` or `1.5kb` for either size setting. The complete serialized agent output, including base64 images and other requests, must fit the 64 KiB threat-detection budget. These are **gh-aw limits**, not guaranteed GitHub API limits. Use Actions artifacts for larger files or video. Review screenshots for sensitive pixels; removing metadata cannot redact what is visible.
+
+GitHub's preview reference does not specify a stable script or network sandbox. gh-aw allows attribute-free HTML report fragments with headings, paragraphs, lists, tables, inline formatting, and interactive `details`/`summary` elements. It rejects scripts, CSS, external resource elements, and HTML attachments. Escape literal `<` as `&lt;`. Never include credentials, unfiltered logs, or private workflow data.
+
+AI threat detection reviews the PR target, complete report (including file contents), links, and attachment records. A warning, failure, or missing verdict blocks both screenshot uploads and publication. Detection does not guarantee that screenshot pixels are free of secrets.
+
+For authorization or not-found errors, check repository access and preview availability. Wait for the rate limit to reset before rerunning. If the outcome is indeterminate, inspect the Artifacts tab first: retrying can create another version. Uploads occur before publication, so an interrupted run can leave an unreferenced upload.
+
 ## Pull Request Creation (`create-pull-request:`)
 
 Creates a PR with the agent's code changes. If PR creation is blocked (for example, by organization settings), it falls back to opening an issue; set `fallback-as-issue: false` to disable this. The default `max: 1` is a **per-workflow-run quota shared by all agents and sub-agents**, not a per-agent limit. Raise `max` when parallel agents or multiple independent PRs are needed. Excess `create_pull_request` calls are rejected.
@@ -87,7 +184,9 @@ Review credentials are available only in the trusted safe-output job, never to t
 
 `base-branch` sets the PR target. It defaults to `github.base_ref` on pull request events and `github.ref_name` on push events. To let the agent pick the target at runtime, use `allowed-base-branches`: the agent's `base` value is accepted only if it matches a configured glob.
 
-`allowed-branches` restricts which _source_ branch names the agent may use. The effective branch (agent-provided, or the checkout branch as a fallback) must match a configured glob.
+`allowed-branches` restricts which _source_ branch names the agent may use. The effective branch (agent-provided, or the checkout branch as a fallback) must match a configured glob before `branch-prefix` is applied. For example, with `branch-prefix: signed/` and `allowed-branches: ["*"]`, `fix-foo` is accepted and the resulting branch starts with `signed/fix-foo`, but `fix/foo` is rejected. `*` matches within a single segment, while `**` also matches across `/`.
+
+Previously, `allowed-branches: ["*"]` also accepted names containing `/`. To retain that behavior, replace `"*"` with `"**"` or list the specific patterns to allow.
 
 ### Stacked pull requests
 

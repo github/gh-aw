@@ -293,9 +293,9 @@ func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string
 }
 
 func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
-	previous := c.strictOverride
-	c.strictOverride = &strict
-	defer func() { c.strictOverride = previous }()
+	previous := c.strictMode
+	c.strictMode = strict
+	defer func() { c.strictMode = previous }()
 	return fn()
 }
 
@@ -304,8 +304,7 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 		return engineSetting, engineConfig
 	}
 	if engineSetting != "" && engineSetting != c.engineOverride {
-		c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(fmt.Sprintf("Command line --engine %s overrides markdown file engine: %s", c.engineOverride, engineSetting)))
 	}
 	if engineConfig != nil {
 		engineConfig.ID = c.engineOverride

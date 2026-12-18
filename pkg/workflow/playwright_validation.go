@@ -102,14 +102,13 @@ func invalidPlaywrightBrowser(value string) error {
 	)
 }
 
-func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
+func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
 	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
 		return
 	}
 
-	c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
-	c.IncrementWarningCount()
 }
 
 func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {

@@ -59,7 +59,7 @@ func repoMemoryAppToken(memory RepoMemoryEntry, level PermissionLevel) string {
 	return fmt.Sprintf("${{ steps.%s.outputs.token }}", repoMemoryAppTokenStepID(memory, level))
 }
 
-func (c *Compiler) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
+func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
 	app := *repoMemoryGitHubApp(memory, level)
 	// Repo-memory never inherits additional app permissions.
 	app.Permissions = nil

@@ -251,6 +251,5 @@ func (c *Compiler) warnEnvSecrets(sectionName string, secretRefs []string) {
 	} else {
 		warningMsg = fmt.Sprintf("secrets detected in '%s' section will be leaked to the agent container. Found: %s. Consider using engine-specific secret configuration instead.", sectionName, strings.Join(secretRefs, ", "))
 	}
-	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 }

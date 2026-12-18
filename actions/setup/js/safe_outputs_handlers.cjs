@@ -16,7 +16,7 @@ const { generateGitPatch } = require("./generate_git_patch.cjs");
 const { getExcludedFiles, WORKFLOW_COMPILATION_NOTICE } = require("./workflow_file_exclusions.cjs");
 const { generateGitBundle } = require("./generate_git_bundle.cjs");
 const { createObjectPack, canRecoverPatch, traceObjectPack } = require("./object_pack_transport.cjs");
-const { isStagedMode } = require("./safe_output_helpers.cjs");
+const { isStagedMode, parseAllowedBranchPatterns } = require("./safe_output_helpers.cjs");
 const { hasMergeCommitsInRange, execLocalGitSync: execGitSync, ensureSafeDirectoryTrust, stageRawGitFiles } = require("./git_helpers.cjs");
 const { enforceCommentLimits, MAX_COMMENT_INPUT_LENGTH } = require("./comment_limit_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -34,6 +34,8 @@ const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
+const { resolvePullRequestArtifactFiles } = require("./pull_request_artifact_files.cjs");
+const { isAllowedArtifactType } = require("./pull_request_artifact_limits.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
 const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cjs");
@@ -323,24 +325,6 @@ function normalizeCombinedTitleBodyArgs(args) {
 }
 
 /**
- * Parse branch pattern configuration from array or comma-separated string.
- * @param {string[]|string|undefined} value
- * @returns {string[]}
- */
-function parseAllowedBranchPatterns(value) {
-  if (Array.isArray(value)) {
-    return value.map(item => String(item).trim()).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    return value
-      .split(",")
-      .map(item => item.trim())
-      .filter(Boolean);
-  }
-  return [];
-}
-
-/**
  * Parse trusted comment IDs supplied by workflow configuration.
  * @param {unknown} value
  * @returns {Set<string>}
@@ -417,10 +401,6 @@ function validateAllowedAddCommentId(entry, addCommentConfig) {
 function isAllowedBranch(branch, allowedPatterns) {
   for (const pattern of allowedPatterns) {
     if (branch === pattern) {
-      return true;
-    }
-    if (pattern === "*") {
-      // Add this fast-path
       return true;
     }
     if (pattern.includes("*") && globPatternToRegex(pattern, { pathMode: true, caseSensitive: true }).test(branch)) {
@@ -732,7 +712,18 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     }
     const temporaryField = getSafeOutputsToolConfig(config, type)?.temporary_id_field;
     if (temporaryField && entry[temporaryField] === undefined) entry[temporaryField] = generateTemporaryId();
-    const largeContentResponse = maybeHandleLargeContent(entry);
+    if (type === "create_pull_request_artifact") {
+      const policy = getSafeOutputsToolConfig(config, type);
+      if (!isAllowedArtifactType(entry.artifact_type, policy.allowed_types)) return buildIntentErrorResponse("create_pull_request_artifact: artifact_type is not permitted by allowed-types");
+      if (entry.pull_request_number !== undefined && (!Number.isSafeInteger(entry.pull_request_number) || entry.pull_request_number < 1))
+        return buildIntentErrorResponse("create_pull_request_artifact requires a positive pull_request_number");
+      try {
+        entry = resolvePullRequestArtifactFiles(entry, undefined, policy);
+      } catch (error) {
+        return buildIntentErrorResponse(getErrorMessage(error));
+      }
+    }
+    const largeContentResponse = type === "create_pull_request_artifact" ? null : maybeHandleLargeContent(entry);
     if (largeContentResponse) {
       if (temporaryField) largeContentResponse.content.push({ type: "text", text: JSON.stringify({ temporary_id: entry[temporaryField] }) });
       return largeContentResponse;
@@ -2970,15 +2961,16 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    * safe-outputs-upload-code-coverage artifact by the agent job and downloaded by the
    * dedicated upload_code_coverage job that invokes actions/upload-code-coverage.
    *
-   * For requests with an absolute path, the handler also rewrites entry.file to the
-   * staging-relative basename so upload_code_coverage.cjs on the safe_outputs runner
-   * resolves the file from staging rather than trying the (non-existent) absolute path.
-   * A bare filename already in staging is passed through unchanged.
+   * The handler stages reports at the root of the applicable directory, including
+   * reports in staging subdirectories, and records only the basename for downstream
+   * upload. Ordinary uploads cannot read the reserved Claim subtree. Copying requires
+   * Linux; a file already at the staging root does not need to be copied.
    */
   const uploadCodeCoverageHandler = args => {
     const entry = { ...(args || {}), type: "upload_code_coverage" };
     const stagingRoot = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "safeoutputs", "upload-code-coverage");
-    const stagingDir = currentClaimHandle() ? claimArtifactPath(stagingRoot, currentClaimHandle()) : stagingRoot;
+    const claimHandle = currentClaimHandle();
+    const stagingDir = claimHandle ? claimArtifactPath(stagingRoot, claimHandle) : stagingRoot;
     const coverageRoot = process.env.GITHUB_WORKSPACE ? path.join(process.env.GITHUB_WORKSPACE, "coverage") : "";
 
     if (typeof entry.file === "string") {
@@ -3047,7 +3039,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         };
       }
 
-      // Enforce allowed canonical source roots: staging dir and GITHUB_WORKSPACE/coverage.
+      // Enforce allowed canonical source roots: this staging dir and GITHUB_WORKSPACE/coverage.
       const allowedRoots = [canonicalizeAllowedRoot(stagingDir)];
       if (coverageRoot) {
         allowedRoots.push(canonicalizeAllowedRoot(coverageRoot));
@@ -3060,6 +3052,15 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         };
       }
 
+      const canonicalStagingRoot = canonicalizeAllowedRoot(stagingRoot);
+      const claimArtifactsRoot = path.join(canonicalStagingRoot, "claims");
+      if (!claimHandle && (canonicalFilePath === claimArtifactsRoot || canonicalFilePath.startsWith(claimArtifactsRoot + path.sep))) {
+        throw {
+          code: -32602,
+          message: `${ERR_VALIDATION}: upload_code_coverage: ordinary uploads cannot use Claim-scoped staging files`,
+        };
+      }
+
       if (!fs.existsSync(stagingDir)) {
         try {
           fs.mkdirSync(stagingDir, { recursive: true });
@@ -3069,13 +3070,15 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       }
 
       const canonicalStagingDir = canonicalizeAllowedRoot(stagingDir);
-      const alreadyStaged = canonicalFilePath === canonicalStagingDir || canonicalFilePath.startsWith(canonicalStagingDir + path.sep);
       const destName = path.basename(filePath);
-      const destPath = path.join(stagingDir, destName);
-      if (!alreadyStaged) {
+      const destPath = path.join(canonicalStagingDir, destName);
+      if (canonicalFilePath !== destPath) {
+        if (process.platform !== "linux") {
+          throw new Error(`${ERR_SYSTEM}: Copying coverage reports into staging requires Linux; on macOS and Windows, place the report at the root of the applicable upload-code-coverage staging directory`);
+        }
         let copyResult;
         try {
-          copyResult = copyFileExclusive(canonicalFilePath, path.join(canonicalStagingDir, destName));
+          copyResult = copyFileExclusive(canonicalFilePath, destPath);
         } catch (err) {
           throw new Error(`${ERR_SYSTEM}: Failed to copy file ${filePath} to ${destPath}: ${getErrorMessage(err)}`, { cause: err });
         }

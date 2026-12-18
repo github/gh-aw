@@ -65,6 +65,32 @@ func TestLifecycleSessionMirrorsAndCollectionWarnings(t *testing.T) {
 	require.ErrorContains(t, err, "repeated format headers")
 }
 
+func TestLifecycleManifestAdoptionWhenSessionLacksWorkflowInfo(t *testing.T) {
+	installOutcomeAPIFixture(t, `case "$2" in
+repos/acme/repo/pulls/42) printf '%s' '{"html_url":"https://github.com/acme/repo/pull/42","state":"closed","merged":true,"merged_at":"2026-11-02T00:00:00Z","merged_by":{"login":"alice","type":"User"},"user":{"login":"github-actions[bot]"}}' ;;
+repos/acme/repo/collaborators/alice/permission) printf '%s' '{"permission":"write"}' ;;
+*) exit 1 ;;
+esac`)
+	run := deliveredFixtureRun(t, `{"type":"create_pull_request","number":42,"status":"success","timestamp":"2026-11-01T00:00:00Z"}`)
+	usage := filepath.Join(run.Run.LogsPath, "usage")
+	require.NoError(t, os.Mkdir(usage, 0o700))
+	session := unifiedDetectionTestHeader +
+		`{"type":"safe_output.result","provenance":{"component":"safe_output","phase":"safe_outputs","path":"unverified-items.jsonl"},"data":{"type":"create_pull_request","number":99,"status":"success","timestamp":"2026-11-01T00:00:00Z"}}` + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(usage, "aw_session.jsonl"), []byte(session), 0o600))
+	report, err := collectRunOutcomes(t.Context(), run, nil, false)
+	require.NoError(t, err)
+	assert.Equal(t, "partial", report.Coverage)
+	assert.Equal(t, "partial", report.Delivery.Coverage)
+	assert.Contains(t, report.EvalError, "missing workflow.info")
+	require.Len(t, report.Records, 1, "unverified session items must be discarded")
+	assert.Equal(t, "https://github.com/acme/repo/pull/42", report.Records[0].TargetURL)
+	adoption := report.Records[0].Adoption
+	require.Equal(t, "available", adoption.Coverage, adoption.Error)
+	assert.Equal(t, "explicit_human", adoption.AcceptanceKind)
+	assert.Equal(t, "github-api", adoption.Source)
+	assert.True(t, adoption.HumanVerified)
+}
+
 func TestLifecycleCacheRejectsTruncationAndHonorsLockCancellation(t *testing.T) {
 	run := deliveredFixtureRun(t, `{"type":"add_comment","status":"success","timestamp":"2026-11-01T00:00:00Z"}`)
 	_, err := collectRunLifecycle(t.Context(), run, nil, false, false)

@@ -28,7 +28,7 @@ const (
 
 var (
 	specQueueDocs = []string{specDeploymentPath, specReferencePath, specificationPath, specInstructionsPath}
-	// specRemovedV3 matches protocol v3 concepts that v5 removed; current docs must not describe them.
+	// specRemovedV3 matches retired v3 concepts that current docs must not describe.
 	specRemovedV3     = regexp.MustCompile(`(?i)policy epoch|policy_epoch|PoolInstall|DeliveryEvidence|DeliveryFailure|delivery barrier|keep_open|expires_at|retry_not_before|admission_paused|grants_paused|logical_limit|native_limit|class_weights|accounting_weights|backoff_seconds|work_queue_explain|sync-issues|transactions\.tsp|activation_pending|recovery_required|installed Policy`)
 	specBackticked    = regexp.MustCompile("`([^`]+)`")
 	specMarkdownLink  = regexp.MustCompile(`\[[^\]\n]*\]\(([^)\s]+)\)`)
@@ -84,9 +84,9 @@ func specStaleLines(source string) []string {
 }
 
 func TestSpecDoc(t *testing.T) {
-	t.Run("documents the version-6 work-queue tool in the generated frontmatter reference", func(t *testing.T) {
+	t.Run("documents the current work-queue tool in the generated frontmatter reference", func(t *testing.T) {
 		source := readSpecFile(t, "docs/src/content/docs/reference/frontmatter-full.md")
-		start := strings.Index(source, "  # Read the version-5 activation snapshot")
+		start := strings.Index(source, "  # Read the version-"+strconv.Itoa(Version)+" activation snapshot")
 		require.Greater(t, start, -1)
 		end := strings.Index(source[start:], "  # Cache memory MCP configuration")
 		require.Greater(t, end, -1)

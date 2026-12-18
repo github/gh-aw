@@ -20,7 +20,7 @@ import (
 // The credentials check then fails fast when the enterprise default OTLP endpoint is
 // configured without the matching credentials secret; it is a no-op when the endpoint
 // variable is unset.
-func (c *Compiler) generateOTLPTelemetrySteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateOTLPTelemetrySteps(yaml *strings.Builder, data *WorkflowData) {
 	if isOTLPHeadersPresent(data) {
 		yaml.WriteString(generateOTLPHeadersMaskStep())
 	}
@@ -33,7 +33,7 @@ func (c *Compiler) generateOTLPTelemetrySteps(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, preSteps string, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
+func (c *compilation) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, preSteps string, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
 	c.generateOTLPTelemetrySteps(yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
@@ -88,7 +88,7 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 // as job outputs (runner v2.308+). Minting here makes the token available as
 // steps.checkout-app-token-{index}.outputs.token within the same job, just like the
 // github-mcp-app-token pattern.
-func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]stepFragmentPosition) {
+func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]stepFragmentPosition) {
 	// When the default workspace checkout is not emitted, its app-token minting step
 	// must be skipped too: nothing references the token, so minting it would grant an
 	// unused token despite the user's explicit opt-out.
@@ -96,7 +96,7 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 
 	if checkoutMgr.HasAppAuth() {
 		compilerYamlLog.Print("Generating checkout app token minting steps in agent job")
-		for _, step := range checkoutMgr.GenerateCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)) {
+		for _, step := range checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "agent") {
 			yaml.WriteString(step)
 		}
 	}
@@ -130,7 +130,7 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 // and the legacy agent import, followed by the step that merges the remote .github
 // folder into the workspace. Each repository import is checked out into a temporary
 // folder so the merge script can copy files from it.
-func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, data *WorkflowData) error {
 	hasLegacyAgentImport := data.AgentFile != "" && data.Document.AgentImportSpec != ""
 	hasRepositoryImports := len(data.Document.RepositoryImports) > 0
 	if (hasRepositoryImports || hasLegacyAgentImport) && strings.Contains(strings.ToLower(data.RunsOn), "windows") {
@@ -187,7 +187,7 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 // generateRepositoryImportCheckouts generates checkout steps for repository imports
 // Each repository is checked out into a temporary folder at .github/aw/imports/<owner>-<repo>-<sanitized-ref>
 // relative to GITHUB_WORKSPACE. This allows the merge script to copy files from pre-checked-out folders instead of doing git operations
-func (c *Compiler) generateRepositoryImportCheckouts(yaml *strings.Builder, repositoryImports []string) {
+func (c *compilerInputs) generateRepositoryImportCheckouts(yaml *strings.Builder, repositoryImports []string) {
 	for _, repoImport := range repositoryImports {
 		compilerYamlLog.Printf("Generating checkout step for repository import: %s", repoImport)
 
@@ -254,7 +254,7 @@ func parseRepositoryImportSpec(importSpec string) (owner, repo, ref string) {
 // Accepted format: owner/repo@ref or owner/repo (defaults to ref "main")
 // Specs with extra path segments are rejected by parseRepositoryImportSpec.
 // Only the .github/ folder is checked out via sparse-checkout.
-func (c *Compiler) generateLegacyAgentImportCheckout(yaml *strings.Builder, agentImportSpec string) {
+func (c *compilerInputs) generateLegacyAgentImportCheckout(yaml *strings.Builder, agentImportSpec string) {
 	compilerYamlLog.Printf("Generating checkout step for legacy agent import: %s", agentImportSpec)
 
 	// Parse the import spec to extract owner, repo, and ref
@@ -293,7 +293,7 @@ func (c *Compiler) generateLegacyAgentImportCheckout(yaml *strings.Builder, agen
 // 4. Build Docker image and tag it as localhost/gh-aw:dev
 //
 // The built image is used by the agentic-workflows MCP server configuration (see mcp_config_builtin.go)
-func (c *Compiler) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
+func (c *compilerInputs) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
 	compilerYamlLog.Print("Generating dev mode CLI build steps")
 
 	// Step 1: Setup Go for building the CLI

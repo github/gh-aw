@@ -54,7 +54,7 @@ func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
 
 func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 	data := &WorkflowData{Runner: runner.Config{Topology: runner.TopologyArcDind}}
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 
 	var output strings.Builder
 	compiler.generateTokenUsageSummary(&output, data)
@@ -78,7 +78,7 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 		Runner:      runner.Config{Topology: runner.TopologyArcDind},
 	}
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	steps, err := compiler.buildAgentFailureStep(compiler.outputInputs(""), data, "agent", conclusionFailureInputs{})
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(steps, ""), "GH_AW_TMP_DIR:")

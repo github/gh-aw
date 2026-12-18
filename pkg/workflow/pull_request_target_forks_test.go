@@ -161,7 +161,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 			}
 			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}
 			output := testutil.CaptureStderr(t, func() {
-				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
+				require.NoError(t, compiler.standaloneSteps().validatePullRequestTargetTrigger(data, "workflow.md"))
 			})
 			if strict {
 				assert.Equal(t, 1, compiler.BatchReport().WarningCount, "forks: %#v", forks)
@@ -175,7 +175,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 			}
 			compiler.ResetWarningCount()
 			data.Checkout.ExplicitlyDisabled = false
-			err := compiler.validatePullRequestTargetTrigger(data, "workflow.md")
+			err := compiler.standaloneSteps().validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "checkout enabled is extremely insecure")
 			} else {
@@ -183,7 +183,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 			}
 			data.Checkout.ExplicitlyDisabled = true
 			data.Triggers.TriggerAccess.Roles = []string{"all"}
-			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
+			err = compiler.standaloneSteps().validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "on.roles containing 'all' or 'read'")
 			} else {

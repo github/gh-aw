@@ -16,7 +16,6 @@ permissions:
   issues: read
   pull-requests: read
   copilot-requests: write
-engine: copilot
 model: router/balanced
 strict: true
 max-turns: 60
@@ -34,7 +33,7 @@ imports:
 
 **Core question:** *For which concrete, reachable, supported input do a producer and consumer (or an implementation and its established promise) disagree and produce the wrong behavior?*
 
-Unlike the five `code-structure` checks (which target change cost in working code), **Contracts is strictly a behavioral correctness review**. It looks for real bugs across boundaries — return values, config settings, env vars, JSON/YAML payloads, CLI flags, events, or persisted records — where isolated tests pass on both sides while the handoff between them silently breaks. Never file a Contracts issue for messy code, missing tests alone, or ambiguous requirements.
+Unlike Architecture (which targets change cost in working code), **Contracts is strictly a behavioral correctness review**. Inspect starting files one at a time and stop at the first verified bug. Look for real bugs across boundaries — return values, config settings, env vars, JSON/YAML payloads, CLI flags, events, or persisted records — where isolated tests pass on both sides while the handoff between them silently breaks. Never file a Contracts issue for messy code, missing tests alone, or ambiguous requirements.
 
 ## Examples
 

@@ -74,7 +74,7 @@ func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *Crea
 //   - restores the workspace to the triggering commit via actions/checkout before upload so
 //     that github/codeql-action/upload-sarif can resolve the commit reference
 //   - uploads the SARIF file with explicit ref/sha to pin the result to the triggering commit
-func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
+func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
 	createCodeScanningAlertLog.Print("Building upload_code_scanning_sarif job")
 
 	// Compute the resolved token for checkout/upload in this job.
@@ -132,7 +132,7 @@ func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) 
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func (c *Compiler) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken string) []string {
+func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken string) []string {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
 		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
@@ -177,7 +177,7 @@ func (c *Compiler) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken
 //  1. Per-config github-token (configToken)
 //  2. Safe-outputs level github-token
 //  3. fallbackToken (either resolveStaticCheckoutToken result or a minted app token)
-func (c *Compiler) addUploadSARIFToken(steps *[]string, data *WorkflowData, configToken string, fallbackToken string) {
+func (c *compilerInputs) addUploadSARIFToken(steps *[]string, data *WorkflowData, configToken string, fallbackToken string) {
 	var safeOutputsToken string
 	if data.SafeOutputs != nil {
 		safeOutputsToken = data.SafeOutputs.GitHubToken

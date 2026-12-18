@@ -85,6 +85,13 @@ describe("setup.sh Copilot runtime files", () => {
     expect(getDirectLocalRequires("copilot_harness.cjs")).toContain("copilot_routing_effort.cjs");
     expect(getDirectLocalRequires("copilot_sdk_driver.cjs")).toContain("copilot_routing_effort.cjs");
   });
+
+  it("deploys shared evidence policy with host threat assessment and publisher scripts", () => {
+    const dependencies = collectTransitiveDeps(["threat_assessment.cjs", "publish_threat_detection.cjs"]);
+    expect(dependencies.has("threat_artifacts.cjs")).toBe(true);
+    expect(setupShContent).toContain('for file in "${JS_SOURCE_DIR}"/*.cjs; do');
+    for (const dependency of dependencies) expect(existsSync(resolve(__dirname, dependency)), dependency).toBe(true);
+  });
 });
 
 /**

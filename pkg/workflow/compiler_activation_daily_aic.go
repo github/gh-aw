@@ -24,7 +24,7 @@ const admissionDailyAICFallbackIfExpr = "${{ env.GH_AW_ADMISSION_RESULT != 'admi
 //
 // The step is gated on maxDailyAICreditsConfiguredIfExpr so it is skipped when
 // the guardrail is not active at runtime.
-func (c *Compiler) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []string {
+func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []string {
 	var steps []string
 	steps = append(steps, "      - name: Generate GitHub App token for daily AIC guardrail\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", dailyAICAppTokenStepID))
@@ -95,7 +95,7 @@ func appendDailyAICAppRepositories(steps []string, repositories []string) []stri
 // resolveDailyAICToken returns the GitHub token to use for daily AIC guardrail steps.
 // When a dedicated DailyAICredits.GitHubApp is configured, it references the
 // minted token from that step. Otherwise it falls back to the activation token.
-func (c *Compiler) resolveDailyAICToken(data *WorkflowData) string {
+func (c *compilerInputs) resolveDailyAICToken(data *WorkflowData) string {
 	if app := data.DailyAICredits.GitHubApp; app != nil {
 		if app.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions(
@@ -108,7 +108,7 @@ func (c *Compiler) resolveDailyAICToken(data *WorkflowData) string {
 	return c.resolveActivationToken(data)
 }
 
-func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []string {
+func (c *compilation) buildActivationDailyAICGuardrailStep(data *WorkflowData) []string {
 	daily := data.DailyAICredits
 	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", daily.GitHubApp != nil, data.WorkflowID != "")
 	var steps []string
@@ -172,7 +172,7 @@ func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []st
 	return steps
 }
 
-func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) []string {
+func (c *compilation) buildDailyAICScanObservationRestoreStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Restore daily AIC scan observations\n",
 		"        id: restore-daily-aic-cache-fallback\n",
@@ -234,7 +234,7 @@ func dailyAICRepoMemoryTargetRepo(memory RepoMemoryEntry) string {
 	return repoMemoryTargetRepo(memory, PermissionRead)
 }
 
-func (c *Compiler) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []string {
+func (c *compilation) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []string {
 	targetRepo := dailyAICRepoMemoryTargetRepo(memory)
 	memoryLabel := "repo-memory"
 	if memory.Wiki {

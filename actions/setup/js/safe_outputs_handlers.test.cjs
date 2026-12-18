@@ -4,6 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { execSync } from "child_process";
+import { createRequire } from "node:module";
 import { createHandlers, hasUpdatePullRequestFields, resolveVerifiedBaseSha } from "./safe_outputs_handlers.cjs";
 import { main as createLedgerAppendHandler, transactionPath } from "./ledger_append.cjs";
 import { validateTransactions } from "./push_ledger_changes.cjs";
@@ -20,6 +21,10 @@ import {
   validateCreatePullRequestIntent,
   validatePushToPullRequestBranchIntent,
 } from "./intent_probe.cjs";
+
+const require = createRequire(import.meta.url);
+const { claimArtifactPath, withClaimExecution } = require("./work_queue_client.cjs");
+const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 const LARGE_CONTENT_BODY = "A".repeat(70000);
 const outputId = expect.stringMatching(/^so_[A-Za-z0-9_-]{12}$/);
@@ -1766,6 +1771,105 @@ describe("safe_outputs_handlers", () => {
       expect(responseData.result).toBe("success");
     });
 
+    it("should copy a nested staged report to the recorded basename", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      const report = Buffer.from("<coverage></coverage>");
+      fs.writeFileSync(path.join(nestedDir, "cobertura.xml"), report);
+
+      const result = handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "l" });
+
+      expect(JSON.parse(result.content[0].text).result).toBe("success");
+      const [[entry]] = mockAppendSafeOutput.mock.calls;
+      expect(entry).toMatchObject({ type: "upload_code_coverage", file: "cobertura.xml" });
+      expect(fs.readFileSync(path.join(stagingDir, entry.file))).toEqual(report);
+    });
+
+    it("should reject a nested staged report if the root basename has different contents", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(path.join(nestedDir, "cobertura.xml"), "<coverage id='1'/>");
+      const rootFile = path.join(stagingDir, "cobertura.xml");
+      fs.writeFileSync(rootFile, "<coverage id='2'/>");
+
+      expect(() => handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "l" })).toThrow(
+        expect.objectContaining({ code: -32602, message: expect.stringContaining("staging name conflict for cobertura.xml") })
+      );
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      expect(fs.readFileSync(rootFile, "utf8")).toBe("<coverage id='2'/>");
+    });
+
+    it("should reuse an identical root report for a nested staged report", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      const report = Buffer.from("<coverage></coverage>");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(path.join(nestedDir, "cobertura.xml"), report);
+      const rootFile = path.join(stagingDir, "cobertura.xml");
+      fs.writeFileSync(rootFile, report);
+
+      const result = handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "l" });
+
+      expect(JSON.parse(result.content[0].text).result).toBe("success");
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "upload_code_coverage", file: "cobertura.xml" }));
+      expect(fs.readFileSync(rootFile)).toEqual(report);
+    });
+
+    it("keeps Claim coverage staging private from ordinary uploads", () => {
+      const queue = workerQueue();
+      const claimHandle = queue.assignment.claims[0].handle;
+      const stagingRoot = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      let claimFile;
+      let claimStagingDir;
+
+      withClaimExecution({ assignment: queue.assignment, claim_handle: claimHandle }, () => {
+        claimStagingDir = claimArtifactPath(stagingRoot, claimHandle);
+        const nestedDir = path.join(claimStagingDir, "coverage");
+        fs.mkdirSync(nestedDir, { recursive: true });
+        claimFile = path.join(nestedDir, "cobertura.xml");
+        fs.writeFileSync(claimFile, "<coverage claim='1'/>");
+
+        const result = handlers.uploadCodeCoverageHandler({ file: "coverage/cobertura.xml", language: "Go", label: "claim" });
+        expect(JSON.parse(result.content[0].text).result).toBe("success");
+      });
+
+      expect(fs.readFileSync(path.join(claimStagingDir, "cobertura.xml"), "utf8")).toBe("<coverage claim='1'/>");
+      expect(fs.existsSync(path.join(stagingRoot, "cobertura.xml"))).toBe(false);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(1);
+
+      expect(() => handlers.uploadCodeCoverageHandler({ file: claimFile, language: "Go", label: "ordinary" })).toThrow(
+        expect.objectContaining({ code: -32602, message: expect.stringContaining("ordinary uploads cannot use Claim-scoped staging files") })
+      );
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(1);
+      expect(fs.existsSync(path.join(stagingRoot, "cobertura.xml"))).toBe(false);
+    });
+
+    it("should reject copies on non-Linux platforms while accepting a root report", () => {
+      const stagingDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
+      const nestedDir = path.join(stagingDir, "coverage");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(path.join(nestedDir, "nested.xml"), "<coverage nested='1'/>");
+      const rootFile = path.join(stagingDir, "root.xml");
+      fs.writeFileSync(rootFile, "<coverage root='1'/>");
+      const platform = Object.getOwnPropertyDescriptor(process, "platform");
+      Object.defineProperty(process, "platform", { value: "darwin" });
+
+      try {
+        expect(() => handlers.uploadCodeCoverageHandler({ file: "coverage/nested.xml", language: "Go", label: "l" })).toThrow(/Copying coverage reports into staging requires Linux/);
+        expect(fs.existsSync(path.join(stagingDir, "nested.xml"))).toBe(false);
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+
+        const result = handlers.uploadCodeCoverageHandler({ file: "root.xml", language: "Go", label: "l" });
+        expect(JSON.parse(result.content[0].text).result).toBe("success");
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ file: "root.xml" }));
+        expect(fs.readFileSync(rootFile, "utf8")).toBe("<coverage root='1'/>");
+      } finally {
+        Object.defineProperty(process, "platform", platform);
+      }
+    });
+
     it("should resolve workspace-relative coverage path, stage file, and rewrite to basename", () => {
       const coverageDir = path.join(testWorkspaceDir, "coverage");
       fs.mkdirSync(coverageDir, { recursive: true });
@@ -2509,6 +2613,49 @@ describe("safe_outputs_handlers", () => {
       expect(responseData.error).toContain("does not match allowed-branches");
       expect(responseData.error).toContain("feature/*");
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { pattern: "*", branch: "fix-foo", allowed: true },
+      { pattern: "*", branch: "fix/foo", allowed: false },
+      { pattern: "**", branch: "fix-foo", allowed: true },
+      { pattern: "**", branch: "fix/foo", allowed: true },
+    ])("matches branch $branch against allowed-branches pattern $pattern (allowed: $allowed)", async ({ pattern, branch, allowed }) => {
+      handlers = createHandlers(mockServer, mockAppendSafeOutput, {
+        create_pull_request: { allow_empty: true, base_branch: "main", allowed_branches: [pattern] },
+      });
+
+      const result = await handlers.createPullRequestHandler({ branch, title: "Test PR", body: "Test description" });
+
+      if (allowed) {
+        expect(result.isError).toBeUndefined();
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_pull_request", branch }));
+      } else {
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text).error).toContain("does not match allowed-branches");
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      }
+    });
+
+    it.each([
+      { branch: "fix-foo", allowed: true },
+      { branch: "fix/foo", allowed: false },
+      { branch: "signed/fix-foo", allowed: false },
+    ])("checks $branch against allowed-branches before applying branch-prefix (allowed: $allowed)", async ({ branch, allowed }) => {
+      handlers = createHandlers(mockServer, mockAppendSafeOutput, {
+        create_pull_request: { allow_empty: true, base_branch: "main", branch_prefix: "signed/", allowed_branches: ["*"] },
+      });
+
+      const result = await handlers.createPullRequestHandler({ branch, title: "Test PR", body: "Test description" });
+
+      if (allowed) {
+        expect(result.isError).toBeUndefined();
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_pull_request", branch }));
+      } else {
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text).error).toContain("does not match allowed-branches");
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      }
     });
 
     it.each(["-", "---", " --- "])("rejects dash-only branch %s even when empty PRs are allowed", async branch => {

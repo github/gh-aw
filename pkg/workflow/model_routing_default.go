@@ -208,7 +208,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 // received the implicit routing default. It runs once per compiled workflow from
 // the compilation path, so parse-only callers (such as dry-run baselines) stay
 // silent. Batch compilation counts workflows for one aggregated notice instead.
-func (c *Compiler) reportDefaultModelRouting(engineID, markdownPath string) {
+func (c *compilerInputs) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.batchMode {
 		c.defaultRoutingCount++
 		return

@@ -1739,7 +1739,7 @@ When no workflow is specified, lists all workflows with a summary of allowed and
 
 #### `work-queue`
 
-This command is experimental. Inspect and operate the Git-backed priority-FIFO work queue (protocol v5). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
+This experimental command inspects and operates the [Git-backed work queue](/gh-aw/reference/work-queue/). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
 
 ```bash wrap
 gh aw work-queue state --repo owner/repo --json
@@ -1759,7 +1759,7 @@ gh aw work-queue stats --repo owner/repo
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
 | `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), and `--priority` 1–5 (default: 3; 1 is dispatched first). |
-| `submit-graph` | `--file` reads a JSON array of 1–256 complete v5 Work operations, admitted atomically. |
+| `submit-graph` | `--file` reads a JSON array of 1–256 complete `Work` operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |
 | `clear` | Releases every non-closed dispatch and cancels all available Work with reason `operator`. `--dry-run` previews without publishing. Refuses CI, including previews; mutations require interactive confirmation. |

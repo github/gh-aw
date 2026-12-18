@@ -87,7 +87,6 @@ Run the task.
 	checked := false
 	c.configuredModelValidator = func(*WorkflowData) []string {
 		checked = true
-		require.Zero(t, c.workflowRun, "even during validation the host has no current workflow")
 		require.Empty(t, c.markdownPath)
 		return nil
 	}
@@ -219,10 +218,11 @@ func TestSourceDocumentHashes(t *testing.T) {
 			default:
 				data.Document.FrontmatterYAML = "on: workflow_dispatch"
 			}
-			defer compiler.finishRun(compiler.engineCatalog)
-			_, err := compiler.compileToYAML(data, path)
+
+			run := compiler.testBuild(t, data, compiler.inputsFor(path))
+			_, err := run.compileToYAML(workflowForCompile(data))
 			require.NoError(t, err)
-			hashes := compiler.compileState.hashes
+			hashes := run.compileState.hashes
 			require.NotNil(t, hashes)
 			assert.Equal(t, want.hashes.frontmatter, hashes.frontmatter)
 			assert.Equal(t, want.hashes.body, hashes.body)

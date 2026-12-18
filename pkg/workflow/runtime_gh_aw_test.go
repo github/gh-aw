@@ -171,7 +171,7 @@ func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T
 	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
 
 	var yaml strings.Builder
-	generateAgenticWorkflowsInstallStep(compiler, &yaml, true, &WorkflowData{})
+	generateAgenticWorkflowsInstallStep(compiler.standaloneSteps(), &yaml, true, &WorkflowData{})
 
 	assert.Contains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
 	assert.NotContains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@v1.2.3")

@@ -62,7 +62,7 @@ helm install "arc-runner-set" \
   --set containerMode.type="dind" \
   --set-json 'template.spec.containers=[{
     "name": "runner",
-    "image": "ghcr.io/actions/actions-runner:latest",
+    "image": "ghcr.io/actions/actions-runner:<RUNNER_VERSION>",
     "command": ["/home/runner/run.sh"]
   }]' \
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
@@ -101,10 +101,12 @@ Commit both the `.md` workflow file and the generated `.lock.yml` file.
 
 With `runner.topology: arc-dind`, the compiled workflow configures split-daemon paths and chroot identity for both the ARC chart's default `unix:///var/run/docker.sock` and custom `tcp://` `DOCKER_HOST` endpoints. Only TCP endpoints are forwarded to AWF with `--docker-host`.
 
+If either runner ID is non-positive, gh-aw keeps the configured chroot home and lets AWF resolve the process identity. Before the agent starts, the generated command rejects a root or invalid resolved UID.
+
 - **Sysroot staging** — AWF stages system binaries and libraries from the release-tagged `build-tools` image into a Docker named volume for the agent chroot. The runner's private `/usr`, `/lib`, `/bin`, and `/sbin` stay invisible to the daemon, so runner-installed tools still need shared paths.
 - **Workspace mount** — the checked-out repository at `GITHUB_WORKSPACE` is explicitly mounted into the agent container. Both runner and daemon can see it because ARC DinD shares the `/home/runner/_work/` volume.
 - **Prompt file** — the workflow stages the prompt on the shared work volume and points `GH_AW_PROMPT` at that copy inside the agent container.
-- **Chroot identity** — the generated configuration provides the runner's UID/GID and a job-scoped agent home inside the chroot.
+- **Chroot identity** — the generated configuration includes the runner's user, UID, and GID only when both IDs are positive; it always includes a job-scoped agent home inside the chroot.
 - **Artifact consolidation** — the safe-outputs MCP server writes PR patches and bundles to a shared directory under `RUNNER_TEMP`. The runner collects them before redaction and ingestion. Agent output files are consolidated under `${{ runner.temp }}/gh-aw/` before upload so downstream jobs (detection, safe-outputs) can find them.
 - **Network isolation** — egress is enforced by Docker network topology, not host `iptables`: an internal `awf-net` network with no internet route and a dual-homed Squid proxy as the sole egress path. The runner sends Docker API commands to the DinD daemon, which creates the networks and manages traffic.
 
@@ -159,7 +161,7 @@ gh aw compile
 | Item | Required? | Notes |
 | --- | --- | --- |
 | DinD container mode | **Yes** | This gh-aw ARC path needs a Docker daemon in the runner pod. |
-| `ghcr.io/actions/actions-runner:latest` | Recommended | Use the official runner image, or a compatible custom image with equivalent runner requirements. |
+| `ghcr.io/actions/actions-runner:<RUNNER_VERSION>` | Recommended | Use the official runner image, or a compatible custom image with equivalent runner requirements. |
 | Runner user | **Yes** | Non-root users are supported; ARC/DinD installs the Copilot CLI rootless by default, so `sudo` is not required. For `allowPrivilegeEscalation: false`, see [Pod security and rootless install](#pod-security-and-rootless-install). |
 | DinD sidecar privilege | **Yes** | ARC DinD mode configures a privileged sidecar for Docker daemon operation. |
 | Shared work volume (`/home/runner/_work`) | **Yes** | Runner and Docker daemon share this volume in ARC DinD mode, so workspace mounts work without host path translation. |

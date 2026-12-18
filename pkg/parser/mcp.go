@@ -230,7 +230,7 @@ func serverFilterMatches(serverName, serverFilter string) bool {
 func safeOutputToolName(toolType string) (string, bool) {
 	switch toolType {
 	case "create-issue", "create-discussion", "add-comment", "create-pull-request",
-		"create-pull-request-review-comment", "create-code-scanning-alert", "add-labels",
+		"create-pull-request-review-comment", "create-pull-request-artifact", "create-code-scanning-alert", "add-labels",
 		"update-issue", "create-issue-artifact", "push-to-pull-request-branch", "missing-tool":
 		return toolType, true
 	default:

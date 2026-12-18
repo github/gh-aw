@@ -119,6 +119,8 @@ func readerParityArguments(op connectors.ReadTool, grants map[string][]string) m
 			args[name] = 3
 		case op.Resources[name] != "":
 			args[name] = grants[op.Resources[name]][0]
+		case name == "issue-id" && len(op.ResponseAnyInputs[name]) > 0:
+			args[name] = grants["issues"][0]
 		case name == "issue-id":
 			args[name] = "ENG-123"
 		}
@@ -185,6 +187,11 @@ func readerParityFixture(op connectors.ReadTool, args map[string]any, grants map
 	for pointer, input := range op.ResponseInputs {
 		response = readerParityReplace(response, pointer, args[input])
 	}
+	for input, pointers := range op.ResponseAnyInputs {
+		for _, pointer := range pointers {
+			response = readerParityReplace(response, pointer, args[input])
+		}
+	}
 	for pointer, resource := range op.ResponseResources {
 		response = readerParityReplace(response, pointer, grants[resource][0])
 	}
@@ -241,6 +248,9 @@ func readerParityFixture(op connectors.ReadTool, args map[string]any, grants map
 	}
 	if op.Tool == "lookup-account-id" {
 		response = []any{map[string]any{"accountId": "account-alice", "displayName": "Alice"}}
+	}
+	if op.Tool == "get-team-issue" {
+		response = readerParityReplace(response, "/data/issue/title", "Fixture issue")
 	}
 	return response
 }
@@ -320,6 +330,14 @@ func TestProviderReaderParityDeclarationsAndGoRuntime(t *testing.T) {
 					require.NoError(t, err)
 					require.NotEmpty(t, result.Data)
 					require.Equal(t, 1, calls, "a cursor never starts automatic pagination")
+					for _, pointers := range op.ResponseAnyInputs {
+						bad := readerParityFixture(op, args, grants)
+						for _, pointer := range pointers {
+							bad = readerParityReplace(bad, pointer, "different-request-identity")
+						}
+						_, _, err = executeReaderParity(t, plan, name, args, bad)
+						require.Error(t, err, "at least one returned identity must match")
+					}
 					for pointer, input := range op.ResponseInputs {
 						if strings.Contains(pointer, "/*/") {
 							mismatch := "different-returned-parent"
@@ -407,6 +425,13 @@ func TestProviderReaderParityBundledNode(t *testing.T) {
 				args := readerParityArguments(op, grants)
 				response := readerParityFixture(op, args, grants)
 				cases := []map[string]any{{"args": args, "response": response, "success": true, "calls": 1}}
+				for _, pointers := range op.ResponseAnyInputs {
+					mismatch := readerParityFixture(op, args, grants)
+					for _, pointer := range pointers {
+						mismatch = readerParityReplace(mismatch, pointer, "different-request-identity")
+					}
+					cases = append(cases, map[string]any{"args": args, "response": mismatch, "success": false, "calls": 1})
+				}
 				for pointer := range op.ResponseLimits {
 					empty := readerParityReplace(readerParityFixture(op, args, grants), pointer, []any{})
 					requiresMembership := false

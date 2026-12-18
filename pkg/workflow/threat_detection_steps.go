@@ -14,7 +14,7 @@ import (
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
-func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
+func (c *compilation) assembleDetectionSteps(engines engineBinding, data *WorkflowData, prompt activationResult, hasSetup bool, precedingSteps ...string) []string { //nolint:largefunc // Detection step order remains intentionally explicit.
 	threatLog.Print("Building threat detection steps for detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		return nil
@@ -26,7 +26,7 @@ func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowD
 	steps = append(steps, "      # --- Threat Detection ---\n")
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	engineID := engines.getThreatDetectionEngineID(data)
-	steps = append(steps, buildResetDetectionResultsStep(data)...)
+	steps = append(steps, buildResetDetectionResultsStep(data, hasSetup)...)
 	steps = append(steps, generateComponentExecutionEvidenceStep("detection", "not_started", detectionExecutionEvidencePath, "")...)
 
 	// Step 0: Remove agent state that must not be attributed to detection.
@@ -45,7 +45,7 @@ func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowD
 	}
 
 	// Step 2: Detection guard - determines whether detection should run
-	steps = append(steps, c.buildDetectionGuardStep()...)
+	steps = append(steps, c.buildDetectionGuardStep(hasSetup)...)
 
 	// Step 3: Clear MCP configuration files so the detection engine runs without MCP servers
 	if engineEnabled {
@@ -80,7 +80,7 @@ func (c *Compiler) assembleDetectionSteps(engines engineBinding, data *WorkflowD
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
-			steps = append(steps, buildPublishDetectionCandidateStep()...)
+			steps = append(steps, buildPublishDetectionCandidateStep(data)...)
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
 		}
@@ -161,7 +161,7 @@ const detectionLogsRedactedCondition = detectionPreparedCondition + " && steps.r
 const detectionArtifactsRedactedCondition = detectionLogsRedactedCondition + " && steps.redact_detection_artifacts.outcome == 'success'"
 const detectionConclusionCondition = detectionSkippedCondition + " || (" + detectionArtifactsRedactedCondition + ")"
 
-func (c *Compiler) buildDetectionSecretRedactionStep(data *WorkflowData, secretContext, id string) []string {
+func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secretContext, id string) []string {
 	var step strings.Builder
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")
@@ -187,14 +187,21 @@ func (c *Compiler) buildDetectionSecretRedactionStep(data *WorkflowData, secretC
 	return []string{step.String()}
 }
 
-// buildDetectionGuardStep creates a guard step that checks if detection should run.
-// Uses always() to run even if the agent job failed (detection still analyzes whatever output exists).
-// In the separate detection job, output metadata is read from the agent job's outputs.
-func (c *Compiler) buildDetectionGuardStep() []string {
+// Continue after failures other than setup, when the runtime scripts are available.
+func detectionSetupCondition(hasSetup bool) string {
+	if hasSetup {
+		return "always() && steps.setup.outcome == 'success'"
+	}
+	return "always()"
+}
+
+// buildDetectionGuardStep checks the agent job's outputs even after failures.
+// Skipping the guard leaves run_detection unset, disabling both downstream branches.
+func (c *compilerInputs) buildDetectionGuardStep(hasSetup bool) []string {
 	return []string{
 		"      - name: Check if detection needed\n",
 		"        id: detection_guard\n",
-		"        if: always()\n",
+		"        if: " + detectionSetupCondition(hasSetup) + "\n",
 		"        env:\n",
 		"          OUTPUT_TYPES: ${{ needs.agent.outputs.output_types }}\n",
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
@@ -211,7 +218,7 @@ func (c *Compiler) buildDetectionGuardStep() []string {
 
 // buildClearMCPConfigStep creates a step that removes MCP configuration files.
 // This ensures the detection engine runs without any MCP servers.
-func (c *Compiler) buildClearMCPConfigStep() []string {
+func (c *compilerInputs) buildClearMCPConfigStep() []string {
 	return []string{
 		"      - name: Clear MCP Config for detection\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
@@ -224,7 +231,7 @@ func (c *Compiler) buildClearMCPConfigStep() []string {
 	}
 }
 
-func (c *Compiler) buildClearInheritedCopilotSessionStateStep() []string {
+func (c *compilerInputs) buildClearInheritedCopilotSessionStateStep() []string {
 	return []string{
 		"      - name: Clear inherited Copilot session state\n",
 		"        run: rm -rf " + shellEscapeArg(constants.TmpSandboxAgentLogsDir+"copilot-session-state") + "\n",
@@ -233,7 +240,7 @@ func (c *Compiler) buildClearInheritedCopilotSessionStateStep() []string {
 
 // buildCleanFirewallDirsStep removes inherited firewall logs before Detection so
 // main-agent usage records cannot be attributed to the detector.
-func (c *Compiler) buildCleanFirewallDirsStep() []string {
+func (c *compilerInputs) buildCleanFirewallDirsStep() []string {
 	return []string{
 		"      - name: Clean stale firewall files from agent artifact\n",
 		"        run: |\n",
@@ -257,7 +264,7 @@ const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewa
 // detection job's firewall/api-proxy token-usage data never leaves its ephemeral runner:
 // it is not part of any uploaded artifact, so the usage artifact and the AI-credits budget
 // cap have nothing to observe for the detection phase (see gh-aw#54047/#54046).
-func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
+func (c *compilerInputs) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
 	if !isFirewallEnabled(data) {
 		threatLog.Print("Firewall disabled, skipping detection firewall log copy step")
 		return nil
@@ -340,7 +347,7 @@ func resolveThreatDetectionContinueOnError(data *WorkflowData) (bool, *string) {
 // or without redaction when the guard explicitly reports no output to analyze.
 // The RUN_DETECTION env var lets the script short-circuit with conclusion=skipped when
 // the detection guard determined there was no output to analyze.
-func (c *Compiler) buildDetectionConclusionStep(data *WorkflowData) []string {
+func (c *compilation) buildDetectionConclusionStep(data *WorkflowData) []string {
 	// Determine continue-on-error mode (default: true — detection failures produce warnings).
 	// When ContinueOnErrorExpr is set the value is resolved at runtime; compile-time we use
 	// true as a safe default so the step-level continue-on-error is included (permissive).
@@ -389,7 +396,7 @@ func (c *Compiler) buildDetectionConclusionStep(data *WorkflowData) []string {
 // buildDetectionTokenUsageSummaryStep creates a step that parses threat-detection
 // firewall token usage, appends a separate table to the detection job summary,
 // and exposes AI Credits for downstream jobs.
-func (c *Compiler) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []string {
+func (c *compilation) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Parse threat detection token usage for step summary\n",
 		"        id: parse_detection_token_usage\n",
@@ -412,7 +419,7 @@ func (c *Compiler) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []str
 }
 
 // buildWorkflowContextEnvVars creates environment variables for workflow context
-func (c *Compiler) buildWorkflowContextEnvVars(data *WorkflowData) []string {
+func (c *compilerInputs) buildWorkflowContextEnvVars(data *WorkflowData) []string {
 	workflowName := data.DisplayName
 	if workflowName == "" {
 		workflowName = "Unnamed Workflow"
@@ -429,15 +436,20 @@ func (c *Compiler) buildWorkflowContextEnvVars(data *WorkflowData) []string {
 	}
 }
 
-func (c *Compiler) buildThreatDetectionContextEnvVars(data *WorkflowData, continueOnError bool, continueOnErrorExpr *string) []string {
+func artifactDetectionEnv(data *WorkflowData) []string {
+	if data.SafeOutputs != nil && (data.SafeOutputs.CreateIssueArtifact != nil || data.SafeOutputs.CreatePullRequestArtifact != nil) {
+		return []string{"          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n"}
+	}
+	return nil
+}
+
+func (c *compilerInputs) buildThreatDetectionContextEnvVars(data *WorkflowData, continueOnError bool, continueOnErrorExpr *string) []string {
 	envVars := c.buildWorkflowContextEnvVars(data)
 	envVars = append(envVars,
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
 		buildThreatDetectionContinueOnErrorEnvLine(continueOnError, continueOnErrorExpr),
 	)
-	if data.SafeOutputs != nil && data.SafeOutputs.CreateIssueArtifact != nil {
-		envVars = append(envVars, "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
-	}
+	envVars = append(envVars, artifactDetectionEnv(data)...)
 
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Prompt != "" {
 		envVars = append(envVars, fmt.Sprintf("          CUSTOM_PROMPT: %q\n", data.SafeOutputs.ThreatDetection.Prompt))
@@ -459,7 +471,7 @@ func buildThreatDetectionContinueOnErrorEnvLine(continueOnError bool, continueOn
 // set the detection_* outputs to a safe "warning" state instead of leaving them unset.  Unset
 // outputs would cause downstream conditions that reference steps.detection_conclusion.outputs.*
 // to evaluate to empty strings and could silently bypass the detection gate.
-func (c *Compiler) buildResultsParsingScriptRequire() string {
+func (c *compilerInputs) buildResultsParsingScriptRequire() string {
 	script := `try {
   const { setupGlobals } = require('` + SetupActionDestination + `/setup_globals.cjs');
   setupGlobals(core, github, context, exec, io, getOctokit);
@@ -489,7 +501,7 @@ func (c *Compiler) buildResultsParsingScriptRequire() string {
 // explicit if: condition is already set, ensuring default custom steps only run when detection
 // should proceed and its inputs were prepared. Explicit if: conditions are kept,
 // but every custom step requires verified credential cleanup.
-func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
+func (c *compilerInputs) buildCustomThreatDetectionSteps(steps []any) []string {
 	var result []string
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
@@ -513,7 +525,7 @@ func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 
 // No-output runs publish only compiler-generated execution evidence, never
 // downloaded payloads or logs that did not pass redaction.
-func (c *Compiler) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Upload skipped detection execution evidence\n",
 		"        if: " + detectionSkippedCondition + "\n",

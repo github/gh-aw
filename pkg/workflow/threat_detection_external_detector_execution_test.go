@@ -20,13 +20,13 @@ func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 		Network:     NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	steps := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+	steps := strings.Join(newJobBuilderCompiler().buildExternalDetectorExecutionStep(data), "")
 	require.NotContains(t, steps, "--awf-codex-sandbox")
 	require.NotContains(t, steps, "--candidate")
 }
 
 func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{
 			ID:      "copilot",
@@ -55,7 +55,7 @@ func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *
 }
 
 func TestExternalDetectorExecutionStepIncludesThreatDetectionContext(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("configured prompt", func(t *testing.T) {
 		data := &WorkflowData{
@@ -100,7 +100,7 @@ func TestExternalDetectorExecutionStepIncludesThreatDetectionContext(t *testing.
 }
 
 func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	maxTurns := 3
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "claude"},
@@ -115,7 +115,7 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 }
 
 func TestImportedDetectorProxyBudget(t *testing.T) {
-	c := NewCompiler()
+	c := newJobBuilderCompiler()
 	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","step-name":"Run fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"/* does not consume GH_AW_MAX_TURNS */"}}`))
 	three, zero := 3, 0
 	for _, tt := range []struct {
@@ -228,7 +228,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 }
 
 func TestExternalDetectorExecutionStepStagesInstalledCopilotBinary(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
@@ -249,7 +249,7 @@ func TestExternalDetectorExecutionStepStagesInstalledCopilotBinary(t *testing.T)
 }
 
 func TestExternalDetectorExecutionStepStagesInstalledCopilotBinaryForCustomCommand(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
@@ -272,7 +272,7 @@ func TestExternalDetectorExecutionStepStagesInstalledCopilotBinaryForCustomComma
 }
 
 func TestBuildExternalDetectorExecutionStepDefaultsHarnessMaxRetriesToZero(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "codex"},
@@ -290,7 +290,7 @@ func TestBuildExternalDetectorExecutionStepDefaultsHarnessMaxRetriesToZero(t *te
 }
 
 func TestBuildExternalDetectorExecutionStepRespectsExplicitHarnessMaxRetries(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{
@@ -311,7 +311,7 @@ func TestBuildExternalDetectorExecutionStepRespectsExplicitHarnessMaxRetries(t *
 }
 
 func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	t.Run("arc-dind uses daemon-visible AWF paths", func(t *testing.T) {
 		data := &WorkflowData{
@@ -382,7 +382,7 @@ func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T
 // detection path. Without it the detection job only relies on GH_AW_TIMEOUT_MINUTES,
 // which the binary can only honour once it is running.
 func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{

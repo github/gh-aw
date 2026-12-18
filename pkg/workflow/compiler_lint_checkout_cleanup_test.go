@@ -76,10 +76,10 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 				assembled.appendOwnedCheckoutSteps(steps)
 			}
 			assembled.Steps = append(assembled.Steps, tc.after)
-			source := renderCheckoutLintTestJob(t, compiler, assembled)
+			source, positions := renderCheckoutLintTestJob(t, assembled)
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
-			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
+			exempt, err := artipackedCheckoutLintPaths(graph, positions)
 			require.NoError(t, err)
 			require.Len(t, exempt, tc.exemptions)
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
@@ -93,7 +93,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if tc.duplicate {
 				require.Contains(t, exempt, diagnostics[1].Path, "only the actual compiler checkout is exempt")
 			}
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"))
+			require.NoError(t, compiler.standaloneSteps().lintFinalWorkflow(&WorkflowData{}, source, "cleanup.md", lintOrigins{checkouts: positions}))
 			require.Equal(t, tc.warnings-tc.exemptions, compiler.BatchReport().WarningCount)
 		})
 	}
@@ -114,7 +114,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 					config.SparseCheckout = "src"
 				}
 			}
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			var generated strings.Builder
 			var origins []stepFragmentPosition
 			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, "", &origins)
@@ -127,9 +127,10 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			require.Equal(t, 3, strings.Count(block, "persist-credentials: true"))
 			require.Equal(t, 3, strings.Count(block, "verify_git_credentials.sh"))
 			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", Steps: []string{block}, checkoutStepStarts: origins}
-			graph, err := actions.Parse([]byte(renderCheckoutLintTestJob(t, compiler, job)))
+			source, positions := renderCheckoutLintTestJob(t, job)
+			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
-			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
+			exempt, err := artipackedCheckoutLintPaths(graph, positions)
 			require.NoError(t, err)
 			if sparse {
 				require.Empty(t, exempt, "the partial-clone repair step interrupts immediate cleanup")
@@ -173,11 +174,8 @@ Maintain the repository.
 	compiler.gitRoot = dir
 	compiler.readOnly = true
 	compiler.skipValidation = true
-	require.NoError(t, compiler.compileWorkflow(path))
+	require.NoError(t, compiler.CompileWorkflow(path))
 	require.Zero(t, compiler.BatchReport().WarningCount)
-	job, ok := compiler.jobManager.GetJob("agent")
-	require.True(t, ok)
-	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	lockPath := filepath.Join(dir, "cleanup.lock.yml")
 	lock, err := os.ReadFile(lockPath)
 	require.NoError(t, err)
@@ -196,27 +194,26 @@ Maintain the repository.
 	require.NoError(t, compiler.CompileWorkflow(path))
 	require.Equal(t, 1, compiler.BatchReport().WarningCount, "the authored checkout copy still warns")
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ncheckout: false\ntools:\n  github: false\n---\nNo checkout.\n"), 0o600))
-	require.NoError(t, compiler.compileWorkflow(path))
-	job, ok = compiler.jobManager.GetJob("agent")
-	require.True(t, ok)
-	require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must discard previous checkout provenance")
+	require.NoError(t, compiler.CompileWorkflow(path))
+	require.Equal(t, 1, compiler.BatchReport().WarningCount, "compiler reuse must discard previous checkout provenance")
 }
 
 func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 	t.Parallel()
-	compiler := NewCompiler(WithLint(true))
+	compiler := newJobBuilderCompiler(WithLint(true))
 	job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest"}
 	job.appendOwnedCheckoutSteps([]string{generateCheckoutCredentialsCleanupStep()})
-	source := renderCheckoutLintTestJob(t, compiler, job) + "      - run: echo extra\n"
-	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"), "checkout origins do not align")
+	source, positions := renderCheckoutLintTestJob(t, job)
+	source += "      - run: echo extra\n"
+	require.ErrorContains(t, compiler.lintFinalWorkflow(&WorkflowData{}, source, "cleanup.md", lintOrigins{checkouts: positions}), "checkout origins do not align")
 }
 
-func renderCheckoutLintTestJob(t *testing.T, compiler *Compiler, job *Job) string {
+func renderCheckoutLintTestJob(t *testing.T, job *Job) (string, checkoutPositions) {
 	t.Helper()
-	compiler.startJobTracking()
+	jobs := NewJobManager()
 	require.NoError(t, job.indexCheckoutOrigins())
-	require.NoError(t, compiler.jobManager.AddJob(job))
+	require.NoError(t, jobs.AddJob(job))
 	var out strings.Builder
-	compiler.jobManager.WriteJobsYAML(&out)
-	return out.String()
+	positions := jobs.writeJobsYAML(&out)
+	return out.String(), positions
 }

@@ -73,7 +73,7 @@ func getEngineArtifactPaths(engine CodingAgentEngine) []string {
 
 // generateEngineOutputCleanup generates the workspace cleanup step for engine-declared output
 // files. It does NOT upload an artifact — paths are added to the unified agent artifact instead.
-func (c *Compiler) generateEngineOutputCleanup(yaml *strings.Builder, engine CodingAgentEngine) {
+func (c *compilerInputs) generateEngineOutputCleanup(yaml *strings.Builder, engine CodingAgentEngine) {
 	outputFiles := engine.GetDeclaredOutputFiles()
 	if len(outputFiles) == 0 {
 		engineOutputLog.Print("No engine output files to clean up")

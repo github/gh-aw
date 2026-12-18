@@ -616,6 +616,7 @@ func TestValidationConfigConsistency(t *testing.T) {
 	validCustomValidations := map[string]bool{
 		"requiresOneOf:status,title,body,labels,assignees,milestone,artifacts":  true,
 		"requiresOneOf:summary,description":                                     true,
+		"requiresOneOf:content,file":                                            true,
 		"requiresOneOf:title,body":                                              true,
 		"requiresOneOf:title,body,update_branch":                                true,
 		"requiresOneOf:title,body,labels":                                       true,

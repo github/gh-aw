@@ -197,13 +197,16 @@ engine: copilot
 Check the triggering item.
 `), 0644))
 	compiler := NewCompiler()
-	require.NoError(t, compiler.compileWorkflow(path))
-	_, hasLiveStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
-	require.True(t, hasLiveStatus, "failure-only works without explicit safe outputs")
+	compile := func() map[string]map[string]any {
+		t.Helper()
+		require.NoError(t, compiler.CompileWorkflow(path))
+		lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "check.lock.yml"))
+		require.NoError(t, err)
+		return lockJobs(t, string(lock))
+	}
+	require.Contains(t, compile(), commandFailureStatusJob, "failure-only works without explicit safe outputs")
 	compiler.dryRun = true
-	require.NoError(t, compiler.compileWorkflow(path))
-	_, hasDryRunStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
-	assert.False(t, hasDryRunStatus, "dry run must not post a failure comment")
+	assert.NotContains(t, compile(), commandFailureStatusJob, "dry run must not post a failure comment")
 }
 
 func TestStatusCommentDecouplingCompilation(t *testing.T) {

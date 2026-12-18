@@ -30,33 +30,37 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		worker: out, diagnosticSink: diagnosticSink{writer: out},
-		compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost, baseCatalog: c.baseCatalog,
-		stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
-		engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
-		skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
-		verifyAuthorization: c.verifyAuthorization, strictMode: c.strictMode, failFast: c.failFast,
-		allowActionRefs: c.allowActionRefs, approve: c.approve, forceStaged: c.forceStaged, dryRun: c.dryRun,
-		trialMode: c.trialMode, trialLogicalRepoSlug: c.trialLogicalRepoSlug, useSamples: c.useSamples,
-		refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
-		actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
-		skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt,
-		requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
+		configuredModelValidator: c.configuredModelValidator,
+		compilerInputs: compilerInputs{
+			engineBinding: c.newEngineBinding(),
+			worker:        out, diagnosticSink: diagnosticSink{writer: out},
+			compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
+			stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
+			engineOverride: c.engineOverride, customOutput: c.customOutput, environmentOverride: c.environmentOverride,
+			skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
+			verifyAuthorization: c.verifyAuthorization, strictMode: c.strictMode, failFast: c.failFast,
+			allowActionRefs: c.allowActionRefs, approve: c.approve, forceStaged: c.forceStaged, dryRun: c.dryRun,
+			trialMode: c.trialMode, trialLogicalRepoSlug: c.trialLogicalRepoSlug, useSamples: c.useSamples,
+			refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
+			actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
+			skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt,
+			requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
 
-		gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
-		repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
-		repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
-		ghesArtifactCompat: c.ghesArtifactCompat, ghesCompatConfigured: c.ghesCompatConfigured,
+			gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
+			repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
+			repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
+			ghesArtifactCompat: c.ghesArtifactCompat, ghesCompatConfigured: c.ghesCompatConfigured,
 
-		actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
-		actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
-		engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
-		engineReleaseNow: c.engineReleaseNow, configuredModelValidator: c.configuredModelValidator,
+			actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
+			actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
+			engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
+			engineReleaseNow: c.engineReleaseNow,
+		},
 	}
 	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
 	cache := w.getSharedImportCache()
-	cache.SetLocalIncludeObserver(w.workflowReads.recordRuntimeImport)
+	cache.SetLocalIncludeObserver(out.includes.recordRuntimeImport)
 	if w.verifyAuthorization {
 		cache.SetLocalOnlyRoot(w.gitRoot)
 	}
@@ -73,6 +77,7 @@ type deferredWorkflowOutput struct {
 	postLint                     *postLintReport
 	actionUsage                  actionUsage
 	reads                        workflowReadRecorder
+	includes                     workflowReadRecorder
 }
 
 func (out *deferredWorkflowOutput) enqueue(effect func(*Compiler)) {
@@ -118,14 +123,15 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 
 // Keep diagnostics in order relative to release warnings, whose attribution,
 // diagnostic and count are decided together on the parent.
-func (c *Compiler) recordDiagnostic(d CompilerDiagnostic) {
+func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
 			parent.recordDiagnostic(d)
 		})
 		return
 	}
-	c.diagnostics = append(c.diagnostics, d)
+	report := c.reporting()
+	report.diagnostics = append(report.diagnostics, d)
 }
 
 // WorkerOutcome retains one attempted file's effects independently of its
@@ -137,13 +143,14 @@ type WorkerOutcome struct {
 	fileContribution
 }
 
-// Transfer paths to the single-file worker, leaving the last operation's
-// flags available to ReadOtherWorkflow. The cache observes the same field
-// address across resets, not a particular operation's path map.
+// The import cache reports includes (even from nested inspections) directly
+// to the attempt. Combine them with direct reads on each operation's exit.
 func (c *Compiler) collectWorkflowReads() workflowReadRecorder {
 	if c.worker == nil {
 		return c.workflowReads
 	}
+	c.workflowReads.absorb(c.worker.includes)
+	c.worker.includes = workflowReadRecorder{}
 	c.worker.reads.absorb(c.workflowReads)
 	c.workflowReads.paths = nil
 	return c.worker.reads
@@ -165,7 +172,7 @@ func (c *Compiler) WorkerOutcome() WorkerOutcome {
 	// Standalone helpers such as PrepareWorkQueuePolicy can also observe files.
 	reads := c.collectWorkflowReads()
 	return WorkerOutcome{
-		ReadOtherWorkflow: reads.namedLock || reads.unresolved,
+		ReadOtherWorkflow: reads.readOtherWorkflow(),
 		reads:             reads,
 		output:            c.worker,
 		fileContribution:  c.fileContribution,
@@ -195,7 +202,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		}
 	}
 	if out.postLint != nil {
-		out.postLint.publish(c)
+		out.postLint.publish(&c.compilerInputs)
 	}
 	if out.lockFile == "" {
 		return false, nil

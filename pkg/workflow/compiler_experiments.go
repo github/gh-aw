@@ -74,7 +74,7 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 //     empty state when the branch/file does not yet exist)
 //  2. Pick variants              – same as cache mode
 //  3. Upload experiment artifact – same as cache mode (NO cache save; a separate push job commits state)
-func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
+func (c *compilation) generateExperimentSteps(data *WorkflowData) []string {
 	if len(data.Experiments.Experiments) == 0 {
 		return nil
 	}
@@ -99,7 +99,7 @@ func (c *Compiler) generateExperimentSteps(data *WorkflowData) []string {
 }
 
 // generateExperimentCacheSteps generates the experiment steps using GitHub Actions cache for persistence.
-func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
+func (c *compilation) generateExperimentCacheSteps(data *WorkflowData) []string {
 	// Use the literal sanitized workflow ID in the cache key so it is correct in the
 	// activation job, which does not have GH_AW_WORKFLOW_ID_SANITIZED in its environment.
 	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
@@ -140,7 +140,7 @@ func (c *Compiler) generateExperimentCacheSteps(data *WorkflowData) []string {
 // generateExperimentRepoSteps generates the experiment steps using a git branch for durable persistence.
 // The activation job restores state via the GitHub API (read-only); a separate push_experiments_state
 // job commits and pushes the updated state after the activation job succeeds.
-func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData) []string {
+func (c *compilation) generateExperimentRepoSteps(data *WorkflowData) []string {
 	sanitizedID := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
 	branchName := experimentsBranchName(data.WorkflowID)
 
@@ -169,7 +169,7 @@ func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData) []string {
 }
 
 // generatePickExperimentStep generates the "Pick experiment variants" step shared by both storage modes.
-func (c *Compiler) generatePickExperimentStep(data *WorkflowData) []string {
+func (c *compilation) generatePickExperimentStep(data *WorkflowData) []string {
 	specJSON := buildExperimentSpecJSON(data.Experiments.Experiments)
 	harnessVersion := experimentHarnessVersion(data)
 	return []string{
@@ -204,7 +204,7 @@ func experimentHarnessVersion(data *WorkflowData) string {
 }
 
 // generateExperimentArtifactUploadStep generates the artifact upload step shared by both storage modes.
-func (c *Compiler) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
+func (c *compilerInputs) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
 	// For workflow_call the artifact prefix expression is prepended at runtime.
 	// For regular workflows the sanitized workflow ID is used as a prefix so the
 	// artifact name uniquely identifies which workflow produced it.
@@ -405,7 +405,7 @@ func buildExperimentArtifactDownloadSteps(data *WorkflowData, pinAction func(str
 // buildPushExperimentsStateJob creates a job that downloads the experiment-state artifact and
 // commits it to a git branch ("experiments/{sanitizedID}") for durable storage across runs.
 // Returns nil when there are no experiments or the storage mode is not "repo".
-func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error) {
+func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error) {
 	if len(data.Experiments.Experiments) == 0 || data.Experiments.EffectiveStorage() != experiments.StorageRepo {
 		return nil, nil
 	}
@@ -421,7 +421,7 @@ func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error
 	}, nil
 }
 
-func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
+func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	var steps []string
 	steps = append(steps, c.buildPushExperimentsStateSetupSteps(data)...)
 	steps = append(steps, buildPushExperimentsStateCheckoutStep())
@@ -434,7 +434,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	return steps
 }
 
-func (c *Compiler) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
+func (c *compilation) buildPushExperimentsStateSetupSteps(data *WorkflowData) []string {
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef == "" && !c.GetActionMode().IsScript() {
 		return nil
@@ -455,7 +455,7 @@ func buildPushExperimentsStateCheckoutStep() string {
 	return checkoutStep.String()
 }
 
-func (c *Compiler) buildPushExperimentsStateDownloadStep(data *WorkflowData) string {
+func (c *compilerInputs) buildPushExperimentsStateDownloadStep(data *WorkflowData) string {
 	artifactName := experimentArtifactDownloadName(data)
 	downloadAction := c.getActionPin("actions/download-artifact")
 	var downloadStep strings.Builder
@@ -470,7 +470,7 @@ func (c *Compiler) buildPushExperimentsStateDownloadStep(data *WorkflowData) str
 	return downloadStep.String()
 }
 
-func (c *Compiler) buildPushExperimentsStateScriptStep(data *WorkflowData) string {
+func (c *compilation) buildPushExperimentsStateScriptStep(data *WorkflowData) string {
 	branchName := experimentsBranchName(data.WorkflowID)
 	var pushStep strings.Builder
 	pushStep.WriteString("      - name: Push experiment state to git\n")

@@ -7,7 +7,7 @@ import (
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
-func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
+func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
 	if c.repoConfigLoaded {
 		repoConfigLog.Print("loadRepoConfig: returning cached repo config")
 		return c.repoConfig, c.repoConfigErr
@@ -22,7 +22,7 @@ func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
 			c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
 			return c.repoConfig, c.repoConfigErr
 		}
-		c.emitDiagnostic(
+		c.emitCountedWarning(
 			formatCompilerMessage(
 				RepoConfigFileName,
 				"warning",
@@ -33,7 +33,6 @@ func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
 				),
 			),
 		)
-		c.IncrementWarningCount()
 	} else {
 		repoConfigLog.Print("loadRepoConfig: repo config loaded successfully")
 		if cfg := c.repoConfig; cfg != nil {
@@ -52,7 +51,7 @@ func (c *Compiler) loadRepoConfig() (*RepoConfig, error) {
 
 // getCompiledProjectUTCOffset returns the validated repo-configured UTC offset
 // that should be baked into compiled workflow job env for runtime scripts.
-func (c *Compiler) getCompiledProjectUTCOffset() string {
+func (c *compilerInputs) getCompiledProjectUTCOffset() string {
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil || repoConfig == nil {
 		return ""
@@ -60,7 +59,7 @@ func (c *Compiler) getCompiledProjectUTCOffset() string {
 	return strings.TrimSpace(repoConfig.UTC)
 }
 
-func (c *Compiler) addIssueLabelEnv(env map[string]string) map[string]string {
+func (c *compilerInputs) addIssueLabelEnv(env map[string]string) map[string]string {
 	config, err := c.loadRepoConfig()
 	if err != nil || config == nil || config.IssueLabel == "" {
 		return env
@@ -77,7 +76,7 @@ type repositoryPins struct {
 	actions, prefixes, containers map[string]string
 }
 
-func (c *Compiler) protectedFileExclusions() []string {
+func (c *compilerInputs) protectedFileExclusions() []string {
 	if c.repoConfig == nil || c.repoConfigErr != nil {
 		return nil
 	}

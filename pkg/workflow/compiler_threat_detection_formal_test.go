@@ -129,7 +129,7 @@ func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 			stderr := testutil.CaptureStderr(t, func() {
-				perms, err := compiler.validatePermissions(&WorkflowData{
+				perms, err := compiler.standaloneSteps().validatePermissions(&WorkflowData{
 					Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				}, "workflow.md")
 				require.NoError(t, err)

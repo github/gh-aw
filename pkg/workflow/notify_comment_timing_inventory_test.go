@@ -30,7 +30,7 @@ func TestConclusionTimingInventoryUsesFinalJobs(t *testing.T) {
 	for _, job := range jobs {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}
-	require.NoError(t, c.finalizeBuiltJobs(&WorkflowData{}))
+	require.NoError(t, c.finalizeBuiltJobs(c.jobManager, &WorkflowData{}))
 	var output strings.Builder
 	c.jobManager.WriteJobsYAML(&output)
 	var compiled struct {

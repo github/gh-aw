@@ -38,7 +38,7 @@ func connectorAzurePrivateDirEnv(index int) string {
 
 // Each broker handles one fixed credential. Only its directory (never an
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
-func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
+func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
 	var steps []string
 	var peers []string
 	if !teardown {
@@ -64,7 +64,7 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 			if !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)
+			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
 			if !enabled {
 				continue
 			}
@@ -121,7 +121,7 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 	return steps
 }
 
-func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
+func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
 	var started, clean, directories []string
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
 		config := data.Connectors.Resolved[alias]
@@ -137,7 +137,7 @@ func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase stri
 			if !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			if _, _, enabled := connectorCredentialMintCondition(c, data, config, secret, phase); !enabled {
+			if _, _, enabled := c.connectorCredentialMintCondition(data, config, secret, phase); !enabled {
 				continue
 			}
 			step := "steps." + connectorAppStepID(secret)
@@ -199,7 +199,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); !live {
+					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); !live {
 						continue
 					}
 					addAzureIdentities(writers, azure)
@@ -228,7 +228,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 
 // connectorAzureTierIdentities returns the raw reader and writer Azure identity
 // values (client and agent IDs) and whether any connector uses Entra Agent ID.
-func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
 	readerSet, writerSet := map[string]string{}, map[string]string{}
 	add := func(set map[string]string, id string) {
 		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
@@ -262,7 +262,7 @@ func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, wr
 		if config.SafeOutputs != nil {
 			for _, secret := range config.SafeOutputs.Secrets() {
 				if azure := config.AzureRoute(secret); azure != nil {
-					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
+					if _, _, live := c.connectorCredentialMintCondition(data, config, secret, "safe-output"); live {
 						addRoute(writerSet, azure)
 					}
 				}
@@ -291,7 +291,7 @@ func azureClientKey(id string) string {
 	return strings.ToLower(strings.Join(strings.Fields(id), ""))
 }
 
-func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error {
+func (c *compilation) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
 	for _, phase := range []struct{ name, job string }{
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},
@@ -299,7 +299,7 @@ func (c *Compiler) validateConnectorAzureBrokerRunners(data *WorkflowData) error
 		if len(c.connectorAzureBrokerSteps(data, phase.name, false)) == 0 {
 			continue
 		}
-		job, ok := c.jobManager.GetJob(phase.job)
+		job, ok := jobs.GetJob(phase.job)
 		if ok && strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" {
 			return fmt.Errorf("connector Azure OIDC %s requires a non-Windows runner; Windows WSL broker lifecycle is not supported", phase.name)
 		}

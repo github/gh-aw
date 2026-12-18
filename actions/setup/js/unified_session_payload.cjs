@@ -5,7 +5,7 @@
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { COPILOT_WORKFLOW_EVENT_FIELDS } = require("./copilot_workflow_events.cjs");
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
-const { isTokenCount, sessionContext } = require("./agent_session.cjs");
+const { isTokenCount, sessionContext, redactArtifactToolCalls } = require("./agent_session.cjs");
 const { normalizeMcpConfigurationData } = require("./mcp_configuration.cjs");
 
 /** @param {unknown} value @returns {value is string} */
@@ -44,7 +44,7 @@ const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
 const { normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
-const { projectSafeOutputData } = require("./safe_output_execution.cjs");
+const { projectSafeOutputData, projectPullRequestArtifact } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
 const { isStructuralDiffEventType, projectStructuralDiffEvent } = require("./structural_diff_session.cjs");
@@ -918,7 +918,7 @@ function sanitizeAdaptiveRoutingFields(data) {
  */
 function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   /** @type {any} */
-  const source = event.data;
+  const source = event.type.startsWith("tool.") ? redactArtifactToolCalls([event.data])[0] : event.data;
   if (isStructuralDiffEventType(event.type)) {
     const data = projectStructuralDiffEvent(event.type, source);
     if (!data) throw new Error(`${ERR_VALIDATION}: Invalid structural diff event`);
@@ -1250,7 +1250,12 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   }
   if (event.type.startsWith("safe_output.")) {
     for (const key of Object.keys(data)) delete data[key];
-    Object.assign(data, projectSafeOutputData(source, event.type === "safe_output.result"));
+    const request = event.type === "safe_output.request" && source.type === "create_pull_request_artifact";
+    Object.assign(data, projectSafeOutputData(request ? { type: source.type, output_id: source.output_id } : source, event.type === "safe_output.result"));
+    if ((event.type === "safe_output.result" || event.type === "safe_output.execution") && source.type === "create_pull_request_artifact") {
+      const artifact = projectPullRequestArtifact(source.artifact);
+      if (artifact) data.artifact = artifact;
+    }
   }
   if (event.type === "safe_output.error") {
     const errors = source.errors ?? source.failures;

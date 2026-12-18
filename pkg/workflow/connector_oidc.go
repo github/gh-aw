@@ -44,7 +44,7 @@ func validateConnectorOIDC(alias string, registration ConnectorRegistration) err
 	return nil
 }
 
-func connectorMintCondition(c *Compiler, data *WorkflowData, phase string) (string, bool) {
+func connectorMintCondition(c *compilation, data *WorkflowData, phase string) (string, bool) {
 	if phase != "safe-output" {
 		return "", true
 	}
@@ -57,7 +57,7 @@ func connectorMintCondition(c *Compiler, data *WorkflowData, phase string) (stri
 	return "", true
 }
 
-func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string {
+func (c *compilation) connectorOIDCSteps(data *WorkflowData, phase string) []string {
 	_, mint := connectorMintCondition(c, data, phase)
 	if !mint {
 		return nil
@@ -78,7 +78,7 @@ func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string
 			if oidc.Phase != phase || !slices.Contains(plan.Secrets(), secret) {
 				continue
 			}
-			condition, staged, enabled := connectorCredentialMintCondition(c, data, config, secret, phase)
+			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
 			if !enabled {
 				continue
 			}
@@ -106,8 +106,8 @@ func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string
 	return steps
 }
 
-func (c *Compiler) ensureConnectorOIDCJobPermissions(data *WorkflowData) {
-	for jobName, job := range c.jobManager.GetAllJobs() {
+func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *WorkflowData) {
+	for jobName, job := range jobs.ordered {
 		phase := "agent"
 		switch jobName {
 		case string(constants.AgentJobName):

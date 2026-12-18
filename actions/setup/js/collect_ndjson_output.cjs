@@ -15,6 +15,7 @@ const { normalizeSafeOutputName, normalizeSafeOutputConfig } = require("./safe_o
 const { isDependencyUnsupportedType, validateSubmissionMetadata } = require("./safe_output_submission.cjs");
 const { routedRequestError } = require("./request_continuation_routes.cjs");
 const { neutralizeWorkflowCommands, safeInfo, safeWarning, safeError } = require("./sanitized_logging.cjs");
+const { validateCollectedArtifactOutput } = require("./safe_outputs_append.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
@@ -474,6 +475,13 @@ async function main() {
     const path = require("path");
     const agentOutputFile = path.join(TMP_GH_AW_PATH, AGENT_OUTPUT_FILENAME);
     const validatedOutputJson = JSON.stringify(validatedOutput);
+    try {
+      validateCollectedArtifactOutput(validatedOutput);
+    } catch (error) {
+      // Always-run artifact uploads must not preserve a previous executable batch.
+      fs.rmSync(agentOutputFile, { force: true });
+      throw error;
+    }
     try {
       fs.mkdirSync(TMP_GH_AW_PATH, { recursive: true });
       fs.writeFileSync(agentOutputFile, validatedOutputJson, "utf8");

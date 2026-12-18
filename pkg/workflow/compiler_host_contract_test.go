@@ -196,19 +196,18 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 			before := snapshotWorkflowData(data)
 			for _, host := range []string{"string", "verification"} {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
-				defer c.finishRun(c.engineCatalog)
 				working := workflowForCompile(data)
-				engines, err := c.startCompile(working, c.inputsFor(path))
-				require.NoError(t, err)
+				build := c.testBuild(t, working, c.inputsFor(path))
+				engines := build.engineBinding
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)
 				require.Equal(t, c.version, engines.engineCatalog.version)
-				require.NoError(t, c.validateWorkflowData(engines, working, path))
+				require.NoError(t, build.validateWorkflowData(engines, working, path))
 				engine, err := engines.getAgenticEngine(data.Engine.ID)
 				require.NoError(t, err)
 				require.Equal(t, tc.runtime, engine.GetID())
 				require.Same(t, data.SelectedEngine(), engines.engineCatalog.Get(data.Engine.ID))
 				require.NotSame(t, data.SelectedEngine(), c.engineCatalog.Get(data.Engine.ID))
-				require.False(t, c.baseCatalog.registry.IsValidEngine("harness-engine"))
+				require.False(t, c.engineRegistry.IsValidEngine("harness-engine"))
 				require.Equal(t, before, snapshotWorkflowData(data))
 			}
 		})
@@ -327,17 +326,15 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	data.EngineDefinitions = EngineDefinitions{ByID: map[string]*EngineDefinition{
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
-	defer c.finishRun(c.engineCatalog)
-	engines, err := c.startCompile(data, c.inputsFor(path))
-	require.NoError(t, err)
-	in := jobInputs{engines, path}
+	build := c.testBuild(t, data, c.inputsFor(path))
+	in := jobInputs{build.engineBinding, path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.
 	first, firstOrder := NewJobManager(), NewStepOrderTracker()
 	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", Steps: []string{"      - run: echo existing\n"}}
 	require.NoError(t, first.AddJob(existing))
-	_, _, err = c.buildInitialJobs(in, data, first, firstOrder)
+	_, _, err = build.buildInitialJobs(in, data, first, firstOrder)
 	require.ErrorContains(t, err, "job 'agent' already exists")
 	activation, ok := first.GetJob("activation")
 	require.True(t, ok)
@@ -348,12 +345,12 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	early := NewStepOrderTracker()
 	early.MarkAgentExecutionComplete()
 	early.RecordArtifactUpload("Upload durable checkpoint artifact", []string{durableStateDirectory + "/bundle/"})
-	_, _, err = c.buildInitialJobs(in, data, NewJobManager(), early)
+	_, _, err = build.buildInitialJobs(in, data, NewJobManager(), early)
 	require.ErrorContains(t, err, "must happen before artifact uploads")
 	require.ErrorContains(t, err, "Upload durable checkpoint artifact")
 
 	next, order := NewJobManager(), NewStepOrderTracker()
-	installed, result, err := c.buildInitialJobs(in, data, next, order)
+	installed, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
 	require.Equal(t, "local-alias", installed.Engine.ID)
@@ -363,8 +360,8 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	require.Same(t, activation, first.GetAllJobs()["activation"])
 	require.NotSame(t, activation, next.GetAllJobs()["activation"])
 	require.Contains(t, next.GetAllJobs()["agent"].Needs, "activation")
-	require.Nil(t, c.jobManager)
-	require.Nil(t, c.stepOrderTracker)
+
+	require.Nil(t, c.engineCatalog.Get("local-alias"))
 }
 
 func TestDurableRetryIsolation(t *testing.T) {
@@ -482,6 +479,59 @@ Run the task.
 	require.Equal(t, "python", runtimes[0].Runtime.ID)
 }
 
+func TestJobCompletionRetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "completion.md"
+	const source = `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  cooldown: 0
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - run: echo prepare
+  agent:
+    needs: prepare
+---
+Run the task.
+`
+	c := newHostContractCompiler(t, "string", path, WithLint(true))
+	data, err := c.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	prepare := data.Jobs["prepare"].(map[string]any)
+	prepare["needs"] = "missing"
+	prepare["runs-on"] = "ubuntu-slim"
+	_, err = c.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "missing")
+
+	delete(prepare, "needs")
+	_, err = c.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "jobs.prepare.runs-on")
+
+	prepare["runs-on"] = "ubuntu-latest"
+	before := len(c.BatchReport().Diagnostics)
+	got, err := c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	jobs := lockJobs(t, got)
+	require.Contains(t, parseNeedsField(jobs["agent"]["needs"]), "prepare")
+	require.Contains(t, parseNeedsField(jobs["conclusion"]["needs"]), "prepare")
+	require.Equal(t, "ubuntu-latest", jobs["prepare"]["runs-on"])
+
+	fresh := newHostContractCompiler(t, "string", path, WithLint(true))
+	parsed, err := fresh.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	start := len(fresh.BatchReport().Diagnostics)
+	want, err := fresh.CompileToYAML(parsed, path)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, fresh.BatchReport().Diagnostics[start:], c.BatchReport().Diagnostics[before:])
+}
+
 func TestCompilerFailedRunIsolation(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const source = `---
@@ -493,6 +543,15 @@ sandbox:
     version: "v0.5.19"
 steps:
   - run: echo agent
+    network: {}
+pre-steps:
+  - run: echo pre
+    network: {}
+pre-agent-steps:
+  - run: echo before
+    network: {}
+post-steps:
+  - run: echo post
     network: {}
 jobs:
   prepare:
@@ -511,16 +570,42 @@ Run the task.
 	c := newHostContractCompiler(t, "string", "valid.md")
 	data, err := c.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
+	require.Equal(t, 4, data.SandboxedAgentStepCount)
+	const install = "Install AWF binary for sandboxed run steps"
+	require.Contains(t, data.PreSteps, install)
+	for i, section := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
+		require.Regexp(t, fmt.Sprintf(`GH_AW_AWF_STEP_INDEX: ["']?%06d`, i+1), section)
+	}
+
+	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
+	_, err = c.ParseWorkflowString(invalid, "retry.md")
+	require.ErrorContains(t, err, "safe-outputs.create-issue")
+	retry, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+post-steps:
+  - run: echo post
+    network: {}
+---
+Run the task.
+`, "retry.md")
+	require.NoError(t, err)
+	require.Equal(t, 1, retry.SandboxedAgentStepCount)
+	require.Contains(t, retry.PostSteps, install)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000001`, retry.PostSteps)
+
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.
 	bad := strings.Replace(source, "engine: copilot", "engine: claude", 1)
 	_, err = compileContractHost(c, "string", "bad.md", bad+strings.Repeat("x", MaxExpressionSize+1))
 	require.ErrorContains(t, err, "expression size validation failed")
-	require.Nil(t, c.jobManager)
-	require.Nil(t, c.stepOrderTracker)
+
+	require.Empty(t, c.markdownPath)
 	before := len(c.BatchReport().Diagnostics)
 	got, err := c.CompileToYAML(data, "valid.md")
 	require.NoError(t, err)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000005`, got)
+	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000006`, got)
 	fresh := newHostContractCompiler(t, "string", "valid.md")
 	parsed, err := fresh.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)

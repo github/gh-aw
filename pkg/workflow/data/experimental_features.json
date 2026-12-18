@@ -120,6 +120,12 @@
       "docs": ["/reference/safe-outputs/"]
     },
     {
+      "id": "create-pull-request-artifact",
+      "name": "Create pull request artifact safe output",
+      "compiler_warning": "create-pull-request-artifact",
+      "docs": ["/reference/safe-outputs-pull-requests/"]
+    },
+    {
       "id": "draft-issues",
       "name": "Draft issue status",
       "compiler_warning": "draft-issues",

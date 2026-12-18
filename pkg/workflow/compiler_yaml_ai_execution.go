@@ -110,7 +110,7 @@ func injectComponentExecutionStarted(step GitHubActionStep, component, filePath 
 }
 
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
-func (c *Compiler) generateEngineExecutionSteps(engines engineBinding, yaml *strings.Builder, agent *preparedAgent, logFile string) {
+func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *strings.Builder, agent *preparedAgent, logFile string) {
 	data, engine := agent.data, agent.engine
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
@@ -174,7 +174,7 @@ func (c *Compiler) generateEngineExecutionSteps(engines engineBinding, yaml *str
 }
 
 // generateLogParsing generates a step that parses the agent's logs and adds them to the step summary
-func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
+func (c *compilation) generateLogParsing(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
 	parserScriptName := engine.GetLogParserScriptId()
 	if parserScriptName == "" {
 		// Skip log parsing if engine doesn't provide a parser
@@ -262,7 +262,7 @@ func logParsingCondition(engine CodingAgentEngine) string {
 }
 
 // generateMCPGatewayLogParsing generates a step that parses MCP gateway logs and adds them to the step summary
-func (c *Compiler) generateMCPGatewayLogParsing(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateMCPGatewayLogParsing(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating MCP gateway log parsing step")
 
 	yaml.WriteString("      - name: Parse MCP Gateway logs for step summary\n")
@@ -283,7 +283,7 @@ func (c *Compiler) generateMCPGatewayLogParsing(yaml *strings.Builder, data *Wor
 // generateObservabilitySummary generates a step that synthesizes a compact
 // observability section for the GitHub Actions step summary from existing runtime files.
 // The step is emitted when local telemetry is enabled, including remote OTLP export.
-func (c *Compiler) generateObservabilitySummary(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateObservabilitySummary(yaml *strings.Builder, data *WorkflowData) {
 	if !isOTLPLocalTelemetryEnabled(data) {
 		return
 	}
@@ -303,7 +303,7 @@ func (c *Compiler) generateObservabilitySummary(yaml *strings.Builder, data *Wor
 
 // generateStopMCPGateway generates a step that stops the MCP gateway process using its PID from step output
 // It passes the gateway port and agent ID to enable graceful shutdown via /close endpoint
-func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating MCP gateway stop step")
 
 	yaml.WriteString("      - name: Stop MCP Gateway\n")
@@ -330,7 +330,7 @@ func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowD
 // This prevents downstream safe_outputs and conclusion jobs from receiving an ENOENT error
 // when loading the agent output file, making it easier to surface the real engine failure
 // reason (e.g. quota exceeded) instead of an unhelpful file-not-found message.
-func (c *Compiler) generateAgentOutputPlaceholderStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateAgentOutputPlaceholderStep(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating agent output placeholder step")
 
 	outputPath := constants.TmpGhAwDir + "/agent_output.json"
@@ -350,7 +350,7 @@ func (c *Compiler) generateAgentOutputPlaceholderStep(yaml *strings.Builder, dat
 // file to the real $GITHUB_STEP_SUMMARY. This runs after secret redaction so the content
 // is already sanitised before being published to the workflow step summary.
 // The step is a no-op when the file is empty (agent wrote nothing).
-func (c *Compiler) generateAgentStepSummaryAppend(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateAgentStepSummaryAppend(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating agent step summary append step")
 
 	yaml.WriteString("      - name: Append agent step summary\n")
@@ -366,7 +366,7 @@ func (c *Compiler) generateAgentStepSummaryAppend(yaml *strings.Builder, data *W
 // token-usage.jsonl and appends a markdown table to $GITHUB_STEP_SUMMARY.
 // The step also writes aggregated token totals to gh-aw/agent_usage.json
 // so they are bundled in the agent artifact for third-party tools.
-func (c *Compiler) generateTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateTokenUsageSummary(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating token usage summary step")
 
 	yaml.WriteString("      - name: Parse token usage for step summary\n")
@@ -405,7 +405,7 @@ func (c *Compiler) generateTokenUsageSummary(yaml *strings.Builder, data *Workfl
 // list of configured LLM providers together with their available model lists. The harness
 // fetches this data from inside the AWF container and writes it to /tmp/gh-aw/agent/awf-reflect.json
 // so this step can include it in the summary after the agent has completed.
-func (c *Compiler) generateAWFReflectSummary(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateAWFReflectSummary(yaml *strings.Builder, data *WorkflowData) {
 	compilerYamlLog.Print("Generating AWF reflect summary step")
 
 	yaml.WriteString("      - name: Print AWF reflect summary\n")
@@ -425,7 +425,7 @@ func (c *Compiler) generateAWFReflectSummary(yaml *strings.Builder, data *Workfl
 // script after the AWF container exits. This step must run on the host runner (not inside the
 // container) because GITHUB_OUTPUT is not mounted into the AWF sandbox.
 // The step is only emitted when the engine provides a detection script via GetErrorDetectionScriptId.
-func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
+func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) {
 	scriptId := engine.GetErrorDetectionScriptId()
 	if scriptId == "" {
 		compilerYamlLog.Printf("Skipping error detection step: engine %s has no detection script", engine.GetID())
@@ -468,7 +468,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *Compiler) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -630,7 +630,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *str
 // MCP gateway stop, secret redaction, agent step summary append, and output collection.
 // It returns the initial set of artifact paths (to be extended by the caller) and the
 // agent stdio log path constant.
-func (c *Compiler) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOrderTracker, yaml *strings.Builder, agent *preparedAgent, needsGitConfig bool) ([]string, string, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	data, engine := agent.data, agent.engine
 	// Collect artifact paths for unified upload at the end
 	var artifactPaths []string

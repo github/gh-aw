@@ -111,7 +111,7 @@ func (c *Compiler) parseUploadAssetConfig(outputMap map[string]any) *UploadAsset
 }
 
 // buildUploadAssetsJob creates the publish_assets job
-func (c *Compiler) buildUploadAssetsJob(in outputJobInputs, data *WorkflowData, mainJobName string, threatDetectionEnabled bool) (*Job, error) {
+func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowData, mainJobName string, threatDetectionEnabled bool) (*Job, error) {
 	publishAssetsLog.Printf("Building upload_assets job: workflow=%s, main_job=%s, threat_detection=%v", data.DisplayName, mainJobName, threatDetectionEnabled)
 
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadAssets == nil {

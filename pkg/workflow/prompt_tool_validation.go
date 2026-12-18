@@ -32,7 +32,7 @@ type promptToolRequirement struct {
 
 // validatePromptTools is advisory: prompt text must never broaden security permissions.
 // Only explicit imperatives and shell fences introduced as tasks are inspected.
-func (c *Compiler) validatePromptTools(engines engineBinding, data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) validatePromptTools(engines engineBinding, data *WorkflowData, markdownPath string) {
 	if data == nil {
 		return
 	}
@@ -56,8 +56,7 @@ func (c *Compiler) validatePromptTools(engines engineBinding, data *WorkflowData
 			}
 			seen[key] = true
 			message := promptToolWarning(data, requirement)
-			c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 	}
 }

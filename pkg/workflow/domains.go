@@ -713,7 +713,7 @@ func mergeAllowedDomainList(domainsStr string, extraDomains ...string) string {
 
 // computeAllowedDomainsForSanitization also permits gateway and proxy upstream links,
 // without adding those upstreams to the cached agent firewall policy.
-func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
+func (c *compilation) computeAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
 	base, err := c.computeAllowedDomainsForFirewall(data)
 	if err != nil {
 		return "", err
@@ -728,7 +728,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 
 // The agent policy is stable across jobs in one build. Standalone queries
 // can use the watch cache but must not leave a temporary answer on the host.
-func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
+func (c *compilation) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
 	cache := c.compileState.cache
 	if cache != nil && cache.agentDomains != nil {
 		return *cache.agentDomains, nil
@@ -802,7 +802,7 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 }
 
 // Watch mode keeps only the latest frontmatter hash for each source path.
-func (c *Compiler) lookupAgentDomains(data *WorkflowData) (string, error) {
+func (c *compilerInputs) lookupAgentDomains(data *WorkflowData) (string, error) {
 	path, hash := c.currentInputs().path, data.Document.FrontmatterHash
 	reusable := path != "" && hash != ""
 	if reusable {
@@ -946,7 +946,7 @@ func expandAllowedDomains(entries []string) []string {
 // It always includes the sanitization defaults in the result.
 // The allowed-domains entries support ecosystem identifiers (same syntax as network.allowed).
 // Returns an error if the engine's model is malformed (e.g. a leading slash).
-func (c *Compiler) computeExpandedAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
+func (c *compilation) computeExpandedAllowedDomainsForSanitization(data *WorkflowData) (string, error) {
 	// Start from the base set (network.allowed + tools + runtimes)
 	base, err := c.computeAllowedDomainsForSanitization(data)
 	if err != nil {

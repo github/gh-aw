@@ -12,7 +12,7 @@ import (
 var frontmatterLog = logger.New("workflow:frontmatter_extraction")
 
 // indentYAMLLines adds indentation to all lines of a multi-line YAML string except the first
-func (c *Compiler) indentYAMLLines(yamlContent, indent string) string {
+func (c *compilerInputs) indentYAMLLines(yamlContent, indent string) string {
 	if yamlContent == "" {
 		return yamlContent
 	}
@@ -181,7 +181,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, concl
 
 // extractExpressionFromIfString extracts the expression part from a string that might
 // contain "if: expression" or just "expression", returning just the expression
-func (c *Compiler) extractExpressionFromIfString(ifString string) string {
+func (c *compilerInputs) extractExpressionFromIfString(ifString string) string {
 	if ifString == "" {
 		return ""
 	}

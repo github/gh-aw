@@ -372,7 +372,7 @@ export interface ModelConfigData {
   baselineModel?: string;
 }
 
-/** Collector-written repricing of main-agent requests at the baseline model; routed runs only. */
+/** Sum of AWF's baseline estimates for main-agent requests; routed runs only. */
 export interface ModelBaselineEstimateData {
   estimated: true;
   baselineModel?: string;
@@ -581,6 +581,36 @@ export interface UsageReportData extends UnifiedSessionContextData {
   usage?: UnifiedSessionUsage | null;
 }
 
+/**
+ * @minimum 1
+ * @maximum 9007199254740991
+ * @multipleOf 1
+ */
+type ArtifactResourceNumber = number;
+
+/** Execution evidence only; never the artifact body, input file or attachments. */
+export interface PullRequestArtifactEvidence {
+  identifier?: ArtifactResourceNumber;
+  name?: string;
+  artifact_type?: "generic" | "embedded_html";
+  repository?: string;
+  pull_request_number?: ArtifactResourceNumber;
+  commit_oid?: string;
+  size_bytes?: SessionCount;
+  sha256?: string;
+  outcome?: "created" | "versioned" | "staged" | "failed" | "indeterminate";
+  error_class?: string;
+}
+
+export interface PricedBaselineUsageData extends UsageReportData {
+  /** Concrete comparison model registered with AWF. */
+  baselineModel: string;
+  /** Estimated credits for this response only, never charged.
+   * @minimum 0
+   */
+  baselineAic: number;
+}
+
 export interface SafeOutputData {
   type?: JsonValue;
   repo?: JsonValue;
@@ -622,7 +652,11 @@ export interface SafeOutputData {
   execution_trace?: string;
 }
 
-export interface SafeOutputResultData extends SafeOutputData {
+export interface SafeOutputExecutionData extends SafeOutputData {
+  artifact?: PullRequestArtifactEvidence;
+}
+
+export interface SafeOutputResultData extends SafeOutputExecutionData {
   /** Explicit create-pull-request fallback evidence; arbitrary metadata is omitted. */
   metadata?: { fallback_used: true };
 }
@@ -1350,7 +1384,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.inventory": McpInventoryData;
   "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
-  "firewall.token_usage": UsageReportData;
+  "firewall.token_usage": UsageReportData | PricedBaselineUsageData;
   "firewall.model_routing": ModelRoutingData;
   "firewall.adaptive_routing": FirewallAdaptiveRoutingData;
   "firewall.routing_learning": FirewallAdaptiveRoutingData;
@@ -1363,7 +1397,7 @@ export interface UnifiedSessionEventDataMap {
   "firewall.event": RuntimeObservationData;
   "safe_output.request": SafeOutputData;
   "safe_output.result": SafeOutputResultData;
-  "safe_output.execution": SafeOutputData;
+  "safe_output.execution": SafeOutputExecutionData;
   "safe_output.error": SafeOutputErrorData;
   "lifecycle.adoption": LifecycleAdoptionData;
   "experiment.state": ExperimentStateData;

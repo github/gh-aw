@@ -10,7 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-func (c *Compiler) artipackedCheckoutLintPaths(graph *actions.Workflow) (map[string]struct{}, error) {
+func artipackedCheckoutLintPaths(graph *actions.Workflow, positions checkoutPositions) (map[string]struct{}, error) {
 	paths := make(map[string]struct{})
 	for _, job := range graph.Jobs {
 		switch string(job.ID) {
@@ -18,11 +18,10 @@ func (c *Compiler) artipackedCheckoutLintPaths(graph *actions.Workflow) (map[str
 		default:
 			continue
 		}
-		assembled, ok := c.jobManager.GetJob(string(job.ID))
-		if !ok || len(assembled.checkoutStepStarts) == 0 {
+		owned, ok := positions[string(job.ID)]
+		if !ok {
 			continue
 		}
-		owned := assembled.emittedCheckoutOrigins
 		// Post-render passes may edit fields but must not reorder or replace
 		// steps. Never apply positional exemptions to a different sequence.
 		if len(owned) != len(job.Steps) {
