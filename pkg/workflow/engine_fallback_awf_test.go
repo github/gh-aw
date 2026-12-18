@@ -83,4 +83,11 @@ func TestAWFNativeFallbackProviderPrefixes(t *testing.T) {
 	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 	data.Engine.FallbackModels = []string{"anthropic/last"}
 	require.Error(t, validateEngineFallbackModels(data))
+
+	data.Engine.ID = "pi"
+	data.Model = "codex/gpt-5.4"
+	data.Engine.FallbackModels = []string{"codex/gpt-5.4-mini", "openai/gpt-5.4-nano"}
+	config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "pi", Run: NewMainEngineRun(data)})
+	require.NoError(t, err)
+	require.Contains(t, config, `"fallbackModels":["gpt-5.4-mini","gpt-5.4-nano"]`)
 }

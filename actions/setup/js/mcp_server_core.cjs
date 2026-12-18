@@ -1070,7 +1070,7 @@ async function processReadBuffer(server, defaultHandler) {
       if (!message) {
         break;
       }
-      server.debug(`recv: ${JSON.stringify(message)}`);
+      server.debug(`recv: ${server.serverInfo.name === "safeoutputs" ? message.method : JSON.stringify(message)}`);
       await handleMessage(server, message, defaultHandler);
     } catch (error) {
       // For parse errors, we can't know the request id, so we shouldn't send a response

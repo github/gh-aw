@@ -96,6 +96,7 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 		{"expression", EngineConfig{ID: "copilot", FallbackModels: []string{"${{ inputs.model }}"}}, "", "literal", false},
 		{"glob", EngineConfig{ID: "copilot", FallbackModels: []string{"gpt-*"}}, "", "literal", false},
 		{"cross provider without AWF", EngineConfig{ID: "copilot", FallbackModels: []string{"openai/secondary"}}, "", "AWF", true},
+		{"Pi Copilot with Codex fallback", EngineConfig{ID: "pi", FallbackModels: []string{"codex/gpt-5.4-mini"}}, "copilot/gpt-5.4", "same provider", false},
 		{"same provider without AWF", EngineConfig{ID: "codex", FallbackModels: []string{"openai/secondary"}}, "", "AWF", true},
 		{"native unqualified codex", EngineConfig{ID: "codex", FallbackModels: []string{"secondary"}}, "", "", false},
 		{"native unqualified claude", EngineConfig{ID: "claude", FallbackModels: []string{"secondary"}}, "", "", false},

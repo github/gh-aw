@@ -30,9 +30,8 @@ func (c *compilerInputs) validatePrivateToPublicFlowsPolicy(workflowData *Workfl
 		)
 	}
 
-	c.emitDiagnostic(console.FormatWarningMessage(
+	c.emitCountedWarning(console.FormatWarningMessage(
 		"tools.github.private-to-public-flows is enabled; " + reason + ". Remove this setting to keep private data isolated.",
 	))
-	c.IncrementWarningCount()
 	return nil
 }

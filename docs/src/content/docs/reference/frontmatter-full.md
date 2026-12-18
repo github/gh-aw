@@ -14018,6 +14018,11 @@ safe-outputs:
   # 10)
   autofix-code-scanning-alert: null
 
+  # Experimental: Publish an artifact for the evaluated PR head in this repository
+  # after AI threat detection.
+  # (optional)
+  create-pull-request-artifact: null
+
   # Enable AI agents to create GitHub Check Runs that surface analysis results in
   # the PR checks UI. Requires checks: write permission.
   # (optional)

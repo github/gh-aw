@@ -58,26 +58,29 @@ async function main(config = {}) {
   }
   if (allowedRepos.size > 0) core.info(`Allowed repositories: ${Array.from(allowedRepos).join(", ")}`);
 
-  // Track how many items we've processed for max limit
-  let processedCount = 0;
+  let proposalCount = 0;
+  // Manager-owned identities survive scoped message copies and are unique per batch entry.
+  const deferredProposals = new WeakSet();
 
   /**
    * Message handler function that processes a single link_sub_issue message
    * @param {Object} message - The link_sub_issue message to process
    * @param {Object} resolvedTemporaryIds - Map of temporary IDs to {repo, number}
+   * @param {Map} [_temporaryIdMap] - Shared temporary ID map
+   * @param {Object} [proposalIdentity] - Manager-owned batch entry identity
    * @returns {Promise<Object>} Result with success/error status
    */
-  return async function handleLinkSubIssue(message, resolvedTemporaryIds) {
-    // Check if we've hit the max limit
-    if (processedCount >= maxCount) {
-      core.warning(`Skipping link_sub_issue: max count of ${maxCount} reached`);
-      return {
-        success: false,
-        error: `Max count of ${maxCount} reached`,
-      };
+  return async function handleLinkSubIssue(message, resolvedTemporaryIds, _temporaryIdMap, proposalIdentity = message) {
+    if (!deferredProposals.delete(proposalIdentity)) {
+      if (proposalCount >= maxCount) {
+        core.warning(`Skipping link_sub_issue: max count of ${maxCount} reached`);
+        return {
+          success: false,
+          error: `Max count of ${maxCount} reached`,
+        };
+      }
+      proposalCount++;
     }
-
-    processedCount++;
 
     const item = message;
 
@@ -115,6 +118,7 @@ async function main(config = {}) {
     const hasUnresolvedSub = subResolved.wasTemporaryId && !subResolved.resolved;
 
     if (hasUnresolvedParent || hasUnresolvedSub) {
+      deferredProposals.add(proposalIdentity);
       const unresolvedIds = [];
       if (hasUnresolvedParent) {
         unresolvedIds.push(`parent: ${item.parent_issue_number}`);

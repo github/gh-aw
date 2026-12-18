@@ -21,33 +21,43 @@ type connectorCompilerScenario struct {
 	readers  []string
 	secret   string
 	output   string
+	kind     connectorOutputKind
 }
 
+type connectorOutputKind string
+
+const (
+	connectorWriter  connectorOutputKind = "writer"
+	connectorHandoff connectorOutputKind = "handoff"
+	connectorNoop    connectorOutputKind = "noop"
+)
+
 var azureFoundryIQCompilerScenario = connectorCompilerScenario{
-	"azure-foundry-iq", []string{"knowledge-base__knowledge_base_retrieve"}, "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN", "create-issue",
+	"azure-foundry-iq", []string{"knowledge-base__knowledge_base_retrieve"}, "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN", "create-issue", connectorHandoff,
 }
 
 var connectorCompilerScenarios = []connectorCompilerScenario{
-	{"azure-ai-gateway", nil, "", "create-issue"},
+	{"azure-ai-gateway", nil, "", "create-issue", connectorHandoff},
 	azureFoundryIQCompilerScenario,
-	{"azure-monitor", []string{"get_activity_count"}, "AZURE_MONITOR_READ_ACCESS_TOKEN", "create-issue"},
-	{"asana", []string{"get_task"}, "ASANA_READ_ACCESS_TOKEN", "asana-add-comment"},
-	{"linear", []string{"get-issue", "list-comments"}, "LINEAR_READ_API_KEY", "linear-add-comment"},
-	{"jira", []string{"personal__getJiraIssue"}, "JIRA_MCP_PERSONAL_BASIC_AUTH", "jira-add-comment"},
-	{"azure-devops", []string{"get_work_item_description"}, "AZURE_DEVOPS_READ_TOKEN", "azure-devops-comment-on-work-item"},
-	{"slack", []string{"read-thread"}, "SLACK_READ_TOKEN", "slack-reply-in-thread"},
-	{"teams", []string{"get-channel-message"}, "TEAMS_GRAPH_READ_ACCESS_TOKEN", "create-issue"},
-	{"confluence", []string{"get-page"}, "CONFLUENCE_READ_ACCESS_TOKEN", "create-issue"},
-	{"sentry", []string{"sentry__get_issue_details"}, "SENTRY_MCP_OAUTH_TOKEN", "create-issue"},
-	{"servicenow", []string{"get-incident"}, "SERVICENOW_READ_TOKEN", "servicenow-append-incident-work-note"},
-	{"salesforce", []string{"get_case"}, "SALESFORCE_READ_ACCESS_TOKEN", "salesforce-add-case-comment"},
-	{"gitlab", []string{"gitlab_get_merge_request"}, "GITLAB_READ_TOKEN", "gitlab-add-merge-request-note"},
-	{"pagerduty", []string{"pagerduty_get_incident"}, "PAGERDUTY_READ_AUTHORIZATION", "pagerduty-add-note"},
-	{"datadog", []string{"datadog_get_monitor"}, "DATADOG_MONITOR_READ_OAUTH_TOKEN", "create-issue"},
-	{"zendesk", []string{"get_ticket"}, "ZENDESK_READ_OAUTH_TOKEN", "create-issue"},
-	{"notion", []string{"get_page"}, "NOTION_READ_TOKEN", "notion-add-comment"},
-	{"azure-web-iq", []string{"search__news", "search__web"}, "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "create-issue"},
-	{"azure-databricks", []string{"sql__execute_sql_read_only"}, "", "azure-databricks-run-job"},
+	{"azure-monitor", []string{"get_activity_count"}, "AZURE_MONITOR_READ_ACCESS_TOKEN", "create-issue", connectorHandoff},
+	{"cloudbrowser", []string{"get_browser_status"}, "CLOUDBROWSER_READ_TOKEN", "", connectorNoop},
+	{"asana", []string{"get_task"}, "ASANA_READ_ACCESS_TOKEN", "asana-add-comment", connectorWriter},
+	{"linear", []string{"get-issue", "list-comments"}, "LINEAR_READ_API_KEY", "linear-add-comment", connectorWriter},
+	{"jira", []string{"personal__getJiraIssue"}, "JIRA_MCP_PERSONAL_BASIC_AUTH", "jira-add-comment", connectorWriter},
+	{"azure-devops", []string{"get_work_item_description"}, "AZURE_DEVOPS_READ_TOKEN", "azure-devops-comment-on-work-item", connectorWriter},
+	{"slack", []string{"read-thread"}, "SLACK_READ_TOKEN", "slack-reply-in-thread", connectorWriter},
+	{"teams", []string{"get-channel-message"}, "TEAMS_GRAPH_READ_ACCESS_TOKEN", "create-issue", connectorHandoff},
+	{"confluence", []string{"get-page"}, "CONFLUENCE_READ_ACCESS_TOKEN", "create-issue", connectorHandoff},
+	{"sentry", []string{"sentry__get_issue_details"}, "SENTRY_MCP_OAUTH_TOKEN", "create-issue", connectorHandoff},
+	{"servicenow", []string{"get-incident"}, "SERVICENOW_READ_TOKEN", "servicenow-append-incident-work-note", connectorWriter},
+	{"salesforce", []string{"get_case"}, "SALESFORCE_READ_ACCESS_TOKEN", "salesforce-add-case-comment", connectorWriter},
+	{"gitlab", []string{"gitlab_get_merge_request"}, "GITLAB_READ_TOKEN", "gitlab-add-merge-request-note", connectorWriter},
+	{"pagerduty", []string{"pagerduty_get_incident"}, "PAGERDUTY_READ_AUTHORIZATION", "pagerduty-add-note", connectorWriter},
+	{"datadog", []string{"datadog_get_monitor"}, "DATADOG_MONITOR_READ_OAUTH_TOKEN", "create-issue", connectorHandoff},
+	{"zendesk", []string{"get_ticket"}, "ZENDESK_READ_OAUTH_TOKEN", "create-issue", connectorHandoff},
+	{"notion", []string{"get_page"}, "NOTION_READ_TOKEN", "notion-add-comment", connectorWriter},
+	{"azure-web-iq", []string{"search__news", "search__web"}, "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "create-issue", connectorHandoff},
+	{"azure-databricks", []string{"sql__execute_sql_read_only"}, "", "azure-databricks-run-job", connectorWriter},
 }
 
 func assertConnectorScenarioReaderSecrets(t *testing.T, scenario connectorCompilerScenario, secrets []string) {
@@ -81,17 +91,25 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	require.NotNil(t, data.SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
-	if scenario.output == "create-issue" {
+	switch scenario.kind {
+	case connectorNoop:
+		require.Nil(t, connector.SafeOutputs)
+		require.Empty(t, data.SafeOutputs.Scripts)
+		require.Nil(t, data.SafeOutputs.CreateIssues)
+		require.NotNil(t, data.SafeOutputs.NoOp)
+	case connectorHandoff:
 		require.Nil(t, connector.SafeOutputs, "handoff workflows select no provider writer")
 		require.Empty(t, data.SafeOutputs.Scripts)
 		require.NotNil(t, data.SafeOutputs.CreateIssues)
 		require.NotNil(t, data.SafeOutputs.CreateIssues.Max)
 		require.Equal(t, "1", *data.SafeOutputs.CreateIssues.Max)
-	} else {
+	case connectorWriter:
 		require.NotNil(t, connector.SafeOutputs)
 		require.Equal(t, []string{strings.TrimPrefix(scenario.output, scenario.provider+"-")}, connector.SafeOutputs.SafeOutputNames())
 		require.Len(t, data.SafeOutputs.Scripts, 1)
 		require.Nil(t, data.SafeOutputs.CreateIssues, "provider effects do not imply GitHub issue creation")
+	default:
+		t.Fatalf("unknown connector output kind %q", scenario.kind)
 	}
 }
 
@@ -187,7 +205,12 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 						return
 					}
 					require.NotContains(t, output, "${{ secrets."+scenario.secret+" }}")
-					if scenario.output == "create-issue" {
+					if scenario.kind == connectorNoop {
+						require.Empty(t, data.Connectors.Resolved)
+						require.NotNil(t, data.SafeOutputs.NoOp)
+						return
+					}
+					if scenario.kind == connectorHandoff {
 						require.Empty(t, data.Connectors.Resolved, "a GitHub handoff does not select provider capabilities")
 						require.NotNil(t, data.SafeOutputs)
 						require.NotNil(t, data.SafeOutputs.CreateIssues)

@@ -22,6 +22,7 @@ func TestSafeOutputsNumericTargetCompilation(t *testing.T) {
 		"add-comment",
 		"push-to-pull-request-branch",
 		"create-check-run",
+		"create-pull-request-artifact",
 		"create-pull-request-review-comment",
 		"submit-pull-request-review",
 		"reply-to-pull-request-review-comment",
