@@ -4,7 +4,7 @@ description: Trace a producer and consumer across a real boundary to find demons
 intent: Catch real user-facing or downstream behavioral defects where isolated unit tests pass on both sides but the contract between them is broken.
 on:
   schedule:
-    - cron: "17 16 * * 1-5"
+    - cron: "17 3,9,15,21 * * 1-5"
   workflow_dispatch:
     inputs:
       target:
@@ -26,7 +26,6 @@ imports:
       check: Contracts
       layer: code-correctness
       cooldown_days: "14"
-      expires: 30d
 ---
 
 # Behavioral Contracts & Correctness

@@ -505,6 +505,20 @@ assert "other repository HEAD, refs, config and index unchanged" \
   "${OTHER_UNCHANGED}"
 echo ""
 
+echo "Test 16d: A file-only artifact retains packed integrity branches"
+D="${WORKSPACE}/packed"
+make_cache_dir "${D}" "lower.json"
+git -C "${D}" checkout -q approved
+echo '{}' > "${D}/checked.json"
+git -C "${D}" add checked.json
+git -C "${D}" commit -qm reviewed
+git -C "${D}" pack-refs --all --prune
+find "${D}/.git/refs" -depth -type d -empty -delete
+GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=approved bash "${SCRIPT}" >/dev/null
+assert "approved review history survives restore" "[ -f '${D}/checked.json' ]"
+assert "lower-integrity data stays isolated" "[ ! -e '${D}/lower.json' ]"
+echo ""
+
 echo "Test 17: Symlinked cache path is rejected"
 TARGET="${WORKSPACE}/test17-target"
 D="${WORKSPACE}/test17-link"

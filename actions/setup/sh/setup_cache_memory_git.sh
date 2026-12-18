@@ -105,7 +105,7 @@ initialize_cache_memory_git_repo() {
 has_symlinked_git_metadata() {
   local repo_root="$1"
   local path
-  for path in "$repo_root/.git" "$repo_root/.git/config" "$repo_root/.git/info" "$repo_root/.git/hooks"; do
+  for path in "$repo_root/.git" "$repo_root/.git/config" "$repo_root/.git/info" "$repo_root/.git/hooks" "$repo_root/.git/refs" "$repo_root/.git/packed-refs"; do
     if [ -L "$path" ]; then
       return 0
     fi
@@ -198,6 +198,12 @@ fi
 if [ ! -d .git ]; then
   initialize_cache_memory_git_repo
 else
+  # Artifacts omit empty directories. After gc packs all refs, Git still
+  # requires the empty refs directory to recognize and validate the repository.
+  if [ -f .git/packed-refs ] && [ ! -e .git/refs ]; then
+    mkdir .git/refs
+  fi
+
   # If restored git metadata is corrupt (for example missing tree objects from a
   # raced or force-pushed cache branch), reset to a clean repo while preserving
   # restored files in the working tree.
