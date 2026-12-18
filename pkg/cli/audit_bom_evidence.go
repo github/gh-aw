@@ -396,7 +396,8 @@ func runtimeAgBOMEntries(event unifiedDetectionEvent, data map[string]any) []bom
 			break
 		}
 		items, _ := data["skills"].([]any)
-		for _, item := range items {
+		seen := make(map[string]bool)
+		for i, item := range items {
 			skill, _ := item.(map[string]any)
 			spec := auditBOMString(skill, "skill")
 			enabled, ok := skill["enabled"].(bool)
@@ -405,9 +406,16 @@ func runtimeAgBOMEntries(event unifiedDetectionEvent, data map[string]any) []bom
 				(!enabled && status != "disabled") || (enabled && status != "loaded" && status != "not_loaded" && status != "unknown") {
 				continue
 			}
-			add("skill", spec, "declared", map[string]string{"enabled": strconv.FormatBool(enabled), "load_status": status})
+			// Keep the first declaration linked to its manifest component. Repeated
+			// references can have independent gates and must not overwrite it.
+			owner := ""
+			if seen[spec] {
+				owner = "frontmatter-" + strconv.Itoa(i+1)
+			}
+			seen[spec] = true
+			add("skill", spec, "declared", map[string]string{"owner": owner, "enabled": strconv.FormatBool(enabled), "load_status": status})
 			if names, _ := skill["names"].([]any); enabled && len(names) > 0 {
-				add("skill", spec, "available", nil)
+				add("skill", spec, "available", map[string]string{"owner": owner})
 			}
 		}
 	case "skill.inventory":

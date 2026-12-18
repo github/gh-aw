@@ -109,6 +109,20 @@ skills:
 	}
 }
 
+func TestAuditBOMRepeatedSkillDeclarations(t *testing.T) {
+	event := unifiedDetectionEvent{Type: "agbom.skills"}
+	event.Provenance.Component = "skill"
+	event.Provenance.Phase = "conclusion"
+	entries := runtimeAgBOMEntries(event, map[string]any{"skills": []any{
+		map[string]any{"skill": "skills/review", "enabled": true, "names": []any{"review"}, "loadStatus": "loaded"},
+		map[string]any{"skill": "skills/review", "enabled": false, "loadStatus": "disabled"},
+	}})
+	document, err := exportAuditAgBOM(auditAgBOMEvidence{entries: entries, execution: make(map[string]any)}, 42, time.Unix(100, 0))
+	require.NoError(t, err)
+	require.Contains(t, string(document), `"available":true,"declared":true,"enabled":true`)
+	require.Contains(t, string(document), `"available":false,"declared":true,"enabled":false`)
+}
+
 func TestAuditBOMUsesOriginalTerminalCheckpoint(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("../../docs/public/schemas/session-checkpoint-vectors.json")
