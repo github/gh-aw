@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
 
 func installConnectorTestSources(t *testing.T, root string) {
@@ -66,30 +67,54 @@ func TestEmbeddedConnectorDeclarationsMatchRepositorySources(t *testing.T) {
 }
 
 func TestConnectorShortNameImportsUseEmbeddedDeclarations(t *testing.T) {
-	c, root := awConnectorCompiler(t)
-	content := awConnectorHeader + `imports:
-  - connector:linear
----
-Review approved evidence.
-`
-	data, err := c.ParseWorkflowString(content, filepath.Join(root, ".github", "workflows", "review.md"))
-	require.NoError(t, err)
-	require.Empty(t, data.Connectors.Resolved, "importing alone must not select a capability")
-
-	frontmatter := map[string]any{"imports": []any{
-		map[string]any{
-			"uses": "connector:linear",
-			"with": map[string]any{"teams": []any{"33333333-3333-4333-8333-333333333333"}},
+	for _, test := range []struct {
+		id       string
+		bindings map[string]any
+		resource string
+		values   []any
+	}{
+		{
+			id:       "linear",
+			bindings: map[string]any{"teams": []any{"33333333-3333-4333-8333-333333333333"}},
+			resource: "teams",
+			values:   []any{"33333333-3333-4333-8333-333333333333"},
 		},
-	}}
-	require.NoError(t, c.normalizeImportedConnectors(frontmatter, filepath.Join(root, ".github", "workflows", "review.md"), ""))
-	registrations, ok := frontmatter["connectors"].(map[string]any)
-	require.True(t, ok)
-	connector, ok := registrations["linear"].(map[string]any)
-	require.True(t, ok)
-	resources, ok := connector["resources"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, []any{"33333333-3333-4333-8333-333333333333"}, resources["teams"])
+		{
+			id:       "salesforce",
+			bindings: map[string]any{"my-domain": "example", "case-ids": []any{"500000000000001AAA"}},
+			resource: "cases",
+			values:   []any{"500000000000001AAA"},
+		},
+	} {
+		t.Run(test.id, func(t *testing.T) {
+			c, root := awConnectorCompiler(t)
+			workflowPath := filepath.Join(root, ".github", "workflows", "review.md")
+			imports := []any{map[string]any{
+				"uses": "connector:" + test.id,
+				"with": test.bindings,
+			}}
+			frontmatter := map[string]any{"imports": imports}
+			encoded, err := yaml.Marshal(frontmatter)
+			require.NoError(t, err)
+			content := awConnectorHeader + string(encoded) + "---\nReview approved evidence.\n"
+			data, err := c.ParseWorkflowString(content, workflowPath)
+			require.NoError(t, err)
+			require.Empty(t, data.Connectors.Resolved, "importing alone must not select a capability")
+
+			normalized := map[string]any{"imports": imports}
+			require.NoError(t, c.normalizeImportedConnectors(normalized, workflowPath, ""))
+			registrations, ok := normalized["connectors"].(map[string]any)
+			require.True(t, ok)
+			connector, ok := registrations[test.id].(map[string]any)
+			require.True(t, ok)
+			resources, ok := connector["resources"].(map[string]any)
+			require.True(t, ok)
+			require.Equal(t, test.values, resources[test.resource])
+			if test.id == "salesforce" {
+				require.Equal(t, true, connector["experimental"])
+			}
+		})
+	}
 }
 
 func TestCompilerRejectsBrokenLocalConnectorImports(t *testing.T) {

@@ -151,7 +151,7 @@ func TestConnectorSetupCanonicalGoldens(t *testing.T) {
 	require.NoError(t, err)
 	for _, provider := range []string{
 		"linear", "jira", "azure-devops", "slack", "teams", "confluence", "sentry",
-		"servicenow", "gitlab", "pagerduty", "datadog", "zendesk", "notion", "asana",
+		"servicenow", "salesforce", "gitlab", "pagerduty", "datadog", "zendesk", "notion", "asana",
 		"azure-web-iq", "azure-monitor",
 	} {
 		t.Run(provider, func(t *testing.T) {
