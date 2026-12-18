@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.43.1<br>
+**Version**: 1.44.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-17<br>
+**Publication Date**: 2026-12-18<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -8950,6 +8950,11 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.0** (2026-12-18):
+
+- **Added**: Inline `create_pull_request` artifacts, including the `temporary_id` and `artifacts` tool fields, the `max-artifacts` configuration limit, artifact input and snapshot constraints, temporary-ID substitution, threat-detection and repository-target requirements, per-artifact failure reporting, and staged-run publication prohibition.
+- **Preserved**: Existing `create_pull_request` branch, repository, signing, transport-integrity, review, authorization, and pull-request creation obligations.
 
 **Version 1.43.1** (2026-12-17):
 
