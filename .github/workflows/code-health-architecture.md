@@ -43,7 +43,7 @@ safe-outputs:
 
 ## Find one responsibility
 
-Briefly map each starting file to the decision or operation it participates in. Search for its owner, real consumers and parallel implementations. Prefer a shared dependency, repeated decision or handoff across phases over an isolated utility. Compare the starts before pursuing the strongest lead; do not stop at the first bug or force unrelated samples into one story.
+Map each start to a responsibility, its owner, real consumers and parallel implementations. Prefer shared dependencies, repeated decisions or handoffs across phases over isolated utilities. Compare both starts and follow the strongest lead. Do not stop at the first bug or force unrelated samples together.
 
 For the chosen starting file, run this command once (also for manual reviews):
 
@@ -63,13 +63,13 @@ Use `startingLens` for the first investigation, **not** as a quota or a five-pas
 
 ## Try to disprove the finding
 
-Require **all** of the following before proposing anything:
+Require **all three** before proposing a change:
 
-1. **Ordinary task.** Ground a realistic next change, test or reuse in an existing feature or variant. Trace the work a maintainer must do today, not just a possible failure.
+1. **Ordinary task.** Trace the extra work in a supported case, past change or current maintenance task. If the cost arises only after a hypothetical redesign, do not propose it.
 2. **Unnecessary cost.** Similarity alone is not evidence. For parallel paths, show who still uses each and what ordinary change forces edits to both. Otherwise show a concrete obstacle, such as a local test requiring an unrelated service. Cite callers, code and tests. Check for deliberate differences, compatibility constraints and existing solutions.
-3. **Lasting improvement.** Assume the narrow bug is patched. Identify the remaining burden, who should own the decision, and the smallest behavior-preserving change. Name the work that disappears and an observable check that the change stays local.
+3. **Lasting improvement.** After any bug fix, what burden remains? Name the right owner, the smallest behavior-preserving change, the work it removes and a check that future edits stay local. Before recommending shared logic, show one case where the paths differ and how the fix preserves that difference.
 
-One bad storage key is a bug. If three independent clients build keys, a format change forces three edits. Lookup by identity could keep the change in the storage owner and its tests. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
+One bad storage key is a bug. A format migration that required edits in three independent clients shows a cost. Share key construction, not client-specific retry policies. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
 ## Preview only
 
