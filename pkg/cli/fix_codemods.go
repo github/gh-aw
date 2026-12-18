@@ -32,6 +32,10 @@ type Codemod struct {
 	ApplyWithContextAndOptions func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error)
 }
 
+func isAdvisoryOnly(codemod Codemod) bool {
+	return codemod.Advise != nil && codemod.Apply == nil && codemod.ApplyWithContext == nil && codemod.ApplyWithContextAndOptions == nil
+}
+
 // GuidedError is returned when a codemod with Guided: true emits an error.
 // Unlike regular processing errors, a guided error signals that the file was
 // read successfully but requires a human to manually address an issue that

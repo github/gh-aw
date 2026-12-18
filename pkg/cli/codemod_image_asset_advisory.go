@@ -25,7 +25,8 @@ func getImageAssetAdvisoryCodemod() Codemod {
 			}
 			imageAssetAdvisoryLog.Print("upload-asset allows image files")
 			return "safe-outputs.upload-asset can commit images to a Git branch and grow the repository. " +
-				"For pull request screenshots, use safe-outputs.create-pull-request-artifact with PNG attachments instead."
+				"For pull request screenshots, consider safe-outputs.create-pull-request-artifact with PNG attachments instead " +
+				"(up to 3 attachments and 32 KiB combined per report); use Actions artifacts for larger files."
 		},
 	}
 }
@@ -58,7 +59,7 @@ func uploadAssetAllowsImages(config any) bool {
 		}
 		hasExtension = true
 		switch strings.ToLower(strings.TrimPrefix(trimmed, ".")) {
-		case "apng", "avif", "bmp", "gif", "ico", "jpeg", "jpg", "png", "svg", "tif", "tiff", "webp":
+		case "apng", "avif", "bmp", "gif", "heic", "heif", "ico", "jfif", "jpeg", "jpg", "jxl", "png", "svg", "tif", "tiff", "webp":
 			return true
 		}
 	}

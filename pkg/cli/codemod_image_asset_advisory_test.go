@@ -26,6 +26,10 @@ func TestImageAssetAdvisoryCodemod(t *testing.T) {
 		{"legacy key", "upload-assets: {}", true},
 		{"empty allowlist uses defaults", "upload-asset: {allowed-exts: []}", true},
 		{"mixed allowlist", "upload-asset: {allowed-exts: [.pdf, .SVG]}", true},
+		{"jfif", "upload-asset: {allowed-exts: [.jfif]}", true},
+		{"heic", "upload-asset: {allowed-exts: [.heic]}", true},
+		{"heif", "upload-asset: {allowed-exts: [.heif]}", true},
+		{"jxl", "upload-asset: {allowed-exts: [.jxl]}", true},
 		{"non-image allowlist", "upload-asset: {allowed-exts: [.pdf, .json]}", false},
 		{"disabled", "upload-asset: false", false},
 		{"canonical takes precedence", "upload-assets: null, upload-asset: false", false},
@@ -37,6 +41,7 @@ func TestImageAssetAdvisoryCodemod(t *testing.T) {
 			advice := codemod.Advise(document.Frontmatter)
 			if tt.wantAdvice {
 				assert.Contains(t, advice, "safe-outputs.create-pull-request-artifact")
+				assert.Contains(t, advice, "3 attachments and 32 KiB combined")
 			} else {
 				assert.Empty(t, advice)
 			}

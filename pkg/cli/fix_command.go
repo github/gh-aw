@@ -420,7 +420,7 @@ func applyCodemodsUntilStable(content, filePath string, codemods []Codemod) (str
 		seen[currentContent] = struct{}{}
 		passStart := currentContent
 		for _, codemod := range codemods {
-			if codemod.Advise != nil && codemod.Apply == nil && codemod.ApplyWithContext == nil {
+			if isAdvisoryOnly(codemod) {
 				continue
 			}
 			fixLog.Printf("Attempting codemod: %s", codemod.ID)
@@ -435,6 +435,9 @@ func applyCodemodsUntilStable(content, filePath string, codemods []Codemod) (str
 			newContent, applied, err := func() (string, bool, error) {
 				if codemod.ApplyWithContext != nil {
 					return codemod.ApplyWithContext(currentContent, currentResult.Frontmatter, filePath)
+				}
+				if codemod.Apply == nil && codemod.ApplyWithContextAndOptions != nil {
+					return codemod.ApplyWithContextAndOptions(currentContent, currentResult.Frontmatter, filePath, false)
 				}
 				return codemod.Apply(currentContent, currentResult.Frontmatter)
 			}()
