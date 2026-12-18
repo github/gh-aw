@@ -38,8 +38,7 @@ func (c *Compiler) resolveCheckout(
 		warningMsg := "permissions.contents: none skips the default workflow-repository checkout, " +
 			"but no other checkout: entries are configured; the agent job will have no repository " +
 			"checked out. Add a target checkout: entry, or set checkout: false to make the intent explicit."
-		c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 	}
 
 	workflowData.Checkout = resolved

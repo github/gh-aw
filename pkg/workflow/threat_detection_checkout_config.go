@@ -54,22 +54,63 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 			return nil, err
 		}
 	}
-	for _, checkout := range entries {
+	workflowEnv := readWorkflowEnv(data.Env)
+	for index := range entries {
+		checkout := &entries[index]
+		// Work on a copy: detection overrides must never affect capture, agent
+		// authentication, or the safe-output checkout manager.
+		entry := *checkout.entry
+		if entry.detectionToken != "" || entry.detectionApp != nil {
+			entry.token, entry.githubApp = entry.detectionToken, entry.detectionApp
+		}
+		checkout.entry = &entry
 		values := []string{checkout.entry.token}
 		if app := checkout.entry.githubApp; app != nil {
 			values = append(values, app.AppID, app.PrivateKey, app.Owner)
 			values = append(values, app.Repositories...)
 		}
 		for _, value := range values {
-			for _, reference := range interpolationReferences(value) {
-				switch strings.ToLower(reference[0]) {
-				case "steps", "env", "job", "matrix", "strategy":
-					return nil, fmt.Errorf("threat detection cannot replay %s authentication from the agent-only %s context; configure checkout.github-token with a secret or checkout.github-app so detection can obtain its own credentials", checkout.key, reference[0])
-				}
+			if context := detectionCheckoutUnavailableContext(value, workflowEnv); context != "" {
+				return nil, fmt.Errorf("threat detection cannot replay %s authentication from the agent-only %s context; configure checkout.github-token with a secret or checkout.github-app, or set checkout.detection-github-token or checkout.detection-github-app so detection can obtain its own credentials", checkout.key, context)
 			}
 		}
 	}
 	return entries, nil
+}
+
+func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvView) string {
+	for _, reference := range interpolationReferences(value) {
+		switch strings.ToLower(reference[0]) {
+		case "steps", "job", "matrix", "strategy":
+			return reference[0]
+		case "github":
+			if referenceHasPrefix(reference, []string{"github", "job"}) {
+				return "github.job"
+			}
+		case "env":
+			// Workflow env is emitted above jobs and is available in detection.
+			// Do not accept runtime-created variables, dynamic indexing, or env
+			// declarations that themselves depend on job-local contexts.
+			if len(reference) != 2 {
+				return "env"
+			}
+			declared, ok := workflowEnv.values[reference[1]]
+			if !ok {
+				return "env"
+			}
+			for _, dependency := range interpolationReferences(fmt.Sprint(declared)) {
+				if referenceHasPrefix(dependency, []string{"github", "job"}) {
+					return "github.job"
+				}
+				switch strings.ToLower(dependency[0]) {
+				case "github", "inputs", "vars", "secrets":
+				default:
+					return "env"
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // Only checkout inputs are copied; setup commands and credentials produced in

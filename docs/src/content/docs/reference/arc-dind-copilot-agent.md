@@ -62,7 +62,7 @@ helm install "arc-runner-set" \
   --set containerMode.type="dind" \
   --set-json 'template.spec.containers=[{
     "name": "runner",
-    "image": "ghcr.io/actions/actions-runner:latest",
+    "image": "ghcr.io/actions/actions-runner:<RUNNER_VERSION>",
     "command": ["/home/runner/run.sh"]
   }]' \
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
@@ -161,7 +161,7 @@ gh aw compile
 | Item | Required? | Notes |
 | --- | --- | --- |
 | DinD container mode | **Yes** | This gh-aw ARC path needs a Docker daemon in the runner pod. |
-| `ghcr.io/actions/actions-runner:latest` | Recommended | Use the official runner image, or a compatible custom image with equivalent runner requirements. |
+| `ghcr.io/actions/actions-runner:<RUNNER_VERSION>` | Recommended | Use the official runner image, or a compatible custom image with equivalent runner requirements. |
 | Runner user | **Yes** | Non-root users are supported; ARC/DinD installs the Copilot CLI rootless by default, so `sudo` is not required. For `allowPrivilegeEscalation: false`, see [Pod security and rootless install](#pod-security-and-rootless-install). |
 | DinD sidecar privilege | **Yes** | ARC DinD mode configures a privileged sidecar for Docker daemon operation. |
 | Shared work volume (`/home/runner/_work`) | **Yes** | Runner and Docker daemon share this volume in ARC DinD mode, so workspace mounts work without host path translation. |

@@ -36,9 +36,11 @@ type resolvedCheckout struct {
 	token             string           // last non-empty github-token wins
 	githubApp         *GitHubAppConfig // GitHub App config (first non-nil wins)
 	safeOutputApp     *GitHubAppConfig // safe_outputs-only GitHub App config (first non-nil wins)
-	fetchDepth        *int             // nil means use default (1)
-	sparsePatterns    []string         // merged sparse-checkout patterns
-	sparseConeMode    *bool            // authored action override; nil preserves the action default
+	detectionToken    string           // detection-only auth (first token/app wins)
+	detectionApp      *GitHubAppConfig
+	fetchDepth        *int     // nil means use default (1)
+	sparsePatterns    []string // merged sparse-checkout patterns
+	sparseConeMode    *bool    // authored action override; nil preserves the action default
 	submodules        string
 	lfs               bool
 	current           bool     // true if this checkout is the logical current repository
@@ -254,6 +256,10 @@ func (cm *CheckoutManager) add(cfg *CheckoutConfig) {
 		if cfg.SafeOutputGitHubApp != nil && entry.safeOutputApp == nil {
 			entry.safeOutputApp = cfg.SafeOutputGitHubApp // first-seen safe_outputs auth wins
 		}
+		if entry.detectionToken == "" && entry.detectionApp == nil {
+			entry.detectionToken = cfg.DetectionGitHubToken
+			entry.detectionApp = cfg.DetectionGitHubApp
+		}
 		if cfg.SparseCheckout != "" {
 			entry.sparsePatterns = mergeSparsePatterns(entry.sparsePatterns, cfg.SparseCheckout)
 		}
@@ -281,6 +287,8 @@ func (cm *CheckoutManager) add(cfg *CheckoutConfig) {
 			token:             cfg.GitHubToken,
 			githubApp:         cfg.GitHubApp,
 			safeOutputApp:     cfg.SafeOutputGitHubApp,
+			detectionToken:    cfg.DetectionGitHubToken,
+			detectionApp:      cfg.DetectionGitHubApp,
 			fetchDepth:        cfg.FetchDepth,
 			submodules:        cfg.Submodules,
 			lfs:               cfg.LFS,

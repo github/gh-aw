@@ -34,7 +34,7 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
 
-You can parse several workflows on one compiler before compiling any of them. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Custom jobs continue numbering sandboxed steps from `SandboxedAgentStepCount`, not from a live parser. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
+You can parse several workflows on one compiler before compiling any of them. Keep parse-only state, such as sandboxed step numbering and affected sections, in `workflowBuildContext`, not on `Compiler`. Only the final `SandboxedAgentStepCount` carries over to number custom job steps. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
 
 Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
 
@@ -861,13 +861,17 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
+During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
+
 ## Thread Safety
 
 `Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
-When adding a `Compiler` field, classify it in `TestCompilerWorkerFieldOwnership`. If workers should inherit it, copy it explicitly in `CloneForWorker()` and give it a non-zero value in the test fixture. Workers inherit configured settings, the repository snapshot (including load errors), immutable registrations and synchronized lookup services. They share the import directory, not the handle. Keep read observations, prior-manifest maps, warnings, action usage and pending output private to each attempt. Only the parent tracks created files and runs post-processing.
+When adding a `Compiler` field, classify it in both `TestCompilerResolverFieldOwnership` and `TestCompilerWorkerFieldOwnership` and exercise it with a non-default value. Resolution and compilation snapshot `compilerInputs` by value, replace file identity and direct reads, and keep the caller's import handle. File and string parses bind the request until exit, retain worker output, share tip suppression and merge their own counts and diagnostics even on failure. Nested inspections use the already-bound request and diagnostic destination without deferring worker effects. Engine inspection shares only feature counts; continuation inspection shares the enclosing report.
+
+Workers instead copy settings explicitly in `CloneForWorker()`. They inherit the repository snapshot (including load errors), immutable registrations and synchronized lookup services. They share the import directory, not the handle. Keep read observations, prior-manifest maps, warnings, action usage and pending output private to each attempt. Only the parent tracks created files and runs post-processing.
 
 Parsing and compilation each start with fresh reads. `ReadOtherWorkflow()` reports only the last operation's lock observation. On every exit, including failure, a worker keeps the observed paths and flags without retaining the parser or job graph. `WorkerOutcome()` combines both operations so `LockChanges.RequiresReplay` can match an earlier write even when parsing found a missing include and compilation never ran. Protected verification tracks its resolved local files separately.
 

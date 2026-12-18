@@ -58,7 +58,6 @@ func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
 		return fmt.Errorf("strict mode: %s", warningMsg)
 	}
 
-	c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 	return nil
 }

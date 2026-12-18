@@ -111,8 +111,7 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 	}
 
 	// Non-strict mode: emit a warning
-	c.emitDiagnostic(console.FormatWarningMessage(msg))
-	c.IncrementWarningCount()
+	c.emitCountedWarning(console.FormatWarningMessage(msg))
 	return nil
 }
 

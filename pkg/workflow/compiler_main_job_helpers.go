@@ -147,8 +147,7 @@ func (c *compilerInputs) warnBuiltinJobEnvReferences(depends []string, engineEnv
 					"this expression will silently evaluate to an empty string at runtime.",
 				builtinJobName,
 			)
-			c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
-			c.IncrementWarningCount()
+			c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 		}
 	}
 }

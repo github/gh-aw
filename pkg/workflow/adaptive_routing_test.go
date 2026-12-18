@@ -88,17 +88,6 @@ func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[s
 	return result
 }
 
-func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
-	t.Helper()
-	for _, step := range job["steps"].([]any) {
-		if step := step.(map[string]any); step["id"] == id {
-			return step["env"].(map[string]any)
-		}
-	}
-	t.Fatalf("step %s not found", id)
-	return nil
-}
-
 func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	off := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), "", nil)
 	require.NoError(t, off.err)
