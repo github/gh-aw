@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-04",
-    "workflow_name": "PR Sous Chef",
-    "workflow_file": "pr-sous-chef",
-    "total_aic_analyzed": 72.62,
-    "runs_audited": 13,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 3.5
-  },
-  {
     "date": "2026-11-05",
     "workflow_name": "Daily Documentation Updater",
     "workflow_file": "daily-doc-updater",
@@ -309,5 +299,16 @@
     "recommendations_count": 5,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 80
+  },
+  {
+    "date": "2026-12-18",
+    "workflow_name": "Daily Trajectory Grader Implementer",
+    "workflow_file": "daily-trajectory-grader-implementer",
+    "total_ai_credits_analyzed": 280.46,
+    "total_tokens_analyzed": 91900,
+    "runs_audited": 36,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 7.8
   }
 ]
