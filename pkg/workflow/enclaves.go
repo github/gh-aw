@@ -220,6 +220,9 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		switch server.Sensitivity {
 		case "public", "trusted":
 			if server.Browser != nil {
+				if err := validateEnclaveBrowserImageCompatibility(workflowData); err != nil {
+					return err
+				}
 				return validateEnclaveComponentVersions(workflowData, "enclaves[].server.browser", constants.AWFBrowserEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 			}
 			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
@@ -233,6 +236,26 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if err := validateEnclaveGitHubIssuesVersions(workflowData); err != nil {
 		return err
 	}
+	return nil
+}
+
+func validateEnclaveBrowserImageCompatibility(workflowData *WorkflowData) error {
+	firewall := getFirewallConfig(workflowData)
+	awfVersion := getAWFImageTag(firewall)
+	if !pinnedReleaseVersionPattern.MatchString(awfVersion) {
+		return fmt.Errorf("enclaves[].server.browser requires a pinned AWF release; set sandbox.agent.version to a concrete semantic version at least %s", constants.AWFBrowserEnclaveMinVersion)
+	}
+
+	if agent := getAgentConfig(workflowData); agent != nil {
+		if image, ok := agent.Images[awfImageRoleEnclaveMcpServer]; ok {
+			tag, found := imageReferenceTag(image)
+			if !found || !pinnedReleaseVersionPattern.MatchString(tag) ||
+				!versionAtLeast(tag, "", string(constants.AWFBrowserEnclaveMinVersion)) {
+				return fmt.Errorf("enclaves[].server.browser requires sandbox.agent.images.enclave-mcp-server to use a concrete image tag %s or newer; got %q", constants.AWFBrowserEnclaveMinVersion, image)
+			}
+		}
+	}
+
 	return nil
 }
 

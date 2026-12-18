@@ -970,6 +970,17 @@ func TestBrowserEnclavePolicy(t *testing.T) {
 	require.ErrorContains(t, validateEnclavesConfig(data), "server.browser requires AWF "+string(constants.AWFBrowserEnclaveMinVersion))
 	data.Network.Firewall.Version = string(constants.AWFBrowserEnclaveMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
+	data.Network.Firewall.Version = "latest"
+	require.ErrorContains(t, validateEnclavesConfig(data), "requires a pinned AWF release")
+	data.Network.Firewall.Version = string(constants.AWFBrowserEnclaveMinVersion)
+	data.Sandbox.Agent.Images = map[string]string{
+		awfImageRoleEnclaveMcpServer: "ghcr.io/example/enclave-mcp-server:0.29.32@sha256:" + strings.Repeat("c", 64),
+	}
+	require.ErrorContains(t, validateEnclavesConfig(data), "requires sandbox.agent.images.enclave-mcp-server")
+	data.Sandbox.Agent.Images[awfImageRoleEnclaveMcpServer] = "ghcr.io/example/enclave-mcp-server:latest@sha256:" + strings.Repeat("c", 64)
+	require.ErrorContains(t, validateEnclavesConfig(data), "requires sandbox.agent.images.enclave-mcp-server")
+	data.Sandbox.Agent.Images[awfImageRoleEnclaveMcpServer] = "ghcr.io/example/enclave-mcp-server:0.29.33@sha256:" + strings.Repeat("c", 64)
+	require.NoError(t, validateEnclavesConfig(data))
 	server.Sensitivity = "sealed"
 	require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
 	server.Sensitivity = "trusted"

@@ -69,7 +69,7 @@ The compiler requires AWF `v0.29.33` or newer (provisional minimum; verify the r
 
 Use `enclave_browser_run` for a declarative sequence, or `enclave_browser_open`, `enclave_browser_action`, and `enclave_browser_close` for a session. These tools share the `awf-enclave` route with `enclave_http_request`.
 
-Browser receipts default to `true`. Set `redact_headers` to a list of unique lowercase header names for audit redaction. Browser `writable_paths` follow the server path rules. Browser `limits` also support `shm_limit` for Chromium and `max_static_asset_requests` for a separate asset budget. AWF starts the server before the browser, so allow time for both in the enclave lifetime.
+Browser receipts default to `true`. Setting `redact_headers` replaces the defaults (`authorization`, `cookie`, `set-cookie`, `proxy-authorization`, and `x-api-key`); include these names in any custom list to keep them redacted in audit logs. Browser `writable_paths` follow the server path rules. Browser `limits` also support `shm_limit` for Chromium and `max_static_asset_requests` for a separate asset budget. AWF starts the server before the browser, so allow time for both in the enclave lifetime.
 
 ## Repository executors
 
