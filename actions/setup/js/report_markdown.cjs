@@ -139,7 +139,7 @@ function markdownLink(source, offset, delimiters) {
 /**
  * Transform inline Markdown link destinations without touching code spans or fenced blocks.
  * @param {string} markdown
- * @param {(destination: string) => string} transform
+ * @param {(destination: string, image: boolean) => string} transform
  * @returns {string}
  */
 function transformMarkdownLinkDestinations(markdown, transform) {
@@ -184,7 +184,7 @@ function transformMarkdownLinkDestinations(markdown, transform) {
         const link = markdownLink(line, index, delimiters);
         if (!link) continue;
         const destination = line.slice(link.destinationStart, link.destinationEnd);
-        const replacement = transform(destination);
+        const replacement = transform(destination, link.image);
         if (replacement !== destination) {
           output += line.slice(copiedThrough, link.destinationStart) + replacement;
           copiedThrough = link.destinationEnd;

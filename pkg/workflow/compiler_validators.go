@@ -263,8 +263,13 @@ func (c *compilerInputs) validateToolConfiguration(engines engineBinding, workfl
 			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection: "+err.Error(), err)
 		}
 	}
-	if cfg := runtimeData.SafeOutputs; cfg != nil && cfg.CreateIssueArtifact != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
-		return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
+	if cfg := runtimeData.SafeOutputs; cfg != nil && (!IsDetectionJobEnabled(cfg) || cfg.ThreatDetection.EngineDisabled) {
+		if cfg.CreateIssueArtifact != nil {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
+		}
+		if cfg.CreatePullRequestArtifact != nil {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.create-pull-request-artifact requires threat detection with an AI engine enabled", nil)
+		}
 	}
 	workflowLog.Printf("Validating release checksum pins")
 	if err := engines.validateReleaseIntegrityPins(runtimeData); err != nil {
@@ -572,6 +577,9 @@ var experimentalFeatureChecks = []struct {
 	}},
 	{"merge-pull-request", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.MergePullRequest != nil }},
 	{"create-issue-artifact", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.CreateIssueArtifact != nil }},
+	{"create-pull-request-artifact", func(w *WorkflowData) bool {
+		return w.SafeOutputs != nil && w.SafeOutputs.CreatePullRequestArtifact != nil
+	}},
 	{draftIssueStatusFeature, func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.AllowDraftIssueStatus }},
 	{"security-advisory-safe-outputs", func(w *WorkflowData) bool {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)

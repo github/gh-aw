@@ -1,6 +1,6 @@
 // @ts-check
 
-const { sessionOutputText } = require("./agent_session.cjs");
+const { sessionOutputText, redactArtifactToolCalls } = require("./agent_session.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_PARSE, ERR_VALIDATION } = require("./error_codes.cjs");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
@@ -187,6 +187,7 @@ function boundSummaryLines(lines, maxBytes, maxLineBytes) {
  * @returns {Array<any>}
  */
 function redactSessionForPublication(events, redact) {
+  events = redactArtifactToolCalls(events);
   const identities = new WeakSet();
   for (const event of events) {
     if (event?.type === "tool.execution_start" || event?.type === "tool.execution_complete") {

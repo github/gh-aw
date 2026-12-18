@@ -394,6 +394,15 @@ func computeRequiredFieldAdditions(safeOutputs *SafeOutputsConfig) map[string][]
 	if safeOutputs.CreateIssueArtifact != nil && safeOutputs.CreateIssueArtifact.Target == "*" {
 		additions["create_issue_artifact"] = []string{"issue_number"}
 	}
+	if cfg := safeOutputs.CreatePullRequestArtifact; cfg != nil {
+		if cfg.Target == "*" {
+			additions["create_pull_request_artifact"] = []string{"pull_request_number"}
+		}
+		// Omitting the type defaults to generic, which an HTML-only policy disallows.
+		if len(cfg.AllowedTypes) == 1 && cfg.AllowedTypes[0] == "embedded_html" {
+			additions["create_pull_request_artifact"] = append(additions["create_pull_request_artifact"], "artifact_type")
+		}
+	}
 	if safeOutputs.CreatePullRequests != nil && safeOutputs.CreatePullRequests.RequireTemporaryID {
 		additions["create_pull_request"] = []string{"temporary_id"}
 	}
@@ -481,6 +490,16 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 					"description": "Optional closing state reason. Omit to use the configured default. Select 'duplicate' together with 'duplicate_of' to mark a native duplicate relationship.",
 				},
 			}
+		}
+	}
+
+	if cfg := safeOutputs.CreatePullRequestArtifact; cfg != nil && len(cfg.AllowedTypes) == 1 {
+		injections["create_pull_request_artifact"] = map[string]any{
+			"artifact_type": map[string]any{
+				"type":        "string",
+				"enum":        cfg.AllowedTypes,
+				"description": "Artifact type restricted by allowed-types to " + cfg.AllowedTypes[0] + ".",
+			},
 		}
 	}
 

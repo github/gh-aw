@@ -1,8 +1,9 @@
 // @ts-check
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
-import { createAppendFunction } from "./safe_outputs_append.cjs";
+import { createAppendFunction, validateCollectedArtifactOutput } from "./safe_outputs_append.cjs";
+import { main as collectOutputs } from "./collect_ndjson_output.cjs";
 
 describe("safe_outputs_append", () => {
   let testOutputFile;
@@ -11,7 +12,7 @@ describe("safe_outputs_append", () => {
   beforeEach(() => {
     // Use unique path for each test
     const testId = Math.random().toString(36).substring(7);
-    testOutputFile = `/tmp/test-safe-outputs-append-${testId}/outputs.jsonl`;
+    testOutputFile = path.resolve(`.test-safe-outputs-append-${testId}/outputs.jsonl`);
 
     const outputDir = path.dirname(testOutputFile);
     fs.mkdirSync(outputDir, { recursive: true });
@@ -179,6 +180,136 @@ describe("safe_outputs_append", () => {
       const content = fs.readFileSync(testOutputFile, "utf8");
       const lines = content.trim().split("\n");
       expect(lines).toHaveLength(2);
+    });
+
+    it.each(["artifact-first", "artifact-last"])("enforces the complete envelope at the boundary: %s", order => {
+      const artifact = { type: "create_pull_request_artifact", content: "é" };
+      const other = { type: "add_comment", body: "" };
+      const items = order === "artifact-first" ? [artifact, other] : [other, artifact];
+      const base = Buffer.byteLength(JSON.stringify({ items, errors: [] }));
+      other.body = "x".repeat(65536 - base);
+
+      appendFn(items[0]);
+      appendFn(items[1]);
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      expect(Buffer.byteLength(JSON.stringify({ items: before.trim().split("\n").map(JSON.parse), errors: [] }))).toBe(65536);
+      expect(() => appendFn({ type: "noop", message: "x" })).toThrow("64 KiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it.each(["artifact-first", "artifact-last"])("rejects a one-byte envelope overflow: %s", order => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      const other = { type: "add_comment", body: "" };
+      const items = order === "artifact-first" ? [artifact, other] : [other, artifact];
+      other.body = "x".repeat(65537 - Buffer.byteLength(JSON.stringify({ items, errors: [] })));
+      appendFn(items[0]);
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      expect(() => appendFn(items[1])).toThrow("64 KiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it("rejects an artifact that exceeds the envelope when appended to existing entries", () => {
+      const other = { type: "add_comment", body: "x".repeat(65500) };
+      appendFn(other);
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      expect(() => appendFn({ type: "create-pull-request-artifact", content: "test" })).toThrow("64 KiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it.each(["artifact-first", "artifact-last"])("rejects malformed queued records with artifacts: %s", order => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      if (order === "artifact-first") appendFn(artifact);
+      fs.appendFileSync(testOutputFile, " \nnot-json\n");
+      const before = fs.readFileSync(testOutputFile, "utf8");
+      expect(() => appendFn(order === "artifact-first" ? { type: "noop" } : artifact)).toThrow("64 KiB");
+      expect(fs.readFileSync(testOutputFile, "utf8")).toBe(before);
+    });
+
+    it("allows blank queued lines with artifacts", () => {
+      fs.writeFileSync(testOutputFile, " \n\t\n");
+      expect(() => appendFn({ type: "create_pull_request_artifact", content: "ok" })).not.toThrow();
+    });
+
+    it("includes the collector-added continuation timestamp", () => {
+      const artifact = { type: "create_pull_request_artifact", content: "ok" };
+      const continuation = { type: "request_continuation", message: "" };
+      const projected = { items: [artifact, { ...continuation, timestamp: "2000-01-01T00:00:00.000Z" }], errors: [] };
+      continuation.message = "x".repeat(65536 - Buffer.byteLength(JSON.stringify(projected)));
+      appendFn(artifact);
+      appendFn(continuation);
+      expect(() => appendFn({ type: "noop" })).toThrow("64 KiB");
+    });
+
+    it("accounts for configured collector-added workflow names and safe-job defaults", () => {
+      const configPath = path.join(path.dirname(testOutputFile), "config.json");
+      const previous = process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH;
+      fs.writeFileSync(configPath, JSON.stringify({ dispatch_workflow: { workflows: ["deploy"] }, custom_job: { inputs: { result: { default: "success" } } } }));
+      process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH = configPath;
+      try {
+        const artifact = { type: "create_pull_request_artifact", content: "" };
+        const dispatch = { type: "dispatch_workflow" };
+        const job = { type: "custom_job" };
+        const projected = { items: [artifact, { ...dispatch, workflow_name: "deploy" }, { ...job, result: "success" }], errors: [] };
+        artifact.content = "x".repeat(65536 - Buffer.byteLength(JSON.stringify(projected)));
+        appendFn(artifact);
+        appendFn(dispatch);
+        appendFn(job);
+        expect(() => appendFn({ type: "noop" })).toThrow("64 KiB");
+      } finally {
+        if (previous === undefined) delete process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH;
+        else process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH = previous;
+      }
+    });
+
+    it("does not impose the artifact limit on ordinary outputs", () => {
+      appendFn({ type: "add_comment", body: "x".repeat(65536) });
+      appendFn({ type: "noop", message: "done" });
+      expect(fs.readFileSync(testOutputFile, "utf8").trim().split("\n")).toHaveLength(2);
+    });
+
+    it("checks all actual collector-added fields without limiting ordinary outputs", () => {
+      const output = { items: [{ type: "create_pull_request_artifact", content: "" }], errors: ["é"], rejectedReviewOutputs: [] };
+      const base = Buffer.byteLength(JSON.stringify(output));
+      output.items[0].content = "x".repeat(65536 - base);
+      expect(() => validateCollectedArtifactOutput(output)).not.toThrow();
+      output.errors.push("extra");
+      expect(() => validateCollectedArtifactOutput(output)).toThrow("64 KiB");
+      output.items[0].type = "add_comment";
+      expect(() => validateCollectedArtifactOutput(output)).not.toThrow();
+    });
+
+    it("fails collection before publication if normalization expands the artifact batch", async () => {
+      const configPath = path.join(path.dirname(testOutputFile), "config.json");
+      const staleOutputPath = path.join(path.dirname(testOutputFile), "agent_output.json");
+      fs.writeFileSync(staleOutputPath, JSON.stringify({ items: [{ type: "create_pull_request_artifact", content: "stale" }], errors: [] }));
+      fs.writeFileSync(configPath, JSON.stringify({ create_pull_request_artifact: { inputs: { content: { default: "x".repeat(65536) } } } }));
+      fs.writeFileSync(testOutputFile, JSON.stringify({ type: "create_pull_request_artifact" }) + "\n");
+      const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn(), exportVariable: vi.fn() };
+      const previousCore = global.core;
+      global.core = core;
+      const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
+        throw new Error("collector unexpectedly attempted to write output");
+      });
+      const remove = fs.rmSync;
+      const removeSpy = vi.spyOn(fs, "rmSync").mockImplementation((target, options) => {
+        expect(path.basename(String(target))).toBe("agent_output.json");
+        remove(staleOutputPath, options);
+      });
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS", testOutputFile);
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_CONFIG_PATH", configPath);
+      vi.stubEnv("GH_AW_VALIDATION_CONFIG_PATH", path.join(path.dirname(testOutputFile), "missing-validation.json"));
+      try {
+        await expect(collectOutputs()).rejects.toThrow("64 KiB");
+        expect(core.setFailed).toHaveBeenCalled();
+        expect(core.exportVariable).not.toHaveBeenCalled();
+        expect(removeSpy).toHaveBeenCalledOnce();
+        expect(fs.existsSync(staleOutputPath)).toBe(false);
+      } finally {
+        removeSpy.mockRestore();
+        writeSpy.mockRestore();
+        global.core = previousCore;
+        vi.unstubAllEnvs();
+      }
     });
 
     it.skipIf(process.platform !== "linux").each([false, true])("keeps the output file owner-only: %s", existing => {

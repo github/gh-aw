@@ -277,6 +277,114 @@ describe("DefaultArtifactClient.uploadArtifact", () => {
     await expect(client.uploadArtifact("art", ["/a", "/b"], tmpDir, { skipArchive: true })).rejects.toThrow("single file");
   });
 
+  it.each([false, true])("rejects escaping paths before upload (skipArchive=%s)", async skipArchive => {
+    const root = path.join(tmpDir, "root");
+    const outside = path.join(tmpDir, "root-other");
+    fs.mkdirSync(root);
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "secret.txt"), "outside");
+    fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "file-link"));
+    fs.symlinkSync(outside, path.join(root, "dir-link"));
+    fs.symlinkSync(path.join(tmpDir, "missing"), path.join(root, "broken-link"));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const client = new DefaultArtifactClient();
+
+    for (const file of [path.join(root, "file-link"), path.join(root, "dir-link", "secret.txt"), path.join(outside, "secret.txt"), root]) {
+      await expect(client.uploadArtifact("art", [file], root, { skipArchive })).rejects.toThrow("must be under rootDirectory");
+    }
+    await expect(client.uploadArtifact("art", [root], root, { skipArchive })).rejects.toThrow(`invalid path: ${root}`);
+    await expect(client.uploadArtifact("art", [path.join(root, "broken-link")], root, { skipArchive })).rejects.toThrow("Failed to resolve upload artifact path");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects symlinks in archived directories before upload", async () => {
+    const root = path.join(tmpDir, "root");
+    const directory = path.join(root, "directory");
+    const nested = path.join(directory, "nested");
+    fs.mkdirSync(nested, { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, "secret.txt"), "outside secret");
+    fs.mkdirSync(path.join(tmpDir, "outside"));
+    fs.writeFileSync(path.join(directory, "normal.txt"), "inside content");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const client = new DefaultArtifactClient();
+
+    for (const target of [path.join(tmpDir, "secret.txt"), path.join(tmpDir, "outside"), path.join(directory, "normal.txt"), path.join(tmpDir, "missing")]) {
+      const link = path.join(nested, "link");
+      fs.symlinkSync(target, link);
+      await expect(client.uploadArtifact("art", [directory], root)).rejects.toThrow("archives must not contain symlinks");
+      fs.unlinkSync(link);
+    }
+    const link = path.join(root, "link");
+    fs.symlinkSync(path.join(directory, "normal.txt"), link);
+    await expect(client.uploadArtifact("art", [link], root)).rejects.toThrow("archives must not contain symlinks");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts files beneath a symlinked root and in-root symlinked parent", async () => {
+    const root = path.join(tmpDir, "root");
+    fs.mkdirSync(path.join(root, "dir"), { recursive: true });
+    fs.writeFileSync(path.join(root, "dir", "file.txt"), "inside");
+    fs.symlinkSync(root, path.join(tmpDir, "root-link"));
+    fs.symlinkSync(path.join(root, "dir"), path.join(root, "dir-link"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async url => {
+        if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
+        if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
+        return makeFetchResponse(200, "");
+      })
+    );
+    vi.stubEnv("ACTIONS_RUNTIME_TOKEN", buildFakeToken("runId:jobId"));
+    vi.stubEnv("ACTIONS_RESULTS_URL", "https://results.example.com");
+    const client = new DefaultArtifactClient();
+
+    await expect(client.uploadArtifact("art", [path.join(tmpDir, "root-link", "dir-link", "file.txt")], path.join(tmpDir, "root-link"))).resolves.toMatchObject({ id: 1 });
+  });
+
+  it.each([false, true])("uses normalized paths for validation and I/O (skipArchive=%s)", async skipArchive => {
+    const root = path.join(tmpDir, "root");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(path.join(root, "inner"), { recursive: true });
+    fs.mkdirSync(path.join(outside, "deep"), { recursive: true });
+    fs.writeFileSync(path.join(root, "inner", "file.txt"), "inside");
+    fs.writeFileSync(path.join(outside, "file.txt"), "outside");
+    fs.symlinkSync(path.join(outside, "deep"), path.join(root, "inner", "hop"));
+    fs.symlinkSync(`${root}/inner/hop/../file.txt`, path.join(root, "target-link"));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const client = new DefaultArtifactClient();
+
+    await expect(client.uploadArtifact("art", [path.join(root, "target-link")], root, { skipArchive })).rejects.toThrow("must be under rootDirectory");
+    expect(fetch).not.toHaveBeenCalled();
+
+    let uploaded;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url, opts) => {
+        if (String(url).includes("CreateArtifact")) return makeFetchResponse(200, { ok: true, signedUploadUrl: "https://storage.example.com/upload" });
+        if (String(url).includes("FinalizeArtifact")) return makeFetchResponse(200, { ok: true, artifactId: "1" });
+        const chunks = [];
+        for await (const chunk of opts.body) chunks.push(chunk);
+        uploaded = Buffer.concat(chunks);
+        return makeFetchResponse(200, "");
+      })
+    );
+    vi.stubEnv("ACTIONS_RUNTIME_TOKEN", buildFakeToken("runId:jobId"));
+    vi.stubEnv("ACTIONS_RESULTS_URL", "https://results.example.com");
+    const unnormalizedRoot = `${root}/inner/hop/../..`;
+    const unnormalizedFile = `${root}/inner/hop/../file.txt`;
+    await client.uploadArtifact("art", [unnormalizedFile], unnormalizedRoot, { skipArchive });
+    if (skipArchive) {
+      expect(uploaded.toString()).toBe("inside");
+    } else {
+      const archive = path.join(tmpDir, "uploaded.zip");
+      fs.writeFileSync(archive, uploaded);
+      expect(childProcess.execFileSync("unzip", ["-p", archive, "inner/file.txt"], { encoding: "utf8" })).toBe("inside");
+    }
+  });
+
   it("rejects leading-dash staged filenames before invoking zip", async () => {
     const filePath = path.join(tmpDir, "-T");
     fs.writeFileSync(filePath, "test content");
@@ -451,7 +559,7 @@ describe("DefaultArtifactClient.uploadArtifact", () => {
 
     expect(capturedName).toBe("archive-name");
     expect(spawnSyncSpy).toHaveBeenNthCalledWith(1, "zip", ["-v"], expect.objectContaining({ timeout: 12_345 }));
-    expect(spawnSyncSpy).toHaveBeenNthCalledWith(2, "zip", ["-q", "-r", expect.any(String), "./data.txt"], expect.objectContaining({ timeout: 67_890 }));
+    expect(spawnSyncSpy).toHaveBeenNthCalledWith(2, "zip", ["-q", "-r", "-y", expect.any(String), "./data.txt"], expect.objectContaining({ timeout: 67_890 }));
     spawnSyncSpy.mockRestore();
     delete req.cache[artifactClientPath];
   });

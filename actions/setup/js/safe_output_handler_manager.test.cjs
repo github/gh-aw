@@ -1620,6 +1620,17 @@ describe("Safe Output Handler Manager", () => {
       expect(result.results[0].success).toBe(true);
     });
 
+    it("preserves partial PR artifact evidence when publication is indeterminate", async () => {
+      process.env.GH_AW_DETECTION_CONCLUSION = "success";
+      const type = "create_pull_request_artifact";
+      const artifact = { name: "Checks", outcome: "indeterminate", error_class: "invalid_response" };
+      const handler = vi.fn().mockResolvedValue({ success: false, operation_outcome: "indeterminate", error: "Unconfirmed", artifact: { ...artifact, content: "PRIVATE" } });
+      const { results } = await processMessages(new Map([[type, handler]]), [{ type, name: "Checks", content: "PRIVATE" }]);
+      const [event] = buildSafeOutputExecutions(results);
+      expect(event).toMatchObject({ status: "failed", operation_outcome: "indeterminate", artifact });
+      expect(JSON.stringify(event)).not.toContain("PRIVATE");
+    });
+
     it.each(["success", "warning", "failure", "skipped", ""])("requires a successful detector verdict for issue artifacts (got %j)", async conclusion => {
       process.env.GH_AW_DETECTION_CONCLUSION = conclusion;
       const handler = vi.fn().mockResolvedValue({ success: true });
@@ -2357,6 +2368,35 @@ describe("Safe Output Handler Manager", () => {
       const linkResult = result.results.find(r => r.type === "link_sub_issue");
       expect(linkResult.success).toBe(true);
       expect(linkResult.deferred).toBe(false);
+    });
+
+    it("reuses a deferred sub-issue link's quota slot without admitting a second link", async () => {
+      global.context = { eventName: "workflow_dispatch", repo: { owner: "owner", repo: "repo" }, payload: {} };
+      const getIssue = vi.fn(async ({ issue_number }) => ({ data: { number: issue_number, node_id: `I_${issue_number}`, labels: [] } }));
+      const graphql = vi
+        .fn()
+        .mockResolvedValueOnce({ repository: { issue: { parent: null } } })
+        .mockResolvedValueOnce({ addSubIssue: {} });
+      global.github = { rest: { issues: { get: getIssue } }, graphql };
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*" } });
+      const effectsBeforeProduction = [];
+      handlers.set("create_issue", async () => {
+        effectsBeforeProduction.push(getIssue.mock.calls.length, graphql.mock.calls.length);
+        return { success: true, temporaryId: "aw_parent", repo: "owner/repo", number: 100 };
+      });
+
+      const result = await processMessages(handlers, [
+        { type: "link_sub_issue", parent_issue_number: "aw_parent", sub_issue_number: 42 },
+        { type: "create_issue", temporary_id: "aw_parent" },
+        { type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 43 },
+      ]);
+
+      expect(effectsBeforeProduction).toEqual([0, 0]);
+      expect(result.results.find(r => r.messageIndex === 0)).toMatchObject({ success: true, deferred: false });
+      expect(result.results.find(r => r.messageIndex === 2)).toMatchObject({ success: false, error: "Max count of 1 reached" });
+      expect(getIssue.mock.calls).toEqual([[{ owner: "owner", repo: "repo", issue_number: 100 }], [{ owner: "owner", repo: "repo", issue_number: 42 }]]);
+      expect(graphql).toHaveBeenCalledTimes(2);
+      expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining("addSubIssue"), { parentId: "I_100", subIssueId: "I_42" });
     });
 
     it.each([

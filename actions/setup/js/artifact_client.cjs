@@ -219,18 +219,53 @@ function ensureUnzipAvailable() {
   }
 }
 
-function createZipFromFiles(files, rootDirectory, outputPath) {
+function validateUploadFiles(files, rootDirectory) {
   const relativeFiles = files.map(file => path.relative(rootDirectory, file));
-  const invalid = relativeFiles.find(rel => !rel || rel.startsWith("..") || path.isAbsolute(rel));
-  if (invalid) {
-    throw new Error(`all upload artifact files must be under rootDirectory (invalid path: ${invalid})`);
+  const isOutside = rel => !rel || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  const invalidIndex = relativeFiles.findIndex(isOutside);
+  if (invalidIndex !== -1) {
+    throw new Error(`all upload artifact files must be under rootDirectory (invalid path: ${files[invalidIndex]})`);
   }
+  const resolvePath = file => {
+    try {
+      return fs.realpathSync.native(file);
+    } catch (error) {
+      throw new Error(`Failed to resolve upload artifact path ${file}: ${getErrorMessage(error)}`, { cause: error });
+    }
+  };
+  const realRoot = resolvePath(rootDirectory);
+  for (const file of files) {
+    if (isOutside(path.relative(realRoot, resolvePath(file)))) {
+      throw new Error(`all upload artifact files must be under rootDirectory (invalid path: ${file})`);
+    }
+  }
+  return relativeFiles;
+}
+
+function rejectArchiveSymlinks(files) {
+  const pending = [...files];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (file === undefined) break;
+    const stat = fs.lstatSync(file);
+    if (stat.isSymbolicLink()) {
+      throw new Error(`upload artifact archives must not contain symlinks (invalid path: ${file})`);
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(file)) {
+        pending.push(path.join(file, entry));
+      }
+    }
+  }
+}
+
+function createZipFromFiles(relativeFiles, rootDirectory, outputPath) {
   const leadingDashFilename = relativeFiles.find(rel => path.basename(rel).startsWith("-"));
   if (leadingDashFilename) {
     throw new Error(`upload artifact files must not have leading-dash filenames (invalid path: ${leadingDashFilename})`);
   }
   ensureZipAvailable();
-  const result = spawnSync("zip", ["-q", "-r", outputPath, ...relativeFiles.map(file => `./${file}`)], {
+  const result = spawnSync("zip", ["-q", "-r", "-y", outputPath, ...relativeFiles.map(file => `./${file}`)], {
     cwd: rootDirectory,
     encoding: "utf8",
     timeout: ARCHIVE_COMMAND_TIMEOUT_MS,
@@ -479,16 +514,23 @@ class DefaultArtifactClient {
       if (files.length !== 1) {
         throw new Error("skipArchive option is only supported when uploading a single file");
       }
+    }
+    rootDirectory = path.resolve(rootDirectory);
+    files = files.map(file => path.resolve(file));
+    const relativeFiles = validateUploadFiles(files, rootDirectory);
+
+    if (options.skipArchive) {
       uploadPath = files[0];
       contentType = "application/octet-stream";
     } else {
+      rejectArchiveSymlinks(files);
       tmpDir = makeTempDir("gh-aw-artifact-upload-");
       uploadPath = path.join(tmpDir, `${artifactName || "artifact"}.zip`);
     }
 
     try {
       if (!options.skipArchive) {
-        createZipFromFiles(files, rootDirectory, uploadPath);
+        createZipFromFiles(relativeFiles, rootDirectory, uploadPath);
       }
       const { workflowRunBackendId, workflowJobRunBackendId } = getBackendIdsFromRuntimeToken();
       const createRequest = {

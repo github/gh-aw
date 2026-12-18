@@ -61,21 +61,24 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	cache.SetContext(file.ctx)
 	c.importRequestBound = true
 
-	r := c.sourceResolver(file.path, cache)
-	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
-	r.stringInput, r.inlinePrompt = c.stringInput, c.inlinePrompt
+	r := c.sourceResolver(file)
 	r.configuredModelValidator = c.configuredModelValidator
-	r.dryRun, r.forceStaged, r.trialMode = c.dryRun, c.forceStaged, c.trialMode
-	r.useSamples, r.refreshStopTime = c.useSamples, c.refreshStopTime
-	r.defaultGHHost, r.repositoryPins = c.defaultGHHost, c.repositoryPins
-	r.ghesArtifactCompat, r.skipValidation = c.ghesArtifactCompat, c.skipValidation
-	r.allowActionRefs, r.actionMode = c.allowActionRefs, c.actionMode
-	r.actionCache, r.actionResolver, r.actionPinWarnings = c.actionCache, c.actionResolver, c.actionPinWarnings
-	r.featureUsage, r.tipsShown = make(map[string]int), c.tipsShown
-	r.worker = c.worker
+	r.batchState = newBatchState()
+	r.tipsShown = c.tipsShown
 	if r.worker != nil && file.path != "" {
 		r.workflowReads.recordPath(file.path)
 	}
+	return r
+}
+
+// Snapshot after the caller has configured the import cache. Its include
+// observer and verification root belong to the request, not the direct reads.
+func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
+	r := &Compiler{compilerInputs: *c}
+	r.ctx, r.markdownPath = file.ctx, file.path
+	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
+	r.workflowReads = workflowReadRecorder{}
+	r.priorManifests, r.permissionWarningShown, r.allowedDomainsCache = nil, nil, nil
 	return r
 }
 

@@ -80,7 +80,7 @@ func (c *compilation) assembleDetectionSteps(engines engineBinding, data *Workfl
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		if detectorUsesHostPublication(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
-			steps = append(steps, buildPublishDetectionCandidateStep()...)
+			steps = append(steps, buildPublishDetectionCandidateStep(data)...)
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
 		}
@@ -436,15 +436,20 @@ func (c *compilerInputs) buildWorkflowContextEnvVars(data *WorkflowData) []strin
 	}
 }
 
+func artifactDetectionEnv(data *WorkflowData) []string {
+	if data.SafeOutputs != nil && (data.SafeOutputs.CreateIssueArtifact != nil || data.SafeOutputs.CreatePullRequestArtifact != nil) {
+		return []string{"          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n"}
+	}
+	return nil
+}
+
 func (c *compilerInputs) buildThreatDetectionContextEnvVars(data *WorkflowData, continueOnError bool, continueOnErrorExpr *string) []string {
 	envVars := c.buildWorkflowContextEnvVars(data)
 	envVars = append(envVars,
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
 		buildThreatDetectionContinueOnErrorEnvLine(continueOnError, continueOnErrorExpr),
 	)
-	if data.SafeOutputs != nil && data.SafeOutputs.CreateIssueArtifact != nil {
-		envVars = append(envVars, "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
-	}
+	envVars = append(envVars, artifactDetectionEnv(data)...)
 
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Prompt != "" {
 		envVars = append(envVars, fmt.Sprintf("          CUSTOM_PROMPT: %q\n", data.SafeOutputs.ThreatDetection.Prompt))

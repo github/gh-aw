@@ -152,6 +152,18 @@ type CreateCheckRunOutputConfig struct {
 	Summary string `yaml:"summary,omitempty"` // Optional fallback summary (max 65535 chars)
 }
 
+// CreatePullRequestArtifactConfig limits publication to pull requests in this repository.
+type CreatePullRequestArtifactConfig struct {
+	BaseSafeOutputConfig   `yaml:",inline"`
+	Target                 string   `yaml:"target,omitempty"`
+	AllowedTypes           []string `yaml:"allowed-types,omitempty"`
+	AllowedExtensions      []string `yaml:"allowed-extensions,omitempty"`
+	MaxSize                int      `yaml:"max-size,omitempty"`
+	MaxAttachments         int      `yaml:"max-attachments"`
+	MaxAttachmentsSize     int      `yaml:"max-attachments-size,omitempty"`
+	ArtifactSizeParseError error    `json:"-" yaml:"-"`
+}
+
 // CreateCheckRunConfig holds configuration for creating GitHub Check Runs from agent output
 type CreateCheckRunConfig struct {
 	BaseSafeOutputConfig `yaml:",inline"`
@@ -692,6 +704,7 @@ type SafeOutputsConfig struct {
 	Steer                                  bool                                   `yaml:"steer,omitempty"` // Experimental. Create an issue and steer the agent from issue comments.
 	CreateIssues                           *CreateIssuesConfig                    `yaml:"create-issue,omitempty"`
 	CreateIssueArtifact                    *CreateIssueArtifactConfig             `yaml:"create-issue-artifact,omitempty"`
+	CreatePullRequestArtifact              *CreatePullRequestArtifactConfig       `yaml:"create-pull-request-artifact,omitempty"`
 	CreateSecurityAdvisory                 *CreateSecurityAdvisoryConfig          `yaml:"create-security-advisory,omitempty"`
 	AddSecurityAdvisoryComment             *AddSecurityAdvisoryCommentConfig      `yaml:"add-security-advisory-comment,omitempty"`
 	CreateDiscussions                      *CreateDiscussionsConfig               `yaml:"create-discussion,omitempty"`

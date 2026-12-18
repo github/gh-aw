@@ -284,6 +284,62 @@ process.exit(1);`
 });
 
 describe("host candidate publication", () => {
+  function candidate(root) {
+    const file = path.join(root, "report.json");
+    fs.writeFileSync(file, JSON.stringify({ prompt_injection: false, secret_leak: true, malicious_patch: false, reasons: ["fixture finding"] }));
+    return file;
+  }
+
+  it("publishes a candidate when required PR artifact evidence is complete", () => {
+    const root = fixture();
+    fs.writeFileSync(path.join(root, "artifacts/aw-prompts/prompt-import-tree.json"), "{}");
+    const output = path.join(root, "result.json");
+    const child = run(root, process.execPath, [path.join(__dirname, "publish_threat_detection.cjs"), candidate(root), "artifacts", output], {
+      ...process.env,
+      GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true",
+    });
+
+    expect(child.status, child.stderr).toBe(0);
+    expect(fs.existsSync(output)).toBe(true);
+  });
+
+  it.each([
+    ["missing prompt", root => fs.unlinkSync(path.join(root, "artifacts/aw-prompts/prompt.txt"))],
+    ["unreadable patch", root => fs.symlinkSync("missing", path.join(root, "artifacts/aw-unreadable.patch"))],
+    ["missing prompt analysis evidence", root => fs.unlinkSync(path.join(root, "artifacts/aw-prompts/prompt-import-tree.json"))],
+    ["unreadable optional comment memory", root => fs.symlinkSync("aw-prompts", path.join(root, "artifacts/comment-memory"))],
+    [
+      "unreadable optional deferred value",
+      root => {
+        fs.mkdirSync(path.join(root, "artifacts/deferred-prompt-values"));
+        fs.writeFileSync(path.join(root, "artifacts/deferred-prompt-values/unexpected"), "value");
+      },
+    ],
+  ])("rejects publication when required evidence is %s", (_name, stage) => {
+    const root = fixture();
+    fs.writeFileSync(path.join(root, "artifacts/aw-prompts/prompt-import-tree.json"), "{}");
+    stage(root);
+    const output = path.join(root, "result.json");
+    const child = run(root, process.execPath, [path.join(__dirname, "publish_threat_detection.cjs"), candidate(root), "artifacts", output], {
+      ...process.env,
+      GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true",
+    });
+
+    expect(child.status).toBe(1);
+    expect(fs.existsSync(output)).toBe(false);
+  });
+
+  it("rejects a clean candidate without complete artifact evidence", () => {
+    const root = fixture();
+    const candidate = path.join(root, "report.json");
+    const output = path.join(root, "result.json");
+    fs.writeFileSync(candidate, JSON.stringify({ prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] }));
+    fs.writeFileSync(path.join(root, "artifacts/agent_output.json"), "{}");
+    const child = run(root, process.execPath, [path.join(__dirname, "publish_threat_detection.cjs"), candidate, "artifacts", output], { ...process.env, GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true" });
+    expect(child.status).toBe(1);
+    expect(fs.existsSync(output)).toBe(false);
+  });
+
   it.each(["missing", "ineligible", "symlink", "malformed"])("does not publish a %s candidate", scenario => {
     const root = fixture();
     const clean = { prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] };

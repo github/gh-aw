@@ -249,7 +249,7 @@ func TestAuditSearchInputBoundsAndCancellation(t *testing.T) {
 func TestAuditSearchOutputBoundsAndExcerpt(t *testing.T) {
 	t.Parallel()
 	docs := make([]auditSearchDocument, 20)
-	clusters := make(map[string]agentdrain.Cluster)
+	clusters := make(map[auditEvidenceGroupKey]agentdrain.Cluster)
 	ranked := make([]auditSearchRank, 20)
 	for i := range docs {
 		docs[i] = auditSearchDocument{
