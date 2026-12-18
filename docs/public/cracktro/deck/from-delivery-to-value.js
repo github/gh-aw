@@ -375,6 +375,7 @@ window.CracktroDeck.slide({
         L = t(l);
       FX.push([
         [
+          credited ? svgElement("rect", { class: "dtv-cw", x: String(f1(X(F - 7 * DAY) - 3)), y: String(y - 6.5), width: String(f1(X(L + 7 * DAY) - X(F - 7 * DAY) + 6)), height: "13", rx: "4" }) : "",
           svgElement("rect", { class: "dtv-bb", x: String(f1(X(F - 7 * DAY))), y: String(y - 5), width: String(f1(X(F) - X(F - 7 * DAY))), height: "10", rx: "3" }),
           svgElement("rect", { class: "dtv-ab", x: String(f1(X(L))), y: String(y - 5), width: String(f1(X(L + 7 * DAY) - X(L))), height: "10", rx: "3" }),
           svgElement("text", { class: credited ? "dtv-gap cr" : "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${credited ?? gaps}` : "pending"),
@@ -383,8 +384,13 @@ window.CracktroDeck.slide({
       ]);
     });
     for (const [s, n] of perDay(OUT.map(o => o[0]))) FX.push([[valueGlyph("pr", X(t(s)), 452, 18, "dtv-po"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "434", "text-anchor": "middle" }, n) : ""], t(s), "d"]);
+    const creditedDays = new Set(WIN.filter(w => w[9]).flatMap(w => [w[2].slice(0, 10), w[3].slice(0, 10)]));
     for (const [s, n] of perDay(OUT.filter(o => o[1]).map(o => o[1])))
-      FX.push([[valueGlyph("merge", X(t(s)), 496, 18, "dtv-pm"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "523", "text-anchor": "middle" }, n) : ""], t(s), "m"]);
+      FX.push([
+        [valueGlyph("merge", X(t(s)), 496, 18, creditedDays.has(s.slice(0, 10)) ? "dtv-pm cr" : "dtv-pm"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "523", "text-anchor": "middle" }, n) : ""],
+        t(s),
+        "m",
+      ]);
     FX.push([
       [
         svgElement("circle", { class: "dtv-end", cx: String(f1(X(T1))), cy: String(f1(Y(pc(COVER.at(-1))))), r: "5" }),
@@ -403,7 +409,7 @@ window.CracktroDeck.slide({
         "g",
         { class: "dtv-fx dtv-ex", "data-ex": "1" },
         svgElement("rect", { x: String(f1(ex0)), y: "24", width: String(f1(ex1 - ex0)), height: "488", rx: "8" }),
-        svgElement("text", { x: String(f1((ex0 + ex1) / 2)), y: "534", "text-anchor": "middle" }, "↑ excerpt · +", WIN[xi][4], " attributed")
+        svgElement("text", { x: String(f1((ex0 + ex1) / 2)), y: "534", "text-anchor": "middle" }, "↑ excerpt · +", WIN[xi][9], " · merged by a person")
       ),
     ];
     g = [g, svgElement("line", { class: "dtv-cur", x1: "160", x2: "160", y1: "24", y2: "508" })];

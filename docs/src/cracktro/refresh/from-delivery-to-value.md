@@ -20,7 +20,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/f
   1. `COVER` (`[covered, total]` every Sunday 12:00 UTC from 22 Mar 2026) and `LAST` (final cutoff date).
   2. `OUT` (`[delivered, merged or null]`, UTC minutes) and `WIN` (inspected windows: `[label, merged PRs, first merge, last merge, gaps closed, fields retired, before, after-window end, 7 + 7 samples, credited]`). `credited` is the window's `gh aw value` credit (sum of its PRs' `attributed_value`, `0` when none).
   3. `CREDITED` (merges credited) and `EXCERPT` (the Sep 28 window, a person's merge, outlined as Deliver · Accept · Attribute's excerpt). Tile 4 shows the credit total and `CREDITED` of all merges.
-  4. Tiles, per-day counts, the start and end labels and the `+N` labels are computed; credited labels are gold. The kicker (`the full record, Mar – Nov 2026`), the `.dtv-cap` caption and the `notes:` string (cohort, gap totals, credit by acceptance kind, every date) are text.
+  4. Tiles, per-day counts, the start and end labels and the `+N` labels are computed; credited windows get a gold row outline and `+N` label, and their merge days a gold merge marker. The kicker (`the full record, Mar – Nov 2026`), the `.dtv-cap` caption and the `notes:` string (cohort, gap totals, credit by acceptance kind, every date) are text.
 - Elsewhere: the `content-rules.md` Exception bullet "the From Delivery to Value slide (`dtv-` classes)".
 
 ## 2. Window & snapshot
@@ -84,7 +84,7 @@ python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists
 ```
 
-- Check the four tiles and the caption each stay on one line, per-day counts do not collide, and the gold outline wraps the excerpt window. No PR numbers, logins or URLs on the slide or in notes.
+- Check the four tiles and the caption each stay on one line, per-day counts do not collide, every credited window has a gold outline, uncredited May 18 stays blue and purple, and the dashed outline wraps only the excerpt window. No PR numbers, logins or URLs on the slide or in notes.
 
 ## 7. Pitfalls
 
