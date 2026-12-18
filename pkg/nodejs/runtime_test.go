@@ -426,6 +426,55 @@ func TestMissingAndMalformedExecutable(t *testing.T) {
 	}
 }
 
+func TestRelativeExecutablePath(t *testing.T) {
+	nodePath, err := nodejs.Executable()
+	if err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodePath, err = filepath.Rel(cwd, nodePath)
+	if err != nil {
+		t.Skipf("cannot make node path relative: %v", err)
+	}
+	if !strings.ContainsAny(nodePath, `/\`) {
+		nodePath = "." + string(filepath.Separator) + nodePath
+	}
+
+	rt := newTestRuntime(t, nodejs.Options{Executable: nodePath})
+	if _, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{}); err != nil {
+		t.Fatalf("call with relative executable: %v", err)
+	}
+}
+
+func TestRelativeTempDir(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("TMPDIR is not used for temporary files on this platform")
+	}
+	requireNode(t)
+	tempDir := t.TempDir()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeTemp, err := filepath.Rel(cwd, tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", relativeTemp)
+
+	rt := newTestRuntime(t, nodejs.Options{})
+	reply, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{})
+	if err != nil {
+		t.Fatalf("call with relative TMPDIR: %v", err)
+	}
+	if !filepath.IsAbs(reply.CWD) {
+		t.Fatalf("staging directory is not absolute: %q", reply.CWD)
+	}
+}
+
 func TestCloseUnblocksWhenHostStopsReadingStdin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell stub test is Unix-specific")
