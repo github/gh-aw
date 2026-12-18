@@ -1,18 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-16T07:52:58Z",
-    "end": "2026-12-17T07:52:58Z",
-    "coverage": "Partial: 291 cached run records including the in-progress Storify run, created 2026-12-17T00:27:22Z through 07:52:58Z. Collector hit 3000-count limit and continuation 2026-12-16T07:56:18Z to 2026-12-17T00:00:37Z before run 49941454117 was not fetched; earlier window and gap before earliest cached record are not covered."
+    "start": "2026-12-17T07:52:43Z",
+    "end": "2026-12-18T07:52:43Z",
+    "coverage": "Partial: 302 cached records created 2026-12-17T23:53:51Z through 2026-12-18T07:52:43Z, including in-progress Storify. Count limit left continuation start 2026-12-17T07:55:56Z end 2026-12-17T23:52:44Z before 50187336992 unfetched; window start through earliest cached record not fully covered. Some observed outcomes were updated after window end."
   },
   "key_themes": [
-    "PR #89541 closed by a collaborator as redundant after review; requested re-review completed after closure.",
-    "28 cached claim-finalization failures across 12 paths; tracker #89617 opened during the subset, with nine later runs.",
-    "Step Name Alignment again failed GitHub App token generation after agent success."
+    "Two human-triggered review fan-outs produced findings and follow-up assignments; PR #89869 merged, PR #88490 remains open.",
+    "54 cached claim-finalization failures across 21 workflow paths; issue #89617 remains open.",
+    "Collection was count-limited; 16 hours of the window are substantially unobserved."
   ],
   "carry_forward_questions": [
-    "Why did work-queue claim finalization fail, and do later runs recover?",
-    "Did the smoke pool drain and dispatcher admission recover?",
-    "Does Step Name Alignment publish successfully in a later run?",
+    "Did the claim-finalization boundary recover and what caused it?",
+    "Were PR #88490 findings and failing review jobs validated after reported fixes?",
+    "Did PR #89869 merged head receive complete security and specification validation?",
     "Can full-window collection avoid the count limit?"
   ]
 }
