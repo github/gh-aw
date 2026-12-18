@@ -222,6 +222,24 @@ describe("create_pull_request - draft policy enforcement", () => {
   }
 
   it.each([
+    [{ max_artifacts: 0 }, [{ name: "Report", content: "ok" }], "disabled by max-artifacts"],
+    [
+      { max_artifacts: 1 },
+      [
+        { name: "A", content: "a" },
+        { name: "B", content: "b" },
+      ],
+      "at most 1 item(s)",
+    ],
+  ])("rejects artifacts beyond max-artifacts before creating the pull request", async (config, artifacts, error) => {
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, ...config });
+    const result = await handler({ title: "Test PR", body: "Body", branch: "feature", artifacts }, {});
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining(error), execution_trace: "init_artf_fail" });
+    expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["warn", "init_miss_fail"],
     ["error", "init_miss_nerr_fail"],
     ["ignore", "init_miss_ignr_fail"],

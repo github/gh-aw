@@ -7,6 +7,7 @@ const MAX_CONTENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENT_BYTES = 32 * 1024;
 const MAX_ATTACHMENTS = 3;
 const MAX_MESSAGE_BYTES = 64 * 1024;
+const DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS = 3;
 const PNG_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,95}\.png$/i;
 const PNG_SIGNATURE = Buffer.from("89504e470d0a1a0a", "hex");
 
@@ -18,6 +19,16 @@ function artifactLimits(config) {
   if (extensions !== undefined && (!Array.isArray(extensions) || !extensions.length || extensions.some(ext => typeof ext !== "string" || !/^\.[a-z0-9][a-z0-9_-]{0,126}$/.test(ext))))
     throw new Error(`${ERR_VALIDATION}: invalid PR artifact allowed-extensions`);
   return { size, bytes, count: extensions && !extensions.includes(".png") ? 0 : count, extensions };
+}
+
+/**
+ * Per-pull-request artifact limit for create_pull_request; 0 disables artifacts.
+ * @param {Record<string, any>} config
+ */
+function maxPullRequestArtifacts(config) {
+  const max = config?.max_artifacts ?? DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS;
+  if (!Number.isSafeInteger(max) || max < 0) throw new Error(`${ERR_VALIDATION}: create_pull_request max-artifacts must be a non-negative integer`);
+  return max;
 }
 
 function isAllowedArtifactType(type = "generic", allowed = ["generic", "embedded_html"]) {
@@ -61,4 +72,4 @@ function validateArtifactMessageSize(message) {
   if (Buffer.byteLength(JSON.stringify(message)) + 1 > MAX_MESSAGE_BYTES) throw new Error(`${ERR_VALIDATION}: serialized artifact including attachments must fit within 64 KiB`);
 }
 
-module.exports = { artifactLimits, MAX_MESSAGE_BYTES, PNG_NAME, isAllowedArtifactType, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };
+module.exports = { artifactLimits, DEFAULT_MAX_CREATE_PULL_REQUEST_ARTIFACTS, MAX_MESSAGE_BYTES, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize };

@@ -4,7 +4,7 @@ const { isUtf8 } = require("node:buffer");
 const path = require("node:path");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { readGuardedFile } = require("./symlink_guard.cjs");
-const { artifactLimits, PNG_NAME, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
+const { artifactLimits, PNG_NAME, isAllowedArtifactType, maxPullRequestArtifacts, validateArtifactContent, validateArtifactAttachments, validateArtifactMessageSize } = require("./pull_request_artifact_limits.cjs");
 
 /** @param {string} message */
 function invalid(message) {
@@ -59,4 +59,34 @@ function resolvePullRequestArtifactFiles(entry, root = "/tmp/gh-aw/agent", confi
   return message;
 }
 
-module.exports = { resolvePullRequestArtifactFiles };
+const INLINE_ARTIFACT_FIELDS = ["name", "artifact_type", "content", "file", "attachments"];
+
+/**
+ * Snapshot the `artifacts` of a create_pull_request call in the MCP process.
+ * @param {unknown} artifacts
+ * @param {Record<string, any>} [config] - create_pull_request handler config
+ * @param {string} [root]
+ */
+function resolveCreatePullRequestArtifacts(artifacts, config = {}, root = "/tmp/gh-aw/agent") {
+  const max = maxPullRequestArtifacts(config);
+  if (!Array.isArray(artifacts)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts must be an array`);
+  if (artifacts.length > max) {
+    throw new Error(max === 0 ? `${ERR_VALIDATION}: create_pull_request: pull request artifacts are disabled by max-artifacts; omit artifacts` : `${ERR_VALIDATION}: create_pull_request: artifacts exceeds max-artifacts limit of ${max}`);
+  }
+  const names = new Set();
+  return artifacts.map((artifact, index) => {
+    if (!artifact || typeof artifact !== "object" || Array.isArray(artifact) || Object.keys(artifact).some(key => !INLINE_ARTIFACT_FIELDS.includes(key))) {
+      throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}] accepts only ${INLINE_ARTIFACT_FIELDS.join(", ")}`);
+    }
+    if (typeof artifact.name !== "string" || !artifact.name.trim() || names.has(artifact.name)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}].name must be a distinct non-empty string`);
+    names.add(artifact.name);
+    if (!isAllowedArtifactType(artifact.artifact_type)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}].artifact_type must be generic or embedded_html`);
+    try {
+      return resolvePullRequestArtifactFiles(artifact, root);
+    } catch (error) {
+      throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}]: ${String(error instanceof Error ? error.message : error).replace(/^(?:ERR_VALIDATION: )?(?:create_pull_request_artifact: )?/, "")}`);
+    }
+  });
+}
+
+module.exports = { resolvePullRequestArtifactFiles, resolveCreatePullRequestArtifacts };

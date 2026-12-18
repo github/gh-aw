@@ -8921,6 +8921,13 @@
                   "description": "Maximum allowed number of unique files in a create-pull-request patch. Overrides safe-outputs max-patch-files for this output type. Defaults to 100 when unset.",
                   "minimum": 1
                 },
+                "max-artifacts": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "default": 3,
+                  "description": "Maximum number of pull request artifacts the agent can publish on each created pull request through the create_pull_request artifacts field (default: 3). Set to 0 to disable pull request artifacts. Artifacts are published on GitHub.com only, in the workflow repository, after threat detection succeeds."
+                },
                 "footer": {
                   "type": "boolean",
                   "description": "Controls whether AI-generated footer is added to the pull request. When false, the visible footer content is omitted but XML markers (workflow-id, tracker-id, metadata) are still included for searchability. Defaults to true.",

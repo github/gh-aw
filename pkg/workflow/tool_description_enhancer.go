@@ -305,6 +305,11 @@ func createPullRequestConstraints(config *CreatePullRequestsConfig) []string {
 		if config.RequireTemporaryID {
 			*constraints = append(*constraints, "temporary_id is required.")
 		}
+		if limit := config.EffectiveMaxArtifacts(); limit > 0 {
+			*constraints = append(*constraints, fmt.Sprintf("Maximum %d pull request artifact(s) can be published per pull request via artifacts.", limit))
+		} else {
+			*constraints = append(*constraints, "Pull request artifacts are disabled; omit artifacts.")
+		}
 		if config.NormalizeClosingKeywords != nil && *config.NormalizeClosingKeywords {
 			*constraints = append(*constraints, "Backtick-wrapped issue-closing keyword references (e.g. `Closes #1`) in the body field will be automatically normalized to plain text.")
 		}

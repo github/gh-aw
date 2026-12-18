@@ -104,3 +104,41 @@ func TestCreatePullRequestArtifactWildcard(t *testing.T) {
 	prop := computePropertyInjections(cfg)[tool]["artifact_type"].(map[string]any)
 	assert.Equal(t, []string{"embedded_html"}, prop["enum"])
 }
+
+func TestCreatePullRequestInlineArtifactsCompilation(t *testing.T) {
+	for _, tt := range []struct {
+		name, config, wantError, wantConfig, wantConstraint string
+	}{
+		{name: "enabled by default", wantConfig: `\"max_artifacts\":3`, wantConstraint: "Maximum 3 pull request artifact(s) can be published per pull request via artifacts."},
+		{name: "custom limit", config: "    max-artifacts: 1\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
+		{name: "disabled", config: "    max-artifacts: 0\n", wantConfig: `\"max_artifacts\":0`, wantConstraint: "Pull request artifacts are disabled; omit artifacts."},
+		{name: "over limit", config: "    max-artifacts: 6\n", wantError: "max-artifacts"},
+		{name: "negative", config: "    max-artifacts: -1\n", wantError: "max-artifacts"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := testutil.TempDir(t, "create-pull-request-inline-artifacts")
+			path := filepath.Join(dir, "pr.md")
+			source := `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+safe-outputs:
+  create-pull-request:
+` + tt.config + `---
+Open a pull request.
+`
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			err := NewCompiler().CompileWorkflow(path)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+			lock, err := os.ReadFile(filepath.Join(dir, "pr.lock.yml"))
+			require.NoError(t, err)
+			assert.Contains(t, string(lock), tt.wantConfig)
+			assert.Contains(t, string(lock), tt.wantConstraint)
+		})
+	}
+}

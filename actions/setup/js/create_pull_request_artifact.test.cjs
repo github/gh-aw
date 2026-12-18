@@ -278,3 +278,62 @@ describe("PR artifacts", () => {
     expect(JSON.stringify([result, info.mock.calls])).not.toContain("private response");
   });
 });
+
+describe("create_pull_request artifacts", () => {
+  const { publishCreatedPullRequestArtifacts } = require("./create_pull_request.cjs");
+  const created = { ...pr, number: 21 };
+  const target = { client: { rest: { pulls: { get } }, request }, pullNumber: 21, headSha: sha, itemRepo: "org/project", temporaryId: "aw_pr1" };
+
+  beforeEach(() => {
+    vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "success");
+    global.context.payload = {};
+    global.context.eventName = "issues";
+    get.mockResolvedValue({ data: created });
+  });
+
+  it("publishes on the created pull request head and resolves temporary IDs", async () => {
+    const results = await publishCreatedPullRequestArtifacts([{ name: "Summary", content: "See #aw_issue1 and #aw_pr1" }], { ...target, resolvedTemporaryIds: { aw_issue1: { repo: "org/project", number: 5 } } });
+    expect(results).toEqual([{ name: "Summary", success: true, url: "https://github.com/org/project/pull/21/artifacts/12", number: 12 }]);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][1]).toMatchObject({ pull_number: 21, identifier: "Summary", type: "generic", commit_oid: sha, body: "See #5 and #21" });
+  });
+
+  it("uploads referenced PNG attachments before publishing Markdown", async () => {
+    request.mockImplementation(async (route, params) => {
+      if (route.includes("attachment-uploads")) return { data: { upload_token: "token" } };
+      if (route.startsWith("POST https://uploads.github.com")) return { data: { url: "https://github.com/user-attachments/assets/0123abcd-0000-4000-8000-000000000000" } };
+      return { status: 201, data: { number: 12, type: params.type, name: params.identifier, commit_oid: params.commit_oid } };
+    });
+    const [result] = await publishCreatedPullRequestArtifacts([{ name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: png }] }], target);
+    expect(result).toMatchObject({ success: true });
+    expect(request.mock.calls.at(-1)?.[1].body).toBe("![After](https://github.com/user-attachments/assets/0123abcd-0000-4000-8000-000000000000)");
+  });
+
+  it.each([
+    ["detection did not succeed", { env: "warning" }],
+    ["another repository", { itemRepo: "org/other" }],
+  ])("skips every artifact when %s, without failing the pull request", async (_, { env, itemRepo }) => {
+    if (env) vi.stubEnv("GH_AW_DETECTION_CONCLUSION", env);
+    const results = await publishCreatedPullRequestArtifacts(
+      [
+        { name: "A", content: "x" },
+        { name: "B", content: "y" },
+      ],
+      { ...target, ...(itemRepo ? { itemRepo } : {}) }
+    );
+    expect(results.map(result => result.success)).toEqual([false, false]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("reports per-artifact failures and continues", async () => {
+    const results = await publishCreatedPullRequestArtifacts(
+      [
+        { name: "1234", content: "x" },
+        { name: "Ok", content: "y" },
+      ],
+      target
+    );
+    expect(results.map(result => result.success)).toEqual([false, true]);
+    expect(results[0].error).toContain("invalid_name");
+  });
+});

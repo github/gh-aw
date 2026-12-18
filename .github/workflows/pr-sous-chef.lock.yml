@@ -1854,6 +1854,9 @@ jobs:
               "create_pull_request": {
                 "defaultMax": 1,
                 "fields": {
+                  "artifacts": {
+                    "type": "array"
+                  },
                   "base": {
                     "type": "string",
                     "sanitize": true,

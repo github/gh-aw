@@ -431,6 +431,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableStringSlice("allowed_branches", c.AllowedBranches).
 		AddDefault("max_patch_size", maxPatchSize).
 		AddDefault("max_patch_files", maxPatchFiles).
+		AddDefault("max_artifacts", c.EffectiveMaxArtifacts()).
 		AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-pull-request", c.GitHubToken)).
 		AddTemplatableBool("footer", getEffectiveFooterForTemplatable(c.Footer, cfg.Footer)).
 		AddBoolPtr("normalize_closing_keywords", c.NormalizeClosingKeywords).

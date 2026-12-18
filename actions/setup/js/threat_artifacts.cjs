@@ -320,7 +320,8 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   else {
     try {
       const parsed = JSON.parse(output.content);
-      hasPullRequestArtifacts = Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_pull_request_artifact");
+      hasPullRequestArtifacts =
+        Array.isArray(parsed?.items) && parsed.items.some(item => item?.type === "create_pull_request_artifact" || (item?.type === "create_pull_request" && Array.isArray(item.artifacts) && item.artifacts.length > 0));
       validOutput = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT !== "true" || Array.isArray(parsed?.items);
       if (!validOutput) warn("agent_output", `Agent output file at ${output.path} does not contain an items array.`);
     } catch {

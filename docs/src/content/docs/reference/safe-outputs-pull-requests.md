@@ -144,6 +144,7 @@ safe-outputs:
       - "dist/**"
     max-patch-files: 300          # max unique files in the patch (default: 100)
     max-patch-size: 2048          # max patch size in KB (default: 4096)
+    max-artifacts: 1              # max PR artifacts per created PR (default: 3; 0 disables)
     github-token: ${{ secrets.UPSTREAM_PR_TOKEN }} # optional credential for upstream PR creation
     head-github-token: ${{ secrets.FORK_PUSH_TOKEN }} # optional credential for fork branch writes
     head-github-app:                 # optional GitHub App to mint the fork credential at runtime
@@ -246,6 +247,17 @@ safe-outputs:
 By default, a random hex suffix is appended to the agent-provided branch name to avoid collisions. Set `preserve-branch-name: true` to omit it, for example in repositories that enforce naming conventions such as Jira keys. With `recreate-ref: true`, an existing branch is replaced in place only if its head has not changed since the collision check. A rejected push leaves the branch and its open pull request intact. After a successful replacement, the handler reuses an open pull request with the same head and base. Repository rules must permit the update and, for signed pushes, creation of a temporary branch.
 
 Before replacement, an existing pull request must match the configured draft state. When independent review is required, replacement is refused if auto-merge is enabled, approvals exist, or those conditions cannot be verified. Protected changes configured to fall back to an issue use an artifact instead of replacing an existing branch. Reused pull requests receive the current title and body.
+
+### Pull request artifacts on creation
+
+`create_pull_request` can publish [pull request artifacts](#pull-request-artifacts-create-pull-request-artifact) on the PR it creates, without enabling `create-pull-request-artifact`. Pass up to `max-artifacts` (default `3`) entries in `artifacts`; set `max-artifacts: 0` to disable them. Each entry takes the same `name`, `artifact_type`, `content` or `file`, and PNG `attachments` as `create_pull_request_artifact`, with the same default size limits:
+
+```text wrap
+create_pull_request with title "Fix flaky retry", body "...", temporary_id "aw_fix",
+  artifacts [{ name: "Verification", file: "verification.md", attachments: ["before.png", "after.png"] }]
+```
+
+Reference each attachment in Markdown as `![description](filename.png)`. `#aw_ID` references in artifact content, including the PR's own `temporary_id`, become real issue or PR numbers before publishing. Artifacts are published on the final PR head after the PR is created and only when threat detection succeeds, on GitHub.com, in the workflow repository. A failed artifact produces a warning and does not fail the PR. Staged runs do not publish artifacts.
 
 ### Patch limits
 

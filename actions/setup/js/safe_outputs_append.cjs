@@ -13,7 +13,9 @@ const ARTIFACT_TYPE = "create_pull_request_artifact";
 
 /** @param {any} entry */
 function isArtifact(entry) {
-  return typeof entry?.type === "string" && entry.type.replace(/-/g, "_") === ARTIFACT_TYPE;
+  if (typeof entry?.type !== "string") return false;
+  const type = entry.type.replace(/-/g, "_");
+  return type === ARTIFACT_TYPE || (type === "create_pull_request" && Array.isArray(entry.artifacts) && entry.artifacts.length > 0);
 }
 
 /**

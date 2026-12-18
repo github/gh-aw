@@ -209,6 +209,10 @@ type CloseOlderConfig struct {
 
 const defaultMaxIssueArtifacts = 10
 
+// DefaultMaxCreatePullRequestArtifacts is the default number of pull request artifacts
+// create_pull_request may publish on each created pull request.
+const DefaultMaxCreatePullRequestArtifacts = 3
+
 const DefaultMaxIssueArtifactSize = 1024 * 1024
 
 // CreateIssuesConfig holds configuration for creating GitHub issues from agent output
@@ -234,6 +238,14 @@ type CreateIssuesConfig struct {
 	Expires                       int                   `yaml:"expires,omitempty"`      // Hours until the issue expires and should be automatically closed
 	Group                         *string               `yaml:"group,omitempty"`        // If true, group issues as sub-issues under a parent issue (workflow ID is used as group identifier)
 	ArtifactSizeParseError        error                 `json:"-" yaml:"-"`
+}
+
+// EffectiveMaxArtifacts returns the per-pull-request artifact limit; 0 disables artifacts.
+func (c *CreatePullRequestsConfig) EffectiveMaxArtifacts() int {
+	if c == nil || c.MaxArtifacts == nil {
+		return DefaultMaxCreatePullRequestArtifacts
+	}
+	return max(*c.MaxArtifacts, 0)
 }
 
 func (c *CreateIssuesConfig) EffectiveMaxIssueArtifacts() int {
@@ -317,6 +329,7 @@ type CreatePullRequestsConfig struct {
 	Stacked                        *bool            `yaml:"stacked,omitempty"`                             // When false, rejects any pull request whose base branch is not the default base branch. Defaults to true; set to false on GitHub Enterprise Server instances without stacked pull request support.
 	MaxPatchSize                   int              `yaml:"max-patch-size,omitempty"`                      // Maximum allowed patch size in KB for create-pull-request only. Overrides safe-outputs.max-patch-size when set.
 	MaxPatchFiles                  int              `yaml:"max-patch-files,omitempty"`                     // Maximum allowed unique files in create-pull-request patch only. Overrides safe-outputs.max-patch-files when set.
+	MaxArtifacts                   *int             `yaml:"max-artifacts,omitempty"`                       // Maximum pull request artifacts per created pull request (default: 3); 0 disables artifacts.
 	Expires                        int              `yaml:"expires,omitempty"`                             // Hours until the pull request expires and should be automatically closed (only for same-repo PRs)
 	AutoMerge                      *string          `yaml:"auto-merge,omitempty"`                          // Enable auto-merge for the pull request; accepts true/false or merge method strings squash|merge|rebase
 	BaseBranch                     string           `yaml:"base-branch,omitempty"`                         // Base branch for the pull request (defaults to github.ref_name if not specified)

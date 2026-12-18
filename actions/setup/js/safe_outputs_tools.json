@@ -608,6 +608,49 @@
           "description": "Unique temporary identifier for this pull request. Canonical form: '#aw_' followed by 3 to 12 alphanumeric or underscore characters (A-Za-z0-9_) \u2014 e.g., '#aw_pr1', '#aw_fix_123'. The bare 'aw_pr1' form is also accepted and normalised to '#aw_pr1'. Use this same '#aw_ID' form in body text to cross-reference this PR; these references are replaced with the real pull request number after creation.",
           "x-synonyms": ["temporaryId"]
         },
+        "artifacts": {
+          "type": "array",
+          "maxItems": 5,
+          "description": "Optional review evidence to publish on the new PR's Artifacts tab (GitHub.com, workflow repository only; limited by max-artifacts, default 3, 0 disables). Each item needs a stable name and exactly one of content or file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). '#aw_ID' temporary ID references in content, including this PR's temporary_id, are replaced with real numbers before publishing. Never include secrets, private logs or external resources.",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 231,
+                "description": "Stable, nonnumeric report name, e.g. Verification. Start and end with a letter or number; internal spaces, periods, underscores and hyphens are allowed."
+              },
+              "artifact_type": {
+                "type": "string",
+                "enum": ["generic", "embedded_html"],
+                "default": "generic",
+                "description": "Markdown or self-contained HTML. Use details/summary for interaction, without scripts, attributes or external resources."
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32768,
+                "description": "Complete UTF-8 report within max-size, including final attachment URLs."
+              },
+              "file": {
+                "type": "string",
+                "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions."
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "uniqueItems": true,
+                "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "secrecy": {
           "type": "string",
           "description": "Confidentiality level of the message content (e.g., \"public\", \"internal\", \"private\")."
