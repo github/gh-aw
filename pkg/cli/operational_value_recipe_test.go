@@ -161,13 +161,14 @@ func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 	require.NoError(t, err)
 	policy, err := resolveValueWindowPolicy(recipe)
 	require.NoError(t, err)
-	assert.Equal(t, 1, policy.Version)
-	assert.Equal(t, "workflow", policy.Overlap)
+	assert.Equal(t, 2, policy.Version)
+	assert.Equal(t, "none", policy.Overlap)
 	report := operationalValueReport{Measurement: schemaCoverageMeasurement{}.definition()}
 	for day, prs := range map[string][]int{
 		"2026-05-04": {1, 2}, "2026-05-18": {3, 4}, "2026-06-15": {5, 6},
-		"2026-09-28": {63949}, "2026-10-26": {72028}, "2026-11-02": {74061},
-		"2026-08-17": {7}, // An uninspected merge must stay outside the selected rows.
+		"2026-08-17": {53325}, "2026-09-28": {63949}, "2026-10-19": {70183},
+		"2026-10-26": {72028}, "2026-11-02": {74061},
+		"2026-08-18": {7}, // An uninspected merge must stay outside the selected rows.
 	} {
 		for i, pr := range prs {
 			at := valueTestTime(t, day+"T10:00:00Z").Add(time.Duration(i) * time.Hour)
@@ -184,8 +185,25 @@ func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 		}
 	}
 	require.NoError(t, inspectValueRecipe(&report, recipe))
-	require.Len(t, report.InspectedWindows, 6)
-	for _, row := range report.InspectedWindows {
+	require.Len(t, report.InspectedWindows, 8)
+	expected := []struct {
+		label string
+		kind  string
+		prs   []int
+	}{
+		{"May 4", "batch", []int{1, 2}},
+		{"May 18", "batch", []int{3, 4}},
+		{"Jun 15", "batch", []int{5, 6}},
+		{"Aug 17", "single", []int{53325}},
+		{"Sep 28", "single", []int{63949}},
+		{"Oct 19", "single", []int{70183}},
+		{"Oct 26", "single", []int{72028}},
+		{"Nov 2", "single", []int{74061}},
+	}
+	for i, row := range report.InspectedWindows {
+		assert.Equal(t, expected[i].label, row.Label)
+		assert.Equal(t, expected[i].kind, row.Kind)
+		assert.Equal(t, expected[i].prs, row.PRs)
 		require.Len(t, row.Samples, 14)
 		assert.Equal(t, row.First.Add(-7*24*time.Hour), row.Samples[0].At)
 		assert.Equal(t, row.Last, row.Samples[7].At)
@@ -193,12 +211,8 @@ func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 		assert.Equal(t, []string{"retired"}, row.Removed)
 		assert.Nil(t, row.Attributed, "neither selected witnesses nor batches establish human adoption")
 	}
-	first := report.InspectedWindows[0]
-	assert.Equal(t, "batch", first.Kind)
-	assert.Equal(t, []int{1, 2}, first.PRs)
-	assert.Equal(t, "May 4", first.Label)
 	require.NoError(t, inspectValueRecipe(&report, recipe))
-	require.Len(t, report.InspectedWindows, 6, "repeated selection must not append duplicate rows")
+	require.Len(t, report.InspectedWindows, 8, "repeated selection must not append duplicate rows")
 	recipe.Witnesses = []int{1}
 	require.ErrorContains(t, inspectValueRecipe(&report, recipe), "also belongs to an early batch")
 }
