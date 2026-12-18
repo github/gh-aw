@@ -3333,6 +3333,7 @@
   .dtv-svg .dtv-bb { fill: #db6d2840; stroke: #ffa657; stroke-width: 1.5; stroke-dasharray: 4 3; }
   .dtv-svg .dtv-ab { fill: #1f6feb4d; stroke: #79c0ff; stroke-width: 1.5; }
   .dtv-svg .dtv-gap { fill: #79c0ff; font-weight: 600; font-size: 14px; }
+  .dtv-svg .dtv-gap.cr { fill: #e3b341; }
   .dtv-svg .dtv-po { fill: #3fb950; }
   .dtv-svg .dtv-pm { fill: #a371f7; }
   .dtv-svg .dtv-pn { fill: #d1d7e0; font-weight: 600; font-size: 14px; }

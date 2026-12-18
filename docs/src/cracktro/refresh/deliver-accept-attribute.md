@@ -29,7 +29,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/d
 - Samples, parent and survival: the helper's window `Sep 28` (`before`, `samples`, `survival`, `delivered`, `first`). Survival counts first-parent main commits after the merge through the window end that touch any file the merge changed.
 - Pull request: `gh api repos/$REPO/pulls/63949` (`title`, `labels`, `additions`, `deletions`, `changed_files`, `created_at`, `merged_at`, `merged_by.type`).
 - Adoption: `gh aw audit 36389625388 --adoption --json` (main build; gh aw v1.2.3 lacks it): `.adoption[0].adoption.acceptance_kind` must be `explicit_human`. Its native `survival.coverage` is only `snapshot`; full-window survival comes from the helper, never from the snapshot.
-- Not shared: no other merge in the helper's `merges` within 7 days of T.
+- No overlap: no other merge in the helper's `merges` within 7 days of T changes the same files (policy v2 `changed_files` overlap). `gh aw value` must credit the window with `acceptance_kind` `explicit_human`.
 
 ## 4. Queries
 
@@ -53,7 +53,7 @@ jq -c '.adoption[0] | {kind: .adoption.acceptance_kind, human: .adoption.human_v
 | pull request | title, `automation` and `schema-coverage`, +150 −0, 5 files, merged by a `User` | header |
 | reviews | 4 `Bot` `COMMENTED`, after the merge | wording: merged, not approved |
 | adoption | `explicit_human`, `human_verified` true | Accepted event |
-| other merges | nearest 17 Aug and 19 Oct | not shared |
+| other merges | nearest 17 Aug and 19 Oct, no shared files | no overlap |
 
 ## 5. Update steps
 

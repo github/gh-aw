@@ -2,7 +2,7 @@ window.CracktroDeck.slide({
   id: "from-delivery-to-value",
   scope: true,
   build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement, timedStep, valueGlyph }) => {
-    // From Delivery to Value: the full record of Schema Feature Coverage on gh-aw: pull requests opened and merged, all-author coverage from 71% to 100%, six small seven-day windows, and +5 fields attributed to the one merge that passes every gate
+    // From Delivery to Value: the full record of Schema Feature Coverage on gh-aw: pull requests opened and merged, all-author coverage from 71% to 100%, eight seven-day windows covering every merge, and +15 fields attributed to the 11 merges that pass every gate
     resetIndex();
     // Schema Feature Coverage, measured with refresh/from-delivery-to-value.mjs: [covered, total] every Sunday 12:00 UTC from 22 Mar 2026; the last row is LAST
     const COVER = [
@@ -118,6 +118,7 @@ window.CracktroDeck.slide({
           [37, 55],
           [37, 56],
         ],
+        2,
       ],
       [
         "May 18",
@@ -144,6 +145,7 @@ window.CracktroDeck.slide({
           [47, 56],
           [47, 56],
         ],
+        null,
       ],
       [
         "Jun 15",
@@ -170,6 +172,34 @@ window.CracktroDeck.slide({
           [55, 56],
           [55, 56],
         ],
+        4,
+      ],
+      [
+        "Aug 17",
+        1,
+        "2026-08-17T11:24",
+        "2026-08-17T11:24",
+        1,
+        0,
+        [61, 65],
+        [63, 67],
+        [
+          [61, 63],
+          [61, 63],
+          [61, 64],
+          [61, 64],
+          [61, 64],
+          [61, 64],
+          [61, 65],
+          [62, 65],
+          [62, 65],
+          [62, 65],
+          [62, 65],
+          [62, 66],
+          [62, 66],
+          [62, 67],
+        ],
+        1,
       ],
       [
         "Sep 28",
@@ -196,6 +226,34 @@ window.CracktroDeck.slide({
           [69, 69],
           [69, 69],
         ],
+        5,
+      ],
+      [
+        "Oct 19",
+        1,
+        "2026-10-19T14:15",
+        "2026-10-19T14:15",
+        1,
+        0,
+        [69, 71],
+        [71, 71],
+        [
+          [69, 71],
+          [69, 71],
+          [69, 71],
+          [69, 71],
+          [69, 71],
+          [69, 71],
+          [69, 71],
+          [70, 71],
+          [70, 71],
+          [70, 71],
+          [70, 71],
+          [70, 71],
+          [70, 71],
+          [70, 71],
+        ],
+        1,
       ],
       [
         "Oct 26",
@@ -222,6 +280,7 @@ window.CracktroDeck.slide({
           [71, 72],
           [71, 72],
         ],
+        1,
       ],
       [
         "Nov 2",
@@ -248,9 +307,12 @@ window.CracktroDeck.slide({
           [72, 73],
           [72, 73],
         ],
+        1,
       ],
     ];
-    // the window whose merge passes every gate, zoomed into on Deliver · Accept · Attribute
+    // merges whose own window passed every gate (policy v2), of all merges; credit per window is the last WIN field
+    const CREDITED = 11;
+    // the window zoomed into on Deliver · Accept · Attribute
     const EXCERPT = "Sep 28";
     const DAY = 864e5,
       T0 = Date.parse("2026-03-22T12:00Z"),
@@ -265,7 +327,7 @@ window.CracktroDeck.slide({
       [OUT.length, "pull requests opened by the workflow"],
       [OUT.filter(o => o[1]).length, "of them merged"],
       [`${Math.round(pc(COVER[0]))}% → ${Math.round(pc(COVER.at(-1)))}%`, "schema fields with an example · all authors"],
-      [`+${WIN[xi][4]} fields`, "attributed · one merge passed every gate", "gold"],
+      [`+${WIN.reduce((n, w) => n + (w[9] ?? 0), 0)} fields`, `attributed · ${CREDITED} of ${OUT.filter(o => o[1]).length} merges credited`, "gold"],
     ];
     const stats = h(
       "div",
@@ -300,21 +362,22 @@ window.CracktroDeck.slide({
       [
         svgElement("text", { class: "dtv-hd", x: "150", y: "336", "text-anchor": "end" }, "WINDOWS"),
         svgElement("text", { x: "150", y: "358", "text-anchor": "end" }, svgElement("tspan", { fill: "#ffa657" }, "before"), " · ", svgElement("tspan", { fill: "#79c0ff" }, "after")),
+        svgElement("text", { x: "150", y: "380", "text-anchor": "end" }, svgElement("tspan", { fill: "#e3b341" }, "+N credited")),
       ],
     ];
     g = [g, [svgElement("text", { class: "dtv-hd", x: "150", y: "457", "text-anchor": "end" }, "OPENED"), svgElement("text", { class: "dtv-hd", x: "150", y: "501", "text-anchor": "end" }, "MERGED")]];
     g = [g, svgElement("text", { class: "dtv-hi", x: "168", y: String(f1(Y(pc(COVER[0])) - 14)) }, Math.round(pc(COVER[0])), "%")];
     // [markup, the time the sweep reveals it, sound]: a window shows once its after period is complete
     const FX = [];
-    WIN.forEach(([, , f, l, gaps, , , end], i) => {
-      const y = 318 + i * 16,
+    WIN.forEach(([, , f, l, gaps, , , end, , credited], i) => {
+      const y = 316 + i * 14,
         F = t(f),
         L = t(l);
       FX.push([
         [
           svgElement("rect", { class: "dtv-bb", x: String(f1(X(F - 7 * DAY))), y: String(y - 5), width: String(f1(X(F) - X(F - 7 * DAY))), height: "10", rx: "3" }),
           svgElement("rect", { class: "dtv-ab", x: String(f1(X(L))), y: String(y - 5), width: String(f1(X(L + 7 * DAY) - X(L))), height: "10", rx: "3" }),
-          svgElement("text", { class: "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${gaps}` : "pending"),
+          svgElement("text", { class: credited ? "dtv-gap cr" : "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${credited ?? gaps}` : "pending"),
         ],
         Math.min(L + 7 * DAY, T1),
       ]);
@@ -358,7 +421,7 @@ window.CracktroDeck.slide({
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "How we determine value · the full record, Mar – Nov 2026"), h("h2", { class: "pf-h" }, letters("From Delivery to "), letters("Value", "l-grad"))),
       stats,
       h("div", { class: "dtv-chart", "--i": 1 }, svg),
-      h("div", { class: "dtv-cap" }, "MEASURED · gh-aw, replayed 17 Nov 2026 · weekly main snapshots, daily in windows · textual check, not correctness · pull requests found by search · merge = adoption proxy")
+      h("div", { class: "dtv-cap" }, "MEASURED · gh-aw, replayed 17 Nov 2026 · weekly main snapshots, daily in windows · textual check, not correctness · pull requests found by search · credit: gh aw value")
     );
     const SW0 = 1200,
       SW1 = 8000,
@@ -393,7 +456,7 @@ window.CracktroDeck.slide({
       experimental: "operational value",
       under: "value",
       notes:
-        "What: The full record behind the previous slide, measured by a retrospective replay of gh-aw's Schema Feature Coverage workflow. The line applies the frozen value function, a textual check counting every author, to 36 weekly snapshots of main, 22 March to 17 November 2026: from 32 of 45 fields with an example (71 percent) to 75 of 75; the 39 fields present throughout went 30 to 39. Icons show 44 opened pull requests, found by producer footer (not complete history), and 19 merges, only an adoption proxy. Bars are six inspected seven-day windows (84 daily samples); merges on 17 August and 19 October closed one gap each without a window, and one May merge only retired the dependencies field.\nWhy: Outcomes rose, yet only the 28 September merge, outlined in gold, passes every attribution gate; the others are shared, grouped or lack a native adoption record. Exclusive causality is never claimed.\nWhen: Use this to judge a workflow's value. gh cao is a research prototype and this is not a published result; pull requests, merges or run success alone are not value.",
+        "What: The full record behind the previous slide, measured by a retrospective replay of gh-aw's Schema Feature Coverage workflow. The line applies the frozen value function, a textual check counting every author, to 36 weekly snapshots of main, 22 March to 17 November 2026: from 32 of 45 fields with an example (71 percent) to 75 of 75; the 39 fields present throughout went 30 to 39. Icons show 44 opened pull requests, found by producer footer (not complete history), and 19 merges. Bars are eight seven-day windows that cover every merge (112 daily samples); one May merge only retired the dependencies field.\nWhy: gh aw value credits 15 fields to 11 of the 19 merges, each measured as its own exact-parent change with its files untouched for seven days; credited windows are gold. A person merged four of them (8 fields, including the 28 September merge outlined as the excerpt); the other seven left no lifecycle record, so GitHub's merge record counts as the acceptance. The 18 May batch earns nothing: one pull request's whole diff cannot be verified, so overlap with its neighbours is unknown. Exclusive causality is never claimed.\nWhen: Use this to judge a workflow's value. gh cao is a research prototype and this is not a published result; pull requests, merges or run success alone are not value.",
       ...timedStep(END, paint, elapsed => {
         seen = new Set();
         el.classList.add("dtv-now");

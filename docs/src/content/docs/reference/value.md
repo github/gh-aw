@@ -61,15 +61,17 @@ The optional `window` sets `version` (1 or 2), `baseline` (`exact_parent` for Gi
 
 ### Reproduce the schema example
 
-From a full `github/gh-aw` checkout, collect the completed witness run and replay the checked-in definition and slides recipe against the pinned main history:
+From a full `github/gh-aw` checkout, collect the eight producer runs and replay the checked-in definition and slides recipe against the pinned main history:
 
 ```bash wrap
-printf '%s\n' 36389625388 | gh aw logs --stdin --repo github/gh-aw --adoption --output .github/aw/logs
+printf '%s\n' 25306570368 26020449863 27533982121 32002557657 \
+  36389625388 39213431751 40283474974 41401517986 |
+  gh aw logs --stdin --repo github/gh-aw --adoption --output .github/aw/logs
 gh aw value schema-feature-coverage --recipe .github/aw/value/schema-feature-coverage.slides.json \
   --ref 30aaa011200b522ca1ffce0c8aed019048aac096 --json
 ```
 
-Check `weekly` for repository-wide coverage, `windows` for individual attribution, and `inspected_windows` for selected slide rows. Retain the original logs and JSON; a new API observation can change coverage. A repository trend is not the attributed subtotal.
+The recipe pins policy version 2 and attributes +15 fields across 11 of 19 merges: four accepted by a person and seven, whose run artifacts expired, from exact-time merge records. Check `weekly` for repository-wide coverage, `windows` for individual attribution and `acceptance_kind`, and `inspected_windows` for selected slide rows. Retain the original logs and JSON; a new API observation can change coverage. A repository trend is not the attributed subtotal.
 
 ### Options
 
