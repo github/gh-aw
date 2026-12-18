@@ -532,8 +532,19 @@ func TestNetworkFirewallCodemod_MigratesVersionWithoutReplacingAgentSettings(t *
 			wantAgent: map[string]any{"id": "awf", "version": "v0.29.11"},
 		},
 		{
+			name:        "whitespace-only pin is filled without dropping settings",
+			agentYAML:   "  agent:\n    id: awf\n    version: \"  \"\n    token-steering: false  # Keep this setting",
+			wantAgent:   map[string]any{"id": "awf", "version": "v0.29.11", "token-steering": false},
+			wantComment: true,
+		},
+		{
 			name:      "AWF shorthand receives the pin",
 			agentYAML: "  agent: awf",
+			wantAgent: map[string]any{"id": "awf", "version": "v0.29.11"},
+		},
+		{
+			name:      "true agent is converted to a pinned AWF agent",
+			agentYAML: "  agent: true",
 			wantAgent: map[string]any{"id": "awf", "version": "v0.29.11"},
 		},
 		{
@@ -562,6 +573,87 @@ func TestNetworkFirewallCodemod_MigratesVersionWithoutReplacingAgentSettings(t *
 			again, applied, err := codemod.Apply(result, nil)
 			require.NoError(t, err)
 			assert.False(t, applied)
+			assert.Equal(t, result, again)
+		})
+	}
+}
+
+func TestNetworkFirewallCodemod_MigratesVersionInActualCodemodOrder(t *testing.T) {
+	t.Parallel()
+
+	const prefix = "---\non: workflow_dispatch\nnetwork:\n  firewall:\n    version: v0.29.11\n"
+	const suffix = "\n---\n\n# Test Workflow\n"
+	for _, tt := range []struct {
+		name        string
+		sandboxYAML string
+		wantSandbox any
+		wantLegacy  bool
+	}{
+		{
+			name:        "top-level AWF shorthand",
+			sandboxYAML: "sandbox: awf\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "bare sandbox",
+			sandboxYAML: "sandbox:\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "empty sandbox object",
+			sandboxYAML: "sandbox: {}\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "sandbox false remains disabled after normalization",
+			sandboxYAML: "sandbox: false\n",
+			wantSandbox: map[string]any{"agent": false},
+		},
+		{
+			name:        "default alias remains disabled",
+			sandboxYAML: "sandbox: default\n",
+			wantSandbox: "default",
+		},
+		{
+			name:        "srt alias receives the pin",
+			sandboxYAML: "sandbox: srt\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "sandbox-runtime alias receives the pin",
+			sandboxYAML: "sandbox: sandbox-runtime\n",
+			wantSandbox: map[string]any{"agent": map[string]any{"id": "awf", "version": "v0.29.11"}},
+		},
+		{
+			name:        "unsupported scalar keeps legacy version",
+			sandboxYAML: "sandbox: true\n",
+			wantLegacy:  true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			content := prefix + tt.sandboxYAML + suffix
+			result, applied, err := applyCodemodsUntilStable(content, "workflow.md", getEarlyCodemods())
+			require.NoError(t, err)
+			if tt.wantLegacy {
+				assert.Empty(t, applied)
+				parsed, err := parser.ExtractFrontmatterFromContent(result)
+				require.NoError(t, err)
+				assert.Contains(t, parsed.Frontmatter, "network")
+				assert.Equal(t, content, result)
+				return
+			}
+			require.NotEmpty(t, applied)
+
+			parsed, err := parser.ExtractFrontmatterFromContent(result)
+			require.NoError(t, err)
+			assert.NotContains(t, parsed.Frontmatter, "network")
+			assert.Equal(t, tt.wantSandbox, parsed.Frontmatter["sandbox"])
+			assert.Contains(t, result, suffix)
+
+			again, applied, err := applyCodemodsUntilStable(result, "workflow.md", getEarlyCodemods())
+			require.NoError(t, err)
+			assert.Empty(t, applied)
 			assert.Equal(t, result, again)
 		})
 	}

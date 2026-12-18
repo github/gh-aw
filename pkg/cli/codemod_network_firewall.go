@@ -35,8 +35,12 @@ func getNetworkFirewallCodemod() Codemod {
 					}
 				case map[string]any:
 					if version, ok := normalizeFirewallVersion(typed["version"]); ok {
-						if err := migrateFirewallVersion(f, version); err != nil {
+						migrated, err := migrateFirewallVersion(f, version)
+						if err != nil {
 							return err
+						}
+						if !migrated {
+							return nil
 						}
 					} else if !hasSandbox {
 						agent = "awf"
@@ -60,20 +64,56 @@ func getNetworkFirewallCodemod() Codemod {
 	}
 }
 
-func migrateFirewallVersion(f *codemod.Frontmatter, version string) error {
-	agent, _ := f.Lookup("sandbox", "agent")
-	switch existing := agent.(type) {
-	case map[string]any:
-		if current := existing["version"]; current == nil || current == "" {
-			return f.Set([]string{"sandbox", "agent", "version"}, version)
+func migrateFirewallVersion(f *codemod.Frontmatter, version string) (bool, error) {
+	agentConfig := map[string]any{"id": "awf", "version": version}
+	sandbox, hasSandbox := f.Lookup("sandbox")
+	if !hasSandbox || sandbox == nil {
+		return true, f.Set([]string{"sandbox"}, map[string]any{"agent": agentConfig})
+	}
+
+	switch existing := sandbox.(type) {
+	case bool:
+		if !existing {
+			return true, nil
 		}
-	case nil, string:
-		switch agent {
-		case nil, "awf", "default", "srt", "sandbox-runtime":
-			return f.Set([]string{"sandbox", "agent"}, map[string]any{"id": "awf", "version": version})
+	case string:
+		switch existing {
+		case "awf", "srt", "sandbox-runtime":
+			return true, f.Set([]string{"sandbox"}, map[string]any{"agent": agentConfig})
+		case "default":
+			return true, nil
+		}
+	case map[string]any:
+		agent, hasAgent := existing["agent"]
+		if !hasAgent || agent == nil {
+			return true, f.Set([]string{"sandbox", "agent"}, agentConfig)
+		}
+		switch existingAgent := agent.(type) {
+		case map[string]any:
+			if !hasNonEmptyAgentVersion(existingAgent["version"]) {
+				return true, f.Set([]string{"sandbox", "agent", "version"}, version)
+			}
+			return true, nil
+		case bool:
+			if existingAgent {
+				return true, f.Set([]string{"sandbox", "agent"}, agentConfig)
+			}
+			return true, nil
+		case string:
+			switch existingAgent {
+			case "awf", "srt", "sandbox-runtime":
+				return true, f.Set([]string{"sandbox", "agent"}, agentConfig)
+			case "default":
+				return true, nil
+			}
 		}
 	}
-	return nil
+	return false, nil
+}
+
+func hasNonEmptyAgentVersion(version any) bool {
+	value, ok := version.(string)
+	return ok && strings.TrimSpace(value) != ""
 }
 
 func normalizeFirewallVersion(versionValue any) (string, bool) {
