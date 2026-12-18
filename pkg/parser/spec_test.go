@@ -820,6 +820,13 @@ func TestSpec_PublicAPI_RemoveConnectorDocumentation(t *testing.T) {
 func TestSpec_PublicAPI_GetSafeOutputFieldKeys(t *testing.T) {
 	keys, err := parser.GetSafeOutputFieldKeys()
 	require.NoError(t, err, "the built-in grammar should provide its reserved field keys")
+	require.NotEmpty(t, keys, "the built-in grammar should reserve field keys")
+	operationKeys, err := parser.GetSafeOutputTypeKeys()
+	require.NoError(t, err, "the schema should provide its safe-output operation keys")
+	require.NotEmpty(t, operationKeys, "the schema should define safe-output operations")
+	for _, key := range operationKeys {
+		assert.Contains(t, keys, key, "safe-output operation keys should be reserved")
+	}
 	assert.True(t, slices.IsSorted(keys), "safe-output operation and metadata field names should be sorted")
 }
 
@@ -859,7 +866,7 @@ func TestSpec_PublicAPI_ParseGitHubURLs(t *testing.T) {
 // TestSpec_PublicAPI_BuiltinFrontmatterCache derives from virtual-file helpers:
 // store and retrieve a builtin frontmatter parse result.
 func TestSpec_PublicAPI_BuiltinFrontmatterCache(t *testing.T) {
-	path := parser.BuiltinPathPrefix + "cache-" + t.Name()
+	path := parser.BuiltinPathPrefix + "cache-" + t.TempDir()
 	_, found := parser.GetBuiltinFrontmatterCache(path)
 	assert.False(t, found, "an unused builtin path should have no cached result")
 	result := &parser.FrontmatterResult{Frontmatter: map[string]any{"on": "push"}, Markdown: "# Cached Workflow"}
