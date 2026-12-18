@@ -62,6 +62,11 @@ function buildSafeOutputDependencyPlan(messages) {
       }
     }
     const temporaryReferences = message.type === "create_issue" ? extractTemporaryIdReferences({ blocked_by: message.blocked_by }) : new Set();
+    if (message.type === "create_pull_request" && Array.isArray(message.artifacts)) {
+      for (const artifact of message.artifacts) {
+        for (const temporaryId of extractTemporaryIdReferences({ body: artifact?.content })) temporaryReferences.add(temporaryId);
+      }
+    }
     for (const temporaryId of temporaryReferences) {
       const producer = temporaryProducers.get(temporaryId);
       if (producer !== undefined && producer !== index) ordering[index].add(producer);

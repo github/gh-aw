@@ -19,7 +19,7 @@ const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, SAFE_OUTPUT_CONTRACT_PATCH_FILES, SAFE_OUTPUT_CONTRACT_PATCH_SIZE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
-const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId, normalizeTemporaryId } = require("./temporary_id.cjs");
+const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId, normalizeTemporaryId, extractTemporaryIdReferences } = require("./temporary_id.cjs");
 const { publishPullRequestArtifact } = require("./create_pull_request_artifact.cjs");
 const { maxPullRequestArtifacts } = require("./pull_request_artifact_limits.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, resolveFailureIssueRepo } = require("./repo_helpers.cjs");
@@ -717,6 +717,11 @@ async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumbe
   for (const artifact of artifacts) {
     const name = typeof artifact?.name === "string" ? artifact.name : "";
     try {
+      const references = extractTemporaryIdReferences({ body: artifact?.content });
+      if ([...references].some(reference => !tempIdMap.has(reference))) {
+        results.push({ name, success: false, error: "artifact contains unresolved temporary ID references" });
+        continue;
+      }
       const content = typeof artifact?.content === "string" ? replaceTemporaryIdReferences(artifact.content, tempIdMap, itemRepo) : artifact?.content;
       /** @type {Record<string, any>} */
       const result = await publishPullRequestArtifact({ ...artifact, content }, false, {}, { pullNumber, headSha, client });

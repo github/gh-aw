@@ -68,6 +68,13 @@ describe("safe-output runtime dependencies", () => {
     expect(sortMessageIndicesByTemporaryIdDependencies(messages)).toEqual([2, 0, 1]);
   });
 
+  it("orders inline artifact references after their producers without depending on the PR itself", () => {
+    const messages = [{ ...message(1, undefined, "create_pull_request"), temporary_id: "aw_pr1", artifacts: [{ content: "See #aw_issue and #aw_pr1" }] }, { ...message(2, id(3), "create_issue"), temporary_id: "aw_issue" }, message(3)];
+    const plan = buildSafeOutputDependencyPlan(messages);
+    expect(plan.cyclic).toBe(false);
+    expect(plan.order).toEqual([2, 1, 0]);
+  });
+
   it("requires every prerequisite, not just one successful member", async () => {
     const handler = vi.fn(async msg => ({ success: msg.output_id !== id(2) }));
     const result = await processMessages(new Map([["add_comment", handler]]), [message(3, [id(1), id(2)]), message(1), message(2), message(4)]);

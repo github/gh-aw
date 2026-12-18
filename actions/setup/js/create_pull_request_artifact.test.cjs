@@ -350,4 +350,10 @@ describe("create_pull_request artifacts", () => {
     expect(results[0]).toMatchObject({ name: "", success: false });
     expect(results[1]).toMatchObject({ name: "Ok", success: true });
   });
+
+  it("does not publish an artifact with unresolved temporary IDs", async () => {
+    const results = await publishCreatedPullRequestArtifacts([{ name: "Report", content: "See #aw_missing" }], target);
+    expect(results).toEqual([{ name: "Report", success: false, error: "artifact contains unresolved temporary ID references" }]);
+    expect(request).not.toHaveBeenCalled();
+  });
 });
