@@ -570,7 +570,7 @@ func TestSpec_ThreadSafety_FindGitRootFrom(t *testing.T) {
 	for range 16 {
 		workers.Go(func() {
 			got, err := gitutil.FindGitRootFrom(child)
-			assert.NoError(t, err, "concurrent discovery should succeed for the documented git directory marker")
+			require.NoError(t, err, "concurrent discovery should succeed for the documented git directory marker")
 			assert.Equal(t, root, got, "each concurrent discovery should return the same repository root")
 		})
 	}

@@ -4,7 +4,6 @@ package parser_test
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -785,7 +784,7 @@ func TestSpec_PublicAPI_NewValidationError(t *testing.T) {
 	err := parser.NewValidationError("engine", "unknown", "unsupported engine", "choose a documented engine")
 	require.NotNil(t, err, "NewValidationError should create an error")
 	var structured validationerror.ValidationError
-	require.True(t, errors.As(err, &structured), "the parser error should support the documented shared validation-error interface")
+	require.ErrorAs(t, err, &structured, "the parser error should support the documented shared validation-error interface")
 	assert.Equal(t, "engine", err.Field, "the payload should retain the field")
 	assert.Equal(t, "unknown", err.Value, "the payload should retain the value")
 	assert.Equal(t, "unsupported engine", err.Reason, "the payload should retain the reason")
