@@ -161,6 +161,8 @@ checkout:
 | `github-token` | string | Token for authentication. Use `${{ secrets.MY_TOKEN }}` syntax. |
 | `github-app` | object | GitHub App credentials (`client-id` or `app-id` (deprecated), `private-key`, optional `owner`, `repositories`). Mutually exclusive with `github-token`. `app` is a deprecated alias. Run `gh aw fix` to migrate `app-id` to `client-id`. |
 | `safe-outputs-github-app` | object | App credentials used only for safe-outputs git operations on this checkout target. Does not change agent or activation checkout auth. See [Cross-Organization safe_outputs Authentication](#cross-organization-safe_outputs-authentication-safe-outputs-github-app). |
+| `detection-github-token` | string | Token used only to replay this checkout in threat detection. Mutually exclusive with `detection-github-app`. |
+| `detection-github-app` | object | App credentials minted independently for threat detection. Defaults to the recorded repository and `contents: read`. Does not change agent or safe-output authentication. |
 | `fetch-depth` | integer | Commits to fetch. `0` = full history, `1` = shallow clone (default). |
 | `fetch` | string \| string[] | Additional Git refs to fetch after checkout. See [Fetching Additional Refs](#fetching-additional-refs). |
 | `sparse-checkout` | string | Newline-separated patterns for sparse checkout (e.g., `.github/\nsrc/`). |
@@ -422,6 +424,30 @@ checkout:
     submodules: recursive
     force-clean-git-credentials: true
 ```
+
+## Threat Detection Checkout Authentication
+
+Detection replays the agent's recorded repositories and commits to inspect Git bundles offline. By default, it reuses each checkout's authentication configuration and mints its own App tokens when needed. Tokens produced by agent-job steps cannot be reused in the separate detection job.
+
+Set `detection-github-token` or `detection-github-app` on a checkout to provide independent detection credentials. These mutually exclusive overrides replace that checkout's authentication only in detection; agent, activation, and safe-output credentials remain unchanged.
+
+```aw wrap
+checkout:
+  repository: ${{ inputs.target_repo }}
+  current: true
+  github-token: ${{ steps.target_read_credential.outputs.token }}
+  detection-github-app:
+    client-id: ${{ vars.READ_APP_ID }}
+    private-key: ${{ secrets.READ_APP_KEY }}
+```
+
+Here, an authored agent setup step supplies `target_read_credential`. Detection independently mints an App token for the repository recorded before agent execution. An override App defaults to that repository's owner and short name, with `contents: read`; explicit `owner`, `repositories`, and `permissions` settings override those defaults. A `.wiki` suffix is removed from the App repository scope only for a `wiki: true` checkout, not for an ordinary repository whose name ends in `.wiki`. Runtime repository-list checkouts (`multi: true`) require explicit App `owner` and `repositories`. For a preconfigured token, use `detection-github-token: ${{ secrets.DETECTION_READ_TOKEN }}` instead.
+
+Authentication expressions may reference secrets, variables, inputs, and declared workflow-level `env` values. Workflow environment values must themselves be independent of job-local contexts. Variables created by steps through `GITHUB_ENV`, step outputs, `github.job`, and job/matrix/strategy contexts are not replayable. `github.job` changes from `agent` to `detection`, so branching on it could silently select a different credential; use an independent detection override instead. References in unused expression branches are still validated. A workflow-level variable evaluates from its declaration in detection; agent-step changes to it are not transferred.
+
+Credential expressions can also use declared custom-job outputs. Both `needs.select.outputs.use_app` and `needs['select'].outputs.use_app` add `select` as a direct dependency of detection.
+
+Detection custom `steps` run after checkout and cannot provision checkout credentials. Authored `actions/checkout` steps needing an override should be migrated to declarative `checkout` entries. Git credentials are removed and verified before detector execution; App tokens retain the shared checkout machinery's automatic end-of-job revocation. `ignore-if-missing` retains the standard checkout token fallback, not the agent's overridden credential.
 
 ## Cross-Organization safe_outputs Authentication (`safe-outputs-github-app`)
 

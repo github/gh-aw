@@ -65,6 +65,17 @@ type auditSearchDocument struct {
 	anomaly   float64
 }
 
+type auditEvidenceGroupKey struct {
+	stage     string
+	text      string
+	outcome   string
+	clusterID int
+}
+
+func auditEvidenceExactKey(doc auditSearchDocument) auditEvidenceGroupKey {
+	return auditEvidenceGroupKey{stage: doc.stage, text: doc.text, outcome: doc.outcome}
+}
+
 func validateAuditSearch(query string, limit int) error {
 	if len(query) > 1024 || len(auditSearchTokens(query)) == 0 {
 		return errors.New("--search requires a query containing letters or digits, at most 1024 bytes")
@@ -111,7 +122,7 @@ func rankAuditEvidence(ctx context.Context, docs []auditSearchDocument, query st
 		freq   map[string]int
 	}
 	var corpus []documentTerms
-	seen := make(map[string]struct{})
+	seen := make(map[auditEvidenceGroupKey]struct{})
 	df := make(map[string]int)
 	totalLength := 0
 	sortedTerms := slices.Sorted(maps.Keys(queryTerms))
@@ -119,7 +130,7 @@ func rankAuditEvidence(ctx context.Context, docs []auditSearchDocument, query st
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		key := doc.stage + "\n" + doc.text
+		key := auditEvidenceExactKey(doc)
 		if _, ok := seen[key]; ok {
 			continue
 		}
@@ -202,14 +213,14 @@ func searchAuditSession(ctx context.Context, runDir string, runID int64, query s
 	return selectAuditEvidence(docs, clusters, ranked, runID, source, query, limit), nil
 }
 
-func auditEvidenceClusterKey(doc auditSearchDocument) string {
+func auditEvidenceClusterKey(doc auditSearchDocument) auditEvidenceGroupKey {
 	if doc.clusterID == 0 {
-		return doc.stage + "\n" + doc.text
+		return auditEvidenceExactKey(doc)
 	}
-	return fmt.Sprintf("%s:%d", doc.stage, doc.clusterID)
+	return auditEvidenceGroupKey{stage: doc.stage, clusterID: doc.clusterID}
 }
 
-func clusterAuditEvidence(ctx context.Context, docs []auditSearchDocument) (map[string]agentdrain.Cluster, error) {
+func clusterAuditEvidence(ctx context.Context, docs []auditSearchDocument) (map[auditEvidenceGroupKey]agentdrain.Cluster, error) {
 	stages := make(map[string]struct{})
 	for _, doc := range docs {
 		stages[doc.stage] = struct{}{}
@@ -237,27 +248,27 @@ func clusterAuditEvidence(ctx context.Context, docs []auditSearchDocument) (map[
 		doc.clusterID = result.ClusterID
 		doc.anomaly = report.AnomalyScore
 	}
-	clusters := make(map[string]agentdrain.Cluster)
+	clusters := make(map[auditEvidenceGroupKey]agentdrain.Cluster)
 	for stage, entries := range coordinator.AllClusters() {
 		for _, cluster := range entries {
-			clusters[fmt.Sprintf("%s:%d", stage, cluster.ID)] = cluster
+			clusters[auditEvidenceGroupKey{stage: stage, clusterID: cluster.ID}] = cluster
 		}
 	}
 	return partitionAuditEvidenceOutcomes(docs, clusters), nil
 }
 
-func selectAuditEvidence(docs []auditSearchDocument, clusters map[string]agentdrain.Cluster, ranked []auditSearchRank, runID int64, source, query string, limit int) *AuditEvidenceSearch {
+func selectAuditEvidence(docs []auditSearchDocument, clusters map[auditEvidenceGroupKey]agentdrain.Cluster, ranked []auditSearchRank, runID int64, source, query string, limit int) *AuditEvidenceSearch {
 	search := &AuditEvidenceSearch{RunID: runID, Source: source, Query: query, IndexedEvents: len(docs), Matches: []AuditEvidenceMatch{}}
-	groups := make(map[string]int)
+	groups := make(map[auditEvidenceGroupKey]int)
 	// Count all occurrences, including exact duplicates excluded from BM25 statistics.
-	matching := make(map[string]int)
+	matching := make(map[auditEvidenceGroupKey]struct{})
 	for _, hit := range ranked {
 		doc := docs[hit.index] //nolint:uncheckedsliceindex // ranked indexes come from ranging over this document slice
-		matching[doc.stage+"\n"+doc.text] = hit.index
+		matching[auditEvidenceExactKey(doc)] = struct{}{}
 	}
-	counts := make(map[string]int)
+	counts := make(map[auditEvidenceGroupKey]int)
 	for _, doc := range docs {
-		if _, ok := matching[doc.stage+"\n"+doc.text]; ok {
+		if _, ok := matching[auditEvidenceExactKey(doc)]; ok {
 			counts[auditEvidenceClusterKey(doc)]++
 			search.MatchingEvents++
 		}
@@ -298,7 +309,7 @@ func selectAuditEvidence(docs []auditSearchDocument, clusters map[string]agentdr
 	}
 	for _, doc := range docs {
 		group, selected := groups[auditEvidenceClusterKey(doc)]
-		_, matched := matching[doc.stage+"\n"+doc.text]
+		_, matched := matching[auditEvidenceExactKey(doc)]
 		if selected && matched {
 			match := &search.Matches[group] //nolint:uncheckedsliceindex // groups records only indexes appended to search.Matches
 			if len(match.References) < 3 && doc.ref.Line != match.Evidence.Reference.Line {

@@ -222,6 +222,15 @@ const mockCore = {
       expect(result2.success).toBe(false);
       expect(result2.error).toContain("Max count of 1 reached");
     });
+    it("counts a failed non-deferred proposal toward the limit", async () => {
+      const limitedHandler = await require(path.join(process.cwd(), "link_sub_issue.cjs")).main({ max: 1, target: "*" });
+      const failed = await limitedHandler({ type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 100 }, {});
+      const next = await limitedHandler({ type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 51 }, {});
+
+      expect(failed).toMatchObject({ success: false, error: "Parent and sub-issue must be different (both resolve to #100)" });
+      expect(next).toMatchObject({ success: false, error: "Max count of 1 reached" });
+      expect(mockGithub.rest.issues.get).not.toHaveBeenCalled();
+    });
     it("should defer when parent is unresolved temporary ID", async () => {
       const message = { type: "link_sub_issue", parent_issue_number: "aw_12345678", sub_issue_number: 50 };
 

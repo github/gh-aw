@@ -167,7 +167,63 @@ describe("assessment preparation", () => {
     if (content !== null) write("agent_output.json", content);
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
-    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
+  });
+
+  it.each([
+    ["missing rendered prompt", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt.txt")), "prompt"],
+    ["unreadable patch", () => fs.symlinkSync("missing", path.join(dir, "aw-unreadable.patch")), "patch"],
+    ["missing prompt template", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt-template.txt")), "prompt_template"],
+    ["missing prompt import tree", () => fs.unlinkSync(path.join(dir, "aw-prompts/prompt-import-tree.json")), "prompt_import_tree"],
+    ["unreadable optional comment memory", () => fs.symlinkSync("aw-prompts", path.join(dir, "comment-memory")), "comment_memory"],
+    ["unreadable optional deferred value", () => write("deferred-prompt-values/unexpected", "value"), "deferred_prompt_values"],
+  ])("rejects PR artifact assessment when required evidence is %s", (_name, stage, field) => {
+    write("agent_output.json", '{"items":[]}');
+    stage();
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_WARNING", "true");
+
+    let failure;
+    try {
+      prepare();
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toHaveProperty("message", expect.stringMatching(/Artifact publication requires complete, readable detection evidence/));
+    expect(failure.warnings).toContainEqual(expect.objectContaining({ field }));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^::error::ERR_VALIDATION:/));
+  });
+
+  it("keeps artifact evidence warnings non-fatal for ordinary threat detection", () => {
+    write("agent_output.json", '{"items":[]}');
+    fs.unlinkSync(path.join(dir, "aw-prompts/prompt.txt"));
+
+    expect(prepare().warnings).toContainEqual(expect.objectContaining({ field: "prompt" }));
+  });
+
+  it("allows reporting injection from PR artifacts even with a static workflow and no patch", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    const items = [
+      { type: "create_pull_request_artifact", name: "Visual", content: "![After](after.png)", attachments: [{ name: "after.png", data: "iVBORw0KGgo=" }] },
+      { type: "create_pull_request_artifact", name: "Report", artifact_type: "embedded_html", content: "<p>Untrusted report text</p>" },
+    ];
+    write("agent_output.json", JSON.stringify({ items }));
+    const result = prepare();
+    expect(result.eligibility).toEqual({ prompt_injection: true, secret_leak: true, malicious_patch: false });
+    expect(result.prompt).toContain("create_pull_request_artifact");
+    expect(result.prompt).toContain("`attachments`");
+    expect(result.prompt).not.toContain("Untrusted report text");
+    expect(JSON.parse(fs.readFileSync(evidence(result).AGENT_OUTPUT_FILE, "utf8")).items).toEqual(items);
+  });
+
+  it("blocks the complete PR artifact batch if the last report exceeds the evidence budget", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    const report = { type: "create_pull_request_artifact", name: "Tests", content: "a".repeat(32768) };
+    write("agent_output.json", JSON.stringify({ items: [report, { ...report, name: "Benchmarks" }] }));
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("rejects complete issue-artifact evidence above the detector context budget", () => {
@@ -175,7 +231,7 @@ describe("assessment preparation", () => {
     const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));
     expect(fs.statSync(output).size).toBeLessThan(32 * 1024 * 1024);
     expect(fs.statSync(output).size).toBeGreaterThan(64 * 1024);
-    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+    expect(() => prepare()).toThrow(/Artifact publication requires readable, complete agent output/);
   });
 
   it("clips warnings by code point and neutralizes both workflow-command syntaxes in annotations", () => {

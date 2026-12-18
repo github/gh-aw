@@ -487,6 +487,19 @@ var ValidationConfig = map[string]TypeValidationConfig{
 			"record":    {Required: true, Type: "object"},
 		},
 	},
+	"create_pull_request_artifact": {
+		DefaultMax:       1,
+		CustomValidation: "requiresOneOf:content,file",
+		Fields: map[string]FieldValidation{
+			"name":                {Required: true, Type: "string"},
+			"artifact_type":       {Type: "string", Enum: []string{"generic", "embedded_html"}},
+			"content":             {Type: "string", MaxLength: 32 * 1024, RejectIfOversized: true},
+			"file":                {Type: "string"},
+			"attachments":         {Type: "array"},
+			"pull_request_number": {IssueOrPRNumber: true},
+			"head_sha":            {Type: "string"},
+		},
+	},
 	"create_check_run": {
 		DefaultMax: 1,
 		Fields: map[string]FieldValidation{

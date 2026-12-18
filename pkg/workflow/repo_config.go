@@ -425,6 +425,16 @@ var readRepoConfigFile = os.ReadFile
 // An error is returned only when the file exists but cannot be read or fails
 // schema validation.
 func LoadRepoConfig(gitRoot string) (*RepoConfig, error) {
+	return loadRepoConfig(gitRoot, nil)
+}
+
+// LoadCLIRepoConfig also checks the running compiler before executing a command.
+func LoadCLIRepoConfig(gitRoot string) (*RepoConfig, error) {
+	version := GetVersion()
+	return loadRepoConfig(gitRoot, &version)
+}
+
+func loadRepoConfig(gitRoot string, version *string) (*RepoConfig, error) {
 	configPath := filepath.Join(gitRoot, RepoConfigFileName)
 	repoConfigLog.Printf("Loading repo config from %s", configPath)
 
@@ -444,6 +454,15 @@ func LoadRepoConfig(gitRoot string) (*RepoConfig, error) {
 
 	var sections map[string]json.RawMessage
 	if json.Unmarshal(data, &sections) == nil {
+		if value, configured := sections["gh_aw_version"]; configured {
+			var constraint string
+			if err := json.Unmarshal(value, &constraint); err != nil {
+				return nil, fmt.Errorf("expected a version range string: %w", ErrCompilerVersion)
+			}
+			if err := checkCompilerVersion(constraint, version); err != nil {
+				return nil, err
+			}
+		}
 		if settings, configured := sections["work_queue"]; configured {
 			if _, err := workqueue.ParseSettings(settings); err != nil {
 				return nil, fmt.Errorf("%s: %w: %w", RepoConfigFileName, errWorkQueueConfig, err)

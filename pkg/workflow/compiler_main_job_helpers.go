@@ -258,8 +258,8 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 
 	// Add safe-output specific outputs if the workflow uses the safe-outputs feature
 	if data.SafeOutputs != nil {
-		// Issue artifact bodies can exceed the Actions job-output limit. Consumers use the uploaded file.
-		if data.SafeOutputs.CreateIssueArtifact == nil {
+		// Artifact bodies can exceed the Actions job-output limit. Consumers use the uploaded file.
+		if data.SafeOutputs.CreateIssueArtifact == nil && data.SafeOutputs.CreatePullRequestArtifact == nil {
 			outputs["output"] = "${{ steps.collect_output.outputs.output }}"
 		}
 		outputs["output_types"] = "${{ steps.collect_output.outputs.output_types }}"

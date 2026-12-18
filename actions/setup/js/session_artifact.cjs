@@ -9,6 +9,7 @@ const { isLegacyAgyCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./se
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { canonicalSessionJSON } = require("./canonical_session_json.cjs");
+const { redactArtifactToolCalls } = require("./agent_session.cjs");
 
 /** @param {string[]} files @param {unknown} originalError */
 function removeFailedSessionArtifacts(files, originalError) {
@@ -28,7 +29,7 @@ function removeFailedSessionArtifacts(files, originalError) {
  */
 function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   if (!Array.isArray(events)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
-  events = events.map(migrateLegacyAgyCheckpointEvent);
+  events = redactArtifactToolCalls(events.map(migrateLegacyAgyCheckpointEvent));
   if (options.checkpoint && events.some(event => event.type === "session.checkpoint")) throw new Error(`${ERR_VALIDATION}: Remove existing checkpoints before assembling a unified session`);
   const secretValues = options.secretValues ?? collectArtifactSecretValues();
   const redacted = redactManifestValue(events, secretValues, { maskedValues, maskKeys: !!options.rejectStructuralRedaction });

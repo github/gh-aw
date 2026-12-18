@@ -85,6 +85,27 @@ func TestAuditSearchExactDuplicatesWithoutMining(t *testing.T) {
 	}
 }
 
+func TestAuditSearchExactTextPreservesOutcomes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeAuditSearchTestSession(t, dir, `{"type":"tool.execution_complete","data":{"toolName":"read"},"provenance":{"component":"agent","phase":"agent"}}
+{"type":"tool.execution_complete","data":{"toolName":"read","error":{}},"provenance":{"component":"agent","phase":"agent"}}
+`)
+
+	search, err := searchAuditSession(context.Background(), dir, 42, "read", 5)
+	require.NoError(t, err)
+	require.Len(t, search.Matches, 2)
+	assert.Equal(t, 2, search.MatchingEvents)
+	assert.Equal(t, search.Matches[0].Evidence.Text, search.Matches[1].Evidence.Text)
+	for i, match := range search.Matches {
+		assert.Zero(t, match.ClusterID)
+		assert.Equal(t, 1, match.Occurrences)
+		assert.Equal(t, 1, match.MatchingOccurrences)
+		require.Len(t, match.References, 1)
+		assert.Equal(t, i+2, match.References[0].Line)
+	}
+}
+
 func TestAuditSearchOutcomePartitions(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"success", "isError", "exitCode", "status", "result", "decision", "event", "toolName", "error", "errorCode", "numericErrorCode", "resultKind", "resultIsError", "scalarType"} {
@@ -116,7 +137,7 @@ func TestAuditSearchOutcomePartitions(t *testing.T) {
 			}
 			require.NotEqual(t, docs[0].outcome, docs[1].outcome)
 			cluster := agentdrain.Cluster{ID: 1, Size: 2, Template: []string{"<*>"}}
-			original := map[string]agentdrain.Cluster{auditEvidenceClusterKey(docs[0]): cluster}
+			original := map[auditEvidenceGroupKey]agentdrain.Cluster{auditEvidenceClusterKey(docs[0]): cluster}
 			partitions := partitionAuditEvidenceOutcomes(docs, original)
 			require.Len(t, partitions, 2)
 			assert.NotEqual(t, docs[0].clusterID, docs[1].clusterID)
@@ -157,12 +178,13 @@ func TestAuditSearchGroupingMustSaveExcerptBytes(t *testing.T) {
 		{stage: "tool", clusterID: 1, text: "timeout 2"},
 	}
 	ranked := []auditSearchRank{{index: 0}, {index: 1}}
-	clusters := map[string]agentdrain.Cluster{
-		"tool:1": {Template: []string{strings.Repeat("template ", 100)}},
+	key := auditEvidenceClusterKey(docs[0])
+	clusters := map[auditEvidenceGroupKey]agentdrain.Cluster{
+		key: {Template: []string{strings.Repeat("template ", 100)}},
 	}
 	assert.Empty(t, auditEvidenceUsefulGroups(docs, ranked, clusters, "timeout"))
-	clusters["tool:1"] = agentdrain.Cluster{Template: []string{"timeout"}}
-	assert.Contains(t, auditEvidenceUsefulGroups(docs, ranked, clusters, "timeout"), "tool:1")
+	clusters[key] = agentdrain.Cluster{Template: []string{"timeout"}}
+	assert.Contains(t, auditEvidenceUsefulGroups(docs, ranked, clusters, "timeout"), key)
 }
 
 func TestAuditSearchUncrowdedSkipsMiner(t *testing.T) {
