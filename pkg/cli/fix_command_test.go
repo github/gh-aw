@@ -674,8 +674,8 @@ func TestGetAllCodemods(t *testing.T) {
 		if cm.Description == "" {
 			t.Error("Codemod has empty Description")
 		}
-		if cm.Apply == nil {
-			t.Error("Codemod has nil Apply function")
+		if cm.Apply == nil && cm.Advise == nil {
+			t.Error("Codemod has no transformation or recommendation")
 		}
 	}
 

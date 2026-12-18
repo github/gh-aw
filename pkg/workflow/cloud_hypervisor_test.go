@@ -124,6 +124,12 @@ sandbox:
       port: 3000
       healthcheck: /health
       sensitivity: trusted
+      browser:
+        image: ghcr.io/example/browser@sha256:`+strings.Repeat("c", 64)+`
+        readiness_timeout: 100
+        receipts: false
+        limits:
+          shm_limit: 256m
 ---
 Check the server health.
 `)
@@ -135,7 +141,14 @@ Check the server health.
 	assert.Contains(t, lock, `"${awf_runner_args[@]}"`)
 	assert.Contains(t, lock, "cloud_hypervisor_setup_bundle.sh")
 	assert.NotContains(t, lock, "cloud_hypervisor_setup_enclave_artifacts.sh")
-	assert.Contains(t, lock, "enclave_http_request")
+	assert.Contains(t, lock, `"tools": ["enclave_http_request", "enclave_browser_run", "enclave_browser_open", "enclave_browser_action", "enclave_browser_close"]`)
+	assert.Contains(t, lock, `export AWF_ENCLAVE_MCP_READINESS_TIMEOUT_MS="190000"`)
+	config := strings.ReplaceAll(lock, `\"`, `"`)
+	assert.Contains(t, config, `"browser":{"image":"ghcr.io/example/browser@sha256:`+strings.Repeat("c", 64)+`"`)
+	assert.Contains(t, config, `"receipts":false`)
+	assert.Contains(t, config, `"shm_limit":"256m"`)
+	assert.NotContains(t, config, `"sensitivity"`)
+	assert.NotContains(t, lock, "--host-github-token")
 }
 
 func TestCloudHypervisorRunnerScripts(t *testing.T) {
