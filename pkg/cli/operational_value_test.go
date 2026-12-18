@@ -69,11 +69,23 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 		{"ambiguous records do not fall back to merge record", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords = nil, 2 }, "unavailable", "adoption_missing", nil},
 		{"automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
 			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
 		}, "attributed", "all_gates_passed", new(5.0)},
+		{"automation acceptance without actor", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+		}, "unavailable", "adoption_missing", nil},
+		{"automation acceptance claiming human verification", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", true
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
+		}, "unavailable", "adoption_missing", nil},
+		{"unsupported lifecycle acceptance kind", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind = "lifecycle"
+		}, "unavailable", "adoption_missing", nil},
 		{"version one excludes automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
 			w.Policy = defaultValueWindowPolicy()
 			w.Policy.Version, w.Policy.Overlap = 1, "workflow"
 			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
 		}, "unavailable", "adoption_missing", nil},
 		{"not merged", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Signal = "completed" }, "unavailable", "adoption_missing", nil},
 		{"snapshot only", func(w *valueWindow, _ *[]valueOutput) { w.Survival = nil }, "pending", "post_adoption_window_incomplete", nil},
@@ -108,6 +120,9 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 			assert.Equal(t, tt.status, window.Status)
 			assert.Equal(t, tt.reason, window.Reason)
 			assert.Equal(t, tt.value, window.Attributed)
+			if tt.reason == "adoption_missing" {
+				assert.Empty(t, window.AcceptanceKind)
+			}
 			if window.Status == "attributed" {
 				want := "merge_record"
 				if window.Adoption != nil {

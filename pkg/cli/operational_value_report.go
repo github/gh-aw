@@ -298,8 +298,9 @@ func valueAcceptanceKind(window *valueWindow) string {
 		a := record.Adoption
 		if record.Delivery.State != "delivered" || a.State != "accepted" || a.Coverage != "available" ||
 			a.Source != "github-api" || a.Signal != "merged" || !a.At.Equal(window.MergedAt) ||
-			a.AcceptanceKind == "" || a.AcceptanceKind == "fallback_delivery" ||
-			a.AcceptanceKind == "explicit_human" && !a.HumanVerified {
+			a.AcceptanceKind == "explicit_human" && !a.HumanVerified ||
+			a.AcceptanceKind == "automation" && (a.HumanVerified || a.Actor.Login == "") ||
+			a.AcceptanceKind != "explicit_human" && a.AcceptanceKind != "automation" {
 			return ""
 		}
 		if policyVersion == 1 && a.AcceptanceKind != "explicit_human" {
