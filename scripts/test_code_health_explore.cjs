@@ -197,7 +197,7 @@ test("unavailable history does not prevent sampling or choosing a lens", t => {
   assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
 });
 
-test("both code-health reviews publish into one bounded weekday queue with guarded searches and a read-only checkout", () => {
+test("both code-health reviews publish from a read-only checkout without duplicate searches and share a bounded weekday queue", () => {
   const lockFiles = readdirSync(WORKFLOWS_DIR)
     .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
     .sort();
@@ -219,12 +219,10 @@ test("both code-health reviews publish into one bounded weekday queue with guard
     assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
 
     const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
-    const githubTools = toolConfig.permissions.allowedTools.filter(tool => tool === "github" || tool.startsWith("github("));
-    assert.deepEqual(githubTools.sort(), ["github(search_issues)", "github(search_pull_requests)"], `${name}: only allow duplicate searches`);
-    assert.ok(content.includes('"repos": "public"'), `${name}: retain public repository scope`);
-    assert.ok(content.includes('"min-integrity": "approved"'), `${name}: retain approved integrity policy`);
-    assert.ok(content.includes('"blocked-users": ${GH_AW_GUARD_BLOCKED_USERS}'), `${name}: retain configured user filters`);
-    assert.ok(!content.includes('"tool-call-limits":'), `${name}: gateway v0.5.21 rejects call limits during guard initialization`);
+    for (const toolName of ["search_issues", "search_pull_requests"]) {
+      assert.equal(handler({ kind: "mcp", serverName: "github", toolName }).kind, "reject", `${name}: disallow ${toolName}`);
+    }
+    assert.equal(handler({ kind: "mcp", serverName: "safeoutputs", toolName: "create_issue" }).kind, "approve-once", `${name}: allow verified findings`);
 
     const schedule = content.match(/- cron: "(\d+) ([\d,]+) \* \* 1-5"/);
     assert.ok(schedule, `${name}: expected weekday schedule`);
@@ -245,6 +243,8 @@ test("both code-health reviews publish into one bounded weekday queue with guard
     assert.deepEqual(issue.labels, ["code-health", "code-health-finding", architecture ? "code-structure" : "code-correctness"]);
     assert.equal(issue.max, 1);
     assert.equal(issue.expires, 7 * 24);
+    assert.equal(issue.deduplicate_by_title, undefined);
+    assert.equal(issue.deduplicate_by_labels, undefined);
 
     const cooldown = architecture ? 30 : 14;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";
