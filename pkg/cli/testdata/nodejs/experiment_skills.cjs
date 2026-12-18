@@ -17,11 +17,12 @@ global.core = {
     async write() {},
   },
 };
-const directory = path.join(root, ".github/skills/review");
 global.exec = {
-  async exec() {
-    fs.mkdirSync(directory, { recursive: true });
-    fs.writeFileSync(path.join(directory, "SKILL.md"), "Review the changes");
+  async exec(_command, args) {
+    const installRoot = args[args.indexOf("--dir") + 1];
+    const installDirectory = path.join(installRoot, "review");
+    fs.mkdirSync(installDirectory, { recursive: true });
+    fs.writeFileSync(path.join(installDirectory, "SKILL.md"), "Review the changes");
   },
 };
 Object.assign(process.env, {
