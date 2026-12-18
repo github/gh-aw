@@ -475,14 +475,14 @@ runtimes:
 on: workflow_dispatch
 engine: claude
 strict: false
-network:
-  firewall:
-    args:
-      - --config=/tmp/custom-awf-config.json
 ---
 # Test
 `), 0600))
-		_, _, _, err := extractWorkflowDomainConfig(path)
+		compiler := workflow.NewCompiler()
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		data.Network.Firewall = &workflow.FirewallConfig{Args: []string{"--config=/tmp/custom-awf-config.json"}}
+		_, _, err = compiler.AgentFirewallDomains(data)
 		require.ErrorContains(t, err, "raw AWF domain override")
 	})
 
