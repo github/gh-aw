@@ -130,8 +130,9 @@ function isSourceCandidate(path) {
 }
 
 function recentCommitCounts(target) {
+  // Rename detection can require uncached blobs in the credential-free checkout.
   // -m includes merges; the extra NUL separates commits from NUL-delimited filenames.
-  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
+  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--no-renames", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
