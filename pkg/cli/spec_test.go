@@ -338,7 +338,7 @@ func TestSpec_Constants_CheckState(t *testing.T) {
 func TestSpec_Constants_DockerImages(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "ghcr.io/zizmorcore/zizmor:1.33.1@sha256:9c2563b5fb56e9f5e9cb5b6cf10b9ab0dc6a6d1c1b1e24165bcdf9c8c85a9584", cli.ZizmorImage, "ZizmorImage should match the README specification")
-	assert.Equal(t, "ghcr.io/boostsecurityio/poutine:1.1.6@sha256:f51a9094a94d5842328a89f11175dfbec7ca7cf148c7fdd0030d1747cff7df7f", cli.PoutineImage, "PoutineImage should match the README specification")
+	assert.Equal(t, "ghcr.io/boostsecurityio/poutine:1.1.7@sha256:14eeef60f4af81a0216c06814904d22ab559ab43634b9fd1c31d922987e05fba", cli.PoutineImage, "PoutineImage should match the README specification")
 	assert.Equal(t, "rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667", cli.ActionlintImage, "ActionlintImage should match the README specification")
 	assert.Equal(t, "ghcr.io/vigilant-llc/runner-guard:3.1.5@sha256:35ae194da08cac6113a21387846092a7cd9ad4183abb5d901087fb95cb459e9c", cli.RunnerGuardImage, "RunnerGuardImage should match the README specification")
 }

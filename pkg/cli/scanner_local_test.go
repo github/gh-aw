@@ -53,7 +53,7 @@ func TestLocalScannerPathVersionSelection(t *testing.T) {
 		{"zizmor", "zizmor 1.9.9", false},
 		{"zizmor", "zizmor 1.33.1-rc.1", false},
 		{"zizmor", "zizmor unknown", false},
-		{"poutine", "poutine version v1.1.6", true},
+		{"poutine", "poutine version v1.1.7", true},
 		{"poutine", "poutine 1.2.0", true},
 		{"poutine", "poutine 1.1.5", false},
 		{"actionlint", "1.7.12\ninstalled by building from source\nbuilt with go1.25", true},
@@ -150,7 +150,7 @@ func TestLocalScannerCommandsAndDockerFallback(t *testing.T) {
 	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	zizmor := installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
-	poutine := installTestScanner(t, dir, "poutine", "poutine 1.1.6")
+	poutine := installTestScanner(t, dir, "poutine", "poutine 1.1.7")
 	docker := installTestScanner(t, dir, "docker", "docker")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
@@ -248,7 +248,7 @@ func TestPrepareDockerImagesUsesLocalScanners(t *testing.T) {
 	t.Setenv(localScannerTrustEnv, "true")
 	dir := t.TempDir()
 	installTestScanner(t, dir, "zizmor", "zizmor 1.33.1")
-	installTestScanner(t, dir, "poutine", "poutine 1.1.6")
+	installTestScanner(t, dir, "poutine", "poutine 1.1.7")
 	t.Setenv("PATH", dir)
 	ResetDockerPullState()
 	t.Cleanup(ResetDockerPullState)

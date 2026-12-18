@@ -20,7 +20,7 @@ const (
 	localScannerTrustEnv = "GH_AW_TRUST_LOCAL_SCANNERS"
 
 	minZizmorVersion     = "1.33.1"
-	minPoutineVersion    = "1.1.6"
+	minPoutineVersion    = "1.1.7"
 	minActionlintVersion = "1.7.12"
 	minSyftVersion       = "1.57.2"
 	minGrypeVersion      = "0.122.1"

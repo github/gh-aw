@@ -32,13 +32,13 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.340"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.345"},
 		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
-		{"Codex", DefaultCodexVersion, "0.175.0"},
+		{"Codex", DefaultCodexVersion, "0.176.1"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
-		{"Pi CLI", DefaultPiVersion, "1.8.0"},
+		{"Pi CLI", DefaultPiVersion, "1.9.1"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.3.0"},
 		{"Firewall", DefaultFirewallVersion, "v0.29.32"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
@@ -74,8 +74,8 @@ func TestDefaultCopilotChecksumsSHA256(t *testing.T) {
 func TestDefaultPlaywrightCLIVersionOutsideCooldownWindow(t *testing.T) {
 	t.Parallel()
 	const (
-		expectedVersion    Version = "0.1.25"
-		publishedAtRFC3339         = "2026-11-18T18:55:19Z"
+		expectedVersion    Version = "0.1.26"
+		publishedAtRFC3339         = "2026-12-10T22:32:31Z"
 		minReleaseAge              = 72 * time.Hour
 	)
 
