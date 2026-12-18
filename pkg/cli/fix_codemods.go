@@ -10,7 +10,7 @@ import (
 
 var fixCodemodsLog = logger.New("cli:fix_codemods")
 
-// Codemod represents a single code transformation that can be applied to workflow files
+// Codemod represents a workflow transformation or a non-blocking recommendation.
 type Codemod struct {
 	ID           string // Unique identifier for the codemod
 	Name         string // Human-readable name
@@ -18,6 +18,9 @@ type Codemod struct {
 	IntroducedIn string // Version where this codemod was introduced
 	Guided       bool   // If true, errors from Apply are guided/manual-fix errors (not auto-correctable)
 	Apply        func(content string, frontmatter map[string]any) (string, bool, error)
+	// Advise optionally returns a recommendation from the final frontmatter in fix.
+	// An advisory-only codemod does not need an Apply function.
+	Advise func(frontmatter map[string]any) string
 	// ApplyWithContext is an optional extension of Apply that also receives the absolute path of the
 	// workflow file being processed. Codemods that need to resolve imported tools or included files
 	// to derive the effective configuration should set this field; fix_command.go will call it in
@@ -27,6 +30,10 @@ type Codemod struct {
 	// ApplyWithContextAndOptions optionally receives the import-resolution mode used by format.
 	// It takes precedence over ApplyWithContext when formatting a workflow.
 	ApplyWithContextAndOptions func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error)
+}
+
+func isAdvisoryOnly(codemod Codemod) bool {
+	return codemod.Advise != nil && codemod.Apply == nil && codemod.ApplyWithContext == nil && codemod.ApplyWithContextAndOptions == nil
 }
 
 // GuidedError is returned when a codemod with Guided: true emits an error.
@@ -68,6 +75,7 @@ func getEarlyCodemods() []Codemod {
 		getWorkflowDispatchAwContextRemovalCodemod(),
 		getMCPScriptsModeCodemod(),
 		getUploadAssetsCodemod(),
+		getImageAssetAdvisoryCodemod(),
 		getMigrateWritePermissionsToReadCodemod(),
 		getExpandPermissionsShorthandCodemod(), // Fix permissions: read -> permissions: read-all
 		getAgentTaskToAgentSessionCodemod(),

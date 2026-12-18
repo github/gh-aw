@@ -46,6 +46,17 @@ Keep this Markdown exactly.
 	assert.Contains(t, formatted, "# Workflow\n\nKeep this Markdown exactly.")
 }
 
+func TestFormatWorkflowContentSkipsImageAssetAdvisory(t *testing.T) {
+	t.Parallel()
+	input := "---\nsafe-outputs:\n  upload-asset: null\n---\n"
+
+	formatted, applied, err := formatWorkflowContentWithOptions(input, "workflow.md", GetAllCodemods(), false)
+	require.NoError(t, err)
+	assert.Contains(t, formatted, "upload-asset: null")
+	assert.NotContains(t, applied, "upload-asset-image-advisory")
+	assert.NotContains(t, applied, getImageAssetAdvisoryCodemod().Name)
+}
+
 func TestFormatWorkflowContentRoundTrips(t *testing.T) {
 	t.Parallel()
 	tests := map[string]string{
