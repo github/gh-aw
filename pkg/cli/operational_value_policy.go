@@ -27,7 +27,7 @@ func defaultValueWindowPolicy() valueWindowPolicy {
 	return valueWindowPolicy{
 		Version: 2, Baseline: "exact_parent", BeforeDays: 7, AfterDays: 7,
 		DurabilityDays: 7, SampleEveryHours: 24, TrendEveryDays: 7,
-		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "changed_files",
+		MinimumBefore: 7, MinimumAfter: 7, IsolationBeforeDays: 7, IsolationAfterDays: 7, Overlap: "none",
 	}
 }
 
@@ -57,7 +57,7 @@ func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy
 			case 1:
 				policy.Overlap = "workflow"
 			case 2:
-				policy.Overlap = "changed_files"
+				policy.Overlap = "none"
 			}
 		}
 		if err := decodeValueDeclaration(recipe.Window, &policy); err != nil {
@@ -69,8 +69,8 @@ func resolveValuePolicy(recipe *valueRecipe, baseline string) (valueWindowPolicy
 
 func validateValueWindowPolicy(p valueWindowPolicy) error {
 	if !slices.Contains([]int{1, 2}, p.Version) || !slices.Contains([]string{"exact_parent", "paired_observation"}, p.Baseline) ||
-		p.Overlap != "workflow" && p.Overlap != "changed_files" {
-		return errors.New("window requires version 1 or 2, baseline exact_parent or paired_observation, and overlap workflow or changed_files")
+		!slices.Contains([]string{"none", "workflow", "changed_files"}, p.Overlap) {
+		return errors.New("window requires version 1 or 2, baseline exact_parent or paired_observation, and overlap none, workflow or changed_files")
 	}
 	for _, days := range []int{p.BeforeDays, p.AfterDays, p.DurabilityDays, p.TrendEveryDays} {
 		if days < 1 || days > 365 {
@@ -143,6 +143,9 @@ func prepareValueOverlap(git valueGit, definition valueMeasurementDefinition, ou
 
 func valueOverlapReason(window *valueWindow, outputs []valueOutput) string {
 	policy := window.Policy.resolved()
+	if policy.Overlap == "none" {
+		return "" // Each window credits only its own exact-parent change; survival rejects one a neighbor undid.
+	}
 	for _, other := range outputs {
 		delta := other.Merged.Sub(window.MergedAt)
 		if other.PR == window.PR || other.Merged.IsZero() ||

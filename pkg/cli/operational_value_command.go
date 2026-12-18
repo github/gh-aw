@@ -60,7 +60,7 @@ declared measurements without fetching history or executing user code.
 Imported evidence never substitutes for native adoption or survival proof.
 
 One shared pipeline handles weekly/daily sampling, native adoption joins,
-isolated merge windows, and full-window file survival. Recipe version 1 keeps
+merge windows, and intact merged changes through durability. Recipe version 1 keeps
 human-only adoption and defaults to workflow-wide overlap; version 2 accepts
 human or automation lifecycle merges, or exact GitHub merge metadata when no
 lifecycle record exists and the recipe pins author_login. Without a recipe,
