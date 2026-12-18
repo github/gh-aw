@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,26 +55,54 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 	}{
 		{"attained", func(*valueWindow, *[]valueOutput) {}, "attributed", "all_gates_passed", new(5.0)},
 		{"observed zero", func(w *valueWindow, _ *[]valueOutput) { w.Change.Value = new(0.0) }, "attributed", "all_gates_passed", new(0.0)},
-		{"no native evidence", func(w *valueWindow, _ *[]valueOutput) { w.Adoption = nil }, "unavailable", "native_human_adoption_missing", nil},
+		{"no record or merge metadata", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords, w.mergeVerified = nil, 0, false }, "unavailable", "adoption_missing", nil},
+		{"merge record without lifecycle record", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, true
+		}, "attributed", "all_gates_passed", new(5.0)},
+		{"merge record without verified producer", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, false
+		}, "unavailable", "adoption_missing", nil},
+		{"version one excludes merge record fallback", func(w *valueWindow, _ *[]valueOutput) {
+			w.Policy = defaultValueWindowPolicy()
+			w.Policy.Version, w.Policy.Overlap = 1, "workflow"
+			w.Adoption, w.adoptionRecords, w.producerVerified = nil, 0, true
+		}, "unavailable", "adoption_missing", nil},
+		{"ambiguous records do not fall back to merge record", func(w *valueWindow, _ *[]valueOutput) { w.Adoption, w.adoptionRecords = nil, 2 }, "unavailable", "adoption_missing", nil},
+		{"automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
+		}, "attributed", "all_gates_passed", new(5.0)},
+		{"automation acceptance without actor", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+		}, "unavailable", "adoption_missing", nil},
+		{"automation acceptance claiming human verification", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", true
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
+		}, "unavailable", "adoption_missing", nil},
+		{"unsupported lifecycle acceptance kind", func(w *valueWindow, _ *[]valueOutput) {
+			w.Adoption.Adoption.AcceptanceKind = "lifecycle"
+		}, "unavailable", "adoption_missing", nil},
+		{"version one excludes automation acceptance", func(w *valueWindow, _ *[]valueOutput) {
+			w.Policy = defaultValueWindowPolicy()
+			w.Policy.Version, w.Policy.Overlap = 1, "workflow"
+			w.Adoption.Adoption.AcceptanceKind, w.Adoption.Adoption.HumanVerified = "automation", false
+			w.Adoption.Adoption.Actor = lifecycle.Actor{Login: "github-actions[bot]", Type: "Bot"}
+		}, "unavailable", "adoption_missing", nil},
+		{"not merged", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Signal = "completed" }, "unavailable", "adoption_missing", nil},
 		{"snapshot only", func(w *valueWindow, _ *[]valueOutput) { w.Survival = nil }, "pending", "post_adoption_window_incomplete", nil},
 		{"short survival window", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Through = merged.Add(6 * 24 * time.Hour) }, "pending", "post_adoption_window_incomplete", nil},
 		{"cutoff before window end", func(w *valueWindow, _ *[]valueOutput) { w.End = nil }, "pending", "post_adoption_window_incomplete", nil},
-		{"fallback", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.AcceptanceKind = "fallback_delivery" }, "unavailable", "native_human_adoption_missing", nil},
-		{"not human", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.HumanVerified = false }, "unavailable", "native_human_adoption_missing", nil},
-		{"not native", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Source = "other" }, "unavailable", "native_human_adoption_missing", nil},
-		{"provider unavailable", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Coverage = "unavailable" }, "unavailable", "native_human_adoption_missing", nil},
-		{"wrong decision clock", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.At = merged.Add(time.Second) }, "unavailable", "native_human_adoption_missing", nil},
+		{"fallback", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.AcceptanceKind = "fallback_delivery" }, "unavailable", "adoption_missing", nil},
+		{"unverified human", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.HumanVerified = false }, "unavailable", "adoption_missing", nil},
+		{"not native", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Source = "other" }, "unavailable", "adoption_missing", nil},
+		{"provider unavailable", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Coverage = "unavailable" }, "unavailable", "adoption_missing", nil},
+		{"wrong decision clock", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.At = merged.Add(time.Second) }, "unavailable", "adoption_missing", nil},
 		{"invalid measurement delta", func(w *valueWindow, _ *[]valueOutput) { w.Change = valueChange{Reason: "schema_population_changed"} }, "unavailable", "schema_population_changed", nil},
-		{"touched file", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched = 1 }, "unavailable", "changed_files_touched_in_window", nil},
-		{"shared batch", func(_ *valueWindow, outputs *[]valueOutput) {
-			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged})
-		}, "unavailable", "shared_workflow_merge_window", nil},
-		{"neighbor before", func(_ *valueWindow, outputs *[]valueOutput) {
-			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(-valueWindowDuration)})
-		}, "unavailable", "shared_workflow_merge_window", nil},
-		{"neighbor after", func(_ *valueWindow, outputs *[]valueOutput) {
-			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(valueWindowDuration)})
-		}, "unavailable", "shared_workflow_merge_window", nil},
+		{"touched file with the merged change intact", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched = 1 }, "attributed", "all_gates_passed", new(5.0)},
+		{"merged change undone", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched, w.Survival.Intact = 1, false }, "unavailable", "merged_change_not_intact", nil},
+		{"same-workflow neighbors do not block by default", func(_ *valueWindow, outputs *[]valueOutput) {
+			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(-valueWindowDuration)}, valueOutput{PR: 3, Merged: merged.Add(valueWindowDuration)})
+		}, "attributed", "all_gates_passed", new(5.0)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -81,7 +110,8 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 			window := valueWindow{
 				PR: output.PR, MergedAt: merged, Change: valueChange{Value: new(5.0)},
 				Before: valueSnapshot{Value: new(0.0)}, After: valueSnapshot{Value: new(5.0)},
-				Adoption: &adoption, End: &valueSnapshot{At: merged.Add(valueWindowDuration), Value: new(5.0)}, Survival: &valueSurvival{Through: merged.Add(valueWindowDuration)},
+				Adoption: &adoption, End: &valueSnapshot{At: merged.Add(valueWindowDuration), Value: new(5.0)}, Survival: &valueSurvival{Through: merged.Add(valueWindowDuration), Intact: true},
+				mergeVerified: true, adoptionRecords: 1,
 			}
 			outputs := []valueOutput{output}
 			tt.change(&window, &outputs)
@@ -89,6 +119,16 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 			assert.Equal(t, tt.status, window.Status)
 			assert.Equal(t, tt.reason, window.Reason)
 			assert.Equal(t, tt.value, window.Attributed)
+			if tt.reason == "adoption_missing" {
+				assert.Empty(t, window.AcceptanceKind)
+			}
+			if window.Status == "attributed" {
+				want := "merge_record"
+				if window.Adoption != nil {
+					want = window.Adoption.Adoption.AcceptanceKind
+				}
+				assert.Equal(t, want, window.AcceptanceKind)
+			}
 		})
 	}
 	for _, change := range []func(*lifecycle.Record){
@@ -101,9 +141,18 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 	} {
 		mismatch := record
 		change(&mismatch)
-		assert.Nil(t, findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"wrong": mismatch}))
+		found, matches := findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"wrong": mismatch})
+		assert.Nil(t, found)
+		assert.Zero(t, matches)
 	}
-	assert.Nil(t, findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"one": record, "two": record}), "ambiguous deliveries cannot establish attribution")
+	cased := record
+	cased.Host, cased.Repository = "GitHub.com", "GitHub/Gh-Aw"
+	found, matches := findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"cased": cased})
+	require.NotNil(t, found)
+	assert.Equal(t, 1, matches)
+	found, matches = findValueAdoption(measurement.definition(), output, map[string]lifecycle.Record{"one": record, "two": record})
+	assert.Nil(t, found, "ambiguous deliveries cannot establish attribution")
+	assert.Equal(t, 2, matches)
 }
 
 func valueTestGit(t *testing.T) (valueGit, func(string, map[string]string) string) {
@@ -113,6 +162,11 @@ func valueTestGit(t *testing.T) (valueGit, func(string, map[string]string) strin
 	require.NoError(t, err)
 	_, err = git.run("remote", "add", "origin", "https://github.com/github/gh-aw")
 	require.NoError(t, err)
+	// Presentation settings must not leak into the diffs the report parses.
+	for _, setting := range [][2]string{{"color.diff", "always"}, {"diff.noprefix", "true"}, {"diff.relative", "true"}} {
+		_, err = git.run("config", setting[0], setting[1])
+		require.NoError(t, err)
+	}
 	commit := func(clock string, files map[string]string) string {
 		t.Helper()
 		for name, content := range files {
@@ -173,6 +227,7 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	}
 	require.NotNil(t, window.Survival)
 	assert.Zero(t, window.Survival.Touched)
+	assert.True(t, window.Survival.Intact)
 	assert.Equal(t, 1, window.Survival.Files)
 	pending, err := buildValueWindow(git, measurement, tip, output, output.Merged.Add(2*24*time.Hour), []valueOutput{output}, nil)
 	require.NoError(t, err)
@@ -189,10 +244,114 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	survival, err = git.survival(tip, parent, merge, valueTestTime(t, "2026-10-13T12:00:00Z"))
 	require.NoError(t, err)
 	assert.Equal(t, 1, survival.Touched)
+	assert.True(t, survival.Intact, "appending to the file the merge created keeps its line")
+	// A later commit may edit the same file elsewhere; the merge's own lines still stand.
+	lines := func(edit map[int]string) string {
+		var b strings.Builder
+		for i := 1; i <= 12; i++ {
+			if s, ok := edit[i]; ok {
+				b.WriteString(s + "\n")
+			} else {
+				fmt.Fprintf(&b, "line %d\n", i)
+			}
+		}
+		return b.String()
+	}
+	base := commit("2026-10-14T12:00:00Z", map[string]string{"notes.md": lines(nil)})
+	merged := commit("2026-10-15T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "merged"})})
+	commit("2026-10-16T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "merged", 11: "neighbor"})})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-17T12:00:00Z"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, survival.Touched)
+	assert.True(t, survival.Intact, "an edit elsewhere in the file leaves the merged change intact")
+	commit("2026-10-17T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "reworked", 11: "neighbor"})})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-18T12:00:00Z"))
+	require.NoError(t, err)
+	assert.Equal(t, 2, survival.Touched)
+	assert.False(t, survival.Intact, "rewriting the merged line undoes it")
+	// Identical content elsewhere in the file cannot stand in for a reverted change.
+	block := func(first string) string {
+		return "ctx1\nctx2\nctx3\n" + first + "\nctx4\nctx5\nctx6\n" + "ctx1\nctx2\nctx3\nnew\nctx4\nctx5\nctx6\n"
+	}
+	base = commit("2026-10-19T12:00:00Z", map[string]string{"blocks.md": block("old")})
+	merged = commit("2026-10-20T12:00:00Z", map[string]string{"blocks.md": block("new")})
+	commit("2026-10-21T12:00:00Z", map[string]string{"blocks.md": block("old")})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-22T12:00:00Z"))
+	require.NoError(t, err)
+	assert.False(t, survival.Intact, "a reverted block must not match an identical block elsewhere")
+	// A later commit restoring lines the merge deleted undoes the deletion.
+	base = commit("2026-10-23T12:00:00Z", map[string]string{"gone.md": "keep\ndrop\nkeep too\n"})
+	merged = commit("2026-10-24T12:00:00Z", map[string]string{"gone.md": "keep\nkeep too\n"})
+	commit("2026-10-25T12:00:00Z", map[string]string{"gone.md": "keep\ndrop\nkeep too\n"})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-26T12:00:00Z"))
+	require.NoError(t, err)
+	assert.False(t, survival.Intact, "restoring deleted lines undoes the merge")
 	_, err = git.prepare(measurement.definition(), "main", valueTestTime(t, "2026-12-01T12:00:00Z"))
 	require.ErrorContains(t, err, "does not cover")
 	_, err = git.prepare(measurement.definition(), "--help", cutoff)
 	require.ErrorContains(t, err, "must not start")
+}
+
+func TestOperationalValueDefaultOverlap(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		name := "disjoint files"
+		if shared {
+			name = "shared file"
+		}
+		t.Run(name, func(t *testing.T) {
+			git, commit := valueTestGit(t)
+			commit("2026-09-20T12:00:00Z", map[string]string{
+				"pkg/parser/schemas/main_workflow_schema.json": `{"properties":{"a":{},"b":{},"c":{}}}`,
+				".github/workflows/base.md":                    "a:\n",
+			})
+			first := commit("2026-09-28T12:00:00Z", map[string]string{"schema-demos/b.md": "b:\n"})
+			secondFiles := map[string]string{"schema-demos/c.md": "c:\n"}
+			if shared {
+				secondFiles = map[string]string{"schema-demos/b.md": "b:\nc:\n"}
+			}
+			second := commit("2026-09-29T12:00:00Z", secondFiles)
+			tip := commit("2026-10-10T12:00:00Z", nil)
+			dir := t.TempDir()
+			t.Setenv("GH_AW_TEST_VALUE_RESPONSES", dir)
+			installOutcomeAPIFixture(t, `case "$6" in
+repos/github/gh-aw/pulls/1) cat "$GH_AW_TEST_VALUE_RESPONSES/1.json" ;;
+repos/github/gh-aw/pulls/2) cat "$GH_AW_TEST_VALUE_RESPONSES/2.json" ;;
+*) exit 1 ;;
+esac`)
+			var outputs []valueOutput
+			records := make(map[string]lifecycle.Record)
+			for i, sha := range []string{first, second} {
+				pr := i + 1
+				merged := valueTestTime(t, "2026-09-28T12:00:00Z").Add(valueDays(i))
+				output := valueOutput{PR: pr, URL: fmt.Sprintf("https://github.com/github/gh-aw/pull/%d", pr), RunID: int64(pr),
+					Delivered: merged.Add(-time.Hour), Merged: merged, producerVerified: true}
+				payload, err := json.Marshal(map[string]any{"html_url": output.URL, "merged_at": merged, "merge_commit_sha": sha, "commits": 1})
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", pr)), payload, 0o600))
+				outputs = append(outputs, output)
+				if pr == 1 { // PR 2 has no lifecycle record; its merge metadata and pinned author establish adoption.
+					record := valueTestRecord(t, output)
+					records[record.ID] = record
+				}
+			}
+			options := valueReportOptions{Start: valueTestTime(t, "2026-09-21T12:00:00Z"), End: valueTestTime(t, "2026-10-07T12:00:00Z")}
+			options.ObservedAt = options.End
+			report, err := buildOperationalValueReport(git, schemaCoverageMeasurement{}, tip, options, outputs, records)
+			require.NoError(t, err)
+			require.Len(t, report.Windows, 2)
+			if shared { // The second merge appends to the file the first created; the first merge's line still stands.
+				assert.Equal(t, 1, report.Windows[0].Survival.Touched)
+				assert.True(t, report.Windows[0].Survival.Intact)
+			}
+			for _, window := range report.Windows {
+				assert.Equal(t, "all_gates_passed", window.Reason)
+				assert.Equal(t, new(1.0), window.Attributed)
+			}
+			assert.Equal(t, "explicit_human", report.Windows[0].AcceptanceKind)
+			assert.Equal(t, "merge_record", report.Windows[1].AcceptanceKind)
+			assert.Equal(t, new(2.0), report.AttributedValue)
+		})
+	}
 }
 
 func TestOperationalValueReportAndSearch(t *testing.T) {
@@ -225,6 +384,7 @@ func TestOperationalValueReportAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, outputs, 1)
 	assert.Equal(t, int64(42), outputs[0].RunID)
+	assert.False(t, outputs[0].producerVerified, "an unpinned PR author is not producer identity evidence")
 	record := valueTestRecord(t, outputs[0])
 	writeResponse(map[string]any{"html_url": outputs[0].URL, "merged_at": outputs[0].Merged, "merge_commit_sha": merge, "commits": 1})
 	start, end, err := operationalValueDates(operationalValueConfig{Start: "2026-09-21", End: "2026-10-06"}, valueTestTime(t, "2026-11-17T12:00:00Z"))
@@ -244,6 +404,20 @@ func TestOperationalValueReportAndSearch(t *testing.T) {
 	assert.Contains(t, text.String(), "verified subtotal")
 	report, err = buildOperationalValueReport(git, measurement, tip, options, outputs, nil)
 	require.NoError(t, err)
+	require.Len(t, report.Windows, 1)
+	assert.Equal(t, "adoption_missing", report.Windows[0].Reason, "unverified PR authors cannot establish producer identity")
+	assert.Nil(t, report.AttributedValue)
+	verifiedOutputs := append([]valueOutput(nil), outputs...)
+	verifiedOutputs[0].producerVerified = true
+	report, err = buildOperationalValueReport(git, measurement, tip, options, verifiedOutputs, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "merge_record", report.Windows[0].AcceptanceKind, "pinned producer identity plus verified merge metadata establishes record-less adoption")
+	assert.Equal(t, new(1.0), report.AttributedValue)
+	fallback := record
+	fallback.Adoption.AcceptanceKind = "fallback_delivery"
+	report, err = buildOperationalValueReport(git, measurement, tip, options, outputs, map[string]lifecycle.Record{fallback.ID: fallback})
+	require.NoError(t, err)
+	assert.Equal(t, "adoption_missing", report.Windows[0].Reason, "a delivery fallback record is not overridden by merge metadata")
 	assert.Nil(t, report.AttributedValue)
 	assert.Equal(t, "unavailable", report.AttributionCoverage)
 	recipe := &valueRecipe{Author: "app/github-actions", AuthorLogin: "github-actions[bot]"}

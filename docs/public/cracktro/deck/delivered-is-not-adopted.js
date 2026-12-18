@@ -2,15 +2,15 @@ window.CracktroDeck.slide({
   id: "delivered-is-not-adopted",
   scope: true,
   build: ({ deckChildren, h, letters, resetIndex, sfx, svgElement }) => {
-    // Delivered is not adopted: every retained gh-aw delivery in the Metrics Collector's lifecycle ledger, flowing from DELIVERED to its adoption state; only the thin ribbon a person accepted counts toward value
+    // Delivered is not adopted: every retained gh-aw delivery in the Metrics Collector's lifecycle ledger, flowing from DELIVERED to its adoption state; value counts only a merge decision, by a person or a bot, never acceptance at delivery
     resetIndex();
     // measured: metrics/lifecycle.json totals (refresh/delivered-is-not-adopted.md)
     const DELIVERED = 5250,
       PR = [103, 142];
     // [key, count, kind, step it appears, label, note]; top to bottom
     const ROWS = [
-      ["human", 164, "yes", 4, "accepted by a person", "the only adoption value counts"],
-      ["bot", 11, "sys", 1, "bot merge or legacy rule", "3 bot merges · 8 legacy records"],
+      ["human", 164, "yes", 4, "accepted by a person", "a decision value counts"],
+      ["bot", 11, "sys", 1, "bot merge or legacy rule", "3 bot merges count · 8 legacy records"],
       ["delivery", 2972, "sys", 1, "accepted at delivery", "comments, reviews, labels: no person"],
       ["na", 842, "sys", 1, "not applicable", "ledger, memory, coverage uploads"],
       ["pending", 65, "wait", 2, "pending", "still open, awaiting a decision"],
@@ -25,7 +25,7 @@ window.CracktroDeck.slide({
       ["", fmt(sum(1)), pct(sum(1)), "adopted with no person asked", "delivery itself was the decision, or bookkeeping"],
       ["", fmt(sum(2)), pct(sum(2)), "no answer yet", "missing evidence is unknown, never zero"],
       ["no", fmt(sum(3)), pct(sum(3)), "rejected", "closed without merge, not planned or reversed"],
-      ["yes", fmt(ROWS[0][1]), pct(ROWS[0][1]), "adopted by a person: the only outputs value counts", `pull requests: ${PR[0]} of ${PR[1]} merged by a person`],
+      ["yes", fmt(ROWS[0][1]), pct(ROWS[0][1]), "adopted by a person: value counts these and bot merges", `pull requests: ${PR[0]} of ${PR[1]} merged by a person`],
     ];
     const LAST = CALL.length - 1;
     // geometry (SVG units = stage px): source bar at x 0..44, targets at x 860..884, labels from x 904
@@ -130,27 +130,23 @@ window.CracktroDeck.slide({
       group: "engineering",
       evidence: {
         kind: "markdown",
-        title: "Only a person's adoption counts toward value",
+        title: "Value counts decisions, never delivery",
         file: "docs/src/content/docs/reference/delivery-adoption.md",
-        first: 85,
+        first: 92,
         lines: [
-          "Other registered publications, mutations, and delegations can explicitly adopt",
-          "at delivery when their rule permits it. Such records carry",
-          '`acceptance_kind: "fallback_delivery"` and `human_verified: false`; they are not',
-          "human approvals. Supported effect adapters can subsequently observe retention or",
-          "reversal. Other proposal types retain pending/unobserved coverage until their",
-          "provider adapter is implemented.",
-          "",
           "Summaries separate `accepted_human`, `accepted_automation`, and",
-          "`accepted_delivery_fallback`. Value attribution counts only `explicit_human`",
-          "adoption.",
+          "`accepted_delivery_fallback`. Operational-value policy version 1 counts only",
+          "verified `explicit_human` adoption. Version 2 also counts accepted automation",
+          "and can use exact-time merge metadata when no lifecycle record exists and the",
+          "recipe pins the PR producer with `author_login`. Delivery fallbacks never count;",
+          "daily acceptance rows remain human-only.",
         ],
-        mark: [92, 93],
-        note: "Delivery and adoption are separate facts; of every accepted kind, only a person's explicit decision feeds attributed value.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L85-L94",
+        mark: [94, 96],
+        note: "Delivery and adoption are separate facts; under policy version 2, value counts a merge decided by a person or a bot, never acceptance at delivery.",
+        href: "https://github.com/github/gh-aw/blob/9d843dfa22e4be2b3cc635f354ca6d8072e2c863/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L92-L97",
       },
       notes:
-        "What: Every output gh-aw's own workflows delivered and still retain, 5,250 between 17 Nov and 3 Dec 2026, followed to its adoption state in the Metrics Collector's lifecycle ledger (snapshot 7 Dec 2026). Delivery means a safe output was actually applied; adoption is a separate decision under a versioned rule per output type.\nWhy: 2,972 were accepted at delivery (comments, reviews, labels, assignments), 842 are bookkeeping, 11 were bot merges or legacy records, 782 are pending or have no evidence yet, 479 were rejected and 164 (3.1%) were accepted by a person; pull requests did best, 103 of 142 merged by a person. Value attribution counts only that human yes.\nWhen: Measure your own fleet with gh aw logs --adoption --json before claiming value. Coverage is partial: 841 runs had unavailable evidence, so unknown is not zero.",
+        "What: Every output gh-aw's own workflows delivered and still retain, 5,250 between 17 Nov and 3 Dec 2026, followed to its adoption state in the Metrics Collector's lifecycle ledger (snapshot 7 Dec 2026). Delivery means a safe output was actually applied; adoption is a separate decision under a versioned rule per output type.\nWhy: 2,972 were accepted at delivery (comments, reviews, labels, assignments), 842 are bookkeeping, 11 were bot merges or legacy records, 782 are pending or have no evidence yet, 479 were rejected and 164 (3.1%) were accepted by a person; pull requests did best, 103 of 142 merged by a person. Value attribution counts a merge decision, a person's or a bot's, never acceptance at delivery.\nWhen: Measure your own fleet with gh aw logs --adoption --json before claiming value. Coverage is partial: 841 runs had unavailable evidence, so unknown is not zero.",
       el: sec,
       enter(dir) {
         step = dir < 0 ? LAST : 0;

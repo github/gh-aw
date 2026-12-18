@@ -24,6 +24,6 @@ Set up one `gh aw value WORKFLOW` report in the workflow owner's repository. Do 
 
 ## Evaluate after freeze
 
-In a separate context apply the unchanged rules to all eligible cases, including no-ops, regressions and incomplete windows. Preserve run/subject identity, input digests, event and collection clocks. A grade is a run result; a measured outcome is not automatically attributed value. Only a direct human-adopted PR passing all report gates can contribute to the subtotal. Never infer zero from absent evidence.
+In a separate context apply the unchanged rules to all eligible cases, including no-ops, regressions and incomplete windows. Preserve run/subject identity, input digests, event and collection clocks. A grade is a run result; a measured outcome is not automatically attributed value. Policy version 1 attributes only verified human-adopted PRs. Version 2 also accepts verified automation merges and, only when no lifecycle record exists, an exact-time GitHub merge record with a recipe-pinned `author_login`; a retained non-accepted record cannot be bypassed. Delivery fallbacks never count. Only PRs passing every report gate contribute to the subtotal. Daily acceptance rows remain human-only and do not affect that subtotal. Never infer zero from absent evidence.
 
 Deliver the definition, recipe, fixtures, reproducible CLI command and limitations. Surface collection or identity failures; do not dispatch a workflow, rewrite prior results or add a new collector to make a score appear.

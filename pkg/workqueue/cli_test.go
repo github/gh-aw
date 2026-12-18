@@ -30,6 +30,22 @@ func TestCliRunStepFailure(t *testing.T) {
 	require.Contains(t, errOut.String()+out.String(), "::error::it broke")
 }
 
+func TestCliFinishRequireAssignment(t *testing.T) {
+	t.Setenv("GITHUB_EVENT_PATH", "")
+	var output bytes.Buffer
+	cmd := stepCommand()
+	cmd.SetOut(&output)
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"finish", "--require-assignment"})
+	require.Error(t, cmd.Execute())
+	require.Contains(t, output.String(), "work_queue_assignment_required")
+
+	cmd = stepCommand()
+	cmd.SetOut(&output)
+	cmd.SetArgs([]string{"finish"})
+	require.NoError(t, cmd.Execute())
+}
+
 func TestCliServeRPCFailures(t *testing.T) {
 	t.Parallel()
 	rt := newRuntime(&bytes.Buffer{}, &bytes.Buffer{})
