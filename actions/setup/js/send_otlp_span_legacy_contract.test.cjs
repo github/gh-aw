@@ -26,6 +26,7 @@ const BASE_ENV = [
   "GH_AW_INFO_STAGED",
   "GH_AW_INFO_VERSION",
   "GH_AW_INFO_WORKFLOW_NAME",
+  "GH_AW_JOB_RESULT",
   "GH_AW_OTEL_METRICS",
   "GH_AW_OTLP_ATTRIBUTES",
   "GH_AW_OTLP_ENDPOINTS",
@@ -65,6 +66,7 @@ const BASE_ENV = [
   "RUNNER_ENVIRONMENT",
   "RUNNER_NAME",
   "RUNNER_OS",
+  "RUNNER_TEMP",
 ];
 const originalEnv = {};
 
@@ -254,6 +256,7 @@ describe("T-OT-020 default GenAI compatibility golden", () => {
     vi.spyOn(fs, "openSync").mockImplementation((filePath, ...args) => {
       if (filePath === OTEL_METRICS_JSONL_PATH) return 12345;
       if (String(filePath) === "/tmp/gh-aw/otlp-export-errors.jsonl") return EXPORT_ERROR_DETAILS_FD;
+      if (String(filePath).startsWith("/tmp/gh-aw/")) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       return originalOpenSync.call(fs, filePath, ...args);
     });
     vi.spyOn(fs, "fchmodSync").mockImplementation((fd, ...args) => (fd === 12345 ? undefined : originalFchmodSync.call(fs, fd, ...args)));
@@ -274,6 +277,12 @@ describe("T-OT-020 default GenAI compatibility golden", () => {
       if (originalEnv[name] === undefined) delete process.env[name];
       else process.env[name] = originalEnv[name];
     }
+  });
+
+  it("does not read unmocked runner files", async () => {
+    originalOpenSync = vi.fn(originalOpenSync);
+    await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: BASE_MS });
+    expect(originalOpenSync.mock.calls.filter(([file]) => String(file).startsWith("/tmp/gh-aw/"))).toEqual([]);
   });
 
   it.each([

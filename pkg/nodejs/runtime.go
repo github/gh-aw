@@ -678,10 +678,10 @@ func (p *hostProcess) readLoop(stdoutReader *bufio.Reader, stderrDone <-chan str
 	}
 
 	remaining := p.markExited(exitErr)
+	p.owner.clearProcess(p)
 	for _, task := range remaining {
 		task.finish(taskOutcome{err: exitErr})
 	}
-	p.owner.clearProcess(p)
 
 	if !p.closing.Load() {
 		_ = os.RemoveAll(p.staging)

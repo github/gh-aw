@@ -55,21 +55,23 @@ The version-1 JSON bundle has `repository: "HOST/OWNER/REPO"` and an `observatio
 
 ### Apply a recipe
 
-A version-1 recipe supplies an `id`, matching `repository` and `workflow`, `start` and `end`. **Pass `--recipe PATH` explicitly** to apply its cohort and window policy. It does not combine with `--start-date` or `--end-date` (or their `--start` and `--end` aliases). For Git replay, a complete local checkout, matching `origin`, a ref covering the cutoff, and authenticated `gh` read access for PR metadata are required. For typed evidence, use `--evidence` instead of `--ref`; Git history and PR discovery are not used.
+A version-1 or version-2 recipe supplies an `id`, matching `repository` and `workflow`, `start` and `end`. **Pass `--recipe PATH` explicitly** to apply its cohort and window policy. Version 1 preserves human-only adoption and workflow-overlap defaults; version 2 opts into the broader adoption defaults and no overlap gate. A window's `version` can explicitly pin either policy. Without a recipe, policy version 2 is used. It does not combine with `--start-date` or `--end-date` (or their `--start` and `--end` aliases). For Git replay, a complete local checkout, matching `origin`, a ref covering the cutoff, and authenticated `gh` read access for PR metadata are required. For typed evidence, use `--evidence` instead of `--ref`; Git history and PR discovery are not used.
 
-The optional `window` sets `baseline` (`exact_parent` for Git, `paired_observation` for typed input), `before_days`, `after_days`, `outcome_lag_days`, `durability_days`, `sample_every_hours`, `trend_every_days`, `minimum_before_samples`, `minimum_after_samples`, `isolation_before_days`, `isolation_after_days` and `overlap` (`workflow` or `changed_files`). The default seven-day policy reproduces the slides; it is not a universal causal horizon. Git recipes can also pin `author` with `author_login`, `early_batches_through`, and individual PR `witnesses`. Batches never receive attribution.
+The optional `window` sets `version` (1 or 2), `baseline` (`exact_parent` for Git, `paired_observation` for typed input), `before_days`, `after_days`, `outcome_lag_days`, `durability_days`, `sample_every_hours`, `trend_every_days`, `minimum_before_samples`, `minimum_after_samples`, `isolation_before_days`, `isolation_after_days` and `overlap`. In policy version 2, the adoption gate passes for a matching lifecycle record accepted by a verified human or automation, or, only when no record exists, exact-time GitHub merge metadata with a valid merge commit and a recipe-pinned `author_login`. Existing non-accepted or ambiguous records cannot be overridden. Version 1 retains human-only adoption; delivery fallbacks never count in either version. `windows[].acceptance_kind` reports `explicit_human`, `automation` or `merge_record`. `overlap` is `none`, `changed_files` or `workflow`. Git policy version 2 defaults to `none`: each window credits only its merge's exact-parent change, and survival requires that change to stay intact: through the durability end no later change may edit, delete or insert inside the lines the merge produced, or restore lines it deleted (`merged_change_not_intact` otherwise). Later commits that touch the same files without undoing it do not block credit. Pin `changed_files` to block credit when a nearby merge from the same workflow shares paths or lacks changed-file evidence, or `workflow` to require isolation from any nearby merge by that workflow; version 1 defaults to `workflow`. Typed observations retain workflow overlap as their default, and overlap does not gate their attribution. The default seven-day window is not a universal causal horizon. Git recipes can also pin `author` with `author_login`, `early_batches_through`, and individual PR `witnesses`. Batches never receive attribution.
 
 ### Reproduce the schema example
 
-From a full `github/gh-aw` checkout, collect the completed witness run and replay the checked-in definition and slides recipe against the pinned main history:
+From a full `github/gh-aw` checkout, collect the eight producer runs and replay the checked-in definition and slides recipe against the pinned main history:
 
 ```bash wrap
-printf '%s\n' 36389625388 | gh aw logs --stdin --repo github/gh-aw --adoption --output .github/aw/logs
+printf '%s\n' 25306570368 26020449863 27533982121 32002557657 \
+  36389625388 39213431751 40283474974 41401517986 |
+  gh aw logs --stdin --repo github/gh-aw --adoption --output .github/aw/logs
 gh aw value schema-feature-coverage --recipe .github/aw/value/schema-feature-coverage.slides.json \
   --ref 30aaa011200b522ca1ffce0c8aed019048aac096 --json
 ```
 
-Check `weekly` for repository-wide coverage, `windows` for individual attribution, and `inspected_windows` for selected slide rows. Retain the original logs and JSON; a new API observation can change coverage. A repository trend is not the attributed subtotal.
+The recipe pins policy version 2 and attributes +22 fields across 18 of 19 merges: four accepted by a person and fourteen, whose run artifacts expired, from exact-time merge records. The remaining merge has an unverified whole-PR boundary. Check `weekly` for repository-wide coverage, `windows` for individual attribution and `acceptance_kind`, and `inspected_windows` for selected slide rows. Retain the original logs and JSON; a new API observation can change coverage. A repository trend is not the attributed subtotal.
 
 ### Options
 
