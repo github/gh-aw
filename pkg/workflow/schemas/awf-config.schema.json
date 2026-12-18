@@ -162,6 +162,7 @@
         },
         "hostedWeb": {
           "type": "object",
+          "description": "AWF v0.30.0 disables hosted retrieval for omitted providers. Network allowlists do not authorize provider-hosted web tools.",
           "additionalProperties": false,
           "properties": {
             "claude": {
