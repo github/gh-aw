@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -192,10 +193,8 @@ func validateRAIEnumSetting(name string, setting RAISetting, allowed []string) e
 	if setting.State != RAIStateResolved {
 		return nil
 	}
-	for _, value := range allowed {
-		if setting.Value == value {
-			return nil
-		}
+	if slices.Contains(allowed, setting.Value) {
+		return nil
 	}
 	return fmt.Errorf("%s has an unsupported value", name)
 }

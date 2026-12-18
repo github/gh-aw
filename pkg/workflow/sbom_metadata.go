@@ -308,13 +308,8 @@ func compileRAISandbox(data *WorkflowData) bom.RAISandbox {
 		runtime = string(data.Sandbox.Agent.Runtime)
 	}
 	network := bom.RAISetting{State: bom.RAIStateUnresolved}
-	hasExpression := false
-	for _, restriction := range append(slices.Clone(data.Network.Allowed), data.Network.Blocked...) {
-		if model.IsExpression(restriction) {
-			hasExpression = true
-			break
-		}
-	}
+	hasExpression := slices.ContainsFunc(data.Network.Allowed, model.IsExpression) ||
+		slices.ContainsFunc(data.Network.Blocked, model.IsExpression)
 	if !hasExpression {
 		switch {
 		case len(data.Network.Allowed) > 0 && len(data.Network.Blocked) > 0:
