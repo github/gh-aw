@@ -528,3 +528,9 @@
 - **P1 trackers expired:** #86623 (scooby), #86624 (eslint pair), and #86625 (Auditor) were CLOSED not_planned at 04:56Z, about 24h after filing. Failures continue in the latest window: scooby 3/23, eslint-monster and eslint-refiner 0/6 each. No open tracker was visible; search results were integrity-filtered, so absence is unconfirmed. Route to WH for re-filing.
 - **Auditor basis stale:** the "0/24" P1 basis is superseded. The latest window is 17/24 (Warning, unstable after 0/24 on 12-09 and 12-10).
 - **Expiry decision still open:** `expires: 1d` closed three trackers within 24h again. Maintainer decision still needed (open since 11-22). No duplicate issue filed.
+
+## Update — 2026-12-18 (Agent Performance Analyzer)
+- **Zero-success cluster (run-level, 12-18 partial snapshot):** code-scanning-fixer-worker 0/18 (was 18/18 on 12-15), smoke-work-queue-worker 0/12, scooby-doo-worker 0/12, smoke-work-queue-monitor 0/4, security-review 0/3, smoke-claude-routed-anthropic 0/3. Recent onset, so this is not the long-running reviewer pattern. WH (run 50224794112) already covers these. Route to WH for triage. Root cause unverified (logs HTTP 403 DIFC).
+- **Matt Pocock Skills Reviewer:** 56/59 on 12-18, but daily success swings 65% to 98% across 12-05 to 12-18. Inconsistency label holds. Verdict unchanged (REDESIGN). Output-budget cause is a hypothesis only.
+- **Design Decision Gate:** 63/66 on 12-18 (95.5%). KEEP. **Impeccable Skills Reviewer:** 2/2 on 12-18, too few runs for a verdict.
+- **Scoring gap:** quality, token, cost, and safe-output fields are null for all 381 workflows in `latest.json`. Quality-based rankings cannot be produced until the collector populates them. No issue filed.

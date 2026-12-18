@@ -1,4 +1,17 @@
-# Agent Performance Analyzer - Latest Run (2026-12-17)
+# Agent Performance Analyzer - Latest Run (2026-12-18)
+
+## 2026-12-18 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-17T02:43Z to 2026-12-18T02:43Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 2,990 runs, 1,471 executed, 1,161 succeeded (78.9%). Quality, token, cost, and safe-output fields are null for all 381 workflows, so no quality scores and no quality-based bottom-10. Run-level success is the only scored signal.
+- Bottom by run success (executed >= 3, command gating excluded): code-scanning-fixer-worker 0/18, smoke-work-queue-worker 0/12, scooby-doo-worker 0/12, smoke-work-queue-monitor 0/4, security-review 0/3, smoke-claude-routed-anthropic 0/3, daily-go-test-parallelizer 2/11 (18%), scooby-doo-dispatcher 5/23 (22%), then seven workflows at 1/3 (33%, low sample). Top (100%): issue-monster 94/94, daily-trajectory-grader-implementer 48/48, aw-failure-investigator 48/48, auto-triage-issues 26/26.
+- Zero-success group is recent, not the long-running reviewer pattern: code-scanning-fixer-worker was 18/18 in the 12-15 snapshot and 11/12 in 12-16, then 0/0 and 0/18. smoke-work-queue-monitor went 4/4 to 0/4 in 12-17. WH (run 50224794112) covers the same workflows and the `Finish work queue claim` failure. No duplicate filed. Failures sit in job steps and logs (integrity-filtered, HTTP 403 DIFC), not in prompt text.
+- Prompt audit: no deficiency category has cited prompt evidence this run. Quality scores are null and the bottom group fails in job steps.
+- Reviewer verdicts (run-level, 12-05 to 12-18 snapshots):
+  - Matt Pocock Skills Reviewer: 94.9% on 12-18 (56/59), but daily success ranges 65% (12-07, 49/75) to 98% (12-12). Pattern: inconsistency. Keep REDESIGN from 11-22. Output-budget deficiency is a hypothesis (13.7 KB prompt; "ran out of output tokens" issue titles #89858 and #89861 seen in search, unverified against logs).
+  - Impeccable Skills Reviewer: 2/2 on 12-18. Sample too small for a verdict; keep under review.
+  - Design Decision Gate: 63/66 (95.5%) on 12-18; daily floor 73% (12-09). KEEP.
+- Behavioral labels: only `inconsistency` (Matt Pocock). Over-/under-creation and repetition cannot be assessed because safe-output counts are null.
+- Actions: none filed. Shared note added for WH and this run. Emitting `noop`.
+- Next run (Mon 2026-12-21, weekly discussion): decide on the expires:1d maintainer question, and confirm the zero-success cluster after WH review.
 
 ## 2026-12-17 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-16T02:39Z to 2026-12-17T02:39Z), `collection_status: partial`, `github_api_fallback`. 385 workflows, 232 with runs. 2,846 runs, 1,323 executed, 1,097 succeeded (82.9%). Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
