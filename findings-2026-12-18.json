@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-18",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/footers.md",
+      "docs/src/content/docs/engines/gemini.md"
+    ],
+    "cli": ["gh aw compile (help output)"],
+    "messages": [
+      ".github/workflows/smoke-workflow-call.md",
+      ".github/workflows/smoke-copilot-aoai-apikey.md"
+    ],
+    "validation": ["pkg/workflow/safe_outputs_needs_validation.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "footers.md: Execution Provenance payload table gives field, meaning and source env var, and states what each field is not",
+    "smoke-workflow-call.md: lifecycle messages are professional, link the run and run-failure ends with a next step",
+    "gh aw compile help: 12 examples and explicit mutual-exclusion statements for action-mode flags"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/footers.md",
+      "priority": "high",
+      "issue": "Line 139 messages.footer variables are one ~260-word paragraph; convert to a table (page already uses a table at lines 41-49). Keep all variables and meanings"
+    },
+    {
+      "file": "pkg/workflow/safe_outputs_needs_validation.go",
+      "priority": "high",
+      "issue": "Lines 46 and 55 do not list valid custom jobs (customJobs built at lines 31-39) and hardcode secrets_fetcher example. Tests assert substrings only (safe_jobs_needs_validation_test.go:336/349/362). Run make fmt"
+    }
+  ],
+  "other_observations": [
+    "gemini.md deprecation NOTE (lines 10-11) is not in the intro (line 6); still pending",
+    "smoke-workflow-call.md line 58 run-started has trailing ellipsis (minor)",
+    "smoke-copilot-aoai-apikey.md run-failure has no next step; news persona intentional",
+    "Issue NOT filed: bash was denied for 'safeoutputs create_issue' (don't-ask mode) again, same as 2026-12-17; safeoutputs --help was permitted"
+  ],
+  "issue_filed": null
+}

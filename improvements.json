@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-17",
+  "last_updated": "2026-12-18",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/footers.md",
+      "created": "2026-12-18",
+      "status": "pending",
+      "issue": "NOT YET FILED (create_issue denied again). Task 1 of 2026-12-18 report. Line 139 messages.footer variables are one ~260-word paragraph (supersedes the 2026-09-16 line-107 entry); convert to a table like lines 41-49, keep every variable and meaning. Docs-only change"
+    },
+    {
+      "file": "pkg/workflow/safe_outputs_needs_validation.go",
+      "created": "2026-12-18",
+      "status": "pending",
+      "issue": "NOT YET FILED (see above). Task 2 of 2026-12-18 report. Lines 46 and 55 should list sorted keys of customJobs (built lines 31-39) instead of hardcoded secrets_fetcher example; handle empty list. Keep substrings asserted at safe_jobs_needs_validation_test.go:336/349/362. Run make fmt. Same pattern as on_needs_validation.go lines 134/140"
+    },
     {
       "file": "docs/src/content/docs/guides/measuring-impact.md",
       "created": "2026-12-17",
