@@ -59,17 +59,17 @@ func TestSalesforceConnectorRuntime(t *testing.T) {
 			calls++
 			require.Equal(t, "example.my.salesforce.com", req.URL.Host)
 			require.Equal(t, "Bearer "+"fixture-token", req.Header.Get("Authorization"))
-			if req.Method == "GET" {
+			if req.Method == http.MethodGet {
 				require.Equal(t, "/services/data/v67.0/sobjects/Case/"+salesforceCaseID, req.URL.Path)
 				require.Equal(t, "Id,CaseNumber,Status", req.URL.Query().Get("fields"))
 			} else {
-				require.Equal(t, "POST", req.Method)
+				require.Equal(t, http.MethodPost, req.Method)
 				require.Equal(t, "/services/data/v67.0/sobjects/CaseComment", req.URL.Path)
 				body, err := io.ReadAll(req.Body)
 				require.NoError(t, err)
 				require.JSONEq(t, `{"ParentId":"`+salesforceCaseID+`","CommentBody":"Reviewed.","IsPublished":false}`, string(body))
 			}
-			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: req}, nil
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(response)), Request: req}, nil
 		})},
 	}
 	readArgs := map[string]any{"case-id": salesforceCaseID}
