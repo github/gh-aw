@@ -29,6 +29,23 @@ type Payload struct {
 	Suggestion string
 }
 
+// NewPayload builds a Payload from the common field/value/reason/suggestion
+// arguments used by package-local validation error constructors.
+func NewPayload(field, value, reason, suggestion string) Payload {
+	return Payload{
+		Field:      field,
+		Value:      value,
+		Reason:     reason,
+		Suggestion: suggestion,
+	}
+}
+
+// FormatFieldError renders the standard "Validation failed for field '<field>'"
+// header followed by the payload details. See Format for truncateValue.
+func FormatFieldError(p Payload, truncateValue bool) string {
+	return Format(fmt.Sprintf("Validation failed for field '%s'", p.Field), p, truncateValue)
+}
+
 // ValidationField returns the name of the field that failed validation.
 func (p Payload) ValidationField() string { return p.Field }
 

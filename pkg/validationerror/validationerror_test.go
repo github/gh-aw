@@ -126,3 +126,14 @@ func TestValidationError_ErrorsAsWorksAcrossConcreteTypes(t *testing.T) {
 	var unmatched validationerror.ValidationError
 	assert.NotErrorAs(t, errors.New("plain error"), &unmatched, "plain error must not match ValidationError")
 }
+
+func TestNewPayloadAndFormatFieldError(t *testing.T) {
+	p := validationerror.NewPayload("engine", "bad", "unsupported", "use copilot")
+	assert.Equal(t, validationerror.Payload{Field: "engine", Value: "bad", Reason: "unsupported", Suggestion: "use copilot"}, p, "NewPayload should populate all fields")
+
+	want := validationerror.Format("Validation failed for field 'engine'", p, true)
+	assert.Equal(t, want, validationerror.FormatFieldError(p, true), "FormatFieldError should use the standard header")
+
+	long := validationerror.NewPayload("f", strings.Repeat("x", validationerror.MaxValueLength+50), "r", "")
+	assert.Less(t, len(validationerror.FormatFieldError(long, true)), len(validationerror.FormatFieldError(long, false)), "truncation should shorten the message")
+}
