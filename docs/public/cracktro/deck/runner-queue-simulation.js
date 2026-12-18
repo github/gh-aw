@@ -3,10 +3,18 @@ window.CracktroDeck.slide({
   scope: true,
   build: ({ h, letters, resetIndex, svgElement }) => {
     resetIndex();
-    const slots = h("input", { id: "fzs-slots", type: "range", "aria-describedby": "fzs-assumptions", disabled: "" });
+    // Illustrative model on Cracktro's discrete-event pipeline worker: identical four-minute runs pass a
+    // release stage (all at once, or one per minute) into a shared pool of runner slots.
+    const RUNS = 12;
+    const DURATION = 4;
+    const MINUTES = RUNS * DURATION;
+    const MIN_SLOTS = 1;
+    const DEFAULT_SLOTS = 4;
+    const slots = h("input", { id: "fzs-slots", type: "range", min: MIN_SLOTS, max: RUNS, step: 1, value: DEFAULT_SLOTS, "aria-describedby": "fzs-assumptions", disabled: "" });
     const capacity = h("b", { class: "fzs-sim-capacity", "aria-hidden": "true" }, "–");
     const assumptions = h("p", { id: "fzs-assumptions", class: "fzs-sim-assumptions" });
-    const ticks = h("div", { class: "fzs-sim-ticks", "aria-hidden": "true" });
+    const stops = Array.from({ length: RUNS - MIN_SLOTS + 1 }, (_, i) => h("span", {}, String(MIN_SLOTS + i)));
+    const ticks = h("div", { class: "fzs-sim-ticks", "aria-hidden": "true" }, ...stops);
     const status = h("p", { class: "fzs-sim-status", role: "status" });
     const queueCard = (title, description) => {
       const peak = h("output", { "aria-label": `${title} peak waiting`, "aria-live": "off" }, "–");
@@ -15,8 +23,7 @@ window.CracktroDeck.slide({
       const chart = svgElement("svg", { class: "fzs-sim-chart", viewBox: "0 0 700 264", "aria-hidden": "true" }, labels, path);
       return {
         el: h("div", { class: "fzs-sim-card" }, h("header", {}, h("div", {}, h("h3", {}, title), h("p", {}, description)), h("div", { class: "fzs-sim-peak" }, peak, "peak waiting")), chart),
-        draw(history, runs) {
-          const minutes = history.length - 1;
+        draw(history, runs, minutes) {
           const x = t => 55 + (620 * t) / minutes;
           const y = n => 204 - (168 * n) / runs;
           if (!labels.hasChildNodes()) {
@@ -45,83 +52,97 @@ window.CracktroDeck.slide({
       h("div", { class: "fzs-sim-feedback" }, status, assumptions),
       comparison
     );
-    let sim = null;
-    let unwireSlots = null;
-    const stopSimulation = () => {
-      const current = sim;
-      sim = null;
-      unwireSlots?.();
-      unwireSlots = null;
-      slots.disabled = true;
-      current?.close();
+    const pipeline = releaseWorkers => ({
+      ...window.CracktroSim?.pipeline({
+        stages: [
+          { name: "Release", serviceTime: 1, workers: releaseWorkers },
+          { name: "Runners", serviceTime: DURATION, workers: DEFAULT_SLOTS },
+        ],
+      }),
+      delivery: { mode: "queue" },
+    });
+    const runnersWaiting = state => state.stages[1].queued;
+    // Seeks one model to an exact minute and resolves with the snapshot published there.
+    const at = (sim, time) => {
+      let off;
+      const snapshot = new Promise(resolve => {
+        off = sim.subscribe(s => {
+          if (s.runId === sim.runId && s.position.time === time) resolve(s.state);
+        });
+      });
+      return sim.seek({ time }).then(() => snapshot).finally(() => off());
     };
-    const startSimulation = async () => {
-      stopSimulation();
+    const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let live = null;
+    let run = 0;
+    let selectedStop;
+    const fail = error => {
+      live = null;
+      run++;
+      console.error("Fuzzy schedules simulation:", error);
+      slots.disabled = true;
+      comparison.hidden = true;
+      assumptions.textContent = "";
+      status.textContent = "Could not load the runner simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.";
+    };
+    const play = async count => {
+      const sims = live;
+      if (!sims) return;
+      const token = ++run;
+      capacity.textContent = String(count);
+      slots.style.setProperty("--fzs-fill", String((count - MIN_SLOTS) / (RUNS - MIN_SLOTS)));
+      selectedStop?.classList.remove("on");
+      selectedStop = stops[count - MIN_SLOTS];
+      selectedStop.classList.add("on");
+      const history = { fixed: [], staggered: [] };
+      try {
+        for (const sim of [sims.fixed, sims.staggered]) {
+          await sim.reset();
+          await sim.call("SetWorkers", { name: "Runners", workers: count });
+          await sim.call("Inject", { count: RUNS });
+        }
+        if (token !== run) return;
+        status.textContent = "Simulating both schedules…";
+        comparison.hidden = false;
+        // The release stage hands runs over from minute 1, so minute m of the chart is model time m + 1.
+        for (let minute = 0; minute <= MINUTES; minute++) {
+          const [a, b] = await Promise.all([at(sims.fixed, minute + 1), at(sims.staggered, minute + 1)]);
+          if (token !== run) return;
+          history.fixed.push(runnersWaiting(a));
+          history.staggered.push(runnersWaiting(b));
+          fixed.draw(history.fixed, RUNS, MINUTES);
+          staggered.draw(history.staggered, RUNS, MINUTES);
+          if (!reducedMotion()) await new Promise(resolve => setTimeout(resolve, 90));
+          if (token !== run) return;
+        }
+      } catch (error) {
+        if (token === run && live === sims) fail(error);
+        return;
+      }
+      status.textContent = history.staggered.some(Boolean) ? "Both schedules queue." : history.fixed.some(Boolean) ? "Only the fixed schedule queues." : "Neither schedule queues.";
+    };
+    slots.addEventListener("input", () => play(Number(slots.value)));
+    const reset = () => {
+      live = null;
+      run++;
+      slots.disabled = true;
       comparison.hidden = true;
       capacity.textContent = "–";
       assumptions.textContent = "";
-      ticks.replaceChildren();
+      slots.value = String(DEFAULT_SLOTS);
       slots.style.removeProperty("--fzs-fill");
+      selectedStop?.classList.remove("on");
+      selectedStop = undefined;
       status.textContent = "Loading runner simulation…";
-      const fail = error => {
-        stopSimulation();
-        console.error("Fuzzy schedules simulation:", error);
-        status.textContent = "Could not load the runner simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.";
-        assumptions.textContent = "";
-        comparison.hidden = true;
-      };
-      let current;
-      try {
-        current = window.CracktroSim.create({
-          slide: "runner-queue-simulation",
-          name: "runners",
-          model: new URL("./sim/fuzzy-schedules.js", window.location.href).href,
-          onError: error => {
-            if (sim === current) fail(error);
-          },
-        });
-        sim = current;
-        await current.ready;
-        if (sim !== current) return;
-        unwireSlots = current.control(slots, "slots");
-        const min = Number(slots.min);
-        const max = Number(slots.max);
-        const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, String(min + i)));
-        ticks.replaceChildren(...stops);
-        let selectedStop;
-        current.onFrame(snapshot => {
-          if (sim !== current) return;
-          if (snapshot.error) {
-            fail(snapshot.error);
-            return;
-          }
-          const { runs, duration, fixed: syncQueue, staggered: spreadQueue } = snapshot.state;
-          const count = snapshot.inputs.slots;
-          capacity.textContent = String(count);
-          slots.style.setProperty("--fzs-fill", String((count - min) / (max - min)));
-          selectedStop?.classList.remove("on");
-          selectedStop = stops[count - min];
-          selectedStop.classList.add("on");
-          if (!assumptions.textContent) assumptions.textContent = `${runs} runs per schedule · ${duration} minutes each`;
-          fixed.draw(syncQueue, runs);
-          staggered.draw(spreadQueue, runs);
-          comparison.hidden = false;
-          slots.disabled = false;
-          const result = spreadQueue.some(Boolean) ? "Both schedules queue." : syncQueue.some(Boolean) ? "Only the fixed schedule queues." : "Neither schedule queues.";
-          if (status.textContent !== result) status.textContent = result;
-        });
-      } catch (error) {
-        if (!current || sim === current) fail(error);
-      }
     };
-    return {
+    const slide = {
       id: "runner-queue-simulation",
       group: "engineering",
       under: "schedules",
       notes:
-        "What: An illustrative comparison, not runner telemetry. Twelve four-minute runs arrive all at once or one per minute; both schedules have the same number of runner slots.\nWhy: At four slots the fixed schedule queues eight runs, while staggered runs start immediately. Staggering changes when work arrives, not how much work the runners do.\nWhen: Lower capacity to three slots. Both schedules now queue, but staggering keeps the peak smaller. Use fuzzy schedules to spread bursts, not as a substitute for capacity.",
-      enter: startSimulation,
-      leave: stopSimulation,
+        "What: An illustrative comparison, not runner telemetry. Twelve four-minute runs arrive all at once or one per minute; both schedules have the same number of runner slots.\nWhy: At four slots the fixed schedule queues eight runs, while staggered runs start immediately. Staggering changes when work arrives, not how much work the runners do.\nWhen: Lower capacity to three slots. Both schedules now queue, but staggering keeps the peak smaller. Use fuzzy schedules to spread bursts, not as a substitute for capacity. The queues come from Cracktro's discrete-event pipeline worker, stepped minute by minute.",
+      enter: reset,
+      leave: reset,
       el: h(
         "section",
         { class: "slide fzs fzs-simulation" },
@@ -129,5 +150,22 @@ window.CracktroDeck.slide({
         simulationView
       ),
     };
+    if (!window.CracktroSim) return slide;
+    return window.CracktroSim.attach(slide, {
+      autostart: false,
+      sims: { fixed: { ...pipeline(RUNS), onError: error => live && fail(error) }, staggered: { ...pipeline(1), onError: error => live && fail(error) } },
+      async ready(sims) {
+        try {
+          await Promise.all([sims.fixed, sims.staggered].map(sim => sim.ready ?? Promise.reject(sim.error)));
+        } catch (error) {
+          fail(error);
+          return;
+        }
+        live = sims;
+        assumptions.textContent = `${RUNS} runs per schedule · ${DURATION} minutes each`;
+        slots.disabled = false;
+        play(Number(slots.value));
+      },
+    });
   },
 });

@@ -26,7 +26,7 @@ func steeringIssueFallbackToken(data *WorkflowData) string {
 	return resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken)
 }
 
-func (c *Compiler) buildSteeringIssueTokenSteps(data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]string, string) {
+func (c *compilation) buildSteeringIssueTokenSteps(data *WorkflowData, jobName string, app *GitHubAppConfig, permissions *Permissions, stepName string, stepID string) ([]string, string) {
 	token := steeringIssueFallbackToken(data)
 	if app == nil {
 		return nil, token
@@ -43,7 +43,7 @@ func (c *Compiler) buildSteeringIssueTokenSteps(data *WorkflowData, jobName stri
 	return steps, appToken
 }
 
-func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildContext) {
 	if !isSteeringIssueEnabled(ctx.data) {
 		return
 	}
@@ -98,7 +98,7 @@ func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext
 	ctx.outputs["steering_issue_url"] = "${{ steps.create-steering-issue.outputs.issue_url }}"
 }
 
-func (c *Compiler) buildConclusionSteeringIssueTokenSteps(data *WorkflowData) ([]string, string) {
+func (c *compilation) buildConclusionSteeringIssueTokenSteps(data *WorkflowData) ([]string, string) {
 	if !isSteeringIssueEnabled(data) {
 		return nil, ""
 	}
@@ -109,7 +109,7 @@ func (c *Compiler) buildConclusionSteeringIssueTokenSteps(data *WorkflowData) ([
 	return c.buildSteeringIssueTokenSteps(data, "conclusion", app, NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
 }
 
-func (c *Compiler) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) []string {
+func (c *compilation) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) []string {
 	if !isSteeringIssueEnabled(data) {
 		return nil
 	}

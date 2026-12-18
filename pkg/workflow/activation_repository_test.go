@@ -34,7 +34,7 @@ func TestActivationRepositoryFallbackResolution(t *testing.T) {
 func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 	for _, inlined := range []bool{false, true} {
 		t.Run(map[bool]string{false: "host imports", true: "inlined imports"}[inlined], func(t *testing.T) {
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{
 				DisplayName: "repository-checkout",
 				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
@@ -64,8 +64,8 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 }
 
 func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
 		DisplayName: "inlined-repository-fallbacks",

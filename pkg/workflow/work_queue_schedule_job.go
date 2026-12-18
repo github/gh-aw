@@ -33,7 +33,7 @@ func workQueueSchedulePool(data *WorkflowData) string {
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
 // work-queue submission. Its needs, condition, and environment are copied from
 // the finalized activation job by guardWorkQueueScheduleJobs.
-func (c *Compiler) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
@@ -113,11 +113,11 @@ func syncWorkQueueScheduleJob(schedule, activation *Job) error {
 // job, then gates every job off for schedule events except the schedule job and
 // the jobs it needs, so a scheduled worker run only submits Work.
 // Apply after typed condition lowering so no later pass rewrites the conditions.
-func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
+func (jm *JobManager) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
-	jobs := c.jobManager.GetAllJobs()
+	jobs := jm.GetAllJobs()
 	schedule, exists := jobs[workQueueScheduleJobName]
 	if !exists {
 		return nil
@@ -127,7 +127,7 @@ func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 			return err
 		}
 		// The copied needs were not part of the earlier dependency validation.
-		if err := c.jobManager.ValidateDependencies(); err != nil {
+		if err := jm.ValidateDependencies(); err != nil {
 			return fmt.Errorf("jobs.%s copies the activation job's needs: %w", workQueueScheduleJobName, err)
 		}
 	}

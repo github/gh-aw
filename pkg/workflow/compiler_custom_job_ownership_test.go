@@ -22,8 +22,8 @@ func TestCustomJobDetectionReservedNameCompilation(t *testing.T) {
 }
 
 func TestCustomJobDetectionBuiltinCustomization(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.jobManager = NewJobManager()
+	compiler := newJobBuilderCompiler()
+
 	agent := &Job{Name: "agent", Steps: []string{"      - run: echo generated\n"}}
 	require.NoError(t, compiler.jobManager.AddJob(agent))
 	require.NoError(t, compiler.buildCustomJobs(&WorkflowData{
@@ -42,12 +42,13 @@ func TestCustomJobDetectionAuthoredMaintenanceCompilation(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true))
 			data, err := compiler.ParseWorkflowDocument(document, filepath.Join(t.TempDir(), "test.md"))
 			require.NoError(t, err)
-			_, err = compiler.compileToYAML(data, "test.md")
+			output, err := compiler.CompileToYAML(data, "test.md")
 			require.NoError(t, err)
-			job, exists := compiler.jobManager.GetJob(name)
+			emitted := lockJobs(t, output)
+			job, exists := emitted[name]
 			require.True(t, exists)
-			assert.Contains(t, job.Needs, "detection")
-			assert.Contains(t, job.If, "needs.detection.outputs.detection_success == 'true'")
+			assert.Contains(t, parseNeedsField(job["needs"]), "detection")
+			assert.Contains(t, job["if"], "needs.detection.outputs.detection_success == 'true'")
 		})
 	}
 }

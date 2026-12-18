@@ -877,7 +877,7 @@ Test workflow.
 	workflowData, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
 
-	steps := compiler.buildPreambleTokenSteps(workflowData, map[string]string{})
+	steps := compiler.standaloneSteps().buildPreambleTokenSteps(workflowData, map[string]string{})
 	joined := strings.Join(steps, "")
 	assert.Contains(t, joined, "permission-contents: write")
 	assert.NotContains(t, joined, "permission-issues: write")
@@ -932,7 +932,7 @@ Test workflow.
 	assert.NotContains(t, globalStep, "permission-issues: write")
 	assert.NotContains(t, globalStep, "permission-pull-requests: write")
 
-	steps := compiler.buildPreambleTokenSteps(workflowData, map[string]string{})
+	steps := compiler.standaloneSteps().buildPreambleTokenSteps(workflowData, map[string]string{})
 	joined := strings.Join(steps, "")
 	assert.Contains(t, joined, "permission-contents: write")
 	assert.NotContains(t, joined, "permission-issues: write")

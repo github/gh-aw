@@ -20,8 +20,9 @@ import (
 )
 
 var (
-	errLifecycleEvidenceIncomplete = errors.New("safe-output session collection is incomplete")
-	errLifecycleIdentityMissing    = errors.New("lifecycle session is missing its format or execution identity")
+	errLifecycleEvidenceIncomplete  = errors.New("safe-output session collection is incomplete")
+	errLifecycleIdentityMissing     = errors.New("lifecycle session is missing its format or execution identity")
+	errLifecycleWorkflowInfoMissing = errors.New("lifecycle session is missing workflow.info")
 )
 
 func nameForLifecycleInvocation(dir, root string) string {
@@ -37,6 +38,12 @@ func readLifecycleItems(ctx context.Context, run ProcessedRun) ([]CreatedItemRep
 		return nil, false, err
 	}
 	sessionItems, sessionFound, err := readSessionLifecycleItems(ctx, run.Run)
+	if errors.Is(err, errLifecycleWorkflowInfoMissing) {
+		if !found {
+			return nil, false, errLifecycleIdentityMissing
+		}
+		err = fmt.Errorf("%w: %w", errLifecycleEvidenceIncomplete, err)
+	}
 	if err != nil && !errors.Is(err, errLifecycleEvidenceIncomplete) {
 		return nil, false, err
 	}
@@ -181,8 +188,11 @@ func readSessionLifecycleItems(ctx context.Context, run WorkflowRun) (items []Cr
 			break
 		}
 	}
-	if !headerSeen || !identitySeen {
+	if !headerSeen {
 		return nil, false, errLifecycleIdentityMissing
+	}
+	if !identitySeen {
+		return nil, false, errLifecycleWorkflowInfoMissing
 	}
 	if incomplete {
 		return items, len(items) > 0 || safeOutputsSkipped, errLifecycleEvidenceIncomplete

@@ -41,7 +41,7 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 			config := authorizationTestConfig(t, map[string]any{
 				"create-issue": false, "upload-code-coverage": coverage,
 			})
-			compiler := NewCompiler()
+			compiler := newJobBuilderCompiler()
 			data := &WorkflowData{SafeOutputs: config}
 			job, err := compiler.buildUploadCodeCoverageJob(compiler.outputInputs(".github/workflows/report.md"), data, "agent")
 			require.NoError(t, err)

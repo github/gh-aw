@@ -38,7 +38,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	}}}}
 	var yaml strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.generateMCPSetup(builder.builderInputs(), &yaml, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.builderInputs(), &yaml, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
@@ -116,7 +116,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Equal(t, "512", env["GH_AW_LEDGER_MAX_PATCH_KB"])
 	assert.NotContains(t, env, "GH_AW_LEDGER_SCHEMA_ROOT")
 
-	pushStep := NewCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
+	pushStep := newJobBuilderCompiler().buildSinglePushRepoMemoryStep(data, data.EffectiveTools().Memory.Repo.Memories[0], true, false)
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_SEGMENT_KB: 1024")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_RECORD_KB: 16")
 	assert.Contains(t, pushStep, "GH_AW_LEDGER_MAX_PATCH_KB: 512")
@@ -125,12 +125,12 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 
 	var setup strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.generateMCPSetup(builder.builderInputs(), &setup, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.builderInputs(), &setup, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder
-	NewCompiler().generateRepoMemorySteps(&restore, data, "agent")
+	newJobBuilderCompiler().generateRepoMemorySteps(&restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Checkout trusted ledger schema")
 
 	var rendered strings.Builder

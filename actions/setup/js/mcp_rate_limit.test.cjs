@@ -11,6 +11,7 @@ describe("MCP rate-limit parser dependencies", () => {
       assert.equal(global.core, undefined);
       assert.equal(global.context, undefined);
       assert.equal(require.cache[require.resolve("./shim.cjs")], undefined);
+      assert.equal(require.cache[require.resolve("./model_fallback.cjs")], undefined);
     `;
     expect(() => execFileSync(process.execPath, ["-e", script], { cwd: new URL(".", import.meta.url), stdio: "pipe" })).not.toThrow();
   });

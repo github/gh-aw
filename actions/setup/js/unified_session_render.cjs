@@ -2,7 +2,7 @@
 
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
-const { sessionOutputText, sessionContext, sessionScopeKey, isNestedSessionEvent } = require("./agent_session.cjs");
+const { sessionOutputText, sessionContext, sessionScopeKey, isNestedSessionEvent, redactArtifactToolCalls } = require("./agent_session.cjs");
 const { collapseStreamedMessages, boundSummaryLines, escapeSummaryText, redactSessionForPublication } = require("./agent_session_render.cjs");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -270,7 +270,7 @@ function eventDetail(event) {
     case "safe_output.result":
       return `${fields(data, ["type", "status", "repo", "number", "provider", "identifier", "url"])} [execution recorded]`;
     case "safe_output.execution":
-      return fields(data, ["type", "messageIndex", "status", "staged", "operation_outcome", "url"]);
+      return fields(data, ["type", "messageIndex", "status", "staged", "operation_outcome", "url"]) + (data.artifact ? ` ${fields(data.artifact, ["identifier", "artifact_type", "outcome", "error_class"])}` : "");
     case "lifecycle.adoption":
       return fields(data, ["sourceRunId", "sourceWorkflow", "repository", "outputType", "deliveryState", "adoptionState", "adoptionSignal", "acceptanceKind", "humanVerified", "adoptionCoverage", "survivalState", "survivalCoverage"]);
     case "safe_output.error":
@@ -388,7 +388,7 @@ function timelineToolKeys(event) {
  * @returns {string}
  */
 function renderUnifiedSession(events, { markdown, maxBytes, maxLineBytes, agentStatistics, agentConversation }) {
-  events = events.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
+  events = redactArtifactToolCalls(events.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent));
   const headers = events.filter(event => event?.type === "session.format" && event.provenance?.component === "collector");
   if (headers.length) validateSessionFileHeader(events);
   if (headers.length > 1) throw new Error(`${ERR_VALIDATION}: Unified session file contains multiple collector format headers`);

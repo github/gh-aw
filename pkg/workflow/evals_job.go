@@ -16,7 +16,7 @@ func evalsBranchName(workflowID string) string {
 	return WorkflowStateBranchName(constants.EvalsBranchPrefix, workflowID)
 }
 
-func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
+func (c *compilerInputs) hasEvalsJob(data *WorkflowData) bool {
 	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
@@ -29,7 +29,7 @@ func evalsAgentSucceeded() ConditionNode {
 // The job downloads the agent artifact to access output files, runs a BinEval
 // multi-question evaluation via the Decisions API, and uploads evals.jsonl as an artifact.
 // Returns nil when neither workflow questions nor the routing judge are enabled.
-func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
+func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	if !c.hasEvalsJob(data) {
 		evalsJobLog.Print("No workflow or routing evals; skipping evals job")
 		return nil, nil
@@ -102,7 +102,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	return job, nil
 }
 
-func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
+func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	var steps []string
 
 	// Add setup action steps for the shared runtime scripts.
@@ -125,7 +125,7 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
+func (c *compilerInputs) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
 	perms := NewPermissionsContentsRead()
 	if input.APIKey() == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -138,7 +138,7 @@ func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsI
 
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
 // git branch ("evals/{sanitizedID}") so eval results can be read even when artifacts are absent.
-func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
+func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	if !data.Evals.HasEvals() {
 		return nil, nil
 	}
@@ -209,7 +209,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 // buildPushEvalsStateScript builds the step that pushes evals.jsonl to the evals state
 // branch. push_evals_state.cjs skips not-evaluated input (evals_status.json) before the
 // generic state writer runs, so the branch keeps answer history only.
-func (c *Compiler) buildPushEvalsStateScript(data *WorkflowData) []string {
+func (c *compilation) buildPushEvalsStateScript(data *WorkflowData) []string {
 	return []string{
 		"      - name: Push evals results to git\n",
 		"        id: push_evals_state\n",

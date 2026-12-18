@@ -15,7 +15,7 @@ import (
 )
 
 func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -44,7 +44,7 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 }
 
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		WorkflowID:  "example",
 		ModelPolicy: modelpolicy.Resolved{AdaptiveSetting: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
@@ -64,7 +64,7 @@ func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 }
 
 func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -95,7 +95,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 }
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	jobs := NewJobManager()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
@@ -117,7 +117,7 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 }
 
 func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot"},
 		Evals: evals.Config{

@@ -10,15 +10,16 @@
 
 const fs = require("fs");
 const path = require("path");
-const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
-const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
+const { buildProviderCatalog, isModelCatalogDisabled, loadModelAliasMap, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
 const MODEL_IDENTIFIER = /^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$/;
-/** Concrete wire model IDs without wildcard globs. */
+const BASELINE_FILE = "model-baseline.json";
+const BASELINE_ENGINES = new Set(["copilot", "claude", "codex", "pi"]);
 /** Host-staged sub-agent role identifier (matches model.resolution role pattern; excludes reserved `main`). */
 const SUBAGENT_ROLE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 ._:@/-]{0,127}$/;
 // Module-private map so JSON-parsed aw_info.sub_agent_models can never forge a protected binding.
@@ -68,6 +69,11 @@ function isRouterModelValue(value) {
   if (typeof value !== "string") return false;
   const base = value.trim().split("?")[0].toLowerCase();
   return base === "router" || base.startsWith("router/");
+}
+
+/** @param {unknown} value @returns {value is string} */
+function isConcreteBaseline(value) {
+  return isModelIdentifier(value) && !value.includes("*") && !/(^|\/)(auto$|router(?:\/|$))/i.test(value);
 }
 
 /** @param {unknown} value @returns {value is string} */
@@ -124,7 +130,7 @@ function sanitizeModelConfig(value) {
     config.max_ai_credits_source = value.max_ai_credits_source;
     if (isBudget(value.max_ai_credits)) config.max_ai_credits = value.max_ai_credits;
   }
-  if (isModelIdentifier(value.baseline_model) && value.baseline_model !== "auto") config.baseline_model = value.baseline_model;
+  if (isConcreteBaseline(value.baseline_model)) config.baseline_model = value.baseline_model;
   return config;
 }
 
@@ -153,42 +159,103 @@ function parseCompiledModelConfig(rawConfig, rawBudget, warn = () => {}) {
 }
 
 /**
- * Determine the concrete main model the run would use without routing, from
- * runner-written evidence. Never returns the routed selection or `auto`.
- * Resolution is side-effect free: it neither records nor changes the harness model.
- * @param {{
- *   info: Record<string, any>,
- *   resolutions?: any[],
- *   aliasMap?: Record<string, string[]> | null,
- *   reflectData?: any,
+ * Snapshot the no-routing choice while the selector is live. Only the runner
+ * post-step publishes workflow metadata; this is not a launch resolution.
+ * @param {Pick<Parameters<typeof import("./awf_model_routing.cjs").selectModelFromAWF>[0],
+ *   "engine" | "provider" | "reflectData" | "driver" | "wireApi" | "piModelApi" | "piSupportsMax" |
+ *   "supportedEfforts" | "effortOverride" | "env" | "fetchImpl"> & {
+ *   runtimeModel?: string, logger: (message: string) => void
  * }} options
- * @returns {string | undefined}
  */
-function resolveBaselineModel({ info, resolutions = [], aliasMap, reflectData }) {
-  const config = info?.model_config;
-  if (!isObject(config) || !isObject(config.routing)) return undefined;
-  const recorded = resolutions.find(record => isObject(record) && record.role === "main" && (record.status === "resolved" || record.status === "exact"));
-  const accept = value => (isModelIdentifier(value) && value !== "auto" ? value : undefined);
-  if (recorded) return accept(recorded.resolved_model);
-  if (config.routing.enabled !== true) {
-    const selection = info.model_selection;
-    return isObject(selection) && selection.status !== "unavailable" ? accept(selection.resolved_model) : undefined;
-  }
-  if (info.engine_id !== "copilot") return undefined;
-  // Routing replaces aw_info.model; requested_model then holds the configured model.
-  const configured = isObject(info.model_routing) ? info.requested_model : info.requested_model || info.model;
-  if (!isModelIdentifier(configured)) return undefined;
+async function recordRoutedBaseline(options) {
+  const { engine, reflectData, env = process.env, logger } = options;
+  if (!BASELINE_ENGINES.has(engine) || env.GH_AW_MODEL_ROUTING !== "1" || (env.GH_AW_PHASE && env.GH_AW_PHASE !== "agent") || env.AWF_REFLECT_ENABLED !== "1" || isModelCatalogDisabled(env)) return;
+  const root = env.GH_AW_TMP_DIR || "/tmp/gh-aw";
+  const info = readJSON(path.join(root, "aw_info.json"));
+  const routing = info?.model_config?.routing;
+  const provider = canonicalProviderName(options.provider);
+  if (info?.engine_id !== engine || routing?.enabled !== true || canonicalProviderName(routing.provider, "copilot") !== provider) return;
+
   try {
-    return accept(resolveConfiguredCopilotModel({ configuredModel: configured, aliasMap, reflectData }));
+    // Keep the harness/Actions shim out of pure session readers.
+    const { canUseAWFMainModelSelector, parseAutomaticModelSelector, selectModelFromAWF } = require("./awf_model_routing.cjs");
+    const { normalizeClaudeModel, normalizeCodexModel } = require("./model_fallback.cjs");
+    const aliasMap = loadModelAliasMap({ reflectData, env, envVar: engine === "pi" ? "GH_AW_PI_MODEL_ALIASES" : undefined });
+    // Activation displays "agent" for an omitted Claude/Pi model and "auto" for Copilot.
+    const configured = String(info.model || "").trim();
+    const displayDefault = (engine === "claude" || engine === "pi") && configured === "agent";
+    const useDefault = !configured || displayDefault || configured === "auto" || isRouterModelValue(configured);
+    const runtimeModel = options.runtimeModel?.trim() || "";
+    const model = useDefault ? runtimeModel || (info.model_authored === true ? configured : "") : configured;
+    let effective = isRouterModelValue(model) ? "" : model;
+    const slash = effective.indexOf("/");
+    if (env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && slash > 0 && canonicalProviderName(effective.slice(0, slash)) !== provider) {
+      if (engine === "claude") effective = normalizeClaudeModel(effective, provider, env, { reflectData, logger });
+      else if (engine === "codex") effective = normalizeCodexModel(effective, provider, { env, logger });
+    }
+    const automatic = parseAutomaticModelSelector(effective, { aliasMap, engineProvider: provider });
+    let baseline;
+    if (automatic) {
+      if (!canUseAWFMainModelSelector(reflectData, env) || (automatic.providerPrefix && automatic.providerPrefix !== provider)) return;
+      const effortOverride = options.supportedEfforts?.length === 0 ? null : options.effortOverride || automatic.effortOverride;
+      const result = await selectModelFromAWF({ ...options, provider, effortOverride, record: false });
+      if (result.status !== "selected" || result.selection.selection_source !== "tier_fallback") return;
+      baseline = result.selection.wire_model;
+    } else {
+      const resolved = resolveConfiguredModel({ configuredModel: effective, aliasMap, provider, reflectData, logger });
+      if (resolved.provider !== provider) return;
+      const modelId = engine === "claude" ? normalizeClaudeModel(resolved.modelId, provider, env, { reflectData, logger }) : resolved.modelId;
+      baseline = splitModelIdentifier(modelId).base;
+    }
+    if (!isConcreteBaseline(baseline) || !buildProviderCatalog({ provider, reflectData }).includes(baseline)) return;
+    fs.writeFileSync(path.join(root, BASELINE_FILE), JSON.stringify({ engine, provider, model: baseline }), { flag: "wx" });
+    if (reflectData.baseline_pricing === true) await registerBaselinePricing({ provider, model: baseline, fetchImpl: options.fetchImpl, logger });
   } catch {
-    return undefined;
+    logger("warning: no-routing baseline unavailable");
   }
 }
 
-/** @param {string} file @returns {any} */
-function readJSON(file) {
+/** @param {{provider: string, model: string, fetchImpl?: typeof fetch, logger: (message: string) => void}} options */
+async function registerBaselinePricing({ provider, model, fetchImpl = globalThis.fetch, logger }) {
+  const { AWF_API_PROXY_REFLECT_URL } = require("./awf_reflect.cjs");
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    const response = await fetchImpl(new URL("/baseline-pricing", AWF_API_PROXY_REFLECT_URL), {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, model }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status !== 204) logger(`warning: no-routing baseline pricing unavailable (HTTP ${response.status})`);
+  } catch {
+    // Keep the verified model even if AWF cannot quote it. Never echo provider errors into launch diagnostics.
+    logger("warning: no-routing baseline pricing unavailable");
+  }
+}
+
+/**
+ * @param {{info: Record<string, any>, resolutions?: any[], startup?: any, reflectData?: any}} options
+ * @returns {string | undefined}
+ */
+function resolveBaselineModel({ info, resolutions = [], startup, reflectData }) {
+  const config = info?.model_config;
+  if (!isObject(config) || !isObject(config.routing)) return undefined;
+  if (config.routing.enabled === true) {
+    const provider = canonicalProviderName(config.routing.provider, "copilot");
+    if (!BASELINE_ENGINES.has(info.engine_id) || startup?.engine !== info.engine_id || startup.provider !== provider || !isConcreteBaseline(startup.model)) return undefined;
+    return buildProviderCatalog({ provider, reflectData }).includes(startup.model) ? startup.model : undefined;
+  }
+  const recorded = resolutions.find(record => isObject(record) && record.role === "main" && (record.status === "resolved" || record.status === "exact"));
+  const selection = info.model_selection;
+  const model = recorded ? recorded.resolved_model : selection?.status !== "unavailable" && selection?.resolved_model;
+  return isConcreteBaseline(model) ? model : undefined;
+}
+
+/** @param {string} file @param {number} [maxBytes] @returns {any} */
+function readJSON(file, maxBytes) {
+  try {
+    const content = maxBytes ? readBoundedRegularFile(file, maxBytes) : fs.readFileSync(file, "utf8");
+    return content ? JSON.parse(content) : undefined;
   } catch {
     return undefined;
   }
@@ -206,14 +273,16 @@ function persistModelConfigBaseline(env = process.env) {
   const file = path.join(root, "aw_info.json");
   const info = readJSON(file);
   if (!isObject(info) || !isObject(info.model_config) || info.model_config.baseline_model !== undefined) return undefined;
-  const resolutions = readJSON(path.join(root, "agent/model-resolution.json"));
-  const reflectData = [path.join(root, "agent/awf-reflect.json"), path.join(root, "sandbox/firewall/awf-reflect.json")].map(readJSON).find(isObject);
-  const baseline = resolveBaselineModel({
-    info,
-    resolutions: Array.isArray(resolutions) ? resolutions : [],
-    aliasMap: loadModelAliasMap({ reflectData, env }),
-    reflectData,
-  });
+  let baseline;
+  if (info.model_config.routing?.enabled === true) {
+    const startup = readJSON(path.join(root, BASELINE_FILE), 1024);
+    if (!startup) return undefined;
+    const reflectData = readJSON(path.join(root, "agent/awf-reflect.json")) ?? readJSON(path.join(root, "sandbox/firewall/awf-reflect.json"));
+    baseline = resolveBaselineModel({ info, startup, reflectData });
+  } else {
+    const resolutions = readJSON(path.join(root, "agent/model-resolution.json"));
+    baseline = resolveBaselineModel({ info, resolutions: Array.isArray(resolutions) ? resolutions : [] });
+  }
   if (!baseline) return undefined;
   info.model_config = { ...info.model_config, baseline_model: baseline };
   try {
@@ -385,6 +454,7 @@ function routedRequests(routing, { pairEvidence = false } = {}) {
       previous &&
       previous.routed === record.routed &&
       previous.requested_model === record.requested_model &&
+      canonicalProviderName(previous.provider) === canonicalProviderName(record.provider) &&
       (!pairEvidence || (hasModelFallback(previous) === hasModelFallback(record) && ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null))));
     requests.set(record.request_id, previous === undefined || agrees ? record : null);
   }
@@ -424,11 +494,17 @@ function usageConflictsWithRequest(route, usage) {
   return false;
 }
 
-/** @param {unknown} value @returns {number | undefined} */
-const tokenCount = value => (value === undefined || value === null ? 0 : typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
+/** @param {Record<string, any>} record */
+function baselineQuote(record) {
+  const { baseline_model: baselineModel, baseline_ai_credits: baselineAic } = record;
+  if (!isConcreteBaseline(baselineModel) || !Number.isFinite(baselineAic) || baselineAic < 0 || record.purpose === "routing_classification") return undefined;
+  const counts = [record.input_tokens, record.output_tokens, record.cache_read_tokens ?? 0, record.cache_write_tokens ?? 0, record.reasoning_tokens ?? 0];
+  if (!counts.every(count => Number.isSafeInteger(count) && count >= 0)) return undefined;
+  return { baselineModel, baselineAic };
+}
 
 /**
- * Reprice main-agent requests at the configured baseline model.
+ * Sum AWF's per-response estimates without repricing recorded usage.
  * Attribution uses only proxy-written request records and runner-declared sub-agents:
  * classifier calls (`purpose: routing_classification`) and declared sub-agent requests
  * that AWF recorded as `deviated` are excluded; `as_selected` requests not matching a
@@ -445,56 +521,42 @@ const tokenCount = value => (value === undefined || value === null ? 0 : typeof 
 function estimateBaseline({ config, subAgentModels, tokenUsage, routing }) {
   if (config?.routing?.enabled !== true) return undefined;
   const baseline = config.baselineModel;
+  const provider = canonicalProviderName(config.routing.provider, "copilot");
   const requests = routedRequests(routing);
-  const seen = new Set();
-  let mainRequests = 0;
-  let pricedRequests = 0;
-  let unpricedRequests = 0;
-  let unattributedRequests = 0;
-  let aic = 0;
+  /** @type {Map<string, number | undefined>} */
+  const main = new Map();
+  const unattributed = new Set();
+  let missingIds = 0;
   for (const record of tokenUsage) {
-    if (!isObject(record)) continue;
+    if (!isObject(record) || record.purpose === "routing_classification") continue;
     const id = record.request_id;
-    if (typeof id !== "string" || !id) {
-      unattributedRequests++;
+    if (typeof id !== "string" || !id.trim()) {
+      missingIds++;
       continue;
     }
-    // Count each proxy request once, even when it appears in replicated logs.
-    if (seen.has(id)) continue;
-    seen.add(id);
-    if (record.purpose === "routing_classification") continue;
-    const role = attributeRequest(requests.get(id), record.provider, subAgentModels);
+    const route = requests.get(id);
+    const role = attributeRequest(route, record.provider, subAgentModels);
     if (role === "subagent") continue;
     if (role !== "main") {
-      unattributedRequests++;
+      unattributed.add(id);
       continue;
     }
-    mainRequests++;
-    const provider = typeof record.provider === "string" ? record.provider : "";
-    const tokens = {
-      inputTokens: tokenCount(record.input_tokens),
-      outputTokens: tokenCount(record.output_tokens),
-      cacheReadTokens: tokenCount(record.cache_read_tokens),
-      cacheWriteTokens: tokenCount(record.cache_write_tokens),
-      reasoningTokens: tokenCount(record.reasoning_tokens),
-    };
-    // computeInferenceAIC returns zero for unknown pricing; unknown pricing is unpriced, never free.
-    if (!baseline || !provider || !findModelPricing(provider, baseline) || Object.values(tokens).some(value => value === undefined) || record.input_tokens === undefined || record.output_tokens === undefined) {
-      unpricedRequests++;
-      continue;
-    }
-    aic += computeInferenceAIC({
-      provider,
-      model: baseline,
-      inputTokens: tokens.inputTokens ?? 0,
-      outputTokens: tokens.outputTokens ?? 0,
-      cacheReadTokens: tokens.cacheReadTokens ?? 0,
-      cacheWriteTokens: tokens.cacheWriteTokens ?? 0,
-      reasoningTokens: tokens.reasoningTokens ?? 0,
-      ...(typeof record.input_tokens_include_cache === "boolean" ? { inputTokensIncludeCache: record.input_tokens_include_cache } : {}),
-    });
+    const quote = baselineQuote(record);
+    const matches = quote && quote.baselineModel === baseline && canonicalProviderName(record.provider) === provider && canonicalProviderName(route?.provider) === provider;
+    const credits = matches ? quote.baselineAic : undefined;
+    // Replicas count once. Disagreement, including a missing quote, cannot be resolved by log order.
+    main.set(id, main.has(id) && main.get(id) !== credits ? undefined : credits);
+  }
+  let aic = 0;
+  let pricedRequests = 0;
+  for (const credits of main.values()) {
+    if (credits === undefined) continue;
+    aic += credits;
     pricedRequests++;
   }
+  const mainRequests = main.size;
+  const unpricedRequests = mainRequests - pricedRequests;
+  const unattributedRequests = missingIds + unattributed.size;
   return {
     estimated: true,
     ...(baseline ? { baselineModel: baseline } : {}),
@@ -516,6 +578,7 @@ module.exports = {
   parseCompiledModelConfig,
   isRouterModelValue,
   ROUTER_MODEL_VALUES,
+  recordRoutedBaseline,
   resolveBaselineModel,
   persistModelConfigBaseline,
   projectModelConfig,
@@ -526,5 +589,6 @@ module.exports = {
   attributeRequest,
   hasModelFallback,
   usageConflictsWithRequest,
+  baselineQuote,
   estimateBaseline,
 };

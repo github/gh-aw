@@ -14,7 +14,7 @@ import (
 // no ref specified (owner/repo[/path]@) are left unpinned and trigger an advisory warning
 // recommending an explicit ref. Local skill paths and GitHub Actions expressions are
 // ignored.
-func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
+func (c *compilerInputs) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
 	if data == nil {
 		return
 	}
@@ -30,19 +30,18 @@ func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath 
 // SHA-pinned) spec to use going forward. It never returns an error: resolution
 // failures degrade to a warning and the original, unpinned spec is kept so
 // compilation can proceed.
-func (c *Compiler) resolveSkillRefSpec(markdownPath, spec string, idx int) string {
+func (c *compilerInputs) resolveSkillRefSpec(markdownPath, spec string, idx int) string {
 	parsed := skills.ParseSpec(spec)
 	if !parsed.IsRemote {
 		return spec
 	}
 
 	if parsed.Ref == "" {
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d] %q has no ref pinned; the skill will be installed from the repository's default branch on every run. "+
 					"Pin a branch, tag, or commit SHA for reproducible builds, e.g. skills[%d]: \"%s@main\".",
 				idx, parsed.Trimmed, idx, parsed.RepoPath)))
-		c.IncrementWarningCount()
 		return spec
 	}
 
@@ -59,11 +58,10 @@ func (c *Compiler) resolveSkillRefSpec(markdownPath, spec string, idx int) strin
 	sha, err := c.actionResolver.ResolveSHA(c.requestContext(), parsed.RepoPath, parsed.Ref)
 	if err != nil {
 		skillsFrontmatterLog.Printf("skills[%d]: failed to resolve ref %q for %q to a SHA: %v", idx, parsed.Ref, parsed.RepoPath, err)
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning",
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 			fmt.Sprintf(
 				"skills[%d]: failed to resolve ref %q for %q to a commit SHA (%v); the workflow will use the unpinned ref as-is.",
 				idx, parsed.Ref, parsed.RepoPath, err)))
-		c.IncrementWarningCount()
 		return spec
 	}
 

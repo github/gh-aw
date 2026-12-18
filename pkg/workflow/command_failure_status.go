@@ -93,7 +93,7 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 	return BuildDisjunction(false, events...)
 }
 
-func (c *Compiler) addCommandFailureStatusJob(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *WorkflowData) error {
 	if !data.Triggers.ActivationFeedback.StatusComment.FailureOnly() {
 		return nil
 	}

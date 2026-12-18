@@ -221,7 +221,8 @@ func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll b
 }
 
 func TestDryRunTelemetryConfiguration(t *testing.T) {
-	compiler := NewCompiler()
+	host := NewCompiler()
+	compiler := withTestJobs(host)
 	data := &WorkflowData{
 		Observability: observability.Resolved{
 			State:                  observability.StateConfigured,
@@ -274,8 +275,8 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
 	var fresh WorkflowData
-	require.NoError(t, compiler.resolveObservability(nil, &fresh, nil))
-	compiler.injectOTLPConfig(&fresh)
+	require.NoError(t, host.resolveObservability(nil, &fresh, nil))
+	host.injectOTLPConfig(&fresh)
 	assert.Contains(t, fresh.Env.YAML, "OTEL_EXPORTER_OTLP_ENDPOINT:")
 }
 

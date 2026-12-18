@@ -80,7 +80,7 @@ var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
 // prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
 // sanitized safe-outputs config.
-func (c *Compiler) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
+func (c *compilerInputs) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
 	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache()); err != nil {
 		return "", err
 	}
@@ -92,7 +92,7 @@ func (c *Compiler) prepareSafeOutputsConfig(markdownPath string, workflowData *W
 	return safeOutputConfig, nil
 }
 
-func (c *Compiler) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
+func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engine CodingAgentEngine, workflowData *WorkflowData, agentJobNeeds []string) (map[string]string, error) { //nolint:largefunc // Existing setup orchestration preserves step ordering.
 	mcpSetupGeneratorLog.Print("Generating MCP server configuration setup")
 	if workflowData == nil {
 		return nil, nil

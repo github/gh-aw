@@ -54,15 +54,17 @@ func SourceCommandOutputContext(ctx context.Context, remoteURL string, args ...s
 
 // SourceCommandCombinedOutputContext runs an isolated source-download Git
 // command and retries without credentials if the remote rejects the token.
+// Output is bounded to the first and last maxSourceCommandStderrBytes bytes,
+// with the middle omitted, because remote servers control sideband text.
 func SourceCommandCombinedOutputContext(ctx context.Context, remoteURL string, args ...string) ([]byte, error) {
 	cmd, hasCredentials := sourceCommandContext(ctx, remoteURL, true, args...)
-	output, err := cmd.CombinedOutput() //nolint:execcommandoutputerrdiscard // Preserve failed authenticated output if the anonymous retry also fails.
+	output, err := runSourceCommandCombinedOutput(cmd)
 	if err == nil || !hasCredentials || !isSourceAuthenticationError(string(output)) {
 		return output, err
 	}
 
 	anonymousCmd, _ := sourceCommandContext(ctx, remoteURL, false, args...)
-	anonymousOutput, anonymousErr := anonymousCmd.CombinedOutput()
+	anonymousOutput, anonymousErr := runSourceCommandCombinedOutput(anonymousCmd)
 	if anonymousErr != nil {
 		return append(output, anonymousOutput...), anonymousErr
 	}
@@ -227,6 +229,17 @@ func runSourceCommandOutput(cmd *exec.Cmd, limit int) ([]byte, error) {
 		exitErr.Stderr = stderr.Bytes()
 	}
 	return stdout.buf.Bytes(), err
+}
+
+// runSourceCommandCombinedOutput behaves like cmd.CombinedOutput but retains only a
+// bounded prefix and suffix of the merged stdout and stderr stream.
+func runSourceCommandCombinedOutput(cmd *exec.Cmd) ([]byte, error) {
+	combined := &sourceCommandStderrBuffer{limit: maxSourceCommandStderrBytes}
+	// Sharing one writer makes exec use a single pipe and serialize writes.
+	cmd.Stdout = combined
+	cmd.Stderr = combined
+	err := cmd.Run()
+	return combined.Bytes(), err
 }
 
 // sourceCommandStderrBuffer retains a prefix and a circular suffix, discarding the middle.

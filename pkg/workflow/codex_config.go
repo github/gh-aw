@@ -373,7 +373,7 @@ func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []stri
 	return FormatStepWithCommandAndEnv([]string{"      - name: Configure Codex"}, command, env), nil
 }
 
-func (c *Compiler) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
+func (c *compilerInputs) validateCodexCompatibility(engines engineBinding, workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil {
 		return nil
 	}
@@ -407,8 +407,7 @@ func (c *Compiler) validateCodexCompatibility(engines engineBinding, workflowDat
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
 	if tools := workflowData.Tools; tools.IsDisabled("web-fetch") && tools.WebSearch != nil {
-		c.emitDiagnostic(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
-func (in jobInputs) buildMainJob(c *Compiler, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {

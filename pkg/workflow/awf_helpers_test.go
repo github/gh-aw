@@ -1402,26 +1402,26 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 					if tt.customURL != "" {
 						data.Engine.Env["GEMINI_API_BASE_URL"] = tt.customURL
 					}
+					inputs := compiler.inputsFor(path)
+					if cache == "workflow" {
+						inputs.path = ""
+					}
+					run := compiler.testBuild(t, data, inputs)
 					if cache != "cold" {
-						inputs := compiler.inputsFor(path)
-						if cache == "workflow" {
-							inputs.path = ""
-						}
-						require.NoError(t, compiler.resetForCompile(data, inputs))
-						sanitizerDomains, err := compiler.computeAllowedDomainsForSanitization(data)
+						sanitizerDomains, err := run.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Contains(t, splitDomainList(sanitizerDomains), tt.wantTarget)
-						repeated, err := compiler.computeAllowedDomainsForSanitization(data)
+						repeated, err := run.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Equal(t, sanitizerDomains, repeated)
 					}
 
-					pins := compiler.pinServices()
+					pins := run.pinServices()
 					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), newMainEngineRun(data, pins, nil), "test.log", pins)
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 
-					domains, err := compiler.computeAllowedDomainsForFirewall(data)
+					domains, err := run.computeAllowedDomainsForFirewall(data)
 					require.NoError(t, err)
 					if tt.apiTarget != "" {
 						domains = mergeAPITargetDomains(domains, tt.apiTarget)
@@ -1471,7 +1471,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 
 func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	const customTarget = "gemini-proxy.example.com"
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Engine: &EngineConfig{
 			ID: "agy",

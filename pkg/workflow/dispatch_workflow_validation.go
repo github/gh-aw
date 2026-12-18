@@ -17,7 +17,7 @@ import (
 var dispatchWorkflowValidationLog = logger.New("workflow:dispatch_workflow_validation")
 
 // validateDispatchWorkflow validates that the dispatch-workflow configuration is correct
-func (c *Compiler) validateDispatchWorkflow(data *WorkflowData, workflowPath string) error {
+func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPath string) error {
 	dispatchWorkflowValidationLog.Print("Starting dispatch-workflow validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
@@ -171,7 +171,7 @@ func validateDispatchWorkQueueTarget(data *WorkflowData, workflowName string, fi
 	return nil
 }
 
-func (c *Compiler) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug string) bool {
+func (c *compilerInputs) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug string) bool {
 	trimmed := strings.TrimSpace(targetRepoSlug)
 	if trimmed == "" {
 		return false

@@ -517,7 +517,7 @@ safe-outputs:
 
 func TestThreatDetectionCustomPrompt(t *testing.T) {
 	// Test that custom prompt instructions are included in bundled detection steps
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 
 	customPrompt := "Look for suspicious API calls to external services and check for backdoor installations."
 	data := &WorkflowData{

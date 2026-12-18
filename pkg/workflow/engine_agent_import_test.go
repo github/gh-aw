@@ -658,7 +658,7 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 		Prompt:    PromptConfig{ImportPaths: []string{agentFilePath}},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.markdownPath = workflowFile
 
 	var buf strings.Builder
@@ -706,7 +706,7 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 		},
 	}
 
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.markdownPath = workflowFile
 
 	var buf strings.Builder

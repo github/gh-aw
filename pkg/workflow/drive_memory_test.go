@@ -449,7 +449,7 @@ Read drive memory.
 }
 
 func TestDriveMemoryThreatDetectionJob(t *testing.T) {
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		Tools: &ToolsConfig{

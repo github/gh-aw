@@ -46,7 +46,7 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 	return string(encoded), nil
 }
 
-func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
+func (c *compilerInputs) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return nil
 	}
@@ -86,7 +86,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	return nil
 }
 
-func (c *Compiler) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return
 	}
@@ -94,7 +94,7 @@ func (c *Compiler) generateStructuralSnapshotUpload(order *StepOrderTracker, yam
 	yaml.WriteString(c.structuralSnapshotUploadStep(data))
 }
 
-func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
+func (c *compilerInputs) structuralSnapshotUploadStep(data *WorkflowData) string {
 	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
 		return ""
 	}
@@ -112,7 +112,7 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
-func (c *Compiler) addStructuralDiffJob(jobs *JobManager, data *WorkflowData, hasActivation bool) error {
+func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData, hasActivation bool) error {
 	if !data.EffectiveTools().LSP.StructuralDiffs {
 		return nil
 	}

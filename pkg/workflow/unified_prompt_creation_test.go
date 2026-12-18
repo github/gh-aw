@@ -16,7 +16,7 @@ import (
 )
 
 func TestGenerateUnifiedPromptCreationStep_TreatsUserContentAsData(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	payloads := []string{
 		"$(touch /tmp/command-substitution)",
@@ -85,7 +85,7 @@ func TestGenerateUnifiedPromptCreationStep_StaticValuesAsData(t *testing.T) {
 	}
 	for _, payload := range payloads {
 		t.Run(payload, func(t *testing.T) {
-			compiler := &Compiler{}
+			compiler := withTestJobs(&Compiler{})
 			data := &WorkflowData{Tools: NewTools(map[string]any{})}
 			sections := []PromptSection{{
 				Content: "__GH_AW_STATIC__",
@@ -128,7 +128,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 		"GH_AW_TEST":      `${{ github.event.issue.title || 'value: "quoted" # comment' }}`,
 		"GH_AW_MULTILINE": "${{ github.event.issue.title || '\"first line\nsecond line' }}",
 	}
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	section := PromptSection{
 		Content: "Prompt content",
@@ -157,7 +157,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 
 func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T) {
 	const literal = "quote: \"value\"\nnext\\line"
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	section := PromptSection{
 		Content: "Prompt content",
@@ -185,7 +185,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T
 }
 
 func TestGenerateUnifiedPromptCreationStep_SplitsSystemAndUserItems(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var output strings.Builder
 	compiler.generateUnifiedPromptCreationStep(&output, []PromptSection{{Content: "System instructions"}}, []string{"User instructions"}, nil, data)
@@ -215,10 +215,10 @@ func TestGenerateUnifiedPromptCreationStep_SplitsSystemAndUserItems(t *testing.T
 // TestGenerateUnifiedPromptCreationStep_OrderingBuiltinFirst tests that built-in prompts
 // are prepended (written first) before user prompt content
 func TestGenerateUnifiedPromptCreationStep_OrderingBuiltinFirst(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with multiple built-in sections
 	data := &WorkflowData{
@@ -263,10 +263,10 @@ func TestGenerateUnifiedPromptCreationStep_OrderingBuiltinFirst(t *testing.T) {
 // TestGenerateUnifiedPromptCreationStep_SubstitutionWithBuiltinExpressions tests that
 // expressions in built-in prompts (like GitHub context) are properly extracted and substituted
 func TestGenerateUnifiedPromptCreationStep_SubstitutionWithBuiltinExpressions(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with GitHub tool enabled (which includes GitHub context prompt with expressions)
 	data := &WorkflowData{
@@ -299,10 +299,10 @@ func TestGenerateUnifiedPromptCreationStep_SubstitutionWithBuiltinExpressions(t 
 // TestGenerateUnifiedPromptCreationStep_SubstitutionWithUserExpressions tests that
 // expressions in user prompt are properly handled alongside built-in prompt expressions
 func TestGenerateUnifiedPromptCreationStep_SubstitutionWithUserExpressions(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with a built-in section
 	data := &WorkflowData{
@@ -351,10 +351,10 @@ func TestGenerateUnifiedPromptCreationStep_SubstitutionWithUserExpressions(t *te
 // TestGenerateUnifiedPromptCreationStep_MultipleUserChunks tests that multiple
 // user prompt chunks are properly appended after built-in prompts
 func TestGenerateUnifiedPromptCreationStep_MultipleUserChunks(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with minimal built-in sections
 	data := &WorkflowData{
@@ -411,10 +411,10 @@ func TestGenerateUnifiedPromptCreationStep_MultipleUserChunks(t *testing.T) {
 // TestGenerateUnifiedPromptCreationStep_CombinedExpressions tests that expressions
 // from both built-in prompts and user prompts are properly combined and substituted
 func TestGenerateUnifiedPromptCreationStep_CombinedExpressions(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with GitHub tool enabled (has built-in expressions)
 	data := &WorkflowData{
@@ -478,10 +478,10 @@ func TestGenerateUnifiedPromptCreationStep_CombinedExpressions(t *testing.T) {
 // TestGenerateUnifiedPromptCreationStep_NoAppendSteps tests that the old
 // "Append context instructions" step is not generated
 func TestGenerateUnifiedPromptCreationStep_NoAppendSteps(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
@@ -522,10 +522,10 @@ func TestGenerateUnifiedPromptCreationStep_NoAppendSteps(t *testing.T) {
 // TestGenerateUnifiedPromptCreationStep_UsesJavaScriptRenderer verifies that
 // prompt content is rendered by a static JavaScript action with no shell syntax.
 func TestGenerateUnifiedPromptCreationStep_UsesJavaScriptRenderer(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
@@ -551,10 +551,10 @@ func TestGenerateUnifiedPromptCreationStep_UsesJavaScriptRenderer(t *testing.T) 
 // TestGenerateUnifiedPromptCreationStep_SystemTags tests that built-in prompts
 // are wrapped in <system> XML tags
 func TestGenerateUnifiedPromptCreationStep_SystemTags(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	// Create data with multiple built-in sections
 	data := &WorkflowData{
@@ -609,10 +609,10 @@ func TestGenerateUnifiedPromptCreationStep_SystemTags(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_EmptyUserPrompt tests handling of empty user prompt
 func TestGenerateUnifiedPromptCreationStep_EmptyUserPrompt(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
@@ -638,10 +638,10 @@ func TestGenerateUnifiedPromptCreationStep_EmptyUserPrompt(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_NoBuiltinSections tests handling when there are no built-in sections
 func TestGenerateUnifiedPromptCreationStep_NoBuiltinSections(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
@@ -665,10 +665,10 @@ func TestGenerateUnifiedPromptCreationStep_NoBuiltinSections(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_TrialMode tests that trial mode note is included in built-in prompts
 func TestGenerateUnifiedPromptCreationStep_TrialMode(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            true,
 		trialLogicalRepoSlug: "test-org/test-repo",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
@@ -701,10 +701,10 @@ func TestGenerateUnifiedPromptCreationStep_TrialMode(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory tests cache and repo memory prompts
 func TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),
@@ -756,10 +756,10 @@ func TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_PRContextConditional tests that PR context uses data-only conditions
 func TestGenerateUnifiedPromptCreationStep_PRContextConditional(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools:       NewTools(map[string]any{}),
@@ -801,10 +801,10 @@ func TestGenerateUnifiedPromptCreationStep_PRContextConditional(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_AllToolsCombined tests with all tools enabled
 func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
@@ -861,10 +861,10 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 
 // TestGenerateUnifiedPromptCreationStep_EnvironmentVariableSorting tests that env vars are sorted
 func TestGenerateUnifiedPromptCreationStep_EnvironmentVariableSorting(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
@@ -913,10 +913,10 @@ func TestGenerateUnifiedPromptCreationStep_EnvironmentVariableSorting(t *testing
 
 // TestGenerateUnifiedPromptCreationStep_LargeUserPromptChunking tests handling of very large user prompts
 func TestGenerateUnifiedPromptCreationStep_LargeUserPromptChunking(t *testing.T) {
-	compiler := &Compiler{
+	compiler := withTestJobs(&Compiler{compilerInputs: compilerInputs{
 		trialMode:            false,
 		trialLogicalRepoSlug: "",
-	}
+	}})
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{}),

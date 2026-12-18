@@ -144,7 +144,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 
 	ensureDefaultMCPGatewayConfig(workflowData)
 
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
 	_, setupErr := compiler.generateMCPSetup(compiler.builderInputs(), &yaml, engine, workflowData, nil)

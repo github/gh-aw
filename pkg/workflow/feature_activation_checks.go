@@ -28,14 +28,13 @@ func (c *Compiler) resolveActivationChecks(
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
-		c.emitDiagnostic(console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	workflowData.Triggers.ActivationChecks = resolved
 	return nil
 }
 
-func (c *Compiler) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
+func (c *compilerInputs) validateActivationChecksForCompile(data *WorkflowData, markdownPath string) error {
 	if _, _, err := activationchecks.Resolve(data.Triggers.ActivationChecks, c.workflowStrict(data)); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

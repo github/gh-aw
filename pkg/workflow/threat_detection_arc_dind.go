@@ -8,17 +8,20 @@ import (
 
 const threatDetectionRWMount = constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
 
-func buildPublishDetectionCandidateStep() []string {
-	return []string{
+func buildPublishDetectionCandidateStep(data *WorkflowData) []string {
+	steps := []string{
 		"      - name: Validate and publish detector candidate\n",
 		"        id: detection_collect\n",
 		"        if: always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'\n",
 		"        continue-on-error: true\n",
 		"        env:\n",
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
-		"        run: |\n",
-		`          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "` + detectorCandidateDir + `/report.json" ` + constants.ThreatDetectionInputDir + ` ` + constants.ThreatDetectionResultPath + "\n",
 	}
+	steps = append(steps, artifactDetectionEnv(data)...)
+	return append(steps,
+		"        run: |\n",
+		`          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "`+detectorCandidateDir+`/report.json" `+constants.ThreatDetectionInputDir+` `+constants.ThreatDetectionResultPath+"\n",
+	)
 }
 
 // The external detector adds this mount to its synthetic workflow data. Keep
@@ -32,15 +35,16 @@ func usesArcDindDetectionMount(data *EngineRun) bool {
 	return agent != nil && slices.Contains(agent.Mounts, threatDetectionRWMount)
 }
 
-func buildResetDetectionResultsStep(data *WorkflowData) []string {
+func buildResetDetectionResultsStep(data *WorkflowData, hasSetup bool) []string {
+	arcDind := isArcDindTopology(data)
 	steps := []string{
 		"      - name: Reset threat detection staging\n",
 		"        id: detection_staging_reset\n",
-		"        if: always()\n",
+		"        if: " + detectionSetupCondition(arcDind && hasSetup) + "\n",
 		"        run: |\n",
 		"          rm -rf /tmp/gh-aw/threat-detection /tmp/gh-aw/threat-detection-inputs\n",
 	}
-	if isArcDindTopology(data) {
+	if arcDind {
 		steps = append(steps, "          bash \"${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh\" reset\n")
 	}
 	return steps

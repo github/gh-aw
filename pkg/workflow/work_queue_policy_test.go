@@ -134,7 +134,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}, Steps: []any{map[string]any{"run": "echo ordinary"}}},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(observer))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(observer, "observer.md"))
 	require.Equal(t, "observer", workQueueRuntimeRole(observer))
 	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, observer))
@@ -175,7 +175,7 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, []string{"work_queue_read", "work_queue_claim_finish"}, workQueueMCPToolNames(data))
-	steps, err := NewCompiler().buildWorkQueueControlProcessingStep(data)
+	steps, err := newJobBuilderCompiler().buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(steps, ""), `GH_AW_WORK_QUEUE_ALLOW_SUBMIT: "false"`)
 	for _, format := range []string{"json", "toml"} {
@@ -189,7 +189,7 @@ func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
 	data.Tools.WorkQueue = mustDecodeWorkQueueTest(t, config)
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Contains(t, workQueueMCPToolNames(data), "work_queue_submit")
-	require.NotContains(t, strings.Join(NewCompiler().workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+	require.NotContains(t, strings.Join(newJobBuilderCompiler().workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
 }
 
 func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
@@ -219,7 +219,7 @@ func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
 func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	data := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(data)
 	require.NoError(t, err)
 	step := strings.Join(controlSteps, "")

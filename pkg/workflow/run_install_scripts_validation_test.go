@@ -104,7 +104,7 @@ func TestGenerateNpmInstallSteps_GlobalScriptProtection(t *testing.T) {
 }
 
 func TestValidateRunInstallScripts_Warning(t *testing.T) {
-	c := &Compiler{strictMode: false}
+	c := &Compiler{compilerInputs: compilerInputs{strictMode: false}}
 	c.ResetWarningCount()
 
 	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
@@ -115,7 +115,7 @@ func TestValidateRunInstallScripts_Warning(t *testing.T) {
 }
 
 func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
-	c := &Compiler{strictMode: true}
+	c := &Compiler{compilerInputs: compilerInputs{strictMode: true}}
 
 	workflowData := &WorkflowData{Runtimes: runtimes.Resolved{RunInstallScripts: true}}
 	err := c.validateRunInstallScripts(workflowData)
@@ -126,7 +126,7 @@ func TestValidateRunInstallScripts_StrictModeError(t *testing.T) {
 }
 
 func TestValidateRunInstallScripts_NotSet(t *testing.T) {
-	c := &Compiler{strictMode: false}
+	c := &Compiler{compilerInputs: compilerInputs{strictMode: false}}
 	c.ResetWarningCount()
 
 	workflowData := &WorkflowData{}

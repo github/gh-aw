@@ -79,14 +79,14 @@ func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
 // ── generateExperimentSteps ───────────────────────────────────────────────
 
 func TestGenerateExperimentSteps_Empty(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{}
 	steps := c.generateExperimentSteps(data)
 	assert.Empty(t, steps, "no steps should be generated when experiments is nil")
 }
 
 func TestGenerateExperimentSteps_Generated(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		WorkflowID:  "my-workflow",
 		Experiments: testExperiment("feature1", "A", "B"),
@@ -109,7 +109,7 @@ func TestGenerateExperimentSteps_Generated(t *testing.T) {
 }
 
 func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
 		Experiments: experimentsslice.Config{
@@ -135,7 +135,7 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 }
 
 func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	cfg, err := experimentsslice.Decode(map[string]any{
 		"style":  []any{"concise", "detailed"},
 		"format": map[string]any{"variants": []any{"text", "json"}, "weight": []any{70, 30}},
@@ -159,7 +159,7 @@ func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
 }
 
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Experiments: testExperiment("variant", "Bob's choice", "Alice's choice"),
 	}
@@ -393,7 +393,7 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 	const importPath = ".github/workflows/reader.md"
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, importPath), []byte(
 		"## agent: `reader`\n---\nmodel: ${{ experiments.subagent_model }}\n---\nSummarize the file.\n"), 0600))
-	compiler := NewCompiler()
+	compiler := newJobBuilderCompiler()
 	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
 
 	for _, ordered := range []bool{true, false} {
@@ -537,7 +537,7 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 // ── generateExperimentSteps with metadata ────────────────────────
 
 func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
-	c := &Compiler{}
+	c := withTestJobs(&Compiler{})
 	data := &WorkflowData{
 		Experiments: experimentsslice.Config{Experiments: map[string]*ExperimentConfig{
 			"style": {

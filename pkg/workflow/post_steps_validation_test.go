@@ -125,7 +125,7 @@ func TestValidatePostStepsSafeOutputsScriptInput(t *testing.T) {
 func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{}
-	err := c.processAndMergePostSteps(
+	ctx := stepBuildContext(
 		map[string]any{"post-steps": []any{map[string]any{"name": "Cleanup", "run": "echo done"}}},
 		data,
 		&parser.ImportsResult{
@@ -141,6 +141,7 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 			},
 		},
 	)
+	err := c.processAndMergePostSteps(ctx)
 	require.ErrorContains(t, err, `post-steps step 2 ("Read output")`)
 	require.ErrorContains(t, err, "safe-outputs")
 	require.Empty(t, data.PostSteps)
@@ -149,11 +150,12 @@ func TestProcessAndMergePostStepsRejectsImportedSafeOutputAccess(t *testing.T) {
 func TestProcessAndMergePostStepsRejectsMainIssueCreation(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{}
-	err := c.processAndMergePostSteps(
+	ctx := stepBuildContext(
 		map[string]any{"post-steps": []any{map[string]any{"name": "Publish", "run": "gh issue create --title bug"}}},
 		data,
 		&parser.ImportsResult{},
 	)
+	err := c.processAndMergePostSteps(ctx)
 	require.ErrorContains(t, err, "safe-outputs.create-issue")
 	require.ErrorContains(t, err, "Publish")
 }

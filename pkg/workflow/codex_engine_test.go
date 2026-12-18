@@ -512,7 +512,7 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 
 func TestCodexEngineErrorDetectionUsesGitHubScript(t *testing.T) {
 	var yaml strings.Builder
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 
 	compiler.generateDetectAgentErrorsStep(&yaml, &WorkflowData{}, NewCodexEngine())
 

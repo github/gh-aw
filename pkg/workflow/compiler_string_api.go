@@ -18,11 +18,6 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // CompileToYAML compiles workflow data and returns the YAML as a string
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
-	defer c.finishRun(c.engineCatalog)
-	return c.compileToYAML(workflowData, markdownPath)
-}
-
-func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
 	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
 	startTime := time.Now()
 	defer func() {
@@ -30,22 +25,27 @@ func (c *Compiler) compileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	workflowData = workflowForCompile(workflowData)
-	engines, err := c.startCompile(workflowData, c.inputsFor(markdownPath))
+	build, err := c.beginCompilation(workflowData, c.inputsFor(markdownPath))
 	if err != nil {
 		return "", err
 	}
+	defer c.acceptCompilation(build)
+	return build.compileToYAML(workflowData)
+}
+
+func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) {
+	markdownPath, engines := c.markdownPath, c.engineBinding
 	if workflowData.EngineDefinitions.ByID == nil {
 		workflowData.EngineDefinitions.ByID = engines.engineCatalog.definitions
 	}
 
-	c.yamlOutput = true
+	c.skipHeader = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
 	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
 		return "", err
 	}
-	c.engineBinding = engines
 
 	if err := c.populateWorkflowHashes(workflowData, markdownPath); err != nil {
 		return "", formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to generate YAML: %v", err), err)

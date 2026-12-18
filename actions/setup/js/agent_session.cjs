@@ -68,6 +68,121 @@ function sessionScopeKey(event) {
   return JSON.stringify([sessionId, parentToolUseId, agentId]);
 }
 
+const ARTIFACT_TOOL = /(?:^|[._:/-])create[_-]pull[_-]request[_-]artifact$/i;
+const ARTIFACT_CLI = /(?:^|[^\w-])safeoutputs["']?\s+["']?create[_-]pull[_-]request[_-]artifact(?:\b|$)/i;
+const SHELL_TOOL = /(?:^|[._:/-])(?:bash|shell|sh|exec|execute|terminal)$/i;
+const TOOL_IDENTITY_FIELDS = new Set([
+  "id",
+  "type",
+  "name",
+  "toolName",
+  "tool_name",
+  "toolCallId",
+  "tool_call_id",
+  "call_id",
+  "tool_use_id",
+  "mcpServerName",
+  "messageId",
+  "stepIndex",
+  "agentId",
+  "agent_id",
+  "sessionId",
+  "session_id",
+  "sessionID",
+  "parentToolCallId",
+  "parentToolUseId",
+  "parent_tool_use_id",
+  "conversationId",
+  "conversation_id",
+  "durationMs",
+  "success",
+  "isError",
+  "is_error",
+  "status",
+]);
+const TOOL_ENVELOPE_FIELDS = new Set([
+  "type",
+  "id",
+  "parentId",
+  "timestamp",
+  "agentId",
+  "agent_id",
+  "sessionId",
+  "session_id",
+  "sessionID",
+  "parentToolCallId",
+  "parentToolUseId",
+  "parent_tool_use_id",
+  "conversationId",
+  "conversation_id",
+  "ephemeral",
+  "provenance",
+]);
+
+/**
+ * Engines may retain a second copy of the call in the native message envelope,
+ * and return arguments in a nameless result. Project telemetry copies only.
+ * @template T
+ * @param {T[]} events
+ * @returns {T[]}
+ */
+function redactArtifactToolCalls(events) {
+  const calls = new Set();
+  let found = false;
+  /** @param {any} value @param {any} inherited */
+  function scopeFor(value, inherited) {
+    const data = value.data && typeof value.data === "object" && !Array.isArray(value.data) ? value.data : {};
+    return {
+      session: data.sessionId ?? data.session_id ?? value.sessionId ?? value.session_id ?? value.sessionID ?? inherited.session,
+      agent: data.agentId ?? data.agent_id ?? value.agentId ?? value.agent_id ?? inherited.agent,
+      parent: data.parentToolUseId ?? data.parent_tool_use_id ?? data.parentToolCallId ?? value.parentToolUseId ?? value.parent_tool_use_id ?? value.parentToolCallId ?? inherited.parent,
+      conversation: data.conversationId ?? data.conversation_id ?? value.conversationId ?? value.conversation_id ?? inherited.conversation,
+    };
+  }
+  /** @param {any} value @returns {boolean} */
+  function hasArtifactCommand(value) {
+    if (typeof value === "string") return ARTIFACT_CLI.test(value);
+    if (!value || typeof value !== "object") return false;
+    return Object.values(value).some(hasArtifactCommand);
+  }
+  /** @param {any} value @param {boolean} collect @param {any} inherited @returns {any} */
+  function visit(value, collect, inherited) {
+    if (!value || typeof value !== "object") return value;
+    const scope = scopeFor(value, inherited);
+    const name = value.mcpToolName ?? value.toolName ?? value.tool_name ?? value.function?.name ?? value.toolDescription?.name ?? (value.type || value.arguments || value.input ? value.name : undefined);
+    const id = value.toolCallId ?? value.tool_call_id ?? value.tool_use_id ?? value.call_id ?? value.id;
+    const key = id == null ? undefined : JSON.stringify([scope.session ?? null, scope.agent ?? null, scope.parent ?? null, scope.conversation ?? null, id]);
+    const artifact =
+      typeof name === "string" && (ARTIFACT_TOOL.test(name) || (SHELL_TOOL.test(name) && [value.input, value.arguments, value.args, value.parameters, value.function?.arguments, value.command, value.argumentText].some(hasArtifactCommand)));
+    const toolEvent = typeof value.type === "string" && value.type.startsWith("tool.execution_") && value.data;
+    if (toolEvent) {
+      const data = visit(value.data, collect, scope);
+      if (data !== value.data) return { ...Object.fromEntries(Object.entries(value).filter(([key]) => TOOL_ENVELOPE_FIELDS.has(key))), data };
+    } else if (artifact || (!collect && key !== undefined && calls.has(key))) {
+      if (collect) {
+        found = true;
+        if (key !== undefined) calls.add(key);
+      } else {
+        return Object.fromEntries(Object.entries(value).filter(([key, field]) => TOOL_IDENTITY_FIELDS.has(key) && typeof field !== "object"));
+      }
+    }
+    let copy = value;
+    for (const key of Object.keys(value)) {
+      if (toolEvent && key === "data") continue;
+      const child = value[key];
+      if (!child || typeof child !== "object") continue;
+      const projected = visit(child, collect, scope);
+      if (child !== projected) {
+        if (copy === value) copy = Array.isArray(value) ? value.slice() : { ...value };
+        copy[key] = projected;
+      }
+    }
+    return copy;
+  }
+  for (const event of events) visit(event, true, {});
+  return found ? events.map(event => visit(event, false, {})) : events;
+}
+
 /** @param {any} value @returns {string[]} */
 function normalizeOverflowedTokens(value) {
   if (!Array.isArray(value)) return [];
@@ -605,6 +720,7 @@ function observedSessionModel(events, { includeNested = false } = {}) {
 module.exports = {
   sessionContext,
   sessionScopeKey,
+  redactArtifactToolCalls,
   isSingleNestedSession,
   isNestedSessionEvent,
   isSessionEvent,

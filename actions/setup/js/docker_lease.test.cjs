@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const childProcess = require("node:child_process");
+const { spawnSync } = childProcess;
 const { LEASE_NAME, OWNER_LABEL, invocationOwner, acquire, release, assertOwner, assertServiceOwner, inspectLease, sharedResources, main } = require("./docker_lease.cjs");
 
 describe("shared Docker daemon lease", () => {
@@ -47,6 +48,31 @@ describe("shared Docker daemon lease", () => {
     };
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    { failure: { code: "ETIMEDOUT", signal: "SIGTERM" }, operation: "info", category: "ETIMEDOUT", calls: 1 },
+    { failure: { status: 125 }, operation: "image import", category: "exit status 125", calls: 2 },
+    { failure: { signal: "SIGKILL" }, operation: "info", category: "signal SIGKILL", calls: 1 },
+    { failure: { code: "ENOENT" }, operation: "info", category: "ENOENT", calls: 1 },
+  ])("reports $operation: $category without exposing subprocess details", async ({ failure, operation, category, calls: expectedCalls }) => {
+    const exec = vi.spyOn(childProcess, "execFileSync").mockImplementation((_file, args) => {
+      if (operation === "image import" && args[0] === "info") return "x86_64";
+      throw Object.assign(new Error(`nested message: ${args.join(" ")}`), {
+        ...failure,
+        stderr: "private stderr",
+        stdout: "private stdout",
+      });
+    });
+    try {
+      const error = await acquire({ env }).catch(error => error);
+      expect(error.message).toBe(`Docker lease operation failed (${operation}: ${category}); shared-daemon execution is blocked.`);
+      expect(error).not.toHaveProperty("cause");
+      expect(exec).toHaveBeenCalledTimes(expectedCalls);
+      expect(fs.readFileSync(env.GITHUB_ENV, "utf8")).not.toContain("GH_AW_DOCKER_READY");
+    } finally {
+      exec.mockRestore();
+    }
+  });
 
   it("persists unique invocation ownership before acquisition and removes only immutable owned IDs", async () => {
     const owner = await acquire({ env, run });
@@ -206,7 +232,7 @@ describe("shared Docker daemon lease", () => {
     const clean = fs.readFileSync(path.resolve(__dirname, "../clean.sh"), "utf8");
     const stopListenerIndex = clean.indexOf("stop_mcp_scripts_server.sh");
     const cleanupRuntimeIndex = clean.indexOf('bash "${DESTINATION}/cleanup_runtime_tmp.sh"');
-    const releaseIndex = clean.indexOf('docker_lease.cjs" release');
+    const releaseIndex = clean.indexOf('"$LEASE_SCRIPT" release');
     expect(stopListenerIndex).toBeGreaterThanOrEqual(0);
     expect(cleanupRuntimeIndex).toBeGreaterThanOrEqual(0);
     expect(releaseIndex).toBeGreaterThanOrEqual(0);
@@ -223,5 +249,24 @@ describe("shared Docker daemon lease", () => {
     expect(stopListenerCallIndex).toBeLessThan(releaseCallIndex);
     expect(setup).toContain('RUNNER_ENVIRONMENT:-}" == "self-hosted"');
     expect(LEASE_NAME).toBe("gh-aw-daemon-lease");
+  });
+
+  it("uses the source lease script for cleanup before setup copies files", () => {
+    fs.writeFileSync(path.join(root, "docker"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const result = spawnSync("bash", [path.resolve(__dirname, "../clean.sh")], {
+      env: {
+        ...process.env,
+        INPUT_DESTINATION: path.join(root, "not-copied"),
+        RUNNER_ENVIRONMENT: "self-hosted",
+        GH_AW_NODE: process.execPath,
+        GH_AW_DOCKER_OWNER: "",
+        STATE_GH_AW_DOCKER_OWNER: "",
+        PATH: `${root}:${process.env.PATH}`,
+      },
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("does not own a validated lease");
+    expect(result.stderr).not.toContain("Cannot find module");
   });
 });

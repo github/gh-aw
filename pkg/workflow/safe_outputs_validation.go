@@ -73,7 +73,7 @@ func validateSafeOutputsURLs(config *SafeOutputsConfig) error {
 
 // validateSafeOutputsAllowedDomains validates the allowed-domains configuration in safe-outputs.
 // Supports ecosystem identifiers (e.g., "python", "node", "default-safe-outputs") like network.allowed.
-func (c *Compiler) validateSafeOutputsAllowedDomains(config *SafeOutputsConfig) error {
+func (c *compilerInputs) validateSafeOutputsAllowedDomains(config *SafeOutputsConfig) error {
 	if config == nil || len(config.AllowedDomains) == 0 {
 		return nil
 	}
@@ -198,6 +198,9 @@ func collectIssueTargetConfigs(config *SafeOutputsConfig) []safeOutputTargetConf
 
 func collectPullRequestTargetConfigs(config *SafeOutputsConfig) []safeOutputTargetConfig {
 	var configs []safeOutputTargetConfig
+	if config.CreatePullRequestArtifact != nil {
+		configs = append(configs, safeOutputTargetConfig{"create-pull-request-artifact", config.CreatePullRequestArtifact.Target})
+	}
 	if config.UpdatePullRequests != nil {
 		configs = append(configs, safeOutputTargetConfig{"update-pull-request", config.UpdatePullRequests.Target})
 	}

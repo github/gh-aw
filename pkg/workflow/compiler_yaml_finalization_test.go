@@ -10,14 +10,53 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestYAMLFinalizationInventoriesAndVerification(t *testing.T) {
-	compiler := NewCompiler()
+func TestYAMLFinalizationUsesPreparedInputs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "trial.md"
+	writeWorkflowFile(t, ".", path, `---
+on:
+  issues:
+    types: [opened]
+engine: copilot
+description: "Inspect github.event.issue.number"
+env:
+  ISSUE: ${{ github.event.issue.number }}
+---
+Inspect the issue.
+`)
+	compiler := newHostContractCompiler(t, "file", path)
+	compiler.trialMode = true
 	compiler.dryRun = true
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	run := compiler.testBuild(t, data, compiler.inputsFor(path))
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engineBinding, path})
+	require.NoError(t, err)
+	require.Equal(t, 1, run.compileState.jobBodyRenderCount)
+
+	compiler.skipHeader = true
+	compiler.trialMode = false
+	compiler.dryRun = false
+
+	content, _, _, err := doc.finalize(path)
+	require.NoError(t, err)
+	require.Contains(t, content, "# Inspect inputs.issue_number")
+	require.NotContains(t, content, "github.event.issue.number")
+	require.Contains(t, content, "cache-mode: read")
+	metadata, _, err := ExtractMetadataFromLockFile(content)
+	require.NoError(t, err)
+	require.NotNil(t, metadata)
+	require.True(t, metadata.DryRun)
+}
+
+func TestYAMLFinalizationInventories(t *testing.T) {
+	compiler := newJobBuilderCompiler()
 	compiler.repositoryPins.prefixes = map[string]string{"actions/": "mirror/actions-"}
 	checkout := getActionPin("actions/checkout")
 	mapped := strings.Replace(checkout, "actions/", "mirror/actions-", 1)
 	doc := yamlFinalization{
-		compiler: compiler,
+		pins:           compiler.finalPinContext(),
+		stripTelemetry: true,
 		data: &WorkflowData{
 			DisplayName: "Reusable",
 			Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:"},
@@ -38,13 +77,8 @@ jobs:
 
 `,
 	}
-	var verified string
-	content, secrets, refs, err := doc.finalize("reusable.md", func(finished string) error {
-		verified = finished
-		return nil
-	})
+	content, secrets, refs, err := doc.finalize("reusable.md")
 	require.NoError(t, err)
-	require.Equal(t, content, verified)
 	require.Equal(t, normalizeBlankLines(content), content)
 	require.NotContains(t, content, "TRACE_ONLY")
 	require.Equal(t, []string{"ENV_ONLY", "JOB_ONLY"}, secrets)
@@ -67,11 +101,11 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{
 		{Repo: "example/source", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound},
 	}
-	require.NoError(t, compiler.resetForCompile(data, compiler.inputsFor("workflow.md")))
+	run := compiler.testBuild(t, data, compiler.inputsFor("workflow.md"))
 	const selector = "${{ secrets[inputs.name] }}"
-	compiler.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
-	compiler.compileState.features.admission = true
-	pins := compiler.compileState.pins
+	run.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
+	run.compileState.features.admission = true
+	pins := run.compileState.pins
 	image := GHAWManifestContainer{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
 	image.PinnedImage = image.Image + "@" + image.Digest
 	pins.recordDockerImages([]string{image.Image}, []GHAWManifestContainer{image})
@@ -79,12 +113,12 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	pins.recordActionResolutionFailure(failure)
 	pins.recordActionResolutionFailure(failure)
 	doc := yamlFinalization{
-		compiler:  compiler,
+		header:    run.headerInputs(data),
 		data:      data,
-		inventory: compiler.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
+		inventory: run.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
 	}
-	compiler.finishRun(compiler.engineCatalog)
+
 	require.NoError(t, doc.collectSecretsAndAssembleTriggers())
 	require.NoError(t, doc.prependHeader())
 	require.Contains(t, doc.content, "# Container images used:\n#   - "+image.Image)

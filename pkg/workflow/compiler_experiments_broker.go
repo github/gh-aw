@@ -39,7 +39,7 @@ func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
 	}
 }
 
-func (c *Compiler) generateBrokerExperimentSteps(data *WorkflowData) []string {
+func (c *compilation) generateBrokerExperimentSteps(data *WorkflowData) []string {
 	steps := []string{
 		initializeBrokerExperimentStateStep(),
 		"      - name: Pick experiment variants\n",
@@ -65,7 +65,7 @@ func initializeBrokerExperimentStateStep() string {
 
 // Reporting runs after usage collection, including when the agent fails, but never
 // grants the agent or custom grader code access to the broker's OIDC credentials.
-func (c *Compiler) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowData) error {
 	if !usesExperimentsBroker(data) {
 		return nil
 	}
@@ -99,7 +99,7 @@ func (c *Compiler) addReportExperimentsJob(jobs *JobManager, data *WorkflowData)
 	return jobs.AddJob(job)
 }
 
-func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {
+func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) []string {
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
@@ -157,7 +157,7 @@ func isolateBrokerReportStepTemp(steps []string) []string {
 	return result
 }
 
-func (c *Compiler) buildReportExperimentsScriptStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildReportExperimentsScriptStep(data *WorkflowData) []string {
 	steps := []string{
 		"      - name: Report experiment results\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),

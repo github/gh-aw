@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newActivationStepsTestCompiler(version string) *Compiler {
+func newActivationStepsTestCompiler(version string) *jobBuilder {
 	if version == "" {
 		version = "dev"
 	}
-	compiler := NewCompiler(WithVersion(version))
+	compiler := newJobBuilderCompiler(WithVersion(version))
 	compiler.actionMode = ActionModeDev
 	return compiler
 }

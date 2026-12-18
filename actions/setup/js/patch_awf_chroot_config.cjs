@@ -31,13 +31,13 @@ function patchAWFChrootConfig(options = {}) {
     throw new Error("Failed to parse AWF config file " + configPath + ": " + getErrorMessage(err), { cause: err });
   }
   const userInfo = os.userInfo();
+  // Let AWF resolve the host identity if either ID cannot be set explicitly.
+  const hostIdentity = userInfo.uid > 0 && userInfo.gid > 0 ? { user: userInfo.username, uid: userInfo.uid, gid: userInfo.gid } : {};
 
   config.chroot = {
     binariesSourcePath,
     identity: {
-      user: userInfo.username,
-      uid: userInfo.uid,
-      gid: userInfo.gid,
+      ...hostIdentity,
       home: identityHome,
     },
   };

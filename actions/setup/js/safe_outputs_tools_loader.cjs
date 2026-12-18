@@ -3,6 +3,7 @@
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM, ERR_SAFE_OUTPUT_TOOL_COPY_FAILED } = require("./error_codes.cjs");
 const { validateTargetRepo, parseAllowedRepos, getDefaultTargetRepo } = require("./repo_helpers.cjs");
+const { parseAllowedBranchPatterns } = require("./safe_output_helpers.cjs");
 const { normalizeSafeOutputName, normalizeSafeOutputConfig } = require("./safe_output_names.cjs");
 const { addDependencySchema, createSubmissionTracker } = require("./safe_output_submission.cjs");
 
@@ -307,7 +308,6 @@ function registerPredefinedTools(server, tools, config, registerTool, normalizeT
       let toolToRegister = tool;
       const safetyWarning = toolSafetyWarnings[normalizedToolName];
       const isCreatePullRequestTool = normalizedToolName === "create_pull_request" && config.create_pull_request;
-      // Enrich create_pull_request tool description when target-repo is configured
       if (safetyWarning || isCreatePullRequestTool) {
         // The handler is a function and cannot be structurally cloned, so it is
         // separated out and re-attached to the clone below.
@@ -325,6 +325,11 @@ function registerPredefinedTools(server, tools, config, registerTool, normalizeT
         }
       }
       if (isCreatePullRequestTool) {
+        const allowedBranches = parseAllowedBranchPatterns(config.create_pull_request.allowed_branches);
+        const branch = toolToRegister.inputSchema?.properties?.branch;
+        if (allowedBranches.length > 0 && branch) {
+          branch.description += ` Allowed patterns: ${allowedBranches.join(", ")}.`;
+        }
         const targetRepo = config.create_pull_request["target-repo"];
         if (targetRepo) {
           // Validate the configured target-repo against the allowed-repos list

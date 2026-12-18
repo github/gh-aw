@@ -158,7 +158,7 @@ func parseActionUsesField(uses string) (*actionRef, error) {
 //
 // When available, the action reference is pinned to a commit SHA for security;
 // if no pin is available, later step generation falls back to the original config.Uses.
-func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutputActionConfig, markdownPath string, data *WorkflowData) error {
+func (c *compilation) fetchAndParseActionYAML(actionName string, config *SafeOutputActionConfig, markdownPath string, data *WorkflowData) error {
 	if config.Uses == "" {
 		return nil
 	}
@@ -221,7 +221,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 	return nil
 }
 
-func (c *Compiler) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
+func (c *compilerInputs) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
 	actionYAML, err := c.readLocalActionYAML(ref.LocalPath, markdownPath)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to read local action.yml for %q at %s: %v", actionName, ref.LocalPath, err)
@@ -229,7 +229,7 @@ func (c *Compiler) readConfiguredLocalActionYAML(actionName string, ref *actionR
 	return actionYAML
 }
 
-func (c *Compiler) mappedActionMetadataRef(ref *actionRef, data *WorkflowData) (*actionRef, bool, error) {
+func (c *compilerInputs) mappedActionMetadataRef(ref *actionRef, data *WorkflowData) (*actionRef, bool, error) {
 	if data == nil {
 		return ref, false, nil
 	}
@@ -261,7 +261,7 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 	}
 }
 
-func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
+func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
 	actionPath := metadataRef.Repo
 	metadataVersion := metadataRef.Ref
 	if metadataRef.Subdir != "" {
@@ -374,7 +374,7 @@ func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*a
 }
 
 // readLocalActionYAML reads and parses a local action.yml file.
-func (c *Compiler) readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
+func (c *compilerInputs) readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
 	baseDir := filepath.Dir(markdownPath)
 
 	// Strip leading "./" from the local path
@@ -537,7 +537,7 @@ func actionOutputKey(normalizedName string) string {
 //   - Is guarded by an `if:` condition checking the payload output from process_safe_outputs
 //   - Uses the resolved action reference
 //   - Has a `with:` block populated from parsed payload output via fromJSON
-func (c *Compiler) buildActionSteps(data *WorkflowData) ([]string, error) {
+func (c *compilerInputs) buildActionSteps(data *WorkflowData) ([]string, error) {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Actions) == 0 {
 		return nil, nil
 	}
@@ -644,7 +644,7 @@ func appendSafeOutputActionInputs(steps *[]string, outputKey string, inputs map[
 // resolveAllActions fetches action.yml for all configured actions and populates
 // the computed fields (ResolvedRef, Inputs, ActionDescription) in each config.
 // This should be called once during compilation before tool generation and step generation.
-func (c *Compiler) resolveAllActions(data *WorkflowData, markdownPath string) error {
+func (c *compilation) resolveAllActions(data *WorkflowData, markdownPath string) error {
 	if data.SafeOutputs == nil || len(data.SafeOutputs.Actions) == 0 {
 		return nil
 	}

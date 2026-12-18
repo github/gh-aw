@@ -9,7 +9,7 @@ import (
 
 // TestBuildGitHubScriptStep verifies the common helper function produces correct GitHub Script steps
 func TestBuildGitHubScriptStep(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 
 	tests := []struct {
 		name            string
@@ -158,7 +158,7 @@ func TestBuildGitHubScriptStep(t *testing.T) {
 
 // TestBuildGitHubScriptStepMaintainsOrder verifies that environment variables appear in expected order
 func TestBuildGitHubScriptStepMaintainsOrder(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -775,7 +775,7 @@ func TestBuildAgentOutputDownloadSteps(t *testing.T) {
 // TestBuildGitHubScriptStepNoWorkingDirectory verifies that working-directory
 // is NOT added to GitHub Script steps (it's only valid for run: steps)
 func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 	}
@@ -813,7 +813,7 @@ func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
 // These steps are used in jobs that depend on the agent job (not activation), so the
 // agent-downstream prefix expression must be used.
 func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "workflow_call"},
@@ -845,7 +845,7 @@ func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 // TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix verifies no prefix is added
 // in non-workflow_call context.
 func TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix(t *testing.T) {
-	compiler := &Compiler{}
+	compiler := withTestJobs(&Compiler{})
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "issues"},

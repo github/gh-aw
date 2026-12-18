@@ -191,9 +191,9 @@ func TestCustomJobIfConditionHandling(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a compiler
-			compiler := &Compiler{
+			compiler := &Compiler{compilerInputs: compilerInputs{
 				verbose: false,
-			}
+			}}
 
 			// Simulate custom job config map as it would come from frontmatter
 			configMap := map[string]any{

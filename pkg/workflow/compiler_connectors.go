@@ -277,7 +277,7 @@ func connectorSafeOutputScript(planEnvName, operation, prefix string, secrets []
 	return script.String()
 }
 
-func (c *Compiler) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData) error {
+func (c *compilation) generateAgentConnectorSteps(yaml *strings.Builder, data *WorkflowData) error {
 	if err := validateConnectorContextInputs(data); err != nil {
 		return err
 	}

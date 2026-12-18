@@ -318,7 +318,7 @@ func TestHandlerManagerStepIncludesScriptsEnvVar(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 
@@ -336,7 +336,7 @@ func TestHandlerManagerStepNoScriptsEnvVar(t *testing.T) {
 		},
 	}
 
-	steps, err := compiler.buildHandlerManagerStep(workflowData)
+	steps, err := compiler.standaloneSteps().buildHandlerManagerStep(workflowData)
 	require.NoError(t, err)
 	fullYAML := strings.Join(steps, "")
 

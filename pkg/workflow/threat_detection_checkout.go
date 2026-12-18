@@ -12,7 +12,7 @@ func needsDetectionCheckoutState(data *WorkflowData) bool {
 
 // Capture the prepared checkout before agent execution. Job outputs preserve the
 // captured SHAs independently of the agent's writable workspace and artifacts.
-func (c *Compiler) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) string {
+func (c *compilerInputs) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) string {
 	if !needsDetectionCheckoutState(data) {
 		return ""
 	}
@@ -52,7 +52,7 @@ func (c *Compiler) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) st
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []string {
+func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []string {
 	if c.getActionPin("actions/checkout") == "" {
 		return nil
 	}
@@ -72,7 +72,26 @@ func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []
 			if entry.key.multi {
 				repository = ""
 			}
-			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, c.resolveCheckoutAppTokenPermissions(data), "", repository,
+			permissions := c.resolveCheckoutAppTokenPermissions(data)
+			var scopeSteps []string
+			if entry.detectionApp != nil {
+				// An independent detector credential starts with read-only contents
+				// access, not the agent's potentially broader API permissions.
+				permissions = NewPermissionsContentsRead()
+				app := entry.githubApp.Clone()
+				if len(app.Repositories) == 0 {
+					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)
+					owner, scope := buildGitHubAppScopeResolutionSteps(repository, "Generate GitHub App token", stepID, true, entry.key.wiki)
+					scopeSteps = collapseYAMLLinesIntoSteps(scope)
+					if app.Owner == "" {
+						app.Owner = owner
+					}
+					app.Repositories = []string{"${{ steps." + stepID + "-owner.outputs.repository }}"}
+				}
+				entry.githubApp = app
+			}
+			steps = append(steps, injectStepCondition(scopeSteps, present)...)
+			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, permissions, "", repository,
 				fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index), fmt.Sprintf("checkout-app-token-%d", checkout.index)))
 			steps = append(steps, injectStepCondition(mint, present)...)
 		}
@@ -100,7 +119,7 @@ func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
-func (c *Compiler) buildStaticDetectionCheckoutSteps(entry *resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
+func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry *resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
 	var replay []string
 	entry.key.repository = "${{ " + snapshot + "[0].repository }}"
 	entry.key.path = "${{ " + snapshot + "[0].path }}"

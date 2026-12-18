@@ -5644,7 +5644,7 @@
           "examples": [true, null]
         },
         "work-queue": {
-          "description": "Read the version-5 activation snapshot of the Git-backed work queue. Workflows without approved dispatch targets are read-only observers; workers and approved dispatchers may stage queue intents that trusted steps publish. Pool limits come from aw.json work_queue at compile time. Only Git storage is supported.",
+          "description": "Read the version-6 activation snapshot of the Git-backed work queue. Observers have read-only access. Workers and dispatchers can stage queue intents for trusted steps to publish. Pool limits come from work_queue in aw.json at compile time.",
           "oneOf": [
             {
               "type": "boolean",
@@ -5665,7 +5665,7 @@
                 },
                 "worker": {
                   "type": "boolean",
-                  "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
+                  "description": "Declare this workflow as a work-queue worker. Any pool can dispatch it with a work_queue_assignment containing the protocol version and dispatch_id. The activation snapshot contains its Claim."
                 },
                 "allow-submit": {
                   "type": "boolean",
@@ -5704,7 +5704,7 @@
                           "maxLength": 33,
                           "pattern": "\\S",
                           "default": "work",
-                          "description": "Label applied to projected Issues; at most 33 bytes."
+                          "description": "Base label for projected Issues (at most 33 UTF-8 bytes); project-mode task Issues also carry <label>:<pool>."
                         }
                       }
                     }
@@ -6756,7 +6756,7 @@
     },
     "safe-outputs": {
       "type": "object",
-      "$comment": "Required if workflow creates or modifies GitHub resources. Operations requiring safe-outputs: approve-workflow-run, autofix-code-scanning-alert, add-comment, add-labels, add-reviewer, assign-milestone, assign-to-agent, assign-to-user, close-discussion, close-issue, close-pull-request, create-agent-session, create-agent-task (deprecated, use create-agent-session), create-check-run, create-code-scanning-alert, create-discussion, create-issue, create-project, create-project-status-update, create-pull-request, create-pull-request-review-comment, dispatch-workflow, hide-comment, link-sub-issue, mark-pull-request-as-ready-for-review, merge-pull-request, report-missing-data, report-missing-tool, noop, push-to-pull-request-branch, remove-labels, reply-to-pull-request-review-comment, resolve-pull-request-review-thread, set-issue-field, set-issue-status, set-issue-type, submit-pull-request-review, threat-detection, unassign-from-user, update-discussion, update-issue, update-project, update-pull-request, update-release, upload-artifact, upload-asset, upload-code-coverage. See documentation for complete details.",
+      "$comment": "Required if workflow creates or modifies GitHub resources. Operations requiring safe-outputs: approve-workflow-run, autofix-code-scanning-alert, add-comment, add-labels, add-reviewer, assign-milestone, assign-to-agent, assign-to-user, close-discussion, close-issue, close-pull-request, create-agent-session, create-agent-task (deprecated, use create-agent-session), create-check-run, create-code-scanning-alert, create-discussion, create-issue, create-project, create-project-status-update, create-pull-request, create-pull-request-artifact, create-pull-request-review-comment, dispatch-workflow, hide-comment, link-sub-issue, mark-pull-request-as-ready-for-review, merge-pull-request, report-missing-data, report-missing-tool, noop, push-to-pull-request-branch, remove-labels, reply-to-pull-request-review-comment, resolve-pull-request-review-thread, set-issue-field, set-issue-status, set-issue-type, submit-pull-request-review, threat-detection, unassign-from-user, update-discussion, update-issue, update-project, update-pull-request, update-release, upload-artifact, upload-asset, upload-code-coverage. See documentation for complete details.",
       "description": "Safe output processing configuration that automatically creates GitHub issues, comments, and pull requests from AI workflow output without requiring write permissions in the main job",
       "examples": [
         {
@@ -9756,6 +9756,60 @@
             }
           ],
           "description": "Enable AI agents to create autofixes for code scanning alerts using the GitHub REST API."
+        },
+        "create-pull-request-artifact": {
+          "type": ["object", "null"],
+          "description": "Experimental: Publish an artifact for the evaluated PR head in this repository after AI threat detection.",
+          "properties": {
+            "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
+            "max": {
+              "description": "Maximum artifacts to publish per run, from 1 to 5 (default: 1).",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 5 },
+                { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
+              ]
+            },
+            "max-size": {
+              "$ref": "#/$defs/prArtifactSize",
+              "description": "Maximum UTF-8 bytes per report before and after sanitization and attachment substitution (default 32 KiB)."
+            },
+            "allowed-extensions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^\\.[a-z0-9][a-z0-9_-]{0,126}$" },
+              "description": "Allowed lowercase extensions for local report files and PNG attachments, e.g. [.md, .html, .png]. Omit to permit any UTF-8 report filename. Attachments remain PNG only."
+            },
+            "max-attachments": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "default": 3,
+              "description": "Maximum PNG attachments per Markdown report. Set to 0 to disable."
+            },
+            "max-attachments-size": {
+              "$ref": "#/$defs/prArtifactSize",
+              "description": "Combined PNG byte limit per report before base64 encoding (default 32 KiB)."
+            },
+            "allowed-types": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["generic", "embedded_html"] },
+              "description": "Allowed artifact types. Omit to allow both."
+            },
+            "target": {
+              "description": "Target pull request: 'triggering' (default), '*' (agent supplies the number), or a fixed positive number.",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                { "type": "string", "pattern": "^(triggering|\\*|#?[1-9][0-9]*)$" }
+              ]
+            },
+            "github-token": { "$ref": "#/$defs/github_token_same_job" },
+            "github-app": { "$ref": "#/$defs/github_app" },
+            "staged": { "$ref": "#/$defs/templatable_boolean" }
+          },
+          "additionalProperties": false
         },
         "create-check-run": {
           "oneOf": [
@@ -15197,6 +15251,14 @@
     }
   ],
   "$defs": {
+    "prArtifactSize": {
+      "type": ["integer", "string"],
+      "minimum": 1,
+      "maximum": 32768,
+      "maxLength": 64,
+      "pattern": "^\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:[bB]|[kKmMgGtT](?:[iI]?[bB])?)?\\s*$",
+      "default": 32768
+    },
     "lspInstallPin": {
       "type": "object",
       "properties": {
@@ -18079,6 +18141,15 @@
         "safe-outputs-github-app": {
           "$ref": "#/$defs/github_app",
           "description": "GitHub App authentication used only by safe_outputs checkout/fetch/push operations for this checkout target. Does not change activation/agent checkout authentication."
+        },
+        "detection-github-token": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Token used only to replay this checkout in threat detection. Replaces the checkout's agent authentication without changing agent or safe-output credentials. Mutually exclusive with detection-github-app. Declared workflow-level env values are supported when independent of job-local contexts. Step outputs, runtime-created env values, github.job, and job/matrix/strategy contexts are not supported."
+        },
+        "detection-github-app": {
+          "$ref": "#/$defs/github_app",
+          "description": "GitHub App credentials used only to replay this checkout in threat detection. Mints a separate token in detection using the shared checkout machinery. Does not change agent or safe-output credentials. Mutually exclusive with detection-github-token. Authentication expressions follow the same workflow-level env and job-local context rules as detection-github-token."
         },
         "current": {
           "type": "boolean",

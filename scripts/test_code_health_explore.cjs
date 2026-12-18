@@ -1,11 +1,15 @@
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
-const { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { execFileSync, spawnSync } = require("node:child_process");
+const { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { dirname, join } = require("node:path");
 const test = require("node:test");
 
-const SCRIPT = join(__dirname, "..", ".github", "workflows", "shared", "code-health-explore.cjs");
+const { buildCopilotSDKPermissionHandler } = require("../actions/setup/js/copilot_sdk_permissions.cjs");
+
+const REPO_ROOT = join(__dirname, "..");
+const WORKFLOWS_DIR = join(REPO_ROOT, ".github", "workflows");
+const SCRIPT = join(WORKFLOWS_DIR, "shared", "code-health-explore.cjs");
 
 function makeFixture(t) {
   const root = mkdtempSync(join(tmpdir(), "code-health-explore-test-"));
@@ -26,17 +30,20 @@ function makeFixture(t) {
     writeFileSync(full, content);
   };
 
-  const run = (...args) =>
-    JSON.parse(
-      execFileSync(process.execPath, [SCRIPT, ...args], {
-        cwd: repo,
-        encoding: "utf8",
-        env: { ...process.env, GH_AW_CACHE_DIR: cache },
-        stdio: ["ignore", "pipe", "pipe"],
-      })
-    );
+  const invoke = (...args) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, GH_AW_CACHE_DIR: cache },
+    });
+  const run = (...args) => {
+    const result = invoke(...args);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
 
-  return { repo, cache, git, write, run };
+  return { repo, cache, git, write, run, invoke };
 }
 
 test("filters polyglot source vs tests/generated and weights merge commits", t => {
@@ -109,4 +116,98 @@ test("normalizes absolute/relative paths, rejects untracked files, and recovers 
   writeFileSync(join(cache, "checked.json"), "{not valid json");
   const recovered = run("pick", "--cooldown-days=30");
   assert.equal(recovered.picked.length, 2);
+});
+
+test("architecture rotates one starting lens per run and suggests only repeated co-changes for the selected file", t => {
+  const { git, write, run } = makeFixture(t);
+  const target = "src/[a].ts";
+  write(target, "initial");
+  git("add", "-A");
+  git("commit", "-q", "-m", "initial");
+
+  for (const revision of ["first", "second"]) {
+    for (const file of [target, "src/peer.ts", "src/peer.test.ts", `src/${revision}.ts`]) write(file, revision);
+    write("src/generated.ts", `// @generated ${revision}`);
+    git("add", "-A");
+    git("commit", "-q", "-m", "change shared responsibility");
+
+    // A glob matching the selected file's name would pick this unrelated pair instead.
+    write("src/a.ts", revision);
+    write("src/unrelated.ts", revision);
+    git("add", "-A");
+    git("commit", "-q", "-m", "unrelated");
+
+    write(target, `bulk ${revision}`);
+    for (let i = 0; i < 30; i++) write(`src/bulk-${i}.ts`, revision);
+    git("add", "-A");
+    git("commit", "-q", "-m", "bulk edit");
+  }
+
+  const cycle = [1, 2, 3, 4, 5, 6].map(n => run("focus", String(n), target));
+  assert.deepEqual(
+    cycle.map(item => item.startingLens),
+    ["Encapsulation", "Cohesion", "Coupling", "State ownership", "Abstraction", "Encapsulation"]
+  );
+  assert.deepEqual(cycle[0].changedTogether, [{ path: "src/peer.ts", commits: 2 }]);
+  assert.deepEqual(run("focus", "1", "src/first.ts").changedTogether, []);
+  assert.throws(() => run("focus", "0", target));
+  assert.throws(() => run("focus", "1", "../outside.ts"));
+  assert.throws(() => run("focus", "1", "src/untracked.ts"), /not a tracked repository file/);
+});
+
+test("unavailable history does not prevent sampling or choosing a lens", t => {
+  const { git, write, run, invoke } = makeFixture(t);
+  write("src/app.ts", "export const app = true;");
+  git("add", "-A");
+
+  const pick = invoke("pick");
+  assert.equal(pick.status, 0, pick.stderr);
+  assert.match(pick.stderr, /Recent history unavailable \(git log\): exit \d+/);
+  assert.deepEqual(JSON.parse(pick.stdout).picked, [{ target: "src/app.ts", recentCommits: null }]);
+  assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
+});
+
+test("only Architecture previews findings; both code-health reviews keep guarded searches and a read-only checkout", () => {
+  const lockFiles = readdirSync(WORKFLOWS_DIR)
+    .filter(name => /^code-health-.*\.lock\.yml$/.test(name))
+    .sort();
+  assert.deepEqual(lockFiles, ["code-health-architecture.lock.yml", "code-health-contracts.lock.yml"]);
+
+  for (const name of lockFiles) {
+    const content = readFileSync(join(WORKFLOWS_DIR, name), "utf8");
+    // Shell redirection and utility output flags are writes at the filesystem layer, not SDK edit requests.
+    const agent = content.split(/\r?\n/).find(line => line.includes("awf --config"));
+    assert.ok(agent?.includes('--mount "${{ github.workspace }}:${{ github.workspace }}:ro"'), `${name}: agent shell must not be able to write to the checkout`);
+    assert.ok(agent.includes("--mount /tmp/gh-aw:/tmp/gh-aw:rw"), `${name}: sampler must be able to update cache memory`);
+
+    const match = content.match(/GH_AW_COPILOT_SDK_TOOL_CONFIG:\s*'([^']+)'/);
+    assert.ok(match, `${name} must run in Copilot SDK mode so multi-word shell(node <script>:*) rules are enforced`);
+
+    const toolConfig = JSON.parse(match[1]);
+    assert.equal(toolConfig.capabilities?.bash, true, `${name}: expected bash capability`);
+    assert.equal(toolConfig.capabilities?.edit, false, `${name}: expected edit capability disabled`);
+
+    const handler = buildCopilotSDKPermissionHandler(toolConfig.permissions, () => ({ kind: "approve-once" }), { workspaceRoot: "/repo" });
+    const githubTools = toolConfig.permissions.allowedTools.filter(tool => tool === "github" || tool.startsWith("github("));
+    assert.deepEqual(githubTools.sort(), ["github(search_issues)", "github(search_pull_requests)"], `${name}: only allow duplicate searches`);
+    assert.ok(content.includes('"repos": "public"'), `${name}: retain public repository scope`);
+    assert.ok(content.includes('"min-integrity": "approved"'), `${name}: retain approved integrity policy`);
+    assert.ok(content.includes('"blocked-users": ${GH_AW_GUARD_BLOCKED_USERS}'), `${name}: retain configured user filters`);
+    assert.ok(!content.includes('"tool-call-limits":'), `${name}: gateway v0.5.21 rejects call limits during guard initialization`);
+
+    const preview = name === "code-health-architecture.lock.yml";
+    assert.ok(content.includes(`GH_AW_INFO_STAGED: "${preview}"`), `${name}: incorrect preview mode`);
+    assert.equal(/GH_AW_SAFE_OUTPUTS_STAGED: "true"/.test(content), preview, `${name}: unexpected safe output staging`);
+    assert.equal(/^\s*issues: write/m.test(content), !preview, `${name}: unexpected issue write permission`);
+
+    const cooldown = preview ? 30 : 14;
+    const sampler = "node .github/workflows/shared/code-health-explore.cjs";
+    if (preview) {
+      assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} focus 6 'src/module.ts'` }).kind, "approve-once", `${name}: focus must be allowed`);
+    }
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} record clean 'pkg/workflow/compiler.go' --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: record must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);
+    assert.equal(handler({ kind: "write", fileName: "/repo/pkg/workflow/compiler.go" }).kind, "reject", `${name}: writes must be rejected`);
+  }
 });

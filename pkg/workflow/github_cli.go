@@ -155,7 +155,7 @@ type ghRunOptions struct {
 }
 
 // Workers share a terminal. Suppress only the spinner, not timing or stderr details.
-func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
+func (c *compilerInputs) runMetadataGH(message string, args ...string) ([]byte, error) {
 	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: c.worker != nil}, args...)
 }
 

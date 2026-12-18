@@ -19,7 +19,7 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	yaml.WriteString(formatted)
 }
 
-func (c *Compiler) executingWorkflowContext(data *WorkflowData) string {
+func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
 	if !c.ghesArtifactCompat || data == nil {
 		return "job"
 	}
@@ -64,12 +64,12 @@ func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
 	c.generatePreStepsSection(yaml, data.PreSteps, data)
 }
 
-func (c *Compiler) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
+func (c *compilerInputs) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
 	writeStepsSection(yaml, preSteps)
 	writeStepsSection(yaml, generatedPreSteps(data))
 }
 
-func (c *Compiler) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
 	writeStepsSection(yaml, data.PostSteps)
 }
 
@@ -110,7 +110,7 @@ func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
 
 // Return the start of env entries so activation can reserve a metadata slot
 // without inspecting the rendered step.
-func (c *Compiler) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
+func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
 	// Engine ID (prefer EngineConfig.ID, fallback to AI field for backwards compatibility)
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
@@ -192,7 +192,10 @@ func (c *Compiler) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint)
 	}
-	if modelConfigured {
+	if isModelRoutingEnabled(data) && data.Engine.ModelRouting.SizeAlias != "" {
+		// Routing clears data.Model, but the no-routing baseline still needs the authored alias.
+		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %q\n", data.Engine.ModelRouting.SizeAlias)
+	} else if modelConfigured {
 		// data.Model may reference an experiment variant as needs.activation.outputs.<name>
 		// (rewritten from engine.model: ${{ experiments.<name> }} for jobs downstream of
 		// activation), or the activation job's resolved model expression. This step runs
@@ -200,6 +203,9 @@ func (c *Compiler) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.
 		// rather than via the needs context.
 		infoModel := activationModelExpression(data)
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
+		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || containsExpression(data.Model)) {
+			yaml.WriteString("          GH_AW_INFO_MODEL_AUTHORED: \"true\"\n")
+		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
 		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
@@ -408,7 +414,7 @@ func providerScopedSubagentPatterns(model string, patterns []string, provider st
 	return scoped
 }
 
-func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) error { //nolint:largefunc // Existing artifact collection keeps related output paths and ordering together.
+func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) error { //nolint:largefunc // Existing artifact collection keeps related output paths and ordering together.
 	// Copy the raw safe-output NDJSON to a /tmp/gh-aw/ path so it can be included in the
 	// unified agent artifact together with all other /tmp/gh-aw/ outputs.
 	yaml.WriteString("      - name: Copy Safe Outputs\n")

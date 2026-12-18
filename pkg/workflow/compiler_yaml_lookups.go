@@ -149,7 +149,7 @@ func versionToGitRef(version string) string {
 // collectEngineVersionsForMetadata returns engine version metadata for gh-aw lock files.
 // It includes only engines that are active in the current workflow, applies explicit version
 // overrides for those engines, and includes copilot-sdk only when enabled on an active copilot engine.
-func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[string]string {
+func (c engineBinding) collectEngineVersionsForMetadata(data *WorkflowData) map[string]string {
 	if data == nil {
 		return map[string]string{}
 	}
@@ -220,7 +220,7 @@ func applyMetadataEngineVersionOverrides(versions map[string]string, engineConfi
 	}
 }
 
-func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID string) string {
+func (c engineBinding) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID string) string {
 	if mainEngineID == string(constants.CopilotEngine) && data.Engine != nil && data.Engine.CopilotSDK {
 		return copilotSDKInstallVersion(data.Engine)
 	}

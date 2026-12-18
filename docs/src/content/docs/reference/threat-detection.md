@@ -385,6 +385,8 @@ Newly compiled AI detection jobs use only the bundled detector. Its reporting to
 
 The bundled detector inspects at most four Git bundles. If there are more bundles, or the replayed checkouts cannot supply a prerequisite commit for an incremental bundle, the detector fails without issuing a verdict. The configured `continue-on-error` policy still determines how safe outputs are handled.
 
+Checkout replay uses independent job credentials. If the agent's checkout token comes from a step output, configure `checkout.detection-github-token` or `checkout.detection-github-app` without changing agent or safe-output authentication. See [Threat Detection Checkout Authentication](/gh-aw/reference/checkout/#threat-detection-checkout-authentication) for scope, environment expressions, and migration examples.
+
 The local `detection.log` remains available for redaction, usage accounting, and failure diagnostics, including the bundled `THREAT_DETECTION_STATUS:` marker. It is not uploaded as a detection artifact. The `THREAT_DETECTION_RESULT:` log contract remains supported for custom-only scanners (`engine: false`), and audit/log readers continue to understand artifacts from historical inline runs. Existing locks pinned to older actions keep their original behavior until recompiled.
 
 ### Workflows Using a Custom Engine

@@ -29,7 +29,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 		}
 	}
 
-	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
+	if c.trialMode && hasIssueTrigger(data.Triggers.YAML) {
 		data.Triggers.YAML = c.injectWorkflowDispatchForIssue(data.Triggers.YAML)
 		data.Triggers.AddDispatch()
 		data.Triggers.HasDispatchInputs = true
@@ -350,7 +350,7 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 }
 
 // hasIssueTrigger checks if the workflow has an issue trigger in its 'on' section
-func (c *Compiler) hasIssueTrigger(onSection string) bool {
+func hasIssueTrigger(onSection string) bool {
 	hasIssue := strings.Contains(onSection, "issues:") ||
 		strings.Contains(onSection, "issue:") ||
 		strings.Contains(onSection, "issue_comment:")
@@ -397,7 +397,7 @@ func (c *Compiler) injectWorkflowDispatchForIssue(onSection string) string {
 }
 
 // replaceIssueNumberReferences replaces github.event.issue.number with inputs.issue_number in YAML content
-func (c *Compiler) replaceIssueNumberReferences(yamlContent string) string {
+func replaceIssueNumberReferences(yamlContent string) string {
 	// Replace all occurrences of github.event.issue.number with inputs.issue_number
 	return strings.ReplaceAll(yamlContent, "github.event.issue.number", "inputs.issue_number")
 }
