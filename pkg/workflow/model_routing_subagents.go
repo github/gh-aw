@@ -14,8 +14,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 )
+
+var subagentRoutingLog = logger.New("workflow:model_routing_subagents")
 
 const (
 	maxRoutedSubAgentRoles      = 16
@@ -262,6 +265,7 @@ func apiProxySupportsSubagentModelRouting(data *EngineRun) bool {
 func subagentRoutingProvider(input engineInput, engineName string) (string, error) {
 	data := engineSettings(input)
 	engineID := strings.ToLower(engineName)
+	subagentRoutingLog.Printf("Resolving sub-agent routing provider: engine=%s", engineID)
 	var provider string
 	switch engineID {
 	case string(constants.CopilotEngine):
@@ -352,6 +356,7 @@ func subagentRoutingProvider(input engineInput, engineName string) (string, erro
 				"sub-agent model routing on GitHub Copilot does not support custom Copilot targets or BYOK overrides",
 				"Remove custom Copilot target or BYOK overrides (such as COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_TYPE, engine.api-target, or sandbox.agent.targets.copilot), or pin concrete sub-agent models.")
 		}
+		subagentRoutingLog.Printf("Resolved sub-agent routing provider: engine=%s, provider=%s", engineID, provider)
 		return provider, nil
 	}
 
@@ -362,6 +367,7 @@ func subagentRoutingProvider(input engineInput, engineName string) (string, erro
 			fmt.Sprintf("sub-agent model routing on the native %q provider requires its native HTTPS endpoint (https://%s), but %s sets a custom target", provider, target.host, source),
 			fmt.Sprintf("Remove %s so inference uses https://%s, use GitHub Copilot inference, or pin concrete sub-agent models.", source, target.host))
 	}
+	subagentRoutingLog.Printf("Resolved sub-agent routing provider: engine=%s, provider=%s", engineID, provider)
 	return provider, nil
 }
 

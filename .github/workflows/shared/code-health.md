@@ -9,13 +9,11 @@ import-schema:
   cooldown_days:
     type: string
     default: "30"
-  expires:
-    type: string
-    default: 14d
 on:
   skip-if-match:
-    query: 'is:issue is:open label:code-health in:title "[code-health] ${{ github.aw.import-inputs.check }}" no:assignee'
-    max: 2
+    # Count findings directly, not unrelated code-health work or indexed title matches.
+    query: 'is:issue is:open label:code-health-finding'
+    max: 20
 concurrency:
   job-discriminator: "${{ github.run_id }}"
 checkout:
@@ -49,9 +47,9 @@ tools:
 safe-outputs:
   create-issue:
     title-prefix: "[code-health] ${{ github.aw.import-inputs.check }}: "
-    labels: [code-health, "${{ github.aw.import-inputs.layer }}"]
+    labels: [code-health, code-health-finding, "${{ github.aw.import-inputs.layer }}"]
     max: 1
-    expires: "${{ github.aw.import-inputs.expires }}"
+    expires: 7d
   noop:
     report-as-issue: false
   report-incomplete:
@@ -79,17 +77,18 @@ If sampling returns an empty `picked` list, call `noop` ("all eligible files rev
   ```bash
   node .github/workflows/shared/code-health-explore.cjs record <clean|known|proposed> '<repo-relative-path>' --cooldown-days=${{ github.aw.import-inputs.cooldown_days }}
   ```
-- **Check duplicates before proposing:** Search `repo:${{ github.repository }}` with `search_issues` (open and closed) and `search_pull_requests` (open) by distinctive symbol, path, or behavior — not just `label:code-health` (at most 2 searches each, 10 results each). Do not repeat open work or human-rejected proposals without new evidence; an issue closed solely by automated expiry is *not* a rejection.
+- **Check duplicates:** Use `search_issues` (open and closed) and `search_pull_requests` (open) in `repo:${{ github.repository }}`. Search `in:title,body` for the specific behavior, not just a label. If filtered or noisy, use the second search for a distinctive quoted symbol or path plus the symptom. Limit each tool to 2 searches of 10 results. Do not repeat open work or human rejections without new evidence. Automatic expiry alone is not rejection.
 
 ### 3. Choose one outcome
 
 **`noop` is a normal, valuable outcome.** Never file a weak or speculative issue.
 
-- **Blocked run:** Call `report_incomplete` without recording the review if sampling fails, required files are unreadable, or duplicate searches fail or are unavailable. If filtering prevents ruling out a likely duplicate, do the same unless this review explicitly allows a flagged preview. Never publish with unresolved duplicate status.
+- **Blocked run:** Call `report_incomplete` without recording or filing if sampling fails, required files are unreadable, searches fail or are unavailable, or a likely duplicate remains unresolved after narrowing. Never treat hidden results as proof of absence.
 - **Nothing clears the bar:** record completed reviews as `clean` or `known`, then call `noop` summarizing what you checked and why.
 - **One verified issue:** record the primary starting file as `proposed`, then call `create_issue` once with a short, specific title (without the automatic prefix) and these sections:
   - **Summary:** 2–3 plain-English sentences naming the flaw and its concrete cost or wrong behavior today.
   - **What happens today:** One before/after scenario backed by short, decisive verbatim excerpt(s) from current source headed by repo-relative path and symbol name (or commit-pinned `https://github.com/${{ github.repository }}/blob/<HEAD-sha>/<path>` permalinks).
   - **Scope & evidence:** Affected files/components and verified counts (use `<details>` if more than 4 files).
-  - **Proposed first step:** The smallest concrete, behavior-preserving fix (or bug fix) plus an observable acceptance check or unit test.
+  - **Acceptance check:** Describe a concrete test of the required result and what must stay unchanged.
+  - **Possible approach:** Suggest one small way to achieve that result and why it might help. Leave implementation choices to the assignee.
   - **Non-goals:** What is explicitly out of scope.
