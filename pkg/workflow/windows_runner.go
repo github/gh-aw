@@ -11,8 +11,11 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
 	"go.yaml.in/yaml/v3"
 )
+
+var windowsRunnerLog = logger.New("workflow:windows_runner")
 
 const windowsWSLBootstrapStep = `      - name: Initialize WSL runtime
         shell: pwsh
@@ -81,8 +84,10 @@ func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []i
 	headerEnd := headerIndex + len(stepsHeader)
 	renderedSteps, hasWSLRun, renderedOrigins := renderWindowsSteps(jobYAML[headerEnd:], jobEnvironmentVariables, origins)
 	if !hasWSLRun {
+		windowsRunnerLog.Printf("No WSL run steps found; skipping WSL bootstrap: job=%s", jobName)
 		return jobYAML, renderedOrigins
 	}
+	windowsRunnerLog.Printf("Injecting WSL bootstrap step: job=%s", jobName)
 	if renderedOrigins != nil {
 		renderedOrigins = slices.Insert(renderedOrigins, 0, 0)
 	}
@@ -139,6 +144,7 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 		}
 	}
 	if !trackOrigins {
+		windowsRunnerLog.Printf("Step origin tracking unavailable after Windows rewrite: steps=%d", len(steps))
 		renderedOrigins = nil
 	}
 	return renderedSteps.String(), true, renderedOrigins

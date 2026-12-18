@@ -213,6 +213,14 @@ assert "reinitialized config sets safe user.email" \
   "[ \"${EMAIL_CFG_2C}\" = 'gh-aw@github.com' ]"
 echo ""
 
+echo "Test 2d: Nested links in restored refs are rejected"
+D="${WORKSPACE}/test2d"
+make_cache_dir "${D}" "file.txt"
+ln -s "${WORKSPACE}" "${D}/.git/refs/nested"
+GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=none bash "${SCRIPT}" >/dev/null
+assert "nested link removed before using restored refs" "[ ! -L '${D}/.git/refs/nested' ]"
+echo ""
+
 # ── Test 3: No extension filter — all files kept when GH_AW_ALLOWED_EXTENSIONS is empty ─
 echo "Test 3: No extension filter when GH_AW_ALLOWED_EXTENSIONS is unset"
 D="${WORKSPACE}/test3"
@@ -503,6 +511,20 @@ assert "flattened file preserved" \
   "[ -f '${D}/data.json' ]"
 assert "other repository HEAD, refs, config and index unchanged" \
   "${OTHER_UNCHANGED}"
+echo ""
+
+echo "Test 16d: A file-only artifact retains packed integrity branches"
+D="${WORKSPACE}/packed"
+make_cache_dir "${D}" "lower.json"
+git -C "${D}" checkout -q approved
+echo '{}' > "${D}/checked.json"
+git -C "${D}" add checked.json
+git -C "${D}" commit -qm reviewed
+git -C "${D}" pack-refs --all --prune
+find "${D}/.git/refs" -depth -type d -empty -delete
+GH_AW_CACHE_DIR="${D}" GH_AW_MIN_INTEGRITY=approved bash "${SCRIPT}" >/dev/null
+assert "approved review history survives restore" "[ -f '${D}/checked.json' ]"
+assert "lower-integrity data stays isolated" "[ ! -e '${D}/lower.json' ]"
 echo ""
 
 echo "Test 17: Symlinked cache path is rejected"
