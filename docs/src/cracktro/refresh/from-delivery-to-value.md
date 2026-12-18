@@ -20,7 +20,7 @@ Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck/f
   1. `COVER` (`[covered, total]` every Sunday 12:00 UTC from 22 Mar 2026) and `LAST` (final cutoff date).
   2. `OUT` (`[delivered, merged or null]`, UTC minutes) and `WIN` (inspected windows: `[label, merged PRs, first merge, last merge, gaps closed, fields retired, before, after-window end, 7 + 7 samples, credited]`). `credited` is the window's `gh aw value` credit (sum of its PRs' `attributed_value`, `0` when none).
   3. `CREDITED` (merges credited) and `EXCERPT` (the Sep 28 window, a person's merge, outlined as Deliver · Accept · Attribute's excerpt). Tile 4 shows the credit total and `CREDITED` of all merges.
-  4. Tiles, per-day counts, the start and end labels and the `+N` labels are computed; credited windows get a gold row outline and `+N` label, and their merge days a gold merge marker. The kicker (`the full record, Mar – Nov 2026`), the `.dtv-cap` caption and the `notes:` string (cohort, gap totals, credit by acceptance kind, every date) are text.
+  4. Tiles, per-day counts, the start and end labels and the `+N` labels are computed; each credited window gets a gold dot and signed `+N` on the coverage line at its merge; window rows keep their blue gap labels. The kicker (`the full record, Mar – Nov 2026`), the `.dtv-cap` caption and the `notes:` string (cohort, gap totals, credit by acceptance kind, every date) are text.
 - Elsewhere: the `content-rules.md` Exception bullet "the From Delivery to Value slide (`dtv-` classes)".
 
 ## 2. Window & snapshot
@@ -64,7 +64,7 @@ jq -c '.windows[] | [.label, (.prs | length), .first[0:16], .last[0:16], .gaps, 
 | `cohort` | 39 fields: 30 → 39 covered | notes |
 | `outputs` | 44 delivered, 19 merged; per day 10, 9, 10, 5, 1, 4, 1, 1, 1, 1, 1 opened | `OUT`, tiles 1–2, OPENED and MERGED lanes |
 | `windows` | May 4 (2 PRs, +2), May 18 (8 PRs, +7, `dependencies` retired), Jun 15 (4 PRs, +4), Aug 17 (+1), Sep 28 (+5), Oct 19 (+1), Oct 26 (+1), Nov 2 (+1); 8 × 14 samples | `WIN`, WINDOWS lane |
-| `attributed` | +15 fields, 11 of 19 merges, policy 2: May 4 +2, Jun 15 +4, Aug 17 +1 (`merge_record`); Sep 28 +5, Oct 19 +1, Oct 26 +1, Nov 2 +1 (`explicit_human`); May 18 0 (7 `overlap_evidence_missing`, 1 `whole_pr_boundary_unverified`) | `WIN` credited, `CREDITED`, tile 4, gold labels |
+| `attributed` | +15 fields, 11 of 19 merges, policy 2: May 4 +2, Jun 15 +4, Aug 17 +1 (`merge_record`); Sep 28 +5, Oct 19 +1, Oct 26 +1, Nov 2 +1 (`explicit_human`); May 18 0 (7 `overlap_evidence_missing`, 1 `whole_pr_boundary_unverified`) | `WIN` credited, `CREDITED`, tile 4, gold line labels |
 
 At ref 30aaa011200b522ca1ffce0c8aed019048aac096 the helper reproduces the original value audit's weekly values, endpoints, members and the 44 outputs, and the six original windows' samples exactly.
 
@@ -84,7 +84,7 @@ python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # async
 cd docs && npx playwright test tests/talk.spec.ts                       # if node_modules exists
 ```
 
-- Check the four tiles and the caption each stay on one line, per-day counts do not collide, every credited window has a gold outline, uncredited May 18 stays blue and purple, and the dashed outline wraps only the excerpt window. No PR numbers, logins or URLs on the slide or in notes.
+- Check the four tiles and the caption each stay on one line, per-day counts do not collide, every credited merge has a gold `+N` on the line clear of steps and the excerpt border, uncredited May 18 has none, and the dashed outline wraps only the excerpt window. No PR numbers, logins or URLs on the slide or in notes.
 
 ## 7. Pitfalls
 

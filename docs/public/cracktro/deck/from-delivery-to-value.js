@@ -362,35 +362,35 @@ window.CracktroDeck.slide({
       [
         svgElement("text", { class: "dtv-hd", x: "150", y: "336", "text-anchor": "end" }, "WINDOWS"),
         svgElement("text", { x: "150", y: "358", "text-anchor": "end" }, svgElement("tspan", { fill: "#ffa657" }, "before"), " · ", svgElement("tspan", { fill: "#79c0ff" }, "after")),
-        svgElement("text", { x: "150", y: "380", "text-anchor": "end" }, svgElement("tspan", { fill: "#e3b341" }, "+N credited")),
+        svgElement("text", { x: "150", y: "380", "text-anchor": "end" }, svgElement("tspan", { fill: "#e3b341" }, "+N credited on line")),
       ],
     ];
     g = [g, [svgElement("text", { class: "dtv-hd", x: "150", y: "457", "text-anchor": "end" }, "OPENED"), svgElement("text", { class: "dtv-hd", x: "150", y: "501", "text-anchor": "end" }, "MERGED")]];
     g = [g, svgElement("text", { class: "dtv-hi", x: "168", y: String(f1(Y(pc(COVER[0])) - 14)) }, Math.round(pc(COVER[0])), "%")];
     // [markup, the time the sweep reveals it, sound]: a window shows once its after period is complete
     const FX = [];
-    WIN.forEach(([, , f, l, gaps, , , end, , credited], i) => {
+    // credited value: a signed label on the coverage line at the merge
+    const creditMark = (T, v, n) => [
+      svgElement("circle", { class: "dtv-cd", cx: String(f1(X(T))), cy: String(f1(Y(pc(v)))), r: "4" }),
+      svgElement("text", { class: "dtv-cv", x: String(f1(X(T) + 6)), y: String(f1(Y(pc(v)) > 52 ? Y(pc(v)) - 9 : Y(pc(v)) + 21)) }, n > 0 ? `+${n}` : String(n)),
+    ];
+    WIN.forEach(([, , f, l, gaps, , , end, samples, credited], i) => {
       const y = 316 + i * 14,
         F = t(f),
         L = t(l);
       FX.push([
         [
-          credited ? svgElement("rect", { class: "dtv-cw", x: String(f1(X(F - 7 * DAY) - 3)), y: String(y - 6.5), width: String(f1(X(L + 7 * DAY) - X(F - 7 * DAY) + 6)), height: "13", rx: "4" }) : "",
           svgElement("rect", { class: "dtv-bb", x: String(f1(X(F - 7 * DAY))), y: String(y - 5), width: String(f1(X(F) - X(F - 7 * DAY))), height: "10", rx: "3" }),
           svgElement("rect", { class: "dtv-ab", x: String(f1(X(L))), y: String(y - 5), width: String(f1(X(L + 7 * DAY) - X(L))), height: "10", rx: "3" }),
-          svgElement("text", { class: credited ? "dtv-gap cr" : "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${credited ?? gaps}` : "pending"),
+          svgElement("text", { class: "dtv-gap", x: String(f1(X(L + 7 * DAY) + 6)), y: String(y + 5) }, end ? `+${gaps}` : "pending"),
+          ...(credited ? creditMark(L, samples[7] ?? end, credited) : []),
         ],
         Math.min(L + 7 * DAY, T1),
       ]);
     });
     for (const [s, n] of perDay(OUT.map(o => o[0]))) FX.push([[valueGlyph("pr", X(t(s)), 452, 18, "dtv-po"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "434", "text-anchor": "middle" }, n) : ""], t(s), "d"]);
-    const creditedDays = new Set(WIN.filter(w => w[9]).flatMap(w => [w[2].slice(0, 10), w[3].slice(0, 10)]));
     for (const [s, n] of perDay(OUT.filter(o => o[1]).map(o => o[1])))
-      FX.push([
-        [valueGlyph("merge", X(t(s)), 496, 18, creditedDays.has(s.slice(0, 10)) ? "dtv-pm cr" : "dtv-pm"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "523", "text-anchor": "middle" }, n) : ""],
-        t(s),
-        "m",
-      ]);
+      FX.push([[valueGlyph("merge", X(t(s)), 496, 18, "dtv-pm"), n > 1 ? svgElement("text", { class: "dtv-pn", x: String(f1(X(t(s)))), y: "523", "text-anchor": "middle" }, n) : ""], t(s), "m"]);
     FX.push([
       [
         svgElement("circle", { class: "dtv-end", cx: String(f1(X(T1))), cy: String(f1(Y(pc(COVER.at(-1))))), r: "5" }),
@@ -462,7 +462,7 @@ window.CracktroDeck.slide({
       experimental: "operational value",
       under: "value",
       notes:
-        "What: The full record behind the previous slide, measured by a retrospective replay of gh-aw's Schema Feature Coverage workflow. The line applies the frozen value function, a textual check counting every author, to 36 weekly snapshots of main, 22 March to 17 November 2026: from 32 of 45 fields with an example (71 percent) to 75 of 75; the 39 fields present throughout went 30 to 39. Icons show 44 opened pull requests, found by producer footer (not complete history), and 19 merges. Bars are eight seven-day windows that cover every merge (112 daily samples); one May merge only retired the dependencies field.\nWhy: gh aw value credits 15 fields to 11 of the 19 merges, each measured as its own exact-parent change with its files untouched for seven days; credited windows are gold. A person merged four of them (8 fields, including the 28 September merge outlined as the excerpt); the other seven left no lifecycle record, so GitHub's merge record counts as the acceptance. The 18 May batch earns nothing: one pull request's whole diff cannot be verified, so overlap with its neighbours is unknown. Exclusive causality is never claimed.\nWhen: Use this to judge a workflow's value. gh cao is a research prototype and this is not a published result; pull requests, merges or run success alone are not value.",
+        "What: The full record behind the previous slide, measured by a retrospective replay of gh-aw's Schema Feature Coverage workflow. The line applies the frozen value function, a textual check counting every author, to 36 weekly snapshots of main, 22 March to 17 November 2026: from 32 of 45 fields with an example (71 percent) to 75 of 75; the 39 fields present throughout went 30 to 39. Icons show 44 opened pull requests, found by producer footer (not complete history), and 19 merges. Bars are eight seven-day windows that cover every merge (112 daily samples); one May merge only retired the dependencies field.\nWhy: gh aw value credits 15 fields to 11 of the 19 merges, each measured as its own exact-parent change with its files untouched for seven days; each credited merge carries a gold +N on the line. A person merged four of them (8 fields, including the 28 September merge outlined as the excerpt); the other seven left no lifecycle record, so GitHub's merge record counts as the acceptance. The 18 May batch earns nothing: one pull request's whole diff cannot be verified, so overlap with its neighbours is unknown. Exclusive causality is never claimed.\nWhen: Use this to judge a workflow's value. gh cao is a research prototype and this is not a published result; pull requests, merges or run success alone are not value.",
       ...timedStep(END, paint, elapsed => {
         seen = new Set();
         el.classList.add("dtv-now");
