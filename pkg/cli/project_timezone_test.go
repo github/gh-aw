@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConfigureProjectTimezone_UsesRepoConfigOverEnv(t *testing.T) {
@@ -27,7 +28,7 @@ func TestConfigureProjectTimezone_UsesRepoConfigOverEnv(t *testing.T) {
 		return &workflow.RepoConfig{UTC: "-04:00"}, nil
 	}
 
-	ConfigureProjectTimezone()
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`
@@ -54,7 +55,7 @@ func TestConfigureProjectTimezone_UsesEnvFallback(t *testing.T) {
 		return nil, nil
 	}
 
-	ConfigureProjectTimezone()
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`
@@ -82,7 +83,7 @@ func TestConfigureProjectTimezone_InvalidTimezoneResetsOverride(t *testing.T) {
 	console.SetTimeLocation(time.FixedZone("UTC-07:00", -7*60*60))
 	t.Cleanup(console.ResetTimeLocation)
 
-	ConfigureProjectTimezone()
+	require.NoError(t, ConfigureProject(false))
 
 	consoleOutput := console.RenderStructStdout([]struct {
 		CreatedAt time.Time `console:"header:Created"`

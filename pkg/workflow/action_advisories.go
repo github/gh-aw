@@ -719,21 +719,7 @@ func advisoryRangeContainsDetailed(versionRange, version string) (matched, suppo
 			actionAdvisoryLog.Printf("Imprecise equality advisory range bound %q", bound)
 			return false, false
 		}
-		comparison := semverutil.Compare(version, bound)
-		satisfied := false
-		switch operator {
-		case ">=":
-			satisfied = comparison >= 0
-		case "<=":
-			satisfied = comparison <= 0
-		case ">":
-			satisfied = comparison > 0
-		case "<":
-			satisfied = comparison < 0
-		case "=":
-			satisfied = comparison == 0
-		}
-		if !satisfied {
+		if !matchesVersionComparison(version, operator, bound) {
 			return false, true
 		}
 	}
