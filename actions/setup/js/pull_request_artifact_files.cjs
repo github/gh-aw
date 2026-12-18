@@ -69,6 +69,7 @@ const INLINE_ARTIFACT_FIELDS = ["name", "artifact_type", "content", "file", "att
  */
 function resolveCreatePullRequestArtifacts(artifacts, config = {}, root = "/tmp/gh-aw/agent") {
   const max = maxPullRequestArtifacts(config);
+  const artifactPolicy = config.artifact_policy || {};
   if (!Array.isArray(artifacts)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts must be an array`);
   if (artifacts.length > max) {
     throw new Error(max === 0 ? `${ERR_VALIDATION}: create_pull_request: pull request artifacts are disabled by max-artifacts; omit artifacts` : `${ERR_VALIDATION}: create_pull_request: artifacts exceeds max-artifacts limit of ${max}`);
@@ -80,9 +81,9 @@ function resolveCreatePullRequestArtifacts(artifacts, config = {}, root = "/tmp/
     }
     if (typeof artifact.name !== "string" || !artifact.name.trim() || names.has(artifact.name)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}].name must be a distinct non-empty string`);
     names.add(artifact.name);
-    if (!isAllowedArtifactType(artifact.artifact_type)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}].artifact_type must be generic or embedded_html`);
+    if (!isAllowedArtifactType(artifact.artifact_type, artifactPolicy.allowed_types)) throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}].artifact_type is not allowed by the create-pull-request-artifact policy`);
     try {
-      return resolvePullRequestArtifactFiles(artifact, root);
+      return resolvePullRequestArtifactFiles(artifact, root, artifactPolicy);
     } catch (error) {
       throw new Error(`${ERR_VALIDATION}: create_pull_request: artifacts[${index}]: ${String(error instanceof Error ? error.message : error).replace(/^(?:ERR_VALIDATION: )?(?:create_pull_request_artifact: )?/, "")}`);
     }

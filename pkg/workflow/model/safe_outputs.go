@@ -209,9 +209,9 @@ type CloseOlderConfig struct {
 
 const defaultMaxIssueArtifacts = 10
 
-// DefaultMaxCreatePullRequestArtifacts is the default number of pull request artifacts
-// create_pull_request may publish on each created pull request.
-const DefaultMaxCreatePullRequestArtifacts = 3
+// DefaultMaxCreatePullRequestArtifacts disables inline pull request artifacts
+// unless create-pull-request explicitly opts in.
+const DefaultMaxCreatePullRequestArtifacts = 0
 
 const DefaultMaxIssueArtifactSize = 1024 * 1024
 
@@ -329,7 +329,7 @@ type CreatePullRequestsConfig struct {
 	Stacked                        *bool            `yaml:"stacked,omitempty"`                             // When false, rejects any pull request whose base branch is not the default base branch. Defaults to true; set to false on GitHub Enterprise Server instances without stacked pull request support.
 	MaxPatchSize                   int              `yaml:"max-patch-size,omitempty"`                      // Maximum allowed patch size in KB for create-pull-request only. Overrides safe-outputs.max-patch-size when set.
 	MaxPatchFiles                  int              `yaml:"max-patch-files,omitempty"`                     // Maximum allowed unique files in create-pull-request patch only. Overrides safe-outputs.max-patch-files when set.
-	MaxArtifacts                   *int             `yaml:"max-artifacts,omitempty"`                       // Maximum pull request artifacts per created pull request (default: 3); 0 disables artifacts.
+	MaxArtifacts                   *int             `yaml:"max-artifacts,omitempty"`                       // Maximum pull request artifacts per created pull request (default: 0); positive values opt in.
 	Expires                        int              `yaml:"expires,omitempty"`                             // Hours until the pull request expires and should be automatically closed (only for same-repo PRs)
 	AutoMerge                      *string          `yaml:"auto-merge,omitempty"`                          // Enable auto-merge for the pull request; accepts true/false or merge method strings squash|merge|rebase
 	BaseBranch                     string           `yaml:"base-branch,omitempty"`                         // Base branch for the pull request (defaults to github.ref_name if not specified)

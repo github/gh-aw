@@ -144,7 +144,7 @@ safe-outputs:
       - "dist/**"
     max-patch-files: 300          # max unique files in the patch (default: 100)
     max-patch-size: 2048          # max patch size in KB (default: 4096)
-    max-artifacts: 1              # max PR artifacts per created PR (default: 3; 0 disables)
+    max-artifacts: 1              # opt in to PR artifacts per created PR (default: 0; max: 5)
     github-token: ${{ secrets.UPSTREAM_PR_TOKEN }} # optional credential for upstream PR creation
     head-github-token: ${{ secrets.FORK_PUSH_TOKEN }} # optional credential for fork branch writes
     head-github-app:                 # optional GitHub App to mint the fork credential at runtime
@@ -250,7 +250,7 @@ Before replacement, an existing pull request must match the configured draft sta
 
 ### Pull request artifacts on creation
 
-`create_pull_request` can publish [pull request artifacts](#pull-request-artifacts-create-pull-request-artifact) on the PR it creates, without enabling `create-pull-request-artifact`. Pass up to `max-artifacts` (default `3`) entries in `artifacts`; set `max-artifacts: 0` to disable them. Each entry takes the same `name`, `artifact_type`, `content` or `file`, and PNG `attachments` as `create_pull_request_artifact`, with the same default size limits:
+`create_pull_request` can publish [pull request artifacts](#pull-request-artifacts-create-pull-request-artifact) on the PR it creates, without enabling `create-pull-request-artifact`. Set `max-artifacts` to 1–5 to opt in, then pass up to that many entries in `artifacts`; the default is `0` (disabled). If `create-pull-request-artifact` is configured, its allowed types, extensions, and size limits also apply to inline reports. Each entry otherwise uses the same default size limits:
 
 ```text wrap
 create_pull_request with title "Fix flaky retry", body "...", temporary_id "aw_fix",

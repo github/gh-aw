@@ -602,6 +602,14 @@ export interface PullRequestArtifactEvidence {
   error_class?: string;
 }
 
+export interface PullRequestArtifactResultEvidence {
+  name?: string;
+  success: boolean;
+  url?: string;
+  number?: ArtifactResourceNumber;
+  error?: string;
+}
+
 export interface PricedBaselineUsageData extends UsageReportData {
   /** Concrete comparison model registered with AWF. */
   baselineModel: string;
@@ -654,6 +662,7 @@ export interface SafeOutputData {
 
 export interface SafeOutputExecutionData extends SafeOutputData {
   artifact?: PullRequestArtifactEvidence;
+  artifacts?: PullRequestArtifactResultEvidence[];
 }
 
 export interface SafeOutputResultData extends SafeOutputExecutionData {

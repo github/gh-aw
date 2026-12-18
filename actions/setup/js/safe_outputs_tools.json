@@ -611,7 +611,7 @@
         "artifacts": {
           "type": "array",
           "maxItems": 5,
-          "description": "Optional review evidence to publish on the new PR's Artifacts tab (GitHub.com, workflow repository only; limited by max-artifacts, default 3, 0 disables). Each item needs a stable name and exactly one of content or file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). '#aw_ID' temporary ID references in content, including this PR's temporary_id, are replaced with real numbers before publishing. Never include secrets, private logs or external resources.",
+          "description": "Optional review evidence to publish on the new PR's Artifacts tab (GitHub.com, workflow repository only; disabled by default, enable with max-artifacts 1-5). Each item needs a stable name and exactly one of content or file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). '#aw_ID' temporary ID references in content, including this PR's temporary_id, are replaced with real numbers before publishing. Never include secrets, private logs or external resources.",
           "items": {
             "type": "object",
             "required": ["name"],

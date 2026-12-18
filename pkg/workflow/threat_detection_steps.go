@@ -437,7 +437,10 @@ func (c *compilerInputs) buildWorkflowContextEnvVars(data *WorkflowData) []strin
 }
 
 func artifactDetectionEnv(data *WorkflowData) []string {
-	if data.SafeOutputs != nil && (data.SafeOutputs.CreateIssueArtifact != nil || data.SafeOutputs.CreatePullRequestArtifact != nil) {
+	if data.SafeOutputs != nil &&
+		(data.SafeOutputs.CreateIssueArtifact != nil ||
+			data.SafeOutputs.CreatePullRequestArtifact != nil ||
+			(data.SafeOutputs.CreatePullRequests != nil && data.SafeOutputs.CreatePullRequests.EffectiveMaxArtifacts() > 0)) {
 		return []string{"          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n"}
 	}
 	return nil

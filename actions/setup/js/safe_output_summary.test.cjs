@@ -69,6 +69,30 @@ describe("safe_output_summary", () => {
       expect(summary).toContain("bug, enhancement");
     });
 
+    it("renders sanitized inline pull request artifact outcomes", () => {
+      const summary = generateSafeOutputSummary({
+        type: "create_pull_request",
+        messageIndex: 1,
+        success: true,
+        result: {
+          repo: "owner/repo",
+          number: 7,
+          url: "https://github.com/owner/repo/pull/7",
+          artifacts: [
+            { name: "Review Report", success: true, url: "https://github.com/owner/repo/pull/7/artifacts/3?token=secret", number: 3 },
+            { name: "Bad [name]", success: false, error: "artifact publication failed<script>" },
+          ],
+        },
+        message: { title: "Evidence" },
+      });
+
+      expect(summary).toContain("### Pull Request Artifacts");
+      expect(summary).toContain("[Review Report](https://github.com/owner/repo/pull/7/artifacts/3)");
+      expect(summary).toContain("Bad \\[name\\]");
+      expect(summary).toContain("artifact publication failed&lt;script&gt;");
+      expect(summary).not.toContain("?token=secret");
+    });
+
     it("should generate summary for failed message with error", () => {
       const options = {
         type: "create_project",

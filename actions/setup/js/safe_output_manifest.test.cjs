@@ -64,6 +64,30 @@ describe("safe_output_manifest", () => {
     expect(extractCreatedItemFromResult(type, { ...result, artifact: { identifier: 0 } })).toBeNull();
   });
 
+  it("persists bounded inline PR artifact outcomes with the created pull request", () => {
+    const url = "https://github.com/org/repo/pull/4/artifacts/3";
+    const result = {
+      success: true,
+      repo: "org/repo",
+      number: 4,
+      url: "https://github.com/org/repo/pull/4",
+      artifacts: [{ name: "Report", success: true, number: 3, url: `${url}?token=PRIVATE`, content: "PRIVATE" }, { name: "Bad\nName", success: false, number: -1, error: "not published", private: "PRIVATE" }, { toString: null }],
+    };
+    const item = extractCreatedItemFromResult("create_pull_request", result);
+    if (!item) throw new Error("missing pull request");
+    expect(item).toMatchObject({
+      repo: "org/repo",
+      number: 4,
+      artifacts: [{ name: "Report", success: true, number: 3, url }, { success: false, error: "not published" }, { success: false }],
+    });
+    createManifestLogger(testManifestFile)(item);
+    expect(fs.readFileSync(testManifestFile, "utf8")).not.toContain("PRIVATE");
+
+    const [execution] = buildSafeOutputExecutions([{ type: "create_pull_request", messageIndex: 0, success: true, result }]);
+    expect(execution).toMatchObject({ status: "success", artifacts: item.artifacts });
+    expect(normalizeUnifiedSessionEvent({ type: "safe_output.execution", data: execution }).data).toMatchObject({ type: "create_pull_request", status: "success", artifacts: item.artifacts });
+  });
+
   it("redacts a configured secret that extends beyond a built-in token match", () => {
     const secret = `sk-proj-${"a".repeat(64)}${"b".repeat(16)}`;
     expect(redactManifestValue({ message: secret }, [secret])).toEqual({ message: "***REDACTED***" });

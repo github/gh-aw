@@ -32,17 +32,23 @@ func parsePRArtifactSize(config map[string]any, key string) (int, error) {
 	return size, nil
 }
 
+func defaultCreatePullRequestArtifactConfig() *CreatePullRequestArtifactConfig {
+	return &CreatePullRequestArtifactConfig{
+		Target:             "triggering",
+		AllowedTypes:       []string{"generic", "embedded_html"},
+		MaxSize:            maxPRArtifactBytes,
+		MaxAttachments:     3,
+		MaxAttachmentsSize: maxPRArtifactBytes,
+	}
+}
+
 func (c *Compiler) parseCreatePullRequestArtifactConfig(outputMap map[string]any) *CreatePullRequestArtifactConfig {
 	value, exists := outputMap["create-pull-request-artifact"]
 	if !exists {
 		return nil
 	}
 	configMap, _ := value.(map[string]any)
-	cfg := &CreatePullRequestArtifactConfig{
-		Target:         "triggering",
-		AllowedTypes:   []string{"generic", "embedded_html"},
-		MaxAttachments: 3,
-	}
+	cfg := defaultCreatePullRequestArtifactConfig()
 	c.parseBaseSafeOutputConfig(maps.Clone(configMap), &cfg.BaseSafeOutputConfig, 1)
 	if target := extractTargetFromMap(configMap, safeOutputsConfigLog); target != "" {
 		cfg.Target = target

@@ -2205,16 +2205,16 @@ describe("safe_outputs_handlers", () => {
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
-    it("rejects pull request artifacts when max-artifacts disables them", async () => {
-      handlers = createHandlers(mockServer, mockAppendSafeOutput, { create_pull_request: { allow_empty: true, max_artifacts: 0 } });
+    it("rejects pull request artifacts by default", async () => {
+      handlers = createHandlers(mockServer, mockAppendSafeOutput, { create_pull_request: { allow_empty: true } });
       const result = await handlers.createPullRequestHandler({ branch: "feature/test-change", title: "Test PR", body: "Test description", artifacts: [{ name: "Report", content: "ok" }] });
       expect(result.isError).toBe(true);
       expect(JSON.parse(result.content[0].text).error).toContain("disabled by max-artifacts");
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
-    it("queues inline pull request artifacts by default", async () => {
-      handlers = createHandlers(mockServer, mockAppendSafeOutput, { create_pull_request: { allow_empty: true } });
+    it("queues inline pull request artifacts after opt-in", async () => {
+      handlers = createHandlers(mockServer, mockAppendSafeOutput, { create_pull_request: { allow_empty: true, max_artifacts: 1 } });
       const artifacts = [{ name: "Report", content: "See #aw_pr1" }];
       const result = await handlers.createPullRequestHandler({ branch: "feature/test-change", title: "Test PR", body: "Test description", temporary_id: "aw_pr1", artifacts });
       expect(result.isError).toBeUndefined();

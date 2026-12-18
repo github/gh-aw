@@ -8925,8 +8925,8 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 5,
-                  "default": 3,
-                  "description": "Maximum number of pull request artifacts the agent can publish on each created pull request through the create_pull_request artifacts field (default: 3). Set to 0 to disable pull request artifacts. Artifacts are published on GitHub.com only, in the workflow repository, after threat detection succeeds."
+                  "default": 0,
+                  "description": "Maximum number of pull request artifacts the agent can publish on each created pull request through the create_pull_request artifacts field (default: 0). Set a positive value to opt in; 0 disables pull request artifacts. Artifacts are published on GitHub.com only, in the workflow repository, after threat detection succeeds."
                 },
                 "footer": {
                   "type": "boolean",

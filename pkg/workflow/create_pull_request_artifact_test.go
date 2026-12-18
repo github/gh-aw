@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -91,6 +92,13 @@ Attach a report to a pull request.
 func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{}}}
 	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+
+	maxArtifacts := 1
+	data = &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{MaxArtifacts: &maxArtifacts}}}
+	assert.Contains(t, buildPublishDetectionCandidateStep(data), "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+
+	data.SafeOutputs.CreatePullRequests.MaxArtifacts = new(int)
+	assert.NotContains(t, buildPublishDetectionCandidateStep(data), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
 }
 
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {
@@ -107,11 +115,13 @@ func TestCreatePullRequestArtifactWildcard(t *testing.T) {
 
 func TestCreatePullRequestInlineArtifactsCompilation(t *testing.T) {
 	for _, tt := range []struct {
-		name, config, wantError, wantConfig, wantConstraint string
+		name, config, extra, wantError, wantConfig, wantConstraint string
 	}{
-		{name: "enabled by default", wantConfig: `\"max_artifacts\":3`, wantConstraint: "Maximum 3 pull request artifact(s) can be published per pull request via artifacts."},
-		{name: "custom limit", config: "    max-artifacts: 1\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
+		{name: "disabled by default", wantConfig: `\"max_artifacts\":0`, wantConstraint: "Pull request artifacts are disabled; omit artifacts."},
+		{name: "opted in with artifact policy", config: "    max-artifacts: 1\n", extra: "  create-pull-request-artifact:\n    allowed-types: [generic]\n    allowed-extensions: [.md]\n    max-size: 1kb\n    max-attachments: 0\n    max-attachments-size: 1kb\n", wantConfig: `\"max_artifacts\":1`, wantConstraint: "Maximum 1 pull request artifact(s) can be published per pull request via artifacts."},
 		{name: "disabled", config: "    max-artifacts: 0\n", wantConfig: `\"max_artifacts\":0`, wantConstraint: "Pull request artifacts are disabled; omit artifacts."},
+		{name: "disabled detection", config: "    max-artifacts: 1\n", extra: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
+		{name: "disabled AI", config: "    max-artifacts: 1\n", extra: "  threat-detection:\n    engine: false\n", wantError: "requires threat detection with an AI engine enabled"},
 		{name: "over limit", config: "    max-artifacts: 6\n", wantError: "max-artifacts"},
 		{name: "negative", config: "    max-artifacts: -1\n", wantError: "max-artifacts"},
 	} {
@@ -125,7 +135,7 @@ permissions:
   contents: read
 safe-outputs:
   create-pull-request:
-` + tt.config + `---
+` + tt.config + tt.extra + `---
 Open a pull request.
 `
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
@@ -139,6 +149,14 @@ Open a pull request.
 			require.NoError(t, err)
 			assert.Contains(t, string(lock), tt.wantConfig)
 			assert.Contains(t, string(lock), tt.wantConstraint)
+			if strings.Contains(tt.config, "max-artifacts: 1") {
+				assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
+			} else {
+				assert.NotContains(t, string(lock), "GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT")
+			}
+			if tt.name == "opted in with artifact policy" {
+				assert.Contains(t, string(lock), `\"artifact_policy\":{\"allowed_extensions\":[\".md\"],\"allowed_types\":[\"generic\"],\"max_attachments\":0,\"max_attachments_size\":1024,\"max_size\":1024}`)
+			}
 		})
 	}
 }

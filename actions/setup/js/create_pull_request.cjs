@@ -696,10 +696,10 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
  * Publish the `artifacts` of a create_pull_request message on the newly created
  * pull request. Failures are reported per artifact and never fail the pull request.
  * @param {Record<string, any>[]} artifacts
- * @param {{ client: any, pullNumber: number, headSha: string | undefined, itemRepo: string, temporaryId: string | null, resolvedTemporaryIds?: Record<string, any> }} target
+ * @param {{ client: any, pullNumber: number, headSha: string | undefined, itemRepo: string, temporaryId: string | null, resolvedTemporaryIds?: Record<string, any>, artifactPolicy?: Record<string, any> }} target
  * @returns {Promise<Array<{ name: string, success: boolean, url?: string, number?: number, error?: string }>>}
  */
-async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumber, headSha, itemRepo, temporaryId, resolvedTemporaryIds }) {
+async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumber, headSha, itemRepo, temporaryId, resolvedTemporaryIds, artifactPolicy }) {
   if (artifacts.length === 0) return [];
   const skipAll = error => {
     core.warning(`Pull request #${pullNumber} was created, but its artifacts were not published: ${error}`);
@@ -724,7 +724,7 @@ async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumbe
       }
       const content = typeof artifact?.content === "string" ? replaceTemporaryIdReferences(artifact.content, tempIdMap, itemRepo) : artifact?.content;
       /** @type {Record<string, any>} */
-      const result = await publishPullRequestArtifact({ ...artifact, content }, false, {}, { pullNumber, headSha, client });
+      const result = await publishPullRequestArtifact({ ...artifact, content }, false, artifactPolicy || {}, { pullNumber, headSha, client });
       if (result.success) {
         results.push({ name, success: true, ...(result.url ? { url: result.url } : {}), ...(Number.isSafeInteger(result.artifact?.identifier) ? { number: result.artifact.identifier } : {}) });
       } else {
@@ -3162,6 +3162,7 @@ async function main(config = {}) {
             itemRepo,
             temporaryId,
             resolvedTemporaryIds,
+            artifactPolicy: config.artifact_policy,
           });
         } catch (error) {
           core.warning(`Failed to publish pull request artifacts: ${getErrorMessage(error)}`);

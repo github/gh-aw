@@ -1,5 +1,18 @@
 package workflow
 
+func buildCreatePullRequestArtifactPolicyConfig(c *CreatePullRequestArtifactConfig) map[string]any {
+	if c == nil {
+		c = defaultCreatePullRequestArtifactConfig()
+	}
+	return newHandlerConfigBuilder().
+		AddDefault("max_size", c.MaxSize).
+		AddDefault("max_attachments", c.MaxAttachments).
+		AddDefault("max_attachments_size", c.MaxAttachmentsSize).
+		AddStringSlice("allowed_extensions", c.AllowedExtensions).
+		AddStringSlice("allowed_types", c.AllowedTypes).
+		Build()
+}
+
 var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifactConfig]{
 	key: "create-pull-request-artifact", fieldName: "CreatePullRequestArtifact",
 	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestArtifactConfig { return &cfg.CreatePullRequestArtifact },
@@ -429,6 +442,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableStringSlice("allowed_repos", c.AllowedRepos).
 		AddTemplatableStringSlice("allowed_base_branches", c.AllowedBaseBranches).
 		AddTemplatableStringSlice("allowed_branches", c.AllowedBranches).
+		AddDefault("artifact_policy", buildCreatePullRequestArtifactPolicyConfig(cfg.CreatePullRequestArtifact)).
 		AddDefault("max_patch_size", maxPatchSize).
 		AddDefault("max_patch_files", maxPatchFiles).
 		AddDefault("max_artifacts", c.EffectiveMaxArtifacts()).

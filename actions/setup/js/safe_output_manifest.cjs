@@ -5,7 +5,7 @@ const fs = require("fs");
 const nodePath = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
-const { buildSafeOutputExecutions, projectSafeOutputData, projectPullRequestArtifact, canonicalSafeOutputUrl } = require("./safe_output_execution.cjs");
+const { buildSafeOutputExecutions, projectSafeOutputData, projectPullRequestArtifact, projectPullRequestArtifactResults, canonicalSafeOutputUrl } = require("./safe_output_execution.cjs");
 const { MANIFEST_FILE_PATH, TEMPORARY_ID_MAP_FILE_PATH, SAFE_OUTPUT_ERRORS_FILE_PATH } = require("./constants.cjs");
 const { redactArtifactContent, extractMCPGatewayTokens, MCP_GATEWAY_CONFIG_PATHS } = require("./redact_secrets.cjs");
 const { currentClaimHandle, claimArtifactPath, claimIdentity, assertClaimIdentity, assertClaimArtifactDirectory, assertClaimArtifactFile } = require("./work_queue_client.cjs");
@@ -262,6 +262,7 @@ const NOT_LOGGED_TYPES = new Set(["noop", "report_missing_tool", "report_missing
  * @property {string|number} [id] - Provider-specific database or node ID
  * @property {string} [identifier] - Provider-specific human-readable identifier
  * @property {import("./types/unified_session").PullRequestArtifactEvidence} [artifact]
+ * @property {Array<{name?: string, success: boolean, url?: string, number?: number, error?: string}>} [artifacts]
  * @property {Object} [target] - Entity associated with this operation
  * @property {Array<{name: string, database_id?: number, node_id?: string}>} [labels] - Labels added by this operation
  * @property {string} [temporaryId] - Temporary ID assigned to this item, if any
@@ -342,6 +343,7 @@ function createManifestLogger(manifestFile = MANIFEST_FILE_PATH) {
       ...(item.id != null ? { id: item.id } : {}),
       ...(item.identifier ? { identifier: item.identifier } : {}),
       ...(item.type === "create_pull_request_artifact" ? { artifact: projectPullRequestArtifact(item.artifact) } : {}),
+      ...(Array.isArray(item.artifacts) ? { artifacts: projectPullRequestArtifactResults(item.artifacts) } : {}),
       ...(item.target ? { target: item.target } : {}),
       ...(Array.isArray(item.labels) ? { labels: item.labels } : {}),
       ...(item.temporaryId ? { temporaryId: item.temporaryId } : {}),
@@ -476,6 +478,7 @@ function extractCreatedItemFromResult(type, result) {
       : undefined);
   const { commitSha, headSha, headRepo, revisionStatus } = projectSafeOutputData(result, true);
   const labels = Array.isArray(result.labels) ? result.labels : Array.isArray(result.labelsAdded) ? result.labelsAdded.map(name => ({ name })) : undefined;
+  const artifacts = type === "create_pull_request" ? projectPullRequestArtifactResults(result.artifacts) : [];
   const metadata = {
     ...(result.metadata || {}),
     ...(type === "dispatch_workflow" && result.run_id != null ? { run_id: result.run_id } : {}),
@@ -499,6 +502,7 @@ function extractCreatedItemFromResult(type, result) {
     ...(identifier ? { identifier } : {}),
     ...(target ? { target } : {}),
     ...(labels ? { labels } : {}),
+    ...(artifacts.length ? { artifacts } : {}),
     ...(result.temporaryId ? { temporaryId: result.temporaryId } : {}),
     ...(headRepo ? { head_repo: headRepo } : {}),
     ...(revisionStatus && commitSha ? { commit_sha: commitSha } : {}),

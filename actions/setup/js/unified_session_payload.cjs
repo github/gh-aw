@@ -1251,7 +1251,8 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   if (event.type.startsWith("safe_output.")) {
     for (const key of Object.keys(data)) delete data[key];
     const request = event.type === "safe_output.request" && source.type === "create_pull_request_artifact";
-    Object.assign(data, projectSafeOutputData(request ? { type: source.type, output_id: source.output_id } : source, event.type === "safe_output.result"));
+    const executionResult = event.type === "safe_output.result" || event.type === "safe_output.execution";
+    Object.assign(data, projectSafeOutputData(request ? { type: source.type, output_id: source.output_id } : source, event.type === "safe_output.result", executionResult));
     if ((event.type === "safe_output.result" || event.type === "safe_output.execution") && source.type === "create_pull_request_artifact") {
       const artifact = projectPullRequestArtifact(source.artifact);
       if (artifact) data.artifact = artifact;

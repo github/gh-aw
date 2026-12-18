@@ -267,7 +267,8 @@ func (c *compilerInputs) validateToolConfiguration(engines engineBinding, workfl
 		if cfg.CreateIssueArtifact != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 		}
-		if cfg.CreatePullRequestArtifact != nil {
+		if cfg.CreatePullRequestArtifact != nil ||
+			(cfg.CreatePullRequests != nil && cfg.CreatePullRequests.EffectiveMaxArtifacts() > 0) {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-pull-request-artifact requires threat detection with an AI engine enabled", nil)
 		}
 	}
