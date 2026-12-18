@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.3.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.32"
+const DefaultFirewallVersion Version = "v0.29.33"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -230,8 +230,7 @@ const AWFEnclaveCloudHypervisorMinVersion Version = "v0.28.47"
 // AWFServerEnclaveMinVersion supports the HTTP server contract including binary bodies and raw paths.
 const AWFServerEnclaveMinVersion Version = "v0.29.28"
 
-// AWFBrowserEnclaveMinVersion is the provisional floor for AWF #13447 and #13465.
-// Verify against the first release after v0.29.32 before updating the default pin.
+// AWFBrowserEnclaveMinVersion is the first release with the browser enclave runtime and MCP tools.
 const AWFBrowserEnclaveMinVersion Version = "v0.29.33"
 
 // AWFEnclaveBackendMatchMinVersion requires matching backends and supports a VM primary with a server enclave.

@@ -65,7 +65,7 @@ browser:
     max_requests: 512
 ```
 
-The compiler requires AWF `v0.29.33` or newer (provisional minimum; verify the release includes [#13447](https://github.com/github/gh-aw-firewall/pull/13447) and [#13465](https://github.com/github/gh-aw-firewall/pull/13465)) and MCPG `v0.5.20` or newer. Set `sandbox.agent.runtime: cloud-hypervisor`. Both `server.runtime` and `browser.runtime` default to `cloud-hypervisor` and reject Docker. Keep `server.sensitivity` at `public` or `trusted`.
+The compiler requires AWF `v0.29.33` or newer and MCPG `v0.5.20` or newer. Set `sandbox.agent.runtime: cloud-hypervisor`. Both `server.runtime` and `browser.runtime` default to `cloud-hypervisor` and reject Docker. Keep `server.sensitivity` at `public` or `trusted`.
 
 Use `enclave_browser_run` for a declarative sequence, or `enclave_browser_open`, `enclave_browser_action`, and `enclave_browser_close` for a session. These tools share the `awf-enclave` route with `enclave_http_request`.
 
