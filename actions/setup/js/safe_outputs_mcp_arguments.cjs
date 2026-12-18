@@ -109,7 +109,24 @@ function stripInternalSafeOutputSchemaMetadata(schema) {
   return cleaned;
 }
 
+/**
+ * @param {string} toolName
+ * @param {any} schema
+ * @returns {any}
+ */
+function publicSafeOutputToolSchema(toolName, schema) {
+  const cleaned = stripInternalSafeOutputSchemaMetadata(schema);
+  if (normalizeTool(toolName) === "noop" && cleaned?.properties?.message && cleaned.required?.includes("message")) {
+    cleaned.properties.message.minLength = 1;
+    cleaned.properties.body = { type: "string", minLength: 1, maxLength: cleaned.properties.message.maxLength, description: "Alias for message." };
+    cleaned.required = cleaned.required.filter(name => name !== "message");
+    cleaned.anyOf = [{ required: ["message"] }, { required: ["body"] }];
+  }
+  return cleaned;
+}
+
 module.exports = {
   normalizeSafeOutputToolArguments,
   stripInternalSafeOutputSchemaMetadata,
+  publicSafeOutputToolSchema,
 };

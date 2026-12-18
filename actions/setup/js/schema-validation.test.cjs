@@ -744,6 +744,22 @@ describe("schema-validation.cjs", () => {
       expect(validateArgumentsAgainstSchema({ issue_number: 42, status: "open" }, schema)).toBeNull();
     });
 
+    it("validates sibling constraints after matching an anyOf branch", async () => {
+      const { validateValueAgainstSchema } = await import("./schema-validation.cjs");
+      const schema = {
+        type: "object",
+        properties: { message: { type: "string" }, body: { type: "string" } },
+        required: ["message"],
+        anyOf: [{ required: ["message"] }, { required: ["body"] }],
+        additionalProperties: false,
+      };
+
+      expect(validateValueAgainstSchema({ message: "ok" }, schema)).toBeNull();
+      expect(validateValueAgainstSchema({ body: "ok" }, schema)).toMatchObject({ path: "message", message: "is required" });
+      expect(validateValueAgainstSchema({ message: 42 }, schema)).toMatchObject({ path: "message" });
+      expect(validateValueAgainstSchema({ message: "ok", extra: true }, schema)).toMatchObject({ path: "extra" });
+    });
+
     it("validates nested array item objects and required fields", async () => {
       const { validateArgumentsAgainstSchema } = await import("./schema-validation.cjs");
       const schema = {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
+import Ajv from "ajv";
 import safeOutputsMCPServerHTTP from "./safe_outputs_mcp_server_http.cjs";
 import { normalizeSafeOutputToolArguments } from "./safe_outputs_mcp_arguments.cjs";
 
@@ -245,6 +246,50 @@ describe("safe_outputs_mcp wrapped tool arguments", () => {
     const noop = tools.find(tool => tool.name === "noop");
 
     expect(normalizeSafeOutputToolArguments("noop", { body: "No actionable change." }, undefined, noop.inputSchema)).toEqual({ message: "No actionable change." });
+    expect(normalizeSafeOutputToolArguments("noop", { message: "Canonical", body: "Alias" }, undefined, noop.inputSchema)).toEqual({ message: "Canonical" });
+    expect(normalizeSafeOutputToolArguments("noop", { message: "", body: "Alias" }, undefined, noop.inputSchema)).toEqual({ message: "" });
+  });
+
+  it("accepts noop body through the published schema and records the canonical message", async () => {
+    const configPath = path.join(tempDir, "config.json");
+    const toolsPath = path.join(tempDir, "tools.json");
+    const outputPath = path.join(tempDir, "output.jsonl");
+    const tools = JSON.parse(fs.readFileSync(path.join(__dirname, "safe_outputs_tools.json"), "utf8"));
+    fs.writeFileSync(configPath, JSON.stringify({ noop: { max: 10 } }));
+    fs.writeFileSync(toolsPath, JSON.stringify(tools.filter(tool => tool.name === "noop")));
+    process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH = configPath;
+    process.env.GH_AW_SAFE_OUTPUTS_TOOLS_PATH = toolsPath;
+    process.env.GH_AW_SAFE_OUTPUTS = outputPath;
+
+    const { server } = createMCPServer();
+    const list = await server.handleRequest({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+    const schema = list.result.tools.find(tool => tool.name === "noop").inputSchema;
+    expect(schema.properties.message["x-synonyms"]).toBeUndefined();
+    const validate = new Ajv({ strict: false }).compile(schema);
+    for (const args of [{ body: "No actionable change." }, { message: "Canonical", body: "Alias" }, { message: "Canonical only" }]) {
+      expect(validate(args)).toBe(true);
+      const response = await server.handleRequest({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "noop", arguments: args } });
+      expect(response.error).toBeUndefined();
+      expect(response.result.isError).toBe(false);
+    }
+    expect(
+      fs
+        .readFileSync(outputPath, "utf8")
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line).message)
+    ).toEqual(["No actionable change.", "Canonical", "Canonical only"]);
+
+    for (const args of [{}, { body: "" }, { body: 42 }, { message: "valid", secrecy: 42 }, { body: "valid", unexpected: true }]) {
+      expect(validate(args)).toBe(false);
+      const response = await server.handleRequest({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "noop", arguments: args } });
+      expect(response.error || response.result?.isError).toBeTruthy();
+    }
+    const blank = await server.handleRequest({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "noop", arguments: { body: "  " } } });
+    expect(blank.error || blank.result?.isError).toBeTruthy();
+    const blankCanonical = await server.handleRequest({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "noop", arguments: { message: "", body: "Alias" } } });
+    expect(blankCanonical.error || blankCanonical.result?.isError).toBeTruthy();
+    expect(fs.readFileSync(outputPath, "utf8").trim().split("\n")).toHaveLength(3);
   });
 
   it("unwraps child arguments that match the tool name", async () => {
