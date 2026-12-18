@@ -43,7 +43,7 @@ safe-outputs:
 
 ## Find one responsibility
 
-Map each start to a responsibility, its owner, real consumers and parallel implementations. Prefer shared dependencies, repeated decisions or handoffs across phases over isolated utilities. Compare both starts and follow the strongest lead. Do not stop at the first bug or force unrelated samples together.
+Map each start to a responsibility, owner, consumers and parallel implementations. Prefer shared dependencies, repeated decisions or cross-phase handoffs over isolated utilities. If there are two starts, compare them. Follow the strongest lead without stopping at the first bug or forcing unrelated samples together.
 
 For the chosen starting file, run this command once (also for manual reviews):
 
@@ -65,11 +65,11 @@ Use `startingLens` for the first investigation, **not** as a quota or a five-pas
 
 Require **all three** before proposing a change:
 
-1. **Ordinary task.** Trace the extra work in a supported case, past change or current maintenance task. If the cost arises only after a hypothetical redesign, do not propose it.
+1. **Ordinary task.** Use a supported case, past change or current task to show the extra work an ordinary change, test or reuse would still require. Reject costs that depend on a hypothetical redesign.
 2. **Unnecessary cost.** Similarity alone is not evidence. For parallel paths, show who still uses each and what ordinary change forces edits to both. Otherwise show a concrete obstacle, such as a local test requiring an unrelated service. Cite callers, code and tests. Check for deliberate differences, compatibility constraints and existing solutions.
 3. **Lasting improvement.** After any bug fix, what burden remains? Name the right owner, the smallest behavior-preserving change, the work it removes and a check that future edits stay local. Before recommending shared logic, show one case where the paths differ and how the fix preserves that difference.
 
-One bad storage key is a bug. A format migration that required edits in three independent clients shows a cost. Share key construction, not client-specific retry policies. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
+One bad key is a bug. If each format migration forces edits in three independent clients, lookup by identity could keep key construction in storage and retries local. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
 ## Preview only
 
