@@ -142,11 +142,15 @@ Reports retain evaluator identity, declaration digests, resolved Git ref, and
 collected evidence; live API reads are not frozen historical evidence replay.
 The reporting command MUST NOT mutate lifecycle records or historical graders.
 PR attribution under policy version 1 additionally requires exact native human
-adoption; version 2 accepts verified human or automation adoption, or an exact
-GitHub merge record when no lifecycle record exists and the recipe pins the PR
-producer. Both policies require an isolated merge and complete-window Git file
-survival; delivery fallbacks never count. Other output types retain their
-lifecycle projections without fabricated longitudinal value.
+adoption (`explicit_human` with `human_verified: true`). Version 2 also accepts
+native automation adoption only when `acceptance_kind` is `automation`, the
+actor login is non-empty, and `human_verified` is false. Other acceptance kinds
+or inconsistent evidence are unproven, and a matching lifecycle record that
+fails validation cannot be replaced by merge metadata. Version 2 may use an
+exact GitHub merge record only when no lifecycle record exists and the recipe
+pins the PR producer. Both policies require an isolated merge and complete-window
+Git file survival; delivery fallbacks never count. Other output types retain
+their lifecycle projections without fabricated longitudinal value.
 
 Window policies MUST record version, baseline strategy, pre/post periods,
 outcome lag, independent durability, cadence, minimum samples, and overlap
