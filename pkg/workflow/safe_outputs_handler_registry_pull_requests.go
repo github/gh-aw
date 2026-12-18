@@ -421,7 +421,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 	maxPatchSize := createPullRequestMaxPatchSize(cfg, c)
 	maxPatchFiles := createPullRequestMaxPatchFiles(cfg, c)
 	protectedFilesPolicy := createPullRequestProtectedFilesPolicy(c)
-	return newHandlerConfigBuilder().
+	builder := newHandlerConfigBuilder().
 		AddTemplatableInt("max", c.Max).
 		AddIfTrue("require_temporary_id", c.RequireTemporaryID).
 		AddIfNotEmpty("branch_prefix", c.BranchPrefix).
@@ -442,7 +442,6 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableStringSlice("allowed_repos", c.AllowedRepos).
 		AddTemplatableStringSlice("allowed_base_branches", c.AllowedBaseBranches).
 		AddTemplatableStringSlice("allowed_branches", c.AllowedBranches).
-		AddDefault("artifact_policy", buildCreatePullRequestArtifactPolicyConfig(cfg.CreatePullRequestArtifact)).
 		AddDefault("max_patch_size", maxPatchSize).
 		AddDefault("max_patch_files", maxPatchFiles).
 		AddDefault("max_artifacts", c.EffectiveMaxArtifacts()).
@@ -469,6 +468,10 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableBool("close_older_pull_requests", c.Enabled).
 		AddIfNotEmpty("close_older_key", c.Key).
 		AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged))
+	if c.EffectiveMaxArtifacts() > 0 {
+		builder.AddDefault("artifact_policy", buildCreatePullRequestArtifactPolicyConfig(cfg.CreatePullRequestArtifact))
+	}
+	return builder
 }
 
 func normaliseProtectedFilesPolicy(policy string) string {
