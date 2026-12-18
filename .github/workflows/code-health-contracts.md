@@ -47,7 +47,8 @@ Unlike Architecture (which targets change cost in working code), **Contracts is 
 
 1. **Authoritative expectation:** Establish expected behavior independently from a schema, doc, CLI help, behavioral test, or authoritative caller — never guesswork.
 2. **Reachable end-to-end trace:** Follow one concrete supported input across producer, normalization/validation, and consumer (even across languages or untouched files), confirming upstream checks do not already reject it.
-3. **Observable wrong effect & regression test:** Include decisive verbatim excerpts from **both** disagreeing sides, state expected vs. actual behavior (labeling static reasoning as static), and give one concrete regression test case that fails today.
+3. **Tests that challenge the finding:** Look for tests that expect the disputed behavior. If found, cite them in **Scope & evidence** and explain what they establish, what they leave untested, and why the observed result still violates the independent expectation. If a tested step is intentional, report only a proven downstream defect. If intent remains unclear, do not file that finding.
+4. **Observable wrong effect & regression test:** Include decisive verbatim excerpts from **both** disagreeing sides, state expected vs. actual behavior (labeling static reasoning as static), and give one concrete regression test case that fails today.
 
 ## Not a Finding (Mark `clean`)
 
