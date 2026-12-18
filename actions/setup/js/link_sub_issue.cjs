@@ -59,17 +59,19 @@ async function main(config = {}) {
   if (allowedRepos.size > 0) core.info(`Allowed repositories: ${Array.from(allowedRepos).join(", ")}`);
 
   let proposalCount = 0;
-  // The manager retries deferred links with the same message object.
+  // Manager-owned identities survive scoped message copies and are unique per batch entry.
   const deferredProposals = new WeakSet();
 
   /**
    * Message handler function that processes a single link_sub_issue message
    * @param {Object} message - The link_sub_issue message to process
    * @param {Object} resolvedTemporaryIds - Map of temporary IDs to {repo, number}
+   * @param {Map} [_temporaryIdMap] - Shared temporary ID map
+   * @param {Object} [proposalIdentity] - Manager-owned batch entry identity
    * @returns {Promise<Object>} Result with success/error status
    */
-  return async function handleLinkSubIssue(message, resolvedTemporaryIds) {
-    if (!deferredProposals.delete(message)) {
+  return async function handleLinkSubIssue(message, resolvedTemporaryIds, _temporaryIdMap, proposalIdentity = message) {
+    if (!deferredProposals.delete(proposalIdentity)) {
       if (proposalCount >= maxCount) {
         core.warning(`Skipping link_sub_issue: max count of ${maxCount} reached`);
         return {
@@ -116,7 +118,7 @@ async function main(config = {}) {
     const hasUnresolvedSub = subResolved.wasTemporaryId && !subResolved.resolved;
 
     if (hasUnresolvedParent || hasUnresolvedSub) {
-      deferredProposals.add(message);
+      deferredProposals.add(proposalIdentity);
       const unresolvedIds = [];
       if (hasUnresolvedParent) {
         unresolvedIds.push(`parent: ${item.parent_issue_number}`);

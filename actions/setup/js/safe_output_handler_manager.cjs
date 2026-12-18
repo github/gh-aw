@@ -1410,6 +1410,7 @@ function sortMessagesByTemporaryIdDependencies(messages) {
  */
 async function processMessages(messageHandlers, messages, onItemCreated = null, finalizeBufferedOutputs = null) {
   const trustedConfig = handlerConfigurations.get(messageHandlers) || {};
+  const proposalIdentities = messages.map(() => ({}));
   const snapshotLifecycleSkip = type => (PR_REVIEW_HANDLER_TYPES.has(type) && requiresFreshReviewSnapshot(trustedConfig) ? { errorCode: "stale_review_snapshot" } : {});
   const originalMessages = JSON.parse(JSON.stringify(messages));
   const reviewLocalTemporaryIds = new Set(originalMessages.filter(message => message.type === "create_pull_request_review_comment" && isTemporaryId(message.temporary_id)).map(message => normalizeTemporaryId(message.temporary_id)));
@@ -1440,6 +1441,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   }
 
   async function executeScopedInvocation(type, index, message, resolvedTemporaryIds, temporaryIdMap, handler, phase) {
+    const invokeHandler = (input, resolved, map) => (type === "link_sub_issue" ? handler(input, resolved, map, proposalIdentities[index]) : handler(input, resolved, map));
     if (type === "dispatch_repository" && trustedConfig[type]?.tools && !Object.hasOwn(trustedConfig[type].tools, message.tool_name)) {
       return { success: false, error: "Repository dispatch tool is not configured" };
     }
@@ -1447,13 +1449,13 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     const requirement = effectiveAuthorization(trustedConfig, type, message);
     if (stagedFor(type, message)) {
       if (authorizationConfigured || previewOnly(type, message)) authorizations.set(index, { state: "skipped_staged", reason_code: "skipped_staged" });
-      if (!previewOnly(type, message)) return handler(message, resolvedTemporaryIds, temporaryIdMap);
+      if (!previewOnly(type, message)) return invokeHandler(message, resolvedTemporaryIds, temporaryIdMap);
       if (typeof handler.validatePreview === "function") return handler.validatePreview(message, resolvedTemporaryIds, temporaryIdMap);
       return { success: true, staged: true, preview: true };
     }
     if (!requirement) {
       if (authorizationConfigured) authorizations.set(index, { state: descriptor.builtin === true && trustedConfig.authorization ? "exempt_builtin" : "not_configured" });
-      return handler(message, resolvedTemporaryIds, temporaryIdMap);
+      return invokeHandler(message, resolvedTemporaryIds, temporaryIdMap);
     }
     if (
       type === "create_issue" &&
@@ -1618,7 +1620,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       if (implementationDigest() !== invocation.output.implementation_digest) {
         throw new Error("Safe-output implementation changed after preparation");
       }
-      const result = await withSafeOutputInvocation(invocationState, () => handler(structuredClone(boundInputs.message), boundInputs.resolvedTemporaryIds, new BoundTemporaryIdMap(boundInputs.resolvedTemporaryIds, temporaryIdMap)));
+      const result = await withSafeOutputInvocation(invocationState, () => invokeHandler(structuredClone(boundInputs.message), boundInputs.resolvedTemporaryIds, new BoundTemporaryIdMap(boundInputs.resolvedTemporaryIds, temporaryIdMap)));
       const actualAuthorization = invocationState.authorization;
       authorizations.set(index, actualAuthorization);
       if (actualAuthorization?.state === "allowed" && result?.deferred) {
