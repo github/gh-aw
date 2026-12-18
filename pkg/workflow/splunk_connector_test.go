@@ -152,9 +152,13 @@ func TestSplunkQueryExecutionAndInvalidArguments(t *testing.T) {
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{"count":1}`}}}, nil
 	})
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return upstream }, &mcp.StreamableHTTPOptions{Stateless: true})
+	var invalidHTTPRequest atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "/services/mcp", r.URL.Path)
-		require.Contains(t, r.Header.Get("Authorization"), "fixture-splunk-token")
+		if r.URL.Path != "/services/mcp" || !strings.Contains(r.Header.Get("Authorization"), "fixture-splunk-token") {
+			invalidHTTPRequest.Store(true)
+			http.Error(w, "invalid fixture request", http.StatusBadRequest)
+			return
+		}
 		handler.ServeHTTP(w, r)
 	}))
 	defer server.Close()
@@ -182,7 +186,8 @@ func TestSplunkQueryExecutionAndInvalidArguments(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.EqualValues(t, 1, upstreamCalls.Load())
-	require.Greater(t, secrets.Load(), int32(0))
+	require.Positive(t, secrets.Load())
+	require.False(t, invalidHTTPRequest.Load())
 }
 
 func TestSplunkBundledNodeRuntimeParity(t *testing.T) {
