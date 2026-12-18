@@ -63,6 +63,8 @@ func TestSpec_PublicAPI_ValidateGitPath(t *testing.T) {
 		{name: "absolute path is rejected", path: absolutePath, wantErr: true},
 		{name: "parent directory is rejected", path: "..", wantErr: true},
 		{name: "leading traversal is rejected after cleaning", path: "safe/../../outside", wantErr: true},
+		{name: "cleaned parent directory is rejected", path: "safe/../..", wantErr: true},
+		{name: "leading parent segment is rejected", path: "../outside", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -239,7 +241,7 @@ func TestSpec_PublicAPI_IsValidFullSHA(t *testing.T) {
 		},
 		{
 			name:     "39 characters returns false (too short)",
-			input:    "da39a3ee5e6b4b0d3255bfef95601890afd807",
+			input:    "da39a3ee5e6b4b0d3255bfef95601890afd8070",
 			expected: false,
 		},
 		{
@@ -281,7 +283,9 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 		{name: "40-character lowercase hex returns true", input: "da39a3ee5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "40-character uppercase hex returns true", input: "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", expected: true},
 		{name: "40-character mixed-case hex returns true", input: "da39A3EE5e6b4b0d3255bfef95601890afd80709", expected: true},
-		{name: "39 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807", expected: false},
+		{name: "39 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd8070", expected: false},
+		{name: "41 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807091", expected: false},
+		{name: "empty string returns false", input: "", expected: false},
 		{name: "non-hex character returns false", input: "za39a3ee5e6b4b0d3255bfef95601890afd80709", expected: false},
 	}
 
@@ -418,7 +422,7 @@ func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
 				require.NoError(t, err, "documented marker should identify a repository")
 				assert.Equal(t, root, got, "root should be the directory containing the marker")
 			} else if parentErr != nil {
-				assert.Equal(t, parentErr, err, "unrelated marker should not hide the parent traversal result")
+				assert.Same(t, gitutil.ErrNotGitRepository, err, "unrelated marker should yield the exact documented sentinel")
 				assert.Empty(t, got, "unrelated marker should not produce a repository root")
 			} else {
 				require.NoError(t, err, "parent repository should remain discoverable")
@@ -551,4 +555,24 @@ func TestSpec_PublicAPI_ReadFileFromHEAD_LiteralCommittedContent(t *testing.T) {
 			assert.Equal(t, file.content, got, "ReadFileFromHEAD should return committed bytes for %q", file.name)
 		})
 	}
+}
+
+// TestSpec_ThreadSafety_FindGitRootFrom derives from the README Thread Safety
+// guarantee that exported repository-discovery functions are safe concurrently.
+func TestSpec_ThreadSafety_FindGitRootFrom(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "the temporary repository root should resolve")
+	child := filepath.Join(root, "nested")
+	require.NoError(t, os.Mkdir(child, 0o755), "the nested directory should be created")
+	require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755), "the repository marker should be created")
+	var workers sync.WaitGroup
+	for range 16 {
+		workers.Go(func() {
+			got, err := gitutil.FindGitRootFrom(child)
+			assert.NoError(t, err, "concurrent discovery should succeed for the documented git directory marker")
+			assert.Equal(t, root, got, "each concurrent discovery should return the same repository root")
+		})
+	}
+	workers.Wait()
 }
