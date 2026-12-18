@@ -164,7 +164,7 @@ func (g valueGit) mergedChangeIntact(base, sha, end string, paths []string) (boo
 	if err != nil || later == "" {
 		return err == nil, err
 	}
-	for _, path := range strings.Split(strings.TrimSuffix(later, "\x00"), "\x00") {
+	for path := range strings.SplitSeq(strings.TrimSuffix(later, "\x00"), "\x00") {
 		merged, err := g.diffHunks(base, sha, path)
 		if err != nil || merged == nil {
 			return false, err
