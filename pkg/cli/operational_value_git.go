@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -95,6 +96,9 @@ type valueSurvival struct {
 	Commits int       `json:"commits"`
 	Files   int       `json:"files"`
 	Touched int       `json:"touched"`
+	// Intact reports that the merge's own changes still stand at the window end: its whole-PR diff
+	// reverse-applies cleanly there. Later commits may touch the same files without undoing it.
+	Intact bool `json:"intact"`
 }
 
 func (g valueGit) changedPaths(base, sha string) ([]string, error) {
@@ -135,7 +139,45 @@ func (g valueGit) survival(tip, base, sha string, end time.Time) (valueSurvival,
 		return result, err
 	}
 	result.Commits, result.Files, result.Touched = valueLineCount(commits), len(paths), valueLineCount(touched)
+	result.Intact = result.Touched == 0
+	if !result.Intact {
+		if result.Intact, err = g.reverseApplies(base, sha, endSHA); err != nil {
+			return result, err
+		}
+	}
 	return result, nil
+}
+
+// reverseApplies reports whether the base..sha diff reverse-applies cleanly to the tree at end,
+// checked in a temporary index so the checkout and its index are never modified.
+func (g valueGit) reverseApplies(base, sha, end string) (bool, error) {
+	patch, err := g.output("diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, sha)
+	if err != nil {
+		return false, err
+	}
+	index, err := os.CreateTemp("", "gh-aw-value-index-*")
+	if err != nil {
+		return false, err
+	}
+	name := index.Name()
+	index.Close()
+	defer os.Remove(name)
+	env := append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1", "GIT_INDEX_FILE="+name)
+	read := exec.CommandContext(g.ctx, "git", "--no-pager", "read-tree", end)
+	read.Dir, read.Env = g.dir, env
+	if _, err := valueCommandOutput(read, valueCommandLimit); err != nil {
+		return false, fmt.Errorf("git read-tree: %w", err)
+	}
+	check := exec.CommandContext(g.ctx, "git", "--no-pager", "apply", "--cached", "--reverse", "--check")
+	check.Dir, check.Env, check.Stdin = g.dir, env, bytes.NewReader(patch)
+	if _, err := valueCommandOutput(check, valueCommandLimit); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return false, nil // A hunk no longer matches: later commits altered or reverted the merge's changes.
+		}
+		return false, fmt.Errorf("git apply --check: %w", err)
+	}
+	return true, nil
 }
 
 func valueLineCount(text string) int {

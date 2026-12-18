@@ -60,9 +60,13 @@ func TestOperationalValuePolicyOverlap(t *testing.T) {
 	at := valueTestTime(t, "2026-09-28T16:37:55Z")
 	policy := defaultValueWindowPolicy()
 	assert.Equal(t, 2, policy.Version)
+	assert.Equal(t, "none", policy.Overlap)
 	policy.IsolationBeforeDays, policy.IsolationAfterDays = 1, 2
 	window := valueWindow{PR: 1, MergedAt: at, ChangedFiles: []string{"a.go"}, Policy: policy}
-	outputs := []valueOutput{{PR: 2, Merged: at.Add(24 * time.Hour), Files: []string{"b.go"}}}
+	outputs := []valueOutput{{PR: 2, Merged: at.Add(24 * time.Hour), Files: []string{"a.go"}}}
+	assert.Empty(t, valueOverlapReason(&window, outputs), "by default a neighbor's shared files do not block credit")
+	window.Policy.Overlap = "changed_files"
+	outputs[0].Files = []string{"b.go"}
 	assert.Empty(t, valueOverlapReason(&window, outputs))
 	outputs[0].Files = []string{"a.go"}
 	assert.Equal(t, "overlapping_changed_files", valueOverlapReason(&window, outputs))
@@ -85,14 +89,14 @@ func TestOperationalValueVersionOneRecipePreservesAttributionPolicy(t *testing.T
 	current, err := resolveValueWindowPolicy(&valueRecipe{Version: 2})
 	require.NoError(t, err)
 	assert.Equal(t, 2, current.Version)
-	assert.Equal(t, "changed_files", current.Overlap)
+	assert.Equal(t, "none", current.Overlap)
 
 	explicitCurrent, err := resolveValueWindowPolicy(&valueRecipe{
 		Version: 1, Window: json.RawMessage(`{"version":2}`),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, explicitCurrent.Version)
-	assert.Equal(t, "changed_files", explicitCurrent.Overlap)
+	assert.Equal(t, "none", explicitCurrent.Overlap)
 }
 
 func TestOperationalValuePolicyValidation(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,13 +98,11 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 		{"provider unavailable", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.Coverage = "unavailable" }, "unavailable", "adoption_missing", nil},
 		{"wrong decision clock", func(w *valueWindow, _ *[]valueOutput) { w.Adoption.Adoption.At = merged.Add(time.Second) }, "unavailable", "adoption_missing", nil},
 		{"invalid measurement delta", func(w *valueWindow, _ *[]valueOutput) { w.Change = valueChange{Reason: "schema_population_changed"} }, "unavailable", "schema_population_changed", nil},
-		{"touched file", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched = 1 }, "unavailable", "changed_files_touched_in_window", nil},
-		{"neighbor before", func(_ *valueWindow, outputs *[]valueOutput) {
-			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(-valueWindowDuration)})
-		}, "unavailable", "overlap_evidence_missing", nil},
-		{"neighbor after", func(_ *valueWindow, outputs *[]valueOutput) {
-			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(valueWindowDuration)})
-		}, "unavailable", "overlap_evidence_missing", nil},
+		{"touched file with the merged change intact", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched = 1 }, "attributed", "all_gates_passed", new(5.0)},
+		{"merged change undone", func(w *valueWindow, _ *[]valueOutput) { w.Survival.Touched, w.Survival.Intact = 1, false }, "unavailable", "merged_change_not_intact", nil},
+		{"same-workflow neighbors do not block by default", func(_ *valueWindow, outputs *[]valueOutput) {
+			*outputs = append(*outputs, valueOutput{PR: 2, Merged: merged.Add(-valueWindowDuration)}, valueOutput{PR: 3, Merged: merged.Add(valueWindowDuration)})
+		}, "attributed", "all_gates_passed", new(5.0)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -111,7 +110,7 @@ func TestOperationalValueAttributionGates(t *testing.T) {
 			window := valueWindow{
 				PR: output.PR, MergedAt: merged, Change: valueChange{Value: new(5.0)},
 				Before: valueSnapshot{Value: new(0.0)}, After: valueSnapshot{Value: new(5.0)},
-				Adoption: &adoption, End: &valueSnapshot{At: merged.Add(valueWindowDuration), Value: new(5.0)}, Survival: &valueSurvival{Through: merged.Add(valueWindowDuration)},
+				Adoption: &adoption, End: &valueSnapshot{At: merged.Add(valueWindowDuration), Value: new(5.0)}, Survival: &valueSurvival{Through: merged.Add(valueWindowDuration), Intact: true},
 				mergeVerified: true, adoptionRecords: 1,
 			}
 			outputs := []valueOutput{output}
@@ -223,6 +222,7 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	}
 	require.NotNil(t, window.Survival)
 	assert.Zero(t, window.Survival.Touched)
+	assert.True(t, window.Survival.Intact)
 	assert.Equal(t, 1, window.Survival.Files)
 	pending, err := buildValueWindow(git, measurement, tip, output, output.Merged.Add(2*24*time.Hour), []valueOutput{output}, nil)
 	require.NoError(t, err)
@@ -239,6 +239,31 @@ func TestOperationalValueGitReplay(t *testing.T) {
 	survival, err = git.survival(tip, parent, merge, valueTestTime(t, "2026-10-13T12:00:00Z"))
 	require.NoError(t, err)
 	assert.Equal(t, 1, survival.Touched)
+	assert.False(t, survival.Intact, "rewriting the merged file's content undoes the merge's exact change")
+	// A later commit may edit the same file elsewhere; the merge's own lines still stand.
+	lines := func(edit map[int]string) string {
+		var b strings.Builder
+		for i := 1; i <= 12; i++ {
+			if s, ok := edit[i]; ok {
+				b.WriteString(s + "\n")
+			} else {
+				fmt.Fprintf(&b, "line %d\n", i)
+			}
+		}
+		return b.String()
+	}
+	base := commit("2026-10-14T12:00:00Z", map[string]string{"notes.md": lines(nil)})
+	merged := commit("2026-10-15T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "merged"})})
+	commit("2026-10-16T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "merged", 11: "neighbor"})})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-17T12:00:00Z"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, survival.Touched)
+	assert.True(t, survival.Intact, "an edit elsewhere in the file leaves the merged change intact")
+	commit("2026-10-17T12:00:00Z", map[string]string{"notes.md": lines(map[int]string{2: "reworked", 11: "neighbor"})})
+	survival, err = git.survival("main", base, merged, valueTestTime(t, "2026-10-18T12:00:00Z"))
+	require.NoError(t, err)
+	assert.Equal(t, 2, survival.Touched)
+	assert.False(t, survival.Intact, "rewriting the merged line undoes it")
 	_, err = git.prepare(measurement.definition(), "main", valueTestTime(t, "2026-12-01T12:00:00Z"))
 	require.ErrorContains(t, err, "does not cover")
 	_, err = git.prepare(measurement.definition(), "--help", cutoff)
@@ -292,10 +317,10 @@ esac`)
 			report, err := buildOperationalValueReport(git, schemaCoverageMeasurement{}, tip, options, outputs, records)
 			require.NoError(t, err)
 			require.Len(t, report.Windows, 2)
-			if shared {
-				assert.Equal(t, "overlapping_changed_files", report.Windows[0].Reason)
-				assert.Equal(t, "overlapping_changed_files", report.Windows[1].Reason)
-				assert.Nil(t, report.AttributedValue)
+			if shared { // The second merge rewrites the file the first created: only the first change no longer stands.
+				assert.Equal(t, "merged_change_not_intact", report.Windows[0].Reason)
+				assert.Equal(t, "all_gates_passed", report.Windows[1].Reason)
+				assert.Equal(t, new(1.0), report.AttributedValue)
 			} else {
 				for _, window := range report.Windows {
 					assert.Equal(t, "all_gates_passed", window.Reason)
