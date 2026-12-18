@@ -154,6 +154,28 @@ func TestListWorkflowRunsPopulatesCacheIdentity(t *testing.T) {
 	assert.Contains(t, string(argsLog), "--repo github/gh-aw")
 }
 
+func TestListWorkflowRunsIgnoresStderrNoiseOnSuccess(t *testing.T) {
+	fakeBinDir := testutil.TempDir(t, "fake-gh-*")
+	fakeGH := filepath.Join(fakeBinDir, "gh")
+	fakeGHScript := "#!/bin/sh\n" +
+		"echo 'warning: a new release of gh is available' >&2\n" +
+		"cat <<'EOF'\n" +
+		`[{"databaseId":7,"workflowName":"Daily report","status":"completed","conclusion":"success"}]` + "\n" +
+		"EOF\n"
+	require.NoError(t, os.WriteFile(fakeGH, []byte(fakeGHScript), 0o755))
+	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	runs, _, err := listWorkflowRunsWithPagination(ListWorkflowRunsOptions{
+		Context:      context.Background(),
+		WorkflowName: "daily-report",
+		Limit:        1,
+	})
+
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, int64(7), runs[0].DatabaseID)
+}
+
 func TestListWorkflowRunsPreservesNonDispatchedRunsOnRequest(t *testing.T) {
 	dir := testutil.TempDir(t, "fake-gh-*")
 	fakeGH := filepath.Join(dir, "gh")

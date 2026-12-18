@@ -60,6 +60,18 @@ func TestReadRemoteRepoBranchFileNotFound(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestReadRemoteRepoBranchFileIgnoresStderrNoiseOnSuccess(t *testing.T) {
+	binDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "gh"),
+		[]byte("#!/bin/sh\necho 'warning: a new release of gh is available' >&2\necho aGVsbG8=\n"), 0o755))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	content, err := readRemoteRepoBranchFile("octo/repo", "experiments/test", "state.jsonl", "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(content))
+}
+
 func TestReadRemoteRepoBranchFileDecodesContentsResponse(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
