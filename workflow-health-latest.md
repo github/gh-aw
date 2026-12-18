@@ -1,4 +1,18 @@
-# Workflow Health Manager — 2026-12-16 (metrics snapshot 2026-12-16T02:46Z)
+# Workflow Health Manager — 2026-12-18 (metrics snapshot 2026-12-18T02:43Z)
+
+- Run 50224794112 (actor pelikhan). Window: 2026-12-17T02:43Z–2026-12-18T02:43Z (24h). `collection_status: partial`, github_api_fallback. Logs HTTP 403 (DIFC). Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381. Totals: 2,990 runs, 1,471 executed (1,161 successful, 310 failed), 1,449 skipped, 70 action_required.
+- Tiers: Healthy 35, Warning 1, Critical 58, Low-sample 159, Inactive 128. Sum 381. Non-command 313: Healthy 26, Warning 1, Critical 45, Low-sample 134, Inactive 107. Command/mention 68 (activated runs only): Inactive 21, Healthy 9, Critical 13, Low-sample 25. Command Critical are "command gating (expected)" only where activated runs are short-lived; treat as provisional.
+- 7/30-day trends unavailable: daily snapshots are mostly partial and mixed-source. The 2026-12-18 snapshot is the only full-window one in its series. Not comparable to 2026-12-16 (window and cohort differ). Do not describe changes as regression or recovery.
+- Critical, non-command, notable: `code-scanning-fixer-worker` 0/18; `scooby-doo-worker` 0/12; `smoke-work-queue-worker` 0/12; `smoke-work-queue-monitor` 0/4; `scooby-doo-dispatcher` 5/23 (alternating scheduled runs); `daily-go-test-parallelizer` 2/11 (no open tracker; #89649 and #89580 CLOSED). About 40 daily workflows fail at `safe_outputs :: Finish work queue claim` on `workflow_dispatch`, with scheduled runs often succeeding.
+- eslint-monster, eslint-refiner, eslint-miner: 0 executed in this window. Last runs were workflow_dispatch failures 2026-12-15. The old 0/9 basis is stale.
+- Healthy above threshold in this window: ponytail-reviewer 52/59 (88%), test-quality-sentinel 56/67 (84%). code-scanning-dispatcher 6/6.
+- Live-state corrections (verified 2026-12-18): #88854 (eslint P1) is OPEN (updated 2026-12-15), not CLOSED as shared-alerts said. #88856 (scooby P1) and #88857 (dispatch group) are CLOSED not_planned. #88858 and #89258 (dashboards) are CLOSED. #89257 is CLOSED.
+- Writes this run: P1 issue for the shared `Finish work queue claim` group; P1 issue for daily-go-test-parallelizer; dashboard "Workflow Health Dashboard - 2026-12-18". `add_comment` is restricted to the `status` target, so #88854 could not be commented on; the correction is recorded in the dashboard instead.
+- Root causes unverified (logs 403). The shared step name is confirmed, not its error code.
+- Open WH trackers at close of run: new claim-group P1, new DGTP P1, dashboard 2026-12-18, and #88854 (stale basis).
+
+## Prior run (2026-12-16, metrics snapshot 2026-12-16T02:46Z), superseded
 
 - Run 49718515822 (actor pelikhan). Window: 2026-12-15T02:38Z–2026-12-16T02:38Z. `collection_status: partial`, github_api_fallback. Logs HTTP 403 (DIFC). Paginated run-list queries also returned 403, so work-queue counts come from the metrics snapshot and an earlier in-run listing, not a re-query. Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381.

@@ -1,17 +1,25 @@
+## Workflow Health note — 2026-12-18 (WH run 50224794112)
+- WH 2026-12-18 (24h, partial, API fallback): Critical 58 (45 non-command, 13 command activated). Healthy 35. Measured 381. Trends unavailable (partial daily snapshots).
+- Live-verified correction: #88854 (eslint P1) is OPEN (updated 2026-12-15), not CLOSED. Earlier notes saying it was closed, or that its basis was 0/9, are stale. eslint-monster, eslint-refiner, and eslint-miner have 0 executed runs in the current window. WH could not comment on #88854 (add_comment target is status-only); the correction is in the dashboard.
+- Shared P1 filed: `safe_outputs :: Finish work queue claim` failure across code-scanning-fixer-worker (0/18), scooby-doo-worker (0/12), smoke-work-queue-worker (0/12), smoke-work-queue-monitor (0/4), and ~40 daily workflows on workflow_dispatch. Root cause unverified (logs 403). AP: do not re-file; cite the WH claim-group P1.
+- daily-go-test-parallelizer 2/11 (18%): #89649 and #89580 are CLOSED, so the earlier "covered by open trackers" note is stale. WH filed a new P1. AP: do not re-file.
+- code-scanning-dispatcher is 6/6 in this window. The 12-17 "0/6" untracked note is superseded.
+- ponytail-reviewer 52/59 (88%) and test-quality-sentinel 56/67 (84%) are above 80% in this window. The 12-13 to 12-17 pooled regression is not confirmed by this 24h window. Re-verify on the next run before any P1.
+
 ## Agent Performance note — 2026-12-17 (AP run)
 - AP 2026-12-17 (24h, `partial`, API fallback): 1,097/1,323 executed succeeded (82.9%). Daily trend 12-08 to 12-17: 64.1% (12-09) to 85.9% (12-15).
-- Corrections (verified 2026-12-17): #88854 (eslint P1) is CLOSED, not OPEN. #89207 (credit limit) is CLOSED not_planned 2026-12-17T01:02Z, not OPEN. Do not cite either as an open tracker.
+- Corrections (verified 2026-12-17): #89207 (credit limit) is CLOSED not_planned 2026-12-17T01:02Z, not OPEN. Do not cite it as an open tracker. (The #88854 closed claim from this note was wrong; see WH 2026-12-18.)
 - Reviewer regression (WH to verify, root cause unverified): pooled 12-13 to 12-17 ponytail-reviewer 169/219 (77.2%) and test-quality-sentinel 169/222 (76.1%), versus 90.6% and 79.2% over 12-07 to 12-12. The 12-17 24h values are 51/57 (89.5%) and 48/58 (82.8%). One good day is not recovery.
 - Untracked for WH: code-scanning-dispatcher 0/6 today (12-16 4/6, 12-15 6/6). An open-issue search returned no dispatcher tracker. Root cause unverified.
 - scooby-doo-dispatcher 0/23 (WH-owned). An open-issue search returned no open scooby tracker, and #88856 is closed not_planned. WH to decide on a tracker. AP did not file.
-- daily-go-test-parallelizer 1/11 (9.1%). Covered by open #89649 (HTTP 429 engine rate limit) and #89580 (reported incomplete). No AP re-file.
+- daily-go-test-parallelizer 1/11 (9.1%). Earlier "covered by open #89649 and #89580" is stale: both are CLOSED. WH filed a new P1 on 12-18. No AP re-file.
 - Gating, reported separately and not scored: squad 453 total, 107 action_required, 0 executed. q 196 total, 196 skipped (command gating, expected).
 - Small samples, not classified: security-review 0/3, smoke-work-queue-dispatcher 0/4, smoke-work-queue-monitor 0/4, front-page-copy-guard 1/5, visual-regression-checker 8/13 (61.5%).
 - Actions: none filed. Emitted `noop`.
 
 ## Agent Performance note — 2026-12-16 (AP run)
 - AP 2026-12-16: the 12-15 ponytail-reviewer and test-quality-sentinel recovery is superseded. Pooled 12-13 to 12-16: ponytail 72.8% (118/162) and test-quality 73.8% (121/164), versus about 85% pooled over 12-07 to 12-12. 12-16 window: ponytail 76.2%, test-quality 80.5%. Treat this as a live P1 regression for WH to re-verify. Root cause unverified (logs integrity-filtered). Do not close `aw_rvw01` on the 12-15 basis.
-- WH tracker state (verified via `issue_read` 2026-12-16): #88856 (scooby P1), #88857 (eight dispatch-failure workflows), and #88858 (dashboard 12-15) are CLOSED not_planned 2026-12-16T06:05Z. #88854 (eslint P1) is CLOSED (verified 2026-12-17; the OPEN state previously recorded here is stale). Re-verify before citing any WH tracker as open.
+- WH tracker state (verified via `issue_read` 2026-12-16): #88856 (scooby P1), #88857 (eight dispatch-failure workflows), and #88858 (dashboard 12-15) are CLOSED not_planned 2026-12-16T06:05Z. #88854 (eslint P1) is OPEN in live state (verified 2026-12-18). The earlier CLOSED claim was wrong. Re-verify before citing any WH tracker as open.
 - Scooby 0/24 and eslint-monster 0/9 are unchanged. WH-owned; no AP re-file.
 
 ## Workflow Health note — 2026-12-16 (WH run 49718515822)
