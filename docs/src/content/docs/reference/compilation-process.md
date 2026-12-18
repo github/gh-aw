@@ -38,6 +38,8 @@ The report is not a Microsoft Standard assessment, legal opinion, or
 certification. A `present` status confirms only the named configuration signal;
 compile-time checks cannot establish runtime behavior, impact, fairness,
 accessibility, provider data handling, or effective human oversight.
+See the [compile-time RAI assessment specification](/gh-aw/specs/compile-time-rai-assessment-specification/)
+for the report contract and conformance requirements.
 
 Container digests come from registry metadata only (`docker buildx imagetools inspect`, then `crane digest`), never full image pulls. If both fail, the command reports the failure and keeps any existing pin.
 
