@@ -162,7 +162,7 @@ func TestOperationalValueSlidesWindowSelection(t *testing.T) {
 	policy, err := resolveValueWindowPolicy(recipe)
 	require.NoError(t, err)
 	assert.Equal(t, 2, policy.Version)
-	assert.Equal(t, "changed_files", policy.Overlap)
+	assert.Equal(t, "none", policy.Overlap)
 	report := operationalValueReport{Measurement: schemaCoverageMeasurement{}.definition()}
 	for day, prs := range map[string][]int{
 		"2026-05-04": {1, 2}, "2026-05-18": {3, 4}, "2026-06-15": {5, 6},

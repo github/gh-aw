@@ -335,8 +335,8 @@ func assessValueWindow(window *valueWindow, outputs []valueOutput) {
 		window.Reason = "delayed_outcome_attribution_requires_subject_linkage"
 	case valueOverlapReason(window, outputs) != "":
 		window.Reason = valueOverlapReason(window, outputs)
-	case window.Survival.Touched != 0:
-		window.Reason = "changed_files_touched_in_window"
+	case !window.Survival.Intact:
+		window.Reason = "merged_change_not_intact"
 	default:
 		window.Status, window.Reason, window.Attributed = "attributed", "all_gates_passed", window.Change.Value
 	}
