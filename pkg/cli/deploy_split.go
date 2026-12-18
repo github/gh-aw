@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,7 +220,7 @@ func deploySplitCaller(ctx context.Context, target string, specs []string, opts 
 		return "", err
 	}
 	d := opts.splitDeploy
-	reason, err := d.install(target)
+	reason, err := d.install(ctx, target)
 	if err != nil {
 		return "", err
 	}
@@ -227,7 +228,10 @@ func deploySplitCaller(ctx context.Context, target string, specs []string, opts 
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(target+": compatible split caller; skipped pull request"))
 		return reason, nil
 	}
-	details := "Split caller " + summaryCode(d.path) + ": " + markdownText(reason)
+	if reason == "compatible_open_pr" {
+		return reason, nil
+	}
+	details := "Split caller " + summaryCode(d.path) + ": " + markdownText(reason) + "\n\n" + d.prMarker()
 	if err := createDeployPR(ctx, specs, target, opts.Verbose, opts.AutoMerge, details, opts.PRMessage); err != nil {
 		return "", err
 	}
@@ -235,7 +239,58 @@ func deploySplitCaller(ctx context.Context, target string, specs []string, opts 
 	return reason, nil
 }
 
-func (d *splitDeployment) install(target string) (string, error) {
+func (d *splitDeployment) prMarker() string {
+	return buildOrgXMLMarker("<!-- gh-aw-deploy-split:", fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(d.path))))
+}
+
+// The marker identifies the caller, not the contents: a PR can change after creation.
+func (d *splitDeployment) compatiblePR(ctx context.Context, slug string, caller []byte) (int, error) {
+	base, err := getCurrentBranch()
+	if err != nil {
+		return 0, err
+	}
+	if base == "" {
+		return 0, errors.New("cannot check split deployment pull requests from a detached checkout")
+	}
+	raw, err := d.api(ctx, slug, "/pulls?state=open&base="+url.QueryEscape(base)+"&per_page=100", "--paginate", "--slurp")
+	if err != nil {
+		return 0, fmt.Errorf("cannot check open split deployment pull requests in %s: %w", slug, err)
+	}
+	var pages [][]struct {
+		Number int    `json:"number"`
+		Body   string `json:"body"`
+		Head   struct {
+			SHA  string `json:"sha"`
+			Repo struct {
+				Name string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"head"`
+	}
+	if err := json.Unmarshal(raw, &pages); err != nil {
+		return 0, fmt.Errorf("cannot read open pull requests in %s: %w", slug, err)
+	}
+	marker := d.prMarker()
+	for _, page := range pages {
+		for _, pr := range page {
+			if !strings.EqualFold(pr.Head.Repo.Name, slug) || !strings.Contains(pr.Body, marker) {
+				continue
+			}
+			if !gitutil.IsValidFullSHA(pr.Head.SHA) || pr.Number < 1 {
+				return 0, fmt.Errorf("invalid split deployment pull request metadata in %s", slug)
+			}
+			file, err := d.api(ctx, slug, "/contents/"+d.path+"?ref="+pr.Head.SHA, "-H", "Accept: application/vnd.github.raw+json")
+			if err != nil {
+				return 0, fmt.Errorf("cannot verify split caller in %s#%d: %w", slug, pr.Number, err)
+			}
+			if workflow.CompareSplitCaller(file, caller) == "compatible" {
+				return pr.Number, nil
+			}
+		}
+	}
+	return 0, nil
+}
+
+func (d *splitDeployment) install(ctx context.Context, target string) (string, error) {
 	root, err := os.OpenRoot(".")
 	if err != nil {
 		return "", err
@@ -271,6 +326,14 @@ func (d *splitDeployment) install(target string) (string, error) {
 	reason := workflow.CompareSplitCaller(existing, caller)
 	if reason == "compatible" {
 		return reason, nil
+	}
+	number, err := d.compatiblePR(ctx, slug, caller)
+	if err != nil {
+		return "", err
+	}
+	if number != 0 {
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("%s#%d already proposes a compatible split caller; skipped pull request", target, number)))
+		return "compatible_open_pr", nil
 	}
 	if err := root.MkdirAll(".github/workflows", 0o755); err != nil {
 		return "", err

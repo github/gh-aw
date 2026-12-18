@@ -60,17 +60,16 @@ The callee MUST declare required string inputs `split_signature` and
 `inputs`, preserving boolean, number and string types; choice and environment
 selectors yield strings. Typed, required or nonempty-default manual inputs
 MUST use dispatch-only triggers in v1 to avoid coercion on other events.
-An authored `workflow_call` may supply declarations alongside consumer events;
-it MUST NOT become a consumer trigger. Required inputs without a dispatch
-binding and collisions with protocol names MUST fail. The caller consumes no
+Split compilation MUST reject an existing `workflow_call` trigger, even alongside
+other events. The compiler owns the entire reusable interface and MUST NOT
+merge or replace an authored one. Collisions with protocol names MUST fail. The caller consumes no
 outputs in v1. A protocol consuming outputs MUST bind their names and semantics
 in a future contract.
 
 Top-level permissions MUST be empty. The call job MUST request the maximum
 effective level per `GITHUB_TOKEN` scope across jobs (`write` > `read` > absent),
 excluding App-only scopes. Jobs MUST retain their own narrower grants. Secret
-declarations MUST preserve explicit requirements and include statically
-referenced secrets as optional unless declared required. The caller MUST pass
+declarations MUST include statically referenced secrets as optional. The caller MUST pass
 each by the same name, never `inherit` or the automatic `GITHUB_TOKEN`.
 The runtime MUST NOT reuse deployment credentials, combine read/write tokens,
 or elevate caller grants.
@@ -106,10 +105,10 @@ event propagation and the empty caller output set. `events` is the **shared**
 allowed set, not a target's selection; `dispatch` lists forwarded dispatch keys.
 
 ```json
-{"call":{"inputs":{"split_format_version":{"type":"string","required":true},"split_signature":{"type":"string","required":true}},"secrets":{"BOT_TOKEN":{"required":true}}},"events":["push"],"dispatch":null,"permissions":{"contents":"read"},"protocol":"github-event/dispatch-by-name/secrets-by-name/no-outputs/v1"}
+{"call":{"inputs":{"split_format_version":{"type":"string","required":true},"split_signature":{"type":"string","required":true}},"secrets":{"BOT_TOKEN":{"required":false}}},"events":["push"],"dispatch":null,"permissions":{"contents":"read"},"protocol":"github-event/dispatch-by-name/secrets-by-name/no-outputs/v1"}
 ```
 
-Digest: `sha256:6aa26a6581b9b1bb8654d371d2336765516d16f51160ea3fc6d15fda31966ec2`.
+Digest: `sha256:f13ea68cf8d9b54694d6880dca9b66c83f08e6bed1605c14c0666a98248d2fc3`.
 Comments, descriptions, prompts, compiler and runtime versions, timestamps,
 internal jobs, action pins, target schedules, filters and references MUST NOT
 enter the digest. Only their effects on the defined contract may affect it.
@@ -165,6 +164,15 @@ installation or repair. A header-only compiler upgrade MUST NOT create a PR.
 Ordinary compile, purge, watch, update and upgrade MUST NOT treat a source-less
 caller as an orphan or install central Markdown. Status SHOULD identify its
 central dependency.
+
+Before creating a PR for a changed or missing caller, deployment MUST check
+open same-repository PRs targeting the checked-out base branch. Generated PR
+bodies MUST include `<!-- gh-aw-deploy-split: sha256:HEX -->`, where `HEX` is
+the lowercase SHA-256 digest of the UTF-8 repository-relative caller lock path.
+The marker locates candidates only. Deployment MUST compare the caller at each
+matching PR's immutable head SHA using the same compatibility rules and skip
+creation on a match (`compatible_open_pr`). Discovery or read errors MUST stop
+deployment for that target rather than risk a duplicate.
 
 Deployment MUST report per-target outcomes with caller and callee, including
 `compatible`, `new_split_deployment`, `trigger_configuration_changed`,

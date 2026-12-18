@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -23,8 +24,10 @@ func mergeSplitGrant(grants map[string]string, scope, level string) {
 }
 
 type publishedSplit struct {
-	On   map[string]splitCall `yaml:"on"`
-	Jobs map[string]struct {
+	Permissions map[string]string    `yaml:"permissions"`
+	On          map[string]splitCall `yaml:"on"`
+	Jobs        map[string]struct {
+		Needs       any               `yaml:"needs"`
 		If          string            `yaml:"if"`
 		Permissions map[string]string `yaml:"permissions"`
 		Uses        string            `yaml:"uses"`
@@ -34,6 +37,16 @@ type publishedSplit struct {
 			Env  map[string]string `yaml:"env"`
 		} `yaml:"steps"`
 	} `yaml:"jobs"`
+}
+
+func hasSplitGuard(condition string) bool {
+	const guard = "${{ " + splitSuccessCondition
+	if condition == guard+" }}" {
+		return true
+	}
+	rest, prefix := strings.CutPrefix(condition, guard+" && (")
+	inner, suffix := strings.CutSuffix(rest, ") }}")
+	return prefix && suffix && isGatewayProvenanceCondition(inner)
 }
 
 // Reconstruct the contract from the published workflow, not a local source
@@ -46,8 +59,12 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, erro
 	}
 	gate := doc.Jobs["split_contract"]
 	call, ok := doc.On["workflow_call"]
-	if len(doc.On) != 1 || !ok || len(gate.Steps) != 1 || !strings.Contains(gate.Steps[0].Run, "SPLIT_CONTRACT_INCOMPATIBLE") || gate.Steps[0].Env["EXPECTED_SIGNATURE"] != m.SplitSignature ||
-		gate.Steps[0].Env["EXPECTED_FORMAT"] != strconv.Itoa(splitFormatVersion) {
+	if len(doc.On) != 1 || !ok || doc.Permissions == nil || len(doc.Permissions) != 0 ||
+		gate.Needs != nil || gate.If != "" || len(gate.Permissions) != 0 ||
+		len(gate.Steps) != 1 || !strings.Contains(gate.Steps[0].Run, "SPLIT_CONTRACT_INCOMPATIBLE") || gate.Steps[0].Env["EXPECTED_SIGNATURE"] != m.SplitSignature ||
+		gate.Steps[0].Env["EXPECTED_FORMAT"] != strconv.Itoa(splitFormatVersion) ||
+		gate.Steps[0].Env["RECEIVED_SIGNATURE"] != "${{ inputs.split_signature }}" ||
+		gate.Steps[0].Env["RECEIVED_FORMAT"] != "${{ inputs.split_format_version }}" {
 		return c, errors.New("missing or inconsistent published split entry point")
 	}
 	if call.Secrets == nil {
@@ -59,8 +76,14 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, erro
 		return c, errors.New("published split event set differs from the activation gate")
 	}
 	for name, job := range doc.Jobs {
-		if name != "split_contract" && !strings.HasPrefix(job.If, "${{ needs.split_contract.result == 'success'") {
-			return c, fmt.Errorf("jobs.%s is not guarded by the split contract", name)
+		if name != "split_contract" {
+			needs, err := slicedecode.StringOrList(job.Needs, "jobs."+name+".needs")
+			if err != nil {
+				return c, err
+			}
+			if !slices.Contains(needs, "split_contract") || !hasSplitGuard(job.If) {
+				return c, fmt.Errorf("jobs.%s is not guarded by the split contract", name)
+			}
 		}
 		if job.Uses != "" {
 			return c, errors.New("nested split workflow calls are unsupported")

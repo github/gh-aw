@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -49,6 +48,8 @@ type splitPlan struct {
 	runner      string
 }
 
+const splitSuccessCondition = "needs.split_contract.result == 'success'"
+
 func planSplitJobs(jobs *JobManager, version string) (*splitPlan, error) {
 	plan := &splitPlan{permissions: map[string]string{}}
 	for name, job := range jobs.ordered {
@@ -66,7 +67,7 @@ func planSplitJobs(jobs *JobManager, version string) (*splitPlan, error) {
 			mergeSplitGrant(plan.permissions, string(scope), string(level))
 		}
 		// Gate even jobs with always() and failure(), not only graph roots.
-		guard := "needs.split_contract.result == 'success'"
+		guard := splitSuccessCondition
 		if job.If != "" {
 			existing := stripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
@@ -120,24 +121,11 @@ const splitProtocol = "github-event/dispatch-by-name/secrets-by-name/no-outputs/
 
 func splitInterface(events map[string]any, secrets []string) (splitCall, error) {
 	call := splitCall{Inputs: map[string]splitInput{}, Secrets: map[string]splitSecret{}}
-	if declaration, ok := events["workflow_call"]; ok {
-		encoded, err := yaml.Marshal(declaration)
-		if err != nil {
-			return call, err
-		}
-		if err := yaml.Unmarshal(encoded, &call); err != nil {
-			return call, err
-		}
-		if call.Inputs == nil {
-			call.Inputs = map[string]splitInput{}
-		}
-		if call.Secrets == nil {
-			call.Secrets = map[string]splitSecret{}
-		}
-		delete(events, "workflow_call")
+	if _, declared := events["workflow_call"]; declared {
+		return call, errors.New("--split generates its own on.workflow_call entry point; remove the existing workflow_call trigger or compile without --split")
 	}
 	if len(events) == 0 {
-		return call, errors.New("split compilation needs at least one consumer event, not only workflow_call")
+		return call, errors.New("split compilation needs at least one consumer event")
 	}
 	dispatch, ok := events["workflow_dispatch"].(map[string]any)
 	if ok {
@@ -162,21 +150,10 @@ func splitInterface(events map[string]any, secrets []string) (splitCall, error) 
 					return call, fmt.Errorf("split dispatch input %q with typed, required or default value needs a dispatch-only trigger", name)
 				}
 			}
-			if existing, exists := call.Inputs[name]; exists && !reflect.DeepEqual(existing, in) {
-				return call, fmt.Errorf("conflicting split input %q", name)
+			if !splitInputName.MatchString(name) || strings.EqualFold(name, "split_signature") || strings.EqualFold(name, "split_format_version") {
+				return call, fmt.Errorf("invalid or reserved split input %q", name)
 			}
 			call.Inputs[name] = in
-		}
-	}
-	for name, in := range call.Inputs {
-		if !splitInputName.MatchString(name) || strings.EqualFold(name, "split_signature") || strings.EqualFold(name, "split_format_version") {
-			return call, fmt.Errorf("invalid or reserved split input %q", name)
-		}
-		if in.Required {
-			inputs, _ := dispatch["inputs"].(map[string]any)
-			if _, present := inputs[name]; !present {
-				return call, fmt.Errorf("required split input %q needs a workflow_dispatch input", name)
-			}
 		}
 	}
 	for _, name := range []string{"split_signature", "split_format_version"} {
@@ -184,9 +161,7 @@ func splitInterface(events map[string]any, secrets []string) (splitCall, error) 
 	}
 	for _, name := range secrets {
 		if !strings.EqualFold(name, "GITHUB_TOKEN") {
-			if _, ok := call.Secrets[name]; !ok {
-				call.Secrets[name] = splitSecret{}
-			}
+			call.Secrets[name] = splitSecret{}
 		}
 	}
 	return call, nil

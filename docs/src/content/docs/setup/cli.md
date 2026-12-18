@@ -1526,7 +1526,7 @@ The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org
 
 ##### Split deployment
 
-Use `compile --split` in the source repository to build a reusable lock with inlined imports. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
+Use `compile --split` in the source repository to build a reusable lock with inlined imports. Split compilation generates its own `workflow_call` entry point, so it rejects workflows that already declare `workflow_call`, even alongside other triggers. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
 
 ```bash wrap
 gh aw compile --split triage
@@ -1535,7 +1535,9 @@ gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
 ```
 
-`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source. The CLI skips unchanged callers, including comment-only changes.
+`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+
+Rerunning the command skips unchanged callers, including comment-only changes. Before opening a PR, the CLI checks open deployment PRs targeting the same branch. It uses an XML comment in the PR description to locate candidates and verifies the caller at each PR's head commit. Keep the marker when editing the description so retries can find the PR.
 
 Protect mutable refs: advancing one changes the code that receives consumer permissions and secrets. Promote reviewed commits, keep a rollback SHA, and publish breaking contracts on a separate channel. Redeploy callers when their triggers or contract change. Pinning a SHA instead requires a consumer PR to change implementations.
 

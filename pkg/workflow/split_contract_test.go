@@ -16,9 +16,10 @@ func TestSplitGolden(t *testing.T) {
 	require.NoError(t, err)
 	doc := yamlFinalization{
 		split: &splitPlan{runner: "runs-on: ubuntu-latest", permissions: map[string]string{"contents": "read"}},
-		data:  &WorkflowData{}, content: "jobs:\n  activation:\n    if: \"${{ needs.split_contract.result == 'success' }}\"\n    permissions: {contents: read}\n",
+		data:  &WorkflowData{}, content: "jobs:\n  activation:\n    needs: split_contract\n    if: \"${{ needs.split_contract.result == 'success' }}\"\n    permissions: {contents: read}\n",
 	}
-	require.NoError(t, doc.assembleSplit("on:\n  push: {branches: [main]}\n  workflow_call:\n    secrets:\n      BOT_TOKEN: {required: true}\n"))
+	doc.inventory.secrets = []string{"BOT_TOKEN"}
+	require.NoError(t, doc.assembleSplit("permissions: {}\non:\n  push: {branches: [main]}\n"))
 	header, err := (&LockMetadata{SchemaVersion: LockSchemaV4, SplitMetadata: doc.header.split}).ToJSON()
 	require.NoError(t, err)
 	callee := []byte("# gh-aw-metadata: " + header + "\n" + doc.content)
@@ -28,6 +29,17 @@ func TestSplitGolden(t *testing.T) {
 	require.ErrorContains(t, err, "not enabled")
 	_, err = NewSplitCallerPlan([]byte(strings.ReplaceAll(string(callee), "contents: read", "contents: write")), "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", nil)
 	require.ErrorContains(t, err, "signature")
+	for _, change := range []struct{ from, to string }{
+		{"needs: split_contract", "needs: [other]"},
+		{"'success' }}", "'success' || always() }}"},
+		{"'success' }}", "'success' && (true) || (always()) }}"},
+		{"${{ inputs.split_format_version }}", "'1'"},
+		{"permissions: {}", "permissions: {contents: read}"},
+	} {
+		broken := strings.Replace(string(callee), change.from, change.to, 1)
+		_, err = NewSplitCallerPlan([]byte(broken), "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", nil)
+		require.Error(t, err, change.to)
+	}
 }
 
 func TestSplitSemanticComparison(t *testing.T) {
@@ -43,8 +55,12 @@ func TestSplitSemanticComparison(t *testing.T) {
 	compare("github.ref", "github.sha", "trigger_compilation_changed")
 	compare("- main", "- next\n            - main", "trigger_compilation_changed")
 	compare(`"split_signature"`, `"not_signature"`, "invalid_split_metadata")
+	compare(`"schema_version":"v4"`, `"schema_version":"v3"`, "invalid_split_metadata")
+	compare(`"split_events"`, `"missing_events"`, "invalid_split_metadata")
+	compare(`["push"]`, `["issues"]`, "invalid_split_metadata")
+	compare(`["push"]`, `["push","push"]`, "invalid_split_metadata")
 	compare(`"split_format_version":1`, `"split_format_version":2`, "split_format_incompatible")
-	compare("sha256:6", "sha256:b", "split_signature_changed")
+	compare("sha256:f", "sha256:b", "split_signature_changed")
 	compare("permissions: {}", "permissions: {}\n---\non: push", "invalid_caller_yaml")
 }
 

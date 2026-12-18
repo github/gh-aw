@@ -67,13 +67,21 @@ func ReadSplitMetadata(content []byte) (*SplitMetadata, error) {
 		if m.SplitMetadata == nil || m.CompilationMode == "" {
 			continue
 		}
-		if result != nil || m.CompilationMode != "split" || !splitDigest.MatchString(m.SplitSignature) || m.SplitFormatVersion < 1 {
+		if result != nil || m.SchemaVersion != LockSchemaV4 || m.CompilationMode != "split" || !splitDigest.MatchString(m.SplitSignature) || m.SplitFormatVersion < 1 {
 			return nil, errors.New("invalid split compatibility metadata")
 		}
 		switch m.SplitRole {
 		case "caller":
 			if !m.SplitCallee.valid() || m.Source != m.SplitCallee.uses() {
 				return nil, errors.New("invalid split callee location")
+			}
+			if len(m.SplitEvents) == 0 || !slices.IsSorted(m.SplitEvents) {
+				return nil, errors.New("missing or unsorted split caller events")
+			}
+			for i, event := range m.SplitEvents {
+				if !splitEventName.MatchString(event) || i > 0 && event == m.SplitEvents[i-1] {
+					return nil, errors.New("invalid or duplicate split caller event")
+				}
 			}
 		case "callee":
 			if len(m.SplitTriggers) == 0 {
@@ -158,11 +166,14 @@ func CompareSplitCaller(existing, candidate []byte) string {
 	if decodeSplitYAML(existing, &before) != nil || decodeSplitYAML(candidate, &after) != nil {
 		return "invalid_caller_yaml"
 	}
+	if !slices.Equal(a.SplitEvents, b.SplitEvents) {
+		if reflect.DeepEqual(before["on"], after["on"]) {
+			return "invalid_split_metadata"
+		}
+		return "trigger_configuration_changed"
+	}
 	if reflect.DeepEqual(before, after) {
 		return "compatible"
-	}
-	if !reflect.DeepEqual(a.SplitEvents, b.SplitEvents) {
-		return "trigger_configuration_changed"
 	}
 	return "trigger_compilation_changed"
 }

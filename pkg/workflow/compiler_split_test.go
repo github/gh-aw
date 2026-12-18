@@ -76,6 +76,18 @@ func TestSplitFleet(t *testing.T) {
 	deploy([]byte(strings.ReplaceAll(string(next), `"split_format_version":1`, `"split_format_version":2`)), nil, 100)
 }
 
+func TestSplitRejectsWorkflowCall(t *testing.T) {
+	for _, triggers := range []string{"workflow_call", "{push: {branches: [main]}, workflow_call: null}", "\n  push: {branches: [main]}\n  workflow_call:\n    secrets:\n      BOT_TOKEN:\n        required: true"} {
+		path := filepath.Join(t.TempDir(), "shared.md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: "+triggers+"\n---\n# Shared\nReview."), 0600))
+		opts := CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"}
+		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "--split generates its own on.workflow_call")
+		require.NoFileExists(t, filepath.Join(filepath.Dir(path), "shared.lock.yml"))
+		opts.Split = false
+		require.NoError(t, NewFileCompiler(opts).CompileWorkflow(path))
+	}
+}
+
 func TestSplitSlashCommand(t *testing.T) {
 	callee := compileSplitFixture(t, "v1.0.0", "  slash_command:\n    name: inspect", "", "Review.")
 	caller := fixtureCaller(t, callee, "v1", "issue_comment")

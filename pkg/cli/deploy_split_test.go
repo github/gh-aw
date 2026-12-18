@@ -84,6 +84,8 @@ Triage issues.
 			return callee, nil
 		case "/repos/octo/central":
 			return []byte("public"), nil
+		case "/repos/octo/app-one/pulls?state=open&base=main&per_page=100", "/repos/octo/app-two/pulls?state=open&base=main&per_page=100":
+			return []byte("[[]]"), nil
 		default:
 			t.Fatalf("unexpected API call: %v", args)
 			return nil, nil
@@ -97,9 +99,10 @@ Triage issues.
 	runDeployForTargetRepoFn = func(_ context.Context, target string, _ []string, opts AddOptions, _ time.Duration) error {
 		targets = append(targets, target)
 		t.Chdir(testutil.TempDir(t, "split-target-*"))
+		require.NoError(t, initTestGitRepo("."))
 		d := opts.splitDeploy
 		require.NotNil(t, d)
-		reason, err := d.install(target)
+		reason, err := d.install(t.Context(), target)
 		require.NoError(t, err)
 		assert.Equal(t, "new_split_deployment", reason)
 		caller, err := os.ReadFile(".github/workflows/triage.lock.yml")
@@ -112,7 +115,7 @@ Triage issues.
 		assert.Equal(t, []string{"issues"}, metadata.SplitEvents)
 		unchanged := append(caller, []byte("\n# Existing comment\n")...)
 		require.NoError(t, os.WriteFile(d.path, unchanged, 0o600))
-		reason, err = d.install(target)
+		reason, err = d.install(t.Context(), target)
 		require.NoError(t, err)
 		assert.Equal(t, "compatible", reason)
 		after, err := os.ReadFile(d.path)
@@ -184,7 +187,7 @@ func TestDeploySplitProtectsCheckout(t *testing.T) {
 	d := splitDeployment{path: ".github/workflows/triage.lock.yml"}
 	require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
 	require.NoError(t, os.WriteFile(".github/workflows/triage.md", nil, 0o600))
-	_, err := d.install("octo/app")
+	_, err := d.install(t.Context(), "octo/app")
 	require.ErrorContains(t, err, "locally managed")
 	require.NoError(t, os.Remove(".github/workflows/triage.md"))
 	require.NoError(t, os.WriteFile("README.md", []byte("original"), 0o600))
@@ -192,7 +195,7 @@ func TestDeploySplitProtectsCheckout(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err = d.install("octo/app")
+	_, err = d.install(t.Context(), "octo/app")
 	require.ErrorContains(t, err, "symbolic link")
 	body, err := os.ReadFile("README.md")
 	require.NoError(t, err)
