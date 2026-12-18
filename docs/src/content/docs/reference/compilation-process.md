@@ -61,7 +61,7 @@ SBOM.
 
 ## Repository Configuration (`aw.json`)
 
-`.github/workflows/aw.json` stores repository-wide compilation settings.
+The optional `.github/workflows/aw.json` file stores repository-wide compilation settings. If present, it must contain valid JSON; syntax errors stop commands even with `--ignore-gh-aw-version`.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|

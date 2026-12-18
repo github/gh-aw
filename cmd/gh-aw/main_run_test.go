@@ -95,6 +95,43 @@ func TestCompilerVersionFlags(t *testing.T) {
 	require.JSONEq(t, `{"strict":true,"gh_aw_version":"v2.0.0"}`, read())
 }
 
+func TestOptionalRepoConfigSyntaxStartup(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, ".git"), 0o755))
+	path := filepath.Join(dir, workflow.RepoConfigFileName)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sample.md"), []byte("# Workflow"), 0o644))
+	t.Chdir(dir)
+	t.Cleanup(func() {
+		rootCmd.SetArgs(nil)
+		ignoreGHAWVersion = false
+		rootCmd.PersistentFlags().Lookup("ignore-gh-aw-version").Changed = false
+	})
+	execute := func(args ...string) error {
+		t.Helper()
+		rootCmd.SetArgs(args)
+		return rootCmd.Execute()
+	}
+
+	require.NoError(t, execute("parse", "sample.md"))
+	for _, contents := range []string{`{"gh_aw_version":">=1.0.0",}`, `{"gh_aw_version":`, ``} {
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+		for _, args := range [][]string{{"compile"}, {"parse", "sample.md"}, {"parse", "sample.md", "--ignore-gh-aw-version"}} {
+			ignoreGHAWVersion = false
+			err := execute(args...)
+			require.ErrorContains(t, err, "could not parse", contents, args)
+			require.ErrorContains(t, err, "syntax errors", contents, args)
+		}
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, contents, string(data))
+	}
+	require.NoError(t, execute("version"))
+	ignoreGHAWVersion = false
+	require.NoError(t, os.WriteFile(path, []byte(`{}`), 0o644))
+	require.NoError(t, execute("parse", "sample.md"))
+}
+
 func TestRunCancelsContext(t *testing.T) {
 	for _, tt := range []struct {
 		name string

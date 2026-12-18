@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -27,9 +28,10 @@ func ConfigureProject(ignoreVersion bool) error {
 		if ignoreVersion {
 			loadConfig = workflow.LoadRepoConfig
 		}
+		var syntaxErr *json.SyntaxError
 		if repoConfig, loadErr := loadConfig(gitRoot); loadErr == nil && repoConfig != nil && strings.TrimSpace(repoConfig.UTC) != "" {
 			utcOffset = strings.TrimSpace(repoConfig.UTC)
-		} else if errors.Is(loadErr, workflow.ErrCompilerVersion) {
+		} else if errors.Is(loadErr, workflow.ErrCompilerVersion) || errors.As(loadErr, &syntaxErr) {
 			return loadErr
 		} else if loadErr != nil {
 			projectTimezoneLog.Printf("Failed to load repo config for UTC offset resolution: %v", loadErr)
