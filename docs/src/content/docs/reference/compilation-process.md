@@ -25,6 +25,20 @@ With SDK authentication, `update` uses native GitHub API clients with pooled con
 
 Release lookups, container digest lookups, and final integrity checks run in batches of up to eight concurrent operations. Requests for the same action metadata share one fetch, including failures. Action tags resolve through the commit endpoint, which proves commit existence; final validation reuses that evidence only within the same invocation and fetches any unverified entries.
 
+## Responsible AI assessment
+
+`gh aw compile --rai-assessment` adds an advisory report for each successfully
+compiled workflow. It maps configuration evidence and review gaps to selected
+goals in Microsoft Responsible AI Standard v2. Each report includes the SHA-256
+of the exact generated workflow YAML; `--no-emit` still computes the report
+without writing a lock file. Add `--json` to include it as `rai_assessment` in
+each compile result.
+
+The report is not a Microsoft Standard assessment, legal opinion, or
+certification. A `present` status confirms only the named configuration signal;
+compile-time checks cannot establish runtime behavior, impact, fairness,
+accessibility, provider data handling, or effective human oversight.
+
 Container digests come from registry metadata only (`docker buildx imagetools inspect`, then `crane digest`), never full image pulls. If both fail, the command reports the failure and keeps any existing pin.
 
 `gh aw update --verbose` logs each network operation's start, completion, elapsed time, and status. Request headers, credentials, and response bodies are never logged.

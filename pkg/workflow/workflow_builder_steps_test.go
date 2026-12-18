@@ -30,7 +30,7 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	require.NoError(t, c.processAndMergePreSteps(stepBuildContext(frontmatter, source, nil)))
 	require.Len(t, source.Document.UnresolvedActions, 1)
 	assert.Equal(t, "unknown-org/source-action", source.Document.UnresolvedActions[0].Repo)
-	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
+	assert.Empty(t, run.buildCompileResult(build, "").ActionResolutionFailures)
 }
 
 func TestProcessAndMergePreStepSections(t *testing.T) {

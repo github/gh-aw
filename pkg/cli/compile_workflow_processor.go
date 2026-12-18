@@ -103,6 +103,7 @@ type compileWorkflowFileOptions struct {
 	validate       bool
 	failOnWarnings bool
 	validateSBOM   bool
+	raiAssessment  bool
 }
 
 // compileWorkflowFile compiles a single workflow file (not a campaign spec)
@@ -231,6 +232,12 @@ func (result *compileWorkflowFileResult) finish(ctx context.Context, compiler *w
 	// Collect labels for JSON output (used by create-labels maintenance operation)
 	result.validationResult.Labels = extractSafeOutputLabels(workflowData)
 	result.validationResult.WebhookSubscriptions = workflowData.Connectors.WebhookSubscriptions
+	if opts.raiAssessment {
+		result.validationResult.RAIAssessment = buildRAIAssessment(filepath.Base(resolvedFile), result.validationResult.compileResult.CompiledYAMLSHA256, workflowData)
+		if !opts.jsonOutput {
+			printRAIAssessment(result.validationResult.RAIAssessment)
+		}
+	}
 
 	// Emit a compile-time guard-policy dry-run report in --strict mode.
 	if !opts.jsonOutput {

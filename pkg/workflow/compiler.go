@@ -1,7 +1,9 @@
 package workflow
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -151,14 +153,16 @@ func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []GHAWManif
 	return append(out, p.actionResolutionFailures...)
 }
 
-func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
+func (c *compilation) buildCompileResult(data *WorkflowData, yamlContent string) *CompileResult {
 	failures := c.compileState.pins.allActionResolutionFailures(data)
 	slices.SortFunc(failures, compareResolutionFailures)
+	compiledYAMLSHA256 := sha256.Sum256([]byte(yamlContent))
 	return &CompileResult{
 		WorkQueue:                c.compileState.features.queue,
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
 		ActionResolutionFailures: failures,
 		CompiledVersion:          c.emittedVersion(),
+		CompiledYAMLSHA256:       hex.EncodeToString(compiledYAMLSHA256[:]),
 		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.cache.runtimeRequirements),
 		FrontmatterHash:          data.Document.FrontmatterHash,
 		BodyHash:                 data.Document.BodyHash,
@@ -802,7 +806,7 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 		}
 		return nil, formatCompilerError(markdownPath, "error", "YAML generation: "+err.Error(), err)
 	}
-	compileResult := c.buildCompileResult(workflowData)
+	compileResult := c.buildCompileResult(workflowData, yamlContent)
 	report := postLintReport{markdownPath: markdownPath}
 	if isModelRoutingImplicit(workflowData) {
 		report.implicitEngine = new(workflowData.Engine.ID)

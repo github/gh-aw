@@ -48,6 +48,7 @@ type CompileConfig struct {
 	Yamllint                  bool     // Run yamllint YAML linter on generated .lock.yml files
 	Shellcheck                bool     // Run shellcheck linting of run step scripts (disabled by default; enabled by --shellcheck)
 	JSONOutput                bool     // Output validation results as JSON
+	RAIAssessment             bool     // Include an advisory Responsible AI assessment in compile output
 	ShowAllErrors             bool     // Display all prioritized errors instead of the default top five
 	ActionMode                string   // How action scripts are referenced: dev, release, or action. Auto-detected if empty.
 	ActionTag                 string   // Pin action refs to this SHA or version tag (e.g. v1, <full-sha>). Sets release mode unless ActionMode is already "action". Mutually exclusive with GHAwRef at the CLI layer.
@@ -94,6 +95,7 @@ type ValidationResult struct {
 	CompiledFile         string                         `json:"compiled_file,omitempty"`
 	Labels               []string                       `json:"labels,omitempty"` // Labels referenced in safe-outputs configurations
 	DryRun               *DryRunCompileReport           `json:"dry_run,omitempty"`
+	RAIAssessment        *RAIAssessment                 `json:"rai_assessment,omitempty"`
 	WebhookSubscriptions []workflow.WebhookSubscription `json:"webhook_subscriptions,omitempty"`
 	// ConnectorRemediation carries machine-readable details for connector trigger
 	// configuration failures in compile JSON output.
