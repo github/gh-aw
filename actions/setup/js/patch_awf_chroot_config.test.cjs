@@ -23,11 +23,16 @@ describe("patchAWFChrootConfig", () => {
     fs.rmSync(binariesDir, { recursive: true, force: true });
   });
 
-  it("patches both AWF config locations with chroot settings", () => {
+  it.each([
+    { name: "non-root", username: "runner", uid: 1001, gid: 1002, identity: { user: "runner", uid: 1001, gid: 1002 } },
+    { name: "root", username: "root", uid: 0, gid: 0, identity: {} },
+    { name: "zero UID", username: "root", uid: 0, gid: 1002, identity: {} },
+    { name: "zero GID", username: "runner", uid: 1001, gid: 0, identity: {} },
+  ])("patches both AWF config locations for $name", ({ username, uid, gid, identity }) => {
     vi.spyOn(os, "userInfo").mockReturnValue({
-      username: "runner",
-      uid: 1001,
-      gid: 1002,
+      username,
+      uid,
+      gid,
       homedir: "/home/runner",
       shell: "/bin/bash",
     });
@@ -43,9 +48,7 @@ describe("patchAWFChrootConfig", () => {
       chroot: {
         binariesSourcePath: binariesDir,
         identity: {
-          user: "runner",
-          uid: 1001,
-          gid: 1002,
+          ...identity,
           home: "/tmp/gh-aw/home",
         },
       },

@@ -57,6 +57,7 @@ func builtinSafeOutputHandlers() []safeOutputHandlerDescriptor {
 		orderedSafeOutput(createCodeScanningAlertHandler, 15, 31),
 		orderedSafeOutput(autofixCodeScanningAlertHandler, 8, 32),
 		orderedSafeOutput(createCheckRunHandler, 14, 33),
+		orderedSafeOutput(createPullRequestArtifactHandler, 55, 50),
 		orderedSafeOutput(addLabelsHandler, 2, 22),
 		orderedSafeOutput(removeLabelsHandler, 35, 23),
 		orderedSafeOutput(replaceLabelHandler, 38, 24),

@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const protocol = require("./safe_output_authorization.cjs");
 const nativeModule = require("./create_issue.cjs");
 const { loadHandlers, processMessages } = require("./safe_output_handler_manager.cjs");
+const { withClaimExecution } = require("./work_queue_client.cjs");
 const { computeSafeOutputsStatus } = require("./safe_outputs_status.cjs");
 const { currentSafeOutputInvocation, buildSafeOutputExecutions, authorizeSafeOutputInvocation } = require("./safe_output_execution.cjs");
 const root = path.resolve(`.manager-authorization-${process.pid}`);
@@ -68,6 +69,126 @@ function deny() {
 }
 
 describe("manager prepared authorization boundary", () => {
+  function withLinkClaim(callback) {
+    const assignment = { dispatch_id: "dispatch-1", claims: [{ handle: "h1", claim_id: "claim-1", work_id: "work-1", work: {}, result_refs: [] }] };
+    const authorize = vi.fn(async request => ({ claim_handle: request.claim_handle, authorized: true, state: "open" }));
+    return withClaimExecution({ assignment, claim_handle: "h1", authorize }, callback);
+  }
+
+  function linkClient() {
+    const getIssue = vi.fn(async ({ issue_number }) => ({ data: { number: issue_number, node_id: `I_${issue_number}`, labels: [] } }));
+    const graphql = vi
+      .fn()
+      .mockResolvedValueOnce({ repository: { issue: { parent: null } } })
+      .mockResolvedValueOnce({ addSubIssue: {} });
+    vi.stubGlobal("github", { rest: { issues: { get: getIssue } }, graphql });
+    return { getIssue, graphql };
+  }
+
+  it("keeps a Claim link reservation across copied retries but not identical proposals", async () => {
+    const { getIssue, graphql } = linkClient();
+    const beforeProduction = [];
+    const proposal = { type: "link_sub_issue", parent_issue_number: "aw_parent", sub_issue_number: 42, proposalIdentity: "forged" };
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*" } });
+      handlers.set("create_issue", async () => {
+        beforeProduction.push(getIssue.mock.calls.length, graphql.mock.calls.length);
+        return { success: true, temporaryId: "aw_parent", repo: "org/repo", number: 100 };
+      });
+      const result = await processMessages(handlers, [proposal, proposal, { type: "create_issue" }]);
+      expect(result.results.find(r => r.messageIndex === 0)).toMatchObject({ success: true, deferred: false });
+      expect(result.results.find(r => r.messageIndex === 1)).toMatchObject({ success: false, error: "Max count of 1 reached" });
+      const nextBatch = await processMessages(handlers, [proposal]);
+      expect(nextBatch.results[0]).toMatchObject({ success: false, error: "Max count of 1 reached" });
+    });
+    expect(beforeProduction).toEqual([0, 0]);
+    expect(getIssue.mock.calls).toEqual([[{ owner: "org", repo: "repo", issue_number: 100 }], [{ owner: "org", repo: "repo", issue_number: 42 }]]);
+    expect(graphql).toHaveBeenCalledTimes(2);
+    expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining("addSubIssue"), { parentId: "I_100", subIssueId: "I_42" });
+  });
+
+  it("does not reuse an unresolved reservation in another batch", async () => {
+    const { getIssue, graphql } = linkClient();
+    const proposal = { type: "link_sub_issue", parent_issue_number: "aw_missing", sub_issue_number: 42 };
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*" } });
+      const first = await processMessages(handlers, [proposal]);
+      expect(first.results[0]).toMatchObject({ success: false, deferred: true });
+      const second = await processMessages(handlers, [proposal]);
+      expect(second.results[0]).toMatchObject({ success: false, error: "Max count of 1 reached" });
+    });
+    expect(getIssue).not.toHaveBeenCalled();
+    expect(graphql).not.toHaveBeenCalled();
+  });
+
+  it("counts a failed Claim link against the quota", async () => {
+    const { getIssue, graphql } = linkClient();
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*" } });
+      const result = await processMessages(handlers, [
+        { type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 100 },
+        { type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 42 },
+      ]);
+      expect(result.results[0]).toMatchObject({ success: false, error: "Parent and sub-issue must be different (both resolve to #100)" });
+      expect(result.results[1]).toMatchObject({ success: false, error: "Max count of 1 reached" });
+    });
+    expect(getIssue).not.toHaveBeenCalled();
+    expect(graphql).not.toHaveBeenCalled();
+  });
+
+  it("requires reconciliation rather than retrying a protected link that defers after authorization", async () => {
+    const authority = allow();
+    const handler = vi.fn(async () => ({ success: false, deferred: true }));
+    vi.spyOn(require("./link_sub_issue.cjs"), "main").mockResolvedValue(handler);
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*", authorization: requirement } });
+      const result = await processMessages(handlers, [{ type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 42 }]);
+      expect(result.results[0]).toMatchObject({ success: false, error: expect.stringContaining("reconcile before retrying") });
+    });
+    expect(authority).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("defers a protected Claim link before handler entry and authorizes its resolved target once", async () => {
+    const { getIssue, graphql } = linkClient();
+    const authority = allow();
+    const beforeProduction = [];
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*", authorization: requirement } });
+      handlers.set("create_issue", async () => {
+        beforeProduction.push(authority.mock.calls.length, getIssue.mock.calls.length, graphql.mock.calls.length);
+        return { success: true, temporaryId: "aw_parent", repo: "org/repo", number: 100 };
+      });
+      const result = await processMessages(handlers, [{ type: "link_sub_issue", parent_issue_number: "aw_parent", sub_issue_number: 42 }, { type: "create_issue" }]);
+      expect(result.results.find(r => r.messageIndex === 0)).toMatchObject({ success: true, deferred: false, authorization: { state: "allowed" } });
+    });
+    expect(beforeProduction).toEqual([0, 0, 0]);
+    expect(authority).toHaveBeenCalledOnce();
+    expect(getIssue.mock.calls).toEqual([[{ owner: "org", repo: "repo", issue_number: 100 }], [{ owner: "org", repo: "repo", issue_number: 42 }]]);
+    expect(graphql).toHaveBeenCalledTimes(2);
+    expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining("addSubIssue"), { parentId: "I_100", subIssueId: "I_42" });
+  });
+
+  it("does not reserve quota for a protected link deferred before handler entry", async () => {
+    const { getIssue, graphql } = linkClient();
+    const authority = allow();
+    await withLinkClaim(async () => {
+      const handlers = await loadHandlers({ link_sub_issue: { max: 1, target: "*", authorization: requirement } });
+      handlers.set("create_issue", async () => ({ success: true, temporaryId: "aw_parent", repo: "org/repo", number: 100 }));
+      const result = await processMessages(handlers, [
+        { type: "link_sub_issue", parent_issue_number: "aw_parent", sub_issue_number: 42 },
+        { type: "link_sub_issue", parent_issue_number: 100, sub_issue_number: 43 },
+        { type: "create_issue" },
+      ]);
+      expect(result.results.find(r => r.messageIndex === 0)).toMatchObject({ success: false, error: "Max count of 1 reached", authorization: { state: "allowed" } });
+      expect(result.results.find(r => r.messageIndex === 1)).toMatchObject({ success: true, authorization: { state: "allowed" } });
+    });
+    expect(authority).toHaveBeenCalledTimes(2);
+    expect(getIssue.mock.calls).toEqual([[{ owner: "org", repo: "repo", issue_number: 100 }], [{ owner: "org", repo: "repo", issue_number: 43 }]]);
+    expect(graphql).toHaveBeenCalledTimes(2);
+    expect(graphql).toHaveBeenLastCalledWith(expect.stringContaining("addSubIssue"), { parentId: "I_100", subIssueId: "I_43" });
+  });
+
   it.each(["add_labels", "remove_labels", "replace_label"])("binds and rechecks the shared selector for %s", async type => {
     const handlerPath = require.resolve(`./${type}.cjs`);
     const helperPath = require.resolve("./label_target_helpers.cjs");

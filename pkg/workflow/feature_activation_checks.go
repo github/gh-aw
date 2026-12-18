@@ -28,8 +28,7 @@ func (c *Compiler) resolveActivationChecks(
 	}
 	if warning != "" {
 		activationChecksLog.Print("check-for-updates: false detected in non-strict mode")
-		c.emitDiagnostic(console.FormatWarningMessage(warning))
-		c.IncrementWarningCount()
+		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	workflowData.Triggers.ActivationChecks = resolved
 	return nil

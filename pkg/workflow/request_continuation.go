@@ -412,8 +412,7 @@ func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string
 	if err != nil || result == nil {
 		return "", err
 	}
-	resolver := c.sourceResolver(mdPath, c.getSharedImportCache())
-	resolver.batchState = c.batchState
+	resolver := c.inspectionResolver(mdPath, c.getSharedImportCache())
 	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {

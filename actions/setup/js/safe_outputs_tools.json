@@ -1636,14 +1636,14 @@
   },
   {
     "name": "upload_code_coverage",
-    "description": "Upload a code coverage report (e.g. a Cobertura XML file) to GitHub's code coverage API via actions/upload-code-coverage. Before calling this tool, write or copy the coverage report file into the upload-code-coverage staging directory at /tmp/gh-aw/safeoutputs/upload-code-coverage/ (or provide an absolute path / workspace-relative path, which will be auto-copied into staging). Shell variable syntax (for example, \"$VAR/...\") must NOT appear in file values because variables are not expanded in JSON strings. Only one coverage report can be uploaded per run.",
+    "description": "Upload a code coverage report (e.g. a Cobertura XML file) to GitHub's code coverage API via actions/upload-code-coverage. Ordinary calls use /tmp/gh-aw/safeoutputs/upload-code-coverage/ and cannot read its reserved claims/ subtree; Claim-scoped calls use their private claims/<namespace>/ staging directory. Nested reports are copied to the applicable staging root, which requires Linux; on macOS and Windows, place the report directly at that root. A root-level report does not need copying. Shell variable syntax (for example, \"$VAR/...\") must NOT appear in file values because variables are not expanded in JSON strings. Only one coverage report can be uploaded per run.",
     "inputSchema": {
       "type": "object",
       "required": ["file", "language", "label"],
       "properties": {
         "file": {
           "type": "string",
-          "description": "Path to the Cobertura XML coverage report. Three formats are accepted: (1) filename or relative path (e.g., \"cobertura.xml\" or \"coverage/cobertura.xml\") for files already in the upload staging directory at /tmp/gh-aw/safeoutputs/upload-code-coverage/; (2) absolute path (e.g., \"/tmp/gh-aw/coverage/cobertura.xml\") to auto-copy from disk into the staging directory; (3) workspace-relative path resolved from the workspace root. Do NOT use shell variable syntax like \"$VAR/...\" because shell variables are not expanded in JSON string values."
+          "description": "Path to the Cobertura XML coverage report. Three formats are accepted: (1) filename or relative path (e.g., \"cobertura.xml\" or \"coverage/cobertura.xml\") for files already in the applicable staging directory; (2) absolute path (e.g., \"/tmp/gh-aw/coverage/cobertura.xml\") to auto-copy from disk into the staging directory; (3) workspace-relative path resolved from the workspace root. Copying nested or external files requires Linux; on macOS and Windows, place the report directly at the applicable staging root. Ordinary calls cannot read from the reserved claims/ subtree. Do NOT use shell variable syntax like \"$VAR/...\" because shell variables are not expanded in JSON string values."
         },
         "language": {
           "type": "string",
@@ -2356,6 +2356,43 @@
         }
       },
       "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_pull_request_artifact",
+    "description": "Publish versioned review evidence on the PR Artifacts tab, not a conversation comment or downloadable Actions artifact. Evaluate the PR head, not the merge commit. Reuse the same name and type across runs. Provide content OR file. For Markdown PNG attachments, pass each basename in attachments and reference it in content as ![description](filename.png). Never include secrets, private logs or external resources.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 231,
+          "description": "Stable, nonnumeric report name, e.g. Verification. Start and end with a letter or number; internal spaces, periods, underscores and hyphens are allowed."
+        },
+        "artifact_type": {
+          "type": "string",
+          "enum": ["generic", "embedded_html"],
+          "default": "generic",
+          "description": "Markdown or self-contained HTML. Use details/summary for interaction, without scripts, attributes or external resources."
+        },
+        "content": { "type": "string", "minLength": 1, "maxLength": 32768, "description": "Complete UTF-8 report within max-size, including final attachment URLs." },
+        "file": { "type": "string", "description": "Basename of a generated UTF-8 report directly under /tmp/gh-aw/agent. Respect max-size and allowed-extensions." },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "Markdown only: generated PNG basenames within max-attachments and max-attachments-size. Reference each as ![description](filename.png). Keep all serialized safe outputs below 64 KiB."
+        },
+        "pull_request_number": { "type": "integer", "minimum": 1, "description": "PR in this repository; required for target: '*'. Otherwise inferred." },
+        "head_sha": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$", "description": "Full head SHA evaluated. Required when the event does not supply the target PR head; never substitute a newer head." }
+      },
+      "additionalProperties": false
+    },
+    "x-safe-outputs-target-requirements": {
+      "*": { "primary": "pull_request_number", "anyOf": ["pull_request_number"] }
     }
   },
   {

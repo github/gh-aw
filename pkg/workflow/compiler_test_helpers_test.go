@@ -4,10 +4,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func stepBuildContext(frontmatter map[string]any, data *WorkflowData, imports *parser.ImportsResult) *workflowBuildContext {
+	return &workflowBuildContext{
+		frontmatter:  &parser.FrontmatterResult{Frontmatter: frontmatter},
+		engineSetup:  &engineSetupResult{importsResult: imports},
+		workflowData: data,
+	}
+}
 
 func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	t.Helper()
@@ -16,6 +25,18 @@ func lockJobs(t *testing.T, lock string) map[string]map[string]any {
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
 	return workflow.Jobs
+}
+
+// stepEnv is shared by default and integration-tagged compilation tests.
+func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
+	t.Helper()
+	for _, step := range job["steps"].([]any) {
+		if step := step.(map[string]any); step["id"] == id {
+			return step["env"].(map[string]any)
+		}
+	}
+	t.Fatalf("step %s not found", id)
+	return nil
 }
 
 // Standalone builders share a fixture graph, never a graph on the host.

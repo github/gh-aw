@@ -2,6 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "fs";
 import path from "path";
+import { buildSafeOutputExecutions } from "./safe_output_execution.cjs";
+import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import {
   MANIFEST_FILE_PATH,
   TEMPORARY_ID_MAP_FILE_PATH,
@@ -35,6 +37,31 @@ describe("safe_output_manifest", () => {
     } catch (_err) {
       // Ignore cleanup errors
     }
+  });
+
+  it("publishes only verified PR artifact metadata through manifest and execution events", () => {
+    const type = "create_pull_request_artifact";
+    const artifact = { identifier: 3, name: "Checks", artifact_type: "generic", repository: "org/repo", pull_request_number: 4, commit_oid: "a".repeat(40), size_bytes: 42, sha256: "b".repeat(64), outcome: "versioned" };
+    const url = "https://github.com/org/repo/pull/4/artifacts/3";
+    const privateFields = { content: "PRIVATE", file: "PRIVATE.md", attachments: [{ data: "PRIVATE" }] };
+    const result = { success: true, url: `${url}?token=PRIVATE`, artifact: { ...artifact, ...privateFields }, metadata: privateFields, ...privateFields };
+    const item = extractCreatedItemFromResult(type, result);
+    expect(item).toMatchObject({ repo: "org/repo", number: 4, id: 3, artifact, url });
+    if (!item) throw new Error("missing artifact");
+    createManifestLogger(testManifestFile)(item);
+    const manifest = JSON.parse(fs.readFileSync(testManifestFile, "utf8"));
+    const [execution] = buildSafeOutputExecutions([{ type, messageIndex: 1, success: true, result }]);
+    const request = normalizeUnifiedSessionEvent({ type: "safe_output.request", data: { type, ...result } });
+    expect(request.data).toEqual({ type });
+    for (const [eventType, data] of [
+      ["safe_output.result", manifest],
+      ["safe_output.execution", execution],
+    ]) {
+      expect(JSON.stringify(data)).not.toContain("PRIVATE");
+      expect(normalizeUnifiedSessionEvent({ type: eventType, data }).data).toMatchObject({ type, artifact, url, status: "success" });
+    }
+    expect(extractCreatedItemFromResult(type, { ...result, staged: true })).toBeNull();
+    expect(extractCreatedItemFromResult(type, { ...result, artifact: { identifier: 0 } })).toBeNull();
   });
 
   it("redacts a configured secret that extends beyond a built-in token match", () => {
