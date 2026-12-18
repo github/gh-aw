@@ -347,6 +347,10 @@ func processWorkflowFileWithInfo(filePath string, codemods []Codemod, write bool
 		return false, nil, err
 	}
 
+	if err := reportCodemodAdvice(currentContent, filepath.Base(filePath), codemods); err != nil {
+		return false, nil, err
+	}
+
 	// If no changes, report and return
 	if len(appliedCodemods) == 0 {
 		if verbose {
@@ -381,6 +385,26 @@ func processWorkflowFileWithInfo(filePath string, codemods []Codemod, write bool
 	return true, appliedCodemods, nil
 }
 
+func reportCodemodAdvice(content, fileName string, codemods []Codemod) error {
+	var document *aw.Document
+	for _, codemod := range codemods {
+		if codemod.Advise == nil {
+			continue
+		}
+		if document == nil {
+			var err error
+			document, err = aw.Parse(content)
+			if err != nil {
+				return fmt.Errorf("parsing AW document for codemod recommendations: %w", err)
+			}
+		}
+		if advice := codemod.Advise(document.Frontmatter); advice != "" {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("%s: %s", fileName, advice)))
+		}
+	}
+	return nil
+}
+
 const maxCodemodPasses = 3
 
 func applyCodemodsUntilStable(content, filePath string, codemods []Codemod) (string, []string, error) {
@@ -396,6 +420,9 @@ func applyCodemodsUntilStable(content, filePath string, codemods []Codemod) (str
 		seen[currentContent] = struct{}{}
 		passStart := currentContent
 		for _, codemod := range codemods {
+			if codemod.Advise != nil && codemod.Apply == nil && codemod.ApplyWithContext == nil {
+				continue
+			}
 			fixLog.Printf("Attempting codemod: %s", codemod.ID)
 
 			// Re-parse frontmatter for each codemod to get fresh state

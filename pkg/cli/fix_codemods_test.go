@@ -55,7 +55,7 @@ func TestGetAllCodemods_ReturnsAllCodemods(t *testing.T) {
 		assert.NotEmpty(t, codemod.Name, "Codemod %d should have a Name", i)
 		assert.NotEmpty(t, codemod.Description, "Codemod %d should have a Description", i)
 		assert.NotEmpty(t, codemod.IntroducedIn, "Codemod %d should have IntroducedIn version", i)
-		require.NotNil(t, codemod.Apply, "Codemod %d should have an Apply function", i)
+		require.True(t, codemod.Apply != nil || codemod.Advise != nil, "Codemod %d should transform or advise", i)
 	}
 }
 
@@ -79,6 +79,7 @@ func TestGetAllCodemods_ContainsExpectedCodemods(t *testing.T) {
 		"workflow-dispatch-aw-context-removal",
 		"mcp-scripts-mode-removal",
 		"upload-assets-to-upload-asset-migration",
+		"upload-asset-image-advisory",
 		"write-permissions-to-read-migration",
 		"permissions-read-to-read-all",
 		"agent-task-to-agent-session-migration",
@@ -213,6 +214,7 @@ func expectedCodemodOrder() []string {
 		"workflow-dispatch-aw-context-removal",
 		"mcp-scripts-mode-removal",
 		"upload-assets-to-upload-asset-migration",
+		"upload-asset-image-advisory",
 		"write-permissions-to-read-migration",
 		"permissions-read-to-read-all",
 		"agent-task-to-agent-session-migration",
