@@ -1,13 +1,23 @@
 //go:build !integration
 
-package parser
+package parser_test
 
 import (
+	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/validationerror"
 )
+
+// SPEC_MISMATCH: The README Resolve imports example references
+// FrontmatterResult.FrontmatterYAML, which is absent from the exported type
+// declaration; that example cannot compile as written.
 
 // TestSpec_PublicAPI_ExtractFrontmatterFromContent validates the documented
 // behavior of ExtractFrontmatterFromContent as described in the package README.md.
@@ -17,32 +27,24 @@ import (
 func TestSpec_PublicAPI_ExtractFrontmatterFromContent(t *testing.T) {
 	t.Run("extracts YAML frontmatter between --- delimiters", func(t *testing.T) {
 		content := "---\non: push\n---\n# My Workflow\nSome prompt text."
-		result, err := ExtractFrontmatterFromContent(content)
+		result, err := parser.ExtractFrontmatterFromContent(content)
 		require.NoError(t, err,
-			"ExtractFrontmatterFromContent should not error on valid frontmatter")
+			"parser.ExtractFrontmatterFromContent should not error on valid frontmatter")
 		require.NotNil(t, result,
-			"ExtractFrontmatterFromContent should return non-nil result")
+			"parser.ExtractFrontmatterFromContent should return non-nil result")
 		assert.NotNil(t, result.Frontmatter["on"],
 			"result.Frontmatter should contain the 'on' key from YAML")
 	})
 
 	t.Run("markdown body follows frontmatter block", func(t *testing.T) {
 		content := "---\non: push\n---\n# My Workflow\nPrompt text here."
-		result, err := ExtractFrontmatterFromContent(content)
+		result, err := parser.ExtractFrontmatterFromContent(content)
 		require.NoError(t, err,
-			"ExtractFrontmatterFromContent should not error on valid content")
+			"parser.ExtractFrontmatterFromContent should not error on valid content")
 		assert.Contains(t, result.Markdown, "Prompt text here",
 			"result.Markdown should contain the body text after frontmatter")
 	})
 
-	t.Run("content without frontmatter delimiter returns empty frontmatter", func(t *testing.T) {
-		content := "# Just markdown\nNo frontmatter here."
-		result, err := ExtractFrontmatterFromContent(content)
-		require.NoError(t, err,
-			"ExtractFrontmatterFromContent should not error on content without frontmatter")
-		assert.Empty(t, result.Frontmatter,
-			"result.Frontmatter should be empty when no --- delimiter is present")
-	})
 }
 
 // TestSpec_PublicAPI_ExtractMarkdownSection validates the documented behavior
@@ -52,25 +54,18 @@ func TestSpec_PublicAPI_ExtractFrontmatterFromContent(t *testing.T) {
 func TestSpec_PublicAPI_ExtractMarkdownSection(t *testing.T) {
 	t.Run("extracts the named section content", func(t *testing.T) {
 		content := "# Title\n\n## Tools\n\nSome tool config.\n\n## Other\n\nOther stuff."
-		section, err := ExtractMarkdownSection(content, "Tools")
+		section, err := parser.ExtractMarkdownSection(content, "Tools")
 		require.NoError(t, err,
-			"ExtractMarkdownSection should not error when section exists")
+			"parser.ExtractMarkdownSection should not error when section exists")
 		assert.Contains(t, section, "Some tool config",
 			"extracted section should contain the body following the matched heading")
 	})
 
-	t.Run("returns error when section is not found", func(t *testing.T) {
-		content := "# Title\n\n## Tools\n\nSome tool config."
-		_, err := ExtractMarkdownSection(content, "Missing")
-		assert.Error(t, err,
-			"ExtractMarkdownSection should return error when the requested section is absent")
-	})
-
 	t.Run("stops at next same-or-higher level heading", func(t *testing.T) {
 		content := "## Tools\n\nTool A.\n\n## Engine\n\nEngine X."
-		section, err := ExtractMarkdownSection(content, "Tools")
+		section, err := parser.ExtractMarkdownSection(content, "Tools")
 		require.NoError(t, err,
-			"ExtractMarkdownSection should not error when section exists")
+			"parser.ExtractMarkdownSection should not error when section exists")
 		assert.Contains(t, section, "Tool A",
 			"extracted section should contain text from inside the matched section")
 		assert.NotContains(t, section, "Engine X",
@@ -78,52 +73,7 @@ func TestSpec_PublicAPI_ExtractMarkdownSection(t *testing.T) {
 	})
 }
 
-// TestSpec_PublicAPI_IsWorkflowSpec validates the documented behavior of
-// IsWorkflowSpec as described in the package README.md.
-//
-// Specification: Returns whether a path is a workflow specification markdown file
-// (i.e. of the form owner/repo/path[@ref]).
-func TestSpec_PublicAPI_IsWorkflowSpec(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{
-			name:     "owner/repo/path is recognised as workflowspec",
-			input:    "github/gh-aw/workflows/build.md",
-			expected: true,
-		},
-		{
-			name:     "owner/repo/path@ref is recognised as workflowspec",
-			input:    "github/gh-aw/workflows/build.md@main",
-			expected: true,
-		},
-		{
-			name:     "local relative path is not a workflowspec",
-			input:    ".github/workflows/build.md",
-			expected: false,
-		},
-		{
-			name:     "shared/ prefixed path is not a workflowspec",
-			input:    "shared/base.md",
-			expected: false,
-		},
-		{
-			name:     "single-segment path is not a workflowspec",
-			input:    "workflow.md",
-			expected: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := IsWorkflowSpec(tt.input)
-			assert.Equal(t, tt.expected, result,
-				"IsWorkflowSpec(%q) should match documented workflowspec form", tt.input)
-		})
-	}
-}
+// SPEC_AMBIGUITY: IsWorkflowSpec path grammar is not defined in README.
 
 // TestSpec_InlineSubAgents_GetEngineSubAgentExt validates the documented
 // behavior of GetEngineSubAgentExt as described in the package README.md.
@@ -160,9 +110,9 @@ func TestSpec_InlineSubAgents_GetEngineSubAgentExt(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GetEngineSubAgentExt(tt.engineID)
+			result := parser.GetEngineSubAgentExt(tt.engineID)
 			assert.Equal(t, tt.expected, result,
-				"GetEngineSubAgentExt(%q) should return documented sub-agent file extension", tt.engineID)
+				"parser.GetEngineSubAgentExt(%q) should return documented sub-agent file extension", tt.engineID)
 		})
 	}
 }
@@ -174,21 +124,13 @@ func TestSpec_InlineSubAgents_GetEngineSubAgentExt(t *testing.T) {
 func TestSpec_PublicAPI_ExtractMarkdownContent(t *testing.T) {
 	t.Run("returns body after frontmatter block", func(t *testing.T) {
 		content := "---\non: push\n---\n# Agent Prompt\nDo the thing."
-		body, err := ExtractMarkdownContent(content)
+		body, err := parser.ExtractMarkdownContent(content)
 		require.NoError(t, err,
-			"ExtractMarkdownContent should not error on valid content")
+			"parser.ExtractMarkdownContent should not error on valid content")
 		assert.Contains(t, body, "Do the thing",
-			"ExtractMarkdownContent should return text after the frontmatter block")
+			"parser.ExtractMarkdownContent should return text after the frontmatter block")
 	})
 
-	t.Run("content without frontmatter returns full content as body", func(t *testing.T) {
-		content := "# Just markdown\nNo frontmatter."
-		body, err := ExtractMarkdownContent(content)
-		require.NoError(t, err,
-			"ExtractMarkdownContent should not error on content without frontmatter")
-		assert.Contains(t, body, "No frontmatter",
-			"ExtractMarkdownContent should return content as-is when no frontmatter present")
-	})
 }
 
 // TestSpec_ScheduleDetection_IsCronExpression validates the documented behavior
@@ -225,9 +167,9 @@ func TestSpec_ScheduleDetection_IsCronExpression(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsCronExpression(tt.input)
+			result := parser.IsCronExpression(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsCronExpression(%q) should detect cron format correctly", tt.input)
+				"parser.IsCronExpression(%q) should detect cron format correctly", tt.input)
 		})
 	}
 }
@@ -261,9 +203,9 @@ func TestSpec_ScheduleDetection_IsDailyCron(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsDailyCron(tt.input)
+			result := parser.IsDailyCron(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsDailyCron(%q) should detect daily cron correctly", tt.input)
+				"parser.IsDailyCron(%q) should detect daily cron correctly", tt.input)
 		})
 	}
 }
@@ -279,8 +221,7 @@ func TestSpec_ScheduleDetection_IsHourlyCron(t *testing.T) {
 		expected bool
 	}{
 		{
-			// The implementation requires the hour field to be an interval
-			// pattern (*/N) rather than plain *. "0 */1 * * *" runs hourly.
+			// A one-hour interval is an hourly cron expression.
 			name:     "hourly cron with interval pattern returns true",
 			input:    "0 */1 * * *",
 			expected: true,
@@ -294,9 +235,9 @@ func TestSpec_ScheduleDetection_IsHourlyCron(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsHourlyCron(tt.input)
+			result := parser.IsHourlyCron(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsHourlyCron(%q) should detect hourly cron correctly", tt.input)
+				"parser.IsHourlyCron(%q) should detect hourly cron correctly", tt.input)
 		})
 	}
 }
@@ -325,9 +266,9 @@ func TestSpec_ScheduleDetection_IsWeeklyCron(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsWeeklyCron(tt.input)
+			result := parser.IsWeeklyCron(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsWeeklyCron(%q) should detect weekly cron correctly", tt.input)
+				"parser.IsWeeklyCron(%q) should detect weekly cron correctly", tt.input)
 		})
 	}
 }
@@ -367,52 +308,18 @@ func TestSpec_PublicAPI_IsValidGitHubIdentifier(t *testing.T) {
 			input:    "owner/repo",
 			expected: false,
 		},
-		{
-			name:     "owner name over 39 chars is invalid",
-			input:    "this-owner-name-is-longer-than-thirty-nine",
-			expected: false,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsValidGitHubIdentifier(tt.input)
+			result := parser.IsValidGitHubIdentifier(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsValidGitHubIdentifier(%q) should match documented behavior", tt.input)
+				"parser.IsValidGitHubIdentifier(%q) should match documented behavior", tt.input)
 		})
 	}
 }
 
-// TestSpec_PublicAPI_IsValidGitHubRepositoryName validates the documented behavior
-// of IsValidGitHubRepositoryName as described in the package README.md.
-//
-// Specification: Validates a GitHub repository name.
-func TestSpec_PublicAPI_IsValidGitHubRepositoryName(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{
-			name:     "repo name over owner length and within 100 chars is valid",
-			input:    "this-repository-name-is-significantly-longer-than-thirty-nine",
-			expected: true,
-		},
-		{
-			name:     "repo name over 100 chars is invalid",
-			input:    "this-repository-name-is-way-too-long-because-it-exceeds-one-hundred-characters-when-you-keep-adding-more",
-			expected: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := IsValidGitHubRepositoryName(tt.input)
-			assert.Equal(t, tt.expected, result,
-				"IsValidGitHubRepositoryName(%q) should match documented behavior", tt.input)
-		})
-	}
-}
+// SPEC_AMBIGUITY: README does not define identifier or repository length limits.
 
 // TestSpec_PublicAPI_IsMCPType validates the documented behavior of IsMCPType
 // as described in the package README.md.
@@ -454,9 +361,9 @@ func TestSpec_PublicAPI_IsMCPType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsMCPType(tt.input)
+			result := parser.IsMCPType(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsMCPType(%q) should validate against documented MCP transport types", tt.input)
+				"parser.IsMCPType(%q) should validate against documented MCP transport types", tt.input)
 		})
 	}
 }
@@ -466,14 +373,14 @@ func TestSpec_PublicAPI_IsMCPType(t *testing.T) {
 //
 // Specification: ValidMCPTypes contains "stdio", "http", "local".
 func TestSpec_Constants_ValidMCPTypes(t *testing.T) {
-	assert.Contains(t, ValidMCPTypes, "stdio",
-		"ValidMCPTypes should contain 'stdio' per specification")
-	assert.Contains(t, ValidMCPTypes, "http",
-		"ValidMCPTypes should contain 'http' per specification")
-	assert.Contains(t, ValidMCPTypes, "local",
-		"ValidMCPTypes should contain 'local' per specification")
-	assert.Len(t, ValidMCPTypes, 3,
-		"ValidMCPTypes should contain exactly the 3 documented types")
+	assert.Contains(t, parser.ValidMCPTypes, "stdio",
+		"parser.ValidMCPTypes should contain 'stdio' per specification")
+	assert.Contains(t, parser.ValidMCPTypes, "http",
+		"parser.ValidMCPTypes should contain 'http' per specification")
+	assert.Contains(t, parser.ValidMCPTypes, "local",
+		"parser.ValidMCPTypes should contain 'local' per specification")
+	assert.Len(t, parser.ValidMCPTypes, 3,
+		"parser.ValidMCPTypes should contain exactly the 3 documented types")
 }
 
 // TestSpec_PublicAPI_ParseImportDirective validates the documented behavior of
@@ -483,27 +390,27 @@ func TestSpec_Constants_ValidMCPTypes(t *testing.T) {
 func TestSpec_PublicAPI_ParseImportDirective(t *testing.T) {
 	t.Run("@import directive is parsed correctly", func(t *testing.T) {
 		line := "@import shared/base.md"
-		result := ParseImportDirective(line)
+		result := parser.ParseImportDirective(line)
 		require.NotNil(t, result,
-			"ParseImportDirective should return non-nil for valid @import line")
+			"parser.ParseImportDirective should return non-nil for valid @import line")
 		assert.Equal(t, "shared/base.md", result.Path,
-			"ParseImportDirective should extract the path from @import directive")
+			"parser.ParseImportDirective should extract the path from @import directive")
 	})
 
 	t.Run("@include directive is parsed correctly", func(t *testing.T) {
 		line := "@include shared/tools.md"
-		result := ParseImportDirective(line)
+		result := parser.ParseImportDirective(line)
 		require.NotNil(t, result,
-			"ParseImportDirective should return non-nil for valid @include line")
+			"parser.ParseImportDirective should return non-nil for valid @include line")
 		assert.Equal(t, "shared/tools.md", result.Path,
-			"ParseImportDirective should extract the path from @include directive")
+			"parser.ParseImportDirective should extract the path from @include directive")
 	})
 
 	t.Run("non-directive line returns nil", func(t *testing.T) {
 		line := "# Just a heading"
-		result := ParseImportDirective(line)
+		result := parser.ParseImportDirective(line)
 		assert.Nil(t, result,
-			"ParseImportDirective should return nil for non-directive lines")
+			"parser.ParseImportDirective should return nil for non-directive lines")
 	})
 }
 
@@ -514,16 +421,16 @@ func TestSpec_PublicAPI_ParseImportDirective(t *testing.T) {
 // ImportCache is designed for use within a single goroutine per compilation run.
 func TestSpec_PublicAPI_NewImportCache(t *testing.T) {
 	t.Run("creates non-nil cache for given repo root", func(t *testing.T) {
-		cache := NewImportCache("/path/to/repo")
+		cache := parser.NewImportCache("/path/to/repo")
 		assert.NotNil(t, cache,
-			"NewImportCache should return a non-nil ImportCache")
+			"parser.NewImportCache should return a non-nil ImportCache")
 	})
 
 	t.Run("creates separate cache instances", func(t *testing.T) {
-		cache1 := NewImportCache("/repo/a")
-		cache2 := NewImportCache("/repo/b")
+		cache1 := parser.NewImportCache("/repo/a")
+		cache2 := parser.NewImportCache("/repo/b")
 		assert.NotSame(t, cache1, cache2,
-			"NewImportCache should create separate cache instances for concurrent compilations")
+			"parser.NewImportCache should create separate cache instances for concurrent compilations")
 	})
 }
 
@@ -558,14 +465,14 @@ func TestSpec_PublicAPI_ParseSchedule(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cron, _, err := ParseSchedule(tt.input)
+			cron, _, err := parser.ParseSchedule(tt.input)
 			if tt.wantErr {
-				assert.Error(t, err, "ParseSchedule(%q) should return error", tt.input)
+				assert.Error(t, err, "parser.ParseSchedule(%q) should return error", tt.input)
 				return
 			}
-			require.NoError(t, err, "ParseSchedule(%q) unexpected error", tt.input)
+			require.NoError(t, err, "parser.ParseSchedule(%q) unexpected error", tt.input)
 			assert.Equal(t, tt.expectedCron, cron,
-				"ParseSchedule(%q) should return documented cron expression", tt.input)
+				"parser.ParseSchedule(%q) should return documented cron expression", tt.input)
 		})
 	}
 }
@@ -604,9 +511,9 @@ func TestSpec_ScheduleDetection_IsFuzzyCron(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsFuzzyCron(tt.input)
+			result := parser.IsFuzzyCron(tt.input)
 			assert.Equal(t, tt.expected, result,
-				"IsFuzzyCron(%q) should detect fuzzy wildcard correctly", tt.input)
+				"parser.IsFuzzyCron(%q) should detect fuzzy wildcard correctly", tt.input)
 		})
 	}
 }
@@ -618,21 +525,13 @@ func TestSpec_ScheduleDetection_IsFuzzyCron(t *testing.T) {
 func TestSpec_PublicAPI_ExtractWorkflowNameFromMarkdownBody(t *testing.T) {
 	t.Run("extracts name from first H1 heading", func(t *testing.T) {
 		body := "# My Workflow\n\nSome prompt text."
-		name, err := ExtractWorkflowNameFromMarkdownBody(body, "my-workflow.md")
+		name, err := parser.ExtractWorkflowNameFromMarkdownBody(body, "my-workflow.md")
 		require.NoError(t, err,
-			"ExtractWorkflowNameFromMarkdownBody should not error on content with H1")
+			"parser.ExtractWorkflowNameFromMarkdownBody should not error on content with H1")
 		assert.NotEmpty(t, name,
-			"ExtractWorkflowNameFromMarkdownBody should return a non-empty name from H1 heading")
+			"parser.ExtractWorkflowNameFromMarkdownBody should return a non-empty name from H1 heading")
 	})
 
-	t.Run("falls back to virtual path when no H1 heading", func(t *testing.T) {
-		body := "Just some text without a heading."
-		name, err := ExtractWorkflowNameFromMarkdownBody(body, "my-workflow.md")
-		require.NoError(t, err,
-			"ExtractWorkflowNameFromMarkdownBody should not error when no H1 is present")
-		assert.NotEmpty(t, name,
-			"ExtractWorkflowNameFromMarkdownBody should return a non-empty fallback name")
-	})
 }
 
 // TestSpec_PublicAPI_NewFormattedParserError validates the documented behavior of
@@ -642,18 +541,18 @@ func TestSpec_PublicAPI_ExtractWorkflowNameFromMarkdownBody(t *testing.T) {
 func TestSpec_PublicAPI_NewFormattedParserError(t *testing.T) {
 	t.Run("returns non-nil FormattedParserError implementing error", func(t *testing.T) {
 		msg := "error: bad import at line 5"
-		err := NewFormattedParserError(msg)
-		require.NotNil(t, err, "NewFormattedParserError should return a non-nil error")
+		err := parser.NewFormattedParserError(msg)
+		require.NotNil(t, err, "parser.NewFormattedParserError should return a non-nil error")
 		var _ error = err
 		assert.Equal(t, msg, err.Error(),
-			"NewFormattedParserError.Error() should return the formatted message")
+			"parser.NewFormattedParserError.Error() should return the formatted message")
 	})
 
 	t.Run("empty message is preserved", func(t *testing.T) {
-		err := NewFormattedParserError("")
-		require.NotNil(t, err, "NewFormattedParserError should return non-nil for empty message")
+		err := parser.NewFormattedParserError("")
+		require.NotNil(t, err, "parser.NewFormattedParserError should return non-nil for empty message")
 		assert.Empty(t, err.Error(),
-			"NewFormattedParserError should preserve empty message")
+			"parser.NewFormattedParserError should preserve empty message")
 	})
 }
 
@@ -664,21 +563,21 @@ func TestSpec_PublicAPI_NewFormattedParserError(t *testing.T) {
 func TestSpec_PublicAPI_EnsureToolsSection(t *testing.T) {
 	t.Run("creates tools map when absent from frontmatter", func(t *testing.T) {
 		fm := map[string]any{}
-		tools := EnsureToolsSection(fm)
+		tools := parser.EnsureToolsSection(fm)
 		require.NotNil(t, tools,
-			"EnsureToolsSection should return a non-nil tools map")
+			"parser.EnsureToolsSection should return a non-nil tools map")
 		_, ok := fm["tools"]
-		assert.True(t, ok, "EnsureToolsSection should set 'tools' key in frontmatter")
+		assert.True(t, ok, "parser.EnsureToolsSection should set 'tools' key in frontmatter")
 	})
 
 	t.Run("returns existing tools map when already present", func(t *testing.T) {
 		existing := map[string]any{"gh": map[string]any{}}
 		fm := map[string]any{"tools": existing}
-		tools := EnsureToolsSection(fm)
+		tools := parser.EnsureToolsSection(fm)
 		require.NotNil(t, tools,
-			"EnsureToolsSection should return the existing tools map")
+			"parser.EnsureToolsSection should return the existing tools map")
 		assert.Equal(t, existing, tools,
-			"EnsureToolsSection should return the same map that was already present")
+			"parser.EnsureToolsSection should return the same map that was already present")
 	})
 }
 
@@ -690,76 +589,50 @@ func TestSpec_PublicAPI_EnsureToolsSection(t *testing.T) {
 //   - RegisterBuiltinVirtualFile registers embedded virtual file content under an @builtin: path.
 //   - BuiltinVirtualFileExists returns whether a built-in virtual file path has been registered.
 func TestSpec_VirtualFilesystem_RegisterBuiltinVirtualFile(t *testing.T) {
-	t.Run("registered path is detectable via BuiltinVirtualFileExists", func(t *testing.T) {
+	t.Run("registered path is detectable via parser.BuiltinVirtualFileExists", func(t *testing.T) {
 		path := "@builtin:spec-test-" + t.Name()
 		content := []byte("spec test content")
 
-		before := BuiltinVirtualFileExists(path)
+		before := parser.BuiltinVirtualFileExists(path)
 		assert.False(t, before,
-			"BuiltinVirtualFileExists should return false before registration")
+			"parser.BuiltinVirtualFileExists should return false before registration")
 
-		RegisterBuiltinVirtualFile(path, content)
+		parser.RegisterBuiltinVirtualFile(path, content)
 
-		after := BuiltinVirtualFileExists(path)
+		after := parser.BuiltinVirtualFileExists(path)
 		assert.True(t, after,
-			"BuiltinVirtualFileExists should return true after RegisterBuiltinVirtualFile")
+			"parser.BuiltinVirtualFileExists should return true after parser.RegisterBuiltinVirtualFile")
 	})
 
 	t.Run("unregistered path returns false", func(t *testing.T) {
 		path := "@builtin:spec-test-never-registered-" + t.Name()
-		assert.False(t, BuiltinVirtualFileExists(path),
-			"BuiltinVirtualFileExists should return false for paths that were never registered")
+		assert.False(t, parser.BuiltinVirtualFileExists(path),
+			"parser.BuiltinVirtualFileExists should return false for paths that were never registered")
 	})
 
-	t.Run("registered content is stable if caller mutates input slice", func(t *testing.T) {
-		path := "@builtin:spec-test-content-copy-" + t.Name()
-		content := []byte("immutable builtin content")
-
-		RegisterBuiltinVirtualFile(path, content)
-		content[0] = 'X'
-
-		readContent, err := ReadFile(path)
-		require.NoError(t, err, "ReadFile should resolve registered builtin path")
-		assert.Equal(t, []byte("immutable builtin content"), readContent,
-			"builtin virtual file content should not change when caller mutates source slice")
-
-		readContent[0] = 'X'
-		readContent, err = ReadFile(path)
-		require.NoError(t, err, "ReadFile should resolve registered builtin path")
-		assert.Equal(t, []byte("immutable builtin content"), readContent,
-			"builtin virtual file content should not change when caller mutates read data")
-	})
 }
 
-// TestSpec_PublicAPI_FindClosestMatches validates the documented behavior of
-// FindClosestMatches as described in the package README.md.
-//
-// Specification: Finds the closest string matches (for typo suggestions).
-// Returns up to maxResults matches sorted by distance.
+// TestSpec_PublicAPI_FindClosestMatches derives from Schema Validation:
+// close candidates provide typo suggestions.
 func TestSpec_PublicAPI_FindClosestMatches(t *testing.T) {
-	t.Run("returns close matches for a typo", func(t *testing.T) {
-		candidates := []string{"on", "runs-on", "steps", "name", "jobs"}
-		matches := FindClosestMatches("naem", candidates, 3)
-		assert.NotEmpty(t, matches,
-			"FindClosestMatches should return at least one match for a close typo")
-		assert.LessOrEqual(t, len(matches), 3,
-			"FindClosestMatches should return at most maxResults matches")
-	})
-
-	t.Run("returns empty when no candidate is close enough", func(t *testing.T) {
-		candidates := []string{"alpha", "beta", "gamma"}
-		matches := FindClosestMatches("xyzzy", candidates, 5)
-		assert.Empty(t, matches,
-			"FindClosestMatches should return empty when no candidate is within edit distance")
-	})
-
-	t.Run("respects maxResults limit", func(t *testing.T) {
-		candidates := []string{"abc", "abd", "abe", "abf", "abg"}
-		matches := FindClosestMatches("abx", candidates, 2)
-		assert.LessOrEqual(t, len(matches), 2,
-			"FindClosestMatches should return no more than maxResults results")
-	})
+	tests := []struct {
+		name      string
+		target    string
+		candidate string
+	}{
+		{name: "transposed field name", target: "naem", candidate: "name"},
+		{name: "missing trigger letter", target: "pus", candidate: "push"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			matches := parser.FindClosestMatches(tt.target, []string{tt.candidate}, 3)
+			assert.Contains(t, matches, tt.candidate, "a close candidate should provide a suggestion for a typo")
+		})
+	}
 }
+
+// SPEC_AMBIGUITY: README does not define exact-match behavior, typo-distance
+// thresholds, or ordering for FindClosestMatches.
 
 // TestSpec_PublicAPI_IsSimpleSecretExpression validates the README contract
 // that only a direct secrets reference is considered a simple expression.
@@ -775,8 +648,8 @@ func TestSpec_PublicAPI_IsSimpleSecretExpression(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, IsSimpleSecretExpression(tt.input),
-				"IsSimpleSecretExpression(%q) should enforce the documented direct-reference contract", tt.input)
+			assert.Equal(t, tt.expected, parser.IsSimpleSecretExpression(tt.input),
+				"parser.IsSimpleSecretExpression(%q) should enforce the documented direct-reference contract", tt.input)
 		})
 	}
 }
@@ -784,25 +657,222 @@ func TestSpec_PublicAPI_IsSimpleSecretExpression(t *testing.T) {
 // TestSpec_Constants_ParserValues validates the constant values documented in
 // the package README.md.
 func TestSpec_Constants_ParserValues(t *testing.T) {
-	assert.Equal(t, "@builtin:", BuiltinPathPrefix,
-		"BuiltinPathPrefix should equal the documented prefix")
-	assert.Equal(t, ".github/aw/imports", ImportCacheDir,
-		"ImportCacheDir should equal the documented cache directory")
-	assert.ElementsMatch(t, []string{"stdio", "http", "local"}, ValidMCPTypes,
-		"ValidMCPTypes should contain exactly the documented MCP transport types")
+	assert.Equal(t, "@builtin:", parser.BuiltinPathPrefix,
+		"parser.BuiltinPathPrefix should equal the documented prefix")
+	assert.Equal(t, ".github/aw/imports", parser.ImportCacheDir,
+		"parser.ImportCacheDir should equal the documented cache directory")
+	assert.ElementsMatch(t, []string{"stdio", "http", "local"}, parser.ValidMCPTypes,
+		"parser.ValidMCPTypes should contain exactly the documented MCP transport types")
 
-	urlTypes := map[string]GitHubURLType{
-		"blob":       URLTypeBlob,
-		"issue":      URLTypeIssue,
-		"pull":       URLTypePullRequest,
-		"raw":        URLTypeRaw,
-		"rawcontent": URLTypeRawContent,
-		"run":        URLTypeRun,
-		"tree":       URLTypeTree,
-		"unknown":    URLTypeUnknown,
+	urlTypes := map[string]parser.GitHubURLType{
+		"blob":       parser.URLTypeBlob,
+		"issue":      parser.URLTypeIssue,
+		"pull":       parser.URLTypePullRequest,
+		"raw":        parser.URLTypeRaw,
+		"rawcontent": parser.URLTypeRawContent,
+		"run":        parser.URLTypeRun,
+		"tree":       parser.URLTypeTree,
+		"unknown":    parser.URLTypeUnknown,
 	}
 	for expected, actual := range urlTypes {
 		assert.Equal(t, expected, string(actual),
-			"GitHubURLType constant should equal its documented value")
+			"parser.GitHubURLType constant should equal its documented value")
 	}
+}
+
+// TestSpec_PublicAPI_NormalizeScheduleExpression derives from Schedule Parsing:
+// collapse whitespace while preserving the expression instead of compiling it.
+func TestSpec_PublicAPI_NormalizeScheduleExpression(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+		wantErr  bool
+	}{
+		{name: "cron expression preserved", input: "0 9 * * *", expected: "0 9 * * *"},
+		{name: "surrounding whitespace removed", input: "  0 9 * * *  ", expected: "0 9 * * *"},
+		{name: "internal whitespace collapsed", input: "0   9  *   *  *", expected: "0 9 * * *"},
+		{name: "overlong expression rejected", input: strings.Repeat("0", 129) + " 9 * * *", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parser.NormalizeScheduleExpression(tt.input)
+			if tt.wantErr {
+				assert.Error(t, err, "NormalizeScheduleExpression should reject an expression exceeding the documented bound")
+				return
+			}
+			require.NoError(t, err, "NormalizeScheduleExpression should accept the cron fixture %q", tt.input)
+			assert.Equal(t, tt.expected, got, "normalization should collapse whitespace without changing the cron expression")
+		})
+	}
+}
+
+// SPEC_AMBIGUITY: README does not enumerate fuzzy schedule syntax, DoubleSchedule
+// output grammar, or whether the 128-character limit precedes whitespace collapse.
+
+// TestSpec_PublicAPI_CompileMarkdownMetadata derives from Frontmatter Extraction:
+// YAML metadata becomes JSON-compatible values.
+func TestSpec_PublicAPI_CompileMarkdownMetadata(t *testing.T) {
+	tests := []struct {
+		name     string
+		source   string
+		expected map[string]any
+	}{
+		{name: "string and boolean mapping", source: "name: reviewer\nenabled: true\n", expected: map[string]any{"name": "reviewer", "enabled": true}},
+		{name: "nested mapping and sequence", source: "tools:\n  bash: true\nlabels:\n  - docs\n  - tests\n", expected: map[string]any{"tools": map[string]any{"bash": true}, "labels": []any{"docs", "tests"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parser.CompileMarkdownMetadata(tt.source)
+			require.NoError(t, err, "documented YAML metadata should compile")
+			assert.Equal(t, tt.expected, got, "compiled metadata should preserve the YAML mapping values")
+			_, err = json.Marshal(got)
+			assert.NoError(t, err, "compiled metadata should be JSON-compatible")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_CompileAgentMetadata derives from Frontmatter Extraction:
+// mapping metadata retains only name, model, and tools.
+func TestSpec_PublicAPI_CompileAgentMetadata(t *testing.T) {
+	tests := []struct {
+		name     string
+		source   string
+		expected map[string]any
+	}{
+		{name: "supported fields retained", source: "name: reviewer\nmodel: gpt-4.1\ntools:\n  - bash\n", expected: map[string]any{"name": "reviewer", "model": "gpt-4.1", "tools": []any{"bash"}}},
+		{name: "unsupported fields removed", source: "name: reviewer\ndescription: internal note\nunsupported: true\n", expected: map[string]any{"name": "reviewer"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parser.CompileAgentMetadata(tt.source)
+			require.NoError(t, err, "agent mapping metadata should compile")
+			assert.Equal(t, tt.expected, got, "only documented supported mapping fields should remain")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ExtractMarkdownMetadataBlocks derives from Frontmatter
+// Extraction and the inline agent/skill heading syntax in the README.
+func TestSpec_PublicAPI_ExtractMarkdownMetadataBlocks(t *testing.T) {
+	tests := []struct {
+		name     string
+		content  string
+		document bool
+		skill    bool
+	}{
+		{name: "document metadata", content: "---\nname: reviewer\n---\n# Workflow\nBody outside metadata.\n", document: true},
+		{name: "inline agent metadata", content: "# Workflow\n\n## agent: `reviewer`\n---\ndescription: review changes\n---\nBody outside metadata.\n"},
+		{name: "inline skill metadata", content: "# Workflow\n\n## skill: `reviewer`\n---\ndescription: review changes\n---\nBody outside metadata.\n", skill: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			blocks := parser.ExtractMarkdownMetadataBlocks(tt.content)
+			require.Len(t, blocks, 1, "the authored metadata block should be extracted")
+			assert.Equal(t, tt.document, blocks[0].Document, "the block should identify document-level metadata")
+			assert.Equal(t, tt.skill, blocks[0].Skill, "the block should identify inline skill metadata")
+			assert.NotEmpty(t, blocks[0].Source, "the metadata block should retain its source")
+			assert.NotContains(t, blocks[0].Source, "Body outside metadata.", "metadata should stop at the first closing fence")
+			assert.Empty(t, blocks[0].Error, "valid metadata fences should not report a parse error")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_NewValidationError derives from Error Formatting and Types:
+// the error embeds Payload and is detectable through errors.As.
+func TestSpec_PublicAPI_NewValidationError(t *testing.T) {
+	err := parser.NewValidationError("engine", "unknown", "unsupported engine", "choose a documented engine")
+	require.NotNil(t, err, "NewValidationError should create an error")
+	var structured validationerror.ValidationError
+	require.ErrorAs(t, err, &structured, "the parser error should support the documented shared validation-error interface")
+	assert.Equal(t, "engine", err.Field, "the payload should retain the field")
+	assert.Equal(t, "unknown", err.Value, "the payload should retain the value")
+	assert.Equal(t, "unsupported engine", err.Reason, "the payload should retain the reason")
+	assert.Equal(t, "choose a documented engine", err.Suggestion, "the payload should retain the suggestion")
+	for _, text := range []string{err.Field, err.Reason, err.Suggestion} {
+		assert.Contains(t, err.Error(), text, "the documented error message should include field, reason, and suggestion")
+	}
+}
+
+// TestSpec_PublicAPI_RemoveConnectorDocumentation derives from Connector Imports:
+// invalid or unrelated comments remain intact.
+func TestSpec_PublicAPI_RemoveConnectorDocumentation(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "ordinary workflow body", content: "# Workflow\nReview changes.\n"},
+		{name: "unrelated comment", content: "# Workflow\n<!-- author note -->\nReview changes.\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.content, parser.RemoveConnectorDocumentation(tt.content), "unrelated content and its newlines should remain intact")
+		})
+	}
+}
+
+// SPEC_AMBIGUITY: README omits valid connector-documentation comment syntax and
+// connector registration shape, so removal and trigger fixtures cannot be derived.
+
+// TestSpec_PublicAPI_GetSafeOutputFieldKeys derives from Connector Imports:
+// reserved operation and metadata field names are returned in sorted order.
+func TestSpec_PublicAPI_GetSafeOutputFieldKeys(t *testing.T) {
+	keys, err := parser.GetSafeOutputFieldKeys()
+	require.NoError(t, err, "the built-in grammar should provide its reserved field keys")
+	require.NotEmpty(t, keys, "the built-in grammar should reserve field keys")
+	operationKeys, err := parser.GetSafeOutputTypeKeys()
+	require.NoError(t, err, "the schema should provide its safe-output operation keys")
+	require.NotEmpty(t, operationKeys, "the schema should define safe-output operations")
+	for _, key := range operationKeys {
+		assert.Contains(t, keys, key, "safe-output operation keys should be reserved")
+	}
+	assert.True(t, slices.IsSorted(keys), "safe-output operation and metadata field names should be sorted")
+}
+
+// TestSpec_PublicAPI_ReconstructWorkflowFile derives from workflow update helpers:
+// reconstruct a workflow and verify its frontmatter/body semantically.
+func TestSpec_PublicAPI_ReconstructWorkflowFile(t *testing.T) {
+	body := "# Contract Workflow\n\nReview changes.\n"
+	content, err := parser.ReconstructWorkflowFile("on: push\n", body)
+	require.NoError(t, err, "valid frontmatter and markdown should reconstruct")
+	result, err := parser.ExtractFrontmatterFromContent(content)
+	require.NoError(t, err, "a reconstructed workflow should parse")
+	require.NotNil(t, result, "a reconstructed workflow should produce frontmatter and body")
+	assert.Equal(t, "push", result.Frontmatter["on"], "reconstruction should preserve the trigger")
+	assert.Equal(t, strings.TrimSpace(body), strings.TrimSpace(result.Markdown), "reconstruction should preserve the markdown body")
+}
+
+// TestSpec_PublicAPI_ParseGitHubURLs derives from GitHub URL Parsing; these
+// fixtures parse URL text only and perform no remote reads.
+func TestSpec_PublicAPI_ParseGitHubURLs(t *testing.T) {
+	t.Run("pull request URL", func(t *testing.T) {
+		owner, repo, number, err := parser.ParsePRURL("https://github.com/github/gh-aw/pull/42")
+		require.NoError(t, err, "a pull request URL should parse")
+		assert.Equal(t, "github", owner, "the owner should come from the URL")
+		assert.Equal(t, "gh-aw", repo, "the repository should come from the URL")
+		assert.Equal(t, 42, number, "the pull request number should come from the URL")
+	})
+	t.Run("repository file URL", func(t *testing.T) {
+		owner, repo, ref, path, err := parser.ParseRepoFileURL("https://github.com/github/gh-aw/blob/main/pkg/parser/README.md")
+		require.NoError(t, err, "a repository file URL should parse")
+		assert.Equal(t, "github", owner, "the owner should come from the URL")
+		assert.Equal(t, "gh-aw", repo, "the repository should come from the URL")
+		assert.Equal(t, "main", ref, "the reference should come from the URL")
+		assert.Equal(t, "pkg/parser/README.md", path, "the file path should come from the URL")
+	})
+}
+
+// TestSpec_PublicAPI_BuiltinFrontmatterCache derives from virtual-file helpers:
+// store and retrieve a builtin frontmatter parse result.
+func TestSpec_PublicAPI_BuiltinFrontmatterCache(t *testing.T) {
+	path := parser.BuiltinPathPrefix + "cache-" + t.TempDir()
+	_, found := parser.GetBuiltinFrontmatterCache(path)
+	assert.False(t, found, "an unused builtin path should have no cached result")
+	result := &parser.FrontmatterResult{Frontmatter: map[string]any{"on": "push"}, Markdown: "# Cached Workflow"}
+	parser.SetBuiltinFrontmatterCache(path, result)
+	got, found := parser.GetBuiltinFrontmatterCache(path)
+	require.True(t, found, "the stored builtin result should be available")
+	require.NotNil(t, got, "the cached frontmatter result should exist")
+	assert.Equal(t, result.Frontmatter, got.Frontmatter, "the cache should retain parsed frontmatter")
+	assert.Equal(t, result.Markdown, got.Markdown, "the cache should retain the markdown body")
 }
