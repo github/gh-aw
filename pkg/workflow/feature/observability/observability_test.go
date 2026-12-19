@@ -150,9 +150,8 @@ func TestDecode_GitHubAppAuthForms(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.NotNil(t, cfg.GitHubApp)
-		assert.False(t, cfg.GitHubApp.IsOIDC())
-		cred := cfg.GitHubApp.CredentialConfig()
-		require.NotNil(t, cred)
+		assert.True(t, cfg.GitHubApp.HasRequiredCredentials())
+		cred := cfg.GitHubApp
 		assert.Equal(t, "${{ vars.APP_ID }}", cred.AppID)
 		assert.Equal(t, "${{ secrets.APP_KEY }}", cred.PrivateKey)
 		assert.True(t, cred.IgnoreIfMissing)
@@ -168,8 +167,7 @@ func TestDecode_GitHubAppAuthForms(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.NotNil(t, cfg.GitHubApp)
-		assert.True(t, cfg.GitHubApp.IsOIDC())
-		assert.Nil(t, cfg.GitHubApp.CredentialConfig())
+		assert.False(t, cfg.GitHubApp.HasRequiredCredentials())
 		assert.Equal(t, "api://AzureADTokenExchange", cfg.GitHubApp.Audience)
 	})
 }
@@ -324,8 +322,8 @@ func TestResolve_ImportPrecedenceAndLocalOnlyFields(t *testing.T) {
 	}, resolved.ResourceAttributes)
 
 	require.NotNil(t, resolved.GitHubApp)
-	require.NotNil(t, resolved.GitHubApp.CredentialConfig())
-	assert.Equal(t, "${{ vars.FIRST_APP_ID }}", resolved.GitHubApp.CredentialConfig().AppID)
+	require.NotNil(t, resolved.GitHubAppCredentials())
+	assert.Equal(t, "${{ vars.FIRST_APP_ID }}", resolved.GitHubAppCredentials().AppID)
 
 	// Workload identity stays strictly local to main.
 	require.NotNil(t, resolved.WorkloadIdentity)

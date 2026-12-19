@@ -349,7 +349,7 @@ func validateSafeOutputsAllowWorkflows(safeOutputs *SafeOutputsConfig) error {
 	safeOutputsAllowWorkflowsValidationLog.Printf("allow-workflows: true found on: %s", strings.Join(handlers, ", "))
 
 	// Check if GitHub App is configured with required fields
-	if !safeOutputs.TokenBroker && (safeOutputs.GitHubApp == nil || safeOutputs.GitHubApp.AppID == "" || safeOutputs.GitHubApp.PrivateKey == "") {
+	if !safeOutputs.TokenBroker && !safeOutputs.GitHubApp.HasRequiredCredentials() {
 		safeOutputsAllowWorkflowsValidationLog.Print("allow-workflows requires github-app but none configured")
 		return fmt.Errorf(
 			"safe-outputs.%s.allow-workflows: requires a GitHub App to be configured.\n"+

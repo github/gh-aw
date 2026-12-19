@@ -411,6 +411,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 					map[string]any{"name": "Author setup", "run": "echo setup", "if": "always()"},
 					map[string]any{"name": "Author executor", "run": "echo effect"},
 				},
+				"github-app": map[string]any{"client-id": "Iv1.notify", "workload-federation": true},
 			}},
 		})
 		_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: config}, false)
@@ -419,10 +420,15 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 		require.True(t, exists)
 		steps := strings.Join(job.Steps, "")
 		require.Less(t, strings.Index(steps, "id: authorize_notify"), strings.Index(steps, "name: Author setup"))
-		require.Equal(t, 2, strings.Count(steps, "steps.authorize_notify.outputs.authorized == 'true'"))
+		gates := strings.Count(steps, "steps.authorize_notify.outputs.authorized == 'true'")
 		if staged {
+			require.Equal(t, 2, gates)
+			require.NotContains(t, steps, "safe-job-app-token")
 			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token:")
 		} else {
+			require.Equal(t, 3, gates)
+			require.Less(t, strings.Index(steps, "id: authorize_notify"), strings.Index(steps, "id: safe-job-app-token"))
+			require.Less(t, strings.Index(steps, "id: safe-job-app-token"), strings.Index(steps, "name: Author setup"))
 			require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 		}
 	}

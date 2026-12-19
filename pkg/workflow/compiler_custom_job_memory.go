@@ -91,7 +91,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	if cfg.CommentMemory {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
 			memoryLines = append(memoryLines, configLines...)
-			memoryLines = append(memoryLines, generateCommentMemoryRestoreLines(data, c.pinServices())...)
+			memoryLines = append(memoryLines, c.generateCommentMemoryRestoreLines(data, jobName)...)
 		}
 	}
 
@@ -200,21 +200,19 @@ func (c *compilation) generateRepoMemoryRestoreLines(data *WorkflowData, jobName
 // generateCommentMemoryRestoreLines produces a read-only comment-memory prepare step
 // for a custom job. The step fetches the comment-memory content from GitHub and
 // materialises it as local files — the same operation performed in the agent job.
-func generateCommentMemoryRestoreLines(data *WorkflowData, pins ...actionPinServices) []string {
+func (c *compilation) generateCommentMemoryRestoreLines(data *WorkflowData, jobName string) []string {
 	if data.EffectiveTools().Memory.Comment == nil {
 		return nil
 	}
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
-	}
 
 	var lines []string
+	stepID := "comment-memory-restore-app-token"
+	lines = append(lines, c.buildCommentMemoryAppTokenMintStep(data, jobName, stepID)...)
 	lines = append(lines, "      # restore-memory: comment-memory (read-only restore)\n")
 	lines = append(lines, "      - name: Prepare comment memory files\n")
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	lines = append(lines, "        with:\n")
-	lines = append(lines, fmt.Sprintf("          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)))
+	lines = append(lines, fmt.Sprintf("          github-token: %s\n", commentMemoryGitHubToken(data, stepID)))
 	lines = append(lines, "          script: |\n")
 	lines = append(lines, "            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	lines = append(lines, "            setupGlobals(core, github, context, exec, io, getOctokit);\n")

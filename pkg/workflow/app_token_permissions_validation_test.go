@@ -391,11 +391,9 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	data := &WorkflowData{
 		Observability: observability.Resolved{
 			State: observability.StateConfigured,
-			GitHubApp: &observability.GitHubAppAuth{
-				Credentials: &GitHubAppConfig{
-					AppID:      "app-id",
-					PrivateKey: "private-key",
-				},
+			GitHubApp: &GitHubAppConfig{
+				AppID:      "app-id",
+				PrivateKey: "private-key",
 			},
 		},
 	}

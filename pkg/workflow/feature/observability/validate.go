@@ -154,7 +154,7 @@ func (r Resolved) ValidateWorkloadIdentity() error {
 	default:
 		return errors.New("observability.otlp.workload-identity.provider must be google or azure. Azure example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: azure\n      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}\n      azure-client-id: ${{ vars.AZURE_CLIENT_ID }}")
 	}
-	if r.GitHubApp != nil && r.GitHubApp.CredentialConfig() != nil {
+	if r.GitHubApp.HasRequiredCredentials() {
 		return errors.New("observability.otlp.workload-identity cannot be combined with GitHub App credentials; use one authentication method only. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
 	}
 	return nil

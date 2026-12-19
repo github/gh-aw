@@ -36,7 +36,7 @@ Every `actions/create-github-app-token` step needs explicit `repositories` and `
 
 Use pre-steps when later checkout or setup must consume outputs from a step in the same job.
 
-For compiler-managed token wiring, give the official `actions/create-github-app-token` action the reserved `id: create-token`. Only that action with that ID triggers token wiring and automatic OIDC permissions; similarly named third-party actions do not. The compiler prefers this step's output for compiler-owned default GitHub token bindings later in the same job. Authored step environments and explicit credentials are left unchanged. It also adds `id-token: write` to the minting job unless `id-token: none` is set or `safe-outputs.id-token: none` disables automatic grants.
+For compiler-managed token wiring, give the official `actions/create-github-app-token` action the reserved `id: create-token`. Only that action with that ID triggers token wiring and automatic OIDC permissions; similarly named third-party actions do not. The compiler prefers this step's output for compiler-owned default GitHub token bindings later in the same job. Authored step environments and explicit credentials are left unchanged. It also adds `id-token: write` to the minting job unless an authored permission restriction conflicts or `safe-outputs.id-token: none` disables automatic grants.
 
 ```yaml wrap
 permissions:
