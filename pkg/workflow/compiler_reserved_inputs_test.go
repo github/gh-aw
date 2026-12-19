@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/triggers"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,7 +53,7 @@ func TestValidateReservedWorkflowInputs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Triggers: summarizeTriggers(map[string]any{
+				Triggers: triggers.Summarize(map[string]any{
 					"on": map[string]any{
 						tc.trigger: map[string]any{
 							"inputs": map[string]any{tc.input: map[string]any{"type": "string"}},
@@ -70,7 +72,7 @@ func TestValidateReservedWorkflowInputs(t *testing.T) {
 	}
 
 	require.NoError(t, validateReservedWorkflowInputs(&WorkflowData{
-		Triggers: summarizeTriggers(map[string]any{"on": map[string]any{
+		Triggers: triggers.Summarize(map[string]any{"on": map[string]any{
 			"workflow_dispatch": map[string]any{"inputs": map[string]any{"task": map[string]any{"type": "string"}}},
 		}}),
 	}))

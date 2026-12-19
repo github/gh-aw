@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -128,12 +129,6 @@ func TestPullRequestTargetBoundedForkAdmissionShorthand(t *testing.T) {
 	}
 }
 
-func TestHasSupportedPullRequestTargetForksRejectsMalformedValues(t *testing.T) {
-	for _, forks := range []any{nil, true, 1, []any{nil}, []any{true}, []any{"*", "trusted/repo*"}, map[string]any{"author-association": []any{"OWNER"}}} {
-		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{"forks": forks}), "forks: %#v", forks)
-	}
-}
-
 func TestPullRequestTargetWildcardWarning(t *testing.T) {
 	for _, forks := range []any{"*", []any{"*"}, []any{"trusted/repo", "*"}, []any{"*", "trusted/*"}} {
 		for _, strict := range []bool{false, true} {
@@ -151,7 +146,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				Triggers: summarizeTriggers(frontmatter),
+				Triggers: triggers.Summarize(frontmatter),
 				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 				WorkflowPolicy: workflowpolicy.Resolved{
 					StrictDisabled: !strict,

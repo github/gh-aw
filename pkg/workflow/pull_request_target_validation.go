@@ -39,16 +39,12 @@
 package workflow
 
 import (
-	"regexp"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/checkoutpolicy"
 )
 
 var pullRequestTargetLog = logger.New("workflow:pull_request_target_validation")
-
-var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\*)$`)
 
 // validatePullRequestTargetTrigger validates security requirements for pull_request_target triggers.
 //
@@ -191,26 +187,6 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 
 	return nil
-}
-
-func hasSupportedPullRequestTargetForks(trigger map[string]any) bool {
-	if _, hasForks := trigger["forks"]; !hasForks {
-		return true
-	}
-	switch forks := trigger["forks"].(type) {
-	case string:
-		return forks == "*" || boundedForkPattern.MatchString(forks)
-	case []any:
-		for _, fork := range forks {
-			pattern, ok := fork.(string)
-			if !ok || (pattern != "*" && !boundedForkPattern.MatchString(pattern)) {
-				return false
-			}
-		}
-		return true
-	default:
-		return false
-	}
 }
 
 func dangerouslyAllowsFeatureFlag(features map[string]any, flag constants.FeatureFlag) bool {

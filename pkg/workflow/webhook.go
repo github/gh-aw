@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var webhookLog = logger.New("workflow:webhook")
@@ -189,14 +190,14 @@ func parseWebhookSubscription(raw any, path, event, workflowID string, definitio
 }
 
 func webhookOnConfig(on any) (map[string]any, error) {
-	for _, name := range rawOnSectionTriggerNames(on) {
+	for _, name := range triggers.RawNames(on) {
 		if (isWebhookTrigger(name) && name != "discussion") || name == "repos" || name == "orgs" {
 			return nil, fmt.Errorf("on.%s is not supported; define %s under on.gateway-dispatch", name, name)
 		}
 	}
 	onMap, ok := on.(map[string]any)
 	if !ok {
-		if slices.Contains(rawOnSectionTriggerNames(on), "gateway-dispatch") {
+		if slices.Contains(triggers.RawNames(on), "gateway-dispatch") {
 			return nil, errors.New("on.gateway-dispatch requires mapping syntax with at least one nested gateway trigger")
 		}
 		return nil, nil

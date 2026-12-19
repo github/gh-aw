@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -95,7 +96,7 @@ func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 			var frontmatter map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(tt.on), &frontmatter))
 			workflowData := &WorkflowData{
-				Triggers:                    summarizeTriggers(frontmatter),
+				Triggers:                    triggers.Summarize(frontmatter),
 				ConcurrencyJobDiscriminator: tt.discriminator,
 			}
 			if tt.safeOutputs {

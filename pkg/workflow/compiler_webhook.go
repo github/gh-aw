@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/triggers"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,7 +54,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	displayOn := maps.Clone(on)
 	addDisplayImportedSkipSearchGates(displayOn, data)
 	data.Triggers.YAML = c.extractTopLevelYAMLSection(map[string]any{"on": displayOn}, "on")
-	data.Triggers.Names = TriggerNames(on)
+	data.Triggers.Names = triggers.Names(on)
 	return frontmatter, nil
 }
 

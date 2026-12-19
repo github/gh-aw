@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +18,7 @@ func workQueueObserverSlice() workqueueslice.Resolved {
 }
 
 func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
-	resolved := captureWorkQueue(frontmatter, tools, summarizeTriggers(frontmatter))
+	resolved := captureWorkQueue(frontmatter, tools, triggers.Summarize(frontmatter))
 	return resolved, resolved.DecodeError()
 }
 

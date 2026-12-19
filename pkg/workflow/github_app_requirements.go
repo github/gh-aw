@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var githubAppRequirementsLog = logger.New("workflow:github_app_requirements")
@@ -154,28 +155,6 @@ var commandTriggerDefaultWebhookEvents = []string{"issues", "issue_comment", "pu
 // "label_command:" trigger listens to by default.
 var labelCommandDefaultWebhookEvents = []string{"issues", "pull_request", "discussion"}
 
-// rawOnSectionTriggerNames extracts the top-level trigger key(s) from a workflow's
-// "on" frontmatter value, which may be a string, a list of strings, or a mapping of
-// trigger name to trigger configuration.
-func rawOnSectionTriggerNames(onValue any) []string {
-	var names []string
-	switch value := onValue.(type) {
-	case string:
-		names = append(names, value)
-	case []any:
-		for _, item := range value {
-			if name, ok := item.(string); ok {
-				names = append(names, name)
-			}
-		}
-	case map[string]any:
-		for name := range value {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 // NormalizeGitHubAppWebhookEvents extracts the set of GitHub App webhook events that
 // a workflow's "on:" frontmatter section requires. It expands gh-aw's compiler-only
 // command trigger shorthands ("/name" slash command strings, "command:", and
@@ -196,7 +175,7 @@ func NormalizeGitHubAppWebhookEvents(onValue any) []string {
 		}
 	}
 
-	for _, name := range rawOnSectionTriggerNames(onValue) {
+	for _, name := range triggers.RawNames(onValue) {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue

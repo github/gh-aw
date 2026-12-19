@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
 
@@ -123,7 +124,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
-	data.Triggers.Names = TriggerNames(commandEventsMap)
+	data.Triggers.Names = triggers.Names(commandEventsMap)
 	data.Triggers.LabelFilters = decodeLabelFilters(commandEventsMap)
 	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
@@ -225,8 +226,8 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
-	data.Triggers.Names = TriggerNames(labelEventsMap)
-	data.Triggers.HasDispatchInputs = len(triggerInputs(labelEventsMap["workflow_dispatch"])) > 0
+	data.Triggers.Names = triggers.Names(labelEventsMap)
+	data.Triggers.HasDispatchInputs = len(triggers.Inputs(labelEventsMap["workflow_dispatch"])) > 0
 	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {

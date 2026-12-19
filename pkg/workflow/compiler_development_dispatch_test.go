@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			var source map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(tc.on), &source))
 			data := &WorkflowData{
-				Triggers: summarizeTriggers(source),
+				Triggers: triggers.Summarize(source),
 			}
 			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}
 			data.Triggers.YAML = tc.on

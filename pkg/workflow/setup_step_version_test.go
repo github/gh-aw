@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 func TestGetVersionForSetup(t *testing.T) {
@@ -168,7 +169,7 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 		for _, tt := range tests {
 			t.Run(string(mode)+"/"+tt.name, func(t *testing.T) {
 				c := NewFileCompiler(CompilerOptions{ActionMode: mode})
-				data := &WorkflowData{DisplayName: "my-workflow", Triggers: summarizeTriggers(map[string]any{"on": tt.on})}
+				data := &WorkflowData{DisplayName: "my-workflow", Triggers: triggers.Summarize(map[string]any{"on": tt.on})}
 
 				combined := strings.Join(c.standaloneSteps().generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 				if tt.wantContext && !strings.Contains(combined, "GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}") {

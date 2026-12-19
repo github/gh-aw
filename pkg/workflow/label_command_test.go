@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -348,7 +349,7 @@ func TestSlashAndLabelCommandFiltersMergedActions(t *testing.T) {
 		"label_command": "approved",
 		"issues":        issues,
 	}}
-	data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+	data := &WorkflowData{Triggers: triggers.Summarize(frontmatter)}
 	require.NoError(t, NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md"))
 	assert.Equal(t, []any{"unlabeled"}, issues["types"])
 	assert.Contains(t, data.If, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")

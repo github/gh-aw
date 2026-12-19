@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
 
@@ -182,7 +183,7 @@ func adaptiveRoutingPullRequestTriggers(onSection string) ([]string, bool) {
 	}
 	var excluded []string
 	hasOther := false
-	for _, rawName := range rawOnSectionTriggerNames(onValue) {
+	for _, rawName := range triggers.RawNames(onValue) {
 		name := strings.TrimSpace(rawName)
 		if name == "" {
 			continue

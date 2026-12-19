@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/triggers"
+
 	"encoding/json"
 	"strings"
 	"testing"
@@ -63,7 +65,7 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "shorthand-workflow", config.Name)
 		assert.NotContains(t, config.ToMap(), "on")
-		assert.Equal(t, []string{"workflow_dispatch"}, TriggerNames(trigger))
+		assert.Equal(t, []string{"workflow_dispatch"}, triggers.Names(trigger))
 		assert.NotContains(t, config.ToMap(), "excluded-env")
 
 		after, err := json.Marshal(frontmatter)

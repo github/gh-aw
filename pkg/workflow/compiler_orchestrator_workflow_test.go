@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1482,7 +1483,7 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Tools:    NewTools(map[string]any{}),
-		Triggers: summarizeTriggers(frontmatter),
+		Triggers: triggers.Summarize(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
@@ -1508,7 +1509,7 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Tools:    NewTools(map[string]any{}),
-		Triggers: summarizeTriggers(frontmatter),
+		Triggers: triggers.Summarize(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
@@ -1534,7 +1535,7 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Tools:    NewTools(map[string]any{}),
-		Triggers: summarizeTriggers(frontmatter),
+		Triggers: triggers.Summarize(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
@@ -1559,7 +1560,7 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Tools:    NewTools(map[string]any{}),
-		Triggers: summarizeTriggers(frontmatter),
+		Triggers: triggers.Summarize(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
@@ -2244,7 +2245,7 @@ func TestExtractDispatchItemNumber(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := summarizeTriggers(tt.frontmatter).HasDispatchItemNumber
+			got := triggers.Summarize(tt.frontmatter).HasDispatchItemNumber
 			assert.Equal(t, tt.want, got)
 		})
 	}
