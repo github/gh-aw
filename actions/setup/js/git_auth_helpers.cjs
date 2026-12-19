@@ -385,7 +385,13 @@ async function pushWithRuntimeCheckoutToken(repo, token, args, options) {
     ...args.slice(1, -1),
     `refs/heads/${ref}:refs/heads/${ref}`,
   ];
-  const env = { ...process.env, ...(options.env || {}) };
+  /** @type {Record<string, string>} */
+  const env = Object.fromEntries(
+    Object.entries({ ...process.env, ...(options.env || {}) }).filter(
+      /** @param {[string, string | undefined]} entry @returns {entry is [string, string]} */
+      entry => typeof entry[1] === "string"
+    )
+  );
   const count = Number(env.GIT_CONFIG_COUNT || "0");
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid GIT_CONFIG_COUNT for runtime checkout push");
   const encoded = Buffer.from(`x-access-token:${token}`).toString("base64");
