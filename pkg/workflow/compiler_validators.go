@@ -20,7 +20,8 @@ import (
 
 // Preserve compiler diagnostics for structured errors, leaving parser errors intact.
 func wrapConditionValidationError(err error) error {
-	if e, ok := err.(*conditions.ValidationError); ok {
+	var e *conditions.ValidationError
+	if errors.As(err, &e) {
 		return NewValidationError(e.Field, e.Value, e.Reason, e.Suggestion)
 	}
 	return err
