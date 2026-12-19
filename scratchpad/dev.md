@@ -470,7 +470,7 @@ The compiler validates that `secrets.*` expressions are not used unsafely in `st
 **Implementation**: `pkg/workflow/strict_mode_steps_validation.go` — `Compiler.validateStepsSecrets()`; called from `pkg/workflow/compiler_orchestrator_engine.go`.
 
 **Error message** (strict mode):
-```
+```text
 strict mode: secrets expressions detected in 'steps' section may be leaked to the agent job.
 Found: ${{ secrets.MY_SECRET }}.
 Operations requiring secrets must be moved to a separate job outside the agent job,
