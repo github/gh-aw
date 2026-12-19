@@ -736,7 +736,7 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData, result *CompileResult) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
 | `RoutingHistoryBranchName` | `func(workflowID string) (string, bool)` | Returns the routing history branch for a valid workflow ID; invalid IDs return false. |
 | `WithLint` | `func(enabled bool) CompilerOption` | Enables or disables built-in AST linting independently of compiler validation. |
-| `WorkQueuePolicies.IssueMirroringEnabled` | `func(policies WorkQueuePolicies) IssueMirroringEnabled() bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |
+| `WorkQueuePolicies.IssueMirroringEnabled` | `func (policies WorkQueuePolicies) IssueMirroringEnabled() bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |
 
 ## Usage Examples
 
