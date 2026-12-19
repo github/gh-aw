@@ -20,7 +20,7 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 }
 
 func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
-	if !c.ghesArtifactCompat || data == nil {
+	if c.split || !c.ghesArtifactCompat || data == nil {
 		return "job"
 	}
 	var parsed map[string]any

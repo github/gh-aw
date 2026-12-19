@@ -1,5 +1,9 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 var assignToAgentHandler = staticSafeOutput[AssignToAgentConfig]{
 	key: "assign-to-agent", fieldName: "AssignToAgent",
 	field: func(cfg *SafeOutputsConfig) **AssignToAgentConfig { return &cfg.AssignToAgent },
@@ -16,7 +20,7 @@ var assignToAgentHandler = staticSafeOutput[AssignToAgentConfig]{
 		if staged {
 			return stagedFilterReads(len(c.RequiredLabels) > 0)
 		}
-		return NewPermissionsIssuesWrite()
+		return permissions.NewIssuesWrite()
 	},
 	build: func(_ *SafeOutputsConfig, c *AssignToAgentConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -50,7 +54,7 @@ var assignToUserHandler = staticSafeOutput[AssignToUserConfig]{
 	managerOptional: true,
 	outputs:         map[string]string{"assign_to_user_assigned": "assigned"},
 	repoTarget:      (*AssignToUserConfig).RepoTarget,
-	permissions:     filteredPermissions(NewPermissionsIssuesWrite, (*AssignToUserConfig).HasIssueFilters),
+	permissions:     filteredPermissions(permissions.NewIssuesWrite, (*AssignToUserConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *AssignToUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -74,7 +78,7 @@ var unassignFromUserHandler = staticSafeOutput[UnassignFromUserConfig]{
 	parse:           (*Compiler).parseUnassignFromUserConfig,
 	managerOptional: true,
 	repoTarget:      (*UnassignFromUserConfig).RepoTarget,
-	permissions:     filteredPermissions(NewPermissionsIssuesWrite, (*UnassignFromUserConfig).HasIssueFilters),
+	permissions:     filteredPermissions(permissions.NewIssuesWrite, (*UnassignFromUserConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *UnassignFromUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -97,7 +101,7 @@ var createAgentSessionHandler = staticSafeOutput[CreateAgentSessionConfig]{
 	field:       func(cfg *SafeOutputsConfig) **CreateAgentSessionConfig { return &cfg.CreateAgentSessions },
 	base:        (*CreateAgentSessionConfig).SafeOutputBase,
 	parse:       (*Compiler).parseAgentSessionConfig,
-	permissions: fixedPermissions[CreateAgentSessionConfig](NewPermissionsIssuesWrite),
+	permissions: fixedPermissions[CreateAgentSessionConfig](permissions.NewIssuesWrite),
 	constraints: createAgentSessionConstraints,
 	repoTarget: func(c *CreateAgentSessionConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}

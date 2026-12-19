@@ -32,6 +32,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -167,16 +168,16 @@ func TestFormal_P1_InputSanitizationRequired(t *testing.T) {
 // SG-02: AI agents must have no direct write access.  validateDangerousPermissions
 // must reject every write-capable scope on the agent job.
 func TestFormal_P2_AgentHasNoWritePermissions(t *testing.T) {
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		// id-token is used for OIDC authentication and does not grant repo write access.
 		// metadata is implicitly read-only and excluded from the rejection rule.
 		if scope == PermissionIdToken || scope == PermissionMetadata {
 			continue
 		}
 		t.Run(string(scope), func(t *testing.T) {
-			perms := NewPermissions()
+			perms := permissions.New()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 			require.Error(t, err, "agent job scope %s:write must be rejected", scope)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -213,20 +214,20 @@ func TestFormal_P3_NetworkDomainAllowlist(t *testing.T) {
 // must also be accepted.
 func TestFormal_P4_DefaultPermissionsMinimal(t *testing.T) {
 	// Default (empty) permissions must contain no write grants.
-	perms := NewPermissions()
-	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+	perms := permissions.New()
+	err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 	require.NoError(t, err, "default (empty) permissions must contain no write grants")
 
 	// All-read permissions must also pass validation.
-	readAllPerms := NewPermissions()
-	for _, scope := range GetAllPermissionScopes() {
+	readAllPerms := permissions.New()
+	for _, scope := range permissions.TokenScopes() {
 		// id-token is treated as write-or-absent by GitHub Actions, so skip it here.
 		if scope == PermissionIdToken {
 			continue
 		}
 		readAllPerms.Set(scope, PermissionRead)
 	}
-	err = validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, readAllPerms)
+	err = validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, readAllPerms)
 	require.NoError(t, err, "read-only permissions must be accepted for the agent job")
 }
 

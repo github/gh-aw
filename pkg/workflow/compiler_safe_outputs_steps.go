@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs_steps")
@@ -246,7 +247,7 @@ func (c *compilation) addAppTokenMintingSteps(data *WorkflowData) []string {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			commentMemory.GitHubApp,
-			NewPermissionsIssuesWrite(),
+			permissions.NewIssuesWrite(),
 			"",
 			"",
 			"Generate GitHub App token (comment-memory)",
@@ -277,7 +278,7 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) [
 			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 				"safe_outputs",
 				tool.GitHubApp,
-				NewPermissionsContentsWrite(),
+				permissions.NewContentsWrite(),
 				"",
 				"",
 				fmt.Sprintf("Generate GitHub App token (dispatch-repository %s)", toolKey),

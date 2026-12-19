@@ -103,7 +103,11 @@ func RunListWorkflows(ctx context.Context, repo, path, pattern string, verbose b
 	}
 
 	listWorkflowsLog.Printf("Found %d markdown workflow files", len(mdFiles))
-	if len(mdFiles) == 0 {
+	var callers []WorkflowListItem
+	if !isRemote && labelFilter == "" && !staleOnly {
+		callers = matchingSplitCallers(path, pattern)
+	}
+	if len(mdFiles) == 0 && len(callers) == 0 {
 		if jsonOutput {
 			// Output empty array for JSON
 			output := []WorkflowListItem{}
@@ -119,7 +123,8 @@ func RunListWorkflows(ctx context.Context, repo, path, pattern string, verbose b
 		fmt.Fprintf(os.Stderr, "Found %d markdown workflow files\n", len(mdFiles))
 	}
 
-	return outputWorkflowList(buildWorkflowList(mdFiles, path, pattern, labelFilter, staleOnly, isRemote), jsonOutput)
+	items := buildWorkflowList(mdFiles, path, pattern, labelFilter, staleOnly, isRemote)
+	return outputWorkflowList(append(items, callers...), jsonOutput)
 }
 
 func listWorkflowFiles(ctx context.Context, repo, path, pattern string, verbose, jsonOutput bool) ([]string, bool, error) {

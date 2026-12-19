@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -140,7 +141,7 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: `"on": "workflow_dispatch"`},
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead, PermissionPullRequests: PermissionRead}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead, PermissionPullRequests: PermissionRead}),
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "${{ github.event.inputs.trigger_ref }}",
@@ -240,7 +241,7 @@ func TestWorkflowCallSafeOutputsAppTokenUsesRepositoryOwnerSource(t *testing.T) 
 		DisplayName: "workflow-call-safe-outputs",
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call: {}`},
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead}),
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "${{ inputs.target_repository }}",

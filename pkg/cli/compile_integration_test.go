@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/github/gh-aw/pkg/fileutil"
+	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/stretchr/testify/require"
 )
 
 // extractHandlerConfig parses the GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG value from a compiled
@@ -221,6 +224,147 @@ func setupIntegrationTest(t *testing.T) *integrationTestSetup {
 		workflowsDir: workflowsDir,
 		cleanup:      cleanup,
 	}
+}
+
+func TestSplitWorkflowDeploymentIntegration(t *testing.T) {
+	setup := setupIntegrationTest(t)
+	defer setup.cleanup()
+	const path = ".github/workflows/triage.lock.yml"
+	const source = ".github/workflows/triage.md"
+	const pin = "0123456789012345678901234567890123456789"
+	compile := func(prompt string, args ...string) *splitDeployment {
+		t.Helper()
+		require.NoError(t, os.WriteFile(source, []byte("---\non:\n  issues:\n    types: [opened]\n  workflow_dispatch:\n---\n# Triage\n"+prompt), 0600))
+		args = append([]string{"compile", "--action-tag", pin, source}, args...)
+		out, err := exec.Command(setup.binaryPath, args...).CombinedOutput()
+		require.NoError(t, err, string(out))
+		lock, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(lock), "GH_AW_INFO_WORKFLOW_SHA: ${{ job.workflow_sha }}")
+		require.Contains(t, string(lock), prompt)
+		plan, err := workflow.NewSplitCallerPlan(lock, "platform/ops", path, "stable", "v1", []string{"issues"})
+		require.NoError(t, err)
+		return &splitDeployment{path: path, plan: plan, repo: "platform/ops", source: "platform/ops/" + path + "@stable"}
+	}
+	initial := compile("Central instruction.", "--split")
+	upgrade := compile("Updated instruction.")
+	consumer := filepath.Join(setup.tempDir, "consumer")
+	require.NoError(t, os.Mkdir(consumer, 0755))
+	require.NoError(t, os.Chdir(consumer))
+	testSplitDeploymentRetry(t, initial, upgrade)
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	out, err := exec.Command(setup.binaryPath, "compile", "--purge").CombinedOutput()
+	require.NoError(t, err, string(out))
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	require.NoFileExists(t, source)
+}
+
+func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
+	t.Helper()
+	path := initial.path
+	require.NoError(t, exec.Command("git", "init", "-q", "--initial-branch=main").Run())
+	require.NoError(t, exec.Command("git", "init", "-q", "--bare", "../origin.git").Run())
+	require.NoError(t, exec.Command("git", "remote", "add", "origin", "../origin.git").Run())
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "commit.gpgsign")
+	t.Setenv("GIT_CONFIG_VALUE_0", "false")
+	require.NoError(t, exec.Command("git", "config", "user.name", "Test").Run())
+	require.NoError(t, exec.Command("git", "config", "user.email", "test@example.com").Run())
+	output, err := exec.Command("git", "commit", "-q", "--allow-empty", "-m", "Initial").CombinedOutput()
+	require.NoError(t, err, string(output))
+	original, create := splitDeployAPI, createPRRunGHContextWithHost
+	t.Cleanup(func() { splitDeployAPI, createPRRunGHContextWithHost = original, create })
+	const sha = "0123456789012345678901234567890123456789"
+	var proposed []byte
+	var body string
+	createPRRunGHContextWithHost = func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		if args[0] == "repo" {
+			return []byte(`{"owner":{"login":"team"},"name":"app"}`), nil
+		}
+		require.Empty(t, body, "must not open another PR on retry")
+		for i, arg := range args {
+			if arg == "--body-file" {
+				content, err := os.ReadFile(args[i+1])
+				require.NoError(t, err)
+				body = string(content)
+			}
+		}
+		require.Contains(t, body, initial.prMarker())
+		var err error
+		proposed, err = os.ReadFile(path)
+		require.NoError(t, err)
+		return []byte("https://github.com/team/app/pull/42"), nil
+	}
+	splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[1] == "/repos/team/app/contents/"+path+"?ref="+sha {
+			return proposed, nil
+		}
+		require.Equal(t, "/repos/team/app/pulls?state=open&base=main&per_page=100", args[1])
+		require.Contains(t, args, "--paginate")
+		require.Contains(t, args, "--slurp")
+		if proposed == nil {
+			return []byte("[[]]"), nil
+		}
+		encoded, err := json.Marshal(body)
+		require.NoError(t, err)
+		return []byte(`[[],[{"number":42,"body":` + string(encoded) + `,"head":{"sha":"` + sha + `","repo":{"full_name":"team/app"}}}]]`), nil
+	}
+	reason, err := deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: initial})
+	require.NoError(t, err)
+	require.Equal(t, "new_split_deployment", reason)
+	before := proposed
+	require.Contains(t, string(before), "platform/ops/"+path+"@stable")
+	require.NotContains(t, string(before), "Central instruction.")
+	require.NotContains(t, string(before), "workflow_dispatch")
+	require.NoFileExists(t, path)
+	proposed = append([]byte("# Review comment\n"), before...)
+	reason, err = deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: upgrade})
+	require.NoError(t, err)
+	require.Equal(t, "compatible_open_pr", reason)
+	require.NoFileExists(t, path)
+	proposed = bytes.ReplaceAll(before, []byte("@stable"), []byte("@previous"))
+	reason, err = upgrade.install(t.Context(), "team/app", false)
+	require.NoError(t, err)
+	require.Equal(t, "new_split_deployment", reason)
+	proposed = nil
+	reason, err = upgrade.install(t.Context(), "team/app", false)
+	require.NoError(t, err)
+	require.Equal(t, "compatible", reason)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}
+
+func TestSplitGHESConflictIntegration(t *testing.T) {
+	setup := setupIntegrationTest(t)
+	defer setup.cleanup()
+	const source = ".github/workflows/triage.md"
+	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n# Triage\nReview."), 0600))
+	out, err := exec.Command(setup.binaryPath, "compile", "--split", "--ghes", source).CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "GitHub Enterprise Server compatibility mode")
+	require.NoFileExists(t, ".github/workflows/triage.lock.yml")
+}
+
+func TestSplitWorkflowCallConflictIntegration(t *testing.T) {
+	setup := setupIntegrationTest(t)
+	defer setup.cleanup()
+	const source = ".github/workflows/existing.md"
+	const lock = ".github/workflows/existing.lock.yml"
+	require.NoError(t, os.WriteFile(source, []byte("---\non:\n  workflow_dispatch:\n  workflow_call:\n---\n# Existing\nReview."), 0600))
+	out, err := exec.Command(setup.binaryPath, "compile", source).CombinedOutput()
+	require.NoError(t, err, string(out))
+	before, err := os.ReadFile(lock)
+	require.NoError(t, err)
+	out, err = exec.Command(setup.binaryPath, "compile", "--split", source).CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "--split generates its own on.workflow_call")
+	after, err := os.ReadFile(lock)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 }
 
 // TestCompileIntegration tests the compile command by executing the gh-aw CLI binary

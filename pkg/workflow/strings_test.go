@@ -70,61 +70,6 @@ func TestSortStrings_NilSlice(t *testing.T) {
 	assert.Nil(t, nilSlice, "SortStrings should handle nil slice without panic")
 }
 
-func TestSortPermissionScopes(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    []PermissionScope
-		expected []PermissionScope
-	}{
-		{
-			name:     "already sorted",
-			input:    []PermissionScope{"actions", "contents", "issues"},
-			expected: []PermissionScope{"actions", "contents", "issues"},
-		},
-		{
-			name:     "reverse order",
-			input:    []PermissionScope{"pull-requests", "issues", "contents"},
-			expected: []PermissionScope{"contents", "issues", "pull-requests"},
-		},
-		{
-			name:     "mixed order",
-			input:    []PermissionScope{"issues", "actions", "pull-requests", "contents"},
-			expected: []PermissionScope{"actions", "contents", "issues", "pull-requests"},
-		},
-		{
-			name:     "empty slice",
-			input:    []PermissionScope{},
-			expected: []PermissionScope{},
-		},
-		{
-			name:     "single element",
-			input:    []PermissionScope{"contents"},
-			expected: []PermissionScope{"contents"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Make a copy to avoid modifying the test case
-			result := make([]PermissionScope, len(tt.input))
-			copy(result, tt.input)
-
-			SortPermissionScopes(result)
-
-			assert.Equal(t, tt.expected, result, "SortPermissionScopes failed for test case: %s", tt.name)
-		})
-	}
-}
-
-func TestSortPermissionScopes_NilSlice(t *testing.T) {
-	var nilSlice []PermissionScope
-
-	// Should not panic with nil slice
-	SortPermissionScopes(nilSlice)
-
-	assert.Nil(t, nilSlice, "SortPermissionScopes should handle nil slice without panic")
-}
-
 func TestSanitizeWorkflowName(t *testing.T) {
 	tests := []struct {
 		name     string

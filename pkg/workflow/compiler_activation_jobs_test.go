@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -567,7 +568,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		Prompt:      PromptConfig{MarkdownContent: "# Test\n\nContent"},
 		Engine:      &EngineConfig{ID: "copilot"},
-		Permissions: NewPermissionsContentsReadIssuesWrite(),
+		Permissions: permissions.NewContentsReadIssuesWrite(),
 	}
 
 	job, _, err := compiler.buildMainJob(workflowData, activationResult{})

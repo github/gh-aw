@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -553,7 +554,7 @@ func TestTokenBrokerRequestRejectsCopilotRequestsPermission(t *testing.T) {
 	data := &WorkflowData{
 		TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
 	}
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 	permissions.Set(PermissionCopilotRequests, PermissionWrite)
 	require.ErrorIs(t, validateTokenBrokerRequestPermissions(data, permissions), errTokenBrokerRequestPermissionConflict)
 	permissions.Set(PermissionCopilotRequests, PermissionNone)

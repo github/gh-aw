@@ -38,6 +38,7 @@ var githubTokenExpressionPattern = actionslanguageservice.CredentialExpressionPa
 // It supports both string-only entries and object entries with per-skill auth.
 type Reference struct {
 	Skill       string            `json:"skill,omitempty"`
+	Enabled     *Condition        `json:"enabled,omitempty"`
 	GitHubToken string            `json:"github-token,omitempty"`
 	GitHubApp   *githubapp.Config `json:"github-app,omitempty"`
 }
@@ -191,10 +192,10 @@ func decodeObjectEntry(entry map[string]any, idx int) (Reference, error) {
 
 	for _, key := range slices.Sorted(maps.Keys(entry)) {
 		switch key {
-		case "skill", "github-token", "github-app":
+		case "skill", "github-token", "github-app", "enabled":
 			// allowed
 		default:
-			return Reference{}, fmt.Errorf("skills[%d].%s is not supported; allowed fields are skill, github-token, github-app", idx, key)
+			return Reference{}, fmt.Errorf("skills[%d].%s is not supported; allowed fields are skill, github-token, github-app, enabled", idx, key)
 		}
 	}
 
@@ -205,6 +206,13 @@ func decodeObjectEntry(entry map[string]any, idx int) (Reference, error) {
 	}
 
 	ref := Reference{Skill: strings.TrimSpace(skillSpec)}
+	if value, ok := entry["enabled"]; ok {
+		condition, err := decodeCondition(value)
+		if err != nil {
+			return Reference{}, fmt.Errorf("skills[%d].enabled: %w", idx, err)
+		}
+		ref.Enabled = condition
+	}
 	if tokenValue, hasToken := entry["github-token"]; hasToken {
 		token, ok := tokenValue.(string)
 		if !ok {

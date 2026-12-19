@@ -268,7 +268,7 @@ func purgeOrphanedLockFiles(workflowsDir string, expectedLockFiles []string, ver
 		if strings.HasSuffix(existing, ".campaign.lock.yml") {
 			continue
 		}
-		if !setutil.Contains(expectedLockFileSet, existing) {
+		if !setutil.Contains(expectedLockFileSet, existing) && !protectSplitCaller(existing) {
 			orphanedFiles = append(orphanedFiles, existing)
 		}
 	}

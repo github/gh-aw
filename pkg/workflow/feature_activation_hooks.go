@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var activationHooksLog = logger.New("workflow:activation_hooks")
@@ -55,27 +56,13 @@ func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *
 	return pinned, nil
 }
 
-func activationHooksPermissions(perms *activationhooks.Permissions) *Permissions {
-	if perms == nil {
-		return nil
-	}
-	return (&PermissionsParser{
-		parsedPerms:     perms.Scopes,
-		isShorthand:     perms.Shorthand != "",
-		shorthandValue:  perms.Shorthand,
-		hasAll:          perms.All != "",
-		allLevel:        perms.All,
-		isExplicitEmpty: perms.ExplicitEmpty,
-	}).ToPermissions()
-}
-
 func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	hookPerms := activationHooksPermissions(data.Triggers.ActivationHooks.Permissions)
+	hookPerms := permissions.FromActivationHooks(data.Triggers.ActivationHooks.Permissions)
 	if hookPerms == nil {
 		return perms
 	}
 	if perms == nil {
-		perms = NewPermissions()
+		perms = permissions.New()
 	}
 	perms.Merge(hookPerms)
 	return perms

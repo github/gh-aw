@@ -76,6 +76,9 @@ func expandDirectoryArg(dirPath string, verbose bool) ([]string, error) {
 	}
 
 	if len(mdFiles) == 0 {
+		if onlySplitCallers(dirPath, nil) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("no workflow markdown files found in %s (workflow files must start with a frontmatter opener on the first line)", dirPath)
 	}
 

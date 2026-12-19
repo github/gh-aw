@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/codemod"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var dependabotPermissionsCodemodLog = logger.New("cli:codemod_dependabot_permissions")
@@ -106,7 +107,7 @@ func extractGitHubToolsets(frontmatter map[string]any) ([]string, bool) {
 }
 
 func findMissingToolsetPermissions(frontmatter map[string]any, toolsets []string) map[workflow.PermissionScope]workflow.PermissionLevel {
-	permissionsParser := workflow.NewPermissionsParserFromValue(frontmatter["permissions"])
+	permissionsParser := permissions.NewParserFromValue(frontmatter["permissions"])
 	currentPermissions := permissionsParser.ToPermissions()
 	validationResult := workflow.ValidatePermissions(currentPermissions, &workflow.GitHubToolConfig{}, toolsets)
 	if !validationResult.HasValidationIssues || len(validationResult.MissingPermissions) == 0 {
@@ -117,7 +118,7 @@ func findMissingToolsetPermissions(frontmatter map[string]any, toolsets []string
 	for scope, level := range validationResult.MissingPermissions {
 		// Skip GitHub App-only scopes: these are not grantable through workflow
 		// GITHUB_TOKEN permissions and require GitHub App token minting instead.
-		if workflow.IsGitHubAppOnlyScope(scope) {
+		if permissions.IsGitHubAppOnlyScope(scope) {
 			continue
 		}
 		missing[scope] = level

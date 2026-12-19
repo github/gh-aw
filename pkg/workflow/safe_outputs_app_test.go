@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 		IgnoreIfMissing: true,
 	}
 	compiler := NewCompiler()
-	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead})
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead})
 	for _, tc := range []struct {
 		name  string
 		steps []string

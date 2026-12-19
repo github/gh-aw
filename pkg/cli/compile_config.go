@@ -20,6 +20,7 @@ type CompileConfig struct {
 	SkipLint                  bool     // Disable built-in Actions/AW AST linting
 	ReadOnly                  bool     // Disable compilation side effects for untrusted MCP callers
 	NoLogo                    bool     // Omit the ASCII logo from generated workflow headers
+	Split                     bool     // Emit a reusable workflow with a split deployment contract
 	Purge                     bool     // Remove orphaned lock files
 	TrialMode                 bool     // Enable trial mode (suppress safe outputs)
 	TrialLogicalRepoSlug      string   // Target repository for trial mode

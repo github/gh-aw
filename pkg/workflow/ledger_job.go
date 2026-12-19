@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
@@ -91,7 +92,7 @@ func (c *compilerInputs) ledgerPersistenceStagedEnv(data *WorkflowData) []string
 }
 
 func ledgerPersistencePolicy(data *WorkflowData) (*Permissions, string) {
-	permissions := NewPermissionsContentsWrite()
+	permissions := tokenperms.NewContentsWrite()
 	concurrency := ""
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		permissions.Set(PermissionContents, PermissionRead)

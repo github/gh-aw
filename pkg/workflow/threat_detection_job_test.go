@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	runnerfeature "github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -86,7 +87,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
+				Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 			},
 			// permission values must be indented by exactly 6 spaces (4 for job key + 2 for sub-key)
 			wantContains: []string{
@@ -123,7 +124,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
+				Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
 			},
 			wantContains:    []string{"      id-token: write"},
 			wantNotContains: []string{},

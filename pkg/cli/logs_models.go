@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/github/gh-aw/pkg/agentlogs"
@@ -470,30 +471,75 @@ type AwContext struct {
 	CommentID      string `json:"comment_id,omitempty"`  // ID of the triggering comment or review; empty when not a comment/review event
 }
 
+// SplitRunProvenance is evidence from this execution, not the current target of a moving ref.
+type SplitRunProvenance struct {
+	Caller        string `json:"caller,omitempty"`
+	Callee        string `json:"callee,omitempty"`
+	CalleeSHA     string `json:"callee_sha,omitempty"`
+	CalleeVersion string `json:"callee_version,omitempty"`
+	Signature     string `json:"signature"`
+	FormatVersion int    `json:"format_version,omitempty"`
+}
+
+var splitRunSignature = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+func (a *AwInfo) splitProvenance() *SplitRunProvenance {
+	if a == nil || !splitRunSignature.MatchString(a.SplitSignature) {
+		return nil
+	}
+	split := &SplitRunProvenance{Signature: a.SplitSignature}
+	if len(a.WorkflowRef) <= 1024 {
+		split.Callee = a.WorkflowRef
+	}
+	if len(a.CallerWorkflowRef) <= 1024 {
+		split.Caller = a.CallerWorkflowRef
+	}
+	if auditBOMSHA.MatchString(a.WorkflowSHA) {
+		split.CalleeSHA = a.WorkflowSHA
+	}
+	if len(a.SplitCalleeVersion) <= 200 {
+		split.CalleeVersion = a.SplitCalleeVersion
+	}
+	if a.SplitFormatVersion > 0 {
+		split.FormatVersion = a.SplitFormatVersion
+	}
+	return split
+}
+
+func (s SplitRunProvenance) summary() string {
+	return fmt.Sprintf("caller=%q callee=%q sha=%q version=%q signature=%q format=%d", s.Caller, s.Callee, s.CalleeSHA, s.CalleeVersion, s.Signature, s.FormatVersion)
+}
+
 // AwInfo represents the structure of aw_info.json files
 type AwInfo struct {
-	EngineID        string                `json:"engine_id"`
-	EngineName      string                `json:"engine_name"`
-	Model           string                `json:"model"`
-	RequestedModel  string                `json:"requested_model,omitempty"`
-	FallbackModel   string                `json:"fallback_model,omitempty"`
-	ModelRouting    *AwInfoModelRouting   `json:"model_routing,omitempty"`
-	ModelSelection  *AwInfoModelSelection `json:"model_selection,omitempty"`
-	ModelConfig     *AwInfoModelConfig    `json:"model_config,omitempty"`
-	Version         string                `json:"version"`
-	CLIVersion      string                `json:"cli_version,omitempty"` // gh-aw CLI version
-	WorkflowName    string                `json:"workflow_name"`
-	Staged          bool                  `json:"staged"`
-	DryRun          bool                  `json:"dry_run"`
-	AwfVersion      string                `json:"awf_version,omitempty"`      // AWF firewall version (new name)
-	FirewallVersion string                `json:"firewall_version,omitempty"` // AWF firewall version (old name, for backward compatibility)
-	AwmgVersion     string                `json:"awmg_version,omitempty"`     // MCP gateway version
-	AgentRuntime    string                `json:"agent_runtime,omitempty"`    // sandbox.agent.runtime value (e.g., "cloud-hypervisor"); empty when unset
-	CacheMemory     bool                  `json:"cache_memory"`               // true when the workflow declares tools.cache-memory
-	Steps           AwInfoSteps           `json:"steps,omitzero"`             // Steps metadata
-	CreatedAt       string                `json:"created_at"`
-	Context         *AwContext            `json:"context,omitempty"`       // aw_context data passed via workflow_dispatch inputs
-	TokenWeights    *types.TokenWeights   `json:"token_weights,omitempty"` // Historical/custom model cost data stored in aw_info.json
+	EngineID           string                `json:"engine_id"`
+	EngineName         string                `json:"engine_name"`
+	Model              string                `json:"model"`
+	RequestedModel     string                `json:"requested_model,omitempty"`
+	FallbackModel      string                `json:"fallback_model,omitempty"`
+	ModelRouting       *AwInfoModelRouting   `json:"model_routing,omitempty"`
+	ModelSelection     *AwInfoModelSelection `json:"model_selection,omitempty"`
+	ModelConfig        *AwInfoModelConfig    `json:"model_config,omitempty"`
+	Version            string                `json:"version"`
+	CLIVersion         string                `json:"cli_version,omitempty"` // gh-aw CLI version
+	WorkflowName       string                `json:"workflow_name"`
+	CallerWorkflowRef  string                `json:"caller_workflow_ref,omitempty"`
+	WorkflowRef        string                `json:"workflow_ref,omitempty"`
+	WorkflowSHA        string                `json:"workflow_sha,omitempty"`
+	SplitSignature     string                `json:"split_signature,omitempty"`
+	SplitFormatVersion int                   `json:"split_format_version,omitempty"`
+	SplitCalleeVersion string                `json:"split_callee_version,omitempty"`
+	Staged             bool                  `json:"staged"`
+	DryRun             bool                  `json:"dry_run"`
+	AwfVersion         string                `json:"awf_version,omitempty"`      // AWF firewall version (new name)
+	FirewallVersion    string                `json:"firewall_version,omitempty"` // AWF firewall version (old name, for backward compatibility)
+	AwmgVersion        string                `json:"awmg_version,omitempty"`     // MCP gateway version
+	AgentRuntime       string                `json:"agent_runtime,omitempty"`    // sandbox.agent.runtime value (e.g., "cloud-hypervisor"); empty when unset
+	CacheMemory        bool                  `json:"cache_memory"`               // true when the workflow declares tools.cache-memory
+	Steps              AwInfoSteps           `json:"steps,omitzero"`             // Steps metadata
+	CreatedAt          string                `json:"created_at"`
+	Context            *AwContext            `json:"context,omitempty"`       // aw_context data passed via workflow_dispatch inputs
+	TokenWeights       *types.TokenWeights   `json:"token_weights,omitempty"` // Historical/custom model cost data stored in aw_info.json
 	// Additional fields that might be present
 	RunID      NumericID `json:"run_id,omitempty"`
 	RunNumber  NumericID `json:"run_number,omitempty"`

@@ -982,6 +982,36 @@
               "workflow_path": {
                 "type": "string"
               },
+              "split": {
+                "type": [
+                  "null",
+                  "object"
+                ],
+                "properties": {
+                  "caller": {
+                    "type": "string"
+                  },
+                  "callee": {
+                    "type": "string"
+                  },
+                  "callee_sha": {
+                    "type": "string"
+                  },
+                  "callee_version": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "format_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "signature"
+                ],
+                "additionalProperties": false
+              },
               "intentional_failure": {
                 "type": "boolean"
               },

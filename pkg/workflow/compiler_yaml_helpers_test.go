@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestGetWorkflowIDFromPath(t *testing.T) {
@@ -109,7 +110,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 				return &WorkflowData{
 					DisplayName: "Test Workflow",
 					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
-					Permissions: NewPermissionsContentsRead(),
+					Permissions: permissions.NewContentsRead(),
 					Engine: &EngineConfig{
 						ID: "copilot",
 					},
@@ -406,7 +407,7 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 				Description: "Test description",
 				Source:      "test.md",
 				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: permissions.NewContentsRead(),
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",
 				Engine: &EngineConfig{

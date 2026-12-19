@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var callWorkflowPermissionsLog = logger.New("workflow:call_workflow_permissions")
@@ -37,7 +38,7 @@ type callWorkflowPermissionImport struct {
 // the call-* job could still under-grant permissions at runtime. Workers called via
 // call-workflow should declare explicit per-job permissions to ensure reliable extraction.
 func extractJobPermissionsFromParsedWorkflow(workflow map[string]any) *Permissions {
-	merged := NewPermissions()
+	merged := tokenperms.New()
 
 	jobsSection, ok := workflow["jobs"]
 	if !ok {
@@ -61,7 +62,7 @@ func extractJobPermissionsFromParsedWorkflow(workflow map[string]any) *Permissio
 			continue
 		}
 
-		jobPerms := NewPermissionsParserFromValue(permsValue).ToPermissions()
+		jobPerms := tokenperms.NewParserFromValue(permsValue).ToPermissions()
 		callWorkflowPermissionsLog.Printf("Merging permissions from job '%s'", jobName)
 		merged.Merge(jobPerms)
 	}
@@ -184,9 +185,9 @@ func extractPermissionsFromMDFile(mdPath string, caches ...*parser.ImportCache) 
 		return nil, fmt.Errorf("no frontmatter in workflow source %s", mdPath)
 	}
 
-	perms := NewPermissionsContentsRead()
+	perms := tokenperms.NewContentsRead()
 	if permsValue, hasPerms := result.Frontmatter["permissions"]; hasPerms {
-		perms.Merge(NewPermissionsParserFromValue(permsValue).ToPermissions())
+		perms.Merge(tokenperms.NewParserFromValue(permsValue).ToPermissions())
 	}
 	// Admission can be enabled at runtime, so reusable caller permissions must allow OIDC even if frontmatter says otherwise.
 	perms.Set(PermissionIdToken, PermissionWrite)

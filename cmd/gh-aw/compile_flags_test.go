@@ -4,13 +4,70 @@ package main
 
 import (
 	"context"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/cli"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 )
+
+func TestCompileSplitModeLifecycle(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const source = ".github/workflows/triage.md"
+	const lock = ".github/workflows/triage.lock.yml"
+	const pin = "0123456789012345678901234567890123456789"
+	require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
+	require.NoError(t, os.WriteFile(source, []byte(`---
+on:
+  push:
+    branches: [main]
+engine:
+  id: copilot
+  cooldown: 0
+imports: [shared.md]
+---
+# Triage
+Review.
+`), 0o600))
+	require.NoError(t, os.WriteFile(".github/workflows/shared.md", []byte("Shared instructions."), 0o600))
+	compile := func(args ...string) string {
+		t.Helper()
+		cmd := &cobra.Command{}
+		cmd.Flags().Bool("split", false, "")
+		require.NoError(t, cmd.ParseFlags(args))
+		opts := getCompileCmdOptions(cmd)
+		config := opts.toCompileConfig([]string{source})
+		config.ActionTag = pin
+		_, err := cli.CompileWorkflows(t.Context(), config)
+		require.NoError(t, err)
+		content, err := os.ReadFile(lock)
+		require.NoError(t, err)
+		return string(content)
+	}
+	require.Contains(t, compile("--split"), "workflow_call:")
+	require.NoError(t, os.WriteFile(".github/workflows/shared.md", []byte("Updated instructions."), 0o600))
+	direct := workflow.NewFileCompiler(workflow.CompilerOptions{ActionMode: workflow.ActionModeRelease, ActionTag: pin})
+	require.NoError(t, direct.CompileWorkflow(source))
+	content, err := os.ReadFile(lock)
+	require.NoError(t, err)
+	require.Contains(t, string(content), "workflow_call:")
+	require.Contains(t, string(content), "Updated instructions.")
+	require.Contains(t, compile(), "workflow_call:")
+	ordinary := compile("--split=false")
+	var restored struct {
+		On map[string]any `yaml:"on"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(ordinary), &restored))
+	require.Contains(t, restored.On, "push")
+	require.NotContains(t, restored.On, "workflow_call")
+	require.NotContains(t, ordinary, `"compilation_mode":"split"`)
+	require.NotContains(t, compile(), "workflow_call:")
+}
 
 func TestCompileWorkersFlag(t *testing.T) {
 	t.Parallel()

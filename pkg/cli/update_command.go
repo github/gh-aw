@@ -245,6 +245,7 @@ func RunUpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) (runEr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	splitOnly := onlySplitCallers(opts.WorkflowsDir, opts.WorkflowNames)
 	var snapshotTargets []string
 	if updateReporter(ctx) != nil {
 		var err error
@@ -268,10 +269,12 @@ func RunUpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) (runEr
 	var firstErr error
 	actionDeps := defaultActionUpdateDeps()
 
-	if err := UpdateWorkflows(ctx, opts); err != nil {
-		// Preserved sources have no conflict markers, so scanning later phases
-		// cannot prevent them from rewriting a workflow whose update failed.
-		return errors.Join(fmt.Errorf("workflow update failed: %w", err), ctx.Err())
+	if !splitOnly {
+		if err := UpdateWorkflows(ctx, opts); err != nil {
+			// Preserved sources have no conflict markers, so scanning later phases
+			// cannot prevent them from rewriting a workflow whose update failed.
+			return errors.Join(fmt.Errorf("workflow update failed: %w", err), ctx.Err())
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -292,28 +295,32 @@ func RunUpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) (runEr
 
 	// Update action references in user-provided steps within workflow .md files.
 	// By default all org/repo@version references are updated to the latest major version.
-	updateLog.Print("Updating action references in workflow .md files")
-	if err := updateActionsInWorkflowFiles(ctx, actionDeps, updateActionsOptions{
-		workflowsDir:       opts.WorkflowsDir,
-		engineOverride:     opts.EngineOverride,
-		verbose:            opts.Verbose,
-		disableReleaseBump: opts.DisableReleaseBump,
-		noCompile:          opts.NoCompile,
-		coolDown:           opts.CoolDown,
-		approve:            opts.Approve,
-	}); err != nil {
+	var actionRefsErr error
+	if !splitOnly {
+		updateLog.Print("Updating action references in workflow .md files")
+		actionRefsErr = updateActionsInWorkflowFiles(ctx, actionDeps, updateActionsOptions{
+			workflowsDir:       opts.WorkflowsDir,
+			engineOverride:     opts.EngineOverride,
+			verbose:            opts.Verbose,
+			disableReleaseBump: opts.DisableReleaseBump,
+			noCompile:          opts.NoCompile,
+			coolDown:           opts.CoolDown,
+			approve:            opts.Approve,
+		})
+	}
+	if actionRefsErr != nil {
 		var compilationErr *updateCompilationError
-		if errors.As(err, &compilationErr) {
-			compileErr := fmt.Errorf("workflow compilation after action reference update failed: %w", err)
+		if errors.As(actionRefsErr, &compilationErr) {
+			compileErr := fmt.Errorf("workflow compilation after action reference update failed: %w", actionRefsErr)
 			if firstErr == nil {
 				firstErr = compileErr
 			} else {
 				firstErr = errors.Join(firstErr, compileErr)
 			}
 		} else {
-			firstErr = errors.Join(firstErr, fmt.Errorf("failed to update action references: %w", err))
-			reportUpdateWarning(ctx, "workflow_actions", err)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Could not update action references in workflow files: %v", err)))
+			firstErr = errors.Join(firstErr, fmt.Errorf("failed to update action references: %w", actionRefsErr))
+			reportUpdateWarning(ctx, "workflow_actions", actionRefsErr)
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Could not update action references in workflow files: %v", actionRefsErr)))
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -347,7 +354,7 @@ func RunUpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) (runEr
 
 	// Recompile all workflows when new container pins were added so that the
 	// lock files embed the digest-pinned image references (image:tag@sha256:…).
-	if newContainerPins && !opts.NoCompile {
+	if newContainerPins && !opts.NoCompile && !splitOnly {
 		updateLog.Print("Recompiling workflows to embed new container digest pins")
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Recompiling workflows to embed container digest pins..."))
 		recompileErr := recompileAllWorkflows(ctx, opts.WorkflowsDir, opts.EngineOverride, opts.Verbose, opts.Approve)
