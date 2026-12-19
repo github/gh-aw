@@ -561,7 +561,7 @@ func TestMyEngineRequiredSecrets(t *testing.T) {
 
 Update `docs/src/content/docs/reference/engines.md`:
 
-```markdown
+````markdown
 ## Using My AI Engine
 
 To use My AI Engine:
@@ -591,7 +591,7 @@ engine:
   env:
     DEBUG: "true"
 ```
-```
+````
 
 ## Testing Requirements
 
@@ -654,7 +654,7 @@ func (e *MyEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActi
 
 If the engine has specific guidelines or patterns, add to `AGENTS.md`:
 
-```markdown
+````markdown
 ### My AI Engine
 
 **Default version**: 1.0.0
@@ -668,7 +668,7 @@ tools:
   github:
     toolsets: [repos, issues]
 ```
-```
+````
 
 ## Examples
 
