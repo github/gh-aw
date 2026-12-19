@@ -69,7 +69,7 @@ Use `startingLens` to frame the first investigation, **not** as a quota or a fiv
 
 ## Show the cost
 
-Cite one of these by commit ID or by test or caller name. When `changes` includes commits that paid the cost, cite them even if you also cite a current dependency:
+Cite one of these by commit ID or by test or caller name. If `changes` lists commits that had to edit code outside the responsibility's owner, cite them too, even when you also cite a current dependency:
 
 - **A past change:** a commit that had to edit code outside the responsibility's owner, plus a second commit or later fix that paid the same cost.
 - **A current dependency:** a named test, caller or reuse site that must construct, import or mock something it never uses.
@@ -87,4 +87,4 @@ If the only benefit is fewer copies, do not file. Reject cosmetic cleanup, size 
 
 ## Publish at most one verified finding
 
-Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the cited change or test as the before/after scenario. Under **Scope & evidence**, list every supporting commit ID with what it had to change, then any test or caller names. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
+Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the cited change or test as the before/after scenario. Under **Scope & evidence**, list every supporting commit ID from `changes` with what it had to change, then any test or caller names. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
