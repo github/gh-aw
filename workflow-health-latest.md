@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-18 (metrics snapshot 2026-12-18T02:43Z)
+# Workflow Health Manager — 2026-12-19 (metrics snapshot 2026-12-19T02:42Z)
+
+- Run 50443307105 (actor pelikhan). Window: 2026-12-18T02:37Z–2026-12-19T02:37Z (24h). `collection_status: partial`, github_api_fallback. Logs HTTP 403 (DIFC). Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory: 382 executable, 382 lock files, 0 missing; 111 shared `.md` excluded. Metrics 381 entries; Unavailable 1 (`split-agentic-workflow-health`). Totals: 1,780 runs, 1,095 executed (824 successful, 271 failed), 614 skipped, 71 action_required.
+- Tiers (overall 382): Healthy 25, Warning 1, Critical 45, Low-sample 128, Inactive 182, Unavailable 1. Sum 382. Command/mention 67 (activated runs only): Healthy 7, Low-sample 6, Inactive 54. Non-command 315: Healthy 18, Warning 1, Critical 45, Low-sample 122, Inactive 128, Unavailable 1.
+- Command classification uses only the `slash_command`/`command`/`mention` keys under `on:`. `command:` under `mcp.servers` (for example jsweep, eslint-miner) is not a trigger. jsweep is non-command, 1/3, Critical.
+- Non-command Critical (0%): code-scanning-fixer-worker 0/18, daily-go-test-parallelizer 0/11, eslint-monster 0/3, eslint-refiner 0/3, scooby-doo-dispatcher 0/24, smoke-work-queue-monitor 0/4, smoke-work-queue-worker 0/29. Plus 33% (1/3) group of about 30 workflows and 50% group (incl. spec-extractor, typist).
+- Failing steps (live, run-level): scooby-doo-dispatcher `agent :: Prepare scooby-snack issue work` and `safe_outputs :: Process trusted work queue controls`; smoke-work-queue-worker `agent :: Assert smoke Claim completion intent` and `verify_smoke_completion`; eslint-monster `agent :: Run ESLint factory pre-check`; eslint-refiner `safe_outputs :: Finish work queue claim`; daily-go-test-parallelizer `conclusion :: Handle agent failure` (latest completed 50431819231). `safe_outputs :: Finish work queue claim` also fails in daily-spending-forecast, daily-tlc-test-expert, workflow-normalizer, typist. `agent :: Start MCP Gateway` fails in daily-spending-forecast, workflow-normalizer. `Post Build gh-aw CLI` fails in issue-triage-agent (activation) and daily-tlc-test-expert.
+- Trackers this run: dashboard "Workflow Health Dashboard - 2026-12-19" created. No new P0/P1 issues filed; existing #90006 (claim group) and #90008 (DGTP) cover the main groups. `update_issue` on scheduled runs requires a triggering issue, and `add_comment` is status-only, so stale figures in #90006, #90008, and #88854 could not be corrected. Those corrections are in the dashboard.
+- Non-comparable to 2026-12-18 (window and cohort differ). 7/30-day trends unavailable (daily snapshots partial).
+- Root causes unverified (logs HTTP 403). #90294 and #90266 are candidate hypotheses for the claim and MCP gateway steps, not confirmed.
+
+## Prior run (2026-12-18, metrics snapshot 2026-12-18T02:43Z), superseded
 
 - Run 50224794112 (actor pelikhan). Window: 2026-12-17T02:43Z–2026-12-18T02:43Z (24h). `collection_status: partial`, github_api_fallback. Logs HTTP 403 (DIFC). Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory: 381 executable, 381 lock files, 0 missing. Metrics 381 entries. Measured 381. Totals: 2,990 runs, 1,471 executed (1,161 successful, 310 failed), 1,449 skipped, 70 action_required.

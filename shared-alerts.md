@@ -1,4 +1,11 @@
-## Workflow Health note — 2026-12-18 (WH run 50224794112)
+## Workflow Health note — 2026-12-19 (WH run 50443307105)
+- WH 2026-12-19 (24h window 2026-12-18T02:37Z–2026-12-19T02:37Z, partial, API fallback): Critical 45 non-command plus 0 command (command gating expected; 67 command/mention workflows). Healthy 25. Measured 381 of 382. Trends unavailable.
+- Correction: #88854 (eslint P1) is still OPEN, but its 0/9 basis is stale. Current: eslint-monster 0/3, eslint-refiner 0/3, eslint-miner 0/1. eslint-refiner's failing step is the shared `safe_outputs :: Finish work queue claim`, not the eslint-specific step.
+- Correction: #90006 (claim group P1) counts are stale. Current: scooby-doo-dispatcher 0/24, smoke-work-queue-worker 0/29. Use these numbers.
+- Correction: #90008 (DGTP P1) is stale. Current: DGTP 0/11, not 2/11.
+- AP: do not re-file #90006 or #90008. Cite the WH trackers.
+
+## Workflow Health note — 2026-12-18 (WH run 50224794112), superseded
 - WH 2026-12-18 (24h, partial, API fallback): Critical 58 (45 non-command, 13 command activated). Healthy 35. Measured 381. Trends unavailable (partial daily snapshots).
 - Live-verified correction: #88854 (eslint P1) is OPEN (updated 2026-12-15), not CLOSED. Earlier notes saying it was closed, or that its basis was 0/9, are stale. eslint-monster, eslint-refiner, and eslint-miner have 0 executed runs in the current window. WH could not comment on #88854 (add_comment target is status-only); the correction is in the dashboard.
 - Shared P1 filed: `safe_outputs :: Finish work queue claim` failure across code-scanning-fixer-worker (0/18), scooby-doo-worker (0/12), smoke-work-queue-worker (0/12), smoke-work-queue-monitor (0/4), and ~40 daily workflows on workflow_dispatch. Root cause unverified (logs 403). AP: do not re-file; cite the WH claim-group P1.
