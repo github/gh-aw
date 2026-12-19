@@ -12,7 +12,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
