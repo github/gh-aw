@@ -25,13 +25,15 @@ The `validationerror` package centralizes field, value, reason, and suggestion d
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
+| `NewPayload` | `func NewPayload(field, value, reason, suggestion string) Payload` | Constructs a payload from its field, value, reason, and suggestion |
 | `Format` | `func Format(header string, p Payload, truncateValue bool) string` | Formats a header and payload as a deterministic multi-line message |
+| `FormatFieldError` | `func FormatFieldError(p Payload, truncateValue bool) string` | Formats the payload with the standard `Validation failed for field '<field>'` header |
 | `Payload.ValidationField` | `func (p Payload) ValidationField() string` | Returns the field that failed validation |
 | `Payload.ValidationValue` | `func (p Payload) ValidationValue() string` | Returns the offending value, if present |
 | `Payload.ValidationReason` | `func (p Payload) ValidationReason() string` | Returns the reason validation failed |
 | `Payload.ValidationSuggestion` | `func (p Payload) ValidationSuggestion() string` | Returns remediation guidance, if present |
 
-`Format` always includes the header and reason. It includes the value and suggestion only when they are non-empty. When `truncateValue` is true, the value is truncated to `MaxValueLength`.
+`Format` and `FormatFieldError` always include the header and reason. They include the value and suggestion only when they are non-empty. When `truncateValue` is true, the value is truncated to `MaxValueLength`.
 
 ## Usage Example
 

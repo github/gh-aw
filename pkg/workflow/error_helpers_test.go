@@ -72,7 +72,7 @@ func TestValidationErrorStableAcrossTimestampsAndLocations(t *testing.T) {
 	err := NewValidationError("tools.bash", "not specified", "reason", "suggestion")
 	err.Timestamp = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	message := err.Error()
-	assert.True(t, strings.HasPrefix(message, "Validation failed for field 'tools.bash'"))
+	assert.Equal(t, "Validation failed for field 'tools.bash'\n\nValue: not specified\nReason: reason\nSuggestion: suggestion", message)
 	err.Timestamp = err.Timestamp.Add(time.Hour)
 	assert.Equal(t, message, err.Error())
 	err.Line = 3
