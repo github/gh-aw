@@ -1,18 +1,19 @@
 {
   "last_run_window": {
-    "start": "2026-12-17T07:52:43Z",
-    "end": "2026-12-18T07:52:43Z",
-    "coverage": "Partial: 302 cached records created 2026-12-17T23:53:51Z through 2026-12-18T07:52:43Z, including in-progress Storify. Count limit left continuation start 2026-12-17T07:55:56Z end 2026-12-17T23:52:44Z before 50187336992 unfetched; window start through earliest cached record not fully covered. Some observed outcomes were updated after window end."
+    "start": "2026-12-18T07:52:38Z",
+    "end": "2026-12-19T07:52:38Z",
+    "coverage": "Partial: 252 cached records, including the in-progress Storify run, span 2026-12-19T01:38:19Z through 07:52:38Z. Collector hit count limit; continuation 2026-12-18T07:55:37Z to 2026-12-19T01:30:34Z before 50426519093 was not fetched. Earlier window and gap before earliest cached record are not fully represented; some outcomes finalized after window end."
   },
   "key_themes": [
-    "Two human-triggered review fan-outs produced findings and follow-up assignments; PR #89869 merged, PR #88490 remains open.",
-    "54 cached claim-finalization failures across 21 workflow paths; issue #89617 remains open.",
-    "Collection was count-limited; 16 hours of the window are substantially unobserved."
+    "Permissions package review fan-out followed human-authored requirements; PR #90311 merged with incomplete security review and two failed workflows.",
+    "Seven Scooby dispatcher runs and seven smoke workers repeated distinct queue-related step failures; prior tracker #89617 remains open.",
+    "Step Name Alignment again failed GitHub App token generation after a successful agent.",
+    "Count-limited cached collection leaves most of window unobserved."
   ],
   "carry_forward_questions": [
-    "Did the claim-finalization boundary recover and what caused it?",
-    "Were PR #88490 findings and failing review jobs validated after reported fixes?",
-    "Did PR #89869 merged head receive complete security and specification validation?",
-    "Can full-window collection avoid the count limit?"
+    "Did PR #90311 receive complete security and merged-head validation?",
+    "What caused the dispatcher and smoke queue failures, and are they related?",
+    "Did claim finalization recover, and what is the current state of #89617?",
+    "Did Step Name Alignment publication recover?"
   ]
 }
