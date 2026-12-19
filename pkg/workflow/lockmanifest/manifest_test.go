@@ -20,7 +20,8 @@ func TestNewGHAWManifest(t *testing.T) {
 		containers          []Container
 		redirect            string
 		skillSpecs          []string
-		onField             any
+		hasPR               bool
+		hasTarget           bool
 		wantVersion         int
 		wantSecrets         []string
 		wantActionRepos     []string
@@ -163,16 +164,16 @@ func TestNewGHAWManifest(t *testing.T) {
 			wantSkills:  nil,
 		},
 		{
-			name:            "detect pull_request from on string",
-			onField:         "pull_request",
+			name:            "record pull_request",
+			hasPR:           true,
 			wantVersion:     1,
 			wantSecrets:     []string{},
 			wantHasPR:       true,
 			wantHasPRTarget: false,
 		},
 		{
-			name:            "detect pull_request_target from on map",
-			onField:         map[string]any{"pull_request_target": map[string]any{"types": []any{"opened"}}},
+			name:            "record pull_request_target",
+			hasTarget:       true,
 			wantVersion:     1,
 			wantSecrets:     []string{},
 			wantHasPRTarget: true,
@@ -181,8 +182,7 @@ func TestNewGHAWManifest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			hasPR, hasTarget := extractPullRequestEventPresenceFromOnField(tt.onField)
-			m := New(tt.secretNames, tt.actionRefs, tt.resolutionFailures, tt.containers, tt.redirect, tt.skillSpecs, nil, hasPR, hasTarget)
+			m := New(tt.secretNames, tt.actionRefs, tt.resolutionFailures, tt.containers, tt.redirect, tt.skillSpecs, nil, tt.hasPR, tt.hasTarget)
 			require.NotNil(t, m, "manifest should not be nil")
 			assert.Equal(t, tt.wantVersion, m.Version, "manifest version")
 			if tt.wantSecrets != nil {
