@@ -74,6 +74,26 @@ func TestComputeGitHubAppManifestPermissions(t *testing.T) {
 			want:        map[string]string{"issues": "write"},
 		},
 		{
+			name:        "code scanning includes SARIF upload permissions",
+			permissions: map[string]any{"contents": "read"},
+			safeOutputs: SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
+			want:        map[string]string{"contents": "read", "security_events": "write", "actions": "read"},
+		},
+		{
+			name:        "code scanning preserves stronger actions permission",
+			permissions: map[string]any{"contents": "read", "actions": "write"},
+			safeOutputs: SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
+			want:        map[string]string{"contents": "read", "security_events": "write", "actions": "write"},
+		},
+		{
+			name:        "staged code scanning needs no upload permissions",
+			permissions: map[string]any{"contents": "read"},
+			safeOutputs: &SafeOutputsConfig{
+				CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: templatableBoolPtr("true")}},
+			},
+			want: map[string]string{"contents": "read"},
+		},
+		{
 			name: "app-only scopes require explicit declaration, not read-all/write-all shorthand",
 			permissions: map[string]any{
 				"permissions": "write-all",
@@ -102,6 +122,16 @@ func TestComputeGitHubAppManifestPermissionsWriteAllShorthandExcludesAppOnlyScop
 	}
 	if got["contents"] != "write" {
 		t.Fatalf("write-all shorthand should still grant standard scopes, got %v", got)
+	}
+}
+
+func TestComputeGitHubAppManifestPermissionsCodeScanningWriteAll(t *testing.T) {
+	got := ComputeGitHubAppManifestPermissions("write-all", SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}))
+	if got["actions"] != "write" || got["contents"] != "write" || got["security_events"] != "write" {
+		t.Fatalf("code scanning must preserve write-all grants, got %v", got)
+	}
+	if _, ok := got["administration"]; ok {
+		t.Fatalf("write-all must not imply App-only scopes, got %v", got)
 	}
 }
 
