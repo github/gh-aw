@@ -11,8 +11,8 @@ permissions:
 strict: true
 timeout-minutes: 10
 features:
-  # The caller cannot resolve local setup actions.
-  action-tag: d07a5b1faab1b49fe2a841f847c519f03a53eb71 # gh-aw-actions v1.4.15
+  # The caller cannot resolve local setup actions; this is gh-aw-actions v1.4.15.
+  action-tag: d07a5b1faab1b49fe2a841f847c519f03a53eb71
 tools:
   github:
     mode: gh-proxy

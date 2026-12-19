@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -156,4 +157,23 @@ func TestSplitGate(t *testing.T) {
 			require.Contains(t, string(out), "SPLIT_CONTRACT_INCOMPATIBLE")
 		}
 	}
+}
+
+// Split compilation forces inlined imports; the lock hash must still match the
+// hash computed from the Markdown as written, or the callee looks stale.
+func TestSplitFrontmatterHashMatchesSource(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	path := filepath.Join(dir, "doctor.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\non:\n  schedule: daily\nengine: copilot\npermissions:\n  contents: read\n---\n# Doctor\n"), 0600))
+	compiler := NewFileCompiler(CompilerOptions{Split: true, WorkflowIdentifier: ".github/workflows/doctor.md", Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+	compiler.gitRoot = root
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "doctor.lock.yml"))
+	require.NoError(t, err)
+
+	want, err := parser.ComputeFrontmatterHashFromFile(path, parser.NewImportCache(root))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), `"frontmatter_hash":"`+want+`"`)
 }

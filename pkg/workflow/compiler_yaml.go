@@ -264,7 +264,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 			}
 		}
 		// The parser's map-based hash APIs need only the resolved inline policy.
-		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports}
+		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports && !data.Prompt.InlinedImportsForced}
 		// Direct callers may supply frontmatter without the Markdown body.
 		computeWorkflowHash := func(
 			fromParsed func() (string, error),
