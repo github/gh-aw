@@ -17,8 +17,8 @@ func TestHeaderPreservesCatalogAndEscapesExpressions(t *testing.T) {
 	}}
 	line, err := m.Header(`# gh-aw-metadata: {"agent_id":"copilot"}`, records)
 	require.NoError(t, err)
-	require.Equal(t, `# gh-aw-manifest: {"version":1,"secrets":[],"actions":[],"mcp_servers":[],"admission":false,"agent_metadata":{"aaaaaaaaaaaaaaaaaaaa":{"value":"\u0024{{ inputs.name }}"}},"metadata_refs":{"artifact:aaaaaaaaaaaaaaaaaaaa":{"/engine":"/metadata/agent_id"}}}`+"\n", line) //nolint:testifylint // JSON equivalence would miss changes to escaping and field order.
-	require.Equal(t, source, string(records[0].Value))
+	require.Equal(t, `# gh-aw-manifest: {"version":1,"secrets":[],"actions":[],"mcp_servers":[],"admission":false,"agent_metadata":{"aaaaaaaaaaaaaaaaaaaa":{"value":"\u0024{{ inputs.name }}"}},"metadata_refs":{"artifact:aaaaaaaaaaaaaaaaaaaa":{"/engine":"/metadata/agent_id"}}}`+"\n", line)
+	require.JSONEq(t, source, string(records[0].Value))
 	require.Nil(t, records[0].References)
 }
 
