@@ -227,7 +227,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Convert merged events to YAML
 	data.Triggers.Names = triggers.Names(labelEventsMap)
-	data.Triggers.HasDispatchInputs = len(triggerInputs(labelEventsMap["workflow_dispatch"])) > 0
+	data.Triggers.HasDispatchInputs = len(triggers.Inputs(labelEventsMap["workflow_dispatch"])) > 0
 	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {

@@ -49,8 +49,8 @@ func Summarize(frontmatter map[string]any) model.TriggerSummary {
 		HasOn:          present,
 		SafeEventsOnly: hasOnlySafeOnMapEvents(mapping),
 		LabelNames:     labelNames(mapping["labels"]),
-		CallInputs:     triggerInputs(mapping["workflow_call"]),
-		DispatchInputs: triggerInputs(mapping["workflow_dispatch"]),
+		CallInputs:     Inputs(mapping["workflow_call"]),
+		DispatchInputs: Inputs(mapping["workflow_dispatch"]),
 	}
 	_, t.HasDispatchItemNumber = t.DispatchInputs["item_number"]
 	t.HasDispatchInputs = len(t.DispatchInputs) > 0
@@ -94,7 +94,8 @@ func labelNames(value any) []string {
 	return names
 }
 
-func triggerInputs(event any) map[string]model.TriggerInput {
+// Inputs reads input requirements from a workflow_call or workflow_dispatch event.
+func Inputs(event any) map[string]model.TriggerInput {
 	config, _ := event.(map[string]any)
 	inputs, _ := config["inputs"].(map[string]any)
 	if len(inputs) == 0 {
