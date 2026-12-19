@@ -1052,6 +1052,7 @@ safe-outputs:
     private-key: ${{ needs.secrets_fetcher.outputs.app_private_key }}
   noop:
     report-as-issue: false
+  create-code-scanning-alert:
 jobs:
   secrets_fetcher:
     runs-on: ubuntu-latest
@@ -1098,6 +1099,20 @@ jobs:
 	assert.Contains(t, needsValues, string(constants.ActivationJobName), "safe_outputs should keep built-in dependency on activation")
 	assert.Contains(t, needsValues, "secrets_fetcher", "safe_outputs should include custom credential supplier job")
 	assert.Contains(t, string(lockContent), "needs.secrets_fetcher.outputs.app_id", "compiled workflow should retain custom needs output references")
+
+	uploadJob, ok := jobs[string(constants.UploadCodeScanningJobName)].(map[string]any)
+	require.True(t, ok, "SARIF upload job should be present")
+	uploadNeeds, ok := uploadJob["needs"].([]any)
+	require.True(t, ok, "SARIF upload job should include needs list")
+	uploadNeedValues := make([]string, 0, len(uploadNeeds))
+	for _, need := range uploadNeeds {
+		if needStr, ok := need.(string); ok {
+			uploadNeedValues = append(uploadNeedValues, needStr)
+		}
+	}
+	assert.Contains(t, uploadNeedValues, "secrets_fetcher", "SARIF upload should directly depend on custom credential supplier jobs")
+	assert.Contains(t, string(lockContent), "id: upload-sarif-app-token", "SARIF upload should mint the inherited shared App")
+	assert.Contains(t, string(lockContent), "needs.secrets_fetcher.outputs.app_id", "SARIF upload mint should retain custom needs output references")
 }
 
 func TestCompileSafeOutputsTimeoutMinutesFromFrontmatter(t *testing.T) {
@@ -2467,14 +2482,16 @@ func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
 	}{
 		{"handler App overrides shared App", "", sharedApp, scanningApp, checkoutToken, appToken, "", "SCANNING", false},
 		{"inherits shared App", "", sharedApp, "", checkoutToken, appToken, "", "SHARED", false},
-		{"optional App falls back to checkout token", "", sharedApp + "    ignore-if-missing: true\n", "", checkoutToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.READ_ONLY_CHECKOUT_TOKEN }}", "", "SHARED", false},
+		{"optional App falls back to non-App credentials", "", sharedApp + "    ignore-if-missing: true\n", "", checkoutToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", "", "SHARED", false},
 		{"handler token overrides shared token and App", "", sharedToken + sharedApp, scanningToken, checkoutToken, "${{ secrets.SCANNING_UPLOAD_TOKEN }}", "", "", false},
 		{"shared token overrides handler App", "", sharedToken, scanningApp, checkoutToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "", "", false},
 		{"uses checkout token without output credentials", "", "", "", checkoutToken, checkoutToken, "", "", false},
 		{"separate checkout and scanning Apps use distinct tokens and permissions", checkoutApp, "", scanningApp, restoreAppToken, appToken, "CHECKOUT", "SCANNING", false},
 		{"explicit token overrides scanning App with checkout App", checkoutApp, sharedToken, scanningApp, restoreAppToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "CHECKOUT", "", false},
-		{"optional scanning App falls back to checkout App", checkoutApp, "", scanningApp + "      ignore-if-missing: true\n", restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || steps.checkout-restore-app-token.outputs.token }}", "CHECKOUT", "SCANNING", true},
+		{"optional scanning App falls back to non-App credentials", checkoutApp, "", scanningApp + "      ignore-if-missing: true\n", restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", "CHECKOUT", "SCANNING", false},
 		{"checkout App remains upload fallback", checkoutApp, "", "", restoreAppToken, restoreAppToken, "CHECKOUT", "", true},
+		{"handler wildcard App can mint upload token", "", sharedApp, scanningApp + "      repositories: [\"*\"]\n", checkoutToken, appToken, "", "SCANNING", false},
+		{"shared wildcard App can mint upload token", "", sharedApp + "    repositories: [\"*\"]\n", "", checkoutToken, appToken, "", "SHARED", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			checkoutConfig := tt.checkoutConfig

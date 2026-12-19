@@ -677,6 +677,8 @@ For workflows that need different permission sets for different safe outputs, co
 
 For `create-code-scanning-alert`, the separate SARIF upload job uses an explicit `github-token` on the output first, then one on `safe-outputs`. If neither is set, it mints a fresh token for the output's GitHub App or, if none is set, the shared safe-outputs App. The App token is used for the upload, not for restoring the checkout.
 
+The SARIF upload App token requests `security-events: write` and `actions: read`. The separate checkout restore App token requests only `contents: read` unless no separate upload credential is configured, in which case it also requests `security-events: write` so it can remain the upload fallback.
+
 ```yaml wrap
 safe-outputs:
   github-app:

@@ -4,7 +4,7 @@ import (
 	stdcmp "cmp"
 	"fmt"
 	"path"
-	"strings"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -76,7 +76,7 @@ func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *Crea
 //   - restores the workspace to the triggering commit via actions/checkout before upload so
 //     that github/codeql-action/upload-sarif can resolve the commit reference
 //   - uploads the SARIF file with explicit ref/sha to pin the result to the triggering commit
-func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
+func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
 	createCodeScanningAlertLog.Print("Building upload_code_scanning_sarif job")
 
 	// Compute the resolved token for checkout/upload in this job.
@@ -86,7 +86,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	scanning := safeOutputs.CreateCodeScanningAlerts
 	staticToken := stdcmp.Or(scanning.GitHubToken, safeOutputs.GitHubToken)
 	scanningApp := stdcmp.Or(scanning.GitHubApp, safeOutputs.GitHubApp)
-	uploadFallsBackToRestoreToken := staticToken == "" && (scanningApp == nil || scanningApp.ShouldIgnoreMissingKey())
+	uploadFallsBackToRestoreToken := staticToken == "" && scanningApp == nil
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
@@ -101,10 +101,15 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 		if uploadFallsBackToRestoreToken {
 			permissions = tokenperms.NewContentsReadSecurityEventsWrite()
 		}
-		for _, step := range c.buildGitHubAppTokenMintStep(defaultOverride.githubApp, permissions, "") {
-			tokenMintSteps = append(tokenMintSteps,
-				strings.ReplaceAll(step, "id: safe-outputs-app-token", "id: checkout-restore-app-token"))
-		}
+		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
+			string(constants.UploadCodeScanningJobName),
+			defaultOverride.githubApp,
+			permissions,
+			"",
+			"",
+			"Generate GitHub App token for checkout restore",
+			"checkout-restore-app-token",
+		)...)
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template, not a hardcoded credential
 		restoreToken = "${{ steps.checkout-restore-app-token.outputs.token }}"
 	} else {
@@ -123,12 +128,18 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 		uploadToken = resolveSafeOutputGitHubToken(staticToken)
 	} else if scanningApp != nil {
 		const stepID = "upload-sarif-app-token"
-		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepWithMeta(
-			scanningApp, permissions, "", "", "Generate GitHub App token for SARIF upload", stepID,
+		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
+			string(constants.UploadCodeScanningJobName),
+			scanningApp,
+			permissions,
+			"",
+			"",
+			"Generate GitHub App token for SARIF upload",
+			stepID,
 		)...)
 		uploadToken = resolveHandlerGitHubTokenWithStepID(scanningApp, stepID, restoreToken)
 		if scanningApp.ShouldIgnoreMissingKey() {
-			uploadToken = combineTokenExpressions(uploadToken, restoreToken)
+			uploadToken = combineTokenExpressions(uploadToken, resolveSafeOutputGitHubToken(""))
 		}
 	}
 
@@ -142,6 +153,15 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 
 	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
 	// actions:read for upload-sarif workflow run lookup in private repos
+	needs := []string{string(constants.ActivationJobName), string(constants.SafeOutputsJobName)}
+	if data.SafeOutputs != nil {
+		for _, need := range data.SafeOutputs.Needs {
+			if !slices.Contains(needs, need) {
+				needs = append(needs, need)
+			}
+		}
+	}
+
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),
 		If:             jobCondition,
@@ -150,7 +170,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
-		Needs:          []string{string(constants.ActivationJobName), string(constants.SafeOutputsJobName)},
+		Needs:          needs,
 	}
 
 	createCodeScanningAlertLog.Print("Built upload_code_scanning_sarif job")
