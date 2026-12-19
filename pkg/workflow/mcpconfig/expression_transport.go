@@ -1,4 +1,4 @@
-package workflow
+package mcpconfig
 
 import (
 	"crypto/sha256"
@@ -12,11 +12,15 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-const mcpExpressionEnvPrefix = "GH_AW_MCP_EXPR_"
+const ExpressionEnvPrefix = "GH_AW_MCP_EXPR_"
 
 var mcpShellReferencePattern = regexp.MustCompile(`\\?\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))`)
 
-func replaceMCPCACertFileExpressions(value string) string {
+func ShellReferences(value string) []string {
+	return mcpShellReferencePattern.FindAllString(value, -1)
+}
+
+func CertificatePath(value string) string {
 	value = strings.ReplaceAll(value, "${{ github.workspace }}", `\${GITHUB_WORKSPACE}`)
 	return strings.ReplaceAll(value, "${{ runner.temp }}", `\${RUNNER_TEMP}`)
 }
@@ -24,7 +28,7 @@ func replaceMCPCACertFileExpressions(value string) string {
 // Unescaped shell references used to expand in the heredoc. Resolve them from
 // the runner environment after JSON parsing instead; escaped gateway references
 // remain deferred to the gateway.
-func normalizeMCPShellReferences(value string) string {
+func NormalizeShellReferences(value string) string {
 	return mcpShellReferencePattern.ReplaceAllStringFunc(value, func(reference string) string {
 		if strings.HasPrefix(reference, `\`) {
 			if !strings.HasPrefix(reference, `\${`) {
@@ -39,18 +43,18 @@ func normalizeMCPShellReferences(value string) string {
 
 // MCP expressions are resolved after JSON parsing, not by the expanding shell
 // heredoc. This also resolves URL ports before the gateway validates URLs.
-func replaceMCPExpressions(value string, preserveLegacy bool) (string, map[string]string) {
+func ReplaceExpressions(value string, preserveLegacy bool) (string, map[string]string) {
 	bindings := make(map[string]string)
 	if preserveLegacy {
 		legacy := ReplaceTemplateExpressionsWithEnvVars(value)
-		normalized := normalizeMCPShellReferences(legacy)
+		normalized := NormalizeShellReferences(legacy)
 		// A gateway reference cannot share a transported value: the runtime
 		// rejects references left after substitution to prevent second-pass expansion.
 		if !conditions.ExpressionPattern.MatchString(legacy) &&
 			!strings.Contains(normalized, `\${GH_AW_MCP_ENV_`) &&
-			!strings.Contains(normalized, `\${`+mcpExpressionEnvPrefix) {
-			maps.Copy(bindings, ExtractSecretsFromValue(value))
-			maps.Copy(bindings, ExtractEnvExpressionsFromValue(value))
+			!strings.Contains(normalized, `\${`+ExpressionEnvPrefix) {
+			maps.Copy(bindings, conditions.ExtractSecretsFromValue(value))
+			maps.Copy(bindings, conditions.ExtractEnvExpressionsFromValue(value))
 			return legacy, bindings
 		}
 	}
@@ -60,13 +64,13 @@ func replaceMCPExpressions(value string, preserveLegacy bool) (string, map[strin
 		}
 		content := strings.TrimSpace(full[3 : len(full)-2])
 		hash := sha256.Sum256([]byte(content))
-		name := mcpExpressionEnvPrefix + strings.ToUpper(hex.EncodeToString(hash[:]))
+		name := ExpressionEnvPrefix + strings.ToUpper(hex.EncodeToString(hash[:]))
 		bindings[name] = "${{ " + content + " }}"
 		return `\${` + name + "}"
 	}), bindings
 }
 
-func collectMCPConfigExpressionBindings(config *parser.RegistryMCPServerConfig) map[string]string {
+func ExpressionBindings(config *parser.RegistryMCPServerConfig) map[string]string {
 	bindings := make(map[string]string)
 	values := []string{config.URL, config.Container, config.Entrypoint, config.Command, config.Registry}
 	if auth := config.Auth; auth != nil {
@@ -78,14 +82,29 @@ func collectMCPConfigExpressionBindings(config *parser.RegistryMCPServerConfig) 
 	values = append(values, config.ProxyArgs...)
 	values = append(values, config.Allowed...)
 	for _, value := range values {
-		_, extracted := replaceMCPExpressions(value, false)
+		_, extracted := ReplaceExpressions(value, false)
 		maps.Copy(bindings, extracted)
 	}
 	for _, values := range []map[string]string{config.Headers, config.Env} {
 		for _, value := range values {
-			_, extracted := replaceMCPExpressions(value, true)
+			_, extracted := ReplaceExpressions(value, true)
 			maps.Copy(bindings, extracted)
 		}
 	}
 	return bindings
+}
+
+func ReplaceTemplateExpressionsWithEnvVars(value string) string {
+	secrets := conditions.ExtractSecretsFromValue(value)
+	value = conditions.ReplaceSecretsWithPrefix(value, secrets, "\\${")
+	value = conditions.ReplaceEnvExpressionsWithPrefix(value, "\\${")
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+		expression, ok := actionslanguageservice.WrappedExpression(full)
+		if ok {
+			if path, ok := actionslanguageservice.Reference(expression); ok && len(path) == 2 && path[0] == "github" && path[1] == "workspace" {
+				return "\\${GITHUB_WORKSPACE}"
+			}
+		}
+		return full
+	})
 }

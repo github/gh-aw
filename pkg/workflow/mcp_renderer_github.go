@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 // RenderGitHubMCP generates the GitHub MCP server configuration
@@ -251,8 +252,8 @@ func renderGitHubMCPDockerConfig(yaml *strings.Builder, options GitHubMCPDockerO
 	if len(options.CustomArgs) > 0 {
 		yaml.WriteString("                \"args\": [\n")
 		for i, arg := range options.CustomArgs {
-			arg, _ = replaceMCPExpressions(arg, false)
-			yaml.WriteString("                  " + marshalMCPHeredocString(normalizeMCPShellReferences(arg)) + renderMCPComma(i == len(options.CustomArgs)-1) + "\n")
+			arg, _ = mcpconfig.ReplaceExpressions(arg, false)
+			yaml.WriteString("                  " + marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(arg)) + renderMCPComma(i == len(options.CustomArgs)-1) + "\n")
 		}
 		yaml.WriteString("                ],\n")
 	}

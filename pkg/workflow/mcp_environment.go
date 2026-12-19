@@ -216,12 +216,12 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 
 	// The mount allowlist scans built-in tools as well as custom servers.
 	for _, mount := range collectMCPServerConfiguredMounts(tools) {
-		_, bindings := replaceMCPExpressions(mount, false)
+		_, bindings := mcpconfig.ReplaceExpressions(mount, false)
 		maps.Copy(envVars, bindings)
 	}
 	if githubTool, ok := tools["github"].(map[string]any); ok {
 		for _, arg := range getGitHubCustomArgs(githubTool) {
-			_, bindings := replaceMCPExpressions(arg, false)
+			_, bindings := mcpconfig.ReplaceExpressions(arg, false)
 			maps.Copy(envVars, bindings)
 		}
 	}
@@ -248,7 +248,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 				mcpEnvironmentLog.Printf("Failed to parse MCP config for tool %s: %v", toolName, err)
 				continue
 			}
-			maps.Copy(envVars, collectMCPConfigExpressionBindings(mcpConfig))
+			maps.Copy(envVars, mcpconfig.ExpressionBindings(mcpConfig))
 
 			// Extract secrets from headers for HTTP MCP servers
 			if mcpConfig.Type == "http" && len(mcpConfig.Headers) > 0 {
