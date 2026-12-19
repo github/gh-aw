@@ -158,4 +158,48 @@ describe("Azure Monitor OTLP token refresh", () => {
     expect(await sendOTLPSpan(endpoint, { resourceSpans: [] }, { skipJSONL: true, headersOverride: header("initial-token"), baseDelayMs: 0 })).toBe(true);
     expect(authorizations).toEqual(["Bearer initial-token", "Bearer fresh-token"]);
   });
+
+  it.each([
+    ["traces", "Microsoft-OTLP-Traces/otlp/v1/traces"],
+    ["metrics", "Microsoft-OTLP-Metrics/otlp/v1/metrics"],
+  ])("refreshes the token in every configured endpoint's %s headers but leaves user credentials alone", async (signal, path) => {
+    vi.stubEnv("GH_AW_OTEL_METRICS", "true");
+    stubMetadata(nowSeconds() - 10);
+    const network = stubNetwork();
+    const base = "https://example.region.ingest.monitor.azure.com/dataCollectionRules";
+    vi.stubEnv(
+      "GH_AW_OTLP_ENDPOINTS",
+      JSON.stringify([
+        {
+          url: `${base}/dcr-a/streams/Microsoft-OTLP-Traces/otlp`,
+          headers: header("initial-token"),
+          metrics_url: `${base}/dcr-a/streams/Microsoft-OTLP-Metrics/otlp/v1/metrics`,
+          metrics_headers: `X-Stream=metrics,${header("initial-token")}`,
+        },
+        { url: `${base}/dcr-b/streams/Microsoft-OTLP-Traces/otlp`, headers: header("initial-token") },
+        { url: `${base}/dcr-user/streams/Microsoft-OTLP-Traces/otlp`, headers: header("user-token") },
+      ])
+    );
+    /** @type {Record<string, string>} */
+    const authorizations = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, options) => {
+        if (!String(url).startsWith(base)) return network(url, options);
+        authorizations[String(url).slice(base.length + 1)] = options.headers.Authorization;
+        return new Response("", { status: 200 });
+      })
+    );
+    const { parseOTLPEndpoints, sendOTLPToAllEndpoints } = require("./send_otlp_span.cjs");
+    const payload = signal === "metrics" ? { resourceMetrics: [] } : { resourceSpans: [] };
+    expect(await sendOTLPToAllEndpoints(parseOTLPEndpoints(), payload, { skipJSONL: true, baseDelayMs: 0, signal })).toEqual([true, true, true]);
+
+    expect(authorizations).toEqual({
+      [`dcr-a/streams/${path}`]: "Bearer fresh-token",
+      [`dcr-b/streams/${path}`]: "Bearer fresh-token",
+      [`dcr-user/streams/${path}`]: "Bearer user-token",
+    });
+    // One refresh serves every endpoint that holds the gh-aw-minted token.
+    expect(callsTo(network, "https://login.microsoftonline.com/")).toHaveLength(1);
+  });
 });
