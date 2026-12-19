@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // compiler_activation_daily_aic contains daily AIC guardrail token and step builders.
@@ -39,55 +40,26 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	} else {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getActionPin("actions/create-github-app-token")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
-	steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
-	steps = append(steps, "          skip-token-revoke: false\n")
-	owner := app.Owner
-	if owner == "" {
-		owner = "${{ github.repository_owner }}"
-	}
-	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
-	steps = appendDailyAICAppRepositories(steps, app.Repositories)
-	steps = append(steps, "          github-api-url: ${{ github.api_url }}\n")
+	steps = appendAppTokenInputs(steps, app, app.Owner, "")
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.
-	basePerms := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+	basePerms := permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionActions: PermissionRead,
 	})
 	permissionFields := convertPermissionsToAppTokenFields(basePerms)
 	for key, val := range app.Permissions {
-		scope := convertStringToPermissionScope(key)
+		scope := permissions.ParseScope(key)
 		if scope == "" {
 			safeOutputsAppLog.Printf("Skipping unknown permission scope %q in max-daily-ai-credits github-app.permissions", key)
 			continue
 		}
 		level := strings.ToLower(strings.TrimSpace(val))
-		tempPerms := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
+		tempPerms := permissions.NewFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
 		maps.Copy(permissionFields, convertPermissionsToAppTokenFields(tempPerms))
 	}
 	for _, key := range sliceutil.SortedKeys(permissionFields) {
 		steps = append(steps, fmt.Sprintf("          %s: %s\n", key, permissionFields[key]))
-	}
-	return steps
-}
-
-func appendDailyAICAppRepositories(steps []string, repositories []string) []string {
-	if len(repositories) == 1 {
-		for _, repository := range repositories {
-			if repository != "*" {
-				steps = append(steps, fmt.Sprintf("          repositories: %s\n", repository))
-			}
-		}
-	} else if len(repositories) > 1 {
-		steps = append(steps, "          repositories: |-\n")
-		for _, repo := range repositories {
-			steps = append(steps, fmt.Sprintf("            %s\n", repo))
-		}
-	} else {
-		steps = append(steps, "          repositories: ${{ github.event.repository.name }}\n")
 	}
 	return steps
 }

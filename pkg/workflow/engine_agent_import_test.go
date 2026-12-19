@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // TestCopilotEngineWithAgentFromEngineConfig tests that copilot engine includes --agent flag when specified in engine.agent
@@ -570,7 +571,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -586,7 +587,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
+			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -604,7 +605,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Engine: &EngineConfig{
 				ID: "copilot",
 			},
-			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
+			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)

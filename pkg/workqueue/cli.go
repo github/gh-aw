@@ -41,6 +41,10 @@ type stepSpec struct {
 	run   func(ctx context.Context, runtime *runtime, cmd *cobra.Command) error
 }
 
+func addRequireAssignmentFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("require-assignment", false, "Require this run's work queue assignment (queue workers)")
+}
+
 // steps lists every runtime step.
 var steps = []stepSpec{
 	{name: "backoff", short: "Gate a scheduled producer run on its queue backoff",
@@ -52,15 +56,13 @@ var steps = []stepSpec{
 			return runCollectIntentsStep(runtime)
 		}},
 	{name: "controls", short: "Process the trusted work queue controls staged by this run",
-		flags: func(cmd *cobra.Command) {
-			cmd.Flags().Bool("require-assignment", false, "Require this run's work queue assignment (queue workers)")
-		},
-		run: runControlsStep},
+		flags: addRequireAssignmentFlag, run: runControlsStep},
 	{name: "dispatch", short: "Run one pool dispatcher tick: collect garbage, claim and launch workers",
 		run: func(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
 			return runDispatcherTick(ctx, runtime)
 		}},
-	{name: "finish", short: "Publish the finish commit of this run's Claim", run: runFinishStep},
+	{name: "finish", short: "Publish the finish commit of this run's Claim",
+		flags: addRequireAssignmentFlag, run: runFinishStep},
 	{
 		name:  "issue-event",
 		short: "Cancel or steer Work from a trusted Issue event, then project Issues",

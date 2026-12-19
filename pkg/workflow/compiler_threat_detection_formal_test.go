@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -110,14 +111,14 @@ func TestFormal_CTR016_RedirectChangeRejected(t *testing.T) {
 func TestFormal_CTR001_WritePermissionsRejected(t *testing.T) {
 	// PermissionIdToken: id-token:write is allowed for OIDC auth and does not grant repo write access.
 	// PermissionMetadata: metadata is always implicitly read-only, so it is excluded from the write-rejection rule.
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		if scope == PermissionIdToken || scope == PermissionMetadata {
 			continue
 		}
 		t.Run(string(scope), func(t *testing.T) {
-			perms := NewPermissions()
+			perms := permissions.New()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -130,7 +131,7 @@ func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: strict})
 			stderr := testutil.CaptureStderr(t, func() {
 				perms, err := compiler.standaloneSteps().validatePermissions(&WorkflowData{
-					Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+					Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				}, "workflow.md")
 				require.NoError(t, err)
 				level, exists := perms.Get(PermissionIdToken)
@@ -146,20 +147,20 @@ func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 }
 
 func TestFormal_CTR001_ReadOnlyPermissionsAllowed(t *testing.T) {
-	perms := NewPermissions()
-	for _, scope := range GetAllPermissionScopes() {
+	perms := permissions.New()
+	for _, scope := range permissions.TokenScopes() {
 		// PermissionIdToken is intentionally omitted because GitHub Actions treats it as write-or-absent, not read-or-write.
 		if scope == PermissionIdToken {
 			continue
 		}
 		perms.Set(scope, PermissionRead)
 	}
-	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+	err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR001_EmptyPermissionsAllowed(t *testing.T) {
-	err := validateDangerousPermissions(&WorkflowData{Permissions: nil}, NewPermissions())
+	err := validateDangerousPermissions(&WorkflowData{Permissions: nil}, permissions.New())
 	require.NoError(t, err)
 }
 

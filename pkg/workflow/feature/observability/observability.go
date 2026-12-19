@@ -132,38 +132,8 @@ func (e ResolvedEndpoint) MarshalJSON() ([]byte, error) {
 	})
 }
 
-// GitHubAppAuth holds runtime GitHub App authentication for OTLP export.
-// When Credentials has required credentials, credential-based token minting is
-// used; otherwise credential-less GitHub OIDC mode is used with optional Audience.
-type GitHubAppAuth struct {
-	Credentials *githubapp.Config
-	Audience    string
-}
-
-// CredentialConfig returns the parsed GitHub App credential config when both
-// client-id/app-id and private-key are configured.
-func (a *GitHubAppAuth) CredentialConfig() *githubapp.Config {
-	if a == nil || !a.Credentials.HasRequiredCredentials() {
-		return nil
-	}
-	return a.Credentials
-}
-
-// IsOIDC reports whether GitHubAppAuth uses credential-less GitHub OIDC mode.
-func (a *GitHubAppAuth) IsOIDC() bool {
-	return a != nil && a.CredentialConfig() == nil
-}
-
-// Clone returns a deep copy of GitHubAppAuth.
-func (a *GitHubAppAuth) Clone() *GitHubAppAuth {
-	if a == nil {
-		return nil
-	}
-	return &GitHubAppAuth{
-		Audience:    a.Audience,
-		Credentials: a.Credentials.Clone(),
-	}
-}
+// GitHubAppAuth uses the shared App configuration. An empty OTLP block selects direct OIDC.
+type GitHubAppAuth = githubapp.Config
 
 // WorkloadIdentity configures cloud workload identity federation for OTLP export.
 type WorkloadIdentity struct {
@@ -268,12 +238,12 @@ func (r Resolved) NeedsDefaultCredentialsCheck() bool {
 }
 
 // GitHubAppCredentials returns the parsed GitHub App credential config when
-// observability is active and configured with client-id/app-id and private-key.
+// observability is active and configured to mint an installation token.
 func (r Resolved) GitHubAppCredentials() *githubapp.Config {
-	if r.IsSuppressed() || r.State == StateDisabled || r.GitHubApp == nil {
+	if r.IsSuppressed() || r.State == StateDisabled || !r.GitHubApp.HasRequiredCredentials() {
 		return nil
 	}
-	return r.GitHubApp.CredentialConfig()
+	return r.GitHubApp
 }
 
 // ActiveWorkloadIdentity returns the workload identity config when
@@ -288,7 +258,7 @@ func (r Resolved) ActiveWorkloadIdentity() *WorkloadIdentity {
 // ActiveGitHubAppOIDC returns the credential-less GitHub App OIDC config when
 // observability is active and uses OIDC rather than GitHub App credentials.
 func (r Resolved) ActiveGitHubAppOIDC() *GitHubAppAuth {
-	if r.IsSuppressed() || r.State == StateDisabled || r.GitHubApp == nil || !r.GitHubApp.IsOIDC() {
+	if r.IsSuppressed() || r.State == StateDisabled || r.GitHubApp.HasRequiredCredentials() {
 		return nil
 	}
 	return r.GitHubApp
@@ -300,7 +270,7 @@ func (r Resolved) HasGitHubOIDCAuth() bool {
 	if r.IsSuppressed() || r.State == StateDisabled {
 		return false
 	}
-	return r.WorkloadIdentity != nil || r.GitHubApp.IsOIDC()
+	return r.WorkloadIdentity != nil || r.ActiveGitHubAppOIDC() != nil
 }
 
 // RequiresUserIDTokenPermission reports whether OTLP auth requires the user to
@@ -452,7 +422,7 @@ func decodeOTLPMap(otlpMap map[string]any) (Config, error) {
 		if !ok {
 			return Config{}, fmt.Errorf("observability.otlp.github-app must be an object, got %T", rawApp)
 		}
-		cfg.GitHubApp = decodeGitHubApp(appMap)
+		cfg.GitHubApp = githubapp.Parse(appMap)
 	}
 
 	if rawWI, exists := otlpMap["workload-identity"]; exists && rawWI != nil {
@@ -593,16 +563,6 @@ func decodeStringMap(raw any) map[string]string {
 	default:
 		return nil
 	}
-}
-
-func decodeGitHubApp(appMap map[string]any) *GitHubAppAuth {
-	app := githubapp.Parse(appMap)
-	audience, _ := appMap["audience"].(string)
-	auth := &GitHubAppAuth{Audience: audience}
-	if app.HasRequiredCredentials() {
-		auth.Credentials = app
-	}
-	return auth
 }
 
 func decodeWorkloadIdentity(wiMap map[string]any) *WorkloadIdentity {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -77,7 +78,7 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -172,7 +173,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -198,7 +199,7 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 		},
@@ -317,7 +318,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -385,7 +386,7 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{

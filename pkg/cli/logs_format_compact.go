@@ -104,6 +104,7 @@ func renderLogsCompactToWriter(writer io.Writer, data LogsData) error {
 		return w.err
 	}
 	renderCompactLogsRuns(w, data.Runs)
+	renderSplitRuns(w, data.Runs)
 	if err := renderFailureReportToWriter(w, data.FailureClusters, data.FailureInvestigation, "", false); err != nil {
 		return err
 	}
@@ -172,6 +173,14 @@ func renderCompactLogsSummary(w *compactLogsWriter, s LogsSummary) {
 		}
 	}
 	w.printf("[summary] %s\n", strings.Join(summaryParts, " "))
+}
+
+func renderSplitRuns(w *compactLogsWriter, runs []RunData) {
+	for _, run := range runs {
+		if run.Split != nil {
+			w.printf("[split] run=%d %s\n", run.RunID, run.Split.summary())
+		}
+	}
 }
 
 func renderCompactLogsRuns(w *compactLogsWriter, runs []RunData) {
@@ -327,6 +336,7 @@ func renderLogsCompactVerboseToWriter(writer io.Writer, data LogsData) error {
 		return w.err
 	}
 	renderCompactLogsVerboseRuns(w, data.Runs)
+	renderSplitRuns(w, data.Runs)
 	if err := renderFailureReportToWriter(w, data.FailureClusters, data.FailureInvestigation, "", true); err != nil {
 		return err
 	}

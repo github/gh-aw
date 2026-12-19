@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
@@ -15,7 +17,7 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{
 				BranchName:  "assets/${{ github.workflow }}",
@@ -55,7 +57,7 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

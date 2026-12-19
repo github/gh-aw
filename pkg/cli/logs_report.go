@@ -182,13 +182,14 @@ type RunData struct {
 	ObsoletePR      *ObsoletePREvidence `json:"obsolete_pr,omitempty" console:"-"`
 	ExclusionReason string              `json:"exclusion_reason,omitempty" console:"-"`
 	// JobCount is absent when job evidence is unavailable, not zero.
-	JobCount          *int            `json:"job_count,omitempty" console:"-"`
-	FailureSignals    []FailureSignal `json:"failure_signals,omitempty" console:"-"`
-	FailureClusterIDs []string        `json:"failure_cluster_ids,omitempty" console:"-"`
-	RunID             int64           `json:"run_id" console:"header:Run ID"`
-	Number            int             `json:"number" console:"-"`
-	WorkflowName      string          `json:"workflow_name" console:"header:Workflow"`
-	WorkflowPath      string          `json:"workflow_path" console:"-"`
+	JobCount          *int                `json:"job_count,omitempty" console:"-"`
+	FailureSignals    []FailureSignal     `json:"failure_signals,omitempty" console:"-"`
+	FailureClusterIDs []string            `json:"failure_cluster_ids,omitempty" console:"-"`
+	RunID             int64               `json:"run_id" console:"header:Run ID"`
+	Number            int                 `json:"number" console:"-"`
+	WorkflowName      string              `json:"workflow_name" console:"header:Workflow"`
+	WorkflowPath      string              `json:"workflow_path" console:"-"`
+	Split             *SplitRunProvenance `json:"split,omitempty" console:"-"`
 	// IntentionalFailure is true when the workflow is tagged with intentional-failure: true
 	// in its frontmatter (e.g. credit-guardrail stress tests that are expected to fail).
 	// Agents and dashboards MUST exclude these runs from prod-main and fleet-health
@@ -495,13 +496,14 @@ type runEngineInfo struct {
 // aw_context, falling back to the processed run's context when unavailable.
 func extractRunEngineInfo(pr ProcessedRun) runEngineInfo {
 	var info runEngineInfo
-	awInfoPath := findAwInfoPath(pr.Run.LogsPath)
-	if parsed, err := parseAwInfo(awInfoPath, false); err == nil && parsed != nil {
-		clearUntrustedAgentRoutingMetadata(pr.Run.LogsPath, awInfoPath, parsed)
+	if parsed := loadAwInfoForEngineConfigWithSession(pr.Run.LogsPath, nil, false); parsed != nil {
 		info.awInfo = parsed
 		info.engineID = parsed.EngineID
 		info.engineName = parsed.EngineName
 		info.awContext = parsed.Context
+	} else if session, found, err := readSessionModelRouting(pr.Run.LogsPath); err == nil && found {
+		info.awInfo = session.awInfo()
+		info.engineID = info.awInfo.EngineID
 	}
 	if info.engineName == "" {
 		info.engineName = info.engineID
@@ -514,6 +516,7 @@ func extractRunEngineInfo(pr ProcessedRun) runEngineInfo {
 
 // applyAwInfoToRunData copies repository/ref metadata from aw_info.json onto the run data.
 func applyAwInfoToRunData(runData *RunData, awInfo *AwInfo) {
+	runData.Split = awInfo.splitProvenance()
 	runData.ModelRouting = applyAwInfoModelRoutingInfo(runData.ModelRouting, awInfo)
 	if awInfo.Repository != "" {
 		runData.Repository = awInfo.Repository

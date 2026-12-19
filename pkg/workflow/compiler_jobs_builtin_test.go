@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // ========================================
@@ -169,7 +170,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 	}
 
 	job, _, err := compiler.buildMainJob(workflowData, activationResult{hasActivation: true})
@@ -226,7 +227,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				DisplayName: "Test Workflow",
 				Engine:      &EngineConfig{ID: "copilot"},
 				RunsOn:      "runs-on: ubuntu-latest",
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: permissions.NewContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{
 						"pre-steps": []any{

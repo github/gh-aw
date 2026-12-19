@@ -1,5 +1,9 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 	key: "create-discussion", fieldName: "CreateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CreateDiscussionsConfig { return &cfg.CreateDiscussions },
@@ -9,7 +13,7 @@ var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 	repoTarget: func(c *CreateDiscussionsConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: fixedPermissions[CreateDiscussionsConfig](NewPermissionsIssuesWriteDiscussionsWrite, PermissionDiscussions),
+	permissions: fixedPermissions[CreateDiscussionsConfig](permissions.NewIssuesWriteDiscussionsWrite, PermissionDiscussions),
 	build: func(cfg *SafeOutputsConfig, c *CreateDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -40,7 +44,7 @@ var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
 	parse:       (*Compiler).parseCloseDiscussionsConfig,
 	constraints: closeDiscussionConstraints,
 	repoTarget:  (*CloseDiscussionsConfig).RepoTarget,
-	permissions: fixedPermissions[CloseDiscussionsConfig](NewPermissionsDiscussionsWrite, PermissionDiscussions),
+	permissions: fixedPermissions[CloseDiscussionsConfig](permissions.NewDiscussionsWrite, PermissionDiscussions),
 	build: func(_ *SafeOutputsConfig, c *CloseDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -63,7 +67,7 @@ var updateDiscussionHandler = staticSafeOutput[UpdateDiscussionsConfig]{
 	parse:       (*Compiler).parseUpdateDiscussionsConfig,
 	constraints: updateDiscussionConstraints,
 	repoTarget:  (*UpdateDiscussionsConfig).RepoTarget,
-	permissions: fixedPermissions[UpdateDiscussionsConfig](NewPermissionsDiscussionsWrite),
+	permissions: fixedPermissions[UpdateDiscussionsConfig](permissions.NewDiscussionsWrite),
 	build: func(cfg *SafeOutputsConfig, c *UpdateDiscussionsConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

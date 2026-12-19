@@ -109,6 +109,33 @@ permissions:
 	}
 }
 
+func TestCompileObservability_FederatedGitHubApp(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `observability:
+  otlp:
+    endpoint: https://trace.example.com/v1/traces
+    github-app:
+      client-id: ${{ vars.OTLP_CLIENT_ID }}
+      workload-federation: true
+`)
+	mints := 0
+	for name, job := range jobs {
+		steps, _ := job["steps"].([]any)
+		for _, raw := range steps {
+			step := raw.(map[string]any)
+			if step["id"] != otlpOIDCMintStepID {
+				continue
+			}
+			mints++
+			require.Contains(t, step["uses"], "actions/create-github-app-token@")
+			with := step["with"].(map[string]any)
+			assert.Equal(t, "${{ vars.OTLP_CLIENT_ID }}", with["client-id"])
+			assert.NotContains(t, with, "private-key")
+			assert.Equal(t, "write", job["permissions"].(map[string]any)["id-token"], name)
+		}
+	}
+	require.Positive(t, mints)
+}
+
 func TestCompileObservability_ImportedGitHubAppAuth(t *testing.T) {
 	t.Run("credential-based github-app imported from shared workflow and suppressed in dry run", func(t *testing.T) {
 		dir := t.TempDir()

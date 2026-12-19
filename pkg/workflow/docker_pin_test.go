@@ -540,7 +540,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:356c8bc3afc73379fe8aa4bc56d60c79ea97f8562130c3f7d457380aaa22e562",
+		assert.Equal(t, image+"@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630",
 			resolveMCPGatewayContainerImage(image, nil))
 	})
 	t.Run("mapped digest", func(t *testing.T) {

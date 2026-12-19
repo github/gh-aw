@@ -18,6 +18,11 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
+const (
+	keyBasedAppTokenActionRepo    = "actions/create-github-app-token"
+	keyBasedAppTokenActionVersion = "v3.4.0"
+)
+
 // UpdateActions updates GitHub Actions versions in .github/aw/actions-lock.json
 // It checks each action for newer releases and updates the SHA if a newer version is found.
 // By default all actions are updated to the latest major version; pass disableReleaseBump=true
@@ -172,6 +177,11 @@ func updateActions(ctx context.Context, deps actionUpdateDeps, allowMajor, verbo
 			latestVersion = entry.Version
 			latestSHA = currentSHA
 			refreshingCurrentVersion = true
+		}
+		if s.key == keyBasedAppTokenActionRepo+"@"+keyBasedAppTokenActionVersion && latestVersion != entry.Version {
+			updateLog.Printf("Keeping required key-based token action pin %s@%s", keyBasedAppTokenActionRepo, keyBasedAppTokenActionVersion)
+			skippedActions = append(skippedActions, entry.Repo)
+			continue
 		}
 		if compilerPinned && latestVersion == entry.Version {
 			refreshingCurrentVersion = true

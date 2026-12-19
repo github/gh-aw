@@ -292,5 +292,5 @@ All other actions are unaffected. These GHES-compatible artifact pins require Ac
 
 - [AWF Firewall Configuration](https://github.com/github/gh-aw-firewall) - Detailed AWF documentation
 - [GitHub Actions Environment Variables](https://docs.github.com/en/actions/learn-github-actions/variables#default-environment-variables) - Default GitHub Actions variables
-- [Network Permissions](network.md) - Network access configuration
-- [Tools Configuration](tools.md) - MCP server and tool setup
+- [Network Permissions](src/content/docs/reference/network.md) - Network access configuration
+- [Tools Configuration](src/content/docs/reference/tools.md) - MCP server and tool setup

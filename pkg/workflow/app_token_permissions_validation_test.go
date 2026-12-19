@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
@@ -334,7 +335,7 @@ func TestAppTokenPermissionsGeneratedTokenDefaults(t *testing.T) {
 	}
 
 	steps = strings.Join(compiler.buildGitHubAppTokenMintStepWithMeta(
-		app, NewPermissions(), "", "", "Mint token", "mint-token",
+		app, permissions.New(), "", "", "Mint token", "mint-token",
 	), "")
 	if !strings.Contains(steps, "permission-contents: none") {
 		t.Fatalf("expected empty permissions to emit an explicit none scope, got:\n%s", steps)
@@ -390,11 +391,9 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	data := &WorkflowData{
 		Observability: observability.Resolved{
 			State: observability.StateConfigured,
-			GitHubApp: &observability.GitHubAppAuth{
-				Credentials: &GitHubAppConfig{
-					AppID:      "app-id",
-					PrivateKey: "private-key",
-				},
+			GitHubApp: &GitHubAppConfig{
+				AppID:      "app-id",
+				PrivateKey: "private-key",
 			},
 		},
 	}

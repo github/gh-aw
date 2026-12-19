@@ -141,4 +141,14 @@ func TestOperationalValueSearchFiltersBeforePagination(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, 3, got[0].PR)
+	assert.True(t, got[0].producerVerified)
+	valid.User.Login = "PRODUCER"
+	parsed, err := parseValueOutput(valid, m, &valueRecipe{AuthorLogin: "producer"})
+	require.NoError(t, err)
+	require.NotNil(t, parsed)
+	assert.True(t, parsed.producerVerified)
+	parsed, err = parseValueOutput(valid, m, nil)
+	require.NoError(t, err)
+	require.NotNil(t, parsed)
+	assert.False(t, parsed.producerVerified)
 }

@@ -10,6 +10,10 @@
     "properties": { "type": { "type": "string", "pattern": "\\." }, "data": { "type": "object" }, "provenance": { "$ref": "#/definitions/SessionProvenance" } },
     "allOf": [
       { "$ref": "#/definitions/EventMetadata" },
+      {
+        "if": { "properties": { "type": { "const": "agbom.skills" } }, "required": ["type"] },
+        "then": { "properties": { "data": { "type": "object", "properties": { "skills": { "type": "array", "items": { "$ref": "#/definitions/RuntimeSkillData" } } }, "required": ["skills"], "additionalProperties": false } } }
+      },
       { "if": { "properties": { "type": { "const": "agent.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/AgentExecutionData" } } } },
       { "if": { "properties": { "type": { "const": "agy.checkpoint" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/AgyCheckpointData" } } } },
       { "if": { "properties": { "type": { "const": "assistant.message" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/UnifiedMessageData" } } } },
@@ -1720,6 +1724,18 @@
       "description": "Runtime observations retain supplied JSON values, including null and false."
     },
     "RuntimeRepoDigest": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}(?![\\s\\S])" },
+    "RuntimeSkillData": {
+      "type": "object",
+      "properties": {
+        "skill": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "names": { "type": "array", "items": { "type": "string" } },
+        "loaded": { "type": "array", "items": { "type": "string" } },
+        "loadStatus": { "type": "string", "enum": ["disabled", "loaded", "not_loaded", "unknown"] }
+      },
+      "required": ["skill", "enabled", "names", "loaded", "loadStatus"],
+      "additionalProperties": false
+    },
     "SafeOutputData": {
       "type": "object",
       "properties": {
@@ -2215,6 +2231,9 @@
         },
         "workflowCallId": { "$ref": "#/definitions/JsonValue", "description": "Current workflow invocation ID from aw_info, separate from the caller's ID." },
         "callerWorkflowRef": { "$ref": "#/definitions/JsonValue", "description": "GITHUB_WORKFLOW_REF; identifies the top-level caller in reusable workflows." },
+        "splitSignature": { "type": "string", "description": "Split contract signature recorded by the executing reusable workflow.", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "splitFormatVersion": { "type": "number", "minimum": 1 },
+        "splitCalleeVersion": { "type": "string", "description": "Compiler version of the executing callee, not the caller or local CLI." },
         "repository": { "$ref": "#/definitions/JsonValue" },
         "runId": { "$ref": "#/definitions/JsonValue" },
         "runAttempt": { "$ref": "#/definitions/JsonValue" },

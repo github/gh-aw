@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -13,6 +15,7 @@ import (
 var deployOrgLog = logger.New("cli:deploy_org")
 
 var searchOrgDeployReposFn = searchOrgLockWorkflowRepos
+var listSplitTargets = listOrgRolloutRepos
 var runDeployForTargetRepoFn = runDeploy
 
 func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workflows []string, addOpts AddOptions, coolDown time.Duration, yes bool, verbose bool) error {
@@ -22,6 +25,13 @@ func runDeployForOrg(ctx context.Context, org string, repoGlobs []string, workfl
 	return runCommandForOrg(ctx, org, repoGlobs, orgRunCallbacks{
 		AutoYes: yes,
 		SearchFn: func(ctx context.Context, org string, verbose bool) ([]string, error) {
+			if split := addOpts.splitDeploy; split != nil {
+				// Initial consumers need not have any existing agentic workflows.
+				repos, err := listSplitTargets(ctx, org)
+				return slices.DeleteFunc(repos, func(repo string) bool {
+					return strings.EqualFold(repo, split.repo)
+				}), err
+			}
 			return searchOrgDeployReposFn(ctx, org, verbose)
 		},
 		ReportFn: renderOrgDeployReport,

@@ -599,16 +599,17 @@ func lifecycleStaged(runtime *runtime) bool {
 }
 
 // runFinishStep is `work-queue step finish`.
-func runFinishStep(ctx context.Context, runtime *runtime, _ *cobra.Command) error {
+func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	event, err := runtime.Event()
 	if err != nil {
 		return err
 	}
-	reference, err := readInboundWorkQueueAssignment(event)
+	requireAssignment, _ := cmd.Flags().GetBool("require-assignment")
+	role, err := resolveWorkQueueRuntime(event, "", requireAssignment)
 	if err != nil {
 		return err
 	}
-	if reference == nil {
+	if role.Assignment == nil {
 		runtime.Info("Work queue finish: this run has no work_queue_assignment")
 		return nil
 	}
@@ -616,7 +617,7 @@ func runFinishStep(ctx context.Context, runtime *runtime, _ *cobra.Command) erro
 		runtime.Info("Work queue finish: staged preview; no finish commit published")
 		return nil
 	}
-	dispatchID := reference.DispatchID
+	dispatchID := role.Assignment.DispatchID
 	policy, err := readPolicyEnv(runtime.Env)
 	if err != nil {
 		return err

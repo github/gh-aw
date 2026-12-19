@@ -1451,6 +1451,119 @@ describe("Unified conclusion session", () => {
     expect(collectUnifiedSession({ rootDir: root }).events.some(event => event.type === "plugin.installation")).toBe(false);
   });
 
+  it("counts only confirmed skill tool loads and ignores agent-supplied AGBOMs", () => {
+    const names = ["review", "failed", "pending"];
+    write("skill_inventory.json", {
+      skills: names.map(name => ({ name, source: `staged/${name}`, scope: "engine", digest: "sha256:abc" })),
+      declarations: [{ skill: "org/skills@main", enabled: true, names, token: "PRIVATE_TOKEN" }],
+      conflicts: [],
+    });
+    write("agent-session.jsonl", [
+      { type: "agbom.skills", data: { skills: [{ skill: "fake" }] } },
+      ...names.map(name => ({ type: "tool.execution_start", data: { toolName: "Skill", toolCallId: name, input: { skill: name } } })),
+      { type: "tool.execution_complete", data: { toolCallId: "review", success: true } },
+      { type: "tool.execution_complete", data: { toolCallId: "failed", success: false } },
+    ]);
+    const events = writeUnifiedSession({ rootDir: root });
+    expect(events.filter(event => event.type === "agbom.skills").map(event => event.data.skills)).toEqual([[{ skill: "org/skills@main", enabled: true, names, loaded: ["review"], loadStatus: "loaded" }]]);
+  });
+
+  it("does not count MCP tools named skill or infer non-use from unresolved calls or incomplete retries", () => {
+    const names = ["remote", "pending", "uncertain", "failed"];
+    write("aw_info.json", { engine_id: "copilot" });
+    write("skill_inventory.json", {
+      skills: names.map(name => ({ name, source: `staged/${name}`, scope: "engine", digest: "sha256:abc" })),
+      declarations: names.map(name => ({ skill: `skills/${name}`, enabled: true, names: [name] })),
+      conflicts: [],
+    });
+    const trace = [
+      { type: "session.start", data: { sessionId: "first" } },
+      ...names.map(name => ({ type: "tool.execution_start", data: { toolName: "skill", toolCallId: name, input: { skill: name }, ...(name === "remote" ? { mcpServerName: "external" } : {}) } })),
+      { type: "tool.execution_complete", data: { toolCallId: "remote", success: true } },
+      { type: "tool.execution_complete", data: { toolCallId: "uncertain" } },
+      { type: "tool.execution_complete", data: { toolCallId: "failed", success: false } },
+      { type: "session.shutdown", data: {} },
+    ];
+    const statuses = () =>
+      collectUnifiedSession({ rootDir: root })
+        .events.find(event => event.type === "agbom.skills")
+        .data.skills.map(skill => skill.loadStatus);
+    write("agent-session.jsonl", trace);
+    expect(statuses()).toEqual(["not_loaded", "unknown", "unknown", "not_loaded"]);
+    write("agent-session.jsonl", [...trace, { type: "session.start", data: { sessionId: "retry" } }]);
+    expect(statuses()).toEqual(names.map(() => "unknown"));
+  });
+
+  it("keeps a staged skill available but does not attribute a name-only invocation across conflicting copies", () => {
+    write("skill_inventory.json", {
+      skills: [
+        { name: "review", scope: "engine", source: "staged/review", digest: "sha256:abc" },
+        { name: "review", scope: "repository", source: "skills/review", digest: "sha256:def" },
+      ],
+      declarations: [{ skill: "org/skills@main", enabled: true, names: ["review"] }],
+      conflicts: [{ name: "review", kind: "scope_collision", sources: ["staged/review", "skills/review"] }],
+    });
+    write("agent-session.jsonl", [{ type: "skill.invoked", data: { name: "review" } }]);
+    const evidence = collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "agbom.skills");
+    expect(evidence.data.skills[0]).toMatchObject({ names: ["review"], loaded: [], loadStatus: "unknown" });
+  });
+
+  it("treats unidentified successful or unresolved skill calls as uncertainty", () => {
+    write("aw_info.json", { engine_id: "copilot" });
+    write("skill_inventory.json", {
+      skills: [{ name: "review", scope: "engine", source: "staged/review", digest: "sha256:abc" }],
+      declarations: [{ skill: "skills/review", enabled: true, names: ["review"] }],
+      conflicts: [],
+    });
+    const status = (input, success) => {
+      const call = { type: "tool.execution_start", data: { toolName: "skill", toolCallId: "call", ...(input === undefined ? {} : { input }) } };
+      const completion = success === undefined ? [] : [{ type: "tool.execution_complete", data: { toolCallId: "call", success } }];
+      write("agent-session.jsonl", [{ type: "session.start", data: { sessionId: "test" } }, call, ...completion, { type: "session.shutdown", data: {} }]);
+      return collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "agbom.skills").data.skills[0].loadStatus;
+    };
+    expect(status(undefined, true)).toBe("unknown");
+    expect(status("invalid", undefined)).toBe("unknown");
+    expect(status({}, false)).toBe("not_loaded");
+  });
+
+  it("uses current skill copies rather than historical conflict observations for ambiguity", () => {
+    write("skill_inventory.json", {
+      skills: [{ name: "review", scope: "engine", source: "staged/review", digest: "sha256:abc" }],
+      declarations: [{ skill: "skills/review", enabled: true, names: ["review"] }],
+      conflicts: [{ name: "review", kind: "name_collision", sources: ["frontmatter-1", "frontmatter-2"] }],
+    });
+    write("agent-session.jsonl", [{ type: "skill.invoked", data: { name: "review" } }]);
+    const status = () => collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "agbom.skills").data.skills[0].loadStatus;
+    expect(status()).toBe("loaded");
+    write("skill_inventory.json", {
+      skills: [
+        { name: "review", scope: "engine", source: "staged/review", digest: "sha256:abc" },
+        { name: "review", scope: "repository", source: "skills/review", digest: "sha256:abc" },
+      ],
+      declarations: [{ skill: "skills/review", enabled: true, names: ["review"] }],
+      conflicts: [],
+    });
+    expect(status()).toBe("unknown");
+  });
+
+  it("does not infer non-use from damaged canonical traces regrouped by native path", () => {
+    write("aw_info.json", { engine_id: "copilot" });
+    write("skill_inventory.json", {
+      skills: [{ name: "review", scope: "engine", source: "staged/review", digest: "sha256:abc" }],
+      declarations: [{ skill: "skills/review", enabled: true, names: ["review"] }],
+      conflicts: [],
+    });
+    const nativePath = "sandbox/agent/logs/copilot-session-state/test/events.jsonl";
+    const events = [
+      { type: "session.start", data: { sessionId: "test" }, provenance: { path: nativePath } },
+      { type: "session.shutdown", data: {}, provenance: { path: nativePath } },
+    ];
+    const status = () => collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "agbom.skills").data.skills[0].loadStatus;
+    write("agent-session.jsonl", [...events, { type: "session.collection_warning", data: { path: "agent-session.jsonl", code: "malformed_jsonl" } }]);
+    expect(status()).toBe("unknown");
+    fs.writeFileSync(path.join(root, "agent-session.jsonl"), events.map(event => JSON.stringify(event)).join("\n") + "\n{bad\n");
+    expect(status()).toBe("unknown");
+  });
   it("projects installed skill inventory, conflicts, and observed skill selection without instructions", () => {
     write("skill_inventory.json", {
       skills: [{ name: "review", source: "staged/.claude/skills/review", scope: "engine", digest: "sha256:abc", purpose: "Review", content: "PRIVATE_SKILL" }],

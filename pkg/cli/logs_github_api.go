@@ -513,13 +513,16 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 			cmdCtx = context.Background()
 		}
 		cmd := workflow.ExecGHContext(cmdCtx, args...)
-		commandOutput, err := cmd.CombinedOutput()
-		output = commandOutput
+		// Keep stderr out of the JSON payload: gh warnings would otherwise break
+		// json.Unmarshal and be persisted into the workflow-run cache.
+		commandStdout, commandStderr, err := runCommandSeparateStreams(cmd)
+		output = commandStdout
 		if !opts.Verbose {
 			spinner.Stop()
 		}
 
 		if err != nil {
+			output = combineDiagnostics(commandStdout, commandStderr)
 			var exitCode int
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {

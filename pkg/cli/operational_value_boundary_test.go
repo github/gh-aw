@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/lifecycle"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,8 @@ func TestOperationalValueWholePRBoundaries(t *testing.T) {
 	merge, err := git.run("rev-parse", "HEAD")
 	require.NoError(t, err)
 	m := schemaCoverageMeasurement{}
-	out := valueOutput{PR: 1, URL: "https://github.com/github/gh-aw/pull/1", Merged: valueTestTime(t, "2026-09-04T10:00:00Z")}
+	out := valueOutput{PR: 1, RunID: 42, URL: "https://github.com/github/gh-aw/pull/1",
+		Delivered: valueTestTime(t, "2026-09-04T09:00:00Z"), Merged: valueTestTime(t, "2026-09-04T10:00:00Z")}
 	file := filepath.Join(t.TempDir(), "pull.json")
 	t.Setenv("VALUE_PULL", file)
 	installOutcomeAPIFixture(t, `cat "$VALUE_PULL"`)
@@ -48,9 +50,12 @@ func TestOperationalValueWholePRBoundaries(t *testing.T) {
 	assert.ElementsMatch(t, []string{"one", "two"}, paths)
 	ambiguous := resolve(linear)
 	require.Empty(t, ambiguous.base)
-	window, err := buildValueWindow(git, m, linear, ambiguous, out.Merged.Add(valueDays(14)), nil, nil)
+	record := valueTestRecord(t, ambiguous)
+	window, err := buildValueWindow(git, m, linear, ambiguous, out.Merged.Add(valueDays(14)), nil,
+		map[string]lifecycle.Record{record.ID: record})
 	require.NoError(t, err)
 	assert.Equal(t, valueBoundaryUnavailable, window.Reason)
+	assert.Equal(t, "explicit_human", window.AcceptanceKind)
 	assert.Nil(t, window.Attributed)
 	assert.Nil(t, window.Change.Value)
 	assert.Nil(t, window.Survival)

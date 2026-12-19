@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // validateStrictPermissions refuses write permissions in strict mode
@@ -26,8 +27,7 @@ func (c *Compiler) validateStrictPermissions(frontmatter map[string]any) error {
 		return nil
 	}
 
-	// Parse permissions using the PermissionsParser
-	perms := NewPermissionsParserFromValue(permissionsValue)
+	perms := permissions.NewParserFromValue(permissionsValue)
 
 	// Check for write permissions on sensitive scopes
 	writePermissions := []string{"contents", "issues", "pull-requests"}

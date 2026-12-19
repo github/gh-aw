@@ -61,7 +61,7 @@ tools:
 timeout-minutes: 30
 steps:
   - name: Install deadcode analyzer
-    run: go install golang.org/x/tools/cmd/deadcode@latest
+    run: go install golang.org/x/tools/cmd/deadcode@v0.53.0
   - name: Prepare dead code analysis
     run: |
       set -euo pipefail

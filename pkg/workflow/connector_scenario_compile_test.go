@@ -51,6 +51,7 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 	{"sentry", []string{"sentry__get_issue_details"}, "SENTRY_MCP_OAUTH_TOKEN", "create-issue", connectorHandoff},
 	{"servicenow", []string{"get-incident"}, "SERVICENOW_READ_TOKEN", "servicenow-append-incident-work-note", connectorWriter},
 	{"salesforce", []string{"get_case"}, "SALESFORCE_READ_ACCESS_TOKEN", "salesforce-add-case-comment", connectorWriter},
+	{"splunk", []string{"platform__splunk_run_query"}, "SPLUNK_MCP_READ_TOKEN", "create-issue", connectorHandoff},
 	{"gitlab", []string{"gitlab_get_merge_request"}, "GITLAB_READ_TOKEN", "gitlab-add-merge-request-note", connectorWriter},
 	{"pagerduty", []string{"pagerduty_get_incident"}, "PAGERDUTY_READ_AUTHORIZATION", "pagerduty-add-note", connectorWriter},
 	{"datadog", []string{"datadog_get_monitor"}, "DATADOG_MONITOR_READ_OAUTH_TOKEN", "create-issue", connectorHandoff},

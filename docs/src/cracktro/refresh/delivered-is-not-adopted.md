@@ -35,7 +35,7 @@ Every other gh-aw workflow that delivers safe outputs is counted, not mined indi
 
 - `metrics/lifecycle.json` on branch `memory/meta-orchestrators`: `totals`, `coverage`, `unavailable_runs`, `deferred`, `errors`.
 - `lifecycle.jsonl` on branch `memory/output-lifecycle`: per-item `lifecycle.delivery` and `lifecycle.adoption` (`state`, `acceptance_kind`, `human_verified`, `coverage`). The helper buckets each record like the collector's `countRecord` (`actions/setup/js/collect_lifecycle.cjs`): coverage first (not `available` is unknown, even if `state` says accepted), then verified acceptance.
-- Semantics: `docs/src/content/docs/reference/delivery-adoption.md` (the Show evidence excerpt, lines 85-94: only `explicit_human` adoption counts toward value).
+- Semantics: `docs/src/content/docs/reference/delivery-adoption.md` (the Show evidence excerpt, lines 92-97: policy v1 counts only `explicit_human`; v2 also counts accepted automation and exact-time merge records; delivery fallbacks never count).
 
 ## 4. Queries
 

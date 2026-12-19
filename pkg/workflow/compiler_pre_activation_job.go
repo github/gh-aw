@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
@@ -96,19 +97,19 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 
 	var perms *Permissions
 	if needsContentsRead {
-		perms = NewPermissionsContentsRead()
+		perms = tokenperms.NewContentsRead()
 	}
 	// Add actions: read permission if run history checks are configured.
 	if data.Triggers.TriggerAccess.RateLimit != nil || data.Triggers.RunGating.HasCooldown() {
 		if perms == nil {
-			perms = NewPermissions()
+			perms = tokenperms.New()
 		}
 		perms.Set(PermissionActions, PermissionRead)
 	}
 	// The work-queue backoff gate reads run history and the queue branch.
 	if usesPreActivationWorkQueueBackoff(data) {
 		if perms == nil {
-			perms = NewPermissions()
+			perms = tokenperms.New()
 		}
 		perms.Set(PermissionActions, PermissionRead)
 		perms.Set(PermissionContents, PermissionRead)
@@ -119,7 +120,7 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	if (cmds.Slash.Centralized && cmds.Slash.Enabled()) ||
 		(cmds.Label.Decentralized && slices.Contains(FilterLabelCommandEvents(cmds.Label.Events), "pull_request")) {
 		if perms == nil {
-			perms = NewPermissions()
+			perms = tokenperms.New()
 		}
 		perms.Set(PermissionPullRequests, PermissionRead)
 	}
@@ -565,7 +566,7 @@ func extractPreActivationJobOutputs(jobName string, configMap map[string]any) (m
 // by all skip-if checks in the pre-activation job. The step ID is "pre-activation-app-token".
 // Auth configuration comes from the top-level on.github-app field.
 func (c *compilation) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []string {
-	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues:       PermissionRead,
 		PermissionPullRequests: PermissionRead,
 	})

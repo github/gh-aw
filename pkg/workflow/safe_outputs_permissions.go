@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var safeOutputsPermissionsLog = logger.New("workflow:safe_outputs_permissions")
@@ -126,10 +127,10 @@ func globalAppTokenNeededForPermissions(appPermissions *Permissions) bool {
 func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePerHandlerApps bool) *Permissions { //nolint:largefunc // Permission aggregation is clearer as one sequential pass.
 	if safeOutputs == nil {
 		safeOutputsPermissionsLog.Print("No safe outputs configured, returning empty permissions")
-		return NewPermissions()
+		return tokenperms.New()
 	}
 
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 	if len(safeOutputs.ClaimAdapters) > 0 && !templatableBoolIsTrue(safeOutputs.Staged) {
 		for _, adapter := range safeOutputs.ClaimAdapters {
 			if adapter != nil && adapter.EffectType == "github_rest" && adapter.Request != nil {
@@ -231,7 +232,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	// This makes the security posture self-documenting in the generated YAML.
 	if len(permissions.Permissions) == 0 {
 		safeOutputsPermissionsLog.Print("All handlers staged; returning explicit empty permissions (permissions: {})")
-		return NewPermissionsEmpty()
+		return tokenperms.NewEmpty()
 	}
 
 	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.Permissions))
@@ -239,7 +240,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 }
 
 func buildMentionResolutionPermissions(safeOutputs *SafeOutputsConfig) *Permissions {
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 	if safeOutputs == nil {
 		return permissions
 	}
@@ -284,10 +285,10 @@ func computeDispatchRepositoryPermissions(safeOutputs *SafeOutputsConfig, exclud
 			continue
 		}
 		if permissions == nil {
-			permissions = NewPermissionsContentsWrite()
+			permissions = tokenperms.NewContentsWrite()
 			continue
 		}
-		permissions.Merge(NewPermissionsContentsWrite())
+		permissions.Merge(tokenperms.NewContentsWrite())
 	}
 
 	return permissions

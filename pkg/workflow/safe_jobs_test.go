@@ -13,6 +13,127 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSafeJobGitHubAppCompilation(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  jobs:
+    publish:
+      github-app:
+        client-id: ${{ vars.PUBLISH_CLIENT_ID }}
+        workload-federation: true
+      permissions:
+        issues: write
+      steps:
+        - run: gh issue list
+        - run: gh issue list
+          env:
+            GH_TOKEN: ${{ github.token }}
+    preview:
+      staged: true
+      github-app:
+        client-id: ${{ vars.PREVIEW_CLIENT_ID }}
+        workload-federation: true
+      steps:
+        - run: gh issue list
+`)
+	job := jobs["publish"]
+	require.Equal(t, "write", job["permissions"].(map[string]any)["id-token"])
+	var tokens []string
+	minted := false
+	for _, raw := range job["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == "safe-job-app-token" {
+			with := step["with"].(map[string]any)
+			require.Equal(t, "${{ vars.PUBLISH_CLIENT_ID }}", with["client-id"])
+			require.NotContains(t, with, "private-key")
+			require.Equal(t, "write", with["permission-issues"])
+			minted = true
+		}
+		if step["run"] == "gh issue list" {
+			require.True(t, minted)
+			tokens = append(tokens, step["env"].(map[string]any)["GH_TOKEN"].(string))
+		}
+	}
+	require.Equal(t, []string{"${{ steps.safe-job-app-token.outputs.token }}", "${{ github.token }}"}, tokens)
+	require.Contains(t, jobs, "preview")
+	previewPermissions, _ := jobs["preview"]["permissions"].(map[string]any)
+	require.NotEqual(t, "write", previewPermissions["id-token"])
+	for _, raw := range jobs["preview"]["steps"].([]any) {
+		require.NotEqual(t, "safe-job-app-token", raw.(map[string]any)["id"])
+	}
+}
+
+func TestSafeJobOptionalAppTokenFallbackPreservesOverrides(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  jobs:
+    optional:
+      github-app:
+        client-id: ${{ vars.OPTIONAL_CLIENT_ID }}
+        workload-federation: true
+        ignore-if-missing: true
+      steps:
+        - run: gh issue list
+        - run: gh issue list
+          env:
+            GH_TOKEN: ${{ secrets.STEP_TOKEN }}
+    job-override:
+      github-app:
+        client-id: ${{ vars.JOB_CLIENT_ID }}
+        workload-federation: true
+        ignore-if-missing: true
+      env:
+        GH_TOKEN: ${{ secrets.JOB_TOKEN }}
+      steps:
+        - run: gh issue list
+`)
+	optionalTokens := make([]string, 0, 2)
+	for _, raw := range jobs["optional"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["run"] == "gh issue list" {
+			optionalTokens = append(optionalTokens, step["env"].(map[string]any)["GH_TOKEN"].(string))
+		}
+	}
+	require.Len(t, optionalTokens, 2)
+	require.Contains(t, optionalTokens[0], "steps.safe-job-app-token.outputs.token")
+	require.Contains(t, optionalTokens[0], "secrets.GH_AW_GITHUB_TOKEN")
+	require.Contains(t, optionalTokens[0], "secrets.GITHUB_TOKEN")
+	require.Equal(t, "${{ secrets.STEP_TOKEN }}", optionalTokens[1])
+
+	jobOverride := jobs["job_override"]
+	for _, raw := range jobOverride["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["run"] == "gh issue list" {
+			require.Equal(t, "${{ secrets.JOB_TOKEN }}", step["env"].(map[string]any)["GH_TOKEN"])
+			return
+		}
+	}
+	t.Fatal("job-level GH_TOKEN override was not preserved")
+}
+
+func TestFederatedSafeJobPreservesWorkflowPermissions(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  jobs:
+    inherited:
+      github-app:
+        client-id: ${{ vars.INHERITED_CLIENT_ID }}
+        workload-federation: true
+      steps:
+        - run: gh issue list
+    empty:
+      permissions: {}
+      github-app:
+        client-id: ${{ vars.EMPTY_CLIENT_ID }}
+        workload-federation: true
+      steps:
+        - run: gh issue list
+`)
+	inherited := jobs["inherited"]["permissions"].(map[string]any)
+	require.Equal(t, "read", inherited["contents"])
+	require.Equal(t, "write", inherited["id-token"])
+	empty := jobs["empty"]["permissions"].(map[string]any)
+	require.NotContains(t, empty, "contents")
+	require.Equal(t, "write", empty["id-token"])
+}
+
 func TestParseSafeJobsConfig(t *testing.T) {
 	c := NewCompiler()
 

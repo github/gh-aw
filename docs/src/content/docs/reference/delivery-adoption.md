@@ -90,8 +90,11 @@ reversal. Other proposal types retain pending/unobserved coverage until their
 provider adapter is implemented.
 
 Summaries separate `accepted_human`, `accepted_automation`, and
-`accepted_delivery_fallback`. Value attribution counts only `explicit_human`
-adoption.
+`accepted_delivery_fallback`. Operational-value policy version 1 counts only
+verified `explicit_human` adoption. Version 2 also counts accepted automation
+and can use exact-time merge metadata when no lifecycle record exists and the
+recipe pins the PR producer with `author_login`. Delivery fallbacks never count;
+daily acceptance rows remain human-only.
 Provider errors remain evidence diagnostics, not fabricated rejection or deletion.
 A 404 can mean lost visibility and does not prove that an object was deleted.
 

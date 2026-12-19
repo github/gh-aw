@@ -214,34 +214,38 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 
 ### Permissions System
 
+Use [permissions](./permissions/) to parse GitHub token permissions and construct common sets.
+The returned [model](./model/) values provide `Get`, `Set` and `Merge`. The workflow package
+keeps the type aliases, validation, toolset requirements and generated comments.
+
 | Type | Kind | Description |
 |------|------|-------------|
 | `Permissions` | struct | Runtime permissions representation for the compiled workflow |
 | `PermissionLevel` | string alias | Permission level: `read`, `write`, `none` |
 | `PermissionScope` | string alias | Permission scope (e.g., `contents`, `issues`, `pull-requests`) |
-| `PermissionsParser` | struct | Parses YAML permissions blocks into `Permissions` |
+| `permissions.Parser` | struct | Parses YAML permissions blocks into `Permissions` |
 | `PermissionsValidationResult` | struct | Result of `ValidatePermissions` |
 
 #### Permissions Functions
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `NewPermissionsParser` | `func(permissionsYAML string) *PermissionsParser` | Creates a parser from YAML text |
-| `NewPermissionsParserFromValue` | `func(permissionsValue any) *PermissionsParser` | Creates a parser from parsed YAML value |
+| `permissions.NewParser` | `func(permissionsYAML string) *permissions.Parser` | Creates a parser from YAML text |
+| `permissions.NewParserFromValue` | `func(permissionsValue any) *permissions.Parser` | Creates a parser from parsed YAML value |
 | `ValidatePermissions` | `func(*Permissions, ValidatableTool) *PermissionsValidationResult` | Validates permissions for a given tool |
 | `FormatValidationMessage` | `func(*PermissionsValidationResult, bool) string` | Formats a validation result as a human-readable message |
 | `ComputePermissionsForSafeOutputs` | `func(*SafeOutputsConfig) *Permissions` | Computes required permissions for safe-output types |
-| `SortPermissionScopes` | `func([]PermissionScope)` | Sorts permission scopes alphabetically |
+| `permissions.SortScopes` | `func([]PermissionScope)` | Sorts permission scopes alphabetically |
 
 #### Permissions Factory (common combinations)
 
 | Function | Description |
 |----------|-------------|
-| `NewPermissionsContentsWritePRWrite()` | contents:write + pull-requests:write |
-| `NewPermissionsContentsWriteIssuesWritePRWrite()` | contents:write + issues:write + pull-requests:write |
-| `NewPermissionsContentsReadDiscussionsWrite()` | contents:read + discussions:write |
-| `NewPermissionsContentsReadPRWrite()` | contents:read + pull-requests:write |
-| `NewPermissionsContentsReadSecurityEventsWrite()` | contents:read + security-events:write |
+| `permissions.NewContentsWritePRWrite()` | contents:write + pull-requests:write |
+| `permissions.NewContentsWriteIssuesWritePRWrite()` | contents:write + issues:write + pull-requests:write |
+| `permissions.NewContentsReadDiscussionsWrite()` | contents:read + discussions:write |
+| `permissions.NewContentsReadPRWrite()` | contents:read + pull-requests:write |
+| `permissions.NewContentsReadSecurityEventsWrite()` | contents:read + security-events:write |
 
 ### Tools Configuration
 
@@ -886,7 +890,6 @@ Constants (`MaxLockFileSize`) and action pin data are read-only after initializa
 ### Additional exported helpers
 
 - Safe-output builder methods on `handlerConfigBuilder`: `AddBoolPtr`, `AddBoolPtrOrDefault`, `AddDefault`, `AddIfNotEmpty`, `AddIfPositive`, `AddIfTrue`, `AddMapSlice`, `AddStringPtr`, `AddStringSlice`, `AddTemplatableBool`, `AddTemplatableBoolOrInt`, `AddTemplatableInt`, `AddTemplatableStringSlice`, `Build`
-- Permission factory helpers: `NewPermissionsChecksWrite`, `NewPermissionsChecksWritePRRead`, `NewPermissionsDiscussionsWrite`, `NewPermissionsIssuesWrite`, `NewPermissionsIssuesWriteDiscussionsWrite`, `NewPermissionsIssuesWritePRWrite`, `NewPermissionsOrganizationProjWrite`, `NewPermissionsOrganizationProjWriteIssuesRead`, `NewPermissionsPRWrite`, `NewPermissionsSecurityEventsWrite`, `NewPermissionsSecurityEventsWriteActionsRead`
 - Compiler/runtime methods and helpers: `NewFileCompiler`, `NewStringCompiler`, `NewAuthorizationVerificationCompiler`, `BatchReport`, `WorkflowStateBranchName`, `GetCompiledVersionForEmission`, `GetValidationConfigJSONWithDataSchema`, `GenerateMicroVMNpmCLIInstallStep`, `GetMicroVMNpmCLIPathSetup`, `ContainsJobOutputExpr`, `IsIntentionalFailure`, `IsInPayload`, `ParseExperimentMetricEvalReference`, `GetSecretFailureMessage`, `HasAnyWriteScope`
 - Exported `Get` methods are provided on multiple types: `ActionCache.Get`, `EngineCatalog.Get`, and `Permissions.Get`
 
@@ -1579,37 +1582,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `nodejs.go` | `GetNpmBinPathSetup` | `func GetNpmBinPathSetup() string` | GetNpmBinPathSetup returns a simple shell command that adds hostedtoolcache bin directories to PATH. |
 | `package_extraction.go` | `(*PackageExtractor).ExtractPackages` | `func (*PackageExtractor).ExtractPackages(commands string) []string` | ExtractPackages extracts package names from command strings using the configured extraction rules. |
 | `package_extraction.go` | `(*PackageExtractor).FindPackageName` | `func (*PackageExtractor).FindPackageName(words []string, startIndex int) string` | findPackageName finds and processes the package name starting at the given index. |
-| `permissions.go` | `GetAllGitHubAppOnlyScopes` | `func GetAllGitHubAppOnlyScopes() []PermissionScope` | GetAllGitHubAppOnlyScopes returns all GitHub App-only permission scopes. |
-| `permissions.go` | `GetAllPermissionScopes` | `func GetAllPermissionScopes() []PermissionScope` | GetAllPermissionScopes returns all GitHub Actions permission scopes (supported by GITHUB_TOKEN). |
-| `permissions.go` | `IsGitHubAppOnlyScope` | `func IsGitHubAppOnlyScope(scope PermissionScope) bool` | IsGitHubAppOnlyScope returns true if the scope is a GitHub App-only permission (not supported by GITHUB_TOKEN). |
-| `permissions_factory.go` | `(*Permissions).Clone` | `func (*Permissions).Clone() *Permissions` | Clone returns a deep copy of the Permissions object. |
-| `permissions_factory.go` | `NewPermissions` | `func NewPermissions() *Permissions` | NewPermissions creates a new Permissions with an empty map |
-| `permissions_factory.go` | `NewPermissionsActionsWrite` | `func NewPermissionsActionsWrite() *Permissions` | NewPermissionsActionsWrite creates permissions with actions: write This is required for dispatching workflows via workflow_dispatch |
-| `permissions_factory.go` | `NewPermissionsAllRead` | `func NewPermissionsAllRead() *Permissions` | NewPermissionsAllRead creates a Permissions with all: read |
-| `permissions_factory.go` | `NewPermissionsContentsRead` | `func NewPermissionsContentsRead() *Permissions` | NewPermissionsContentsRead creates permissions with contents: read |
-| `permissions_factory.go` | `NewPermissionsContentsReadCodeQualityWritePRRead` | `func NewPermissionsContentsReadCodeQualityWritePRRead() *Permissions` | NewPermissionsContentsReadCodeQualityWritePRRead creates permissions with contents: read, code-quality: write, pull-requests: read (required by actions/upload-code-coverage) |
-| `permissions_factory.go` | `NewPermissionsContentsReadDiscussionsWrite` | `func NewPermissionsContentsReadDiscussionsWrite() *Permissions` | NewPermissionsContentsReadDiscussionsWrite creates permissions with contents: read and discussions: write |
-| `permissions_factory.go` | `NewPermissionsContentsReadIssuesWrite` | `func NewPermissionsContentsReadIssuesWrite() *Permissions` | NewPermissionsContentsReadIssuesWrite creates permissions with contents: read and issues: write |
-| `permissions_factory.go` | `NewPermissionsContentsReadPRWrite` | `func NewPermissionsContentsReadPRWrite() *Permissions` | NewPermissionsContentsReadPRWrite creates permissions with contents: read and pull-requests: write |
-| `permissions_factory.go` | `NewPermissionsContentsReadSecurityEventsWrite` | `func NewPermissionsContentsReadSecurityEventsWrite() *Permissions` | NewPermissionsContentsReadSecurityEventsWrite creates permissions with contents: read and security-events: write |
-| `permissions_factory.go` | `NewPermissionsContentsReadSecurityEventsWriteActionsRead` | `func NewPermissionsContentsReadSecurityEventsWriteActionsRead() *Permissions` | NewPermissionsContentsReadSecurityEventsWriteActionsRead creates permissions with contents: read, security-events: write, actions: read |
-| `permissions_factory.go` | `NewPermissionsContentsWrite` | `func NewPermissionsContentsWrite() *Permissions` | NewPermissionsContentsWrite creates permissions with contents: write |
-| `permissions_factory.go` | `NewPermissionsContentsWriteIssuesWritePRWrite` | `func NewPermissionsContentsWriteIssuesWritePRWrite() *Permissions` | NewPermissionsContentsWriteIssuesWritePRWrite creates permissions with contents: write, issues: write, pull-requests: write |
-| `permissions_factory.go` | `NewPermissionsContentsWritePRWrite` | `func NewPermissionsContentsWritePRWrite() *Permissions` | NewPermissionsContentsWritePRWrite creates permissions with contents: write, pull-requests: write (used when create-pull-request has fallback-as-issue: false) |
-| `permissions_factory.go` | `NewPermissionsEmpty` | `func NewPermissionsEmpty() *Permissions` | NewPermissionsEmpty creates a Permissions that explicitly renders as "permissions: {}" |
-| `permissions_factory.go` | `NewPermissionsFromMap` | `func NewPermissionsFromMap(perms map[PermissionScope]PermissionLevel) *Permissions` | NewPermissionsFromMap creates a Permissions from a map of scopes to levels |
-| `permissions_factory.go` | `NewPermissionsNone` | `func NewPermissionsNone() *Permissions` | NewPermissionsNone creates a Permissions with none shorthand |
-| `permissions_factory.go` | `NewPermissionsReadAll` | `func NewPermissionsReadAll() *Permissions` | NewPermissionsReadAll creates a Permissions with read-all shorthand |
-| `permissions_factory.go` | `NewPermissionsWriteAll` | `func NewPermissionsWriteAll() *Permissions` | NewPermissionsWriteAll creates a Permissions with write-all shorthand |
-| `permissions_operations.go` | `(*Permissions).GetExplicit` | `func (*Permissions).GetExplicit(scope PermissionScope) (PermissionLevel, bool)` | GetExplicit returns the permission level only if the scope was explicitly declared in the permissions map. |
-| `permissions_operations.go` | `(*Permissions).HasContentsReadAccess` | `func (*Permissions).HasContentsReadAccess() bool` | HasContentsReadAccess returns true if the permissions allow reading the repository contents. |
-| `permissions_operations.go` | `(*Permissions).HasCopilotRequestsWrite` | `func (*Permissions).HasCopilotRequestsWrite() bool` | HasCopilotRequestsWrite returns true if the permissions grant copilot-requests: write. |
-| `permissions_operations.go` | `(*Permissions).Merge` | `func (*Permissions).Merge(other *Permissions)` | Merge merges another Permissions into this one Write permission takes precedence over read (write implies read) Individual scope permissions override shorthand |
-| `permissions_operations.go` | `(*Permissions).RenderToYAML` | `func (*Permissions).RenderToYAML() string` | RenderToYAML renders the Permissions to GitHub Actions YAML format |
-| `permissions_operations.go` | `HasCopilotRequestsWriteFromFrontmatter` | `func HasCopilotRequestsWriteFromFrontmatter(frontmatter map[string]any) bool` | HasCopilotRequestsWriteFromFrontmatter returns true when the frontmatter permissions map includes copilot-requests: write. |
-| `permissions_parser.go` | `(*PermissionsParser).HasContentsReadAccess` | `func (*PermissionsParser).HasContentsReadAccess() bool` | HasContentsReadAccess returns true if the permissions allow reading contents |
-| `permissions_parser.go` | `(*PermissionsParser).IsAllowed` | `func (*PermissionsParser).IsAllowed(scope, level string) bool` | IsAllowed checks if a specific permission scope has the specified access level scope: "contents", "issues", "pull-requests", etc. |
-| `permissions_parser.go` | `(*PermissionsParser).ToPermissions` | `func (*PermissionsParser).ToPermissions() *Permissions` | ToPermissions converts a PermissionsParser to a Permissions object |
 | `permissions_toolset_data.go` | `(*GitHubToolConfig).GetToolsets` | `func (*GitHubToolConfig).GetToolsets() string` | GetToolsets implements ValidatableTool for GitHubToolConfig |
 | `permissions_toolset_data.go` | `(*GitHubToolConfig).IsReadOnly` | `func (*GitHubToolConfig).IsReadOnly() bool` | IsReadOnly implements ValidatableTool for GitHubToolConfig. |
 | `permissions_validation.go` | `(*Compiler).ValidateIncludedPermissions` | `func (*Compiler).ValidateIncludedPermissions(topPermissionsYAML string, importedPermissionsJSON string) error` | ValidateIncludedPermissions validates that the main workflow permissions satisfy the imported workflow requirements. |
@@ -1911,8 +1883,6 @@ Reviewed against source on 2026-10-04: added `PostConfigPluginInstallationProvid
 Reviewed against source on 2026-10-01: added 66 previously-undocumented exported types to the "Additional Exported Types" table above.
 
 Reviewed against recent source updates on 2026-09-20: added 14 previously-undocumented exported package-level functions (GitHub App manifest permission helpers, engine default domain sets, GitHub CLI proxy-mode detection, operational-value evaluator path helpers, grader/experiment reference rewriting, and secret/shell-env substitution) to the appendix table below. No other public-contract deltas were identified beyond the sections above.
-
-Reviewed against recent source updates on 2026-09-25: added 6 previously-undocumented `NewPermissionsContents*` factory functions from `permissions_factory.go` (`NewPermissionsContentsReadCodeQualityWritePRRead`, `NewPermissionsContentsReadDiscussionsWrite`, `NewPermissionsContentsReadPRWrite`, `NewPermissionsContentsReadSecurityEventsWrite`, `NewPermissionsContentsWriteIssuesWritePRWrite`, `NewPermissionsContentsWritePRWrite`) to the appendix table below. All other public-contract entries (types, engine architecture, `compilerenv` helpers, `CompilerOption` functions) were cross-checked against source and found accurate; no other changes were needed.
 
 ---
 

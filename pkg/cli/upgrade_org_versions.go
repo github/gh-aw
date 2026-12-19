@@ -1,11 +1,7 @@
 package cli
 
 import (
-	"bufio"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,41 +65,7 @@ func readCompilerVersionFromLockHeader(path string) (string, error) {
 }
 
 func readLockMetadataFromHeader(path string) (metadata *workflow.LockMetadata, err error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		if closeErr := file.Close(); closeErr != nil {
-			err = errors.Join(err, closeErr)
-		}
-	}()
-	reader := bufio.NewReader(file)
-	for {
-		line, readErr := reader.ReadString('\n')
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return nil, readErr
-		}
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") {
-			return nil, nil
-		}
-		comment := strings.TrimSpace(strings.TrimPrefix(line, "#"))
-		if payload, found := strings.CutPrefix(comment, "gh-aw-metadata:"); found {
-			payload = strings.TrimSpace(payload)
-			if !strings.HasPrefix(payload, "{") {
-				return nil, errors.New("invalid gh-aw-metadata header: expected a JSON object; recompile with gh aw compile")
-			}
-			var metadata workflow.LockMetadata
-			if err := json.Unmarshal([]byte(payload), &metadata); err != nil {
-				return nil, fmt.Errorf("lock metadata JSON must be a valid JSON object; recompile with gh aw compile: %w", err)
-			}
-			return &metadata, nil
-		}
-		if errors.Is(readErr, io.EOF) {
-			return nil, nil
-		}
-	}
+	return workflow.ReadLockMetadataFromHeader(path)
 }
 
 func formatUpgradeCompilerVersions(preview orgRepoPreview) string {

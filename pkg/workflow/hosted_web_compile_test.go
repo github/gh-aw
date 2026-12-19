@@ -40,9 +40,7 @@ network:
 # Test
 Test workflow.`,
 			wantContains: []string{
-				`\"hostedWeb\"`,
-				`\"claude\"`,
-				`\"enabled\":true`,
+				`\"hostedWeb\":{\"claude\":{\"enabled\":true`,
 				`\"allowedDomains\":[\"docs.github.com\"]`,
 				`\"maxUses\":5`,
 			},
@@ -63,27 +61,24 @@ network:
 # Test
 Test workflow.`,
 			wantContains: []string{
-				`\"hostedWeb\"`,
-				`\"codex\"`,
-				`\"enabled\":true`,
+				`\"hostedWeb\":{\"codex\":{\"enabled\":true`,
 				`\"blockedDomains\":[\"example.com\"]`,
 			},
 		},
 		{
-			name: "claude without hosted-web defaults to deny",
+			name: "claude network allowlist does not enable hosted web",
 			frontmatter: `---
 on: workflow_dispatch
 engine: claude
 network:
   allowed:
-    - defaults
+    - docs.github.com
 ---
 
 # Test
 Test workflow.`,
 			wantContains: []string{
-				`\"hostedWeb\"`,
-				`\"claude\":{\"enabled\":false}`,
+				`\"hostedWeb\":{\"claude\":{\"enabled\":false}}`,
 			},
 		},
 		{
