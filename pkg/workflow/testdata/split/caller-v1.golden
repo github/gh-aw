@@ -3,6 +3,9 @@ on:
     push:
         branches:
             - main
+run-name: Check health
+permissions: {}
+concurrency: doctor
 jobs:
     agentic:
         permissions:
@@ -13,4 +16,3 @@ jobs:
         with:
             split_format_version: "1"
             split_signature: sha256:f13ea68cf8d9b54694d6880dca9b66c83f08e6bed1605c14c0666a98248d2fc3
-permissions: {}

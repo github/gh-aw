@@ -106,8 +106,16 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, erro
 // SplitCallerPlan shares the verified contract, never a target's scattered cron.
 type SplitCallerPlan struct {
 	header    string
-	caller    map[string]any
+	events    map[string]any
+	caller    splitCallerFields
 	schedules []string
+}
+
+type splitCallerFields struct {
+	RunName     any               `yaml:"run-name,omitempty"`
+	Permissions map[string]string `yaml:"permissions"`
+	Concurrency any               `yaml:"concurrency,omitempty"`
+	Jobs        map[string]any    `yaml:"jobs"`
 }
 
 func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion string, events []string) (*SplitCallerPlan, error) {
@@ -162,11 +170,11 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 		}
 		job["secrets"] = secrets
 	}
-	caller := map[string]any{"on": on, "permissions": map[string]string{}, "jobs": map[string]any{"agentic": job}}
-	for _, key := range []string{"run-name", "concurrency"} {
-		if value, ok := m.SplitTriggers[key]; ok {
-			caller[key] = value
-		}
+	caller := splitCallerFields{
+		RunName:     m.SplitTriggers["run-name"],
+		Permissions: map[string]string{},
+		Concurrency: m.SplitTriggers["concurrency"],
+		Jobs:        map[string]any{"agentic": job},
 	}
 	meta := LockMetadata{SchemaVersion: LockSchemaV4, CompilerVersion: compilerVersion, SplitMetadata: &SplitMetadata{
 		CompilationMode: "split", SplitRole: "caller", SplitFormatVersion: splitFormatVersion, SplitSignature: m.SplitSignature,
@@ -176,16 +184,14 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 	if err != nil {
 		return nil, err
 	}
-	return &SplitCallerPlan{header: header, caller: caller, schedules: m.SplitSchedules}, nil
+	return &SplitCallerPlan{header: header, events: on, caller: caller, schedules: m.SplitSchedules}, nil
 }
 
 func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
-	caller := maps.Clone(p.caller)
-	eventPlan, ok := caller["on"].(map[string]any)
-	if !ok {
+	if p.events == nil {
 		return nil, errors.New("missing split event plan")
 	}
-	on := maps.Clone(eventPlan)
+	on := maps.Clone(p.events)
 	if raw, selected := on["schedule"]; selected && len(p.schedules) > 0 {
 		schedules, ok := raw.([]any)
 		if !ok || len(schedules) != len(p.schedules) {
@@ -211,8 +217,7 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 		}
 		on["schedule"] = schedules
 	}
-	delete(caller, "on")
-	body, err := marshalSplitYAML(on, caller)
+	body, err := marshalSplitYAML(on, p.caller)
 	if err != nil {
 		return nil, err
 	}

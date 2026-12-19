@@ -168,7 +168,7 @@ func splitInterface(events map[string]any, secrets []string) (splitCall, error) 
 }
 
 // Keep the trigger first and bypass the encoder's YAML 1.1 quoting of "on".
-func marshalSplitYAML(on, fields map[string]any) ([]byte, error) {
+func marshalSplitYAML(on map[string]any, fields any) ([]byte, error) {
 	var trigger, root yaml.Node
 	if err := trigger.Encode(on); err != nil {
 		return nil, err

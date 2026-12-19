@@ -19,7 +19,7 @@ func TestSplitGolden(t *testing.T) {
 		data:  &WorkflowData{}, content: "jobs:\n  activation:\n    needs: split_contract\n    if: \"${{ needs.split_contract.result == 'success' }}\"\n    permissions: {contents: read}\n",
 	}
 	doc.inventory.secrets = []string{"BOT_TOKEN"}
-	require.NoError(t, doc.assembleSplit("name: Doctor\npermissions: {}\non:\n  push: {branches: [main]}\n"))
+	require.NoError(t, doc.assembleSplit("name: Doctor\nrun-name: Check health\nconcurrency: doctor\npermissions: {}\non:\n  push: {branches: [main]}\n"))
 	require.True(t, strings.HasPrefix(doc.content, "on:\n    workflow_call:\n"))
 	header, err := (&LockMetadata{SchemaVersion: LockSchemaV4, SplitMetadata: doc.header.split}).ToJSON()
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestSplitGolden(t *testing.T) {
 func TestSplitSemanticComparison(t *testing.T) {
 	golden, err := os.ReadFile("testdata/split/caller-v1.golden")
 	require.NoError(t, err)
-	before := string(golden) + "run-name: |-\n  # text ${{ github.ref }}\n"
+	before := strings.Replace(string(golden), "run-name: Check health", "run-name: |-\n  # text ${{ github.ref }}", 1)
 	compare := func(old, new, reason string) {
 		t.Helper()
 		require.Equal(t, reason, CompareSplitCaller([]byte(before), []byte(strings.ReplaceAll(before, old, new))))
