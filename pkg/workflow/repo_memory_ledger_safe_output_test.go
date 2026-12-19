@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
 	"testing"
 
@@ -53,14 +54,14 @@ func TestLedgerMutationHandlerManagerConfig(t *testing.T) {
 }
 
 func TestLedgerMutationValidationConfig(t *testing.T) {
-	config, ok := ValidationConfig["ledger_mutation"]
+	config, ok := safeoutputs.ValidationConfig["ledger_mutation"]
 	require.True(t, ok)
 	assert.Equal(t, LedgerMutationDefaultMax, config.DefaultMax)
 	assert.True(t, config.Fields["operation"].Required)
 	assert.Equal(t, []string{"append"}, config.Fields["operation"].Enum)
 	assert.True(t, config.Fields["record"].Required)
 
-	configJSON, err := GetValidationConfigJSONWithDataSchema([]string{"ledger_mutation"}, nil, false, nil)
+	configJSON, err := safeoutputs.GetValidationConfigJSONWithDataSchema([]string{"ledger_mutation"}, nil, false, nil)
 	require.NoError(t, err)
 	assert.Contains(t, configJSON, "ledger_mutation")
 }

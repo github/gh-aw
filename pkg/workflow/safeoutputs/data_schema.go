@@ -1,9 +1,10 @@
-package workflow
+package safeoutputs
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
 	"strings"
 
@@ -46,15 +47,17 @@ var dataSchemaBodyTypes = []string{
 	"reply_to_pull_request_review_comment",
 }
 
-func isDataSchemaEnabledType(typeName string) bool {
+// SupportsDataSchema reports whether the output can carry data in its body.
+func SupportsDataSchema(typeName string) bool {
 	return slices.Contains(dataSchemaBodyTypes, typeName)
 }
 
-func validateSafeOutputsDataSchema(config *SafeOutputsConfig) error {
+// ValidateDataSchema records the normalized schema or expression on success.
+func ValidateDataSchema(config *model.SafeOutputsConfig) error {
 	if config == nil {
 		return nil
 	}
-	enabled, schema, schemaExpression, err := resolveSafeOutputsDataSchema(config)
+	enabled, schema, schemaExpression, err := resolveDataSchema(config)
 	if err != nil {
 		return err
 	}
@@ -65,7 +68,7 @@ func validateSafeOutputsDataSchema(config *SafeOutputsConfig) error {
 	return nil
 }
 
-func resolveSafeOutputsDataSchema(config *SafeOutputsConfig) (bool, map[string]any, string, error) {
+func resolveDataSchema(config *model.SafeOutputsConfig) (bool, map[string]any, string, error) {
 	if config == nil {
 		return false, nil, "", nil
 	}

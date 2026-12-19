@@ -1,4 +1,5 @@
-package workflow
+// Package safeoutputs defines safe-output field rules and collector settings.
+package safeoutputs
 
 import (
 	"encoding/json"
@@ -681,8 +682,8 @@ var ValidationConfig = map[string]TypeValidationConfig{
 // json.MarshalIndent calls on every workflow compilation.
 var validationConfigJSONCache sync.Map // key: string → value: string
 
-// GetValidationConfigJSONWithDataSchema behaves like GetValidationConfigJSONWithDataSchema and additionally
-// injects a normalized data schema into body-bearing safe-output types.
+// GetValidationConfigJSONWithDataSchema serializes collector rules with workflow-specific
+// mentions and a normalized schema for body-bearing outputs.
 //
 //nolint:largefunc // Existing validation serialization flow remains linear and explicit.
 func GetValidationConfigJSONWithDataSchema(enabledTypes []string, mentions map[string]any, dataEnabled bool, dataSchema map[string]any) (string, error) {
@@ -718,7 +719,7 @@ func GetValidationConfigJSONWithDataSchema(enabledTypes []string, mentions map[s
 		withDataSchema := make(map[string]TypeValidationConfig, len(configToMarshal))
 		for typeName, typeConfig := range configToMarshal {
 			copied := typeConfig
-			if isDataSchemaEnabledType(typeName) {
+			if SupportsDataSchema(typeName) {
 				copied.DataEnabled = dataEnabled
 				copied.DataSchema = dataSchema
 			}

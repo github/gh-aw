@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,8 +141,8 @@ func TestSetIssueStatusToolContract(t *testing.T) {
 		}
 	}
 	assert.Len(t, found, 3)
-	assert.True(t, ValidationConfig["set_issue_status"].Fields["status"].StringOrInteger)
-	assert.True(t, ValidationConfig["create_issue"].Fields["planning_status"].StringOrInteger)
+	assert.True(t, safeoutputs.ValidationConfig["set_issue_status"].Fields["status"].StringOrInteger)
+	assert.True(t, safeoutputs.ValidationConfig["create_issue"].Fields["planning_status"].StringOrInteger)
 }
 
 func TestCompileSetIssueStatus(t *testing.T) {

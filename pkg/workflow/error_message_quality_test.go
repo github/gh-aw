@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
 	"testing"
 
@@ -168,12 +169,11 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "safe-outputs data schema error includes example",
 			testFunc: func() error {
-				_, err := simplifyDataSchemaNode(map[string]any{
+				return safeoutputs.ValidateDataSchema(&SafeOutputsConfig{Data: map[string]any{
 					"type":                 "object",
 					"properties":           map[string]any{"verdict": "string"},
 					"additionalProperties": "no",
-				}, "safe-outputs.data", true)
-				return err
+				}})
 			},
 			shouldContain: []string{
 				"safe-outputs.data.additionalProperties: must be boolean",

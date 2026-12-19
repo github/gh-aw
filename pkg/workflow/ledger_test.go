@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -576,10 +577,10 @@ func TestNotesLedgerToolConfiguration(t *testing.T) {
 	require.NotContains(t, metaJSON, "ledger_claim_")
 	require.NotContains(t, metaJSON, "claim_id")
 	require.NotContains(t, computeEnabledToolNames(data), "ledger_append")
-	require.Equal(t, []string{"up", "down"}, ValidationConfig["ledger_append"].Fields["vote"].Enum)
-	require.Equal(t, "object", ValidationConfig["ledger_append"].Fields["citations"].ItemType)
-	require.False(t, ValidationConfig["ledger_append"].Fields["reason"].Required)
-	require.Equal(t, 1024, ValidationConfig["ledger_append"].Fields["reason"].MaxLength)
+	require.Equal(t, []string{"up", "down"}, safeoutputs.ValidationConfig["ledger_append"].Fields["vote"].Enum)
+	require.Equal(t, "object", safeoutputs.ValidationConfig["ledger_append"].Fields["citations"].ItemType)
+	require.False(t, safeoutputs.ValidationConfig["ledger_append"].Fields["reason"].Required)
+	require.Equal(t, 1024, safeoutputs.ValidationConfig["ledger_append"].Fields["reason"].MaxLength)
 	configJSON, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)
 	var safeOutputConfig map[string]any

@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -105,7 +106,7 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 		normalizedDataSchema = workflowData.SafeOutputs.NormalizedDataSchema
 		dataEnabled = workflowData.SafeOutputs.DataEnabled
 	}
-	validationConfigJSON, err := GetValidationConfigJSONWithDataSchema(enabledTypes, mentionsBlock, dataEnabled, normalizedDataSchema)
+	validationConfigJSON, err := safeoutputs.GetValidationConfigJSONWithDataSchema(enabledTypes, mentionsBlock, dataEnabled, normalizedDataSchema)
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("CRITICAL: Error generating validation config JSON: %v - validation will not work correctly", err)
 		validationConfigJSON = "{}"
