@@ -6,12 +6,13 @@ import (
 	"os"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCompiler_PinContext_SkipHardcodedFallback(t *testing.T) {
-	originalDefaultHost := getDefaultGHHost()
+	originalDefaultHost := ghcli.DefaultHost()
 	t.Cleanup(func() {
 		SetDefaultGHHost(originalDefaultHost)
 	})

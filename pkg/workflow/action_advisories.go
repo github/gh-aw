@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
@@ -28,11 +29,6 @@ import (
 var actionAdvisoryLog = logger.New("workflow:action_advisories")
 
 var actionAdvisoryCommitPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
-
-// GitHubComTokenEnvVar names an optional github.com token used by gh-aw for
-// requests that must reach public GitHub, such as action pin resolution and
-// advisory lookups, when GH_TOKEN belongs to a GHE.com or GHES deployment.
-const GitHubComTokenEnvVar = "GH_AW_GITHUB_COM_TOKEN"
 
 // ActionAdvisoryUnavailableHint explains how to enable advisory lookups, which
 // always query the github.com Advisory Database.
@@ -731,7 +727,7 @@ func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActi
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", "--paginate", "--slurp", "-X", "GET", "/advisories",
 		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
-	forceGitHubComGHEnv(callCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"golang.org/x/sync/singleflight"
 )
@@ -319,7 +320,7 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
 	cmd := ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	forceGitHubComGHEnv(callCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -408,13 +409,13 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
-	forceGitHubComGHEnv(callCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		if callCtx.Err() != nil {
 			return "", callCtx.Err()
 		}
-		return "", enrichGHError(err)
+		return "", ghcli.EnrichGHError(err)
 	}
 	sha := strings.TrimSpace(string(output))
 	if !gitutil.IsValidFullSHA(sha) {
@@ -434,7 +435,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	peelCtx, peelCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer peelCancel()
 	cmd := ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
-	forceGitHubComGHEnv(peelCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(peelCtx, cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {
 		if peelCtx.Err() != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // CompilerOption is a functional option for configuring a Compiler
@@ -107,7 +109,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	if o.ActionMode == "" {
 		o.ActionMode = build.detectActionMode(lookupProcessEnv)
 	}
-	defaultHost := getDefaultGHHost()
+	defaultHost := ghcli.DefaultHost()
 	if o.DefaultGHHost != nil {
 		defaultHost = *o.DefaultGHHost
 	}

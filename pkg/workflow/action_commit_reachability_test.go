@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
@@ -315,7 +316,7 @@ func TestCommitReachabilityCoalescesConcurrentChecks(t *testing.T) {
 }
 
 func TestCompilerLintCommitVerifierHost(t *testing.T) {
-	originalHost := getDefaultGHHost()
+	originalHost := ghcli.DefaultHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
 	for _, tt := range []struct {
 		name, envHost, defaultHost   string
