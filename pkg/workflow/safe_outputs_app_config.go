@@ -331,7 +331,7 @@ func appendGitHubAppTokenRepositoryInput(steps []string, app *GitHubAppConfig, f
 	return steps
 }
 
-func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
+func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
 	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
 	var steps []string
 
@@ -339,9 +339,9 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 	steps = append(steps, ownerSteps...)
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", stepName))
 	steps = append(steps, fmt.Sprintf("        id: %s\n", stepID))
-	condition := strings.Join(conditions, " && ")
-	if len(conditions) > 1 {
-		condition = combineGitHubIfExpressions(conditions...)
+	condition := strings.Join(stepConditions, " && ")
+	if len(stepConditions) > 1 {
+		condition = combineGitHubIfExpressions(stepConditions...)
 	}
 	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
