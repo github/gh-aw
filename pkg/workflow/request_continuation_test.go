@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -88,8 +89,8 @@ func TestRequestContinuationConfig(t *testing.T) {
 	}
 
 	requestContinuation := &RequestContinuationConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Authorization: &SafeOutputAuthorization{}}}
-	require.ErrorContains(t, validateRequestContinuationAuthorization(&SafeOutputsConfig{RequestContinuation: requestContinuation}), "request-continuation.authorization")
-	require.ErrorContains(t, validateRequestContinuationAuthorization(&SafeOutputsConfig{RequestContinuation: requestContinuation, Authorization: &SafeOutputAuthorization{}}), "request-continuation.authorization")
+	require.ErrorContains(t, safeoutputs.ValidateRequestContinuationAuthorization(&SafeOutputsConfig{RequestContinuation: requestContinuation}), "request-continuation.authorization")
+	require.ErrorContains(t, safeoutputs.ValidateRequestContinuationAuthorization(&SafeOutputsConfig{RequestContinuation: requestContinuation, Authorization: &SafeOutputAuthorization{}}), "request-continuation.authorization")
 }
 
 func TestRequestContinuationMetadataOnly(t *testing.T) {

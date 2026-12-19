@@ -177,7 +177,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 				return nil
 			}
 			v := *s.field(cfg)
-			return s.permissions(v, isHandlerStaged(templatableBoolIsTrue(cfg.Staged), s.base(v).Staged))
+			return s.permissions(v, safeoutputs.Staged(cfg.Staged, s.base(v).Staged))
 		}
 	}
 	return handler

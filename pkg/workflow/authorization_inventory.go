@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // AuthorizationRoute describes a compiler-resolved output or generated executor.
@@ -33,21 +34,13 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 			copy := *requirement
 			requirement = &copy
 		}
-		builtin := false
 		executor, staged := inspectAuthorizationCustomExecutor(config, base)
 		if name == requestContinuationAdmitAuthorization {
 			executor = safeOutputAuthorizationExecutor(name)
 		}
-		staged = staged || templatableBoolIsTrue(config.Staged) || coverage == authorizationCoverageStaged
-		for _, handler := range safeOutputHandlers {
-			if handler.ToolName == base {
-				builtin = safeOutputHandlerBuiltin(config, handler)
-				if local, enabled := handlerStaging(config, handler.StructField); enabled {
-					staged = staged || templatableBoolIsTrue(local)
-				}
-				break
-			}
-		}
+		staged = staged || templatableBoolIsTrue(config.Staged) || coverage == safeoutputs.CoverageStaged
+		builtin, local := nativeAuthorizationStatus(config, base)
+		staged = staged || templatableBoolIsTrue(local)
 		if config.DispatchRepository != nil {
 			for name, tool := range config.DispatchRepository.Tools {
 				if stringutil.NormalizeSafeOutputIdentifier(name) == base {

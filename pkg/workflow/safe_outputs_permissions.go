@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsPermissionsLog = logger.New("workflow:safe_outputs_permissions")
@@ -148,35 +149,13 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 		}
 	}
 
-	for _, handler := range safeOutputHandlers {
-		if handler.PermissionBuilder == nil {
-			continue
-		}
-		// Broker policy, not GITHUB_TOKEN job permissions, authorizes GitHub effects.
-		// Copilot task endpoints still use their independent credential source.
-		if !excludePerHandlerApps && safeOutputs.TokenBroker &&
-			handler.Key != "assign-to-agent" && handler.Key != "create-agent-session" {
-			// Explicit handler tokens can still be GITHUB_TOKEN, including expressions
-			// that fall back to it. Preserve their existing permission requirements.
-			if getHandlerGitHubApp(safeOutputs, handler.StructField) != nil ||
-				getHandlerGitHubToken(safeOutputs, handler.StructField) == "" {
-				continue
-			}
-		}
-		if excludePerHandlerApps && handler.StructField != "" {
-			if getHandlerGitHubApp(safeOutputs, handler.StructField) != nil ||
-				getHandlerGitHubToken(safeOutputs, handler.StructField) != "" {
-				continue
-			}
-		}
-		handlerPermissions := handler.PermissionBuilder(safeOutputs)
-		if handlerPermissions == nil {
-			continue
-		}
-		if handler.Key != "" {
-			safeOutputsPermissionsLog.Printf("Adding permissions for %s", handler.Key)
-		}
-		permissions.Merge(handlerPermissions)
+	target := safeoutputs.Job
+	if excludePerHandlerApps {
+		target = safeoutputs.SharedApp
+	}
+	for grant := range handlerGrants(safeOutputs, target) {
+		safeOutputsPermissionsLog.Printf("Adding permissions for %s", grant.key)
+		permissions.Merge(grant.permissions)
 	}
 
 	if safeOutputs.AddComments != nil && addCommentTargetsEnabled(safeOutputs.AddComments) {
@@ -189,8 +168,8 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	}
 
 	// Route grants depend on the target and credential source, not a handler App.
-	permissions.Merge(computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps))
-	permissions.Merge(computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps))
+	permissions.Merge(safeoutputs.DispatchPermissions(safeOutputs, target))
+	permissions.Merge(safeoutputs.ContinuationPermissions(safeOutputs, target))
 	if safeOutputs.WorkQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
@@ -261,37 +240,6 @@ func addCommentTargetsEnabled(config *AddCommentsConfig) bool {
 	return config != nil &&
 		((config.Issues == nil || *config.Issues) ||
 			(config.PullRequests == nil || *config.PullRequests))
-}
-
-func computeDispatchRepositoryPermissions(safeOutputs *SafeOutputsConfig, excludePerToolApps bool) *Permissions {
-	if safeOutputs == nil || safeOutputs.DispatchRepository == nil || len(safeOutputs.DispatchRepository.Tools) == 0 {
-		return nil
-	}
-
-	var permissions *Permissions
-	globalStaged := templatableBoolIsTrue(safeOutputs.Staged)
-	for _, tool := range safeOutputs.DispatchRepository.Tools {
-		if tool == nil || isHandlerStaged(globalStaged, tool.Staged) {
-			continue
-		}
-		// A per-tool github-app or github-token override means the runtime handler
-		// authenticates this dispatch with its own credential (see dispatch_repository.cjs,
-		// which calls createAuthenticatedGitHubClient(toolConfig)), so it must not also
-		// contribute contents: write to the global safe-outputs App mint (GP5b rule 1).
-		if excludePerToolApps && (tool.GitHubApp != nil || tool.GitHubToken != "") {
-			continue
-		}
-		if !excludePerToolApps && safeOutputs.TokenBroker && (tool.GitHubApp != nil || tool.GitHubToken == "") {
-			continue
-		}
-		if permissions == nil {
-			permissions = tokenperms.NewContentsWrite()
-			continue
-		}
-		permissions.Merge(tokenperms.NewContentsWrite())
-	}
-
-	return permissions
 }
 
 // SafeOutputsConfigFromKeys builds a minimal SafeOutputsConfig from a list of safe-output

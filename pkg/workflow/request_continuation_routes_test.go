@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -98,7 +99,7 @@ func TestRequestContinuationRouteRoles(t *testing.T) {
 		require.NoError(t, c.validateRequestContinuationRoute(data, "/repo/.github/workflows/worker.md"))
 	}
 	authorized := &SafeOutputsConfig{RequestContinuation: &RequestContinuationConfig{Route: "dispatch", BaseSafeOutputConfig: BaseSafeOutputConfig{Authorization: &SafeOutputAuthorization{}}}}
-	require.ErrorContains(t, validateRequestContinuationAuthorization(authorized), "safe-outputs.request-continuation.authorization")
+	require.ErrorContains(t, safeoutputs.ValidateRequestContinuationAuthorization(authorized), "safe-outputs.request-continuation.authorization")
 }
 
 func writeContinuationWorkflow(t *testing.T, dir, name, content string) {
@@ -167,13 +168,13 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 	advisory := routed(map[string]any{})
 	require.True(t, safeOutputHandlerBuiltin(advisory, descriptor))
 	require.False(t, hasNonBuiltinSafeOutputsEnabled(advisory))
-	require.Nil(t, computeRequestContinuationRoutePermissions(advisory, false))
+	require.Nil(t, safeoutputs.ContinuationPermissions(advisory, safeoutputs.Job))
 
 	queue := routed(map[string]any{"route": "workqueue", "max-depth": 3})
 	require.False(t, safeOutputHandlerBuiltin(queue, descriptor))
 	require.True(t, hasNonBuiltinSafeOutputsEnabled(queue))
 	require.Equal(t, map[string]any{"max": 1, "route": "workqueue", "max_depth": 3}, runtimeSafeOutputBuilder("request_continuation")(queue))
-	require.Nil(t, computeRequestContinuationRoutePermissions(queue, false))
+	require.Nil(t, safeoutputs.ContinuationPermissions(queue, safeoutputs.Job))
 
 	issue := routed(map[string]any{"route": "issue"})
 	require.Equal(t, map[string]any{"max": 1, "route": "issue", "max_depth": 1}, runtimeSafeOutputBuilder("request_continuation")(issue))

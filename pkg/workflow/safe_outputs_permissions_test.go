@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -749,10 +750,10 @@ func TestComputePermissionsForSafeOutputsDispatchRepositoryGitHubTokenSplit(t *t
 	// A per-tool github-token override means the handler authenticates with its own
 	// credential at runtime (dispatch_repository.cjs), so it must not also contribute
 	// contents: write to the global safe-outputs App mint.
-	appPermissions := computeDispatchRepositoryPermissions(safeOutputs, true)
+	appPermissions := safeoutputs.DispatchPermissions(safeOutputs, safeoutputs.SharedApp)
 	assert.Nil(t, appPermissions)
 
-	jobPermissions := computeDispatchRepositoryPermissions(safeOutputs, false)
+	jobPermissions := safeoutputs.DispatchPermissions(safeOutputs, safeoutputs.Job)
 	require.NotNil(t, jobPermissions)
 	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionContents])
 }
@@ -776,11 +777,11 @@ func TestComputePermissionsForSafeOutputsDispatchRepositoryMixedGitHubTokenConfi
 		},
 	}
 
-	appPermissions := computeDispatchRepositoryPermissions(safeOutputs, true)
+	appPermissions := safeoutputs.DispatchPermissions(safeOutputs, safeoutputs.SharedApp)
 	require.NotNil(t, appPermissions)
 	assert.Equal(t, PermissionWrite, appPermissions.Permissions[PermissionContents])
 
-	jobPermissions := computeDispatchRepositoryPermissions(safeOutputs, false)
+	jobPermissions := safeoutputs.DispatchPermissions(safeOutputs, safeoutputs.Job)
 	require.NotNil(t, jobPermissions)
 	assert.Equal(t, PermissionWrite, jobPermissions.Permissions[PermissionContents])
 }
@@ -980,6 +981,15 @@ func TestComputePermissionsForSafeOutputs_NoOpAndMissingTool(t *testing.T) {
 	// NoOp and MissingTool alone don't require any permissions
 	// The conclusion job will handle commenting through add-comment if configured
 	assert.Empty(t, permissions.Permissions, "NoOp and MissingTool alone should not add permissions")
+}
+
+func TestComputePermissionsForSafeOutputsBrokeredGrant(t *testing.T) {
+	config := SafeOutputsConfigFromKeys([]string{"create-issue"})
+	config.TokenBroker = true
+	require.True(t, ComputePermissionsForSafeOutputs(config).IsExplicitEmpty())
+	config.CreateIssues.GitHubToken = "${{ github.token }}"
+	require.Equal(t, PermissionWrite, ComputePermissionsForSafeOutputs(config).Permissions[PermissionIssues])
+	require.True(t, computePermissionsForSafeOutputs(config, true).IsExplicitEmpty())
 }
 
 func TestStepsRequireIDToken(t *testing.T) {

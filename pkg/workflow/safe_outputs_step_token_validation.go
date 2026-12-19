@@ -25,27 +25,11 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 		return ids
 	}
 
-	collect := func(token string) {
+	for token := range safeOutputTokenReferences(config) {
 		for _, path := range conditions.InterpolationReferences(token) {
 			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && strings.EqualFold(path[2], "outputs") {
 				ids[path[1]] = struct{}{}
 			}
-		}
-	}
-
-	collect(config.GitHubToken)
-	if config.Mentions != nil {
-		collect(config.Mentions.GitHubToken)
-	}
-	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil {
-		collect(config.CreatePullRequests.Review.GitHubToken)
-	}
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField == "" {
-			continue
-		}
-		if base := extractBaseSafeOutputConfig(config, handler.StructField); base != nil {
-			collect(base.GitHubToken)
 		}
 	}
 
