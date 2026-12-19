@@ -686,7 +686,7 @@ func TestWorkflowLintAdvisoriesPreservesCompilerWarning(t *testing.T) {
 	dir := t.TempDir()
 	files := []string{filepath.Join(dir, "first.yml"), filepath.Join(dir, "second.yml")}
 	for _, file := range files {
-		require.NoError(t, os.WriteFile(file, []byte("jobs:\n  check:\n    steps:\n      - uses: example/lint@v1.2.3\n"), 0o600))
+		require.NoError(t, os.WriteFile(file, []byte("on: push\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/lint@v1.2.3\n"), 0o600))
 	}
 	warnings := testutil.CaptureStderr(t, func() {
 		var output bytes.Buffer
