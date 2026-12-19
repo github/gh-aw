@@ -807,6 +807,8 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	assert.NotRegexp(t, `AWF_ENCLAVE_MCP_CAPABILITY=[0-9a-f]{64}`, generated)
 	gatewayCommand := strings.Index(generated, `export MCP_GATEWAY_DOCKER_COMMAND=`)
 	require.Greater(t, gatewayCommand, -1)
+	commandLine, _, _ := strings.Cut(generated[gatewayCommand:], "\n")
+	assert.Contains(t, commandLine, `-e GH_AW_MCP_DEFERRED_SERVERS `)
 	for _, name := range optionalPRHeadEnvVars {
 		emptyDefault := `export ` + name + `="${` + name + `:-}"`
 		assert.Contains(t, generated, emptyDefault)
