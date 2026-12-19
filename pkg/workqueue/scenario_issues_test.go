@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -284,6 +288,91 @@ func issueScenarioPlanningStatuses() []any {
 		map[string]any{"id": 3, "name": "In progress", "category": "started"},
 		map[string]any{"id": 4, "name": "Done", "category": "completed"},
 		map[string]any{"id": 5, "name": "Won't do", "category": "not_planned"},
+	}
+}
+
+func TestFinishProjectsTrackedIssue(t *testing.T) {
+	work := issueScenarioWork(t, "tracked", "default", nil)
+	log := testSubmit(t, nil, work)
+	log = issueScenarioLink(t, log, work.WorkID, issueScenarioTracker(10))
+	log, dispatches := issueScenarioDispatch(t, log, "default", 1)
+	require.Len(t, dispatches, 1)
+	dispatchID := dispatches[0]
+	state, err := replay(log)
+	require.NoError(t, err)
+	dispatch := state.Dispatches[dispatchID]
+	claim := state.OpenClaim(dispatch)
+	const finishToken = "finish-job"
+	step := scenarioStep{
+		Entry: "finish", Args: []string{"--require-assignment"}, Event: assignmentEvent(dispatchID),
+		Env: workerStepEnv(dispatch.Run.RunID, "finish", issueScenarioEnv(map[string]string{
+			"GH_AW_WORK_QUEUE_TOKEN": finishToken, "GH_AW_WORKFLOW_ID": "worker",
+			"GITHUB_JOB": "safe_outputs", "GITHUB_WORKFLOW": "Queue worker",
+		})),
+		Files: scenarioPromptFiles(t, map[string]string{"finish.finish.jsonl": finishIntentLine(claim.Handle, "completed")}),
+	}
+	ledger := issueScenarioLedger(t, log)
+	for _, allowed := range []bool{true, false} {
+		t.Run(fmt.Sprintf("issues-write=%t", allowed), func(t *testing.T) {
+			issue := issueScenarioRecord(10, "Tracked task", "Task description", "open", []string{"wq"}, false)
+			fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, map[string]any{"issues": map[string]any{"10": issue}}), ledger)
+			fake.scope = "issues"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "/issues") && r.Method != http.MethodGet &&
+					(!allowed || r.Header.Get("Authorization") != "token "+finishToken) {
+					http.Error(w, `{"message":"Issues write permission required"}`, http.StatusForbidden)
+					return
+				}
+				var body any
+				if r.Method != http.MethodGet {
+					decoder := json.NewDecoder(r.Body)
+					decoder.UseNumber()
+					if err := decoder.Decode(&body); err != nil {
+						http.Error(w, "invalid JSON", http.StatusBadRequest)
+						return
+					}
+				}
+				status, headers, data := fake.serve(r.Method, r.URL.RequestURI(), body)
+				maps.Copy(w.Header(), headers)
+				w.WriteHeader(status)
+				_, _ = w.Write(data)
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+			prepareScenarioStep(t, step, dir)
+			var warnings bytes.Buffer
+			env := scenarioEnv(t, scenario{Policy: issueScenarioPolicy()}, step, dir)
+			uuids := scenarioUUIDs()
+			rt := &runtime{
+				Env: env, Out: &warnings, Err: io.Discard,
+				Now:       func() time.Time { return time.UnixMilli(1_000_000) },
+				NewUUID:   func() string { id := uuids[0]; uuids = uuids[1:]; return id },
+				NewGitHub: func(token string) (gitHub, error) { return newHTTPGitHub(server.URL, token), nil },
+				openStore: func(context.Context, string, string, string) (ledgerStore, error) { return fake.store(), nil },
+			}
+			require.NoError(t, runScenarioEntry(t.Context(), rt, step))
+			output, err := os.ReadFile(env["GITHUB_OUTPUT"])
+			require.NoError(t, err)
+			require.Equal(t, "completed", parseCommandFile(string(output))["work_queue_outcome"])
+
+			fake.mu.Lock()
+			defer fake.mu.Unlock()
+			updated := fake.object("issues")["10"].(map[string]any)
+			comments, _ := fake.object("comments")["10"].([]any)
+			if !allowed {
+				require.Contains(t, warnings.String(), "::warning::Work queue Issue projection failed for Work "+work.WorkID)
+				require.Contains(t, warnings.String(), "Issues write permission required")
+				require.Equal(t, "open", updated["state"])
+				require.Empty(t, comments)
+				return
+			}
+			require.Equal(t, "closed", updated["state"], warnings.String())
+			require.Equal(t, "completed", updated["state_reason"])
+			require.Len(t, comments, 1)
+			body := comments[0].(map[string]any)["body"]
+			require.Contains(t, body, "Finished on the first try.")
+			require.Contains(t, body, issueCommentMarker(work.WorkID, "completed"))
+		})
 	}
 }
 

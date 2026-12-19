@@ -136,7 +136,8 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "worker.md")
 	compile := func(issues string, trial bool) map[string]any {
-		source := "---\non: workflow_dispatch\nengine: claude\ntracker-id: queue-worker\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  noop:\n---\nProcess Claims.\n"
+		// Disable implicit issue-writing outputs so only the queue can grant Issues write.
+		source := "---\non: workflow_dispatch\nengine: claude\ntracker-id: queue-worker\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  noop:\n  create-issue: false\n  report-incomplete: false\n---\nProcess Claims.\n"
 		require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0o755))
 		config := "{}"
@@ -164,6 +165,32 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 		require.Contains(t, jobs, name)
 	}
 	require.Equal(t, baseline["on"], enabled["on"])
+	for _, test := range []struct {
+		name       string
+		jobs       map[string]any
+		wantIssues bool
+	}{
+		{"tracking-off", baseJobs, false},
+		{"tracking-on", jobs, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			safeOutputs := test.jobs["safe_outputs"].(map[string]any)
+			permissions := safeOutputs["permissions"].(map[string]any)
+			if test.wantIssues {
+				require.Equal(t, "write", permissions["issues"])
+			} else {
+				require.NotContains(t, permissions, "issues")
+			}
+			for _, value := range safeOutputs["steps"].([]any) {
+				step := value.(map[string]any)
+				if step["id"] == "work_queue_finish" {
+					require.Equal(t, "${{ github.token }}", step["env"].(map[string]any)["GH_AW_WORK_QUEUE_TOKEN"])
+					return
+				}
+			}
+			t.Fatal("missing work queue finish step in safe_outputs")
+		})
+	}
 	activation := jobs["activation"].(map[string]any)
 	conclusion := jobs["conclusion"].(map[string]any)
 	require.Equal(t, "always()", conclusion["if"])

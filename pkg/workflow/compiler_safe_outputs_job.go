@@ -91,6 +91,10 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 			permissions.Set(PermissionCodeQuality, PermissionWrite)
 		}
 		permissions.Set(PermissionContents, PermissionWrite)
+		// The worker finish step projects its result with this job's token.
+		if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
+			permissions.Set(PermissionIssues, PermissionWrite)
+		}
 	}
 	return permissions, IsDetectionJobEnabled(data.SafeOutputs)
 }
