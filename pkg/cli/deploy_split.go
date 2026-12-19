@@ -215,7 +215,7 @@ func (d *splitDeployment) checkSharing(ctx context.Context, target string) error
 	return nil
 }
 
-func deploySplitCaller(ctx context.Context, target string, specs []string, opts AddOptions) (string, error) {
+func deploySplitCaller(ctx context.Context, target string, opts AddOptions) (string, error) {
 	if err := PreflightCheckForCreatePR(opts.Verbose); err != nil {
 		return "", err
 	}
@@ -231,12 +231,40 @@ func deploySplitCaller(ctx context.Context, target string, specs []string, opts 
 	if reason == "compatible_open_pr" {
 		return reason, nil
 	}
-	details := "Split caller " + summaryCode(d.path) + ": " + markdownText(reason) + "\n\n" + d.prMarker()
-	if err := createDeployPR(ctx, specs, target, opts.Verbose, opts.AutoMerge, details, opts.PRMessage); err != nil {
-		return "", err
+	branch := newPRBranchName("deploy-workflows")
+	body := d.prBody(target, branch, reason)
+	if _, err := createPRWithBranch(ctx, branch, deployCommitMessage, deployCommitMessage, appendPRMessage(body, opts.PRMessage), opts.Verbose, opts.AutoMerge); err != nil {
+		return "", fmt.Errorf("failed to create deploy pull request: %w", err)
 	}
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(target+": created split caller pull request ("+reason+")"))
 	return reason, nil
+}
+
+func (d *splitDeployment) prBody(target, branch, reason string) string {
+	slug, host := repoutil.NormalizeRepoForAPI(target)
+	if host == "" {
+		host = d.host
+	}
+	if host == "" {
+		_, host, _ = strings.Cut(getGitHubHost(), "://")
+	}
+	link := func(label, path string) string {
+		u := url.URL{Scheme: "https", Host: host, Path: "/" + path}
+		return fmt.Sprintf("[%s](%s)", markdownText(label), u.String())
+	}
+	source, ref, _ := strings.Cut(d.source, "@")
+	lock := strings.TrimPrefix(source, d.repo+"/")
+	file := strings.TrimSuffix(lock, ".lock.yml") + ".md"
+	base := d.repo + "/blob/" + ref + "/"
+	revision := link(ref, d.repo+"/tree/"+ref)
+	if gitutil.IsValidFullSHA(ref) {
+		revision = link(fmt.Sprintf("%.12s", ref), d.repo+"/commit/"+ref)
+	}
+	return fmt.Sprintf("## Summary\n\nDeploy %s to %s. This caller handles triggers and calls the reusable workflow in %s.\n\n"+
+		"- **Reusable workflow:** %s\n- **Markdown source:** %s\n- **Revision:** %s\n- **Reason:** %s\n\n%s",
+		link(d.path, slug+"/blob/"+branch+"/"+d.path), link(slug, slug), link(d.repo, d.repo),
+		link(lock, base+lock), link(file, base+file), revision,
+		markdownText(strings.ReplaceAll(reason, "_", " ")), d.prMarker())
 }
 
 func (d *splitDeployment) prMarker() string {

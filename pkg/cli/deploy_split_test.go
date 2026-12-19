@@ -17,6 +17,26 @@ import (
 
 const splitDeploySpec = "octo/central/.github/workflows/triage.md@release/v1"
 
+func TestDeploySplitPRBody(t *testing.T) {
+	d := splitDeployment{
+		repo: "octo/central", source: "octo/central/.github/workflows/triage.lock.yml@release/v1",
+		path: ".github/workflows/custom.lock.yml",
+	}
+	body := d.prBody("git.example.com/team/app", "deploy-workflows-1234", "new_split_deployment")
+	assert.Contains(t, body, "[team/app](https://git.example.com/team/app)")
+	assert.Contains(t, body, "(https://git.example.com/team/app/blob/deploy-workflows-1234/.github/workflows/custom.lock.yml)")
+	assert.Contains(t, body, "(https://git.example.com/octo/central/blob/release/v1/.github/workflows/triage.lock.yml)")
+	assert.Contains(t, body, "(https://git.example.com/octo/central/blob/release/v1/.github/workflows/triage.md)")
+	assert.Contains(t, body, "[release/v1](https://git.example.com/octo/central/tree/release/v1)")
+	assert.Contains(t, body, d.prMarker())
+
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	d.source = "octo/central/.github/workflows/triage.lock.yml@" + sha
+	body = d.prBody("github.com/team/app", "deploy-workflows-1234", "new_split_deployment")
+	assert.Contains(t, body, "[0123456789ab](https://github.com/octo/central/commit/"+sha+")")
+	assert.Contains(t, body, "/blob/"+sha+"/.github/workflows/triage.md")
+}
+
 func TestDeploySplitValidation(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

@@ -244,7 +244,7 @@ func TestSplitWorkflowDeploymentIntegration(t *testing.T) {
 		require.Contains(t, string(lock), prompt)
 		plan, err := workflow.NewSplitCallerPlan(lock, "platform/ops", path, "stable", "v1", []string{"issues"})
 		require.NoError(t, err)
-		return &splitDeployment{path: path, plan: plan}
+		return &splitDeployment{path: path, plan: plan, repo: "platform/ops", source: "platform/ops/" + path + "@stable"}
 	}
 	initial := compile("Central instruction.", "--split")
 	upgrade := compile("Updated instruction.")
@@ -312,8 +312,7 @@ func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
 		require.NoError(t, err)
 		return []byte(`[[],[{"number":42,"body":` + string(encoded) + `,"head":{"sha":"` + sha + `","repo":{"full_name":"team/app"}}}]]`), nil
 	}
-	specs := []string{"platform/ops/.github/workflows/triage.md@stable"}
-	reason, err := deploySplitCaller(t.Context(), "team/app", specs, AddOptions{splitDeploy: initial})
+	reason, err := deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: initial})
 	require.NoError(t, err)
 	require.Equal(t, "new_split_deployment", reason)
 	before := proposed
@@ -322,7 +321,7 @@ func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
 	require.NotContains(t, string(before), "workflow_dispatch")
 	require.NoFileExists(t, path)
 	proposed = append([]byte("# Review comment\n"), before...)
-	reason, err = deploySplitCaller(t.Context(), "team/app", specs, AddOptions{splitDeploy: upgrade})
+	reason, err = deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: upgrade})
 	require.NoError(t, err)
 	require.Equal(t, "compatible_open_pr", reason)
 	require.NoFileExists(t, path)

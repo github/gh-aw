@@ -77,7 +77,7 @@ func runDeploy(ctx context.Context, targetRepo string, workflows []string, addOp
 	}
 
 	if addOpts.splitDeploy != nil {
-		reason, err := deploySplitCaller(ctx, targetRepo, workflows, addOpts)
+		reason, err := deploySplitCaller(ctx, targetRepo, addOpts)
 		if err == nil {
 			outcome = reason
 		}
