@@ -597,7 +597,7 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	}
 	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
 	require.NoError(t, err)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes())
 	_, found := cache.Get("example/discarded", "v1")
 	require.False(t, found)
 	_, found = cache.Get("example/accepted", "v1")

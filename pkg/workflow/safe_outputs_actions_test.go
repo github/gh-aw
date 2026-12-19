@@ -408,7 +408,7 @@ func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 		config := &SafeOutputActionConfig{Uses: nested + "@" + version}
 		require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", &WorkflowData{}))
 		assert.Equal(t, "New schema", config.ActionDescription)
-		assert.Equal(t, 1-attempt, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys()))
+		assert.Equal(t, 1-attempt, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes()))
 	}
 	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
 	entry, _ := cache.getEntry(nested + "@" + newSHA)

@@ -1016,7 +1016,7 @@ func TestPruneOrphanedEntries(t *testing.T) {
 		"microsoft/apm-action@v1.9.1": {},
 		"actions/checkout@v4":         {},
 	}
-	pruned := cache.PruneOrphanedEntries(referenced)
+	pruned := cache.PruneOrphanedEntries(referenced, nil)
 
 	if pruned != 1 {
 		t.Errorf("Expected 1 pruned entry, got %d", pruned)
@@ -1045,7 +1045,7 @@ func TestPruneOrphanedEntries_EmptyReferenced(t *testing.T) {
 	cache.Set("actions/checkout", "v4", "sha1")
 	cache.Set("actions/setup-node", "v4", "sha2")
 
-	pruned := cache.PruneOrphanedEntries(map[string]struct{}{})
+	pruned := cache.PruneOrphanedEntries(map[string]struct{}{}, nil)
 
 	if pruned != 0 {
 		t.Errorf("Expected 0 pruned entries (empty referenced set is a no-op), got %d", pruned)
@@ -1068,7 +1068,7 @@ func TestPruneOrphanedEntries_NoneOrphaned(t *testing.T) {
 		"actions/checkout@v4":   {},
 		"actions/setup-node@v4": {},
 	}
-	pruned := cache.PruneOrphanedEntries(referenced)
+	pruned := cache.PruneOrphanedEntries(referenced, nil)
 
 	if pruned != 0 {
 		t.Errorf("Expected 0 pruned entries, got %d", pruned)
@@ -1084,17 +1084,16 @@ func TestPruneOrphanedEntries_AllOrphaned(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "test-*")
 	cache := NewActionCache(tmpDir)
 
-	// Use actions that are NOT runtime-managed or compiler-generated
+	// Without protected prefixes, even runtime actions can be orphaned.
 	cache.Set("microsoft/apm-action", "v1.7.2", "sha1")
-	cache.Set("cli/gh-extension-precompile", "v2.1.0", "sha2")
+	cache.Set("actions/setup-node", "v6", "sha2")
 
 	// Referenced set is non-empty but contains neither of the cached entries.
 	referenced := map[string]struct{}{
 		"some/other-action@v1": {},
 	}
-	pruned := cache.PruneOrphanedEntries(referenced)
+	pruned := cache.PruneOrphanedEntries(referenced, nil)
 
-	// Both entries should be pruned (neither is compiler-generated or runtime-managed)
 	if pruned != 2 {
 		t.Errorf("Expected 2 pruned entries, got %d", pruned)
 	}
@@ -1126,7 +1125,7 @@ func TestPruneOrphanedEntries_PreservesCompilerGenerated(t *testing.T) {
 	referenced := map[string]struct{}{
 		"microsoft/apm-action@v1.7.2": {},
 	}
-	pruned := cache.PruneOrphanedEntries(referenced)
+	pruned := cache.PruneOrphanedEntries(referenced, CompilerGeneratedActionPrefixes())
 
 	// Should not prune compiler-generated or runtime-managed actions
 	if pruned != 0 {

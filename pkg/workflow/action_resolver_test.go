@@ -158,7 +158,7 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 		t.Fatal("expected Save to remove the floating alias")
 	}
 	resolve(sha)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes())
 	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
 		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
 	}

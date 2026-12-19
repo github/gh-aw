@@ -24,13 +24,6 @@ var safeOutputActionsLog = logger.New("workflow:safe_outputs_actions")
 
 type SafeOutputActionConfig = model.SafeOutputActionConfig
 
-// actionYAMLFile is the parsed structure of a GitHub Action's action.yml.
-type actionYAMLFile struct {
-	Name        string                      `yaml:"name"`
-	Description string                      `yaml:"description"`
-	Inputs      map[string]*ActionYAMLInput `yaml:"inputs"`
-}
-
 // actionRef holds the parsed components of a GitHub Action `uses` field.
 type actionRef struct {
 	// Repo is the GitHub repository slug (e.g., "owner/repo").
@@ -296,26 +289,6 @@ func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, con
 		}
 	}
 	return actionYAML
-}
-
-// extractSHAFromPinnedRef parses the SHA from a pinned action reference string.
-// The format produced by formatActionReference is "repo@sha # version".
-// Returns the SHA string, or empty string if it cannot be parsed.
-func extractSHAFromPinnedRef(pinned string) string {
-	// Find the @ separator between repo and sha
-	_, afterAt, found := strings.Cut(pinned, "@")
-	if !found {
-		return ""
-	}
-	// Strip the "# version" comment
-	if commentIdx := strings.Index(afterAt, " #"); commentIdx >= 0 {
-		afterAt = strings.TrimSpace(afterAt[:commentIdx])
-	}
-	// Validate it looks like a full SHA (40 hex chars)
-	if gitutil.IsValidFullSHA(afterAt) {
-		return afterAt
-	}
-	return ""
 }
 
 // fetchRemoteActionYAML fetches and parses action.yml from a GitHub repository.
