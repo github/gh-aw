@@ -377,7 +377,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 ### Diagnostic artifacts
 
-The `safe_outputs` job exposes `work_queue_outcome` (`completed` when the Dispatch's Claim completed, otherwise `failed`). When trusted queue controls run, `safe_outputs.outputs.work_queue_requests` contains their receipt:
+The `safe_outputs` job exposes `work_queue_outcome` (`completed` when the Dispatch's Claim completed, otherwise `failed`). A successfully committed failed Claim emits an Actions warning, but does not itself fail the job or run: Actions success indicates that the queue transaction succeeded, not that the worker completed its work. Consumers in the workflow should check the output; an absent output is not evidence of completion. Queue health reports historical `worker_failed` Claim cancellations separately from Actions conclusions. When trusted queue controls run, `safe_outputs.outputs.work_queue_requests` contains their receipt:
 
 ```json
 {

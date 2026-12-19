@@ -144,6 +144,24 @@ func TestHealthWorkQueueConditionalCollection(t *testing.T) {
 	})
 }
 
+func TestHealthWorkQueueFailedWorker(t *testing.T) {
+	collection := healthWorkQueueFixture(t, "env:\n  GH_AW_WORK_QUEUE_ENABLED: true")
+	log, ids := workQueueMixedFixture(t)
+	dispatchID := ids["running_dispatch"]
+	claim := log.state().Claims[log.state().Dispatches[dispatchID].Claims[0]]
+	log.append(workQueueTestWorker("202"), "finish", workqueue.DispatchIDParameters{DispatchID: dispatchID},
+		map[string]any{"kind": "ClaimCancellation", "work_id": claim.WorkID, "claim_id": claim.ClaimID, "reason": "worker_failed"})
+	healthReadWorkQueue = func(context.Context, workqueue.Branch) (workqueue.Snapshot, error) {
+		return healthWQSnapshot(log), nil
+	}
+	collectHealthWorkQueue(collection)
+	require.NotNil(t, collection.WorkQueue)
+	require.NotNil(t, collection.WorkQueue.Stats)
+	assert.Equal(t, "attention_required", collection.WorkQueue.Status)
+	assert.Equal(t, 1, collection.WorkQueue.Stats.ClaimCancellationReasons["worker_failed"])
+	assert.Contains(t, collection.WorkQueue.Warnings, "work-queue recorded 1 failed worker Claim(s); counts reflect ledger history, not the sampled Actions runs")
+}
+
 func TestHealthWorkQueueUnavailableEvidence(t *testing.T) {
 	for _, tc := range []string{"invalid workflow", "API error", "stopped", "missing ledger", "invalid ledger", "empty ledger", "wrong repository"} {
 		t.Run(tc, func(t *testing.T) {

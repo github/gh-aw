@@ -27,7 +27,7 @@ The agentic engine architecture follows the Interface Segregation Principle (ISP
 
 The architecture uses 7 focused interfaces composed into a single composite interface:
 
-```
+```text
 CodingAgentEngine (composite)
 ├── Engine (core identity)
 ├── CapabilityProvider (feature detection)

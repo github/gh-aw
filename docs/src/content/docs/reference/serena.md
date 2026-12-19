@@ -103,11 +103,11 @@ Serena provides semantic code tools organized into three categories:
 
 | Category | Tools |
 | ---------- | ------- |
-| **Symbol Navigation** | `find_symbol`, `find_referencing_symbols`, `get_symbol_definition`, `list_symbols_in_file` |
-| **Code Editing** | `replace_symbol_body`, `insert_after_symbol`, `insert_before_symbol`, `delete_symbol` |
-| **Project Analysis** | `find_files`, `get_project_structure`, `analyze_imports` |
+| **Symbol Navigation** | `find_symbol`, `get_symbols_overview`, `find_referencing_symbols`, `search_for_pattern` |
+| **Code Editing** | `replace_symbol_body`, `insert_after_symbol`, `insert_before_symbol`, `replace_lines` |
+| **Project Management** | `activate_project`, `onboarding` |
 
-These tools enable agents to work at the **symbol level** rather than the file level, making code operations more precise and context-aware.
+Call `activate_project` with the workspace path before using other Serena tools. See the [Serena Tools Reference](https://oraios.github.io/serena/01-about/035_tools.html) for the full list.
 
 ## Usage Examples
 
@@ -134,7 +134,10 @@ tools:
 
 ## Best Practices
 
-Pre-create the cache directory (`mkdir -p /tmp/gh-aw/cache-memory/serena`) for faster operations — Serena reuses language server indexes across runs. Pin the key with `tools.cache-memory.key: serena-analysis` in frontmatter to persist it. Prefer symbol-level operations (`replace_symbol_body`) over file-level edits. Combine Serena with other tools like `github`, `edit`, and `bash` for complete workflows. For large codebases, start with targeted analysis of specific packages before expanding scope.
+- Pre-create the cache directory (`mkdir -p /tmp/gh-aw/cache-memory/serena`) for faster operations — Serena reuses language server indexes across runs. Pin the key with `tools.cache-memory.key: serena-analysis` in frontmatter to persist it.
+- Prefer symbol-level operations (`replace_symbol_body`) over file-level edits.
+- Combine Serena with other tools like `github`, `edit`, and `bash` for complete workflows.
+- For large codebases, start with targeted analysis of specific packages before expanding scope.
 
 ## Troubleshooting
 

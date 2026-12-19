@@ -122,7 +122,7 @@ isFork = false;
 
 ## Decision Logic
 
-```
+```text
 Is event === "pull_request"?
 ├─ YES → Use git fetch + checkout
 │         Reason: Running in merge commit context, branch available
@@ -229,7 +229,7 @@ gh pr checkout 123  // ✅ SUCCESS - gh CLI fetches from fork-owner/repo
 The updated script now logs:
 
 ### 1. PR Context Details
-```
+```text
 📋 PR Context Details
   Event type: pull_request_target
   PR number: 123
@@ -251,7 +251,7 @@ The updated script now logs:
 - `(head repository deleted (was likely a fork))` - Head repo is null, likely deleted fork
 
 ### 2. Checkout Strategy
-```
+```text
 🔄 Checkout Strategy
   Event type: pull_request_target
   Strategy: gh pr checkout
@@ -259,12 +259,12 @@ The updated script now logs:
 ```
 
 ### 3. Fork Detection Warning
-```
+```text
 ⚠️ Fork PR detected - gh pr checkout will fetch from fork repository
 ```
 
 ### 4. Error Details (on failure)
-```
+```text
 ❌ Checkout Error Details
   Event type: pull_request_target
   PR number: 123
@@ -291,7 +291,7 @@ The updated script now logs:
 - Adds a step summary explaining this is expected behavior
 
 **Log output**:
-```
+```text
 ⚠️ Closed PR Checkout Warning
   Event type: issue_comment
   PR number: 123

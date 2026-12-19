@@ -2037,6 +2037,7 @@ async function main(config = {}) {
           gitAuthEnv,
           pushRemoteUrl,
           pushToken: headGitHubToken,
+          runtimeCheckoutPush: !signedCommits && !configuredHeadRepo && !headGitHubToken ? { repository: itemRepo, token: config["github-token"] || process.env.GH_AW_PR_API_TOKEN || "" } : undefined,
           signedCommits,
           initialCommit: config.initial_commit,
           resolvedTemporaryIds,

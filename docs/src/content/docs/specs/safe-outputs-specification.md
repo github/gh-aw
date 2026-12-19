@@ -10,7 +10,7 @@ sidebar:
 
 **Version**: 1.44.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-18<br>
+**Publication Date**: 2026-12-19<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -3354,6 +3354,25 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 The safe-output manager MUST order the PR after queued producers referenced by `#aw_ID` in artifact content, excluding the PR's own `temporary_id`. After creation, the handler MUST resolve these references, including the PR's own ID, and MUST NOT publish an artifact with unresolved references. Publication MUST use `create_pull_request_artifact` semantics and require a `success` threat detection conclusion, the workflow repository as target, GitHub.com, and a confirmed PR head. For an extra CI-trigger commit, the handler MUST guard the push with the previously pushed SHA as the expected remote head; if the head cannot be confirmed, it MUST skip publication.
 
 Artifact failures MUST be isolated per artifact and reported in the result, execution record, manifest, and step summary as sanitized statuses and URLs; they MUST NOT fail the created pull request or prevent remaining artifacts from being attempted. Staged runs MUST NOT publish artifacts.
+
+##### Unsigned Pushes from Runtime Checkouts
+
+For `create_pull_request` and `push_to_pull_request_branch` with
+`signed-commits: false`, a push from a manifest-identified runtime checkout
+to the authorized same-repository PR destination MUST use the PR API
+credential, including any per-handler override, unless an explicit checkout
+`github-token` is in use or a destination-scoped checkout write credential was
+successfully minted. In those cases, the handler MUST retain the checkout
+credential. An ordinary checkout App mint MUST NOT be treated as a write grant,
+and a skipped optional mint MUST NOT be treated as a successful mint.
+Otherwise, the handler MUST verify the
+selected checkout path and its effective fetch and push origin URLs before
+using the credential. A missing PR API credential MUST fail closed. The credential
+MUST be used only for the push, without following HTTP redirects. Persisted Git
+configuration MUST remain unchanged even on push failure. Other checkouts, signed delivery, fork delivery,
+and the shared Git credential MUST remain unchanged.
+When using the PR credential, LFS-enabled runtime checkouts MUST be rejected
+rather than bypassing LFS uploads or enabling arbitrary Git hooks.
 
 ##### Signed Commit Delivery Requirements
 
@@ -8969,10 +8988,16 @@ safe-outputs:
 
 ## Appendix F: Document History
 
-**Version 1.44.0** (2026-12-18):
+**Version 1.44.0** (2026-12-19):
 
 - **Added**: Inline `create_pull_request` artifacts, including the `temporary_id` and `artifacts` tool fields, the `max-artifacts` configuration limit, artifact input and snapshot constraints, temporary-ID substitution, threat-detection and repository-target requirements, per-artifact failure reporting, and staged-run publication prohibition.
 - **Preserved**: Existing `create_pull_request` branch, repository, signing, transport-integrity, review, authorization, and pull-request creation obligations.
+- **Added**: The `Unsigned Pushes from Runtime Checkouts` requirements for
+  `create_pull_request` and `push_to_pull_request_branch`, covering
+  manifest-identified `multi` or expression-based checkouts, use of the
+  existing pull-request API credential only for the push, selected-path and
+  effective fetch/push-origin verification, redirect disabling, and credential
+  restoration on failure.
 
 **Version 1.43.1** (2026-12-17):
 

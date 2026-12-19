@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,46 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// Models the pinned AWF guard's star and provider matching for these fixtures;
+// they do not exercise dynamic models, query strings, or catalogue aliases.
+func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
+	aliases := []string{provider}
+	switch provider {
+	case "copilot":
+		aliases = []string{"copilot", "github-copilot", "github"}
+	case "gemini":
+		aliases = []string{"gemini", "google"}
+	}
+	native := model
+	for _, alias := range aliases {
+		if strings.HasPrefix(strings.ToLower(native), alias+"/") {
+			native = native[len(alias)+1:]
+			break
+		}
+	}
+	matches := func(key string) bool {
+		rules, _ := proxy[key].([]any)
+		for _, raw := range rules {
+			rule := raw.(string)
+			pattern := "(?is)^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
+			names := []string{native}
+			if strings.Contains(rule, "/") {
+				names = nil
+				for _, alias := range aliases {
+					names = append(names, alias+"/"+native)
+				}
+			}
+			for _, name := range names {
+				if matched, _ := regexp.MatchString(pattern, name); matched {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return !matches("disallowedModels") && (proxy["allowedModels"] == nil || matches("allowedModels"))
+}
 
 func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candidates []string) *WorkflowData {
 	return &WorkflowData{
@@ -149,6 +190,7 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 		{name: "claude family blocked by copilot/ alias", engine: "claude", blocked: []string{"copilot/claude-*"}},
 		{name: "claude family blocked by github/ alias", engine: "claude", blocked: []string{"github/claude-*"}},
 		{name: "claude family blocked case-insensitively", engine: "claude", blocked: []string{"Claude-*"}},
+		{name: "claude family unsupported block fails closed", engine: "claude", blocked: []string{"claude-opus-*", "claude-?"}},
 	} {
 		t.Run("default family "+tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
@@ -167,7 +209,6 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 	}{
 		{name: "claude family glob allowed", engine: "claude", allowed: []string{"*sonnet*"}},
 		{name: "codex family glob allowed", engine: "codex", allowed: []string{"*-5.6-*"}},
-		{name: "claude family partly blocked", engine: "claude", blocked: []string{"claude-opus-*", "claude-?"}},
 		{name: "codex model allowed", engine: "codex", allowed: []string{"claude-sonnet-5", "github-copilot/gpt-5.6-sol"}},
 		{name: "copilot is not family limited", engine: "copilot", allowed: []string{"claude-sonnet-5"}, blocked: []string{"gpt-*"}},
 	} {
@@ -178,6 +219,15 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 			require.NoError(t, validateModelRouting(data, tc.engine))
 		})
 	}
+	t.Run("default family claude family partly blocked", func(t *testing.T) {
+		data := routedPolicyWorkflowData("claude", "", nil, []string{"claude-opus-*"}, nil)
+		proxy := buildRoutedAPIProxyConfig(t, "claude", data)
+		require.NoError(t, validateModelRouting(data, "claude"))
+		require.Equal(t, []any{"claude-opus-*"}, proxy["disallowedModels"])
+		require.Equal(t, []any{"github-copilot/claude-*"}, proxy["routing"].(map[string]any)["candidateModels"])
+		require.False(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/claude-opus-4"))
+		require.True(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/claude-sonnet-5"))
+	})
 	t.Run("literal family check still applies", func(t *testing.T) {
 		data := routedPolicyWorkflowData("claude", "", nil, nil, []string{"gpt-5.6-sol"})
 		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})

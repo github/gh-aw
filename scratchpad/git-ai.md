@@ -13,7 +13,7 @@ Workflows (gh-aw), and its open note format could add code provenance,
 acceptance-rate, and model-level reporting to agent-created pull requests.
 
 The primary opportunity is an opt-in integration that preserves Git AI
-metadata through gh-aw's existing bundle-based safe-output path. A simple
+metadata through gh-aw's existing bundle-based safe-output path. A single
 installation step is not sufficient: Git AI records checkpoints in the agent
 job, while gh-aw transports commits to a separate `safe_outputs` job and can
 re-create commits when signing them. Git notes must therefore be transported

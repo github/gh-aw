@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -32,6 +33,23 @@ var gitListCloneCache = struct {
 }
 
 var gitListCloneGroup singleflight.Group
+
+// gitLsTreeStdout runs a git listing command against a local list clone and
+// returns only its stdout. Git may write warnings to stderr even on success;
+// those must not be parsed as file paths, so stderr is attached to the error
+// instead. Stdout is size-capped by gitutil.SourceCommandOutputContext.
+func gitLsTreeStdout(ctx context.Context, args ...string) ([]byte, error) {
+	output, err := gitutil.SourceCommandOutputContext(ctx, "", args...)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			if stderr := strings.TrimSpace(string(exitErr.Stderr)); stderr != "" {
+				return output, fmt.Errorf("%w: %s", err, stderr)
+			}
+		}
+	}
+	return output, err
+}
 
 // listRepoCloneConfig holds the fully-resolved identity of a shallow clone used
 // for directory listing. owner and repo are included so callers can pass the
@@ -236,10 +254,9 @@ func listWorkflowFilesViaGitForHost(ctx context.Context, owner, repo, ref, workf
 	}
 
 	// Use git ls-tree to list files in the specified workflows directory
-	lsTreeCmd := gitutil.SourceCommandContext(ctx, "", "-C", tmpDir, "ls-tree", "-r", "--name-only", "HEAD", workflowPath+"/")
-	lsTreeOutput, err := lsTreeCmd.CombinedOutput()
+	lsTreeOutput, err := gitLsTreeStdout(ctx, "-C", tmpDir, "ls-tree", "-r", "--name-only", "HEAD", workflowPath+"/")
 	if err != nil {
-		remoteLog.Printf("Failed to list files: %s", string(lsTreeOutput))
+		remoteLog.Printf("Failed to list files: %v", err)
 		return nil, fmt.Errorf("failed to list workflow files: %w", err)
 	}
 
@@ -386,9 +403,9 @@ func listDirEntriesViaGitForHost(ctx context.Context, kind dirEntryKind, owner, 
 
 	args := append([]string{"-C", tmpDir, "ls-tree"}, kind.lsTreeFlags...)
 	args = append(args, "HEAD", dirPath+"/")
-	lsTreeOutput, err := gitutil.SourceCommandContext(ctx, "", args...).CombinedOutput()
+	lsTreeOutput, err := gitLsTreeStdout(ctx, args...)
 	if err != nil {
-		remoteLog.Printf("Failed to list %s: %s", kind.label, string(lsTreeOutput))
+		remoteLog.Printf("Failed to list %s: %v", kind.label, err)
 		return nil, fmt.Errorf("failed to list %s: %w", kind.label, err)
 	}
 
@@ -528,10 +545,9 @@ func listDirAllFilesRecursivelyViaGitForHost(ctx context.Context, owner, repo, r
 
 	// Normalise dirPath so it never has a trailing slash before we append one.
 	cleanDirPath := strings.TrimRight(dirPath, "/")
-	lsTreeCmd := gitutil.SourceCommandContext(ctx, "", "-C", tmpDir, "ls-tree", "-r", "--name-only", "HEAD", cleanDirPath+"/")
-	lsTreeOutput, err := lsTreeCmd.CombinedOutput()
+	lsTreeOutput, err := gitLsTreeStdout(ctx, "-C", tmpDir, "ls-tree", "-r", "--name-only", "HEAD", cleanDirPath+"/")
 	if err != nil {
-		remoteLog.Printf("Failed to list dir files recursively: %s", string(lsTreeOutput))
+		remoteLog.Printf("Failed to list dir files recursively: %v", err)
 		return nil, fmt.Errorf("failed to list dir files recursively: %w", err)
 	}
 
