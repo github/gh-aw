@@ -3229,16 +3229,25 @@ check_issue_relationship_authorization
 echo "Running SEC-012: Handler Tokens and Global App Permissions..."
 check_handler_token_global_app_exclusion() {
     local perms="pkg/workflow/safe_outputs_permissions.go"
+    local handlers="pkg/workflow/safe_outputs_access.go"
+    local rules="pkg/workflow/safeoutputs/access.go"
     local dispatch_handler="actions/setup/js/dispatch_repository.cjs"
     local failed=0
 
-    if [ ! -f "$perms" ]; then
-        log_high "SEC-012: Safe outputs permission computation missing: $perms"
+    if [ ! -f "$perms" ] || [ ! -f "$handlers" ] || [ ! -f "$rules" ]; then
+        log_high "SEC-012: Safe outputs permission computation missing"
         return
     fi
 
+    if ! grep -qF 'target = safeoutputs.SharedApp' "$perms" ||
+        ! sed -n '/case SharedApp:/,/default:/p' "$rules" | grep -qE '^[[:space:]]*return !ownApp && !explicitToken$'; then
+        log_high "SEC-012: Shared App grants must exclude both handler Apps and explicit tokens"
+        failed=1
+    fi
+
     # GP5b rule 1: handler github-token overrides are excluded from the global App mint
-    if ! grep -qE 'getHandlerGitHubToken\(safeOutputs, handler\.StructField\) != ""' "$perms"; then
+    if ! grep -qF 'handlerGrants(safeOutputs, target)' "$perms" ||
+        ! sed -n '/^func handlerGrants(/,/^}/p' "$handlers" | grep -qF '!target.Includes(brokered, base.GitHubApp != nil, base.GitHubToken != "")'; then
         log_high "SEC-012: Handler github-token overrides are not excluded from the global App mint (GP5b rule 1)"
         failed=1
     fi
@@ -3247,7 +3256,9 @@ check_handler_token_global_app_exclusion() {
     # Excluding them is only safe when the runtime handler actually authenticates each tool with
     # its own per-tool credential (GP5b rule 4: an override alone MUST NOT remove permissions for
     # an operation that still uses the global credential), so both sides are checked.
-    if ! sed -n '/^func computeDispatchRepositoryPermissions/,/^}/p' "$perms" | grep -qE 'tool\.GitHubToken != ""'; then
+    if ! grep -qF 'safeoutputs.DispatchPermissions(safeOutputs, target)' "$perms" ||
+        ! grep -qF 'DispatchToolPermissions(config, tool, target)' "$rules" ||
+        ! sed -n '/^func DispatchToolPermissions(/,/^}/p' "$rules" | grep -qF '!target.Includes(config.TokenBroker, tool.GitHubApp != nil, tool.GitHubToken != "")'; then
         log_high "SEC-012: dispatch-repository.<tool>.github-token overrides still contribute to the global App mint (GP5b rule 1)"
         failed=1
     fi
@@ -3813,6 +3824,7 @@ echo "Running SEC-014: Fail-Closed Safe-Output Invocation Authorization..."
 check_safe_output_invocation_authorization() {
     local spec="docs/src/content/docs/specs/safe-outputs-specification.md"
     local compiler="pkg/workflow/safe_outputs_authorization.go"
+    local rules="pkg/workflow/safeoutputs/authorization.go"
     local parser="pkg/workflow/safeoutputs/base.go"
     local client="actions/setup/js/safe_output_authorization.cjs"
     local gate="actions/setup/js/safe_output_authorization_gate.cjs"
@@ -3826,7 +3838,7 @@ check_safe_output_invocation_authorization() {
         log_high "SEC-014: Specification is missing the safe-output invocation authorization section"
         failed=1
     fi
-    for f in "$compiler" "$parser" "$client" "$gate" "$correlation"; do
+    for f in "$compiler" "$rules" "$parser" "$client" "$gate" "$correlation"; do
         if [ ! -f "$f" ]; then
             log_critical "SEC-014: Safe-output authorization implementation file missing: $f"
             failed=1
@@ -3846,11 +3858,11 @@ check_safe_output_invocation_authorization() {
         log_critical "SEC-014: Compiler does not reject non-HTTPS authorization endpoints or endpoints with credentials/fragments"
         failed=1
     fi
-    if ! grep -qF 'conflicting safe-outputs authorization authorities across imports' "$compiler" || ! grep -qF 'local authorization conflicts with inherited global authority' "$compiler"; then
+    if ! grep -qF 'conflicting safe-outputs authorization authorities across imports' "$compiler" || ! grep -qF 'local authorization conflicts with inherited global authority' "$rules"; then
         log_critical "SEC-014: Conflicting global/local/imported authorization authorities do not fail compilation"
         failed=1
     fi
-    if ! grep -qF 'builtin-exempt' "$compiler"; then
+    if ! grep -qF 'builtin-exempt' "$rules"; then
         log_high "SEC-014: Builtin diagnostics are not classified separately from global authorization inheritance"
         failed=1
     fi

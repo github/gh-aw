@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -990,6 +991,14 @@ func TestComputePermissionsForSafeOutputsBrokeredGrant(t *testing.T) {
 	config.CreateIssues.GitHubToken = "${{ github.token }}"
 	require.Equal(t, PermissionWrite, ComputePermissionsForSafeOutputs(config).Permissions[PermissionIssues])
 	require.True(t, computePermissionsForSafeOutputs(config, true).IsExplicitEmpty())
+
+	config.CreateIssues.GitHubToken = ""
+	config.CreateIssues.GitHubApp = &GitHubAppConfig{AppID: "publisher"}
+	require.True(t, ComputePermissionsForSafeOutputs(config).IsExplicitEmpty())
+	require.True(t, computePermissionsForSafeOutputs(config, true).IsExplicitEmpty())
+	grants := slices.Collect(handlerGrants(config, safeoutputs.HandlerApp))
+	require.Len(t, grants, 1)
+	require.Equal(t, PermissionWrite, grants[0].permissions.Permissions[PermissionIssues])
 }
 
 func TestStepsRequireIDToken(t *testing.T) {
