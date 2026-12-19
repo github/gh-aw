@@ -16,7 +16,7 @@ const defaultMaxLabelsPerAddLabelsCall = 10
 type AddLabelsConfig = model.AddLabelsConfig
 
 // parseAddLabelsConfig handles add-labels configuration
-func (c *Compiler) parseAddLabelsConfig(outputMap map[string]any) *AddLabelsConfig {
+func (c *safeOutputDecoder) parseAddLabelsConfig(outputMap map[string]any) *AddLabelsConfig {
 	return parseConfigScaffoldWithPostProcess(outputMap, "add-labels", addLabelsLog,
 		func(err error) *AddLabelsConfig {
 			addLabelsLog.Printf("Failed to unmarshal config: %v", err)

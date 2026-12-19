@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var missingDataLog = logger.New("workflow:missing_data")
@@ -76,11 +77,11 @@ func incompleteConclusion(config *IssueReportingConfig, metadata []string) concl
 	}
 }
 
-func (c *Compiler) parseMissingDataConfig(outputMap map[string]any) *MissingDataConfig {
+func (c *safeOutputDecoder) parseMissingDataConfig(outputMap map[string]any) *MissingDataConfig {
 	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-data", "[missing data]", false, true, missingDataLog)
 }
 
-func (c *Compiler) parseMissingToolConfig(outputMap map[string]any) *MissingToolConfig {
+func (c *safeOutputDecoder) parseMissingToolConfig(outputMap map[string]any) *MissingToolConfig {
 	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-tool", "[missing tool]", false, true, missingToolLog)
 }
 
@@ -102,11 +103,11 @@ func normalizeMissingReportKeys(outputMap map[string]any) map[string]any {
 }
 
 // parseReportIncompleteConfig handles report_incomplete configuration.
-func (c *Compiler) parseReportIncompleteConfig(outputMap map[string]any) *ReportIncompleteConfig {
+func (c *safeOutputDecoder) parseReportIncompleteConfig(outputMap map[string]any) *ReportIncompleteConfig {
 	return c.parseIssueReportingConfig(outputMap, "report-incomplete", "[incomplete]", true, false, reportIncompleteLog)
 }
 
-func (c *Compiler) parseIssueReportingConfig(outputMap map[string]any, yamlKey, defaultTitle string, defaultCreateIssue bool, parseReportAsFailure bool, debugLog *logger.Logger) *IssueReportingConfig {
+func (c *safeOutputDecoder) parseIssueReportingConfig(outputMap map[string]any, yamlKey, defaultTitle string, defaultCreateIssue bool, parseReportAsFailure bool, debugLog *logger.Logger) *IssueReportingConfig {
 	configData, exists := outputMap[yamlKey]
 	if !exists {
 		return nil
@@ -136,7 +137,7 @@ func (c *Compiler) parseIssueReportingConfig(outputMap map[string]any, yamlKey, 
 
 	if configMap, ok := configData.(map[string]any); ok {
 		debugLog.Printf("Parsing %s configuration from map", yamlKey)
-		c.parseBaseSafeOutputConfig(configMap, &cfg.BaseSafeOutputConfig, 0)
+		safeoutputs.ParseBase(configMap, &cfg.BaseSafeOutputConfig, 0)
 
 		// Pre-process create-issue to support literal booleans and GitHub Actions expressions.
 		if err := preprocessBoolFieldAsString(configMap, "create-issue", debugLog); err != nil {

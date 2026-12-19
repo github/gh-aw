@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createProjectLog = logger.New("workflow:create_project")
@@ -10,7 +11,7 @@ var createProjectLog = logger.New("workflow:create_project")
 type CreateProjectsConfig = model.CreateProjectsConfig
 
 // parseCreateProjectsConfig handles create-project configuration
-func (c *Compiler) parseCreateProjectsConfig(outputMap map[string]any) *CreateProjectsConfig {
+func (c *safeOutputDecoder) parseCreateProjectsConfig(outputMap map[string]any) *CreateProjectsConfig {
 	if configData, exists := outputMap["create-project"]; exists {
 		createProjectLog.Print("Parsing create-project configuration")
 		createProjectsConfig := &CreateProjectsConfig{}
@@ -18,7 +19,7 @@ func (c *Compiler) parseCreateProjectsConfig(outputMap map[string]any) *CreatePr
 
 		if configMap, ok := configData.(map[string]any); ok {
 			// Parse base config (max, github-token)
-			c.parseBaseSafeOutputConfig(configMap, &createProjectsConfig.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &createProjectsConfig.BaseSafeOutputConfig, 1)
 
 			// Parse target-owner if specified
 			if targetOwner, exists := configMap["target-owner"]; exists {

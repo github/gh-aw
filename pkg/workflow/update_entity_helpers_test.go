@@ -241,8 +241,8 @@ func TestParseUpdateEntityConfigWithFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			result, _ := compiler.parseUpdateEntityConfigWithFields(tt.outputMap, tt.opts)
+
+			result, _ := new(safeOutputDecoder).parseUpdateEntityConfigWithFields(tt.outputMap, tt.opts)
 
 			if tt.wantNil {
 				if result != nil {
@@ -330,8 +330,8 @@ func TestParseUpdateEntityConfigTyped(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			result := parseUpdateEntityConfigTyped(compiler, tt.outputMap,
+
+			result := parseUpdateEntityConfigTyped(new(safeOutputDecoder), tt.outputMap,
 				tt.entityType, tt.configKey, logger.New("test"),
 				func(cfg *UpdateIssuesConfig) []UpdateEntityFieldSpec {
 					return []UpdateEntityFieldSpec{
@@ -366,8 +366,7 @@ func TestParseUpdateEntityConfigTypedWithCustomParser(t *testing.T) {
 		},
 	}
 
-	compiler := NewCompiler()
-	result := parseUpdateEntityConfigTyped(compiler, outputMap,
+	result := parseUpdateEntityConfigTyped(new(safeOutputDecoder), outputMap,
 		UpdateEntityDiscussion, "update-discussion", logger.New("test"),
 		func(cfg *UpdateDiscussionsConfig) []UpdateEntityFieldSpec {
 			return []UpdateEntityFieldSpec{
@@ -406,8 +405,6 @@ func TestParseUpdateEntityConfigTypedWithCustomParser(t *testing.T) {
 // TestParseUpdateEntityConfigTypedBaseConfigAssignment verifies that the embedded
 // UpdateEntityConfig (max, target, target-repo) is populated for every entity type.
 func TestParseUpdateEntityConfigTypedBaseConfigAssignment(t *testing.T) {
-	compiler := NewCompiler()
-
 	// A fresh map is built per entity because footer pre-processing rewrites the value in place.
 	entityConfig := func() map[string]any {
 		return map[string]any{
@@ -425,7 +422,7 @@ func TestParseUpdateEntityConfigTypedBaseConfigAssignment(t *testing.T) {
 		{
 			name: "update-issue",
 			base: func() (*UpdateEntityConfig, *string) {
-				cfg := compiler.parseUpdateIssuesConfig(map[string]any{"update-issue": entityConfig()})
+				cfg := new(safeOutputDecoder).parseUpdateIssuesConfig(map[string]any{"update-issue": entityConfig()})
 				if cfg == nil {
 					return nil, nil
 				}
@@ -435,7 +432,7 @@ func TestParseUpdateEntityConfigTypedBaseConfigAssignment(t *testing.T) {
 		{
 			name: "update-discussion",
 			base: func() (*UpdateEntityConfig, *string) {
-				cfg := compiler.parseUpdateDiscussionsConfig(map[string]any{"update-discussion": entityConfig()})
+				cfg := new(safeOutputDecoder).parseUpdateDiscussionsConfig(map[string]any{"update-discussion": entityConfig()})
 				if cfg == nil {
 					return nil, nil
 				}
@@ -445,7 +442,7 @@ func TestParseUpdateEntityConfigTypedBaseConfigAssignment(t *testing.T) {
 		{
 			name: "update-pull-request",
 			base: func() (*UpdateEntityConfig, *string) {
-				cfg := compiler.parseUpdatePullRequestsConfig(map[string]any{"update-pull-request": entityConfig()})
+				cfg := new(safeOutputDecoder).parseUpdatePullRequestsConfig(map[string]any{"update-pull-request": entityConfig()})
 				if cfg == nil {
 					return nil, nil
 				}
@@ -455,7 +452,7 @@ func TestParseUpdateEntityConfigTypedBaseConfigAssignment(t *testing.T) {
 		{
 			name: "update-release",
 			base: func() (*UpdateEntityConfig, *string) {
-				cfg := compiler.parseUpdateReleaseConfig(map[string]any{"update-release": entityConfig()})
+				cfg := new(safeOutputDecoder).parseUpdateReleaseConfig(map[string]any{"update-release": entityConfig()})
 				if cfg == nil {
 					return nil, nil
 				}

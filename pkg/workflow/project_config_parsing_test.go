@@ -359,8 +359,6 @@ func TestParseProjectViewsAndFieldDefinitionsParity(t *testing.T) {
 		"field-definitions": fieldsInput,
 	}
 
-	compiler := NewCompiler()
-
 	createOutputMap := map[string]any{
 		"create-project": map[string]any{
 			"views":             viewsInput,
@@ -374,8 +372,8 @@ func TestParseProjectViewsAndFieldDefinitionsParity(t *testing.T) {
 		},
 	}
 
-	createConfig := compiler.parseCreateProjectsConfig(createOutputMap)
-	updateConfig := compiler.parseUpdateProjectConfig(updateOutputMap)
+	createConfig := new(safeOutputDecoder).parseCreateProjectsConfig(createOutputMap)
+	updateConfig := new(safeOutputDecoder).parseUpdateProjectConfig(updateOutputMap)
 
 	require.NotNil(t, createConfig, "create config should not be nil")
 	require.NotNil(t, updateConfig, "update config should not be nil")

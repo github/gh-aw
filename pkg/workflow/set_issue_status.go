@@ -15,7 +15,7 @@ const draftIssueStatusFeature = "draft-issues"
 
 type SetIssueStatusConfig = model.SetIssueStatusConfig
 
-func (c *Compiler) parseSetIssueStatusConfig(outputMap map[string]any) *SetIssueStatusConfig {
+func (c *safeOutputDecoder) parseSetIssueStatusConfig(outputMap map[string]any) *SetIssueStatusConfig {
 	return parseConfigScaffold(outputMap, "set-issue-status", setIssueStatusLog,
 		func(err error) *SetIssueStatusConfig {
 			setIssueStatusLog.Printf("Failed to unmarshal set-issue-status config, disabling handler: %v", err)

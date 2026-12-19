@@ -3,13 +3,14 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createPRReviewCommentLog = logger.New("workflow:create_pr_review_comment")
 
 type CreatePullRequestReviewCommentsConfig = model.CreatePullRequestReviewCommentsConfig
 
-func (c *Compiler) parsePullRequestReviewCommentsConfig(outputMap map[string]any) *CreatePullRequestReviewCommentsConfig {
+func (c *safeOutputDecoder) parsePullRequestReviewCommentsConfig(outputMap map[string]any) *CreatePullRequestReviewCommentsConfig {
 	if _, exists := outputMap["create-pull-request-review-comment"]; !exists {
 		createPRReviewCommentLog.Printf("Configuration not found")
 		return nil
@@ -51,7 +52,7 @@ func (c *Compiler) parsePullRequestReviewCommentsConfig(outputMap map[string]any
 		}
 
 		// Parse common base fields with default max of 10
-		c.parseBaseSafeOutputConfig(configMap, &prReviewCommentsConfig.BaseSafeOutputConfig, 10)
+		safeoutputs.ParseBase(configMap, &prReviewCommentsConfig.BaseSafeOutputConfig, 10)
 	} else {
 		// If configData is nil or not a map (e.g., "create-pull-request-review-comment:" with no value),
 		// still set the default max

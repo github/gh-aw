@@ -14,7 +14,6 @@ import (
 // TestDispatchWorkflowConfigTargetRepo verifies that dispatch-workflow correctly parses
 // target-repo and allowed-repos fields.
 func TestDispatchWorkflowConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -86,7 +85,7 @@ func TestDispatchWorkflowConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parseDispatchWorkflowConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parseDispatchWorkflowConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedRepo, cfg.TargetRepoSlug, "TargetRepoSlug mismatch")
@@ -98,9 +97,8 @@ func TestDispatchWorkflowConfigTargetRepo(t *testing.T) {
 }
 
 func TestDispatchWorkflowConfigShorthandUsesDefaultBranchRef(t *testing.T) {
-	compiler := NewCompiler()
 
-	cfg := compiler.parseDispatchWorkflowConfig(map[string]any{
+	cfg := new(safeOutputDecoder).parseDispatchWorkflowConfig(map[string]any{
 		"dispatch-workflow": []any{"worker"},
 	})
 
@@ -111,7 +109,6 @@ func TestDispatchWorkflowConfigShorthandUsesDefaultBranchRef(t *testing.T) {
 // TestCreateCodeScanningAlertConfigTargetRepo verifies that create-code-scanning-alert
 // correctly parses target-repo and allowed-repos fields.
 func TestCreateCodeScanningAlertConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -173,7 +170,7 @@ func TestCreateCodeScanningAlertConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parseCodeScanningAlertsConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parseCodeScanningAlertsConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedRepo, cfg.TargetRepoSlug, "TargetRepoSlug mismatch")
@@ -189,7 +186,6 @@ func TestCreateCodeScanningAlertConfigTargetRepo(t *testing.T) {
 // TestPushToPullRequestBranchConfigTargetRepo verifies that push-to-pull-request-branch
 // correctly parses target-repo and allowed-repos fields.
 func TestPushToPullRequestBranchConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -247,7 +243,7 @@ func TestPushToPullRequestBranchConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parsePushToPullRequestBranchConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parsePushToPullRequestBranchConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedRepo, cfg.TargetRepoSlug, "TargetRepoSlug mismatch")
@@ -260,7 +256,6 @@ func TestPushToPullRequestBranchConfigTargetRepo(t *testing.T) {
 // TestMergePullRequestConfigTargetRepo verifies that merge-pull-request
 // correctly parses target-repo and allowed-repos fields.
 func TestMergePullRequestConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -301,7 +296,7 @@ func TestMergePullRequestConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parseMergePullRequestConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parseMergePullRequestConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedTarget, cfg.Target, "Target mismatch")
@@ -314,7 +309,6 @@ func TestMergePullRequestConfigTargetRepo(t *testing.T) {
 
 // TestUpdateIssueConfigGitHubToken verifies that update-issue correctly parses the github-token field.
 func TestUpdateIssueConfigGitHubToken(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -351,7 +345,7 @@ func TestUpdateIssueConfigGitHubToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parseUpdateIssuesConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parseUpdateIssuesConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedToken, cfg.GitHubToken, "GitHubToken mismatch")
@@ -824,7 +818,6 @@ func TestParseAllowedRepos(t *testing.T) {
 // TestLinkSubIssueConfigTargetRepo verifies that link-sub-issue correctly parses
 // target-repo and allowed-repos fields, including GitHub Actions expressions for allowed-repos.
 func TestLinkSubIssueConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name          string
@@ -894,7 +887,7 @@ func TestLinkSubIssueConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := compiler.parseLinkSubIssueConfig(tt.configMap)
+			cfg := new(safeOutputDecoder).parseLinkSubIssueConfig(tt.configMap)
 
 			require.NotNil(t, cfg, "config should not be nil")
 			assert.Equal(t, tt.expectedRepo, cfg.TargetRepoSlug, "TargetRepoSlug mismatch")

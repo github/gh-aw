@@ -4262,7 +4262,7 @@ echo "Running TYPE-025: create_project_status_update Default Max..."
 check_project_status_update_default_max() {
     local failed=0
     if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null ||
-        ! grep -qF 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
+        ! grep -qF 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
         log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
         failed=1
     fi

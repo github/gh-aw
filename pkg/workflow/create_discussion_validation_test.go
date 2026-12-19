@@ -90,7 +90,7 @@ func TestNormalizeDiscussionCategory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			log := logger.New("test:discussion_validation")
-			normalized := normalizeDiscussionCategory(diagnosticSink{}, tt.category, log, "test.md")
+			normalized := new(safeOutputDecoder).normalizeDiscussionCategory(tt.category, log)
 			assert.Equal(t, tt.expectedCategory, normalized, "Expected category %q to be normalized to %q", tt.category, tt.expectedCategory)
 		})
 	}
@@ -131,14 +131,14 @@ func TestParseDiscussionsConfigNormalization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithFailFast(true))
+
 			outputMap := map[string]any{
 				"create-discussion": map[string]any{
 					"category": tt.category,
 				},
 			}
 
-			result := compiler.parseCreateDiscussionsConfig(outputMap)
+			result := new(safeOutputDecoder).parseCreateDiscussionsConfig(outputMap)
 
 			if tt.expectNonNilResult {
 				assert.NotNil(t, result, "Expected non-nil result for category %q", tt.category)
@@ -183,12 +183,12 @@ func TestParseDiscussionsConfigFallbackToIssue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithFailFast(true))
+
 			outputMap := map[string]any{
 				"create-discussion": tt.config,
 			}
 
-			result := compiler.parseCreateDiscussionsConfig(outputMap)
+			result := new(safeOutputDecoder).parseCreateDiscussionsConfig(outputMap)
 
 			assert.NotNil(t, result, "Expected non-nil result")
 			if tt.expectedFallback != nil {

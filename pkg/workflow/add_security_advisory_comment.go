@@ -4,11 +4,12 @@ import (
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 type AddSecurityAdvisoryCommentConfig = model.AddSecurityAdvisoryCommentConfig
 
-func (c *Compiler) parseAddSecurityAdvisoryCommentConfig(outputMap map[string]any) *AddSecurityAdvisoryCommentConfig {
+func (c *safeOutputDecoder) parseAddSecurityAdvisoryCommentConfig(outputMap map[string]any) *AddSecurityAdvisoryCommentConfig {
 	value, exists := outputMap["add-security-advisory-comment"]
 	if !exists {
 		return nil
@@ -16,7 +17,7 @@ func (c *Compiler) parseAddSecurityAdvisoryCommentConfig(outputMap map[string]an
 	config := &AddSecurityAdvisoryCommentConfig{}
 	config.Max = defaultIntStr(1)
 	if configMap, ok := value.(map[string]any); ok {
-		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 		if footer, ok := configMap["footer"].(bool); ok {
 			value := strconv.FormatBool(footer)
 			config.Footer = &value

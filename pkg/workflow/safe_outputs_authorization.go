@@ -6,48 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
-	"unicode"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputAuthorizationLog = logger.New("workflow:safe_outputs_authorization")
 
 type SafeOutputAuthorization = model.SafeOutputAuthorization
-
-func parseSafeOutputAuthorization(raw any) (*SafeOutputAuthorization, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	m, ok := raw.(map[string]any)
-	if !ok || len(m) != 2 {
-		return nil, errors.New("safe-output authorization must contain only endpoint and audience")
-	}
-	endpoint, endpointOK := m["endpoint"].(string)
-	audience, audienceOK := m["audience"].(string)
-	if !endpointOK || !audienceOK || strings.TrimSpace(audience) != audience || audience == "" || len(audience) > 2048 || strings.ContainsAny(audience, "\r\n") || strings.Contains(audience, "${{") {
-		return nil, errors.New("safe-output authorization requires a static nonempty audience")
-	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery || u.Opaque != "" || strings.TrimSpace(endpoint) != endpoint || strings.ContainsAny(endpoint, "\\?#") || strings.IndexFunc(endpoint, unicode.IsSpace) >= 0 || strings.Contains(endpoint, "${{") || len(endpoint) > 2048 {
-		return nil, errors.New("safe-output authorization endpoint must be an absolute HTTPS URL without credentials, query, fragment, or expressions")
-	}
-	return &SafeOutputAuthorization{Endpoint: endpoint, Audience: audience}, nil
-}
-
-func parseLocalSafeOutputAuthorization(raw any) *SafeOutputAuthorization {
-	authorization, err := parseSafeOutputAuthorization(raw)
-	if err != nil {
-		return &SafeOutputAuthorization{ParseError: err}
-	}
-	return authorization
-}
 
 func parseAuthorizationStaged(raw any) *TemplatableBool {
 	if raw == nil {
@@ -63,7 +34,7 @@ func validateRawSafeOutputAuthorizations(raw map[string]any) error {
 			if value == nil {
 				return errors.New("safe-output authorization must be an endpoint/audience object")
 			}
-			if _, err := parseSafeOutputAuthorization(value); err != nil {
+			if _, err := safeoutputs.ParseAuthorization(value); err != nil {
 				return err
 			}
 			continue
@@ -80,7 +51,7 @@ func validateRawSafeOutputAuthorizations(raw map[string]any) error {
 			if auth == nil {
 				return fmt.Errorf("safe-output %q authorization must be an endpoint/audience object", key)
 			}
-			if _, err := parseSafeOutputAuthorization(auth); err != nil {
+			if _, err := safeoutputs.ParseAuthorization(auth); err != nil {
 				return fmt.Errorf("safe-output %q: %w", key, err)
 			}
 		}
@@ -101,7 +72,7 @@ func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
 			if !ok {
 				continue
 			}
-			auth, err := parseSafeOutputAuthorization(config["authorization"])
+			auth, err := safeoutputs.ParseAuthorization(config["authorization"])
 			if err != nil {
 				return err
 			}

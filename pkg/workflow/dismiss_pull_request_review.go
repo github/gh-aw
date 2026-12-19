@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var dismissPullRequestReviewLog = logger.New("workflow:dismiss_pull_request_review")
@@ -10,7 +11,7 @@ var dismissPullRequestReviewLog = logger.New("workflow:dismiss_pull_request_revi
 type DismissPullRequestReviewConfig = model.DismissPullRequestReviewConfig
 
 // parseDismissPullRequestReviewConfig handles dismiss-pull-request-review configuration.
-func (c *Compiler) parseDismissPullRequestReviewConfig(outputMap map[string]any) *DismissPullRequestReviewConfig {
+func (c *safeOutputDecoder) parseDismissPullRequestReviewConfig(outputMap map[string]any) *DismissPullRequestReviewConfig {
 	var configData any
 	if value, exists := outputMap["dismiss-pull-request-review"]; exists {
 		configData = value
@@ -27,7 +28,7 @@ func (c *Compiler) parseDismissPullRequestReviewConfig(outputMap map[string]any)
 
 	if configMap, ok := configData.(map[string]any); ok {
 		// Parse common base fields with default max of 10.
-		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)
+		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)
 
 		// Parse target config (target, target-repo, allowed-repos).
 		targetConfig, isInvalid := ParseTargetConfig(configMap)

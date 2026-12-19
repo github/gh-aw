@@ -6,6 +6,8 @@
 
 **Package decision ([#90579](https://github.com/github/gh-aw/issues/90579)).** Keep field rules, structured data normalization and collector validation settings in [safeoutputs](./safeoutputs/) so contributors can run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler selects outputs and constructs jobs. The package uses the shared model and conditions, not compiler callbacks.
 
+Register built-in parsers as methods of `safeOutputDecoder`. Use `safeoutputs.ParseBase` for shared options. To report a configuration notice, append a `safeOutputNotice` with the unformatted message to the decoder's `notices`. Set `verboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
+
 The `workflow` package is the compilation core of `gh-aw`. It transforms parsed markdown frontmatter (from `pkg/parser`) and markdown body text into complete GitHub Actions `.lock.yml` files. Compilation covers the full lifecycle: frontmatter parsing into strongly-typed configuration structs, multi-pass validation (schema, permissions, security, strict mode), engine-specific step generation (Copilot, Claude, Codex, Gemini, custom), safe-output job construction, and final YAML serialization.
 
 The package is organized around three major subsystems:

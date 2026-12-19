@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var approveWorkflowRunLog = logger.New("workflow:approve_workflow_run")
@@ -10,7 +11,7 @@ var approveWorkflowRunLog = logger.New("workflow:approve_workflow_run")
 type ApproveWorkflowRunConfig = model.ApproveWorkflowRunConfig
 
 // parseApproveWorkflowRunConfig handles approve-workflow-run configuration.
-func (c *Compiler) parseApproveWorkflowRunConfig(outputMap map[string]any) *ApproveWorkflowRunConfig {
+func (c *safeOutputDecoder) parseApproveWorkflowRunConfig(outputMap map[string]any) *ApproveWorkflowRunConfig {
 	configData, exists := outputMap["approve-workflow-run"]
 	if !exists {
 		return nil
@@ -21,7 +22,7 @@ func (c *Compiler) parseApproveWorkflowRunConfig(outputMap map[string]any) *Appr
 	config.Max = defaultIntStr(1)
 	config.Comment = true
 	if configMap, ok := configData.(map[string]any); ok {
-		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 		if comment, ok := configMap["comment"].(bool); ok {
 			config.Comment = comment
 		}

@@ -3,10 +3,10 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var pushToPullRequestBranchLog = logger.New("workflow:push_to_pull_request_branch")
@@ -61,7 +61,7 @@ func buildCheckoutRepository(steps []string, c *compilation, targetRepoSlug stri
 }
 
 // parsePushToPullRequestBranchConfig handles push-to-pull-request-branch configuration
-func (c *Compiler) parsePushToPullRequestBranchConfig(outputMap map[string]any) *PushToPullRequestBranchConfig {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchConfig(outputMap map[string]any) *PushToPullRequestBranchConfig {
 	configData, exists := outputMap["push-to-pull-request-branch"]
 	if !exists {
 		return nil
@@ -81,11 +81,11 @@ func (c *Compiler) parsePushToPullRequestBranchConfig(outputMap map[string]any) 
 	c.parsePushToPullRequestBranchFilePolicies(configMap, pushToBranchConfig)
 	c.parsePushToPullRequestBranchTransport(configMap, pushToBranchConfig)
 	c.parsePushToPullRequestBranchOptions(configMap, pushToBranchConfig)
-	c.parseBaseSafeOutputConfig(configMap, &pushToBranchConfig.BaseSafeOutputConfig, 0)
+	safeoutputs.ParseBase(configMap, &pushToBranchConfig.BaseSafeOutputConfig, 0)
 	return pushToBranchConfig
 }
 
-func (c *Compiler) parsePushToPullRequestBranchConstraints(configMap map[string]any, config *PushToPullRequestBranchConfig) {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchConstraints(configMap map[string]any, config *PushToPullRequestBranchConfig) {
 	if targetStr := extractTargetFromMap(configMap, pushToPullRequestBranchLog); targetStr != "" {
 		config.Target = targetStr
 	}
@@ -95,9 +95,10 @@ func (c *Compiler) parsePushToPullRequestBranchConstraints(configMap map[string]
 			case "warn", "error", "ignore":
 				config.IfNoChanges = value
 			default:
-				if c.verbose {
-					c.emitDiagnostic(console.FormatWarningMessage(fmt.Sprintf("invalid if-no-changes value '%s', using default 'warn'", value)))
-				}
+				c.notices = append(c.notices, safeOutputNotice{
+					message:        fmt.Sprintf("invalid if-no-changes value '%s', using default 'warn'", value),
+					verboseWarning: true,
+				})
 			}
 		}
 	}
@@ -115,7 +116,7 @@ func (c *Compiler) parsePushToPullRequestBranchConstraints(configMap map[string]
 	}
 }
 
-func (c *Compiler) parsePushToPullRequestBranchRepository(configMap map[string]any, config *PushToPullRequestBranchConfig) {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchRepository(configMap map[string]any, config *PushToPullRequestBranchConfig) {
 	if value, ok := configMap["commit-title-suffix"].(string); ok {
 		config.CommitTitleSuffix = value
 	}
@@ -136,7 +137,7 @@ func (c *Compiler) parsePushToPullRequestBranchRepository(configMap map[string]a
 	config.AllowedRepos = ParseStringArrayOrExprFromConfig(configMap, "allowed-repos", pushToPullRequestBranchLog)
 }
 
-func (c *Compiler) parsePushToPullRequestBranchFilePolicies(configMap map[string]any, config *PushToPullRequestBranchConfig) {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchFilePolicies(configMap map[string]any, config *PushToPullRequestBranchConfig) {
 	config.ProtectedFilesExclude = preprocessProtectedFilesField(configMap, pushToPullRequestBranchLog)
 	manifestFilesEnums := []string{"blocked", "allowed", "fallback-to-issue", "request_review", "request-review"}
 	validateStringEnumField(configMap, "protected-files", manifestFilesEnums, pushToPullRequestBranchLog)
@@ -151,7 +152,7 @@ func (c *Compiler) parsePushToPullRequestBranchFilePolicies(configMap map[string
 	}
 }
 
-func (c *Compiler) parsePushToPullRequestBranchTransport(configMap map[string]any, config *PushToPullRequestBranchConfig) {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchTransport(configMap map[string]any, config *PushToPullRequestBranchConfig) {
 	if maxPatchSize, exists := configMap["max-patch-size"]; exists {
 		if value, ok := typeutil.ParseIntValue(maxPatchSize); ok && value > 0 {
 			config.MaxPatchSize = value
@@ -164,7 +165,7 @@ func (c *Compiler) parsePushToPullRequestBranchTransport(configMap map[string]an
 	}
 }
 
-func (c *Compiler) parsePushToPullRequestBranchOptions(configMap map[string]any, config *PushToPullRequestBranchConfig) {
+func (c *safeOutputDecoder) parsePushToPullRequestBranchOptions(configMap map[string]any, config *PushToPullRequestBranchConfig) {
 	if value, ok := configMap["fallback-as-pull-request"].(bool); ok {
 		config.FallbackAsPullRequest = &value
 	}

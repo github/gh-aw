@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeScriptsLog = logger.New("workflow:safe_scripts")
@@ -31,7 +32,7 @@ func parseSafeScriptsConfig(scriptsMap map[string]any) map[string]*SafeScriptCon
 		}
 
 		safeScript := &SafeScriptConfig{}
-		safeScript.Authorization = parseLocalSafeOutputAuthorization(scriptConfig["authorization"])
+		safeScript.Authorization = safeoutputs.ParseLocalAuthorization(scriptConfig["authorization"])
 		safeScript.Staged = parseAuthorizationStaged(scriptConfig["staged"])
 
 		// Parse name

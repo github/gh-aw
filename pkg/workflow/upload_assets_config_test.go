@@ -7,14 +7,12 @@ import (
 )
 
 func TestUploadAssetsConfigDefaults(t *testing.T) {
-	compiler := NewCompiler()
-
 	// Test default configuration
 	outputMap := map[string]any{
 		"upload-asset": nil,
 	}
 
-	config := compiler.parseUploadAssetConfig(outputMap)
+	config := new(safeOutputDecoder).parseUploadAssetConfig(outputMap)
 	if config == nil {
 		t.Fatal("Expected config to be created with defaults")
 	}
@@ -38,8 +36,6 @@ func TestUploadAssetsConfigDefaults(t *testing.T) {
 }
 
 func TestUploadAssetsConfigCustomExtensions(t *testing.T) {
-	compiler := NewCompiler()
-
 	// Test custom configuration like dev.md
 	outputMap := map[string]any{
 		"upload-asset": map[string]any{
@@ -48,7 +44,7 @@ func TestUploadAssetsConfigCustomExtensions(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseUploadAssetConfig(outputMap)
+	config := new(safeOutputDecoder).parseUploadAssetConfig(outputMap)
 	if config == nil {
 		t.Fatal("Expected config to be created")
 	}
@@ -70,15 +66,13 @@ func TestUploadAssetsConfigCustomExtensions(t *testing.T) {
 }
 
 func TestUploadAssetsConfigNormalizesExtensions(t *testing.T) {
-	compiler := NewCompiler()
-
 	outputMap := map[string]any{
 		"upload-asset": map[string]any{
 			"allowed-exts": []any{"png", " SVG ", ".jpg", "png"},
 		},
 	}
 
-	config := compiler.parseUploadAssetConfig(outputMap)
+	config := new(safeOutputDecoder).parseUploadAssetConfig(outputMap)
 	if config == nil {
 		t.Fatal("Expected config to be created")
 	}

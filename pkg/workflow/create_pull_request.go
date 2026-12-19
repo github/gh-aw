@@ -87,7 +87,7 @@ type CreatePullRequestsConfig = model.CreatePullRequestsConfig
 // parseCreatePullRequestsConfig handles only create-pull-request (singular) configuration.
 //
 //nolint:funlen // Large config parser keeps all create-pull-request validation in one place for clarity.
-func (c *Compiler) parseCreatePullRequestsConfig(outputMap map[string]any) *CreatePullRequestsConfig {
+func (c *safeOutputDecoder) parseCreatePullRequestsConfig(outputMap map[string]any) *CreatePullRequestsConfig {
 	// Check for singular form only
 	if _, exists := outputMap["create-pull-request"]; !exists {
 		createPRLog.Print("No create-pull-request configuration found")

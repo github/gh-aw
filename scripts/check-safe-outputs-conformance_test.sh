@@ -430,7 +430,7 @@ PY
     (cd "$fixture" && check_issue_intent_opt_in >"$OUTPUT")
     grep -q '^HIGH: TYPE-024:' "$OUTPUT"
     rm "$fixture/actions/setup/js/explicit_opt_out.cjs"
-    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
+    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
     assert_regression check_project_status_update_default_max pkg/workflow/safeoutputs/validation.go $'"create_project_status_update": {\n\t\tDefaultMax: 1,' $'"create_project_status_update": {\n\t\tDefaultMax: 10,' 'MEDIUM: TYPE-025: Runtime validation config'
     assert_regression check_project_status_update_default_max actions/setup/js/create_project_status_update.cjs 'config.max || 1;' 'config.max || 10;' 'MEDIUM: TYPE-025:'
     failure=actions/setup/js/handle_agent_failure.cjs

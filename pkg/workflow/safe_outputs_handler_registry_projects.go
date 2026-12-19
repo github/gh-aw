@@ -8,7 +8,7 @@ var createProjectHandler = staticSafeOutput[CreateProjectsConfig]{
 	key: "create-project", fieldName: "CreateProjects",
 	field:           func(cfg *SafeOutputsConfig) **CreateProjectsConfig { return &cfg.CreateProjects },
 	base:            (*CreateProjectsConfig).SafeOutputBase,
-	parse:           (*Compiler).parseCreateProjectsConfig,
+	parse:           (*safeOutputDecoder).parseCreateProjectsConfig,
 	managerOptional: true,
 	permissions:     fixedPermissions[CreateProjectsConfig](permissions.NewOrganizationProjWriteIssuesRead),
 	build: func(_ *SafeOutputsConfig, c *CreateProjectsConfig) map[string]any {
@@ -32,7 +32,7 @@ var updateProjectHandler = staticSafeOutput[UpdateProjectConfig]{
 	key: "update-project", fieldName: "UpdateProjects",
 	field:           func(cfg *SafeOutputsConfig) **UpdateProjectConfig { return &cfg.UpdateProjects },
 	base:            (*UpdateProjectConfig).SafeOutputBase,
-	parse:           (*Compiler).parseUpdateProjectConfig,
+	parse:           (*safeOutputDecoder).parseUpdateProjectConfig,
 	managerOptional: true,
 	permissions:     fixedPermissions[UpdateProjectConfig](permissions.NewOrganizationProjWriteIssuesRead),
 	constraints:     updateProjectConstraints,
@@ -61,7 +61,7 @@ var createProjectStatusUpdateHandler = staticSafeOutput[CreateProjectStatusUpdat
 	key: "create-project-status-update", fieldName: "CreateProjectStatusUpdates",
 	field:       func(cfg *SafeOutputsConfig) **CreateProjectStatusUpdateConfig { return &cfg.CreateProjectStatusUpdates },
 	base:        (*CreateProjectStatusUpdateConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCreateProjectStatusUpdateConfig,
+	parse:       (*safeOutputDecoder).parseCreateProjectStatusUpdateConfig,
 	permissions: fixedPermissions[CreateProjectStatusUpdateConfig](permissions.NewOrganizationProjWrite, PermissionOrganizationProj),
 	constraints: createProjectStatusUpdateConstraints,
 	build: func(_ *SafeOutputsConfig, c *CreateProjectStatusUpdateConfig) map[string]any {

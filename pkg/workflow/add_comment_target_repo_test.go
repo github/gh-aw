@@ -9,7 +9,6 @@ import (
 )
 
 func TestAddCommentsConfigTargetRepo(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -72,7 +71,7 @@ func TestAddCommentsConfigTargetRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCommentsConfig(tt.configMap)
+			config := new(safeOutputDecoder).parseCommentsConfig(tt.configMap)
 
 			if tt.shouldBeNil {
 				if config != nil {
@@ -97,8 +96,8 @@ func TestAddCommentsConfigTargetRepo(t *testing.T) {
 }
 
 func TestAddCommentsConfigReplaceOlderComments(t *testing.T) {
-	compiler := NewCompiler()
-	config := compiler.parseCommentsConfig(map[string]any{
+
+	config := new(safeOutputDecoder).parseCommentsConfig(map[string]any{
 		"add-comment": map[string]any{"replace-older-comments": true},
 	})
 	if config == nil || config.ReplaceOlderComments == nil || *config.ReplaceOlderComments != "true" {
@@ -111,7 +110,6 @@ func TestAddCommentsConfigReplaceOlderComments(t *testing.T) {
 }
 
 func TestAddCommentsConfigHideOlderComments(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name                      string
@@ -195,7 +193,7 @@ func TestAddCommentsConfigHideOlderComments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCommentsConfig(tt.configMap)
+			config := new(safeOutputDecoder).parseCommentsConfig(tt.configMap)
 
 			if config == nil {
 				t.Fatal("Expected valid config, but got nil")
@@ -232,7 +230,6 @@ func TestAddCommentsConfigHideOlderComments(t *testing.T) {
 }
 
 func TestAddCommentsConfigAllowedReasons(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name             string
@@ -298,7 +295,7 @@ func TestAddCommentsConfigAllowedReasons(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCommentsConfig(tt.configMap)
+			config := new(safeOutputDecoder).parseCommentsConfig(tt.configMap)
 
 			if config == nil {
 				t.Fatal("Expected valid config, but got nil")

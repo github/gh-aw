@@ -12,7 +12,7 @@ import (
 func TestExcludeLockYmlConfig(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(map[bool]string{false: "disabled", true: "enabled"}[enabled], func(t *testing.T) {
-			compiler := NewCompiler()
+
 			outputs := map[string]any{
 				"create-pull-request": map[string]any{
 					"exclude-lock-yml": enabled,
@@ -23,8 +23,8 @@ func TestExcludeLockYmlConfig(t *testing.T) {
 					"excluded-files":   []any{"dist/**"},
 				},
 			}
-			create := compiler.parseCreatePullRequestsConfig(outputs)
-			push := compiler.parsePushToPullRequestBranchConfig(outputs)
+			create := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputs)
+			push := new(safeOutputDecoder).parsePushToPullRequestBranchConfig(outputs)
 			require.NotNil(t, create)
 			require.NotNil(t, push)
 			assert.Equal(t, enabled, create.ExcludeLockYml)

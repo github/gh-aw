@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")
@@ -37,7 +38,7 @@ const SafeOutputsUploadCodeCoverageStagingArtifactName = "safe-outputs-upload-co
 type UploadCodeCoverageConfig = model.UploadCodeCoverageConfig
 
 // parseUploadCodeCoverageConfig handles upload-code-coverage configuration
-func (c *Compiler) parseUploadCodeCoverageConfig(outputMap map[string]any) *UploadCodeCoverageConfig {
+func (c *safeOutputDecoder) parseUploadCodeCoverageConfig(outputMap map[string]any) *UploadCodeCoverageConfig {
 	configData, exists := outputMap["upload-code-coverage"]
 	if !exists {
 		return nil
@@ -73,7 +74,7 @@ func (c *Compiler) parseUploadCodeCoverageConfig(outputMap map[string]any) *Uplo
 		}
 
 		// Parse common base fields with default max of 1 (single coverage report per run)
-		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 	} else if configData == nil {
 		// Handle null case ("upload-code-coverage:" with no value): use defaults, max 1
 		config.Max = defaultIntStr(1)

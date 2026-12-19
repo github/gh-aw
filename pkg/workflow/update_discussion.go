@@ -15,7 +15,7 @@ var updateDiscussionLog = logger.New("workflow:update_discussion")
 type UpdateDiscussionsConfig = model.UpdateDiscussionsConfig
 
 // parseUpdateDiscussionsConfig handles update-discussion configuration
-func (c *Compiler) parseUpdateDiscussionsConfig(outputMap map[string]any) *UpdateDiscussionsConfig {
+func (c *safeOutputDecoder) parseUpdateDiscussionsConfig(outputMap map[string]any) *UpdateDiscussionsConfig {
 	return parseUpdateEntityConfigTyped(c, outputMap,
 		UpdateEntityDiscussion, "update-discussion", updateDiscussionLog,
 		func(cfg *UpdateDiscussionsConfig) []UpdateEntityFieldSpec {

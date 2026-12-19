@@ -77,11 +77,11 @@ func TestRequestContinuationConfig(t *testing.T) {
 		require.NotContains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: config}), "request_continuation")
 	}
 	for _, max := range []any{2, "${{ inputs.max }}"} {
-		config := c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
+		config := new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
 		require.NoError(t, validateSafeOutputsMax(&SafeOutputsConfig{RequestContinuation: config}))
 	}
 	for _, max := range []int{0, -1, -2} {
-		config := c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
+		config := new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
 		err := validateSafeOutputsMax(&SafeOutputsConfig{RequestContinuation: config})
 		require.ErrorContains(t, err, "request-continuation")
 		require.NotContains(t, err.Error(), "unlimited")
@@ -95,7 +95,7 @@ func TestRequestContinuationConfig(t *testing.T) {
 func TestRequestContinuationMetadataOnly(t *testing.T) {
 	host := NewCompiler()
 	c := withTestJobs(host)
-	config := &SafeOutputsConfig{RequestContinuation: host.parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
+	config := &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
 	require.True(t, hasAnySafeOutputEnabled(config))
 	require.False(t, hasNonBuiltinSafeOutputsEnabled(config))
 	require.True(t, internalSafeOutputs["request_continuation"])

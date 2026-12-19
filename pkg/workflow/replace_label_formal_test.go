@@ -460,8 +460,8 @@ func TestFormalReplaceLabelP8_TitlePrefixGate(t *testing.T) {
 }
 
 func TestFormalReplaceLabelP9_StagedFlagOnConfig(t *testing.T) {
-	compiler := NewCompiler()
-	cfg := compiler.parseReplaceLabelConfig(map[string]any{
+
+	cfg := new(safeOutputDecoder).parseReplaceLabelConfig(map[string]any{
 		"replace-label": map[string]any{
 			"staged": true,
 		},
@@ -615,8 +615,8 @@ func TestFormalLabelSetComputation(t *testing.T) {
 }
 
 func TestFormalStagedMode(t *testing.T) {
-	compiler := NewCompiler()
-	cfg := compiler.parseReplaceLabelConfig(map[string]any{"replace-label": map[string]any{"staged": true}})
+
+	cfg := new(safeOutputDecoder).parseReplaceLabelConfig(map[string]any{"replace-label": map[string]any{"staged": true}})
 	require.NotNil(t, cfg)
 	require.NotNil(t, cfg.Staged)
 	assert.Equal(t, "true", string(*cfg.Staged))

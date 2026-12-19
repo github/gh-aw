@@ -5,8 +5,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSafeOutputDecoderNotices(t *testing.T) {
+	for _, verbose := range []bool{false, true} {
+		var output strings.Builder
+		c := NewCompiler(WithVerbose(verbose), WithDiagnosticSink(&output))
+		c.markdownPath = "workflow.md"
+		cfg := c.extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+			"push-to-pull-request-branch": map[string]any{"if-no-changes": "invalid"},
+			"create-discussion":           map[string]any{"category": "Reports"},
+		}})
+		require.Equal(t, "reports", cfg.CreateDiscussions.Category)
+		require.Empty(t, cfg.PushToPullRequestBranch.IfNoChanges)
+		want := formatCompilerMessage("workflow.md", "info", `Discussion category "Reports" normalized to lowercase: "reports"`) + "\n"
+		if verbose {
+			want += console.FormatWarningMessage("invalid if-no-changes value 'invalid', using default 'warn'") + "\n"
+		}
+		require.Equal(t, want, output.String())
+		require.Zero(t, c.BatchReport().WarningCount)
+	}
+}
 
 func runtimeSafeOutputBuilder(name string) handlerBuilder {
 	for key, builder := range runtimeSafeOutputBuilders {
@@ -180,9 +201,9 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 			if mode != "" {
 				options["initial-commit"] = mode
 			}
-			compiler := NewCompiler()
+
 			config := &SafeOutputsConfig{
-				CreatePullRequests: compiler.parseCreatePullRequestsConfig(map[string]any{"create-pull-request": options}),
+				CreatePullRequests: new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{"create-pull-request": options}),
 			}
 			if config.CreatePullRequests.InitialCommit != mode {
 				t.Fatalf("parsed initial-commit = %q, want %q", config.CreatePullRequests.InitialCommit, mode)

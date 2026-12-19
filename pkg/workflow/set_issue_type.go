@@ -10,7 +10,7 @@ var setIssueTypeLog = logger.New("workflow:set_issue_type")
 type SetIssueTypeConfig = model.SetIssueTypeConfig
 
 // parseSetIssueTypeConfig handles set-issue-type configuration
-func (c *Compiler) parseSetIssueTypeConfig(outputMap map[string]any) *SetIssueTypeConfig {
+func (c *safeOutputDecoder) parseSetIssueTypeConfig(outputMap map[string]any) *SetIssueTypeConfig {
 	return parseConfigScaffoldWithPostProcess(outputMap, "set-issue-type", setIssueTypeLog,
 		func(err error) *SetIssueTypeConfig {
 			setIssueTypeLog.Printf("Failed to unmarshal set-issue-type config, disabling handler: %v", err)

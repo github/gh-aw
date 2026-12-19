@@ -1,5 +1,22 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+)
+
+func (c *Compiler) decodeSafeOutput(binding *safeOutputBinding, config *SafeOutputsConfig, raw map[string]any) {
+	var decoder safeOutputDecoder
+	binding.decode(&decoder, config, raw)
+	for _, notice := range decoder.notices {
+		if !notice.verboseWarning {
+			c.emitDiagnostic(formatCompilerMessage(c.markdownPath, "info", notice.message))
+		} else if c.verbose {
+			c.emitDiagnostic(console.FormatWarningMessage(notice.message))
+		}
+	}
+}
+
 // ========================================
 // Safe Output Configuration Extraction
 // ========================================
@@ -53,7 +70,7 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			outputMap = normalizeMissingReportKeys(outputMap)
 			safeOutputsConfigLog.Printf("Processing safe-outputs configuration with %d top-level keys", len(outputMap))
 			config = &SafeOutputsConfig{Authored: captureSafeOutputMergePresence(outputMap)}
-			config.Authorization, config.AuthorizationParseError = parseSafeOutputAuthorization(outputMap["authorization"])
+			config.Authorization, config.AuthorizationParseError = safeoutputs.ParseAuthorization(outputMap["authorization"])
 			if err := validateRawSafeOutputAuthorizations(outputMap); err != nil {
 				config.AuthorizationParseError = err
 			}
@@ -70,12 +87,12 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			}
 			for _, handler := range safeOutputHandlers {
 				if handler.Key != reportIncompleteHandler.Key {
-					handler.typed.decode(c, config, outputMap)
+					c.decodeSafeOutput(handler.typed, config, outputMap)
 				}
 			}
 			c.extractGlobalConfigFields(outputMap, config)
 			// The implicit report-incomplete policy depends on connectors and routed continuations.
-			reportIncompleteHandler.typed.decode(c, config, outputMap)
+			c.decodeSafeOutput(reportIncompleteHandler.typed, config, outputMap)
 		}
 	}
 

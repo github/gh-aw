@@ -110,8 +110,8 @@ func TestParseNoOpConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
-			result := compiler.parseNoOpConfig(tt.outputMap)
+
+			result := new(safeOutputDecoder).parseNoOpConfig(tt.outputMap)
 
 			if tt.expectedNil {
 				assert.Nil(t, result, "Expected nil NoOpConfig")

@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var dispatchWorkflowLog = logger.New("workflow:dispatch_workflow")
@@ -58,7 +59,7 @@ func (c *compilerInputs) warnWorkflowRunDispatchToken(data *WorkflowData, markdo
 }
 
 // parseDispatchWorkflowConfig handles dispatch-workflow configuration
-func (c *Compiler) parseDispatchWorkflowConfig(outputMap map[string]any) *DispatchWorkflowConfig {
+func (c *safeOutputDecoder) parseDispatchWorkflowConfig(outputMap map[string]any) *DispatchWorkflowConfig {
 	dispatchWorkflowLog.Print("Parsing dispatch-workflow configuration")
 	if configData, exists := outputMap["dispatch-workflow"]; exists {
 		dispatchWorkflowConfig := &DispatchWorkflowConfig{}
@@ -84,7 +85,7 @@ func (c *Compiler) parseDispatchWorkflowConfig(outputMap map[string]any) *Dispat
 			}
 
 			// Parse common base fields with default max of 1
-			c.parseBaseSafeOutputConfig(configMap, &dispatchWorkflowConfig.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &dispatchWorkflowConfig.BaseSafeOutputConfig, 1)
 
 			// Parse target-ref (optional ref for cross-repo dispatch)
 			if targetRef, ok := configMap["target-ref"].(string); ok && targetRef != "" {

@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var updateProjectLog = logger.New("workflow:update_project")
@@ -14,7 +15,7 @@ type (
 )
 
 // parseUpdateProjectConfig handles update-project configuration
-func (c *Compiler) parseUpdateProjectConfig(outputMap map[string]any) *UpdateProjectConfig {
+func (c *safeOutputDecoder) parseUpdateProjectConfig(outputMap map[string]any) *UpdateProjectConfig {
 	if configData, exists := outputMap["update-project"]; exists {
 		updateProjectLog.Print("Parsing update-project configuration")
 		updateProjectConfig := &UpdateProjectConfig{}
@@ -22,7 +23,7 @@ func (c *Compiler) parseUpdateProjectConfig(outputMap map[string]any) *UpdatePro
 
 		if configMap, ok := configData.(map[string]any); ok {
 			// Parse base config (max, github-token)
-			c.parseBaseSafeOutputConfig(configMap, &updateProjectConfig.BaseSafeOutputConfig, 10)
+			safeoutputs.ParseBase(configMap, &updateProjectConfig.BaseSafeOutputConfig, 10)
 
 			// Parse project URL override if specified
 			if project, exists := configMap["project"]; exists {

@@ -8,7 +8,7 @@ var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
 	key: "add-comment", fieldName: "AddComments",
 	field:       func(cfg *SafeOutputsConfig) **AddCommentsConfig { return &cfg.AddComments },
 	base:        (*AddCommentsConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCommentsConfig,
+	parse:       (*safeOutputDecoder).parseCommentsConfig,
 	outputs:     map[string]string{"comment_id": "comment_id", "comment_url": "comment_url"},
 	constraints: addCommentConstraints,
 	repoTarget: func(c *AddCommentsConfig) *SafeOutputTargetConfig {
@@ -47,7 +47,7 @@ var hideCommentHandler = staticSafeOutput[HideCommentConfig]{
 	key: "hide-comment", fieldName: "HideComment",
 	field:      func(cfg *SafeOutputsConfig) **HideCommentConfig { return &cfg.HideComment },
 	base:       (*HideCommentConfig).SafeOutputBase,
-	parse:      (*Compiler).parseHideCommentConfig,
+	parse:      (*safeOutputDecoder).parseHideCommentConfig,
 	repoTarget: (*HideCommentConfig).RepoTarget,
 	permissions: func(c *HideCommentConfig, staged bool) *Permissions {
 		if staged {
@@ -79,7 +79,7 @@ var addSecurityAdvisoryCommentHandler = staticSafeOutput[AddSecurityAdvisoryComm
 		return &cfg.AddSecurityAdvisoryComment
 	},
 	base:        (*AddSecurityAdvisoryCommentConfig).SafeOutputBase,
-	parse:       (*Compiler).parseAddSecurityAdvisoryCommentConfig,
+	parse:       (*safeOutputDecoder).parseAddSecurityAdvisoryCommentConfig,
 	permissions: fixedPermissions[AddSecurityAdvisoryCommentConfig](advisoryWritePermissions),
 	build: func(cfg *SafeOutputsConfig, c *AddSecurityAdvisoryCommentConfig) map[string]any {
 		return newHandlerConfigBuilder().

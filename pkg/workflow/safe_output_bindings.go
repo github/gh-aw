@@ -5,12 +5,21 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
+type safeOutputDecoder struct {
+	notices []safeOutputNotice
+}
+
+type safeOutputNotice struct {
+	message        string
+	verboseWarning bool
+}
+
 // A binding keeps the concrete field and its decoder paired.
 type safeOutputBinding struct {
 	enabled         func(*SafeOutputsConfig) bool
 	base            func(*SafeOutputsConfig) *BaseSafeOutputConfig
 	authorization   func(*SafeOutputsConfig) **SafeOutputAuthorization
-	decode          func(*Compiler, *SafeOutputsConfig, map[string]any)
+	decode          func(*safeOutputDecoder, *SafeOutputsConfig, map[string]any)
 	validate        func(*SafeOutputsConfig) error
 	managerOptional bool
 	runtimeOnly     bool
@@ -31,7 +40,7 @@ type staticSafeOutput[T any] struct {
 	field           func(*SafeOutputsConfig) **T
 	base            func(*T) *BaseSafeOutputConfig
 	authorization   func(*T) **SafeOutputAuthorization
-	parse           func(*Compiler, map[string]any) *T
+	parse           func(*safeOutputDecoder, map[string]any) *T
 	implicit        func(*SafeOutputsConfig) *T
 	beforeMax       func(*T) error
 	managerOptional bool
@@ -71,7 +80,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			}
 			return &s.base(v).Authorization
 		},
-		decode: func(c *Compiler, cfg *SafeOutputsConfig, raw map[string]any) {
+		decode: func(c *safeOutputDecoder, cfg *SafeOutputsConfig, raw map[string]any) {
 			if _, authored := raw[s.key]; !authored && s.implicit != nil {
 				*s.field(cfg) = s.implicit(cfg)
 				return
@@ -190,7 +199,7 @@ var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 		return &cfg.MarkPullRequestAsReadyForReview
 	},
 	base:        (*MarkPullRequestAsReadyForReviewConfig).SafeOutputBase,
-	parse:       (*Compiler).parseMarkPullRequestAsReadyForReviewConfig,
+	parse:       (*safeOutputDecoder).parseMarkPullRequestAsReadyForReviewConfig,
 	permissions: filteredPermissions(permissions.NewPRWrite, (*MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, PermissionPullRequests),
 	constraints: markPullRequestAsReadyForReviewConstraints,
 	repoTarget:  (*MarkPullRequestAsReadyForReviewConfig).RepoTarget,
@@ -213,7 +222,7 @@ var approveRunHandler = staticSafeOutput[ApproveWorkflowRunConfig]{
 	fieldName: "ApproveWorkflowRun",
 	field:     func(cfg *SafeOutputsConfig) **ApproveWorkflowRunConfig { return &cfg.ApproveWorkflowRun },
 	base:      func(c *ApproveWorkflowRunConfig) *BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
-	parse:     (*Compiler).parseApproveWorkflowRunConfig,
+	parse:     (*safeOutputDecoder).parseApproveWorkflowRunConfig,
 	permissions: func(c *ApproveWorkflowRunConfig, staged bool) *Permissions {
 		if staged {
 			return nil

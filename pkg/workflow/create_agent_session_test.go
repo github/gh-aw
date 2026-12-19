@@ -76,8 +76,8 @@ func TestParseAgentTaskConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			config := compiler.parseAgentSessionConfig(tt.outputMap)
+
+			config := new(safeOutputDecoder).parseAgentSessionConfig(tt.outputMap)
 
 			if (config != nil) != tt.wantConfig {
 				t.Errorf("parseAgentSessionConfig() returned config = %v, want config existence = %v", config != nil, tt.wantConfig)

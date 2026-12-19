@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")
@@ -18,7 +19,7 @@ var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert
 type CreateCodeScanningAlertsConfig = model.CreateCodeScanningAlertsConfig
 
 // parseCodeScanningAlertsConfig handles create-code-scanning-alert configuration
-func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *CreateCodeScanningAlertsConfig {
+func (c *safeOutputDecoder) parseCodeScanningAlertsConfig(outputMap map[string]any) *CreateCodeScanningAlertsConfig {
 	if _, exists := outputMap["create-code-scanning-alert"]; !exists {
 		return nil
 	}
@@ -50,7 +51,7 @@ func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *Crea
 		}
 
 		// Parse common base fields with default max of 0 (unlimited)
-		c.parseBaseSafeOutputConfig(configMap, &securityReportsConfig.BaseSafeOutputConfig, 0)
+		safeoutputs.ParseBase(configMap, &securityReportsConfig.BaseSafeOutputConfig, 0)
 	} else {
 		// If configData is nil or not a map (e.g., "create-code-scanning-alert:" with no value),
 		// still set the default max (nil = unlimited)

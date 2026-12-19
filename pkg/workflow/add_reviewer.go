@@ -10,7 +10,7 @@ var addReviewerLog = logger.New("workflow:add_reviewer")
 type AddReviewerConfig = model.AddReviewerConfig
 
 // parseAddReviewerConfig handles add-reviewer configuration
-func (c *Compiler) parseAddReviewerConfig(outputMap map[string]any) *AddReviewerConfig {
+func (c *safeOutputDecoder) parseAddReviewerConfig(outputMap map[string]any) *AddReviewerConfig {
 	// Check if the key exists
 	if _, exists := outputMap["add-reviewer"]; !exists {
 		return nil

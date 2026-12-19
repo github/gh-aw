@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
@@ -53,7 +54,7 @@ func continuationConclusion(config *RequestContinuationConfig) conclusionReport 
 	}}
 }
 
-func (c *Compiler) parseRequestContinuationConfig(outputMap map[string]any) *RequestContinuationConfig {
+func (c *safeOutputDecoder) parseRequestContinuationConfig(outputMap map[string]any) *RequestContinuationConfig {
 	value, exists := outputMap["request-continuation"]
 	if !exists || value == false {
 		return nil
@@ -64,7 +65,7 @@ func (c *Compiler) parseRequestContinuationConfig(outputMap map[string]any) *Req
 	if !ok {
 		return config
 	}
-	c.parseBaseSafeOutputConfig(fields, &config.BaseSafeOutputConfig, 1)
+	safeoutputs.ParseBase(fields, &config.BaseSafeOutputConfig, 1)
 	config.ParseError = parseRequestContinuationRouteFields(fields, config)
 	return config
 }

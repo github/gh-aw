@@ -10,7 +10,7 @@ var unassignFromUserLog = logger.New("workflow:unassign_from_user")
 type UnassignFromUserConfig = model.UnassignFromUserConfig
 
 // parseUnassignFromUserConfig handles unassign-from-user configuration
-func (c *Compiler) parseUnassignFromUserConfig(outputMap map[string]any) *UnassignFromUserConfig {
+func (c *safeOutputDecoder) parseUnassignFromUserConfig(outputMap map[string]any) *UnassignFromUserConfig {
 	config := parseConfigScaffoldWithPostProcess(outputMap, "unassign-from-user", unassignFromUserLog,
 		func(err error) *UnassignFromUserConfig {
 			unassignFromUserLog.Printf("Failed to unmarshal config: %v", err)

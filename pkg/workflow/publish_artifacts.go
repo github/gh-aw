@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var publishArtifactsLog = logger.New("workflow:publish_artifacts")
@@ -35,7 +36,7 @@ type (
 )
 
 // parseUploadArtifactConfig parses the upload-artifact key from the safe-outputs map.
-func (c *Compiler) parseUploadArtifactConfig(outputMap map[string]any) *UploadArtifactConfig { //nolint:largefunc // Existing upload-artifact parsing remains centralized; Azure attachment staging only reuses its artifact channel.
+func (c *safeOutputDecoder) parseUploadArtifactConfig(outputMap map[string]any) *UploadArtifactConfig { //nolint:largefunc // Existing upload-artifact parsing remains centralized; Azure attachment staging only reuses its artifact channel.
 	configData, exists := outputMap["upload-artifact"]
 	if !exists {
 		return nil
@@ -143,7 +144,7 @@ func (c *Compiler) parseUploadArtifactConfig(outputMap map[string]any) *UploadAr
 	}
 
 	// Parse common base fields (max, github-token, staged).
-	c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 0)
+	safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 0)
 
 	publishArtifactsLog.Printf("Parsed upload-artifact config: max_uploads=%d, retention_days=%v, skip_archive=%v, max_size_bytes=%d",
 		config.MaxUploads, config.RetentionDays, config.SkipArchive, config.MaxSizeBytes)

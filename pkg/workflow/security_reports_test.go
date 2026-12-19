@@ -100,7 +100,6 @@ func TestCodeScanningAlertsConfig(t *testing.T) {
 
 // TestParseCodeScanningAlertsConfig tests the parsing function directly
 func TestParseCodeScanningAlertsConfig(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name           string
@@ -165,7 +164,7 @@ func TestParseCodeScanningAlertsConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCodeScanningAlertsConfig(tt.outputMap)
+			config := new(safeOutputDecoder).parseCodeScanningAlertsConfig(tt.outputMap)
 
 			if tt.expectNil {
 				if config != nil {

@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 )
 
@@ -55,7 +56,7 @@ func parseActionsConfig(actionsMap map[string]any) map[string]*SafeOutputActionC
 		}
 
 		actionConfig := &SafeOutputActionConfig{}
-		actionConfig.Authorization = parseLocalSafeOutputAuthorization(actionConfigMap["authorization"])
+		actionConfig.Authorization = safeoutputs.ParseLocalAuthorization(actionConfigMap["authorization"])
 		actionConfig.Staged = parseAuthorizationStaged(actionConfigMap["staged"])
 
 		if uses, ok := actionConfigMap["uses"].(string); ok {

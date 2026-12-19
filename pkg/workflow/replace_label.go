@@ -12,7 +12,7 @@ type LabelTransition = model.LabelTransition
 type ReplaceLabelConfig = model.ReplaceLabelConfig
 
 // parseReplaceLabelConfig handles replace-label configuration
-func (c *Compiler) parseReplaceLabelConfig(outputMap map[string]any) *ReplaceLabelConfig {
+func (c *safeOutputDecoder) parseReplaceLabelConfig(outputMap map[string]any) *ReplaceLabelConfig {
 	return parseConfigScaffoldWithPostProcess(outputMap, "replace-label", replaceLabelLog,
 		func(err error) *ReplaceLabelConfig {
 			replaceLabelLog.Printf("Failed to unmarshal config: %v", err)

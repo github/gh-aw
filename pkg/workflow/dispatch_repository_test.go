@@ -14,8 +14,6 @@ import (
 
 // TestParseDispatchRepositoryConfig_SingleTool tests parsing a single dispatch_repository tool
 func TestParseDispatchRepositoryConfig_SingleTool(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	outputMap := map[string]any{
 		"dispatch-repository": map[string]any{
 			"trigger_ci": map[string]any{
@@ -28,7 +26,7 @@ func TestParseDispatchRepositoryConfig_SingleTool(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config, "Config should be parsed")
 	require.Len(t, config.Tools, 1, "Should have 1 tool")
 
@@ -43,7 +41,6 @@ func TestParseDispatchRepositoryConfig_SingleTool(t *testing.T) {
 
 // TestParseDispatchRepositoryConfig_MultipleTools tests parsing multiple tools
 func TestParseDispatchRepositoryConfig_MultipleTools(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
 
 	outputMap := map[string]any{
 		"dispatch-repository": map[string]any{
@@ -71,7 +68,7 @@ func TestParseDispatchRepositoryConfig_MultipleTools(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config, "Config should be parsed")
 	require.Len(t, config.Tools, 2, "Should have 2 tools")
 
@@ -92,8 +89,6 @@ func TestParseDispatchRepositoryConfig_MultipleTools(t *testing.T) {
 
 // TestParseDispatchRepositoryConfig_UnderscoreAlias tests that "dispatch_repository" (underscore) remains supported.
 func TestParseDispatchRepositoryConfig_UnderscoreAlias(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	outputMap := map[string]any{
 		"dispatch_repository": map[string]any{
 			"trigger_ci": map[string]any{
@@ -104,28 +99,24 @@ func TestParseDispatchRepositoryConfig_UnderscoreAlias(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config, "Config should be parsed from underscore alias")
 	require.Len(t, config.Tools, 1, "Should have 1 tool")
 }
 
 // TestParseDispatchRepositoryConfig_Absent tests that nil is returned when key is absent
 func TestParseDispatchRepositoryConfig_Absent(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	outputMap := map[string]any{
 		"create_issue": map[string]any{},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	assert.Nil(t, config, "Config should be nil when dispatch_repository is absent")
 }
 
 // TestParseDispatchRepositoryConfig_DashPrecedenceOverUnderscore tests that dispatch-repository (dashed)
 // takes precedence over dispatch_repository (underscore) when both keys are present.
 func TestParseDispatchRepositoryConfig_DashPrecedenceOverUnderscore(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	outputMap := map[string]any{
 		"dispatch-repository": map[string]any{
 			"dash_tool": map[string]any{
@@ -143,7 +134,7 @@ func TestParseDispatchRepositoryConfig_DashPrecedenceOverUnderscore(t *testing.T
 		},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config)
 	_, hasDashTool := config.Tools["dash_tool"]
 	assert.True(t, hasDashTool, "dashed form should take precedence")
@@ -153,8 +144,6 @@ func TestParseDispatchRepositoryConfig_DashPrecedenceOverUnderscore(t *testing.T
 
 // TestParseDispatchRepositoryConfig_MaxCap tests that max is capped at 50
 func TestParseDispatchRepositoryConfig_MaxCap(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	outputMap := map[string]any{
 		"dispatch_repository": map[string]any{
 			"trigger_ci": map[string]any{
@@ -166,7 +155,7 @@ func TestParseDispatchRepositoryConfig_MaxCap(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseDispatchRepositoryConfig(outputMap)
+	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config)
 	assert.Equal(t, strPtr("50"), config.Tools["trigger_ci"].Max, "Max should be capped at 50")
 }

@@ -110,8 +110,8 @@ func TestValidateSafeOutputsMergePullRequestAllowedBranchesValidation(t *testing
 }
 
 func TestMergePullRequestExplicitPolicies(t *testing.T) {
-	compiler := NewCompiler()
-	cfg := compiler.parseMergePullRequestConfig(map[string]any{
+
+	cfg := new(safeOutputDecoder).parseMergePullRequestConfig(map[string]any{
 		"merge-pull-request": map[string]any{
 			"allowed-base-branches": []any{"agent-work/*"},
 			"required-checks":       []any{"ci/test", "ci/lint"},
@@ -138,7 +138,7 @@ func TestMergePullRequestExplicitPolicies(t *testing.T) {
 
 	for _, field := range []string{"required-checks", "required-approvers"} {
 		t.Run(field, func(t *testing.T) {
-			invalid := compiler.parseMergePullRequestConfig(map[string]any{
+			invalid := new(safeOutputDecoder).parseMergePullRequestConfig(map[string]any{
 				"merge-pull-request": map[string]any{"allowed-base-branches": []any{"agent-work/*"}, field: []any{"   "}},
 			})
 			err := validateMergePullRequestPolicies(&SafeOutputsConfig{MergePullRequest: invalid}, "Test Workflow")
