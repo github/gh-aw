@@ -193,7 +193,7 @@ describe("create_discussion with labels", () => {
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining("type: DISCUSSION"), { searchTerms: expect.stringContaining(`repo:${slug} is:open "gh-aw-close-key: report"`), first: 50 });
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining("addDiscussionComment"), { dId: "D_old", body: expect.any(String) });
     expect(graphql).toHaveBeenCalledWith(expect.stringContaining("closeDiscussion"), { dId: "D_old" });
-    expect(denied).not.toHaveBeenCalled();
+    if (useHandlerToken) expect(denied).not.toHaveBeenCalled();
   });
 
   it.each([

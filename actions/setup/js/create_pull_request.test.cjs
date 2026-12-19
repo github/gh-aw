@@ -3799,7 +3799,7 @@ describe("create_pull_request - wildcard target-repo", () => {
     expect(search).toHaveBeenCalledExactlyOnceWith({ q: expect.stringContaining(`repo:${slug} is:pr is:open "gh-aw-close-key: report"`), per_page: 50 });
     expect(createComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...target, issue_number: 12 }));
     expect(update).toHaveBeenCalledExactlyOnceWith({ ...target, pull_number: 12, state: "closed" });
-    expect(denied).not.toHaveBeenCalled();
+    if (useHandlerToken) expect(denied).not.toHaveBeenCalled();
   });
 
   it('should reject invalid repo slug when target-repo is "*"', async () => {

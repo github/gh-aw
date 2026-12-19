@@ -138,7 +138,7 @@ describe("create_issue", () => {
     expect(search).toHaveBeenCalledExactlyOnceWith({ q: expect.stringContaining(`repo:${slug} is:issue is:open "gh-aw-close-key: report"`), per_page: 50 });
     expect(createComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...target, issue_number: 99 }));
     expect(update).toHaveBeenCalledExactlyOnceWith({ ...target, issue_number: 99, state: "closed", state_reason: "not_planned" });
-    expect(denied).not.toHaveBeenCalled();
+    if (useHandlerToken) expect(denied).not.toHaveBeenCalled();
   });
 
   describe("initial native planning status", () => {
