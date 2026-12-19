@@ -575,13 +575,29 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			expected: []string{"--allow-tool", "shell(jq)"},
 		},
 		{
-			name: "work-queue worker gets only native claim finish",
+			name: "work-queue worker gets advertised native tools",
 			tools: map[string]any{
 				"bash":       false,
 				"work-queue": true,
 			},
 			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
-			expected:     []string{"--allow-tool", "work-queue(work_queue_claim_finish)"},
+			expected: []string{
+				"--allow-tool", "work-queue(work_queue_claim_finish)",
+				"--allow-tool", "work-queue(work_queue_read)",
+				"--allow-tool", "work-queue(work_queue_submit)",
+			},
+		},
+		{
+			name: "work-queue worker without submission gets read and finish",
+			tools: map[string]any{
+				"bash":       false,
+				"work-queue": true,
+			},
+			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "allow-submit": false})}},
+			expected: []string{
+				"--allow-tool", "work-queue(work_queue_claim_finish)",
+				"--allow-tool", "work-queue(work_queue_read)",
+			},
 		},
 		{
 			name:         "work-queue observer gets no native queue grant",
