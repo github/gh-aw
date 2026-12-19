@@ -144,5 +144,5 @@ func TestValidateTopLevelEnvExpressions(t *testing.T) {
 }
 
 func TestUnavailableContextsIgnoreLiterals(t *testing.T) {
-
+	assert.Equal(t, []string{"runner"}, findUnavailableContextsInExpression("${{ format('}} matrix.os', runner['temp']) }}"))
 }

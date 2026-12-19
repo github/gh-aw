@@ -1,7 +1,9 @@
 # Separate workflow conditions from the compiler
 
-- **Status:** Proposed
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-19
+- **PR:** [#90536](https://github.com/github/gh-aw/pull/90536)
 - **Issue:** [#90347](https://github.com/github/gh-aw/issues/90347)
 
 ## Context
@@ -21,3 +23,5 @@ Keeping the code in the compiler would not enforce independence. Adding workflow
 ## Consequences
 
 Condition tests can run independently. Go callers now import the conditions package directly. Workflow authors need no changes: for example, a job-only context in a top-level environment value still produces the same error.
+
+Reviewed by the PR author.
