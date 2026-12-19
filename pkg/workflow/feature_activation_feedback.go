@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *Compiler) resolveActivationFeedback(
@@ -140,7 +141,7 @@ func (c *compilation) buildReactionCleanupSteps(data *WorkflowData) []string {
 	}
 	var steps []string
 	if app := data.Triggers.ActivationCredentials.GitHubApp; app != nil {
-		permissions := NewPermissions()
+		permissions := tokenperms.New()
 		addReactionCleanupPermissions(data, permissions)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"conclusion", app, permissions, "",

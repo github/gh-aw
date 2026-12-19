@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1840,7 +1841,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 		StepID:      "add_comment",
 		MainJobName: string(constants.AgentJobName),
 		Script:      "console.log('test')",
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionIssues: PermissionWrite,
 		}),
 		PreSteps: []string{

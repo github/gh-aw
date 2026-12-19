@@ -264,7 +264,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 			}
 		}
 		// The parser's map-based hash APIs need only the resolved inline policy.
-		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports}
+		hashSettings := map[string]any{"inlined-imports": data.Prompt.InlinedImports && !data.Prompt.InlinedImportsForced}
 		// Direct callers may supply frontmatter without the Markdown body.
 		computeWorkflowHash := func(
 			fromParsed func() (string, error),
@@ -450,6 +450,15 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
+	if c.split {
+		if c.ghesArtifactCompat {
+			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); compile with --split=false")
+		}
+		renderData, err = prepareSplitWorkflow(renderData)
+		if err != nil {
+			return nil, err
+		}
+	}
 	jobs := NewJobManager()
 	renderData, err = c.buildJobsAndValidate(jobs, renderData, in)
 	if err != nil {
@@ -471,12 +480,20 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, err
 	}
 
+	var split *splitPlan
+	if c.split {
+		split, err = planSplitJobs(jobs, c.version)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
 	checkouts := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
 	effects := c.dryRunEffects()
 	return &yamlFinalization{
-		data: renderData, repoConfig: repoConfig,
+		split: split,
+		data:  renderData, repoConfig: repoConfig,
 		frontmatter: frontmatterYAML, content: jobsBody.String(),
 		checkouts:      checkouts,
 		inventory:      c.compileState.headerInventory(renderData, *fullMetadata),
@@ -504,6 +521,7 @@ func (s *compileState) headerInventory(data *WorkflowData, markdown GHAWMarkdown
 // yamlFinalization owns the single rendered body, including workflow-level env.
 // The header and safe-update checks share its pre-header inventories.
 type yamlFinalization struct {
+	split          *splitPlan
 	data           *WorkflowData
 	repoConfig     *RepoConfig
 	frontmatter    string
@@ -539,6 +557,11 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 		}
 	}
 
+	if doc.split != nil {
+		if _, err := verifyPublishedSplit([]byte(doc.content), doc.header.split, nil); err != nil {
+			return "", nil, nil, fmt.Errorf("invalid split workflow: %w", err)
+		}
+	}
 	return doc.content, doc.inventory.secrets, doc.inventory.actions, nil
 }
 
@@ -564,6 +587,10 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 	bodyContent := preamble.String() + doc.content
 
 	secrets := CollectSecretReferences(bodyContent)
+	if doc.split != nil {
+		// Plain prose mentioning secrets.NAME is not a forwarding request.
+		secrets = slices.Sorted(maps.Keys(ExtractSecretsFromValue(bodyContent)))
+	}
 	dynamic := slices.Concat(doc.inventory.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent))
 	slices.Sort(dynamic)
 	doc.inventory.dynamicSecretReferences = slices.Compact(dynamic)
@@ -589,6 +616,9 @@ func (doc *yamlFinalization) collectSecretsAndAssembleTriggers() error {
 		}
 	}
 	doc.inventory.secrets = secrets
+	if doc.split != nil {
+		return doc.assembleSplit(preamble.String())
+	}
 	doc.content = doc.envPrefix + bodyContent
 	return nil
 }

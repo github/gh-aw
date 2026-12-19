@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 
@@ -157,10 +158,10 @@ jobs:
 func TestOptionalGeneratedJobAnnotations(t *testing.T) {
 	jobs := NewJobManager()
 	for _, job := range []*Job{
-		{Name: "evals", Permissions: NewPermissionsContentsRead()},
-		{Name: "update_cache_memory", Permissions: NewPermissionsContentsWrite()},
-		{Name: updateDriveMemoryJobName, Permissions: NewPermissionsContentsWrite()},
-		{Name: "custom", Permissions: NewPermissionsContentsRead()},
+		{Name: "evals", Permissions: permissions.NewContentsRead()},
+		{Name: "update_cache_memory", Permissions: permissions.NewContentsWrite()},
+		{Name: updateDriveMemoryJobName, Permissions: permissions.NewContentsWrite()},
+		{Name: "custom", Permissions: permissions.NewContentsRead()},
 	} {
 		require.NoError(t, jobs.AddJob(job))
 	}

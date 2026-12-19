@@ -93,12 +93,8 @@ func GetWorkflowStatuses(ctx context.Context, pattern string, ref string, labelF
 	}
 
 	statusLog.Printf("Found %d markdown workflow files", len(mdFiles))
-	if len(mdFiles) == 0 {
-		return []WorkflowStatus{}, nil
-	}
-
 	// Build status list
-	var statuses []WorkflowStatus
+	statuses := make([]WorkflowStatus, 0, len(mdFiles))
 	for _, file := range mdFiles {
 		base := filepath.Base(file)
 		name := strings.TrimSuffix(base, ".md")
@@ -123,16 +119,6 @@ func GetWorkflowStatuses(ctx context.Context, pattern string, ref string, labelF
 			// Extract stop-time from lock file
 			if stopTime := workflow.ExtractStopTimeFromLockFile(lockFile); stopTime != "" {
 				timeRemaining = calculateTimeRemaining(stopTime)
-			}
-		}
-
-		// Get GitHub workflow status
-		status := "Unknown"
-		if workflow, exists := githubWorkflows[name]; exists {
-			if workflow.State == "disabled_manually" {
-				status = "disabled"
-			} else {
-				status = workflow.State
 			}
 		}
 
@@ -163,37 +149,41 @@ func GetWorkflowStatuses(ctx context.Context, pattern string, ref string, labelF
 			}
 		}
 
-		// Get run status for ref if available
-		var runID int64
-		var runStatus, runConclusion string
-		if latestRunsByWorkflow != nil {
-			if run, exists := latestRunsByWorkflow[name]; exists {
-				runID = run.DatabaseID
-				runStatus = run.Status
-				runConclusion = run.Conclusion
-			}
+		item := WorkflowListItem{
+			Workflow: name, EngineID: agent, Compiled: compiled,
+			Labels: labels, On: onField, Source: source,
 		}
-
-		// Build status object
-		statuses = append(statuses, WorkflowStatus{
-			WorkflowListItem: WorkflowListItem{
-				Workflow: name,
-				EngineID: agent,
-				Compiled: compiled,
-				Labels:   labels,
-				On:       onField,
-				Source:   source,
-			},
-			Status:        status,
-			TimeRemaining: timeRemaining,
-			Dependencies:  dependencies,
-			RunID:         runID,
-			RunStatus:     runStatus,
-			RunConclusion: runConclusion,
-		})
+		status := workflowStatusForItem(item, githubWorkflows[name], latestRunsByWorkflow[name])
+		status.TimeRemaining = timeRemaining
+		status.Dependencies = dependencies
+		statuses = append(statuses, status)
+	}
+	if labelFilter == "" {
+		for _, caller := range matchingSplitCallers("", pattern) {
+			status := workflowStatusForItem(caller, githubWorkflows[caller.Workflow], latestRunsByWorkflow[caller.Workflow])
+			status.TimeRemaining = "N/A"
+			status.Dependencies = []string{caller.Source}
+			statuses = append(statuses, status)
+		}
 	}
 
 	return statuses, nil
+}
+
+func workflowStatusForItem(item WorkflowListItem, wf *GitHubWorkflow, run *WorkflowRun) WorkflowStatus {
+	status := WorkflowStatus{WorkflowListItem: item, Status: "Unknown"}
+	if wf != nil {
+		status.Status = wf.State
+		if status.Status == "disabled_manually" {
+			status.Status = "disabled"
+		}
+	}
+	if run != nil {
+		status.RunID = run.DatabaseID
+		status.RunStatus = run.Status
+		status.RunConclusion = run.Conclusion
+	}
+	return status
 }
 
 // buildRemoteWorkflowStatuses constructs workflow statuses from GitHub API data when
@@ -207,32 +197,7 @@ func buildRemoteWorkflowStatuses(pattern string, githubWorkflows map[string]*Git
 			continue
 		}
 
-		status := wf.State
-		if wf.State == "disabled_manually" {
-			status = "disabled"
-		}
-
-		var runID int64
-		var runStatus, runConclusion string
-		if latestRunsByWorkflow != nil {
-			if run, exists := latestRunsByWorkflow[name]; exists {
-				runID = run.DatabaseID
-				runStatus = run.Status
-				runConclusion = run.Conclusion
-			}
-		}
-
-		statuses = append(statuses, WorkflowStatus{
-			// Remote workflow status only includes the workflow name here; the
-			// GitHub Actions API response does not provide list metadata fields.
-			WorkflowListItem: WorkflowListItem{
-				Workflow: name,
-			},
-			Status:        status,
-			RunID:         runID,
-			RunStatus:     runStatus,
-			RunConclusion: runConclusion,
-		})
+		statuses = append(statuses, workflowStatusForItem(WorkflowListItem{Workflow: name}, wf, latestRunsByWorkflow[name]))
 	}
 	return statuses
 }

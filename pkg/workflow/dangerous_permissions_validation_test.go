@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestValidateDangerousPermissions(t *testing.T) {
@@ -97,7 +98,7 @@ func TestValidateDangerousPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Permissions:    NewPermissionsParser(tt.permissions).ToPermissions(),
+				Permissions:    tokenperms.NewParser(tt.permissions).ToPermissions(),
 				WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features},
 				SafeOutputs:    tt.safeOutputs,
 			}
@@ -130,44 +131,44 @@ func TestFindWritePermissions(t *testing.T) {
 	}{
 		{
 			name:               "no permissions",
-			permissions:        NewPermissions(),
+			permissions:        tokenperms.New(),
 			expectedWriteCount: 0,
 			expectedScopes:     []PermissionScope{},
 		},
 		{
 			name:               "only read permissions",
-			permissions:        NewPermissionsContentsRead(),
+			permissions:        tokenperms.NewContentsRead(),
 			expectedWriteCount: 0,
 			expectedScopes:     []PermissionScope{},
 		},
 		{
 			name:               "single write permission",
-			permissions:        NewPermissionsContentsWrite(),
+			permissions:        tokenperms.NewContentsWrite(),
 			expectedWriteCount: 1,
 			expectedScopes:     []PermissionScope{PermissionContents},
 		},
 		{
 			name:               "multiple write permissions",
-			permissions:        NewPermissionsContentsWriteIssuesWritePRWrite(),
+			permissions:        tokenperms.NewContentsWriteIssuesWritePRWrite(),
 			expectedWriteCount: 3,
 			expectedScopes:     []PermissionScope{PermissionContents, PermissionIssues, PermissionPullRequests},
 		},
 		{
 			name:               "write-all shorthand",
-			permissions:        NewPermissionsWriteAll(),
+			permissions:        tokenperms.NewWriteAll(),
 			expectedWriteCount: 17,  // All GitHub Actions permission scopes except id-token and metadata (which are excluded)
 			expectedScopes:     nil, // Don't check specific scopes for shorthand
 		},
 		{
 			name:               "mixed read and write",
-			permissions:        NewPermissionsContentsReadIssuesWrite(),
+			permissions:        tokenperms.NewContentsReadIssuesWrite(),
 			expectedWriteCount: 1,
 			expectedScopes:     []PermissionScope{PermissionIssues},
 		},
 		{
 			name: "id-token write is excluded from dangerous permissions",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionIdToken, PermissionWrite)
 				return p
 			}(),
@@ -177,7 +178,7 @@ func TestFindWritePermissions(t *testing.T) {
 		{
 			name: "id-token write with other write permissions - only other permissions counted",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionIdToken, PermissionWrite)
 				p.Set(PermissionContents, PermissionWrite)
 				return p

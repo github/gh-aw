@@ -187,6 +187,10 @@
             "required": ["skill"],
             "additionalProperties": false,
             "properties": {
+              "enabled": {
+                "description": "Enable this skill (default true). Compare a declared experiment assignment, e.g. ${{ experiments.review == 'treatment' }}.",
+                "oneOf": [{ "type": "boolean" }, { "type": "string", "pattern": "^\\$\\{\\{[\\s\\S]+\\}\\}$" }]
+              },
               "skill": {
                 "oneOf": [
                   {

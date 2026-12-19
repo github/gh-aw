@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var notifyCommentLog = logger.New("workflow:notify_comment")
@@ -87,7 +88,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 		return errors.New("safe-outputs.report-issues: false is incompatible with issue-backed work queue workers; disable work-queue.issues or enable issue reporting")
 	}
 	if reactionCleanupEnabled(data) {
-		perms := NewPermissions()
+		perms := tokenperms.New()
 		addReactionCleanupPermissions(data, perms)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
@@ -96,7 +97,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	if data.Triggers.ActivationFeedback.StatusComment.Started() {
 		ctx := newActivationBuildContext(data, false, "", "")
 		ctx.hasReaction = false
-		perms := NewPermissions()
+		perms := tokenperms.New()
 		addActivationAppInteractionPermissions(perms, ctx)
 		if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 			return errors.New("safe-outputs.report-issues: false is incompatible with status comments requiring issues: write; disable status comments or enable issue reporting")
@@ -326,7 +327,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 		conclusionPerms.Set(PermissionActions, PermissionRead)
 	}
 	if isWorkQueueParticipant(data) {
-		conclusionPerms = NewPermissions()
+		conclusionPerms = tokenperms.New()
 		conclusionPerms.Set(PermissionContents, PermissionRead)
 		conclusionPerms.Set(PermissionActions, PermissionRead)
 		if workQueueRequiresAssignment(data) {

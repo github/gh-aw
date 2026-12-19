@@ -99,6 +99,36 @@
             "workflow_path": {
               "type": "string"
             },
+            "split": {
+              "type": [
+                "null",
+                "object"
+              ],
+              "properties": {
+                "caller": {
+                  "type": "string"
+                },
+                "callee": {
+                  "type": "string"
+                },
+                "callee_sha": {
+                  "type": "string"
+                },
+                "callee_version": {
+                  "type": "string"
+                },
+                "signature": {
+                  "type": "string"
+                },
+                "format_version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "signature"
+              ],
+              "additionalProperties": false
+            },
             "intentional_failure": {
               "type": "boolean"
             },
@@ -5299,6 +5329,36 @@
                     "object"
                   ],
                   "properties": {
+                    "split": {
+                      "type": [
+                        "null",
+                        "object"
+                      ],
+                      "properties": {
+                        "caller": {
+                          "type": "string"
+                        },
+                        "callee": {
+                          "type": "string"
+                        },
+                        "callee_sha": {
+                          "type": "string"
+                        },
+                        "callee_version": {
+                          "type": "string"
+                        },
+                        "signature": {
+                          "type": "string"
+                        },
+                        "format_version": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "signature"
+                      ],
+                      "additionalProperties": false
+                    },
                     "engine_id": {
                       "type": "string"
                     },
@@ -10836,6 +10896,24 @@
                   "type": "string"
                 },
                 "workflow_name": {
+                  "type": "string"
+                },
+                "caller_workflow_ref": {
+                  "type": "string"
+                },
+                "workflow_ref": {
+                  "type": "string"
+                },
+                "workflow_sha": {
+                  "type": "string"
+                },
+                "split_signature": {
+                  "type": "string"
+                },
+                "split_format_version": {
+                  "type": "integer"
+                },
+                "split_callee_version": {
                   "type": "string"
                 },
                 "staged": {

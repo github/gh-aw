@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowData) error {
@@ -291,7 +292,7 @@ func (c *compilerInputs) applyBuiltinJobAugmentation(jobName string, rawConfig a
 		return fmt.Errorf("jobs.%s requires an existing built-in job %q, but this workflow does not generate it. Add the corresponding trigger/feature, or rename the job", augmentedBuiltinJobField(jobName, targetJobName, augmentation), targetJobName)
 	}
 	if augmentation.hasPermissions && configMap["permissions"] != nil {
-		perms := NewPermissionsParserFromValue(configMap["permissions"]).ToPermissions()
+		perms := permissions.NewParserFromValue(configMap["permissions"]).ToPermissions()
 		if targetJobName == string(constants.ConclusionJobName) && conclusionIssueReportingDisabled(data) {
 			if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 				return fmt.Errorf("safe-outputs.report-issues: false is incompatible with jobs.%s.permissions issues: write; remove the permission or enable issue reporting", jobName)

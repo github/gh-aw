@@ -1001,6 +1001,15 @@ export interface WorkflowInfoData {
   workflowCallId?: JsonValue;
   /** GITHUB_WORKFLOW_REF; identifies the top-level caller in reusable workflows. */
   callerWorkflowRef?: JsonValue;
+  /**
+   * Split contract signature recorded by the executing reusable workflow.
+   * @pattern ^sha256:[0-9a-f]{64}$
+   */
+  splitSignature?: string;
+  /** @minimum 1 */
+  splitFormatVersion?: number;
+  /** Compiler version of the executing callee, not the caller or local CLI. */
+  splitCalleeVersion?: string;
   repository?: JsonValue;
   runId?: JsonValue;
   runAttempt?: JsonValue;
@@ -1104,6 +1113,14 @@ export interface McpInventoryData {
 
 export interface SkillInventoryData {
   skills: { name: string; source: string; scope: string; digest: string; purpose?: string }[];
+}
+
+export interface RuntimeSkillData {
+  skill: string;
+  enabled: boolean;
+  names: string[];
+  loaded: string[];
+  loadStatus: "disabled" | "loaded" | "not_loaded" | "unknown";
 }
 
 export interface SkillConflictData {
@@ -1265,6 +1282,7 @@ export interface UnifiedSessionEventDataMap {
   "model.baseline_estimate": ModelBaselineEstimateData;
   "routing.observation": RoutingObservationData;
   "skill.inventory": SkillInventoryData;
+  "agbom.skills": { skills: RuntimeSkillData[] };
   "skill.conflict": SkillConflictData;
   "skill.invoked": SkillInvokedData;
   "skill.context_delivered_ref": { interactionId?: JsonValue; source?: JsonValue; contentId?: JsonValue };

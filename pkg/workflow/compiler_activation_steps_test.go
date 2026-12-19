@@ -11,8 +11,10 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -150,7 +152,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 
 	t.Run("omits COPILOT_GITHUB_TOKEN when copilot-requests write permission is set", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
+			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
 		compiler.addActivationOAuthTokenCheckStep(ctx)
@@ -198,7 +200,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(&WorkflowData{Permissions: permissions.NewContentsRead()}, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
@@ -233,7 +235,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds checkout and save-base steps", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: NewPermissionsContentsRead()})
+		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: permissions.NewContentsRead()})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
@@ -473,7 +475,7 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 			Skills: testSkills("githubnext/skills@deadbeef"),
 		})
 
-		compiler.addActivationSkillInstallSteps(ctx)
+		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
 
 		steps := strings.Join(ctx.steps, "")
 		assert.Contains(t, steps, "Upgrade gh CLI for frontmatter skills")
@@ -489,10 +491,27 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	t.Run("skips when no skills are configured", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{})
 
-		compiler.addActivationSkillInstallSteps(ctx)
+		require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
 
 		assert.Empty(t, ctx.steps)
 		assert.Empty(t, ctx.outputs)
+	})
+
+	t.Run("gates the upgrade unless a declaration is unconditional", func(t *testing.T) {
+		for _, tt := range []struct {
+			name string
+			refs []skills.Reference
+			want string
+		}{
+			{"all gated", []skills.Reference{{Skill: "skills/a", Enabled: &skills.Condition{Op: "false"}}, {Skill: "skills/b", Enabled: &skills.Condition{Op: "true"}}}, "        if: steps.resolve-skills.outputs.skill_1 == 'true' || steps.resolve-skills.outputs.skill_2 == 'true'\n"},
+			{"one unconditional", []skills.Reference{{Skill: "skills/a", Enabled: &skills.Condition{Op: "false"}}, {Skill: "skills/b"}}, "        run:"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				ctx := newActivationStepsTestContext(&WorkflowData{Skills: skills.Config{References: tt.refs}})
+				require.NoError(t, compiler.addActivationSkillInstallSteps(ctx))
+				assert.Contains(t, strings.Join(ctx.steps, ""), "- name: Upgrade gh CLI for frontmatter skills\n"+tt.want)
+			})
+		}
 	})
 }
 

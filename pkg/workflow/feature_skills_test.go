@@ -135,6 +135,30 @@ skills:
 	assert.NotContains(t, yaml, "GH_AW_INFO_SKILLS:")
 }
 
+func TestSkillConditions(t *testing.T) {
+	const prefix = `---
+on: workflow_dispatch
+engine: copilot
+experiments:
+  review: [control, treatment]
+skills:
+  - skill: skills/review
+    enabled: `
+	for _, expression := range []string{"true", "false", "${{ !(experiments.review != 'treatment') && true }}"} {
+		compiler := NewCompiler(WithVersion("dev"))
+		data, err := compiler.ParseWorkflowString(prefix+expression+"\n---\n# Review", "workflow.md")
+		require.NoError(t, err)
+		result, err := compiler.CompileToYAML(data, "workflow.md")
+		require.NoError(t, err)
+		assert.Contains(t, result, "if: steps.resolve-skills.outputs.skill_1 == 'true'")
+		assert.NotContains(t, result, "${{ experiments.review")
+	}
+	for _, invalid := range []string{"${{ experiments.review }}", "${{ experiments.other == 'control' }}", "${{ experiments.review == 'typo' }}", "${{ secrets.KEY == 'x' }}", "${{ true }} || ${{ false }}", "${{ true && }}", "42"} {
+		_, err := NewCompiler().ParseWorkflowString(prefix+invalid+"\n---\n# Review", "workflow.md")
+		require.Error(t, err, invalid)
+	}
+}
+
 func TestSkillsSlice_RejectsTruncatedSHAInFileAndString(t *testing.T) {
 	source := `---
 on: workflow_dispatch

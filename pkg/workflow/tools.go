@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -106,7 +107,7 @@ func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
 // applyDefaultPermissions sets the default contents:read permission when no permissions are specified.
 func applyDefaultPermissions(data *WorkflowData) {
 	if data.Permissions == nil {
-		data.Permissions = NewPermissionsContentsRead()
+		data.Permissions = permissions.NewContentsRead()
 	}
 }
 

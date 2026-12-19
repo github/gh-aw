@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -110,6 +111,11 @@ func resolveSetupTag(actionTag string, version string, localPath string) (string
 func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, tag, remoteRef, modeLabel string) string {
 	if resolver == nil {
 		return ""
+	}
+	// A full SHA is already pinned; resolving it would cache an identity pin that
+	// later acts as a fallback for unrelated versions of the same action.
+	if gitutil.IsValidFullSHA(tag) {
+		return formatActionReference(actionRepo, tag, tag)
 	}
 	sha, err := resolver.ResolveSHA(ctx, actionRepo, tag)
 	if err == nil && sha != "" {

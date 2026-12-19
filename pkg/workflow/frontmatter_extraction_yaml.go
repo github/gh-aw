@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -126,7 +127,7 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 	if !exists {
 		return nil
 	}
-	perms := NewPermissionsParserFromValue(value).ToPermissions()
+	perms := permissions.NewParserFromValue(value).ToPermissions()
 	if scopes, ok := value.(map[string]any); ok {
 		if scopes["all"] == "read" {
 			// Resolve the same individual scopes that a job would receive.

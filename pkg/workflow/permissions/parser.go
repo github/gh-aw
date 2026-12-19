@@ -1,16 +1,19 @@
-package workflow
+// Package permissions parses and constructs GitHub token permissions without the workflow compiler.
+package permissions
 
 import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
 var permissionsParserLog = logger.New("workflow:permissions_parser")
 
-// PermissionsParser provides functionality to parse and analyze GitHub Actions permissions
-type PermissionsParser struct {
+// Parser provides functionality to parse and analyze GitHub Actions permissions
+type Parser struct {
 	rawPermissions  string
 	parsedPerms     map[string]string
 	isShorthand     bool
@@ -20,11 +23,11 @@ type PermissionsParser struct {
 	isExplicitEmpty bool // When true, an explicit empty map ({}) was provided
 }
 
-// NewPermissionsParser creates a new PermissionsParser instance
-func NewPermissionsParser(permissionsYAML string) *PermissionsParser {
+// NewParser creates a new Parser instance
+func NewParser(permissionsYAML string) *Parser {
 	permissionsParserLog.Print("Creating new permissions parser")
 
-	parser := &PermissionsParser{
+	parser := &Parser{
 		rawPermissions: permissionsYAML,
 		parsedPerms:    make(map[string]string),
 	}
@@ -33,7 +36,7 @@ func NewPermissionsParser(permissionsYAML string) *PermissionsParser {
 }
 
 // parse parses the permissions YAML and populates the internal structures
-func (p *PermissionsParser) parse() {
+func (p *Parser) parse() {
 	if p.rawPermissions == "" {
 		permissionsParserLog.Print("No permissions to parse")
 		return
@@ -155,7 +158,7 @@ func (p *PermissionsParser) parse() {
 }
 
 // HasContentsReadAccess returns true if the permissions allow reading contents
-func (p *PermissionsParser) HasContentsReadAccess() bool {
+func (p *Parser) HasContentsReadAccess() bool {
 	permissionsParserLog.Print("Checking contents read access")
 
 	// Handle shorthand permissions
@@ -194,7 +197,7 @@ func (p *PermissionsParser) HasContentsReadAccess() bool {
 // This is used as the signal that a workflow does not need its own repository content
 // (e.g. a target-only sidecar checkout), so the automatic workflow-repository checkout
 // can be skipped.
-func (p *PermissionsParser) ContentsIsNone() bool {
+func (p *Parser) ContentsIsNone() bool {
 	if p.isShorthand {
 		return p.shorthandValue == "none"
 	}
@@ -204,17 +207,10 @@ func (p *PermissionsParser) ContentsIsNone() bool {
 	return false
 }
 
-// checkoutSkipDefaultFromPermissions reports whether the given frontmatter "permissions"
-// value signals that the default workflow-repository checkout (and the "Checkout PR
-// branch" step) should be skipped, i.e. permissions.contents is "none".
-func checkoutSkipDefaultFromPermissions(permissionsValue any) bool {
-	return NewPermissionsParserFromValue(permissionsValue).ContentsIsNone()
-}
-
 // IsAllowed checks if a specific permission scope has the specified access level
 // scope: "contents", "issues", "pull-requests", etc.
 // level: "read", "write", "none"
-func (p *PermissionsParser) IsAllowed(scope, level string) bool {
+func (p *Parser) IsAllowed(scope, level string) bool {
 	permissionsParserLog.Printf("Checking if scope=%s has level=%s", scope, level)
 
 	// Handle shorthand permissions
@@ -263,9 +259,9 @@ func (p *PermissionsParser) IsAllowed(scope, level string) bool {
 	return false
 }
 
-// NewPermissionsParserFromValue creates a PermissionsParser from a frontmatter value (any type)
-func NewPermissionsParserFromValue(permissionsValue any) *PermissionsParser {
-	parser := &PermissionsParser{
+// NewParserFromValue creates a Parser from a frontmatter value (any type)
+func NewParserFromValue(permissionsValue any) *Parser {
+	parser := &Parser{
 		parsedPerms: make(map[string]string),
 	}
 
@@ -322,44 +318,44 @@ func NewPermissionsParserFromValue(permissionsValue any) *PermissionsParser {
 	return parser
 }
 
-// ToPermissions converts a PermissionsParser to a Permissions object
-func (p *PermissionsParser) ToPermissions() *Permissions {
+// ToPermissions converts a Parser to a Permissions object
+func (p *Parser) ToPermissions() *model.Permissions {
 	if p == nil {
-		return NewPermissions()
+		return New()
 	}
 
 	// An explicit empty map ({}) denies all token permissions without inheriting
 	// from the workflow level. Preserve it as-is.
 	if p.isExplicitEmpty {
-		return NewPermissionsEmpty()
+		return NewEmpty()
 	}
 
 	// Handle shorthand permissions
 	if p.isShorthand {
 		switch p.shorthandValue {
 		case "read-all":
-			return NewPermissionsReadAll()
+			return NewReadAll()
 		case "write-all":
-			return NewPermissionsWriteAll()
+			return NewWriteAll()
 		case "none":
-			return NewPermissionsNone()
+			return NewNone()
 		default:
-			return NewPermissions()
+			return New()
 		}
 	}
 
 	// Handle all: read case
 	if p.hasAll && p.allLevel == "read" {
-		perms := NewPermissionsAllRead()
+		perms := NewAllRead()
 
 		// Apply explicit overrides from parsedPerms
 		for key, value := range p.parsedPerms {
 			if key == "all" {
 				continue // Skip the "all" key itself
 			}
-			scope := convertStringToPermissionScope(key)
+			scope := ParseScope(key)
 			if scope != "" {
-				perms.Set(scope, PermissionLevel(value))
+				perms.Set(scope, model.PermissionLevel(value))
 			}
 		}
 
@@ -367,16 +363,43 @@ func (p *PermissionsParser) ToPermissions() *Permissions {
 	}
 
 	// Handle explicit permissions map
-	permsMap := make(map[PermissionScope]PermissionLevel)
+	permsMap := make(map[model.PermissionScope]model.PermissionLevel)
 	for key, value := range p.parsedPerms {
 		if key == "all" {
 			continue // Skip the "all" key
 		}
-		scope := convertStringToPermissionScope(key)
+		scope := ParseScope(key)
 		if scope != "" {
-			permsMap[scope] = PermissionLevel(value)
+			permsMap[scope] = model.PermissionLevel(value)
 		}
 	}
 
-	return NewPermissionsFromMap(permsMap)
+	return NewFromMap(permsMap)
+}
+
+// FromActivationHooks converts decoded on.permissions, preserving omitted and explicit empty values.
+func FromActivationHooks(perms *activationhooks.Permissions) *model.Permissions {
+	if perms == nil {
+		return nil
+	}
+	return (&Parser{
+		parsedPerms:     perms.Scopes,
+		isShorthand:     perms.Shorthand != "",
+		shorthandValue:  perms.Shorthand,
+		hasAll:          perms.All != "",
+		allLevel:        perms.All,
+		isExplicitEmpty: perms.ExplicitEmpty,
+	}).ToPermissions()
+}
+
+// HasCopilotRequestsWriteFromFrontmatter reports whether the workflow grants copilot-requests: write.
+func HasCopilotRequestsWriteFromFrontmatter(frontmatter map[string]any) bool {
+	if frontmatter == nil {
+		return false
+	}
+	permissionsValue, ok := frontmatter["permissions"]
+	if !ok {
+		return false
+	}
+	return NewParserFromValue(permissionsValue).ToPermissions().HasCopilotRequestsWrite()
 }

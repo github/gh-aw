@@ -31,7 +31,8 @@ func registerStatusTool(server *mcp.Server) {
 Returns a JSON array where each element has the following structure:
 - workflow: Name of the workflow file
 - agent: AI engine used (e.g., "copilot", "claude", "codex")
-- compiled: Whether the workflow is compiled ("Yes", "No", or "N/A")
+- compiled: Whether the workflow is compiled ("Yes", "No", "N/A", or "Split caller")
+- source, dependencies: For split callers, identify the reusable workflow and its ref
 - status: GitHub workflow status ("active", "disabled", "Unknown")
 - time_remaining: Time remaining until workflow deadline (if applicable)`,
 		Icons: mcpToolIcons("📊"),

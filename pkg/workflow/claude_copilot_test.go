@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,7 +51,7 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 		t.Run(permission, func(t *testing.T) {
 			data := &WorkflowData{
 				Model:       "copilot/claude-haiku-4.5",
-				Permissions: NewPermissionsParser(permission).ToPermissions(),
+				Permissions: tokenperms.NewParser(permission).ToPermissions(),
 				Engine:      &EngineConfig{ID: "claude"},
 				Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}

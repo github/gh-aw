@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var addLabelsLog = logger.New("workflow:add_labels")
@@ -41,7 +42,7 @@ func buildAddLabelsPermissions(config *AddLabelsConfig) *Permissions {
 	if config == nil || config.PullRequests == nil || *config.PullRequests {
 		permMap[PermissionPullRequests] = PermissionWrite
 	}
-	return NewPermissionsFromMap(permMap)
+	return permissions.NewFromMap(permMap)
 }
 
 // validateAddLabelsPermissions returns an error when both issues and pull-requests

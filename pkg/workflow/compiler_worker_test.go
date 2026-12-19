@@ -36,6 +36,7 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.approve, parent.forceStaged, parent.dryRun, parent.trialMode = true, true, true, true
 	parent.useSamples, parent.refreshStopTime, parent.forceRefreshActionPins, parent.failFast = true, true, true, true
 	parent.skipHeader, parent.noLogo, parent.inlinePrompt, parent.ghesCompatFromCLI = true, true, true, true
+	parent.split, parent.splitSet = true, true
 	parent.requireDocker, parent.requireSelfHosted, parent.repositorySlugLocked = true, true, true
 	parent.repositorySlug, parent.trialLogicalRepoSlug = "locked/repo", "trial/repo"
 	parent.actionMode, parent.actionTag, parent.actionsRepo = ActionModeScript, "v9", "example/actions"
@@ -101,7 +102,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode", "allowActionRefs",
 				"approve", "dryRun", "environmentOverride", "trialMode", "trialLogicalRepoSlug", "useSamples", "refreshStopTime",
 				"forceRefreshActionPins", "failFast", "actionCacheCleared", "actionMode", "actionTag", "actionsRepo",
-				"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "inlinePrompt",
+				"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
 				"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured",
 				"engineBinding", "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache",
 				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr":
@@ -178,7 +179,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
 			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
 			"actionCacheCleared", "actionMode", "actionTag", "actionsRepo", "repositorySlug",
-			"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "inlinePrompt",
+			"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
 			"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured":
 			require.False(t, a.IsZero(), "exercise non-default option %s", name)
 			require.True(t, a.Equal(b), "lost option %s", name)

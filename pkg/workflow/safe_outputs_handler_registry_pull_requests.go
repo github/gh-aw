@@ -1,5 +1,9 @@
 package workflow
 
+import (
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 func buildCreatePullRequestArtifactPolicyConfig(c *CreatePullRequestArtifactConfig) map[string]any {
 	if c == nil {
 		c = defaultCreatePullRequestArtifactConfig()
@@ -20,7 +24,7 @@ var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifac
 	parse:       (*Compiler).parseCreatePullRequestArtifactConfig,
 	beforeMax:   func(c *CreatePullRequestArtifactConfig) error { return c.ArtifactSizeParseError },
 	constraints: createPullRequestArtifactConstraints,
-	permissions: fixedPermissions[CreatePullRequestArtifactConfig](NewPermissionsPRWrite),
+	permissions: fixedPermissions[CreatePullRequestArtifactConfig](tokenperms.NewPRWrite),
 	build: func(_ *SafeOutputsConfig, c *CreatePullRequestArtifactConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -51,7 +55,7 @@ var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 		if staged {
 			return nil
 		}
-		permissions := NewPermissionsContentsWritePRWrite()
+		permissions := tokenperms.NewContentsWritePRWrite()
 		if getFallbackAsIssue(c) || isCloseOlderPullRequestsEnabled(c) {
 			permissions.Set(PermissionIssues, PermissionWrite)
 		}
@@ -78,11 +82,11 @@ var pushToPullRequestBranchHandler = staticSafeOutput[PushToPullRequestBranchCon
 		if staged {
 			return nil
 		}
-		permissions := NewPermissions()
+		permissions := tokenperms.New()
 		if getPushFallbackAsPullRequest(c) {
-			permissions.Merge(NewPermissionsContentsWritePRWrite())
+			permissions.Merge(tokenperms.NewContentsWritePRWrite())
 		} else {
-			permissions.Merge(NewPermissionsContentsWrite())
+			permissions.Merge(tokenperms.NewContentsWrite())
 			permissions.Set(PermissionPullRequests, PermissionRead)
 		}
 		if c.AllowWorkflows {
@@ -153,9 +157,9 @@ var updatePullRequestHandler = staticSafeOutput[UpdatePullRequestsConfig]{
 			return stagedFilterReads(c.HasIssueFilters() || c.RequiredAuthor != "")
 		}
 		if c.UpdateBranch != nil && *c.UpdateBranch {
-			return NewPermissionsContentsWritePRWrite()
+			return tokenperms.NewContentsWritePRWrite()
 		}
-		return NewPermissionsPRWrite()
+		return tokenperms.NewPRWrite()
 	},
 	build: func(cfg *SafeOutputsConfig, c *UpdatePullRequestsConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -187,7 +191,7 @@ var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 		if staged {
 			return stagedReads(PermissionPullRequests, PermissionContents, PermissionChecks, PermissionAdministration)
 		}
-		permissions := NewPermissionsContentsWritePRWrite()
+		permissions := tokenperms.NewContentsWritePRWrite()
 		// Branch-policy check requirements are discovered at runtime.
 		permissions.Set(PermissionChecks, PermissionRead)
 		return permissions
@@ -228,7 +232,7 @@ var closePullRequestHandler = staticSafeOutput[ClosePullRequestsConfig]{
 	parse:       (*Compiler).parseClosePullRequestsConfig,
 	constraints: closePullRequestConstraints,
 	repoTarget:  (*ClosePullRequestsConfig).RepoTarget,
-	permissions: fixedPermissions[ClosePullRequestsConfig](NewPermissionsPRWrite, PermissionPullRequests),
+	permissions: fixedPermissions[ClosePullRequestsConfig](tokenperms.NewPRWrite, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *ClosePullRequestsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -252,7 +256,7 @@ var addReviewerHandler = staticSafeOutput[AddReviewerConfig]{
 	outputs:         map[string]string{"add_reviewer_reviewers_added": "reviewers_added"},
 	constraints:     addReviewerConstraints,
 	repoTarget:      (*AddReviewerConfig).RepoTarget,
-	permissions:     filteredPermissions(NewPermissionsPRWrite, (*AddReviewerConfig).HasIssueFilters),
+	permissions:     filteredPermissions(tokenperms.NewPRWrite, (*AddReviewerConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *AddReviewerConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -276,7 +280,7 @@ var dismissPullRequestReviewHandler = staticSafeOutput[DismissPullRequestReviewC
 	managerOptional: true,
 	constraints:     dismissPullRequestReviewConstraints,
 	repoTarget:      (*DismissPullRequestReviewConfig).RepoTarget,
-	permissions:     filteredPermissions(NewPermissionsPRWrite, (*DismissPullRequestReviewConfig).HasIssueFilters),
+	permissions:     filteredPermissions(tokenperms.NewPRWrite, (*DismissPullRequestReviewConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *DismissPullRequestReviewConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -298,7 +302,7 @@ var submitPullRequestReviewHandler = staticSafeOutput[SubmitPullRequestReviewCon
 	parse:       (*Compiler).parseSubmitPullRequestReviewConfig,
 	constraints: submitPullRequestReviewConstraints,
 	repoTarget:  (*SubmitPullRequestReviewConfig).RepoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*SubmitPullRequestReviewConfig).HasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*SubmitPullRequestReviewConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(cfg *SafeOutputsConfig, c *SubmitPullRequestReviewConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -325,7 +329,7 @@ var resolvePullRequestReviewThreadHandler = staticSafeOutput[ResolvePullRequestR
 	parse:       (*Compiler).parseResolvePullRequestReviewThreadConfig,
 	constraints: resolvePullRequestReviewThreadConstraints,
 	repoTarget:  (*ResolvePullRequestReviewThreadConfig).RepoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*ResolvePullRequestReviewThreadConfig).HasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*ResolvePullRequestReviewThreadConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *ResolvePullRequestReviewThreadConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -351,7 +355,7 @@ var createPullRequestReviewCommentHandler = staticSafeOutput[CreatePullRequestRe
 	repoTarget: func(c *CreatePullRequestReviewCommentsConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*CreatePullRequestReviewCommentsConfig).HasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*CreatePullRequestReviewCommentsConfig).HasIssueFilters, PermissionPullRequests),
 	build: func(_ *SafeOutputsConfig, c *CreatePullRequestReviewCommentsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -378,7 +382,7 @@ var replyToPullRequestReviewCommentHandler = staticSafeOutput[ReplyToPullRequest
 	parse:       (*Compiler).parseReplyToPullRequestReviewCommentConfig,
 	constraints: replyToPullRequestReviewCommentConstraints,
 	repoTarget:  (*ReplyToPullRequestReviewCommentConfig).RepoTarget,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*ReplyToPullRequestReviewCommentConfig).HasIssueFilters),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*ReplyToPullRequestReviewCommentConfig).HasIssueFilters),
 	build: func(cfg *SafeOutputsConfig, c *ReplyToPullRequestReviewCommentConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

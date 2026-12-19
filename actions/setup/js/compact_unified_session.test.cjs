@@ -55,8 +55,10 @@ describe("compact unified session projection", () => {
 
   it("retains executing workflow and allowlisted runtime environment without promoting configured versions", () => {
     const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
+    const split = { callerWorkflowRef: "org/app/.github/workflows/caller.yml@refs/heads/main", splitSignature: `sha256:${"a".repeat(64)}`, splitFormatVersion: 1, splitCalleeVersion: "v1.2.3" };
     const result = compactUnifiedSession([
       event("workflow.info", {
+        ...split,
         workflowRef,
         workflowSha: "a".repeat(40),
         agentVersion: "configured",
@@ -64,6 +66,7 @@ describe("compact unified session projection", () => {
       }),
     ]);
     expect(parse(result)[0].data).toEqual({
+      ...split,
       workflowRef,
       workflowSha: "a".repeat(40),
       agentVersion: "configured",

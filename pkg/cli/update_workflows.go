@@ -127,6 +127,9 @@ func UpdateWorkflows(ctx context.Context, opts UpdateWorkflowsOptions) error { /
 	updateLog.Printf("Found %d workflows with source field", len(workflows))
 
 	if len(workflows) == 0 && len(packageUpdates) == 0 {
+		if onlySplitCallers(workflowsDir, opts.WorkflowNames) {
+			return nil
+		}
 		if len(opts.WorkflowNames) > 0 {
 			return errors.New("no workflows found matching the specified names with source field")
 		}

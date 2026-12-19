@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -83,7 +84,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 	if _, exists := jobs.GetJob(string(constants.GradersJobName)); exists {
 		needs = append(needs, string(constants.GradersJobName))
 	}
-	perms := NewPermissionsContentsRead()
+	perms := permissions.NewContentsRead()
 	perms.Set(PermissionIdToken, PermissionWrite)
 	job := &Job{
 		Name:                      string(constants.ReportExperimentsJobName),
