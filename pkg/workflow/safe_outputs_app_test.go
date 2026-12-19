@@ -116,6 +116,26 @@ Test
 	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 	require.ErrorContains(t, NewCompiler().CompileWorkflow(path), "requires id-token: write")
 
+	path = filepath.Join(t.TempDir(), "conclusion-permissions.md")
+	content = `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+safe-outputs:
+  github-app:
+    client-id: ${{ vars.APP_CLIENT_ID }}
+    workload-federation: true
+  create-issue:
+jobs:
+  conclusion:
+    permissions:
+      id-token: none
+---
+Test
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+	require.ErrorContains(t, NewCompiler().CompileWorkflow(path), "requires id-token: write")
+
 	for _, fields := range []string{"app-id: legacy", "client-id: test\n  private-key: ${{ secrets.APP_KEY }}", "client-id: ' '"} {
 		path := filepath.Join(t.TempDir(), "invalid.md")
 		content := "---\non: workflow_dispatch\ngithub-app:\n  workload-federation: true\n  " + fields + "\n---\nTest\n"
