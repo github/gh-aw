@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"maps"
 	"slices"
 
 	"github.com/github/gh-aw/actions/setup"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func validateAddLabelsItemSchema(config *SafeOutputsConfig) error {

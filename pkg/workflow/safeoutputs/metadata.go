@@ -2,9 +2,10 @@ package safeoutputs
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // ToolsMeta is the structure written to tools_meta.json at compile time and read
