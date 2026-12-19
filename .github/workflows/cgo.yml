@@ -1976,15 +1976,15 @@ jobs:
             FuzzInputValidation:./pkg/workflow/
             FuzzNetworkPermissions:./pkg/workflow/
             FuzzSafeJobConfig:./pkg/workflow/
-            FuzzParseLabelTriggerShorthand:./pkg/workflow/
+            FuzzParseLabelTriggerShorthand:./pkg/workflow/triggers/
         - group: Workflow-Triggers
           tests: >-
-            FuzzExpandLabelTriggerShorthand:./pkg/workflow/
+            FuzzExpandLabelTriggerShorthand:./pkg/workflow/triggers/
             FuzzValidateNoTemplateInjection:./pkg/workflow/
             FuzzRemoveHeredocContent:./pkg/workflow/
             FuzzMarkdownCodeRegionBalancer:./pkg/workflow/
-            FuzzParseTriggerShorthand:./pkg/workflow/
-            FuzzTriggerIRToYAMLMap:./pkg/workflow/
+            FuzzParseTriggerShorthand:./pkg/workflow/triggers/
+            FuzzTriggerIRToYAMLMap:./pkg/workflow/triggers/
             FuzzParseInputDefinition:./pkg/workflow/
             FuzzParseInputDefinitions:./pkg/workflow/
     steps:

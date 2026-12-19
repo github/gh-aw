@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package triggers
 
 import (
 	"slices"
@@ -39,7 +39,7 @@ func TestPullRequestActivityTypeEnumValidation(t *testing.T) {
 	for _, activityType := range validActivityTypes {
 		t.Run("valid: pull_request "+activityType, func(t *testing.T) {
 			trigger := "pull_request " + activityType
-			ir, err := ParseTriggerShorthand(trigger)
+			ir, err := ParseShorthand(trigger)
 
 			// Handle cases where activity type is not in trigger parser's validTypes map
 			if err != nil {
@@ -120,7 +120,7 @@ func TestPullRequestInvalidActivityTypes(t *testing.T) {
 	for _, tt := range invalidActivityTypes {
 		t.Run(tt.name, func(t *testing.T) {
 			trigger := "pull_request " + tt.activityType
-			ir, err := ParseTriggerShorthand(trigger)
+			ir, err := ParseShorthand(trigger)
 
 			// Special case: "merged" is handled specially and should succeed
 			if tt.activityType == "merged" {
@@ -162,7 +162,7 @@ func TestPullRequestActivityTypeCaseSensitivity(t *testing.T) {
 		t.Run("case sensitivity for "+baseType, func(t *testing.T) {
 			// Test lowercase (valid)
 			trigger := "pull_request " + baseType
-			ir, err := ParseTriggerShorthand(trigger)
+			ir, err := ParseShorthand(trigger)
 			if err != nil {
 				t.Errorf("Lowercase %q should be valid: %v", baseType, err)
 			}
@@ -173,7 +173,7 @@ func TestPullRequestActivityTypeCaseSensitivity(t *testing.T) {
 			// Test uppercase (invalid)
 			upperType := strings.ToUpper(baseType)
 			trigger = "pull_request " + upperType
-			ir, _ = ParseTriggerShorthand(trigger)
+			ir, _ = ParseShorthand(trigger)
 			// The parser might not explicitly reject uppercase, but it won't match
 			if ir != nil && len(ir.Types) > 0 && ir.Types[0] == upperType {
 				t.Errorf("Uppercase %q should not be treated as valid type", upperType)
@@ -182,7 +182,7 @@ func TestPullRequestActivityTypeCaseSensitivity(t *testing.T) {
 			// Test mixed case (invalid)
 			mixedType := strings.ToUpper(baseType[:1]) + baseType[1:]
 			trigger = "pull_request " + mixedType
-			ir, _ = ParseTriggerShorthand(trigger)
+			ir, _ = ParseShorthand(trigger)
 			if ir != nil && len(ir.Types) > 0 && ir.Types[0] == mixedType {
 				t.Errorf("Mixed case %q should not be treated as valid type", mixedType)
 			}
@@ -198,7 +198,7 @@ func TestPullRequestMultipleActivityTypes(t *testing.T) {
 
 	t.Run("single activity type", func(t *testing.T) {
 		trigger := "pull_request opened"
-		ir, err := ParseTriggerShorthand(trigger)
+		ir, err := ParseShorthand(trigger)
 		if err != nil {
 			t.Errorf("Single activity type should work: %v", err)
 		}
@@ -209,7 +209,7 @@ func TestPullRequestMultipleActivityTypes(t *testing.T) {
 
 	t.Run("affecting pattern with default types", func(t *testing.T) {
 		trigger := "pull_request affecting src/**"
-		ir, err := ParseTriggerShorthand(trigger)
+		ir, err := ParseShorthand(trigger)
 		if err != nil {
 			t.Errorf("Affecting pattern should work: %v", err)
 		}
@@ -225,7 +225,7 @@ func TestPullRequestMultipleActivityTypes(t *testing.T) {
 
 	t.Run("activity type with affecting", func(t *testing.T) {
 		trigger := "pull_request opened affecting docs/**"
-		ir, err := ParseTriggerShorthand(trigger)
+		ir, err := ParseShorthand(trigger)
 		if err != nil {
 			t.Errorf("Activity type with affecting should work: %v", err)
 		}
@@ -280,7 +280,7 @@ func TestPullRequestEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ir, err := ParseTriggerShorthand(tt.trigger)
+			ir, err := ParseShorthand(tt.trigger)
 
 			if tt.expectError {
 				if err == nil {
@@ -367,7 +367,7 @@ func TestPullRequestActivityTypeInTriggerParser(t *testing.T) {
 func TestPullRequestMergedSpecialCase(t *testing.T) {
 	t.Run("merged creates closed type with condition", func(t *testing.T) {
 		trigger := "pull_request merged"
-		ir, err := ParseTriggerShorthand(trigger)
+		ir, err := ParseShorthand(trigger)
 
 		if err != nil {
 			t.Fatalf("'merged' should not produce error: %v", err)
@@ -421,7 +421,7 @@ func TestIssueActivityTypeEnumValidation(t *testing.T) {
 	for _, activityType := range validIssueTypes {
 		t.Run("valid: issue "+activityType, func(t *testing.T) {
 			trigger := "issue " + activityType
-			ir, err := ParseTriggerShorthand(trigger)
+			ir, err := ParseShorthand(trigger)
 
 			if err != nil {
 				// Error means it's not in the validTypes map yet
@@ -462,7 +462,7 @@ func TestDiscussionActivityTypeEnumValidation(t *testing.T) {
 	for _, activityType := range validDiscussionTypes {
 		t.Run("valid: discussion "+activityType, func(t *testing.T) {
 			trigger := "discussion " + activityType
-			ir, err := ParseTriggerShorthand(trigger)
+			ir, err := ParseShorthand(trigger)
 
 			if err != nil {
 				// Error means it's not in the validTypes map yet
