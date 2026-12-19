@@ -14376,9 +14376,12 @@
               }
             },
             "github-app": {
-              "description": "Optional runtime authentication for OTLP export. Supports GitHub App credentials (client-id/app-id + private-key) for token minting, or implicit GitHub OIDC mode when the github-app object is present without credentials.",
+              "description": "Mint an installation token with a private key or workload federation. An empty object selects direct GitHub OIDC instead.",
               "type": "object",
+              "if": { "required": ["workload-federation"] },
+              "then": { "$ref": "#/$defs/federated_github_app" },
               "properties": {
+                "workload-federation": { "$ref": "#/$defs/github_app/properties/workload-federation" },
                 "app-id": {
                   "type": "string",
                   "description": "Deprecated alias for client-id. GitHub App ID/client ID (e.g., '${{ vars.APP_ID }}')."
@@ -15463,9 +15466,12 @@
     "connectorGitHubApp": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["private-key", "permissions"],
-      "anyOf": [{ "required": ["client-id"] }, { "required": ["app-id"] }],
+      "required": ["permissions"],
+      "if": { "required": ["workload-federation"] },
+      "then": { "$ref": "#/$defs/federated_github_app" },
+      "else": { "anyOf": [{ "required": ["client-id", "private-key"] }, { "required": ["app-id", "private-key"] }] },
       "properties": {
+        "workload-federation": { "$ref": "#/$defs/github_app/properties/workload-federation" },
         "client-id": { "type": "string", "minLength": 1 },
         "app-id": { "type": "string", "minLength": 1 },
         "private-key": { "type": "string", "minLength": 1 },
@@ -17853,10 +17859,17 @@
         "${{ env.GH_TOKEN }}"
       ]
     },
+    "federated_github_app": {
+      "type": "object",
+      "required": ["client-id", "workload-federation"],
+      "properties": { "client-id": { "type": "string", "pattern": "\\S" } },
+      "not": { "anyOf": [{ "required": ["app-id"] }, { "required": ["private-key"] }, { "required": ["audience"] }] }
+    },
     "repo_memory_github_app": {
       "type": "object",
       "description": "GitHub App credentials for repo-memory. Push tokens request only contents: write; cross-repository clone tokens request only contents: read.",
       "properties": {
+        "workload-federation": { "$ref": "#/$defs/github_app/properties/workload-federation" },
         "client-id": { "$ref": "#/$defs/github_app/properties/client-id" },
         "app-id": { "$ref": "#/$defs/github_app/properties/app-id" },
         "private-key": { "$ref": "#/$defs/github_app/properties/private-key" },
@@ -17864,20 +17877,28 @@
         "repositories": { "$ref": "#/$defs/github_app/properties/repositories" },
         "ignore-if-missing": { "$ref": "#/$defs/github_app/properties/ignore-if-missing" }
       },
-      "anyOf": [
-        { "required": ["client-id", "private-key"] },
-        { "required": ["app-id", "private-key"] },
-        {
-          "required": ["ignore-if-missing"],
-          "properties": { "ignore-if-missing": { "const": true } }
-        }
-      ],
+      "if": { "required": ["workload-federation"] },
+      "then": { "$ref": "#/$defs/federated_github_app" },
+      "else": {
+        "anyOf": [
+          { "required": ["client-id", "private-key"] },
+          { "required": ["app-id", "private-key"] },
+          {
+            "required": ["ignore-if-missing"],
+            "properties": { "ignore-if-missing": { "const": true } }
+          }
+        ]
+      },
       "additionalProperties": false
     },
     "github_app": {
       "type": "object",
       "description": "GitHub App credentials for minting installation access tokens.",
       "properties": {
+        "workload-federation": {
+          "const": true,
+          "description": "Use Actions OIDC instead of a private key. Requires client-id and a GitHub App workload federation policy."
+        },
         "app-id": {
           "type": "string",
           "description": "Deprecated alias for client-id. GitHub App ID/client ID (e.g., '${{ vars.APP_ID }}').",
@@ -17890,7 +17911,7 @@
         },
         "private-key": {
           "type": "string",
-          "description": "GitHub App private key (e.g., '${{ secrets.APP_PRIVATE_KEY }}'). Required to mint a GitHub App token.",
+          "description": "GitHub App private key. Omit when using workload-federation: true.",
           "examples": ["${{ secrets.APP_PRIVATE_KEY }}"]
         },
         "ignore-if-missing": {
@@ -17913,14 +17934,9 @@
           "description": "Optional extra GitHub App-only permissions to merge into the minted token. Takes effect for tools.github.github-app and safe-outputs.github-app; ignored in on.github-app and the top-level github-app fallback. Use to add GitHub App-only scopes (e.g. members, organization-administration) not expressible via standard handler declarations."
         }
       },
-      "anyOf": [
-        {
-          "required": ["client-id", "private-key"]
-        },
-        {
-          "required": ["app-id", "private-key"]
-        }
-      ],
+      "if": { "required": ["workload-federation"] },
+      "then": { "$ref": "#/$defs/federated_github_app" },
+      "else": { "anyOf": [{ "required": ["client-id", "private-key"] }, { "required": ["app-id", "private-key"] }] },
       "additionalProperties": false,
       "examples": [
         {

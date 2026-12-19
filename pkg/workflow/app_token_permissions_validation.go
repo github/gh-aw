@@ -25,12 +25,15 @@ func (origins appTokenOrigins) consume(jobName string, step, with map[string]any
 	if number, ok := with["client-id"].(uint64); ok {
 		clientID = strconv.FormatUint(number, 10)
 	}
-	privateKey, ok := with["private-key"].(string)
-	if !ok {
-		return false
+	var privateKey string
+	if raw, present := with["private-key"]; present {
+		privateKey, ok = raw.(string)
+		if !ok || privateKey == "" {
+			return false
+		}
 	}
 	key := appTokenStepKey{jobName: jobName, id: id, clientID: clientID, privateKey: privateKey}
-	if id == "" || clientID == "" || privateKey == "" || !origins[key] {
+	if id == "" || clientID == "" || !origins[key] {
 		return false
 	}
 	delete(origins, key)

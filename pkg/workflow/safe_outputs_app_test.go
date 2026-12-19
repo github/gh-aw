@@ -14,6 +14,88 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestGitHubAppWorkloadFederation(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  github-app:
+    client-id: ${{ vars.APP_CLIENT_ID }}
+    workload-federation: true
+    ignore-if-missing: true
+  create-issue:
+`)
+	for _, name := range []string{"safe_outputs", "conclusion"} {
+		require.Contains(t, jobs, name)
+		assert.Contains(t, jobs[name]["permissions"], "id-token")
+		assert.Equal(t, "write", jobs[name]["permissions"].(map[string]any)["id-token"], name)
+	}
+	assert.NotContains(t, jobs["agent"]["permissions"], "id-token")
+	for _, raw := range jobs["safe_outputs"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] != "safe-outputs-app-token" {
+			continue
+		}
+		assert.Equal(t, "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e", step["uses"])
+		assert.Contains(t, step["if"], "vars.APP_CLIENT_ID != ''")
+		with := step["with"].(map[string]any)
+		assert.Equal(t, "${{ vars.APP_CLIENT_ID }}", with["client-id"])
+		assert.NotContains(t, with, "private-key")
+		assert.Equal(t, "write", with["permission-issues"])
+		assert.NotContains(t, with, "permission-id-token")
+		assert.Equal(t, false, with["skip-token-revoke"])
+		return
+	}
+	t.Fatal("missing federated token mint")
+}
+
+func TestGitHubAppWorkloadFederationMixedCredentials(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
+  github:
+    toolsets: [repos]
+    github-app:
+      client-id: ${{ vars.READ_APP_CLIENT_ID }}
+      workload-federation: true
+safe-outputs:
+  github-app:
+    client-id: ${{ vars.WRITE_APP_CLIENT_ID }}
+    private-key: ${{ secrets.WRITE_APP_KEY }}
+  create-issue:
+`)
+	assert.Equal(t, "write", jobs["agent"]["permissions"].(map[string]any)["id-token"])
+	assert.NotContains(t, jobs["safe_outputs"]["permissions"], "id-token")
+	for _, raw := range jobs["safe_outputs"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == "safe-outputs-app-token" {
+			assert.Equal(t, "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc", step["uses"])
+			assert.Equal(t, "${{ secrets.WRITE_APP_KEY }}", step["with"].(map[string]any)["private-key"])
+			return
+		}
+	}
+	t.Fatal("missing key-based token mint")
+}
+
+func TestInvalidGitHubAppWorkloadFederation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "denied.md")
+	content := `---
+on: workflow_dispatch
+safe-outputs:
+  id-token: none
+  github-app:
+    client-id: ${{ vars.APP_CLIENT_ID }}
+    workload-federation: true
+  create-issue:
+---
+Test
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+	require.ErrorContains(t, NewCompiler().CompileWorkflow(path), "requires id-token: write")
+
+	for _, fields := range []string{"app-id: legacy", "client-id: test\n  private-key: ${{ secrets.APP_KEY }}", "client-id: ' '"} {
+		path := filepath.Join(t.TempDir(), "invalid.md")
+		content := "---\non: workflow_dispatch\ngithub-app:\n  workload-federation: true\n  " + fields + "\n---\nTest\n"
+		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+		require.ErrorContains(t, NewCompiler().CompileWorkflow(path), "github-app")
+	}
+}
+
 func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 	app := &GitHubAppConfig{
 		AppID:           "${{ secrets.APP_CLIENT_ID }}",
@@ -32,7 +114,7 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := strings.Join(tc.steps, "")
-			assert.Contains(t, output, "uses: "+getActionPin("actions/create-github-app-token"))
+			assert.Contains(t, output, "uses: "+privateKeyAppTokenPin)
 			assert.Contains(t, output, "skip-token-revoke: false\n")
 			assert.Contains(t, output, "env.GH_AW_IGNORE_IF_MISSING_APP_ID != ''")
 			assert.Contains(t, output, "env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''")

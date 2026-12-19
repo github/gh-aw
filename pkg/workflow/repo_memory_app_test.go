@@ -125,7 +125,7 @@ func TestRepoMemoryGitHubAppCompilation(t *testing.T) {
 				tokenID := "repo-memory-app-token-" + id
 				mint := byID[tokenID]
 				require.NotNil(t, mint)
-				assert.Equal(t, strings.Fields(getActionPin("actions/create-github-app-token"))[0], mint["uses"])
+				assert.Equal(t, strings.Fields(privateKeyAppTokenPin)[0], mint["uses"])
 				if tc.fallback || tc.name == "bounded expression" {
 					assert.Contains(t, mint["if"], "always() &&")
 				} else {

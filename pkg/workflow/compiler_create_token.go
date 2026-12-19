@@ -10,9 +10,13 @@ import (
 // wireCreateTokenJobs runs after step insertion so token references stay local to
 // jobs that actually mint them, and only compiler-owned consumers after the mint are rewritten.
 func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
+	if privateKeyAppTokenPinErr != nil {
+		return privateKeyAppTokenPinErr
+	}
+	federatedRef, _, _ := strings.Cut(getActionPin(appTokenAction), " ")
 	for _, job := range jm.ordered {
 		content := strings.Join(job.Steps, "")
-		if !strings.Contains(content, "create-token") {
+		if !strings.Contains(content, "create-token") && !strings.Contains(content, federatedRef) {
 			continue
 		}
 		var document yaml.Node
@@ -29,6 +33,12 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
 		lines := strings.SplitAfter(content, "\n")
 		minted := false
 		for _, step := range root.Content {
+			if isFederatedAppTokenMint(step, federatedRef) {
+				if !allowsAppTokenOIDC(job, data, job.Name == "safe_outputs") {
+					return fmt.Errorf("github-app.workload-federation requires id-token: write in job %q; remove the conflicting id-token: none", job.Name)
+				}
+				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
+			}
 			if isCreateTokenMintStep(step) {
 				minted = true
 				continue
@@ -59,6 +69,16 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
 	return nil
 }
 
+func isFederatedAppTokenMint(step *yaml.Node, federatedRef string) bool {
+	uses := artifactMappingValue(step, "uses")
+	if uses == nil || uses.Value != federatedRef {
+		return false
+	}
+	with := artifactMappingValue(step, "with")
+	return with != nil && artifactMappingValue(with, "client-id") != nil &&
+		artifactMappingValue(with, "private-key") == nil && artifactMappingValue(with, "skip-token-revoke") != nil
+}
+
 func isCreateTokenMintStep(step *yaml.Node) bool {
 	id := artifactMappingValue(step, "id")
 	uses := artifactMappingValue(step, "uses")
@@ -69,13 +89,17 @@ func isCreateTokenMintStep(step *yaml.Node) bool {
 }
 
 func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
+	return allowsAppTokenOIDC(job, data, true)
+}
+
+func allowsAppTokenOIDC(job *Job, data *WorkflowData, checkSafeOutputs bool) bool {
 	if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
 	if data == nil {
 		return true
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.IDToken != nil && *data.SafeOutputs.IDToken == string(PermissionNone) {
+	if checkSafeOutputs && data.SafeOutputs != nil && data.SafeOutputs.IDToken != nil && *data.SafeOutputs.IDToken == string(PermissionNone) {
 		return false
 	}
 	if level, exists := data.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {

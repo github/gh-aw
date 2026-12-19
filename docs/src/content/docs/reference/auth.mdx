@@ -631,7 +631,25 @@ For enhanced security with short-lived tokens, you may configure a GitHub App in
 
 This does not apply to `COPILOT_GITHUB_TOKEN`, which must currently be a PAT. A single GitHub App can be used for other GitHub authentication needs in GitHub Agentic Workflows, including tool authentication and safe outputs that support GitHub App tokens.
 
-After creating your app, configure it in your workflow:
+### Workload federation
+
+With `workload-federation: true`, GitHub Actions exchanges an OIDC token for a short-lived GitHub App installation token. The public preview supports private apps installable only in their owning organization and workflows in that organization.
+
+Create a [workload federation policy](https://docs.github.com/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app) on the app for the repository, compiled `.lock.yml` workflow (not the Markdown source), branch, and trigger events. Use the app's client ID, not its numeric app ID, and omit `private-key`:
+
+```aw wrap
+safe-outputs:
+  github-app:
+    client-id: ${{ vars.APP_CLIENT_ID }}
+    workload-federation: true
+  create-issue:
+```
+
+The compiler grants `id-token: write` to jobs that mint federated tokens. This permission applies to **all steps in each such job**. The app installation and requested token permissions still limit repository access. `ignore-if-missing: true` skips minting if the client ID is unavailable, not if the policy rejects the workflow.
+
+### Private key authentication
+
+For key-based authentication, configure the app with a private key secret:
 
 ```yaml wrap
 permissions:

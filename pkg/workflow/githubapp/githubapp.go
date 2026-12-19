@@ -14,6 +14,7 @@ var log = logger.New("workflow:githubapp")
 
 // Config holds configuration for GitHub App-based token minting.
 type Config struct {
+	WorkloadFederation bool `json:"workload-federation,omitempty" yaml:"workload-federation,omitempty"`
 	// AppID holds the canonical "client-id" value. The deprecated "app-id" key is
 	// accepted on input and normalized to "client-id" on output.
 	AppID           string            `json:"client-id,omitempty" yaml:"client-id,omitempty"`                 // GitHub App client ID (or legacy app ID) (e.g., "${{ vars.APP_ID }}")
@@ -41,7 +42,7 @@ func Parse(appMap map[string]any) *Config {
 		}
 	}
 
-	// Parse private-key (required)
+	appConfig.WorkloadFederation, _ = appMap["workload-federation"].(bool)
 	if privateKey, exists := appMap["private-key"]; exists {
 		if privateKeyStr, ok := privateKey.(string); ok {
 			appConfig.PrivateKey = privateKeyStr
@@ -111,13 +112,15 @@ func (app *Config) ShouldIgnoreMissingKey() bool {
 	return app.IgnoreIfMissing
 }
 
-// HasRequiredCredentials reports whether both AppID and PrivateKey are non-empty
-// after trimming whitespace.
+// HasRequiredCredentials requires an ID and exactly one authentication method.
 func (app *Config) HasRequiredCredentials() bool {
-	if app == nil {
+	if app == nil || strings.TrimSpace(app.AppID) == "" {
 		return false
 	}
-	return strings.TrimSpace(app.AppID) != "" && strings.TrimSpace(app.PrivateKey) != ""
+	if app.WorkloadFederation {
+		return app.PrivateKey == ""
+	}
+	return strings.TrimSpace(app.PrivateKey) != ""
 }
 
 // Decode decodes a GitHub App configuration object from raw frontmatter.

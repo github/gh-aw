@@ -40,11 +40,7 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	} else {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getActionPin("actions/create-github-app-token")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
-	steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
-	steps = append(steps, "          skip-token-revoke: false\n")
+	steps = appendAppTokenInputs(steps, app)
 	owner := app.Owner
 	if owner == "" {
 		owner = "${{ github.repository_owner }}"

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
@@ -191,6 +192,9 @@ func buildIgnoreIfMissingCondition(app *GitHubAppConfig) ignoreIfMissingGuard {
 		{value: app.AppID, envName: ignoreIfMissingAppIDEnvVar},
 		{value: app.PrivateKey, envName: ignoreIfMissingPrivateKeyEnvVar},
 	} {
+		if app.WorkloadFederation && credential.envName == ignoreIfMissingPrivateKeyEnvVar {
+			continue
+		}
 		trimmed := strings.TrimSpace(credential.value)
 		if inner, ok := extractWrappedGitHubExpression(trimmed); ok {
 			if containsInvalidIfContextReference(inner) {
@@ -249,7 +253,7 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 				appConfig := parseAppConfig(appMap)
 
 				// Return first valid app configuration found
-				if appConfig.AppID != "" && appConfig.PrivateKey != "" {
+				if appConfig.HasRequiredCredentials() {
 					safeOutputsAppLog.Print("Found valid app configuration in included config")
 					return appConfig, nil
 				}
@@ -354,11 +358,7 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getActionPin("actions/create-github-app-token")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
-	steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
-	steps = append(steps, "          skip-token-revoke: false\n")
+	steps = appendAppTokenInputs(steps, app)
 
 	// Add owner - default to the derived checkout owner when available, otherwise current repository owner.
 	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
@@ -559,6 +559,27 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // Activation Token Steps Generation
 // ========================================
 
+const appTokenAction = "actions/create-github-app-token"
+const privateKeyAppTokenVersion = "v3.4.0"
+
+// v3.5+ falls back to OIDC when a configured key secret resolves empty.
+// Keep key-based mints fail-closed even in jobs with other OIDC consumers.
+var privateKeyAppTokenPin, privateKeyAppTokenPinErr = actionpins.ResolveActionPin(appTokenAction, privateKeyAppTokenVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})
+
+func appendAppTokenInputs(steps []string, app *GitHubAppConfig) []string {
+	pin := privateKeyAppTokenPin
+	if app.WorkloadFederation {
+		pin = getActionPin(appTokenAction)
+	}
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", pin))
+	steps = append(steps, "        with:\n")
+	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
+	if !app.WorkloadFederation {
+		steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
+	}
+	return append(steps, "          skip-token-revoke: false\n")
+}
+
 // buildActivationAppTokenMintStep generates the step to mint a GitHub App installation access token
 // for use in the pre-activation (reaction) and activation (status comment) jobs.
 func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
@@ -574,11 +595,7 @@ func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, p
 			steps = append(steps, fmt.Sprintf("        if: %s\n", guard.Condition))
 		}
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getActionPin("actions/create-github-app-token")))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, fmt.Sprintf("          client-id: %s\n", app.AppID))
-	steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
-	steps = append(steps, "          skip-token-revoke: false\n")
+	steps = appendAppTokenInputs(steps, app)
 
 	// Add owner - default to current repository owner if not specified
 	owner := app.Owner
