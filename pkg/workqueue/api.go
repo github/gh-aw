@@ -27,6 +27,8 @@ type NewWorkRequest struct {
 	Pool          string
 	WorkerProfile string
 	Priority      int
+	// BlockedBy lists Work IDs the Work waits for. With a nil GraphID the Work joins the first blocker's graph, and an empty Pool and an empty NodeKey default to that blocker's pool and the canonical payload digest.
+	BlockedBy []string
 }
 
 // readBoundedInput applies the operator input bounds: size first, then fatal UTF-8.
@@ -103,7 +105,31 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequ
 	} else {
 		graphID = hashBytes(payload)
 	}
-	work, err := newWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, nil)
+	var dependsOn []Dependency
+	if len(request.BlockedBy) > 0 {
+		if request.GraphID == nil {
+			snapshot, err := b.Read(ctx)
+			if err != nil {
+				return Publication{}, err
+			}
+			blocker := snapshot.State.Works[request.BlockedBy[0]]
+			if blocker == nil {
+				return Publication{}, queueError("dependency_invalid", "unknown blocker Work %s", strconv.Quote(request.BlockedBy[0]))
+			}
+			graphID = blocker.GraphID
+			if request.Pool == "" {
+				request.Pool = blocker.Pool
+			}
+			if request.NodeKey == "" {
+				request.NodeKey = hashBytes(payload)
+			}
+		}
+		dependsOn = make([]Dependency, len(request.BlockedBy))
+		for index, id := range request.BlockedBy {
+			dependsOn[index] = Dependency{Kind: "work", WorkID: id}
+		}
+	}
+	work, err := newWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, dependsOn)
 	if err != nil {
 		return Publication{}, err
 	}

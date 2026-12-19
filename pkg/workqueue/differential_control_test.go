@@ -70,6 +70,10 @@ func TestDifferentialControlIntents(t *testing.T) {
 		for index := range many {
 			many[index] = fmt.Sprintf(`{"payload":{"n":%d}}`, index)
 		}
+		blockers := make([]string, predecessors+1)
+		for index := range blockers {
+			blockers[index] = fmt.Sprintf(`"b%d"`, index)
+		}
 		cases := []string{
 			nodes(`{"payload":{"task":"one"}}`),
 			nodes(`{"payload":{"task":"one"},"graph_id":"g","node_key":"a","priority":1,"worker_profile":"worker"}`),
@@ -93,6 +97,15 @@ func TestDifferentialControlIntents(t *testing.T) {
 			`{"policy":` + controlTestPolicy + `,"parameters":{"nodes":[],"extra":1}}`,
 			`{"policy":` + controlTestPolicy + `,"parameters":[]}`,
 			`{"policy":` + controlTestPolicy + `,"parameters":null}`,
+			nodes(`{"payload":{"task":"one"},"blocked_by":["w1","w2"]}`),
+			nodes(`{"payload":{},"depends_on":[{"kind":"work","work_id":"w"}],"blocked_by":["x"]}`),
+			nodes(`{"payload":{"task":"one"},"blocked_by":null}`),
+			nodes(`{"payload":{"task":"one"},"blocked_by":[]}`),
+			nodes(`{"payload":{},"blocked_by":"w1"}`),
+			nodes(`{"payload":{},"blocked_by":[7]}`),
+			nodes(`{"payload":{},"blocked_by":[""]}`),
+			nodes(`{"payload":{},"blocked_by":[` + strings.Join(blockers, ",") + `]}`),
+			nodes(`{"payload":{},"depends_on":{},"blocked_by":["x"]}`),
 		}
 		requireControlOp(t, "normalizeSubmitParameters", cases, func(t *testing.T, input object) (any, error) {
 			policy, err := controlPolicy(t, input["policy"])

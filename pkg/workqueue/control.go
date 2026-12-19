@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -139,6 +140,51 @@ func (o *controlOptions) workerParent(state Projection, runtime workQueueRuntime
 		return nil, queueError("work_queue_control_claim_not_authorized", "a worker submits child Work only while its bound Claim is open")
 	}
 	return state.Works[claim.WorkID], nil
+}
+
+// inheritBlockerPlacement places a node that declares blocked_by without a
+// graph_id beside its first listed blocker already in the ledger: that
+// blocker's graph, its pool unless set, and the payload digest as node key
+// unless set. Anything else is returned unchanged for normalization to judge.
+func inheritBlockerPlacement(state Projection, parameters any) any {
+	record, ok := parameters.(object)
+	nodes, isList := record["nodes"].([]any)
+	if !ok || !isList {
+		return parameters
+	}
+	placed := make([]any, len(nodes))
+	for index, value := range nodes {
+		placed[index] = value
+		node, ok := value.(object)
+		if !ok || node["graph_id"] != nil {
+			continue
+		}
+		blockers, _ := node["blocked_by"].([]any)
+		if len(blockers) == 0 {
+			continue
+		}
+		id, _ := blockers[0].(string)
+		blocker := state.Works[id]
+		if blocker == nil {
+			continue
+		}
+		copied := maps.Clone(node)
+		copied["graph_id"] = blocker.GraphID
+		if copied["pool"] == nil {
+			copied["pool"] = blocker.Pool
+		}
+		if copied["node_key"] == nil {
+			payload, err := canonicalGeneric(node["payload"])
+			if err != nil {
+				continue
+			}
+			copied["node_key"] = hashBytes(payload)
+		}
+		placed[index] = copied
+	}
+	result := maps.Clone(record)
+	result["nodes"] = placed
+	return result
 }
 
 // inheritWorkerSubmission defaults a worker's child graph, pool, priority and
@@ -298,7 +344,7 @@ func (o *controlOptions) submitIntent(ctx context.Context, runtime workQueueRunt
 	if err != nil {
 		return controlReceipt{}, err
 	}
-	inherited, err := o.inheritWorkerSubmission(latest.State, runtime, parameters)
+	inherited, err := o.inheritWorkerSubmission(latest.State, runtime, inheritBlockerPlacement(latest.State, parameters))
 	if err != nil {
 		return controlReceipt{}, err
 	}
@@ -363,11 +409,9 @@ func (o *controlOptions) refreshObservations(ctx context.Context, state Projecti
 	if o.resolver == nil || budget == 0 {
 		return nil
 	}
+	available, turns := state.dispatchTurns(parameters.Pool)
 	candidates := []*WorkState{}
-	for _, work := range state.Works {
-		if work.Pool != parameters.Pool || work.State != "available" {
-			continue
-		}
+	for _, work := range available {
 		if _, ok := parameters.Profiles[work.WorkerProfile]; !ok {
 			continue
 		}
@@ -378,12 +422,7 @@ func (o *controlOptions) refreshObservations(ctx context.Context, state Projecti
 		}
 		candidates = append(candidates, work)
 	}
-	slices.SortFunc(candidates, func(a, b *WorkState) int {
-		if a.Priority != b.Priority {
-			return a.Priority - b.Priority
-		}
-		return FIFOCompare(a.Position, b.Position)
-	})
+	slices.SortStableFunc(candidates, func(a, b *WorkState) int { return cmp.Compare(turns[a.WorkID], turns[b.WorkID]) })
 	keys := map[string]bool{}
 	edges := []Dependency{}
 	approvals := 0
