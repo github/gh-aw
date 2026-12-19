@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
@@ -86,7 +85,7 @@ type splitPlan struct {
 
 const splitSuccessCondition = "needs.split_contract.result == 'success'"
 
-func planSplitJobs(jobs *JobManager, version string) (*splitPlan, error) {
+func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 	plan := &splitPlan{permissions: map[string]string{}}
 	for name, job := range jobs.ordered {
 		if name == "split_contract" || job.Uses != "" || job.SecretsInherit {
@@ -123,7 +122,6 @@ func planSplitJobs(jobs *JobManager, version string) (*splitPlan, error) {
 			job.Env["GH_AW_SPLIT_CALLER"] = "${{ github.workflow_ref }}"
 			job.Env["GH_AW_SPLIT_CALLEE"] = "${{ needs.split_contract.outputs.callee }}"
 			job.Env["GH_AW_SPLIT_CALLEE_SHA"] = "${{ needs.split_contract.outputs.sha }}"
-			job.Env["GH_AW_SPLIT_CALLEE_VERSION"] = strconv.Quote(version)
 		}
 	}
 	if plan.runner == "" || strings.Contains(plan.runner, "needs.") {
