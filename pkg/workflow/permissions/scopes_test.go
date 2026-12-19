@@ -111,6 +111,17 @@ func TestConvertStringToPermissionScope_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestExplicitPermissionScopeNames(t *testing.T) {
+	assert.NotContains(t, TokenScopes(), model.PermissionCopilotRequests)
+	assert.True(t, IsValidScope("copilot-requests"))
+	assert.Equal(t, model.PermissionCopilotRequests, ParseScope("copilot-requests"))
+
+	for _, key := range []string{"all", "unknown-scope"} {
+		assert.False(t, IsValidScope(key), key)
+		assert.Empty(t, ParseScope(key), key)
+	}
+}
+
 func TestGetAllPermissionScopeNamesReturnsCopy(t *testing.T) {
 	scopes := ScopeNames()
 	require.NotEmpty(t, scopes)

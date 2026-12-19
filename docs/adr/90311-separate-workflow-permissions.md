@@ -22,6 +22,6 @@ Keeping the helpers in the compiler would avoid migrating callers but leave the 
 
 ## Consequences
 
-Tests of parsing and merging now run independently of the compiler. Go callers of the moved functions must import the new package. Existing type aliases still work, and workflows need no changes. In particular, omitting permissions and explicitly denying them with an empty map remain distinct.
+Tests of parsing and merging now run independently of the compiler. Go callers of the moved functions must import the new package. Existing type aliases still work, and workflows need no changes. When reading decoded frontmatter, omitting permissions and explicitly denying them with an empty map remain distinct.
 
 Reviewed by the PR author.
