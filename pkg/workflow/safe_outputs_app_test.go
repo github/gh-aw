@@ -50,6 +50,7 @@ func TestGitHubAppWorkloadFederationCommentMemory(t *testing.T) {
 	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
   comment-memory:
     target: 42
+    target-repo: octo/private
     github-app:
       client-id: ${{ vars.MEMORY_CLIENT_ID }}
       workload-federation: true
@@ -65,6 +66,8 @@ safe-outputs:
 			with := step["with"].(map[string]any)
 			assert.NotContains(t, with, "private-key")
 			assert.Equal(t, "write", with["permission-issues"])
+			assert.Equal(t, "octo", with["owner"])
+			assert.Equal(t, "private", with["repositories"])
 			return
 		}
 	}

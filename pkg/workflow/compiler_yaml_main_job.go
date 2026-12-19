@@ -2,6 +2,8 @@ package workflow
 
 import (
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // Unlike late-bound jobStepSlot entries, these slots must be written into the
@@ -55,6 +57,9 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data, stepSections.preSteps, origins)
 	if err != nil {
 		return nil, err
+	}
+	for _, line := range c.buildCommentMemoryAppTokenMintStep(data, string(constants.AgentJobName), commentMemoryAgentAppTokenStepID) {
+		yaml.WriteString(line)
 	}
 	if err := c.generateLedgerProjectionStep(yaml, data); err != nil {
 		return nil, err

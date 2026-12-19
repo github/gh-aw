@@ -690,8 +690,30 @@ func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
 
 // TestGenerateCommentMemoryRestoreLinesNilData verifies nil/empty SafeOutputs returns nil.
 func TestGenerateCommentMemoryRestoreLinesNilData(t *testing.T) {
-	assert.Nil(t, generateCommentMemoryRestoreLines(&WorkflowData{}))
-	assert.Nil(t, generateCommentMemoryRestoreLines(&WorkflowData{
+	compiler := newJobBuilderCompiler()
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{}, "custom"))
+	assert.Nil(t, compiler.generateCommentMemoryRestoreLines(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
-	}))
+	}, "custom"))
+}
+
+func TestCommentMemoryRestoreUsesJobLocalAppToken(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{
+		Comment: &memory.CommentConfig{
+			TargetRepoSlug: "octo/private",
+			GitHubApp: &GitHubAppConfig{
+				AppID:              "${{ vars.MEMORY_CLIENT_ID }}",
+				WorkloadFederation: true,
+			},
+		},
+	}}}
+
+	lines := strings.Join(compiler.generateCommentMemoryRestoreLines(data, "custom_job"), "")
+	require.Contains(t, lines, "id: comment-memory-restore-app-token")
+	require.Contains(t, lines, "client-id: ${{ vars.MEMORY_CLIENT_ID }}")
+	require.Contains(t, lines, "owner: octo")
+	require.Contains(t, lines, "repositories: private")
+	require.Contains(t, lines, "github-token: ${{ steps.comment-memory-restore-app-token.outputs.token }}")
+	require.Contains(t, lines, "uses: "+getActionPin(appTokenAction))
 }

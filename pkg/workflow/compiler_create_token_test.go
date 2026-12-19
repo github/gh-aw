@@ -203,7 +203,7 @@ func TestFederatedAppTokenOIDCRestrictions(t *testing.T) {
 			authored := tokenperms.NewParser(tt.permissions).ToPermissions()
 			job := &Job{
 				Name:                "safe_outputs",
-				Permissions:         authored.Clone(),
+				Permissions:         tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
 				AuthoredPermissions: authored,
 				Steps:               []string{federatedAppTokenStep(t)},
 			}
@@ -211,6 +211,23 @@ func TestFederatedAppTokenOIDCRestrictions(t *testing.T) {
 			require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{}), tt.wantErr)
 		})
 	}
+}
+
+func TestFederatedAppTokenHonorsGlobalSafeOutputOIDCDenial(t *testing.T) {
+	none := string(PermissionNone)
+	compiler := newJobBuilderCompiler()
+	job := &Job{
+		Name:  "agent",
+		Steps: []string{federatedAppTokenStep(t)},
+	}
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	data := &WorkflowData{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		SafeOutputs: &SafeOutputsConfig{
+			IDToken: &none,
+		},
+	}
+	require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(data), "conflicting permission restrictions")
 }
 
 func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {

@@ -647,7 +647,9 @@ safe-outputs:
 
 The compiler grants `id-token: write` to jobs that mint federated tokens. This permission applies to **all steps in each such job**. The app installation and requested token permissions still limit repository access. `ignore-if-missing: true` skips minting if the client ID is unavailable, not if the policy rejects the workflow.
 
-The same credential fields work in nested GitHub App settings, including checkout overrides, connector credentials, `tools.comment-memory.github-app` for managed comment writes, and [custom safe jobs](/gh-aw/reference/custom-safe-outputs/). For `observability.otlp.github-app`, a client ID with workload federation requests an installation token. An empty object or `audience` alone still requests a direct OIDC token for the collector.
+Federated tokens used by the agent job require the AWF sandbox to be enabled at version `v0.25.3` or newer so the agent cannot access the Actions OIDC request credentials. If static checkout generates an `agentics-maintenance-<repository>.yml` workflow, include that generated workflow, its repository, branch, and trigger events in the app's trust policy as well.
+
+The same credential fields work in nested GitHub App settings, including checkout overrides, connector credentials, `tools.comment-memory.github-app` for comment-memory restores, managed writes, and comment-backed ledger jobs, and [custom safe jobs](/gh-aw/reference/custom-safe-outputs/). For `observability.otlp.github-app`, a client ID with workload federation requests an installation token. An empty object or `audience` alone still requests a direct OIDC token for the collector.
 
 ### Private key authentication
 

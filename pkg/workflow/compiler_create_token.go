@@ -113,6 +113,14 @@ func allowsFederatedAppTokenOIDC(job *Job, data *WorkflowData) bool {
 	if level, exists := authoredPermissions.GetExplicit(PermissionIdToken); exists && level != PermissionWrite {
 		return false
 	}
+	if data != nil && data.Permissions != nil {
+		if data.Permissions.Shorthand == "read-all" {
+			return false
+		}
+		if level, exists := data.Permissions.GetExplicit(PermissionIdToken); exists && level != PermissionWrite {
+			return false
+		}
+	}
 	return allowsAppTokenOIDC(job, data, true)
 }
 
