@@ -56,7 +56,9 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err := c.addActivationRepositoryAndOutputSteps(ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation repository and output steps: %w", err)
 	}
-	c.addActivationSkillInstallSteps(ctx)
+	if err := c.addActivationSkillInstallSteps(ctx); err != nil {
+		return nil, nil, err
+	}
 	if err := c.addActivationCommandAndLabelOutputs(ctx); err != nil {
 		return nil, nil, fmt.Errorf("failed to add activation command and label outputs: %w", err)
 	}
