@@ -159,8 +159,8 @@ sandbox:
 	}
 }
 
-// Mirrors the pinned AWF model-policy guard's star and provider matching for
-// these literal model fixtures (which do not need catalogue identity aliases).
+// Models the pinned AWF guard's star and provider matching for these fixtures;
+// they do not exercise dynamic models, query strings, or catalogue aliases.
 func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
 	aliases := []string{provider}
 	if provider == "copilot" {
@@ -179,7 +179,7 @@ func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
 		rules, _ := proxy[key].([]any)
 		for _, raw := range rules {
 			rule := raw.(string)
-			pattern := "(?i)^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
+			pattern := "(?is)^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
 			names := []string{native}
 			if strings.Contains(rule, "/") {
 				names = nil
@@ -211,6 +211,7 @@ func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) 
 		{name: "gemini provider aliases", allowed: "google/gemini-*", envAllowed: "gemini/gemini-2.5", provider: "gemini", model: "google/gemini-2.5", want: true},
 		{name: "provider narrows bare rule", allowed: "gpt-*", envAllowed: "openai/gpt-5.4", provider: "openai", model: "openai/gpt-5.4", want: true},
 		{name: "provider does not widen", allowed: "gpt-*", envAllowed: "openai/gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "provider glob does not widen", allowed: "gpt-*", envAllowed: "*/gpt-5.4", provider: "copilot", model: "openai/gpt-5.4"},
 		{name: "disjoint namespaced model", allowed: "gpt-*", envAllowed: "claude-*", provider: "copilot", model: "github-copilot/gpt-5.4"},
 		{name: "partial block permits other", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4", want: true},
 		{name: "partial block rejects", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4-mini"},

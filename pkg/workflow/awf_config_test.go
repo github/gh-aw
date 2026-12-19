@@ -3121,6 +3121,8 @@ func TestIntersectModelPolicyRules_Patterns(t *testing.T) {
 		{name: "provider mismatch", local: "openai/gpt-*", override: "copilot/gpt-5.4"},
 		{name: "partially overlapping globs", local: "gpt-*mini", override: "gpt-5*"},
 		{name: "different expressions", local: "${{ format('A') }}", override: "${{ format('a') }}"},
+		{name: "non-ASCII case folding", local: "gpt-ſ", override: "gpt-S"},
+		{name: "line terminator", local: "gpt-*", override: "gpt-\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

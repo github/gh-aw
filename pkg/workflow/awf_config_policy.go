@@ -110,6 +110,13 @@ func intersectModelPolicyRule(a, b string) (string, bool) {
 	if containsExpression(a) || containsExpression(b) {
 		return "", false
 	}
+	// Go's case folding differs from JavaScript's, so infer coverage only
+	// for printable ASCII.
+	for _, r := range a + b {
+		if r < 0x20 || r > 0x7e {
+			return "", false
+		}
+	}
 	if strings.EqualFold(a, b) {
 		return b, true
 	}
@@ -132,6 +139,9 @@ func intersectModelPolicyRule(a, b string) (string, bool) {
 		if strings.ContainsAny(ap+bp, "*?[\\") || canonical(ap) != canonical(bp) {
 			return "", false
 		}
+	}
+	if strings.ContainsAny(provider, "*?[\\") {
+		return "", false
 	}
 	var model string
 	switch {
