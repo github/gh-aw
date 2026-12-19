@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -152,7 +153,7 @@ func apiProxySupportsVersion(input engineInput, minVersion constants.Version, ch
 	return apiProxySupportsVersionWithCache(data, minVersion, check, nil)
 }
 
-func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
+func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
 		return false
@@ -188,7 +189,7 @@ func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEffortsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
@@ -207,7 +208,7 @@ func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEndpointsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

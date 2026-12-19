@@ -18,7 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var containerPinsLog = logger.New("cli:update_container_pins")
@@ -145,7 +145,7 @@ func updateContainerPins(ctx context.Context, deps containerPinUpdateDeps, workf
 
 	// Load the action cache.
 	actionsLockPath := filepath.Join(".github", "aw", "actions-lock.json")
-	actionCache := workflow.NewActionCache(".")
+	actionCache := actioncache.NewActionCache(".")
 	if fileutil.FileExists(actionsLockPath) {
 		if loadErr := actionCache.Load(); loadErr != nil {
 			return false, fmt.Errorf("failed to load actions-lock.json: %w", loadErr)

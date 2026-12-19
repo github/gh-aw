@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,10 +73,10 @@ func TestFirstParseSharesValidatorActionCache(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	writeWorkflowFile(t, ".", "main.md", "---\non: workflow_dispatch\nsteps:\n  - uses: example/check@v1\n---\nRun.\n")
 	c := NewCompiler()
-	var cache *ActionCache
+	var cache *actioncache.ActionCache
 	c.configuredModelValidator = func(*WorkflowData) []string {
 		cache = c.GetSharedActionCache()
-		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
+		c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 		require.True(t, cache.Set("example/check", "v1", sha))
 		return nil
 	}
@@ -206,7 +207,7 @@ func TestCompilerForceRefreshResolvesAgain(t *testing.T) {
 	c.gitRoot = t.TempDir()
 	resolver := c.GetSharedActionResolver()
 	upstream := strings.Repeat("a", 40)
-	resolver.setLookupForTest(func(context.Context, string, string) (string, error) {
+	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
 		return upstream, nil
 	})
 	resolve := func() string {

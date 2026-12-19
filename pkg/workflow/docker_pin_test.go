@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
@@ -104,7 +105,7 @@ func TestApplyContainerPins(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var pins actionPinServices
 			if tt.pins != nil {
-				cache := NewActionCache(t.TempDir())
+				cache := actioncache.NewActionCache(t.TempDir())
 				for k, v := range tt.pins {
 					cache.SetContainerPin(k, v.Digest, v.PinnedImage)
 				}
@@ -530,7 +531,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 		assert.Equal(t, pinned, resolveMCPGatewayContainerImage(pinned, nil))
 	})
 	t.Run("cached digest", func(t *testing.T) {
-		cache := NewActionCache(t.TempDir())
+		cache := actioncache.NewActionCache(t.TempDir())
 		cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
 		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{cache: cache}))
 	})

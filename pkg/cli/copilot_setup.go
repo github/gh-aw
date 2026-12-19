@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -43,7 +44,7 @@ var sha256HexRegex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var (
 	resolveGhAwDefaultBranchForCopilotSetup   = getRepoDefaultBranchCached
-	resolveGhAwRefForCopilotSetup             = workflow.ResolveGhAwRef
+	resolveGhAwRefForCopilotSetup             = actioncache.ResolveGhAwRef
 	resolveInstallScriptSHA256ForCopilotSetup = resolveInstallScriptSHA256
 )
 
@@ -394,9 +395,9 @@ func ensureCopilotSetupStepsWithUpgrade(ctx context.Context, verbose bool, actio
 	// Create a SHA resolver for release/action mode to enable SHA-pinned action references
 	var resolver workflow.SHAResolver
 	if actionMode.IsRelease() || actionMode.IsAction() {
-		cache := workflow.NewActionCache(".")
+		cache := actioncache.NewActionCache(".")
 		_ = cache.Load() // Ignore errors if cache doesn't exist yet
-		resolver = workflow.NewActionResolver(cache)
+		resolver = actioncache.NewActionResolver(cache)
 	}
 
 	setupStepsPath := filepath.Join(workflowsDir, "copilot-setup-steps.yml")
@@ -521,7 +522,7 @@ func renderCopilotSetupUpdateInstructions(ctx context.Context, filePath string, 
 		// immutable URL; fall back to the mutable branch ref if resolution is unavailable.
 		installRef := "refs/heads/main"
 		installSHA256 := ""
-		if sha, err := workflow.ResolveGhAwRef(ctx, "main"); err == nil && sha != "" {
+		if sha, err := actioncache.ResolveGhAwRef(ctx, "main"); err == nil && sha != "" {
 			installRef = sha
 			installSHA256 = resolveInstallScriptSHA256(ctx, sha)
 		}

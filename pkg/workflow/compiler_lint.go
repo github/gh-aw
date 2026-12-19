@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
@@ -117,7 +118,7 @@ func (c *compilerInputs) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.AcceptWarning(err) != nil {
 		c.emitDiagnostic(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
-				". " + ActionAdvisoryUnavailableHint + "."))
+				". " + actioncache.ActionAdvisoryUnavailableHint + "."))
 	}
 }
 

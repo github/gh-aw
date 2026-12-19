@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,9 +55,9 @@ skills:
 	newCompiler := func(t *testing.T) *Compiler {
 		t.Helper()
 		compiler := NewCompiler(WithVersion("dev"))
-		compiler.actionCache = NewActionCache(testutil.TempDir(t, "skills-slice-cache"))
+		compiler.actionCache = actioncache.NewActionCache(testutil.TempDir(t, "skills-slice-cache"))
 		compiler.actionCache.Set("githubnext/skills", "main", sha)
-		compiler.actionResolver = NewActionResolver(compiler.actionCache)
+		compiler.actionResolver = actioncache.NewActionResolver(compiler.actionCache)
 		return compiler
 	}
 	verifyYAML := func(t *testing.T, yaml string) {
@@ -192,8 +193,8 @@ skills:
 func TestResolveFrontmatterSkillRefs_PreservesAuthAndOriginalReferences(t *testing.T) {
 	const sha = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 	tmpDir := testutil.TempDir(t, "skill-slice-pin")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
+	cache := actioncache.NewActionCache(tmpDir)
+	resolver := actioncache.NewActionResolver(cache)
 	cache.Set("githubnext/skills", "main", sha)
 
 	compiler := NewCompiler(WithVersion("dev"))

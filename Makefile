@@ -122,7 +122,7 @@ test-unit-slow:
 	go test -v -parallel=4 -timeout=10m -run="$$pattern" ./... -short
 
 # Run concurrency-heavy package tests with the Go race detector
-RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow ./pkg/workflow/actioncache
 
 .PHONY: test-race
 test-race:

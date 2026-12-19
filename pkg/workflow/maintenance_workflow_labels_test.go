@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -344,7 +345,7 @@ func TestMaintenanceWorkflowRejectsUnsafeActionPinsWithoutLabelTriggers(t *testi
 
 func TestGenerateMaintenanceWorkflow_DefaultRejectsUnsafeActionPin(t *testing.T) {
 	dir := t.TempDir()
-	cache := NewActionCache(dir)
+	cache := actioncache.NewActionCache(dir)
 	_, version, _ := strings.Cut(getActionPin("actions/github-script"), " # ")
 	cache.Set("actions/github-script", version, "sha\n        run: injected")
 	_, nodeVersion, _ := strings.Cut(getActionPin("actions/setup-node"), " # ")
@@ -357,7 +358,7 @@ func TestGenerateMaintenanceWorkflow_DefaultRejectsUnsafeActionPin(t *testing.T)
 		WorkflowDir: dir,
 		Version:     "dev",
 		ActionMode:  ActionModeDev,
-		Resolver:    NewActionResolver(cache),
+		Resolver:    actioncache.NewActionResolver(cache),
 	})
 	require.ErrorContains(t, err, "invalid action pin")
 	_, err = os.Stat(filepath.Join(dir, "agentics-maintenance.yml"))

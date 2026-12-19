@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
@@ -89,7 +90,7 @@ type CompilerOptions struct {
 	RepositorySlugLocked                                                 bool
 	PriorManifests                                                       map[string]*lockmanifest.Manifest
 	FileTracker                                                          FileCreationTracker
-	ActionAdvisoryChecker                                                *ActionAdvisoryChecker
+	ActionAdvisoryChecker                                                *actioncache.ActionAdvisoryChecker
 	ConfiguredModelValidator                                             func(*WorkflowData) []string
 	DefaultGHHost                                                        *string        // Nil uses the CLI default; empty selects the public host.
 	EngineCatalog                                                        *EngineCatalog // Registrations are copied at construction.

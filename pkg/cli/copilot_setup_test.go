@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 
 	"github.com/goccy/go-yaml"
 )
@@ -503,7 +504,7 @@ func TestEnsureCopilotSetupSteps_ReleaseMode(t *testing.T) {
 	// Call function with release mode
 	testVersion := "v1.2.3"
 	testSHA := "1111111111111111111111111111111111111111"
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.Set("github/gh-aw-actions/setup-cli", testVersion, testSHA)
 	if err := cache.Save(); err != nil {
 		t.Fatalf("Failed to save action cache: %v", err)
@@ -606,7 +607,7 @@ func TestEnsureCopilotSetupSteps_CreateWithReleaseMode(t *testing.T) {
 	// Create new file with release mode and specific version
 	testVersion := "v2.0.0"
 	testSHA := "2222222222222222222222222222222222222222"
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.Set("github/gh-aw-actions/setup-cli", testVersion, testSHA)
 	if err := cache.Save(); err != nil {
 		t.Fatalf("Failed to save action cache: %v", err)

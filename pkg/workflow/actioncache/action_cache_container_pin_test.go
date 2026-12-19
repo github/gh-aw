@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package actioncache
 
 import (
 	"os"

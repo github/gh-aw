@@ -552,9 +552,6 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // Activation Token Steps Generation
 // ========================================
 
-const appTokenAction = "actions/create-github-app-token"
-const privateKeyAppTokenVersion = "v3.4.0"
-
 // v3.5+ falls back to OIDC when a configured key secret resolves empty.
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.
 var privateKeyAppTokenPin, privateKeyAppTokenPinErr = actionpins.ResolveActionPin(appTokenAction, privateKeyAppTokenVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})

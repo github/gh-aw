@@ -15,7 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/semverutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 const (
@@ -59,7 +59,7 @@ func updateActions(ctx context.Context, deps actionUpdateDeps, allowMajor, verbo
 		return nil // Not an error, just skip
 	}
 
-	actionCache := workflow.NewActionCache(".")
+	actionCache := actioncache.NewActionCache(".")
 	if err := actionCache.Load(); err != nil {
 		return fmt.Errorf("failed to parse actions lock file: %w", err)
 	}
@@ -75,7 +75,7 @@ func updateActions(ctx context.Context, deps actionUpdateDeps, allowMajor, verbo
 	// Snapshot entries before iteration to avoid mutating the map mid-loop.
 	type entrySnapshot struct {
 		key        string
-		entry      workflow.ActionCacheEntry
+		entry      actioncache.ActionCacheEntry
 		resolution cachedLatestRelease
 	}
 	snapshot := make([]*entrySnapshot, 0, len(actionCache.Entries))

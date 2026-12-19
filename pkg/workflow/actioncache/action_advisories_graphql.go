@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"bytes"
@@ -198,7 +198,7 @@ func normalizeGraphQLAdvisorySeverity(severity string) string {
 func runActionAdvisoryGraphQL(ctx context.Context, body []byte) ([]byte, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := ExecGHContext(callCtx, "api", "graphql", "--input", "-")
+	cmd := ghcli.ExecGHContext(callCtx, "api", "graphql", "--input", "-")
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	cmd.Stdin = bytes.NewReader(body)
 	output, err := cmd.Output()

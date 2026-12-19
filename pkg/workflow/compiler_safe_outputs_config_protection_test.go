@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,7 +37,7 @@ Update documentation.
 `)
 			parent := NewFileCompiler(CompilerOptions{Approve: true, Quiet: true})
 			parent.gitRoot = root
-			parent.actionResolver = NewOfflineActionResolver(parent.GetSharedActionCache())
+			parent.actionResolver = actioncache.NewOfflineActionResolver(parent.GetSharedActionCache())
 			parent.PrepareWorkerBatch()
 			defer parent.FinishWorkerBatch()
 			writeAWJSON(t, root, `{"protected_files":{"exclude":["changed.md"]}}`)

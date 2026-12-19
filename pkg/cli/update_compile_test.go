@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -170,7 +171,7 @@ Say hello.
 	require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0o644))
 
 	const setupSHA = "1234567890abcdef1234567890abcdef12345678"
-	cache := workflow.NewActionCache(tempDir)
+	cache := actioncache.NewActionCache(tempDir)
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
 	require.NoError(t, cache.Save())
 
@@ -226,7 +227,7 @@ Say hello.
 	require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "example.md"), []byte(workflowContent), 0o644))
 
 	const setupSHA = "1234567890abcdef1234567890abcdef12345678"
-	cache := workflow.NewActionCache(tempDir)
+	cache := actioncache.NewActionCache(tempDir)
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
 	require.NoError(t, cache.Save())
 
@@ -291,7 +292,7 @@ Say hello.
 	require.NoError(t, err)
 	require.Equal(t, string(compiled), string(updated), "update must leave the compiled lock file consistent with the compiler")
 
-	saved := workflow.NewActionCache(tempDir)
+	saved := actioncache.NewActionCache(tempDir)
 	require.NoError(t, saved.Load())
 	entry, ok := saved.Entries["github/gh-aw-actions/setup@v1.2.3"]
 	require.True(t, ok, "setup action must stay pinned to the compiler version, got %v", slices.Collect(maps.Keys(saved.Entries)))

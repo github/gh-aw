@@ -6,13 +6,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var compileInfrastructureLog = logger.New("cli:compile_infrastructure")
 
 // updateGitAttributes ensures .gitattributes marks .lock.yml files as generated
-func updateGitAttributes(successCount int, actionCache *workflow.ActionCache, verbose bool) error {
+func updateGitAttributes(successCount int, actionCache *actioncache.ActionCache, verbose bool) error {
 	compileInfrastructureLog.Printf("Updating .gitattributes (compiled=%d, actionCache=%v)", successCount, actionCache != nil)
 
 	hasActionCacheEntries := actionCache != nil && len(actionCache.Entries) > 0
@@ -44,7 +44,7 @@ func updateGitAttributes(successCount int, actionCache *workflow.ActionCache, ve
 }
 
 // saveActionCache saves the action cache after all compilations
-func saveActionCache(actionCache *workflow.ActionCache, verbose bool) error {
+func saveActionCache(actionCache *actioncache.ActionCache, verbose bool) error {
 	if actionCache == nil {
 		return nil
 	}

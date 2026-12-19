@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -348,9 +349,9 @@ func TestResolveSetupActionReference(t *testing.T) {
 func TestResolveSetupActionReferenceWithData(t *testing.T) {
 	t.Run("release mode with resolver resolves SHA", func(t *testing.T) {
 		const sha = "1234567890abcdef1234567890abcdef12345678"
-		cache := NewActionCache(t.TempDir())
+		cache := actioncache.NewActionCache(t.TempDir())
 		cache.Set("github/gh-aw/actions/setup", "v1.0.0", sha)
-		resolver := NewActionResolver(cache)
+		resolver := actioncache.NewActionResolver(cache)
 
 		ref := ResolveSetupActionReference(context.Background(), ActionModeRelease, "v1.0.0", "", resolver)
 		assert.Equal(t, "github/gh-aw/actions/setup@"+sha+" # v1.0.0", ref, "should return SHA-pinned reference when resolution succeeds")

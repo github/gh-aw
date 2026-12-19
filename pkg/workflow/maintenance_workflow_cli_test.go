@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -46,9 +48,9 @@ func TestGenerateInstallCLISteps(t *testing.T) {
 
 	t.Run("release mode with resolver uses SHA-pinned setup-cli reference", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		cache := NewActionCache(tmpDir)
+		cache := actioncache.NewActionCache(tmpDir)
 		cache.Set("github/gh-aw-actions/setup-cli", "v1.0.0", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-		resolver := NewActionResolver(cache)
+		resolver := actioncache.NewActionResolver(cache)
 
 		result := generateInstallCLISteps(context.Background(), ActionModeRelease, "v1.0.0", "", resolver)
 		expectedRef := "github/gh-aw-actions/setup-cli@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa # v1.0.0"
@@ -63,9 +65,9 @@ func TestGenerateInstallCLISteps(t *testing.T) {
 
 	t.Run("action mode with resolver uses SHA-pinned setup-cli reference", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		cache := NewActionCache(tmpDir)
+		cache := actioncache.NewActionCache(tmpDir)
 		cache.Set("github/gh-aw-actions/setup-cli", "v1.0.0", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
-		resolver := NewActionResolver(cache)
+		resolver := actioncache.NewActionResolver(cache)
 
 		result := generateInstallCLISteps(context.Background(), ActionModeAction, "v1.0.0", "", resolver)
 		expectedRef := "github/gh-aw-actions/setup-cli@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb # v1.0.0"
@@ -212,13 +214,13 @@ func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 
 	t.Run("release mode with resolver SHA-pins setup-cli in run_operation", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		cache := NewActionCache(tmpDir)
+		cache := actioncache.NewActionCache(tmpDir)
 		cache.Set("github/gh-aw-actions/setup-cli", "v1.0.0", setupCLISHA)
 		// Also seed the setup action to keep the test hermetic (GenerateMaintenanceWorkflow
 		// calls ResolveSetupActionReference with the same resolver, which would otherwise
 		// attempt a real gh api call on a cache miss).
 		cache.Set("github/gh-aw/actions/setup", "v1.0.0", "dddddddddddddddddddddddddddddddddddddddd")
-		resolver := NewActionResolver(cache)
+		resolver := actioncache.NewActionResolver(cache)
 
 		err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 			WorkflowDataList: workflowDataList,

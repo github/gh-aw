@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 // TestActionModeValidation tests the ActionMode type validation
@@ -460,11 +461,11 @@ Test workflow with action mode.
 	compiler.actionMode = ActionModeAction
 	compiler.noEmit = false
 	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
-	compiler.actionCache = NewActionCache(tempDir)
+	compiler.actionCache = actioncache.NewActionCache(tempDir)
 	if !compiler.actionCache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA) {
 		t.Fatal("Failed to seed setup action pin")
 	}
-	compiler.actionResolver = NewActionResolver(compiler.actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(compiler.actionCache)
 
 	if err := compiler.CompileWorkflow(workflowPath); err != nil {
 		t.Fatalf("Compilation failed: %v", err)

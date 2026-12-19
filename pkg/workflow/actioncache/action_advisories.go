@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"bytes"
@@ -33,7 +33,7 @@ var actionAdvisoryCommitPattern = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 // ActionAdvisoryUnavailableHint explains how to enable advisory lookups, which
 // always query the github.com Advisory Database.
 const ActionAdvisoryUnavailableHint = "Advisory lookups query github.com: run 'gh auth login --hostname github.com' or set " +
-	GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com and GHES, where GH_TOKEN and GITHUB_TOKEN are not sent to github.com), " +
+	ghcli.GitHubComTokenEnvVar + " to a github.com token (needed on GHE.com and GHES, where GH_TOKEN and GITHUB_TOKEN are not sent to github.com), " +
 	"and allow network access to api.github.com to enable known-vulnerable-actions"
 
 // ActionAdvisoryFetcher returns the GitHub Security Advisories for the actions
@@ -237,7 +237,7 @@ func (c *ActionAdvisoryChecker) LookupIndex(ctx context.Context, cache *ActionCa
 	var actions []string
 	for i, reference := range references {
 		uses := reference.action + "@" + reference.ref
-		version, source := resolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
+		version, source := ResolveAdvisoryActionVersion(reference.action, reference.ref, reference.comment, cache)
 		if version == "" {
 			skipped++
 			actionAdvisoryLog.Printf("Skipping %s: no precise version available (%s)", uses, source)
@@ -542,9 +542,9 @@ func (c *ActionAdvisoryChecker) batchedAdvisories(repo, action string) ([]GitHub
 	return merged, true
 }
 
-// resolveAdvisoryActionVersion maps a uses ref to a precise version and
+// ResolveAdvisoryActionVersion maps a uses ref to a precise version and
 // reports where the version came from, or why none was found, for logging.
-func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCache) (version, source string) {
+func ResolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCache) (version, source string) {
 	if !actionAdvisoryCommitPattern.MatchString(ref) {
 		if isPreciseAdvisoryVersion(ref) {
 			return ref, "ref"
@@ -764,7 +764,7 @@ func MatchesVersionComparison(version, operator, bound string) bool {
 func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := ExecGHContext(callCtx, "api", "--paginate", "--slurp", "-X", "GET", "/advisories",
+	cmd := ghcli.ExecGHContext(callCtx, "api", "--paginate", "--slurp", "-X", "GET", "/advisories",
 		"-f", "ecosystem=actions", "-f", "affects="+repo, "-f", "per_page=100")
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()

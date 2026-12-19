@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
@@ -232,7 +233,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
-		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
+		c.actionResolver = actioncache.NewActionResolver(c.GetSharedActionCache())
 		require.NoError(t, resolution.validateEngineDurable(&data))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)

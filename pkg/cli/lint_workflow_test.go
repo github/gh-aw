@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -657,20 +658,20 @@ func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
 	workflowsDir := filepath.Join(root, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github", "aw"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "aw", workflow.CacheFileName), []byte(`{"entries":{
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "aw", actioncache.CacheFileName), []byte(`{"entries":{
   "tj-actions/changed-files@v45.0.7": {"repo": "tj-actions/changed-files", "version": "v45.0.7", "sha": "`+sha+`"}
 }}`), 0o644))
 	file := filepath.Join(workflowsDir, "ci.yml")
 	require.NoError(t, os.WriteFile(file, []byte("jobs:\n  a:\n    steps:\n      - uses: tj-actions/changed-files@"+sha+"\n"), 0o644))
 
-	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-		var advisories []workflow.GitHubActionAdvisory
+	checker := actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
+		var advisories []actioncache.GitHubActionAdvisory
 		err := json.Unmarshal([]byte(`[{"ghsa_id": "GHSA-mrrh-fwg8-r2c3", "severity": "high", "vulnerabilities": [{
   "package": {"ecosystem": "actions", "name": "tj-actions/changed-files"}, "vulnerable_version_range": "<= 45.0.7"
 }]}]`), &advisories)
 		return advisories, err
 	})
-	caches := make(map[string]*workflow.ActionCache)
+	caches := make(map[string]*actioncache.ActionCache)
 	index, err := workflowLintAdvisories(context.Background(), file, checker, caches)
 	require.NoError(t, err)
 	require.Len(t, index["tj-actions/changed-files@"+sha], 1, "uncommented SHA resolves through the repository's actions-lock.json")
@@ -678,7 +679,7 @@ func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
 }
 
 func TestWorkflowLintAdvisoriesPreservesCompilerWarning(t *testing.T) {
-	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+	checker := actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 		return nil, errors.New("offline")
 	})
 	runner, err := workflowlint.New(workflowlint.KnownVulnerableActionsRule())
@@ -703,14 +704,14 @@ func TestWorkflowLintActionCacheFindsRepositoryRootForCustomPath(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o700))
 	actionCacheDir := filepath.Join(root, ".github", "aw")
 	require.NoError(t, os.MkdirAll(actionCacheDir, 0o755))
-	cachePath := filepath.Join(actionCacheDir, workflow.CacheFileName)
+	cachePath := filepath.Join(actionCacheDir, actioncache.CacheFileName)
 	require.NoError(t, os.WriteFile(cachePath, []byte(`{"entries":{"owner/action@v1.2.3":{"repo":"owner/action","version":"v1.2.3","sha":"1111111111111111111111111111111111111111"}}}`), 0o600))
 	customDir := filepath.Join(root, "nested", "custom-workflows")
 	require.NoError(t, os.MkdirAll(customDir, 0o755))
 	file := filepath.Join(customDir, "ci.lock.yml")
 	require.NoError(t, os.WriteFile(file, []byte("jobs: {}\n"), 0o600))
 
-	cache := workflowLintActionCache(file, make(map[string]*workflow.ActionCache))
+	cache := workflowLintActionCache(file, make(map[string]*actioncache.ActionCache))
 	require.NotNil(t, cache)
 	assert.Equal(t, cachePath, cache.GetCachePath())
 	require.Contains(t, cache.Entries, "owner/action@v1.2.3")
@@ -726,8 +727,8 @@ func TestRunWorkflowLintAttributesGeneratedLockSitesPerUse(t *testing.T) {
 	require.NoError(t, os.WriteFile(lock, []byte("on: push\njobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n"+
 		"      - uses: actions/checkout@"+pin.SHA+" # "+pin.Version+"\n"+
 		"      - uses: actions/checkout@"+authoredSHA+" # v4.2.2\n"), 0o600))
-	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
-		var advisories []workflow.GitHubActionAdvisory
+	checker := actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
+		var advisories []actioncache.GitHubActionAdvisory
 		err := json.Unmarshal([]byte(`[{"ghsa_id": "GHSA-xxxx-xxxx-xxxx", "severity": "high", "vulnerabilities": [{
   "package": {"ecosystem": "actions", "name": "actions/checkout"}, "vulnerable_version_range": "< 999.0.0"
 }]}]`), &advisories)
