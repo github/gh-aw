@@ -620,6 +620,13 @@ skipped, err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
 - `github.com/github/gh-aw/pkg/atif` — Agent Telemetry Interchange Format log parsing
 - `github.com/github/gh-aw/pkg/actionpins` — action pin data and lookup helpers
 - `github.com/github/gh-aw/pkg/jsonutil` — compact JSON serialization helpers
+- `github.com/github/gh-aw/pkg/agentlogs` — agent log decoding
+- `github.com/github/gh-aw/pkg/nodejs` — Node.js execution
+- `github.com/github/gh-aw/pkg/wireshape` — wire-shape schema definitions
+- `github.com/github/gh-aw/pkg/workflow/feature/evals` — evaluation configuration
+- `github.com/github/gh-aw/pkg/workflow/feature/experiments` — experiment configuration
+- `github.com/github/gh-aw/pkg/workflow/feature/lsp` — language server configuration
+- `github.com/github/gh-aw/pkg/workflow/permissions` — workflow permission handling
 
 **Test-only**:
 - `github.com/github/gh-aw/pkg/testutil` — shared test fixtures and assertion helpers used by CLI package tests
@@ -880,7 +887,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `outcome_domain_breakdown.go` | `ComputeDomainBreakdowns` | `func ComputeDomainBreakdowns(reports []OutcomeReport) []DomainBreakdown` | ComputeDomainBreakdowns aggregates outcome metrics by label/domain. |
 | `packages.go` | `ExtractWorkflowPrivateSetting` | `func ExtractWorkflowPrivateSetting(content string) (bool, bool)` | ExtractWorkflowPrivateSetting extracts the private field from workflow content string. |
 | `pr_automerge.go` | `AutoMergePullRequestsLegacy` | `func AutoMergePullRequestsLegacy(repoSlug string, verbose bool) error` | AutoMergePullRequestsLegacy is the legacy function that auto-merges all open PRs (used by trial command for backward compatibility) |
-| `project_timezone.go` | `ConfigureProjectTimezone` | `func ConfigureProjectTimezone()` | ConfigureProjectTimezone applies the configured project timezone to CLI time rendering. |
+| `project_timezone.go` | `ConfigureProject` | `func ConfigureProject(ignoreVersion bool) error` | Configures project settings, including the project timezone. |
 | `token_usage_analyze.go` | `(*TokenUsageSummary).AvgDurationMs` | `func (*TokenUsageSummary).AvgDurationMs() int` | AvgDurationMs returns the average request duration in milliseconds |
 | `token_usage_analyze.go` | `(*TokenUsageSummary).ModelRows` | `func (*TokenUsageSummary).ModelRows() []ModelTokenUsageRow` | ModelRows returns the by-model data as sorted rows for console rendering |
 | `token_usage_analyze.go` | `(*TokenUsageSummary).TotalTokens` | `func (*TokenUsageSummary).TotalTokens() int` | TotalTokens returns the sum of all token types |
@@ -975,7 +982,7 @@ Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*Do
 | `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueOperation` | structs | Activation-time queue facts and operations observed in a run's job logs. |
 | `logs_usage_activity.go` | `LedgerActivity`, `LedgerCompactionActivity` | structs | Ledger mutations and repo-memory compaction statistics. |
 
-Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFiles`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
+Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, and `LatestRunNumber`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
 
 ### Additional exported report and analysis symbols
 

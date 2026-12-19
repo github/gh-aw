@@ -55,6 +55,10 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | `Branch` | struct | Git-backed ledger transport for one repository and branch. |
 | `Snapshot` | struct | One read of the queue branch: head, tree, raw data, and replayed state. |
 | `Publication` | struct | Outcome of one request publication, including `Committed` and `Recovered`. |
+| `NewWorkRequest` | struct | Payload, optional graph ID, node key, pool, worker profile, and priority for one independent Work submission. |
+| `MaxAttempts` | struct | Default and per-pool attempt limits for operator releases. |
+| `PredictionRequest`, `Prediction` | struct | Bounds and result of a dispatch prediction; a prediction is not a grant. |
+| `SnapshotReplay` | struct | Replayed activation snapshot, including its envelope, projection, finish intents, and optional prediction. |
 | `OperationsFor` | func type | Plans a request's operations against the current projection; re-run after each lost compare-and-swap. |
 | `CheckpointResult` | struct | Outcome of `Branch.Checkpoint`. |
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
@@ -80,11 +84,13 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Serialize` | `func Serialize(commits []QueueCommit) ([]byte, error)` | Encodes commits as canonical JSONL. |
-| `ReplayLog` | `func ReplayLog(data []byte) (Projection, error)` | Parses and replays a ledger file. |
+| `ReplayLog` | `func ReplayLog(ctx context.Context, data []byte) (Projection, error)` | Validates and replays operator-supplied ledger bytes. |
+| `ReplayLedger` | `func ReplayLedger(data []byte) (Projection, error)` | Parses and replays a ledger. |
+| `ReplaySnapshot` | `func ReplaySnapshot(ctx context.Context, data []byte, finishIntentsPath string, prediction *PredictionRequest) (SnapshotReplay, error)` | Validates and replays an activation snapshot, optionally reading finish intents and predicting dispatch. |
 | `NewProjection` | `func NewProjection() Projection` | Returns an empty projection. |
 | `AppendCommit` | `func AppendCommit(state Projection, commit QueueCommit) (Projection, error)` | Applies one commit to a cloned projection. |
 | `SerializeProjection` | `func SerializeProjection(state Projection) ([]byte, error)` | Serializes a projection in the Checkpoint `state` format, unpruned. |
-| `CheckpointCommit` | `func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, error)` | Builds a root Checkpoint commit that carries only records a later commit can read: live Work, its predecessors, terminal Work awaiting its Issue comment, their Claims, Dispatches, creators and gate Observations, and the newest `RetainedRequests` request IDs of the folded log. |
+| `CheckpointCommit` | `func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, error)` | Builds a root Checkpoint with live Work, predecessors, terminal Work awaiting its Issue comment, related Claims, Dispatches, creators and gate Observations, and up to 4096 recent request IDs from the folded log. |
 | `Projection.Clone` | `func (state Projection) Clone() Projection` | Copies projection maps and their top-level work, claim, and dispatch values for speculative appends; nested values such as work payload bytes remain shared. |
 | `Projection.CommittedRequest` | `func (state Projection) CommittedRequest(requestID string) (*QueueCommit, bool)` | Finds the commit for a request id. |
 | `Projection.OpenClaim` | `func (state Projection) OpenClaim(dispatch *DispatchState) *ClaimState` | Returns a dispatch's sole Claim while open, or nil once settled. |
@@ -118,6 +124,10 @@ Differential tests (`differential_*_test.go`) compare Go output byte for byte wi
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Branch.Read` | `func (b Branch) Read(ctx context.Context) (Snapshot, error)` | Reads and replays the queue branch. |
+| `Branch.SubmitWork` | `func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequest) (Publication, error)` | Submits one independent Work item from a JSON payload. |
+| `Branch.SubmitGraph` | `func (b Branch) SubmitGraph(ctx context.Context, actor Actor, works []byte) (Publication, error)` | Submits a JSON array of 1–256 complete Work operations. |
+| `Branch.CancelWork` | `func (b Branch) CancelWork(ctx context.Context, actor Actor, workIDs []string, reason string, availableOnly bool) (Publication, error)` | Cancels Work as an operator; `availableOnly` skips absent or unavailable items. |
+| `Branch.Release` | `func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason string, attempts MaxAttempts) (Publication, error)` | Releases a Dispatch and cancels Work whose attempts are exhausted. |
 | `Branch.Publish` | `func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error)` | Publishes one request with compare-and-swap retries. |
 | `Branch.Checkpoint` | `func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error)` | Replaces the log with one Checkpoint commit. |
 | `ParseSettings` | `func ParseSettings(data []byte) (Settings, error)` | Parses a `work_queue` settings object. |
@@ -144,7 +154,7 @@ data, err := os.ReadFile(workqueue.FileName)
 if err != nil {
 	panic(err)
 }
-state, err := workqueue.ReplayLog(data)
+state, err := workqueue.ReplayLog(ctx, data)
 if err != nil {
 	panic(err)
 }
@@ -159,7 +169,7 @@ Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; p
 
 ## Dependencies
 
-Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
+Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser` and `pkg/sliceutil`; wire-shape definitions use `pkg/wireshape`. Runtime code uses `pkg/constants`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
 
 ## Concurrency
 
