@@ -33,17 +33,23 @@ func requireAutoMergePR(autoMerge, createPR bool) error {
 var switchPRBranch = switchBranch
 
 func createPRWithChanges(ctx context.Context, branchPrefix, commitMessage, prTitle, prBody string, verbose, autoMerge bool) (string, error) {
+	return createPRWithBranch(ctx, newPRBranchName(branchPrefix), commitMessage, prTitle, prBody, verbose, autoMerge)
+}
+
+func newPRBranchName(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, rand.Intn(9000)+1000)
+}
+
+func createPRWithBranch(ctx context.Context, branchName, commitMessage, prTitle, prBody string, verbose, autoMerge bool) (string, error) {
 	if err := validatePRBody(prBody); err != nil {
 		return "", err
 	}
-	prHelpersLog.Printf("Creating PR with branch prefix: %s", branchPrefix)
 
 	currentBranch, err := getCurrentBranch()
 	if err != nil {
 		return "", fmt.Errorf("failed to get current branch: %w", err)
 	}
 
-	branchName := fmt.Sprintf("%s-%d", branchPrefix, rand.Intn(9000)+1000)
 	prHelpersLog.Printf("Creating branch: %s", branchName)
 	if err := createAndSwitchBranch(branchName, verbose); err != nil {
 		return "", fmt.Errorf("failed to create branch %s: %w", branchName, err)

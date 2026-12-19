@@ -479,6 +479,7 @@ type compileCmdOptions struct {
 	strict                    bool
 	requireSelfHostedRunners  bool
 	noLogo                    bool
+	split                     bool
 	trial                     bool
 	dependabot                bool
 	actionsLock               bool
@@ -529,6 +530,7 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 	workflowsDir, _ := cmd.Flags().GetString("workflows-dir")
 	noEmit, readOnly, noCheckUpdate := getCompileReadOnlyOptions(cmd)
 	noLogo, _ := cmd.Flags().GetBool("no-logo")
+	split, _ := cmd.Flags().GetBool("split")
 	purge, _ := cmd.Flags().GetBool("purge")
 	strict, _ := cmd.Flags().GetBool("strict")
 	requireSelfHostedRunners, _ := cmd.Flags().GetBool("require-self-hosted-runners")
@@ -570,11 +572,11 @@ func getCompileCmdOptions(cmd *cobra.Command) compileCmdOptions {
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	useSamples, _ := cmd.Flags().GetBool("use-samples")
 	return compileCmdOptions{
-		explicitBoolFlags: getExplicitDevelopmentBoolFlags(cmd),
+		explicitBoolFlags: getExplicitCompileBoolFlags(cmd),
 		engineOverride:    engineOverride, actionMode: actionMode, actionTag: actionTag, actionsRepo: actionsRepo, ghAwRef: ghAwRef,
 		dir: dir, workflowsDir: workflowsDir, logicalRepo: logicalRepo, scheduleSeed: scheduleSeed, priorManifestFile: priorManifestFile, mcpProgressFile: mcpProgressFile,
 		environment: environment, dryRun: dryRun, allowExperimental: allowExperimental,
-		validate: validate, watch: watch, noEmit: noEmit, readOnly: readOnly, noLogo: noLogo, purge: purge, strict: strict, requireSelfHostedRunners: requireSelfHostedRunners, trial: trial, dependabot: dependabot,
+		validate: validate, watch: watch, noEmit: noEmit, readOnly: readOnly, noLogo: noLogo, split: split, purge: purge, strict: strict, requireSelfHostedRunners: requireSelfHostedRunners, trial: trial, dependabot: dependabot,
 		workers:     workers,
 		actionsLock: actionsLock, sbom: sbom, forceOverwrite: forceOverwrite, refreshStopTime: refreshStopTime, forceRefreshActionPins: forceRefreshActionPins, forceRefreshContainerPins: forceRefreshContainerPins, allowActionRefs: allowActionRefs,
 		zizmor: zizmor, poutine: poutine, actionlint: actionlint, skipLint: skipLint, runnerGuard: runnerGuard, syft: syft, grype: grype, grant: grant, yamllint: yamllint, shellcheck: shellcheck,
@@ -602,9 +604,9 @@ func getCompileReadOnlyOptions(cmd *cobra.Command) (noEmit, readOnly, noCheckUpd
 	return noEmit || readOnly, readOnly, noCheckUpdate || readOnly
 }
 
-func getExplicitDevelopmentBoolFlags(cmd *cobra.Command) map[string]bool {
+func getExplicitCompileBoolFlags(cmd *cobra.Command) map[string]bool {
 	flags := make(map[string]bool)
-	for _, name := range cli.DryRunRequiredBoolFlags() {
+	for _, name := range append(cli.DryRunRequiredBoolFlags(), "split") {
 		if cmd.Flags().Changed(name) {
 			flags[name], _ = cmd.Flags().GetBool(name)
 		}
@@ -638,7 +640,7 @@ func (o *compileCmdOptions) toCompileConfig(args []string) cli.CompileConfig {
 		Workers:           o.workers,
 		MarkdownFiles:     args, Verbose: o.verbose, EngineOverride: o.engineOverride, ActionMode: o.actionMode, ActionTag: o.actionTag,
 		ActionsRepo: o.actionsRepo, Validate: o.validate, Watch: o.watch, WorkflowDir: o.workflowDir(),
-		NoEmit: o.noEmit, ReadOnly: o.readOnly, NoLogo: o.noLogo, Purge: o.purge, TrialMode: o.trial, TrialLogicalRepoSlug: o.logicalRepo, Strict: o.strict,
+		NoEmit: o.noEmit, ReadOnly: o.readOnly, NoLogo: o.noLogo, Split: o.split, Purge: o.purge, TrialMode: o.trial, TrialLogicalRepoSlug: o.logicalRepo, Strict: o.strict,
 		RequireSelfHostedRunners: o.requireSelfHostedRunners,
 		EnvironmentOverride:      o.environment, DryRun: o.dryRun, AllowExperimental: o.allowExperimental,
 		Dependabot: o.dependabot, ActionsLock: o.actionsLock, SBOM: o.sbom, ForceOverwrite: o.forceOverwrite, RefreshStopTime: o.refreshStopTime, ForceRefreshActionPins: o.forceRefreshActionPins, ForceRefreshContainerPins: o.forceRefreshContainerPins,
@@ -944,6 +946,7 @@ func configureCompileBuildFlags() {
 	compileCmd.Flags().Bool("read-only", false, "Compile untrusted workflows without filesystem or command side effects")
 	_ = compileCmd.Flags().MarkHidden("read-only")
 	compileCmd.Flags().Bool("no-logo", false, "Omit the ASCII logo from generated workflow headers")
+	compileCmd.Flags().Bool("split", false, "Compile a central reusable workflow for deploy --split (preserved on recompile; use --split=false to restore ordinary triggers)")
 	compileCmd.Flags().Bool("purge", false, "Delete .lock.yml files that were not regenerated during compilation (only when no specific files are provided)")
 	compileCmd.Flags().Bool("strict", false, "Override frontmatter to enforce strict mode validation for all workflows (enforces action pinning, network config, safe-outputs, disallows write permissions and deprecated fields). Note: Workflows default to strict mode unless frontmatter sets strict: false")
 	compileCmd.Flags().Bool("dry-run", false, "Compile with strict validation, shellcheck, and model checks; reject existing and added medium-or-higher scanner findings; ignore low severity and zizmor secrets-outside-env; Docker-based scanners are opt-in; report gate/scanner coverage; disable custom jobs and compiler-managed GitHub mutations, stage safe outputs, and record dry_run in aw_info.json; omit authored steps and post-steps from emitted locks so separate dispatch cannot execute them; reject pre-steps, pre-agent-steps, on.steps, mcp-scripts, custom MCP servers, and authored OIDC permissions; agent shell commands and custom credentials remain unverified; does not authorize execution, upload, or dispatch workflows")

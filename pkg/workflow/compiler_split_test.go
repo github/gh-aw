@@ -1,0 +1,212 @@
+package workflow
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+)
+
+func compileSplitFixture(t *testing.T, version, events, permissions, prompt string) []byte {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	path := filepath.Join(dir, "doctor.md")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("Central shared instruction."), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("---\non:\n"+events+"\nengine: copilot\npermissions:\n  contents: read\n"+permissions+"imports:\n  - shared.md\n---\n# Doctor\n"+prompt+"\n"), 0600))
+	compiler := NewFileCompiler(CompilerOptions{Split: true, Lint: true, WorkflowIdentifier: ".github/workflows/doctor.md", Version: version, ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+	compiler.gitRoot = root
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "doctor.lock.yml"))
+	require.NoError(t, err)
+	return lock
+}
+
+func fixtureCaller(t *testing.T, callee []byte, version string, events ...string) []byte {
+	t.Helper()
+	plan, err := NewSplitCallerPlan(callee, "central/ops", ".github/workflows/doctor.lock.yml", "channels/stable", version, events)
+	require.NoError(t, err)
+	caller, err := plan.Render("apps/consumer", ".github/workflows/doctor.md")
+	require.NoError(t, err)
+	return caller
+}
+
+func TestSplitFleet(t *testing.T) {
+	const events = "  push:\n    branches: [main]\n  workflow_dispatch:"
+	callee := compileSplitFixture(t, "v1.0.0", events, "", "Private instructions.")
+	require.Contains(t, string(callee), "Central shared instruction.")
+	base := fixtureCaller(t, callee, "v1.0.0")
+	require.NotContains(t, string(base), "instruction")
+	require.Contains(t, string(base), "central/ops/.github/workflows/doctor.lock.yml@channels/stable")
+	require.Contains(t, string(base), "secrets.COPILOT_GITHUB_TOKEN")
+	prompt := compileSplitFixture(t, "v1.0.0", events, "", "Changed prompt. Never print secrets.EXAMPLE.")
+	upgrade := compileSplitFixture(t, "v2.0.0", events, "", "Changed prompt.")
+	breaking := compileSplitFixture(t, "v2.0.0", events, "  packages: read\n", "Changed prompt.")
+	fleet := make([][]byte, 100)
+	deploy := func(candidate, first []byte, want int) {
+		t.Helper()
+		prs := 0
+		for i, old := range fleet {
+			next := candidate
+			if i == 0 && first != nil {
+				next = first
+			}
+			if CompareSplitCaller(old, next) != "compatible" {
+				fleet[i] = next
+				prs++
+			}
+		}
+		require.Equal(t, want, prs)
+	}
+	deploy(base, nil, 100)
+	deploy(fixtureCaller(t, prompt, "v1.0.0"), nil, 0)
+	next := fixtureCaller(t, upgrade, "v2.0.0")
+	deploy(next, nil, 0)
+	deploy(fixtureCaller(t, []byte(strings.ReplaceAll(string(upgrade), "Changed prompt.", "Different implementation.")), "v2.0.0"), nil, 0)
+	deploy(append([]byte("# docs\n"), next...), nil, 0)
+	require.Equal(t, base, fleet[0])
+	deploy(next, fixtureCaller(t, upgrade, "v2.0.0", "push"), 1)
+	next = fixtureCaller(t, breaking, "v2.0.0")
+	deploy(next, nil, 100)
+	deploy([]byte(strings.ReplaceAll(string(next), `"split_format_version":1`, `"split_format_version":2`)), nil, 100)
+}
+
+func TestSplitRejectsWorkflowCall(t *testing.T) {
+	for _, triggers := range []string{"workflow_call", "{push: {branches: [main]}, workflow_call: null}", "\n  push: {branches: [main]}\n  workflow_call:\n    secrets:\n      BOT_TOKEN:\n        required: true"} {
+		path := filepath.Join(t.TempDir(), "shared.md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: "+triggers+"\n---\n# Shared\nReview."), 0600))
+		opts := CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"}
+		require.ErrorContains(t, NewFileCompiler(opts).CompileWorkflow(path), "--split generates its own on.workflow_call")
+		require.NoFileExists(t, filepath.Join(filepath.Dir(path), "shared.lock.yml"))
+		opts.Split = false
+		require.NoError(t, NewFileCompiler(opts).CompileWorkflow(path))
+	}
+}
+
+func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
+	for _, tc := range []struct {
+		feature, frontmatter, repoConfig string
+	}{
+		{"model-routing.adaptive", "model-routing:\n  adaptive: true", ""},
+		{"model-routing.adaptive", "", `{"model_routing":{"adaptive":true}}`},
+		{"safe-outputs.request-continuation.route: dispatch", "safe-outputs:\n  request-continuation:\n    route: dispatch\n    workflow: follow-up", ""},
+		{"pre-steps", "pre-steps:\n  - run: echo prepare", ""},
+		{"tools.work-queue", "tools:\n  work-queue:\n    worker: true", ""},
+		{"GitHub Enterprise Server compatibility mode", "", `{"ghes":true}`},
+	} {
+		t.Run(tc.feature, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, ".github", "workflows")
+			require.NoError(t, os.MkdirAll(dir, 0755))
+			if tc.repoConfig != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, RepoConfigFileName), []byte(tc.repoConfig), 0600))
+			}
+			target := "---\non:\n  workflow_dispatch:\n    inputs:\n      gh_aw_continuation:\n        type: string\n---\nFollow up.\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "follow-up.md"), []byte(target), 0600))
+			path := filepath.Join(dir, "triage.md")
+			source := "---\non: workflow_dispatch\nengine: copilot\npermissions:\n  contents: read\n" + tc.frontmatter + "\n---\nTriage.\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			compiler := NewFileCompiler(CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+			compiler.gitRoot = root
+			err := compiler.CompileWorkflow(path)
+			require.ErrorContains(t, err, "split compilation")
+			require.ErrorContains(t, err, tc.feature)
+			require.NoFileExists(t, filepath.Join(dir, "triage.lock.yml"))
+		})
+	}
+}
+
+func TestSplitSlashCommand(t *testing.T) {
+	callee := compileSplitFixture(t, "v1.0.0", "  slash_command:\n    name: inspect", "", "Review.")
+	caller := fixtureCaller(t, callee, "v1", "issue_comment")
+	require.Contains(t, string(caller), "issue_comment:")
+	require.NotContains(t, string(caller), "check_membership")
+	require.Contains(t, string(callee), "check_membership")
+	require.Contains(t, string(callee), "check_command_position")
+}
+
+func TestSplitTypedContract(t *testing.T) {
+	sign := func(declaration string) string {
+		t.Helper()
+		var events map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(declaration), &events))
+		call, err := splitInterface(events, nil)
+		require.NoError(t, err)
+		hash, err := newSplitContract(call, events, map[string]string{}).signature()
+		require.NoError(t, err)
+		return hash
+	}
+	base := "workflow_dispatch:\n  inputs:\n    flag: {type: boolean, default: false, required: true}\n    body: {type: string}"
+	hash := sign(base)
+	require.Equal(t, hash, sign("workflow_dispatch:\n  inputs:\n    body: {type: string}\n    flag: {required: true, default: false, type: boolean}"))
+	for _, change := range []string{"flag", "false", "true", "string"} {
+		replacement := map[string]string{"flag": "option", "false": "true", "true": "false", "string": "number"}[change]
+		require.NotEqual(t, hash, sign(strings.Replace(base, change, replacement, 1)))
+	}
+	_, err := splitInterface(map[string]any{"workflow_dispatch": map[string]any{"inputs": map[string]any{"split_signature": map[string]any{"type": "string"}}}}, nil)
+	require.ErrorContains(t, err, "reserved")
+}
+
+func TestSplitGate(t *testing.T) {
+	callee := compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:\n    inputs:\n      enabled:\n        type: boolean\n        default: false", "", "Check.")
+	require.Contains(t, string(fixtureCaller(t, callee, "v1.0.0")), "inputs['enabled']")
+	var doc struct {
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Needs any    `yaml:"needs"`
+			Steps []struct {
+				Run string            `yaml:"run"`
+				Env map[string]string `yaml:"env"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(callee, &doc))
+	for name, job := range doc.Jobs {
+		if name == "split_contract" {
+			continue
+		}
+		require.Contains(t, job.Needs, "split_contract", name)
+		require.Contains(t, job.If, "needs.split_contract.result == 'success'", name)
+	}
+	step := doc.Jobs["split_contract"].Steps[0]
+	signature := step.Env["EXPECTED_SIGNATURE"]
+	for _, tc := range []struct {
+		signature, format string
+		pass              bool
+	}{{signature, "1", true}, {"", "", false}, {strings.ToUpper(signature), "1", false}, {signature, "01", false}, {signature, "2", false}, {"bad\n::warning::bad", "1", false}} {
+		cmd := exec.Command("bash", "-c", step.Run)
+		cmd.Env = []string{"GITHUB_OUTPUT=" + filepath.Join(t.TempDir(), "output"), "CALLER=target/repo", "CALLEE=shared/repo", "CALLEE_SHA=abc", "EXPECTED_SIGNATURE=" + signature, "EXPECTED_FORMAT=1", "RECEIVED_SIGNATURE=" + tc.signature, "RECEIVED_FORMAT=" + tc.format, "GITHUB_EVENT_NAME=workflow_dispatch", "ALLOWED_EVENTS=workflow_dispatch"}
+		out, err := cmd.CombinedOutput()
+		if tc.pass {
+			require.NoError(t, err, string(out))
+		} else {
+			require.Error(t, err)
+			require.Contains(t, string(out), "SPLIT_CONTRACT_INCOMPATIBLE")
+		}
+	}
+}
+
+// Split compilation forces inlined imports; the lock hash must still match the
+// hash computed from the Markdown as written, or the callee looks stale.
+func TestSplitFrontmatterHashMatchesSource(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	path := filepath.Join(dir, "doctor.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\non:\n  schedule: daily\nengine: copilot\npermissions:\n  contents: read\n---\n# Doctor\n"), 0600))
+	compiler := NewFileCompiler(CompilerOptions{Split: true, WorkflowIdentifier: ".github/workflows/doctor.md", Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+	compiler.gitRoot = root
+	require.NoError(t, compiler.CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "doctor.lock.yml"))
+	require.NoError(t, err)
+
+	want, err := parser.ComputeFrontmatterHashFromFile(path, parser.NewImportCache(root))
+	require.NoError(t, err)
+	require.Contains(t, string(lock), `"frontmatter_hash":"`+want+`"`)
+}

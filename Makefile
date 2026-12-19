@@ -1512,6 +1512,13 @@ recompile: schemas
 	./$(BINARY_NAME) compile --validate --verbose --purge --schedule-seed github/gh-aw
 #	./$(BINARY_NAME) compile --dir pkg/cli/workflows --validate --verbose --purge
 
+# The ref must already contain the compiled central reusable workflow.
+.PHONY: deploy-split-workflow-health
+deploy-split-workflow-health: build
+	@test -n "$(SPLIT_HEALTH_REF)" || { echo 'Set SPLIT_HEALTH_REF to a published central workflow ref.' >&2; exit 1; }
+	./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
+		--repo githubnext/gh-aw-test --split-events schedule
+
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows
 compile-cli-workflows:
