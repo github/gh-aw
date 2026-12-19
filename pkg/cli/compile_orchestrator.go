@@ -125,7 +125,10 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		if err != nil {
 			return nil, err
 		}
-		config.MarkdownFiles = expandedFiles
+		config.MarkdownFiles = skipSplitCompileTargets(expandedFiles, workflowDir)
+		if len(config.MarkdownFiles) == 0 {
+			return nil, outputResults(stats, &validationResults, config)
+		}
 	}
 
 	// Create and configure compiler

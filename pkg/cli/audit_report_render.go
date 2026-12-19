@@ -91,6 +91,9 @@ func renderConsoleOverview(data AuditData) {
 		data.Overview.Event,
 		renderConsoleEngineInfo(data.EngineConfig),
 	)
+	if data.EngineConfig != nil && data.EngineConfig.Split != nil {
+		fmt.Fprintf(os.Stderr, "  split: %s\n", data.EngineConfig.Split.summary())
+	}
 }
 
 func renderConsoleStatusIcon(conclusion string) string {

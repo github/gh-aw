@@ -49,6 +49,28 @@ const (
 //go:embed schemas/github-workflow.json
 var githubWorkflowSchema string
 
+// Resolve the mode on the file snapshot, before parsing decides whether to
+// inline imports. Never carry an inherited mode to the next file in a batch.
+func (c *Compiler) diskInputsFor(path string) fileInputs {
+	file := c.inputsFor(path)
+	if c.splitSet || c.split || c.stringInput || c.verifyAuthorization {
+		return file
+	}
+	lock := stringutil.MarkdownToLockFile(path)
+	if c.worker != nil {
+		c.worker.reads.recordPath(lock)
+	}
+	if info, err := os.Lstat(lock); err == nil && info.Mode().IsRegular() {
+		metadata, err := ReadLockMetadataFromHeader(lock)
+		if err != nil {
+			workflowLog.Printf("Cannot read prior lock metadata for %s: %v", lock, err)
+		} else if metadata != nil && metadata.SplitMetadata != nil {
+			file.inheritedSplit = metadata.CompilationMode == "split" && metadata.SplitRole == "callee"
+		}
+	}
+	return file
+}
+
 // CompileWorkflow compiles a workflow markdown file into a GitHub Actions YAML file.
 // It reads the file from disk, parses frontmatter and markdown sections, and generates
 // the corresponding workflow YAML. Returns the compiled workflow data or an error.
@@ -65,7 +87,7 @@ var githubWorkflowSchema string
 func (c *Compiler) CompileWorkflow(markdownPath string) error {
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
-	file := c.inputsFor(markdownPath)
+	file := c.diskInputsFor(markdownPath)
 	workflowData, err := c.parseFile(file)
 	if err != nil {
 		// ParseWorkflowFile already returns formatted compiler errors; pass them through.
@@ -100,6 +122,7 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
 	inputs := c.compilerInputs
+	inputs.split = c.split || file.inheritedSplit
 	inputs.ctx, inputs.markdownPath = file.ctx, file.path
 	inputs.workflowIdentifier, inputs.repositorySlug = file.identifier, file.repositorySlug
 	inputs.stringInput = inputs.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
@@ -671,7 +694,7 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
-	return c.compileWorkflowData(workflowData, c.inputsFor(markdownPath), c.workflowOutput())
+	return c.compileWorkflowData(workflowData, c.diskInputsFor(markdownPath), c.workflowOutput())
 }
 
 func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInputs, output workflowOutput) (*CompileResult, error) {

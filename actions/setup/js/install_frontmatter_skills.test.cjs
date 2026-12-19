@@ -158,9 +158,16 @@ describe("install_frontmatter_skills", () => {
 
     await script.main();
 
-    expect(global.exec.exec).toHaveBeenNthCalledWith(1, "gh", ["skill", "install", "githubnext/skills", "--all", "--pin", "abc123", "--agent", "claude-code", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
-    expect(global.exec.exec).toHaveBeenNthCalledWith(2, "gh", ["skill", "install", "githubnext/skills", "review/security", "--pin", "def456", "--agent", "claude-code", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
-    expect(global.exec.exec).toHaveBeenNthCalledWith(3, "gh", ["skill", "install", "${{ inputs.skill_ref }}", "--agent", "claude-code", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
+    const calls = global.exec.exec.mock.calls.map(([, args]) => args);
+    const installDirs = calls.map(args => args[args.indexOf("--dir") + 1]);
+    expect(installDirs).toHaveLength(3);
+    expect(new Set(installDirs).size).toBe(3);
+    expect(installDirs.every(directory => path.basename(directory).startsWith("gh-aw-skill-install-skills-"))).toBe(true);
+    expect(calls).toEqual([
+      ["skill", "install", "githubnext/skills", "--all", "--pin", "abc123", "--agent", "claude-code", "--dir", installDirs[0], "--force"],
+      ["skill", "install", "githubnext/skills", "review/security", "--pin", "def456", "--agent", "claude-code", "--dir", installDirs[1], "--force"],
+      ["skill", "install", "${{ inputs.skill_ref }}", "--agent", "claude-code", "--dir", installDirs[2], "--force"],
+    ]);
     expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringMatching(/^<details>\n<summary>Skill install details<\/summary>/));
     expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('["githubnext/skills@abc123","githubnext/skills/review/security@def456","${{ inputs.skill_ref }}"]'));
   });
@@ -169,8 +176,9 @@ describe("install_frontmatter_skills", () => {
     process.env.GH_AW_SKILL_DIR = ".claude/skills";
     process.env.GH_AW_SKILL_INSTALL_INDEX = "1";
     process.env.GH_AW_FRONTMATTER_SKILLS = "owner/skills/a@abc123";
-    global.exec.exec = vi.fn().mockImplementation(async () => {
-      const directory = path.join(tempRoot, ".claude/skills/a");
+    global.exec.exec = vi.fn().mockImplementation(async (_command, args) => {
+      const installDir = args[args.indexOf("--dir") + 1];
+      const directory = path.join(installDir, "a");
       fs.mkdirSync(directory, { recursive: true });
       fs.writeFileSync(path.join(directory, "SKILL.md"), "PRIVATE_SKILL");
       return 0;
@@ -180,6 +188,28 @@ describe("install_frontmatter_skills", () => {
     expect(JSON.parse(history)).toEqual([{ name: "a", digest: expect.stringMatching(/^sha256:[0-9a-f]{64}$/), source: "frontmatter-1" }]);
     expect(history).not.toContain("PRIVATE_SKILL");
     expect(history).not.toContain("owner/skills");
+  });
+
+  it("records a successful receipt when installed content is unchanged", async () => {
+    process.env.GH_AW_SKILL_DIR = ".claude/skills";
+    process.env.GH_AW_SKILL_INSTALL_INDEX = "2";
+    process.env.GH_AW_FRONTMATTER_SKILLS = "owner/skills/a@abc123";
+    const destination = path.join(tempRoot, ".claude/skills/a");
+    fs.mkdirSync(destination, { recursive: true });
+    fs.writeFileSync(path.join(destination, "SKILL.md"), "UNCHANGED_SKILL");
+    global.exec.exec = vi.fn().mockImplementation(async (_command, args) => {
+      const installDir = args[args.indexOf("--dir") + 1];
+      const directory = path.join(installDir, "a");
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, "SKILL.md"), "UNCHANGED_SKILL");
+      return 0;
+    });
+
+    await script.main();
+
+    const history = JSON.parse(fs.readFileSync(path.join(tempRoot, "skill_install_history.json"), "utf8"));
+    expect(history).toEqual([{ name: "a", digest: expect.stringMatching(/^sha256:[0-9a-f]{64}$/), source: "frontmatter-2" }]);
+    expect(fs.readFileSync(path.join(destination, "SKILL.md"), "utf8")).toBe("UNCHANGED_SKILL");
   });
 
   it("installs private skill files unchanged without fetching metadata or caching descriptions", async () => {
@@ -235,7 +265,9 @@ describe("install_frontmatter_skills", () => {
 
     await script.main();
 
-    expect(global.exec.exec).toHaveBeenCalledWith("gh", ["skill", "install", "githubnext/skills", "--all", "--pin", "abc123", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
+    const args = global.exec.exec.mock.calls[0][1];
+    expect(args).toEqual(["skill", "install", "githubnext/skills", "--all", "--pin", "abc123", "--dir", args[args.indexOf("--dir") + 1], "--force"]);
+    expect(path.basename(args[args.indexOf("--dir") + 1]).startsWith("gh-aw-skill-install-skills-")).toBe(true);
   });
 
   it("records failures without throwing when skill install fails", async () => {
@@ -258,6 +290,8 @@ describe("install_frontmatter_skills", () => {
 
     await script.main();
 
-    expect(global.exec.exec).toHaveBeenCalledWith("gh", ["skill", "install", "skills/rig", "rig", "--from-local", "--agent", "claude-code", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
+    const args = global.exec.exec.mock.calls[0][1];
+    expect(args).toEqual(["skill", "install", "skills/rig", "rig", "--from-local", "--agent", "claude-code", "--dir", args[args.indexOf("--dir") + 1], "--force"]);
+    expect(path.basename(args[args.indexOf("--dir") + 1]).startsWith("gh-aw-skill-install-skills-")).toBe(true);
   });
 });

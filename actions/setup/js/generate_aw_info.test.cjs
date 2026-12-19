@@ -254,6 +254,21 @@ describe("generate_aw_info.cjs", () => {
     });
   });
 
+  it("records the split callee's contract and compiler version alongside its immutable identity", async () => {
+    const signature = `sha256:${"c".repeat(64)}`;
+    vi.stubEnv("GH_AW_SPLIT_SIGNATURE", signature);
+    vi.stubEnv("GH_AW_SPLIT_FORMAT_VERSION", "1");
+    vi.stubEnv("GH_AW_SPLIT_CALLEE_VERSION", "v2.0.0");
+    vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
+    await main(mockCore, mockContext);
+    expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).toMatchObject({
+      split_signature: signature,
+      split_format_version: 1,
+      split_callee_version: "v2.0.0",
+      workflow_sha: "a".repeat(40),
+    });
+  });
+
   it("records the executing reusable workflow separately from its caller in the same run", async () => {
     const callerRef = "github/my-repo/.github/workflows/caller.yml@refs/heads/main";
     const executingRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
@@ -278,6 +293,7 @@ describe("generate_aw_info.cjs", () => {
     expect(String(info.run_id)).toBe(info.context.run_id);
     expect(info.workflow_id).not.toBe(info.context.workflow_id);
     expect(info.workflow_call_id).not.toBe(info.context.workflow_call_id);
+    expect(info).not.toHaveProperty("split_signature");
   });
 
   it("uses reusable workflow inputs for caller metadata while retaining trigger identifiers", async () => {

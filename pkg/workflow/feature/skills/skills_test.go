@@ -12,6 +12,44 @@ import (
 
 const testSkillSHA = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 
+func TestSkillConditions(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   any
+		want    *skills.Condition
+		wantErr string
+	}{
+		{"literal", true, &skills.Condition{Op: "true"}, ""},
+		{"grouped operands", "${{ (experiments.review) == ('treatment') }}", &skills.Condition{Op: "==", Experiment: "review", Variant: "treatment"}, ""},
+		{"literal left bracket reference", "${{ ('treatment') != (experiments['review']) }}", &skills.Condition{Op: "!=", Experiment: "review", Variant: "treatment"}, ""},
+		{"logical", "${{ !(experiments.review == 'control') }}", &skills.Condition{Op: "!", Args: []*skills.Condition{{Op: "==", Experiment: "review", Variant: "control"}}}, ""},
+		{"wrong type", 1, nil, "skills[0].enabled"},
+		{"unwrapped", "true", nil, "skills[0].enabled"},
+		{"unknown context", "${{ github.ref == 'main' }}", nil, "skills[0].enabled"},
+		{"empty variant", "${{ experiments.review == '' }}", nil, "skills[0].enabled"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := skills.Decode([]any{map[string]any{"skill": "skills/review", "enabled": tt.value}})
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.References[0].Enabled)
+			require.NoError(t, cfg.ValidateConditions(map[string][]string{"review": {"control", "treatment"}}))
+		})
+	}
+	for _, tt := range []struct{ expr, want string }{
+		{"${{ experiments.other == 'control' }}", `skills[0].enabled: undeclared experiment "other"`},
+		{"${{ experiments.review == 'missing' }}", `skills[0].enabled: unknown variant "missing"`},
+	} {
+		cfg, err := skills.Decode([]any{map[string]any{"skill": "skills/review", "enabled": tt.expr}})
+		require.NoError(t, err)
+		require.ErrorContains(t, cfg.ValidateConditions(map[string][]string{"review": {"control"}}), tt.want)
+	}
+}
+
 func TestDecode_EntryForms(t *testing.T) {
 	t.Run("nil and empty slices return zero Config", func(t *testing.T) {
 		for _, input := range []any{nil, []any{}} {

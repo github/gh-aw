@@ -237,6 +237,9 @@ func handleFileDeleted(mdFile string, verbose bool) {
 
 	// Check if the lock file exists and remove it
 	if _, err := os.Stat(lockFile); err == nil {
+		if protectSplitCaller(lockFile) {
+			return
+		}
 		if err := os.Remove(lockFile); err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Failed to remove lock file %s: %v", lockFile, err)))
