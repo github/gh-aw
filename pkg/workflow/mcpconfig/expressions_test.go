@@ -92,6 +92,24 @@ func TestMCPCompatibilityDiagnosticsOrderingAndPrivacy(t *testing.T) {
 	assert.NotContains(t, strings.Join(warnings, "\n"), "secret-")
 }
 
+func TestMCPNamedExpressionBindings(t *testing.T) {
+	t.Parallel()
+	config := &parser.RegistryMCPServerConfig{
+		Headers: map[string]string{"Authorization": "Bearer ${{ secrets.TOKEN }}"},
+		Env:     map[string]string{"HOST": "${{ env.SERVER }}"},
+	}
+	header, secrets := ReplaceExpressions(config.Headers["Authorization"], true)
+	assert.Equal(t, `Bearer \${TOKEN}`, header)
+	assert.Equal(t, map[string]string{"TOKEN": "${{ secrets.TOKEN }}"}, secrets)
+	host, env := ReplaceExpressions(config.Env["HOST"], true)
+	assert.Equal(t, `\${SERVER}`, host)
+	assert.Equal(t, map[string]string{"SERVER": "${{ env.SERVER }}"}, env)
+	assert.Equal(t, map[string]string{
+		"TOKEN":  "${{ secrets.TOKEN }}",
+		"SERVER": "${{ env.SERVER }}",
+	}, ExpressionBindings(config))
+}
+
 func TestMCPExpressionBindingNormalization(t *testing.T) {
 	config := &parser.RegistryMCPServerConfig{
 		Headers: map[string]string{"X-Spaced": "${{ github.ref }}", "X-Compact": "${{github.ref}}"},

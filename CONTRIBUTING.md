@@ -447,6 +447,13 @@ commands and label events. It handles source diagnostics, merges conditions
 with an existing `if`, and tries schedules after shorthand. The editor tries
 schedules first and rejects expansions that would discard conditions.
 
+### MCP server expressions
+
+Keep expression diagnostics and runner bindings in [mcpconfig](pkg/workflow/mcpconfig/README.md).
+The package returns references, not secret values. The compiler renders the
+configuration, and startup substitutes runner values after parsing JSON.
+Escaped gateway references stay deferred to the gateway.
+
 ## 📋 Dependency License Policy
 
 This project uses an MIT license and only accepts dependencies with compatible licenses.
