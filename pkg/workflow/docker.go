@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -276,11 +277,11 @@ func applyContainerPinsWithPins(images []string, workflowData engineInput, pins 
 				repo, tag = img[:idx], img[idx+1:]
 			}
 			if pins.recordResolutionFailure != nil {
-				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
+				pins.recordResolutionFailure(pinFailure{ResolutionFailure: actionpins.ResolutionFailure{
 					Repo:      repo,
 					Ref:       tag,
 					ErrorType: "container_pin_not_found",
-				})
+				}})
 			}
 		}
 	}

@@ -242,6 +242,13 @@ fmt.Println(console.FormatInfoMessage("Processing workflow..."))
 fmt.Fprintln(os.Stderr, console.FormatErrorMessage(err.Error()))
 ```
 
+#### Action pinning and lint
+
+Use the parsed source and the current build's pin evidence for lint. The lock
+manifest records each distinct failure once, so it cannot tell whether an author
+and the compiler both chose the same unresolved reference. Lint must still check
+the author's reference, even when the compiler's fallback is exempt.
+
 #### File Organization
 
 The agent follows these principles:

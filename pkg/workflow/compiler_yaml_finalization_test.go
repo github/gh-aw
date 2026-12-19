@@ -109,9 +109,9 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	image := GHAWManifestContainer{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
 	image.PinnedImage = image.Image + "@" + image.Digest
 	pins.recordDockerImages([]string{image.Image}, []GHAWManifestContainer{image})
-	failure := GHAWManifestResolutionFailure{Repo: "example/build", Ref: "v2", ErrorType: "pin_not_found"}
-	pins.recordActionResolutionFailure(failure)
-	pins.recordActionResolutionFailure(failure)
+	failure := actionpins.ResolutionFailure{Repo: "example/build", Ref: "v2", ErrorType: actionpins.ResolutionErrorTypePinNotFound}
+	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
+	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure})
 	doc := yamlFinalization{
 		header:    run.headerInputs(data),
 		data:      data,
@@ -128,7 +128,8 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	require.True(t, manifest.Admission)
 	require.Equal(t, []GHAWManifestContainer{image}, manifest.Containers)
 	require.Equal(t, []GHAWManifestResolutionFailure{
-		failure, {Repo: "example/source", Ref: "v1", ErrorType: "pin_not_found"},
+		{Repo: "example/build", Ref: "v2", ErrorType: "pin_not_found"},
+		{Repo: "example/source", Ref: "v1", ErrorType: "pin_not_found"},
 	}, manifest.ResolutionFailures)
 	expected := []string{selector, "${{ secrets[inputs.other] }}", "${{ secrets[vars.name] }}"}
 	require.Equal(t, expected, doc.inventory.dynamicSecretReferences)
