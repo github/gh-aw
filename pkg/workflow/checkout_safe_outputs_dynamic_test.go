@@ -130,6 +130,140 @@ func TestSafeOutputDynamicCheckoutDoesNotInheritAnotherEntryApp(t *testing.T) {
 	require.NotContains(t, steps, "GH_AW_DYNAMIC_TOKEN: ${{ steps.checkout-safe-output-app-token-0.outputs.token }}", "entry-scoped write credentials must not leak to other runtime repositories")
 }
 
+func TestRuntimeCheckoutManifestCredentialMetadata(t *testing.T) {
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true}
+	manager := NewCheckoutManager([]*CheckoutConfig{
+		{Repository: "${{ inputs.repo }}", Path: "single", GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}", LFS: true},
+		{Repository: "${{ inputs.repos }}", Path: "multiple", Multi: true, AllowedRepos: []string{"org/target"}, SafeOutputGitHubApp: app},
+	})
+	manager.keepCredentialsForPush = true
+	manager.unsignedPushRepositories = map[int]string{1: "org/target"}
+	step := strings.Join(manager.GenerateCheckoutManifestStep(func(action string) string { return action + "@test" }), "")
+	require.Contains(t, step, "GH_AW_CHECKOUT_LFS_0: \"true\"")
+	require.Contains(t, step, "GH_AW_CHECKOUT_EXPLICIT_0: ${{ (secrets.CHECKOUT_TOKEN) != '' }}")
+	require.Contains(t, step, "GH_AW_DYNAMIC_PUSH_REPO_1: \"org/target\"")
+	require.Contains(t, step, "GH_AW_DYNAMIC_PUSH_MINTED_1: ${{ steps.checkout-safe-output-app-token-1.outputs.token != '' }}")
+	require.NotContains(t, step, "GH_AW_DYNAMIC_EXPLICIT_1:")
+
+	single := NewCheckoutManager([]*CheckoutConfig{{Repository: "${{ inputs.repo }}", Path: "single", SafeOutputGitHubApp: app}})
+	single.keepCredentialsForPush = true
+	step = strings.Join(single.GenerateCheckoutManifestStep(func(action string) string { return action + "@test" }), "")
+	require.NotContains(t, step, "GH_AW_CHECKOUT_EXPLICIT_0:")
+}
+
+func TestExplicitCheckoutCredentialCondition(t *testing.T) {
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true}
+	for _, tc := range []struct {
+		name    string
+		config  CheckoutConfig
+		dynamic bool
+		want    string
+	}{
+		{"ordinary app", CheckoutConfig{GitHubApp: app, SafeOutputGitHubApp: app}, true, ""},
+		{"explicit token", CheckoutConfig{GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}"}, true, "${{ (secrets.CHECKOUT_TOKEN) != '' }}"},
+		{"literal token", CheckoutConfig{GitHubToken: "fixture"}, true, `"true"`},
+		{"fallback token", CheckoutConfig{GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}", GitHubApp: app, SafeOutputGitHubApp: app}, true, "${{ steps.checkout-safe-output-app-token-0.outputs.token == '' && steps.checkout-app-token-0.outputs.token == '' && (secrets.CHECKOUT_TOKEN) != '' }}"},
+		{"single checkout ignores safe output app", CheckoutConfig{GitHubToken: "fixture", SafeOutputGitHubApp: app}, false, `"true"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := NewCheckoutManager([]*CheckoutConfig{&tc.config})
+			require.Equal(t, tc.want, explicitCheckoutCredentialCondition(manager.ordered[0], 0, tc.dynamic))
+		})
+	}
+}
+
+func TestCompiledRuntimeCheckoutCredentialFixtures(t *testing.T) {
+	data, err := os.ReadFile("../../actions/setup/js/testdata/runtime_checkout_compiled_env.json")
+	require.NoError(t, err)
+	var fixtures map[string]map[string]string
+	require.NoError(t, json.Unmarshal(data, &fixtures))
+	for _, operation := range []string{"create-pull-request", "push-to-pull-request-branch"} {
+		for _, tc := range []struct{ name, allowlist, optional string }{
+			{"dynamic wildcard", `"test-owner/*"`, ""},
+			{"dynamic singleton optional mint", `"test-owner/test-repo"`, "      ignore-if-missing: true\n"},
+		} {
+			t.Run(operation+"/"+tc.name, func(t *testing.T) {
+				source := fmt.Sprintf(`---
+on:
+  workflow_dispatch:
+    inputs:
+      repositories:
+        type: string
+engine: copilot
+network: defaults
+permissions:
+  contents: read
+checkout:
+  - ref: main
+  - repository: ${{ inputs.repositories }}
+    multi: true
+    path: repos
+    allowed-repos: [%s]
+    github-app:
+      client-id: ${{ vars.READ_ID }}
+      private-key: ${{ secrets.READ_KEY }}
+      owner: test-owner
+      repositories: [test-repo]
+    safe-outputs-github-app:
+      client-id: ${{ vars.CHECKOUT_ID }}
+      private-key: ${{ secrets.CHECKOUT_KEY }}
+      owner: test-owner
+      repositories: [test-repo]
+%ssafe-outputs:
+  github-app:
+    client-id: ${{ vars.PR_ID }}
+    private-key: ${{ secrets.PR_KEY }}
+  %s:
+    target-repo: test-owner/test-repo
+    signed-commits: false
+---
+Test credentials.
+`, tc.allowlist, tc.optional, operation)
+				workflowPath := filepath.Join(t.TempDir(), "checkout.md")
+				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o644))
+				require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+				lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+				require.NoError(t, err)
+				var workflow struct {
+					Jobs map[string]struct {
+						Steps []struct {
+							Name string            `yaml:"name"`
+							ID   string            `yaml:"id"`
+							Env  map[string]string `yaml:"env"`
+							With map[string]string `yaml:"with"`
+						} `yaml:"steps"`
+					} `yaml:"jobs"`
+				}
+				require.NoError(t, yaml.Unmarshal(lock, &workflow))
+				actual := make(map[string]string)
+				permissions := make(map[string]string)
+				for _, step := range workflow.Jobs["safe_outputs"].Steps {
+					if step.ID == "checkout-app-token-1" || step.ID == "checkout-safe-output-app-token-1" {
+						permissions[step.ID] = step.With["permission-contents"]
+					}
+					if step.Name == "Build checkout manifest for safe-outputs handlers" {
+						for key, value := range step.Env {
+							if strings.HasPrefix(key, "GH_AW_DYNAMIC_") {
+								actual[key] = value
+							}
+						}
+					}
+					if step.Name == "Finalize runtime checkouts (1)" {
+						actual["GH_AW_DYNAMIC_TOKEN"] = step.Env["GH_AW_DYNAMIC_TOKEN"]
+					}
+				}
+				require.Equal(t, fixtures[tc.name], actual)
+				require.Equal(t, "read", permissions["checkout-app-token-1"])
+				if tc.name == "dynamic wildcard" {
+					require.Equal(t, "read", permissions["checkout-safe-output-app-token-1"])
+				} else {
+					require.Equal(t, "write", permissions["checkout-safe-output-app-token-1"])
+				}
+			})
+		}
+	}
+}
+
 func TestCompileSafeOutputDynamicCheckoutManifestAndAuth(t *testing.T) {
 	for _, operation := range []string{"create-pull-request", "push-to-pull-request-branch"} {
 		for _, staged := range []bool{false, true} {
@@ -247,6 +381,9 @@ func TestCompileUnsignedCheckoutAppPush(t *testing.T) {
 			{"dynamic singleton", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n", "write"},
 			{"dynamic singleton pattern", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n    allowed-repos: [org/tar*]\n", "write"},
 			{"dynamic multiple", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
+			{"dynamic head repository expression", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n    head-repo: ${{ inputs.repositories }}\n", "read"},
+			{"dynamic head token expression", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n    head-github-token: ${{ secrets.HEAD_TOKEN }}\n", "read"},
+			{"dynamic multiple without checkout write app", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
 			{"dynamic variable", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [\"${{ vars.CHECKOUT_REPOS }}\"]", "    signed-commits: false\n", "read"},
 			{"single expression", "repository: ${{ inputs.repositories }}", "    signed-commits: false\n", "read"},
 			{"disjoint expression", "repository: other/${{ inputs.repositories }}", "    signed-commits: false\n", "read"},
@@ -303,6 +440,10 @@ checkout:
 %s---
 Test checkout credentials.
 `, tc.checkout, readApp, checkoutApp, checkoutApp, handler, target, tc.options)
+				noCheckoutApp := tc.name == "dynamic multiple without checkout write app"
+				if noCheckoutApp {
+					source = strings.Replace(source, "    safe-outputs-github-app:\n"+checkoutApp, "", 1)
+				}
 				if tc.name == "overwritten path" {
 					source = strings.Replace(source, "path: unrelated", "path: ./target", 1)
 				}
@@ -325,7 +466,7 @@ Test checkout credentials.
 				require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o644))
 				var diagnostics strings.Builder
 				require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(workflowPath))
-				if tc.name == "dynamic multiple" || tc.name == "dynamic variable" || tc.name == "dynamic wildcard" || tc.name == "single expression" || tc.name == "overwritten path" || tc.name == "later expression path" || tc.name == "later ancestor" || tc.name == "later dynamic ancestor" {
+				if tc.name == "overwritten path" || tc.name == "later expression path" || tc.name == "later ancestor" || tc.name == "later dynamic ancestor" {
 					require.Contains(t, diagnostics.String(), "No contents: write grant was added for unresolved or overwritten checkouts")
 				} else {
 					require.NotContains(t, diagnostics.String(), "No contents: write grant was added for unresolved or overwritten checkouts")
@@ -369,12 +510,35 @@ Test checkout credentials.
 					require.Equal(t, "read", find(job, "checkout-app-token-1").With["permission-contents"])
 				}
 
-				mint := find("safe_outputs", "checkout-safe-output-app-token-1")
+				var mint step
+				if !noCheckoutApp {
+					mint = find("safe_outputs", "checkout-safe-output-app-token-1")
+					require.Equal(t, tc.permissions, mint.With["permission-contents"])
+				}
 				grant := mint.With
-				require.Equal(t, tc.permissions, grant["permission-contents"])
 				require.Equal(t, "read", find("safe_outputs", "checkout-safe-output-app-token-2").With["permission-contents"])
 				process := find("safe_outputs", "process_safe_outputs")
 				require.Contains(t, process.With["github-token"], "steps.safe-outputs-app-token.outputs.token")
+				if strings.Contains(tc.checkout, "${{") || tc.name == "later dynamic ancestor" {
+					require.Equal(t, process.With["github-token"], process.Env["GH_AW_PR_API_TOKEN"])
+				} else {
+					require.NotContains(t, process.Env, "GH_AW_PR_API_TOKEN")
+				}
+				if tc.name == "single expression" || tc.name == "disjoint expression" {
+					require.Equal(t, "true", find("safe_outputs", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_CHECKOUT_RUNTIME_0"])
+					require.Empty(t, find("agent", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_CHECKOUT_RUNTIME_0"])
+				}
+				if strings.Contains(tc.checkout, "multi: true") {
+					manifest := find("safe_outputs", "Build checkout manifest for safe-outputs handlers")
+					require.NotContains(t, manifest.Env, "GH_AW_DYNAMIC_EXPLICIT_1", "App mints do not establish an explicit checkout token")
+					if tc.permissions == "write" {
+						require.Equal(t, "org/target", manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+						require.Equal(t, "${{ steps.checkout-safe-output-app-token-1.outputs.token != '' }}", manifest.Env["GH_AW_DYNAMIC_PUSH_MINTED_1"])
+					} else {
+						require.Empty(t, manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+					}
+					require.Empty(t, find("agent", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+				}
 				if tc.name == "explicit token" {
 					require.Equal(t, "${{ secrets.PUSH_TOKEN }}", process.Env["GITHUB_TOKEN"])
 				} else {
@@ -400,7 +564,11 @@ Test checkout credentials.
 				}
 				if strings.Contains(tc.checkout, "multi: true") {
 					runtime := find("safe_outputs", "Checkout runtime repositories (1)")
-					require.Equal(t, scoped, runtime.Env["GH_AW_DYNAMIC_TOKEN"])
+					expectedToken := scoped
+					if noCheckoutApp {
+						expectedToken = "${{ steps.checkout-app-token-1.outputs.token }}"
+					}
+					require.Equal(t, expectedToken, runtime.Env["GH_AW_DYNAMIC_TOKEN"])
 					require.Equal(t, "true", runtime.Env["GH_AW_DYNAMIC_PERSIST"])
 					require.Empty(t, runtime.Env["GH_AW_DYNAMIC_VERIFY_REMOTE"])
 					finish := find("safe_outputs", "Finalize runtime checkouts (1)")
@@ -423,27 +591,6 @@ Test checkout credentials.
 			})
 		}
 	}
-}
-
-func TestUnsignedCheckoutWarningPatternBoundaries(t *testing.T) {
-	targets := map[string]bool{"org/target": false}
-	for _, tc := range []struct {
-		pattern string
-		want    bool
-	}{
-		{"${{ inputs.repos }}", true},
-		{"org/${{ inputs.repos }}", true},
-		{"other/${{ inputs.repos }}", false},
-		{"${{ inputs.owner }}/unrelated", false},
-		{"org/*", true},
-		{"other/*", false},
-	} {
-		t.Run(tc.pattern, func(t *testing.T) {
-			require.Equal(t, tc.want, dynamicCheckoutMayContainTarget([]string{tc.pattern}, targets))
-		})
-	}
-	require.True(t, dynamicCheckoutMayContainTarget([]string{"${{ inputs.repos }}"}, map[string]bool{"org/*": false}))
-	require.True(t, dynamicCheckoutMayContainTarget([]string{"org/*"}, map[string]bool{"org/tar*": false}))
 }
 
 func TestCompileUnsignedCheckoutSelectionAndFallback(t *testing.T) {

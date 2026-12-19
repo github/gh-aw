@@ -226,7 +226,7 @@ gh aw run workflow.md --local --staged
 ```
 
 #### 3. **Transparent Mapping**
-- Frontmatter keys directly become CLI flags (no magic)
+- Frontmatter keys directly become CLI flags (no implicit transformation)
 - Direct mapping: `model: opus` → `--model opus`
 - Debugging through transparent command output: `mdflow explain task.claude.md`
 
@@ -723,7 +723,7 @@ gh aw init daily-report --template mdflow
 - Explain validation failures with specific error codes and context
 
 **Example**:
-```
+```text
 Error: Unknown field 'tool' in frontmatter
 Did you mean: 'tools'?
 
@@ -781,7 +781,7 @@ imports:
 - Shared workflow definition
 
 **Architecture**:
-```
+```text
 workflow.md
   ↓
 gh aw compile
@@ -1108,7 +1108,7 @@ class LRUCache<K, V> {
 - Rate limits based on GitHub Actions quotas
 
 **Benchmark** (estimated):
-```
+```text
 Local Execution (mdflow):
   Cold start:    50-100ms
   Warm start:    10-20ms
@@ -1370,7 +1370,7 @@ Neither is "superior"—they're optimized for different contexts. The opportunit
 ### mdflow Architecture
 
 **Core Files** (~32,584 total lines):
-```
+```text
 src/
 ├── index.ts (51 lines) - Entry point
 ├── cli-runner.ts (main orchestration)
@@ -1395,7 +1395,7 @@ src/
 ### gh-aw Architecture
 
 **Core Files** (~100k+ total lines):
-```
+```text
 pkg/workflow/
 ├── compiler.go (orchestration)
 ├── agentic_engine.go (engine interface)
