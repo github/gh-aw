@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
@@ -48,7 +49,7 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 	require.Error(t, (observability.Resolved{ResourceAttributes: map[string]string{"k": "${{ format('}}', vars['TOKEN']) }}"}}).ValidateResourceAttributes())
 	require.NoError(t, memory.ValidateNoCacheKeyRunID("github.run_id-${{ 'github.run_id' }}"))
 	require.Error(t, memory.ValidateNoCacheKeyRunID("${{ github['run_id'] }}"))
-	assert.Equal(t, []string{"runner"}, findUnavailableContextsInExpression("${{ format('}} matrix.os', runner['temp']) }}"))
+
 	assert.True(t, runnerToolCacheInRunPattern.MatchString("${{ format('}}', runner['tool_cache']) }}"))
 	assert.False(t, runnerToolCacheInRunPattern.MatchString("${{ 'runner.tool_cache' }}"))
 	assert.Equal(t, []string{"build"}, extractNeedsJobReferencesFromPrompt("{{#if needs['build'].outputs.token}}yes{{/if}}"))
@@ -93,7 +94,7 @@ func TestNativePeripheralExpressionRewrites(t *testing.T) {
 func TestNativePeripheralConditionalQuotedBraces(t *testing.T) {
 	source := "{{#if ${{ contains(inputs.text, '}}') }} }}\nhello\n{{/if}}"
 	assert.Equal(t, source, wrapExpressionsInTemplateConditionals(source))
-	conditions := (conditionalPattern{TemplateIfPattern}).FindAllStringSubmatch(source, -1)
+	conditions := (conditionalPattern{cond.TemplateIfPattern}).FindAllStringSubmatch(source, -1)
 	require.Len(t, conditions, 1)
 	assert.Equal(t, "${{ contains(inputs.text, '}}') }} ", conditions[0][1])
 	warnings := detectMidlineTemplateSeparators("prefix " + strings.Split(source, "\n")[0])

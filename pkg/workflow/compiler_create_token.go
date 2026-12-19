@@ -6,6 +6,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
@@ -306,7 +308,7 @@ func isDefaultCreateTokenFallback(value string) bool {
 		return false
 	}
 	hasGitHubAppTokenSecret := false
-	for part := range strings.SplitSeq(stripExpressionWrapper(value), "||") {
+	for part := range strings.SplitSeq(conditions.StripExpressionWrapper(value), "||") {
 		switch strings.TrimSpace(part) {
 		case "secrets.GH_AW_GITHUB_TOKEN", "secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN":
 			hasGitHubAppTokenSecret = true

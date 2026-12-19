@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,7 +50,7 @@ func TestNativeExpressionSafetyReferences(t *testing.T) {
 		"${{ github['event']['issue']['number'] }}",
 		"${{ inputs.branch == 'constructor' }}",
 	} {
-		require.NoError(t, validateExpressionSafety(allowed), allowed)
+		require.NoError(t, conditions.ValidateExpressionSafety(allowed), allowed)
 	}
 	for _, denied := range []string{
 		"${{ github['event']['comment']['body'] }}",
@@ -57,9 +58,9 @@ func TestNativeExpressionSafetyReferences(t *testing.T) {
 		"${{ inputs.branch == secrets['TOKEN'] }}",
 		"${{ inputs[secrets.TOKEN] }}",
 	} {
-		require.Error(t, validateExpressionSafety(denied), denied)
+		require.Error(t, conditions.ValidateExpressionSafety(denied), denied)
 	}
-	tree, err := ParseExpression("!inputs.enabled == true")
+	tree, err := conditions.ParseExpression("!inputs.enabled == true")
 	require.NoError(t, err)
 	require.Equal(t, "!inputs.enabled == true", tree.Render(), "NOT binds to the left comparison operand, not to the comparison")
 }

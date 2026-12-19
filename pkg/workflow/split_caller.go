@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
@@ -198,7 +199,7 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 	if len(c.Call.Secrets) > 0 {
 		secrets := map[string]string{}
 		for name := range c.Call.Secrets {
-			if !secretIdentifier(name) || strings.HasPrefix(strings.ToUpper(name), "GITHUB_") {
+			if !conditions.SecretIdentifier(name) || strings.HasPrefix(strings.ToUpper(name), "GITHUB_") {
 				return nil, fmt.Errorf("invalid split secret %q", name)
 			}
 			secrets[name] = "${{ secrets." + name + " }}"

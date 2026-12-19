@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -102,7 +103,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	return checkoutMgr, prCheckoutToken
 }
 
-func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager, condition ConditionNode) {
+func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData, checkoutMgr *CheckoutManager, condition conditions.ConditionNode) {
 	// Mint checkout app tokens (identical to the agent job) when any checkout uses app auth.
 	// These must live in the safe_outputs job because the minted token is referenced by the
 	// checkout steps via ${{ steps.checkout-app-token-N.outputs.token }} within the same job.

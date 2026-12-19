@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // parsePositiveIntValue parses a strictly-positive integer from raw.
@@ -17,7 +18,7 @@ import (
 // treated as 0 (not configured) because these fields are integer-only.
 func parsePositiveIntValue(raw any, fieldName string) int {
 	s := parseIntOrExpressionValue(raw, 1, fieldName)
-	if s == "" || isExpression(s) {
+	if s == "" || conditions.IsExpression(s) {
 		return 0
 	}
 	val, err := strconv.Atoi(s)
@@ -76,7 +77,7 @@ func parseIntOrExpressionValue(raw any, minValue int, fieldName string) string {
 		// Match the same GitHub Actions expression wrapper accepted by the schema.
 		// The schema and GitHub Actions runtime are responsible for validating the
 		// expression body itself; this helper only needs to preserve templated values.
-		if isExpression(trimmed) {
+		if conditions.IsExpression(trimmed) {
 			return trimmed
 		}
 		engineLog.Printf("Ignoring invalid %s value: %q", fieldName, rawStr)

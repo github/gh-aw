@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outputs_envvars")
@@ -162,7 +163,7 @@ func (c *compilerInputs) addJobLevelSafeOutputConfig(envVars map[string]string, 
 	// Add safe output job environment variables (staged/target repo)
 	if data.SafeOutputs != nil {
 		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
-			if isExpression(*value) {
+			if conditions.IsExpression(*value) {
 				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 			} else {
 				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = "\"true\""

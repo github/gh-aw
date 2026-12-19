@@ -8,6 +8,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // wikiRepository returns the effective repository string for a wiki checkout.
@@ -404,7 +406,7 @@ func pruneNestedSparseCheckoutPaths(paths []string) []string {
 	return result
 }
 
-func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemoteToken string, condition ConditionNode, rootRepo string) []string {
+func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemoteToken string, condition conditions.ConditionNode, rootRepo string) []string {
 	conditionStr := RenderCondition(condition)
 	persistedPaths := cm.unsignedPushCheckoutPaths()
 	persistedPathEnv := formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", strings.Join(persistedPaths, "\n"))
@@ -553,7 +555,7 @@ func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentials
 	writeCheckoutSubmodulesAndLFS(&sb, entry)
 
 	steps := []string{sb.String()}
-	if containsExpression(entry.key.repository) {
+	if conditions.ContainsExpression(entry.key.repository) {
 		steps = append([]string{generateSingleCheckoutValidationStep(entry, index, getActionPin)}, steps...)
 	}
 	if len(entry.sparsePatterns) > 0 {
@@ -631,7 +633,7 @@ func writeFetchRefspecEnv(sb *strings.Builder, refs []string) string {
 	refspecs := make([]string, 0, len(refs))
 	for i, ref := range refs {
 		refspec := fetchRefToRefspec(ref)
-		if containsExpression(ref) {
+		if conditions.ContainsExpression(ref) {
 			key := fmt.Sprintf("GH_AW_FETCH_REFSPEC_%d", i)
 			writeYAMLEnv(sb, "          ", key, refspec)
 			refspecs = append(refspecs, `"$`+key+`"`)

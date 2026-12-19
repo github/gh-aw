@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func deferredPromptOutputReference(content string) (producer, output string, ok bool) {
@@ -16,13 +17,13 @@ func deferredPromptOutputReference(content string) (producer, output string, ok 
 		return "", "", false
 	}
 	path, reference := actionslanguageservice.Reference(expression)
-	if !reference || len(path) < 3 || !strings.EqualFold(path[0], "needs") || !credentialIdentifier(path[1], true) {
+	if !reference || len(path) < 3 || !strings.EqualFold(path[0], "needs") || !conditions.CredentialIdentifier(path[1], true) {
 		return "", "", false
 	}
 	if len(path) == 3 && strings.EqualFold(path[2], "result") {
 		return path[1], "", true
 	}
-	if len(path) == 4 && strings.EqualFold(path[2], "outputs") && credentialIdentifier(path[3], true) {
+	if len(path) == 4 && strings.EqualFold(path[2], "outputs") && conditions.CredentialIdentifier(path[3], true) {
 		return path[1], path[3], true
 	}
 	return "", "", false
@@ -97,7 +98,7 @@ func deferredPromptControlsRendering(mapping *ExpressionMapping, mappings []*Exp
 			return true
 		}
 	}
-	for _, pattern := range []conditionalPattern{{TemplateIfPattern}, {TemplateElseIfPattern}} {
+	for _, pattern := range []conditionalPattern{{conditions.TemplateIfPattern}, {conditions.TemplateElseIfPattern}} {
 		for _, conditional := range pattern.FindAllString(markdown, -1) {
 			if containsPromptReference(conditional, mapping.Content) || strings.Contains(conditional, "__"+mapping.EnvVar+"__") {
 				return true

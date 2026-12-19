@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var (
@@ -20,12 +22,12 @@ var (
 )
 
 func postStepIssueAPI(value string) bool {
-	value = expressionReferencePattern(false, []string{"github", "repository"}, 2, -1).ReplaceAllString(value, "$GITHUB_REPOSITORY")
+	value = conditions.ExpressionReferencePattern(false, []string{"github", "repository"}, 2, -1).ReplaceAllString(value, "$GITHUB_REPOSITORY")
 	return postStepIssueAPIRE.MatchString(value)
 }
 
 func postStepArtifactPath(value string) bool {
-	value = expressionReferencePattern(false, []string{"runner", "temp"}, 2, -1).ReplaceAllString(value, "$RUNNER_TEMP")
+	value = conditions.ExpressionReferencePattern(false, []string{"runner", "temp"}, 2, -1).ReplaceAllString(value, "$RUNNER_TEMP")
 	return postStepArtifactRoot.MatchString(value)
 }
 
@@ -140,7 +142,7 @@ func issueCreationError(location string) error {
 }
 
 func containsPostStepSecret(value string) bool {
-	for _, path := range interpolationReferences(value) {
+	for _, path := range conditions.InterpolationReferences(value) {
 		if strings.EqualFold(path[0], "secrets") {
 			return true
 		}

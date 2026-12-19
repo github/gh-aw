@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -263,7 +264,7 @@ func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
 		compilerActivationJobLog.Print("Daily AIC guardrail configured but max-daily-ai-credits value is empty; omitting activation job env")
 		return nil
 	}
-	if isExpression(value) {
+	if conditions.IsExpression(value) {
 		return map[string]string{maxDailyAICreditsEnvVar: value}
 	}
 	return map[string]string{maxDailyAICreditsEnvVar: strconv.Quote(value)}
@@ -274,11 +275,11 @@ func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
 // skips the agent; later API steps must not turn it back into a failed
 // activation. Warning mode is fail-open and keeps the condition unchanged.
 // Returns nil when the condition is unchanged and empty.
-func dailyAICQuotaStepCondition(data *WorkflowData, condition ConditionNode) ConditionNode {
+func dailyAICQuotaStepCondition(data *WorkflowData, condition conditions.ConditionNode) conditions.ConditionNode {
 	if !hasMaxDailyAICGuardrail(data) || data.DailyAICredits.ContinueOnError {
 		return condition
 	}
-	guard := &ExpressionNode{Expression: "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"}
+	guard := &conditions.ExpressionNode{Expression: "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"}
 	if condition == nil {
 		return guard
 	}

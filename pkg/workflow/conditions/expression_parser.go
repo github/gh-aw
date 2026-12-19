@@ -1,4 +1,4 @@
-package workflow
+package conditions
 
 import (
 	"errors"
@@ -11,9 +11,9 @@ import (
 
 var expressionsLog = logger.New("workflow:expressions")
 
-func stripExpressionWrapper(expression string) string {
+func StripExpressionWrapper(expression string) string {
 	expr := strings.TrimSpace(expression)
-	if isExpression(expr) {
+	if IsExpression(expr) {
 		return strings.TrimSpace(expr[3 : len(expr)-2])
 	}
 	return expr
@@ -119,7 +119,7 @@ func BreakAtParentheses(source string) []string {
 	return lines
 }
 
-func hasNewlineInStringLiteral(source string) bool {
+func HasNewlineInStringLiteral(source string) bool {
 	tokens, err := actionslanguageservice.Tokenize(source)
 	if err != nil {
 		expressionsLog.Printf("Cannot inspect invalid expression literal: %v", err)
@@ -133,6 +133,6 @@ func hasNewlineInStringLiteral(source string) bool {
 	return false
 }
 
-func escapeForYAMLDoubleQuoted(s string) string {
+func EscapeForYAMLDoubleQuoted(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`).Replace(s)
 }

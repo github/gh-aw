@@ -1,9 +1,8 @@
 // This file provides GitHub Actions expression security validation.
 // It enforces an allowlist of approved expressions to prevent injection attacks.
 // For syntax helpers, see expression_syntax_validation.go.
-// For runtime-import validation, see runtime_import_validation.go.
 
-package workflow
+package conditions
 
 import (
 	"fmt"
@@ -22,15 +21,10 @@ var expressionValidationLog = logger.New("workflow:expression_safety_validation"
 // when an unauthorized expression is found
 const maxFuzzyMatchSuggestions = 7
 
-// validateExpressionSafety checks that all GitHub Actions expressions in the markdown content
+// ValidateExpressionSafety checks that all GitHub Actions expressions in the markdown content
 // are in the allowed list and returns an error if any unauthorized expressions are found
-func validateExpressionSafety(markdownContent string) error {
+func ValidateExpressionSafety(markdownContent string) error {
 	return validateMarkdownExpressionSafety(markdownContent, true)
-}
-
-// Local imported files are author sources and use the main prompt's allowlist.
-func validateRuntimeImportExpressionSafety(markdownContent string) error {
-	return validateExpressionSafety(removeXMLComments(markdownContent))
 }
 
 func validateMarkdownExpressionSafety(markdownContent string, allowEnv bool) error {
@@ -105,7 +99,7 @@ func unauthorizedExpressionsError(unauthorizedExpressions, multilineExpressions 
 	}
 
 	if len(unauthorizedExpressions) == 0 {
-		return NewValidationError(
+		return newValidationError(
 			"expressions",
 			fmt.Sprintf("%d invalid expressions found", total),
 			unauthorizedList.String(),
@@ -134,7 +128,7 @@ func unauthorizedExpressionsError(unauthorizedExpressions, multilineExpressions 
 	if len(multilineExpressions) > 0 {
 		suggestion = "Remove line breaks from expressions. " + suggestion
 	}
-	return NewValidationError(
+	return newValidationError(
 		"expressions",
 		fmt.Sprintf("%d invalid expressions found", total),
 		unauthorizedList.String(),
@@ -196,7 +190,7 @@ func validateExpressionForDangerousProps(expression string) error {
 		return dangerous == ""
 	})
 	if dangerous != "" {
-		return NewValidationError(
+		return newValidationError(
 			"expressions",
 			fmt.Sprintf("dangerous property name %q found in expression", dangerous),
 			fmt.Sprintf("expression %q contains the dangerous property name %q", expression, dangerous),
@@ -227,7 +221,7 @@ func isGatewayEventsExpression(expression string) bool {
 			continue
 		}
 		for part := range strings.SplitSeq(property, ".") {
-			if !namedAccessPath([]string{part}) {
+			if !NamedAccessPath([]string{part}) {
 				return false
 			}
 			if _, dangerous := constants.DangerousPropertyNamesSet[part]; dangerous {

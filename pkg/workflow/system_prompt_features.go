@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const systemPromptFeature = "system-prompt"
@@ -30,7 +31,7 @@ func validateSystemPromptMode(data *WorkflowData) error {
 		return nil
 	}
 	mode := systemPromptMode(data)
-	if mode != "eager" && mode != "lazy" && !isExpression(mode) {
+	if mode != "eager" && mode != "lazy" && !conditions.IsExpression(mode) {
 		return errors.New("features.system-prompt must be eager, lazy, or a whole GitHub Actions expression")
 	}
 	return nil
@@ -87,7 +88,7 @@ func systemPromptIsolation(data *WorkflowData, useSamples ...bool) string {
 func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) string {
 	engine := data.Engine
 	switch {
-	case !engine.Bare && systemPromptMode(data) != "lazy" && !isExpression(systemPromptMode(data)):
+	case !engine.Bare && systemPromptMode(data) != "lazy" && !conditions.IsExpression(systemPromptMode(data)):
 		return "requires a lazy system prompt selection"
 	case engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
@@ -176,7 +177,7 @@ func systemPromptCheckouts(entries []*CheckoutConfig, activationNeeds []string, 
 			continue
 		}
 		project := func(field, value string) any {
-			if !hasExpressionMarker(value) {
+			if !conditions.HasExpressionMarker(value) {
 				return value
 			}
 			if systemPromptCheckoutExpressionAvailable(value, activationNeeds, environment) {

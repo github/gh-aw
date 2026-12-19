@@ -38,6 +38,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var templateValidationLog = logger.New("workflow:template_validation")
@@ -139,8 +140,8 @@ func validateNoPreExpandedExperimentPlaceholders(markdown string) error {
 	}
 
 	// Collect conditions from both {{#if ...}} and all elseif variants
-	ifConditions := (conditionalPattern{TemplateIfPattern}).FindAllStringSubmatch(markdown, -1)
-	elseifConditions := (conditionalPattern{TemplateElseIfPattern}).FindAllStringSubmatch(markdown, -1)
+	ifConditions := (conditionalPattern{conditions.TemplateIfPattern}).FindAllStringSubmatch(markdown, -1)
+	elseifConditions := (conditionalPattern{conditions.TemplateElseIfPattern}).FindAllStringSubmatch(markdown, -1)
 	allConditions := append(ifConditions, elseifConditions...)
 	templateValidationLog.Printf("Found %d template condition(s) to validate", len(allConditions))
 
@@ -183,8 +184,8 @@ func detectDoubleQuotedExperimentComparisons(markdown string) []string {
 		return nil
 	}
 
-	ifConditions := (conditionalPattern{TemplateIfPattern}).FindAllStringSubmatch(markdown, -1)
-	elseifConditions := (conditionalPattern{TemplateElseIfPattern}).FindAllStringSubmatch(markdown, -1)
+	ifConditions := (conditionalPattern{conditions.TemplateIfPattern}).FindAllStringSubmatch(markdown, -1)
+	elseifConditions := (conditionalPattern{conditions.TemplateElseIfPattern}).FindAllStringSubmatch(markdown, -1)
 	allConditions := append(ifConditions, elseifConditions...)
 
 	var warnings []string

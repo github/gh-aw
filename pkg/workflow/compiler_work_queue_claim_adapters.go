@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -308,6 +309,6 @@ func addWorkQueuePreparedAdapterNeeds(job *Job, names []string) {
 		return
 	}
 	job.Needs = slices.Concat(job.Needs, names)
-	condition := stripExpressionWrapper(job.If)
+	condition := conditions.StripExpressionWrapper(job.If)
 	job.If = "always() && (" + strings.TrimSpace(condition) + ")"
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow/cachepolicy"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -34,7 +35,7 @@ func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *Wor
 			// workflows that mix trusted and low-trust events.
 			trusted := cacheWriteAllowedCondition()
 			writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache", trusted)
-			writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache/restore", &NotNode{Child: trusted})
+			writeConditionalCacheStep(builder, cache, i, len(caches), "actions/cache/restore", &conditions.NotNode{Child: trusted})
 		} else {
 			writeCacheStep(builder, cache, i, len(caches))
 		}
@@ -42,8 +43,8 @@ func generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *Wor
 }
 
 // cacheWriteAllowedCondition grants writes only for platform-write-capable events.
-func cacheWriteAllowedCondition() ConditionNode {
-	var terms []ConditionNode
+func cacheWriteAllowedCondition() conditions.ConditionNode {
+	var terms []conditions.ConditionNode
 	for _, event := range cachepolicy.WriteEvents() {
 		terms = append(terms, BuildEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral(event)))
 	}
@@ -88,7 +89,7 @@ func writeCacheStepWithAction(builder *strings.Builder, cache map[string]any, id
 	writeConditionalCacheStep(builder, cache, idx, total, action, nil)
 }
 
-func writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition ConditionNode) {
+func writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition conditions.ConditionNode) {
 	stepName := resolveCacheStepName(cache, idx, total)
 	fmt.Fprintf(builder, "      - name: %s\n", stepName)
 	if condition != nil {

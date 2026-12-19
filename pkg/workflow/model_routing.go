@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -60,10 +61,10 @@ func applyModelRoutingEnv(env map[string]string, data *EngineRun) {
 }
 
 func validModelRoutingCandidate(model string) bool {
-	if !containsExpression(model) {
+	if !conditions.ContainsExpression(model) {
 		return routingModelNamePattern.MatchString(model)
 	}
-	withoutExpressions := ExpressionPattern.ReplaceAllString(model, "x")
+	withoutExpressions := conditions.ExpressionPattern.ReplaceAllString(model, "x")
 	return routingModelNamePattern.MatchString(withoutExpressions)
 }
 
@@ -265,7 +266,7 @@ func isModelRoutingOverrideEnvKey(key string) bool {
 }
 
 func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
-	if containsExpression(candidate) {
+	if conditions.ContainsExpression(candidate) {
 		return true
 	}
 	_, model, qualified := strings.Cut(candidate, "/")

@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package conditions
 
 import (
 	"strings"
@@ -537,14 +537,6 @@ func TestRealWorld_ReactionConditionDedup(t *testing.T) {
 	assert.Contains(t, rendered, "github.event_name == 'issue_comment'")
 }
 
-func TestRealWorld_ForkCheckNotOptimized(t *testing.T) {
-	// github.event.pull_request.head.repo.id == github.repository_id
-	// Must remain unchanged (no literals, no duplicates).
-	forkCheck := BuildNotFromFork()
-	result := OptimizeExpression(forkCheck)
-	assert.Equal(t, forkCheck.Render(), result.Render(), "fork check should be preserved unchanged")
-}
-
 func TestRealWorld_AlwaysWithDetectionGuard(t *testing.T) {
 	// always() && steps.detection_guard.outputs.run_detection == 'true'
 	// This is a common pattern in generated lock files; always() must be preserved.
@@ -610,24 +602,6 @@ func TestOptimize_Idempotent_Disjunction(t *testing.T) {
 	once := OptimizeExpression(node)
 	twice := OptimizeExpression(once)
 	assert.Equal(t, once.Render(), twice.Render(), "second pass must be no-op after deduplication")
-}
-
-// ---------------------------------------------------------------------------
-// RenderCondition helper
-// ---------------------------------------------------------------------------
-
-func TestRenderCondition_SimplifiesIdentity(t *testing.T) {
-	// RenderCondition must apply the optimizer – A && true → A
-	a := expr("github.event_name == 'issues'")
-	result := RenderCondition(and2(a, boolLit(true)))
-	assert.Equal(t, "github.event_name == 'issues'", result, "RenderCondition should simplify A && true → A")
-}
-
-func TestRenderCondition_PreservesStatusFunc(t *testing.T) {
-	always := fn("always")
-	condition := expr("steps.run.outcome == 'success'")
-	result := RenderCondition(and2(always, condition))
-	assert.Contains(t, result, "always()", "RenderCondition must preserve status functions")
 }
 
 // ---------------------------------------------------------------------------
@@ -714,36 +688,6 @@ func TestOptimizeOrChain_FlattenAndDedup(t *testing.T) {
 	b := cmp(prop("b"), "==", str("2"))
 	node := or2(or2(a, b), a)
 	assertRender(t, "a == '1' || b == '2'", node, "OR chain with duplicate should dedup")
-}
-
-// ---------------------------------------------------------------------------
-// Real-world rendered pattern improvements
-// ---------------------------------------------------------------------------
-
-func TestRealWorld_AlwaysWithConditionRenderedCleanly(t *testing.T) {
-	// always() && X should render WITHOUT extra parens around always()
-	always := fn("always")
-	guard := cmp(prop("steps.guard.outputs.run"), "==", str("true"))
-	result := RenderCondition(and2(always, guard))
-	assert.Equal(t, "always() && steps.guard.outputs.run == 'true'", result, "always() && X should render without extra parens")
-}
-
-func TestRealWorld_CancelledWithConditionRenderedCleanly(t *testing.T) {
-	// !cancelled() && X: NotNode is wrapped in parens as AND operand to avoid YAML ! tag issue.
-	notCancelled := not1(fn("cancelled"))
-	skipped := cmp(prop("needs.agent.result"), "!=", str("skipped"))
-	result := RenderCondition(and2(notCancelled, skipped))
-	assert.Equal(t, "(!cancelled()) && needs.agent.result != 'skipped'", result, "!cancelled() wrapped in AND for YAML safety")
-}
-
-func TestRealWorld_NestedAndFlatRendering(t *testing.T) {
-	// (!cancelled()) && (A != B) && (C == D) should flatten to: (!cancelled()) && A != B && C == D
-	notCancelled := not1(fn("cancelled"))
-	agentNotSkipped := cmp(prop("needs.agent.result"), "!=", str("skipped"))
-	detectionSuccess := cmp(prop("needs.agent.outputs.detection_success"), "==", str("true"))
-	node := and2(and2(notCancelled, agentNotSkipped), detectionSuccess)
-	result := RenderCondition(node)
-	assert.Equal(t, "(!cancelled()) && needs.agent.result != 'skipped' && needs.agent.outputs.detection_success == 'true'", result)
 }
 
 // ---------------------------------------------------------------------------

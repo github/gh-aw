@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var claudeLog = logger.New("workflow:claude_engine")
@@ -647,7 +648,7 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *EngineRun) {
 		}
 		return
 	}
-	if containsExpression(workflowData.Model()) {
+	if conditions.ContainsExpression(workflowData.Model()) {
 		env[constants.EnvVarModelFallback] = policy.modelFallbackExpression(claudeModelVar)
 	}
 	claudeLog.Printf("Setting %s env var for model: %s", constants.ClaudeCLIModelEnvVar, workflowData.Model())

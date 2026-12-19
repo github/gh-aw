@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -29,7 +30,7 @@ func (c *Compiler) parseThreatDetectionConfig(outputMap map[string]any) *ThreatD
 
 		// Handle expression string values (e.g. "${{ inputs.enable-threat-detection }}")
 		if strVal, ok := configData.(string); ok {
-			if isExpression(strVal) {
+			if conditions.IsExpression(strVal) {
 				threatLog.Printf("Threat detection controlled by runtime expression: %s", strVal)
 				// Detection is conditionally enabled at runtime; always compile the detection job.
 				return &ThreatDetectionConfig{EnabledExpr: &strVal}
@@ -50,7 +51,7 @@ func (c *Compiler) parseThreatDetectionConfig(outputMap map[string]any) *ThreatD
 						return nil
 					}
 				case string:
-					if isExpression(v) {
+					if conditions.IsExpression(v) {
 						threatLog.Printf("Threat detection enabled field is a runtime expression: %s", v)
 						// Parse remaining fields but record the expression for runtime evaluation.
 						config := c.parseThreatDetectionObjectConfig(configMap)
@@ -178,7 +179,7 @@ func parseThreatDetectionReportingFields(configMap map[string]any, threatConfig 
 			threatConfig.ContinueOnError = &v
 			threatLog.Printf("Threat detection continue-on-error set to: %v", v)
 		case string:
-			if isExpression(v) {
+			if conditions.IsExpression(v) {
 				threatLog.Printf("Threat detection continue-on-error is a runtime expression: %s", v)
 				threatConfig.ContinueOnErrorExpr = &v
 			}
@@ -237,7 +238,7 @@ func (c *Compiler) parseThreatDetectionEngineField(configMap map[string]any, thr
 // Callers must ensure the input is a valid expression (verified by isExpression()) before
 // calling this function; non-expression strings are returned with no modification.
 func extractRawExpression(expr string) string {
-	return stripExpressionWrapper(expr)
+	return conditions.StripExpressionWrapper(expr)
 }
 
 func parseThreatDetectionEngineTimeout(raw any) *string {

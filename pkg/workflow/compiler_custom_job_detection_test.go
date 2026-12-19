@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -201,7 +202,7 @@ func TestCustomJobDetectionGuard(t *testing.T) {
 	for _, condition := range []string{"", "always()"} {
 		job := &Job{Name: "report", Needs: []string{"agent"}, If: condition}
 		require.NoError(t, addCustomJobDetectionGuard(job, false))
-		node, err := ParseExpression(stripExpressionWrapper(job.If))
+		node, err := conditions.ParseExpression(conditions.StripExpressionWrapper(job.If))
 		require.NoError(t, err)
 		for _, result := range []string{"success", "failure", "cancelled", "skipped", ""} {
 			for _, detected := range []string{"true", "false", ""} {

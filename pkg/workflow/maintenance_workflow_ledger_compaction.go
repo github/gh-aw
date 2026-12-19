@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // maintenanceCompactLedgerOperation is the Agentic Maintenance operation used for both
@@ -95,7 +96,7 @@ func encodeLedgerCompactionConfig(ledger LedgerConfig) (string, error) {
 
 // buildLedgerCompactionStepCondition selects a ledger on scheduled maintenance,
 // on a dispatch/call without an operation, or on an explicit request for that ledger.
-func buildLedgerCompactionStepCondition(ledgerName string) ConditionNode {
+func buildLedgerCompactionStepCondition(ledgerName string) conditions.ConditionNode {
 	return BuildOr(
 		BuildNotEquals(BuildPropertyAccess("inputs.operation"), BuildStringLiteral(maintenanceCompactLedgerOperation)),
 		BuildOr(

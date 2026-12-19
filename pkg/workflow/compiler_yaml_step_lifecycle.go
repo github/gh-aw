@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -203,12 +204,12 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 		// rather than via the needs context.
 		infoModel := activationModelExpression(data)
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
-		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || containsExpression(data.Model)) {
+		if isModelRoutingEnabled(data) && (data.Model == "auto" || data.Model == "agent" || conditions.ContainsExpression(data.Model)) {
 			yaml.WriteString("          GH_AW_INFO_MODEL_AUTHORED: \"true\"\n")
 		}
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
-		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
+		if policy.agentVar != "" && conditions.ContainsExpression(data.Model) && !isModelRoutingUnconditional(data) {
 			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", policy.modelFallbackExpression(policy.agentVar))
 		}
 	} else {
@@ -259,7 +260,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 		}
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_CONFIG: '%s'\n", strings.ReplaceAll(modelConfigValue, "'", "''"))
 		if budget != "" {
-			if containsExpression(budget) {
+			if conditions.ContainsExpression(budget) {
 				writeFormattedYAML(yaml, "          GH_AW_INFO_MAX_AI_CREDITS: %s\n", budget)
 			} else {
 				writeFormattedYAML(yaml, "          GH_AW_INFO_MAX_AI_CREDITS: \"%s\"\n", budget)

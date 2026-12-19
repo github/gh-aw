@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -97,7 +98,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 func syncWorkQueueScheduleJob(schedule, activation *Job) error {
 	condition := "github.event_name == 'schedule'"
 	if activation.If != "" {
-		existing := stripExpressionWrapper(activation.If)
+		existing := conditions.StripExpressionWrapper(activation.If)
 		if !isGatewayProvenanceCondition(existing) {
 			return errors.New("jobs.activation.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper")
 		}
@@ -154,7 +155,7 @@ func (jm *JobManager) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 		job := jobs[name]
 		condition := "github.event_name != 'schedule'"
 		if job.If != "" {
-			existing := stripExpressionWrapper(job.If)
+			existing := conditions.StripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
 				return fmt.Errorf("jobs.%s.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper", name)
 			}

@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var subagentRoutingLog = logger.New("workflow:model_routing_subagents")
@@ -53,7 +54,7 @@ func canonicalSubagentProvider(prefix string) string {
 // optional query parameters such as `?effort=high`).
 func isMatchingAutoSubagentModel(model, provider string) bool {
 	trimmed := strings.TrimSpace(model)
-	if trimmed == "" || containsExpression(trimmed) || isReservedRouterModelName(trimmed) {
+	if trimmed == "" || conditions.ContainsExpression(trimmed) || isReservedRouterModelName(trimmed) {
 		return false
 	}
 	if provider != "copilot" && provider != "openai" && provider != "anthropic" {

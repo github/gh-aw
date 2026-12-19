@@ -9,12 +9,13 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var onNeedsValidationLog = logger.New("workflow:on_needs_validation")
 
 var onNeedsOutputExpressionPattern = actionslanguageservice.ReferencePattern(true, false, func(path []string) []string {
-	if len(path) == 4 && strings.EqualFold(path[0], "needs") && strings.EqualFold(path[2], "outputs") && credentialIdentifier(path[1], true) && credentialIdentifier(path[3], true) {
+	if len(path) == 4 && strings.EqualFold(path[0], "needs") && strings.EqualFold(path[2], "outputs") && conditions.CredentialIdentifier(path[1], true) && conditions.CredentialIdentifier(path[3], true) {
 		return []string{path[1]}
 	}
 	return nil
@@ -98,7 +99,7 @@ func (c *compilerInputs) activationDependencySetForPromptNeeds(data *WorkflowDat
 func extractNeedsJobReferencesFromPrompt(promptContent string) []string {
 	seen := make(map[string]struct{})
 	var jobNames []string
-	for _, path := range interpolationReferences(wrapExpressionsInTemplateConditionals(promptContent)) {
+	for _, path := range conditions.InterpolationReferences(wrapExpressionsInTemplateConditionals(promptContent)) {
 		if len(path) < 3 || !strings.EqualFold(path[0], "needs") {
 			continue
 		}

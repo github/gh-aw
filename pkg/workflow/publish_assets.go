@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -196,7 +197,7 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 					BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.DetectionJobName)),
 					BuildStringLiteral("skipped"),
 				),
-				&NotNode{Child: &ExpressionNode{Expression: enabledExpr}},
+				&conditions.NotNode{Child: &conditions.ExpressionNode{Expression: enabledExpr}},
 			))
 		}
 		jobCondition = BuildAnd(jobCondition, detectionGate)

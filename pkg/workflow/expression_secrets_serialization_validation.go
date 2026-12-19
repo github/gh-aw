@@ -27,6 +27,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var expressionSecretsSerializationLog = logger.New("workflow:expression_secrets_serialization_validation")
@@ -41,7 +42,7 @@ func findSecretsSerializationExpressions(content string) []string {
 
 	expressionSecretsSerializationLog.Printf("Scanning content (%d bytes) for secrets serialization expressions", len(content))
 
-	matches := ExpressionPatternDotAll.FindAllStringSubmatchIndex(content, -1)
+	matches := conditions.ExpressionPatternDotAll.FindAllStringSubmatchIndex(content, -1)
 	var found []string
 	for _, match := range matches {
 		if len(match) < 4 {
@@ -66,7 +67,7 @@ func findSecretsSerializationExpressions(content string) []string {
 //
 // "${{ false }}" is a valid literal expression and passes the allowlist check.
 func neutralizeSecretsSerializationExpressions(content string) string {
-	return ExpressionPatternDotAll.ReplaceAllStringFunc(content, func(match string) string {
+	return conditions.ExpressionPatternDotAll.ReplaceAllStringFunc(content, func(match string) string {
 		spans, _ := actionslanguageservice.ExtractExpressions(match)
 		if len(spans) != 1 {
 			return match

@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsSetupLog = logger.New("workflow:mcp_setup_safe_outputs")
@@ -177,7 +178,7 @@ func buildToolsMetaRuntimeData(toolsMetaJSON string) (string, []string, map[stri
 
 	extractor := NewExpressionExtractor()
 	expressionEnvVars := make(map[string]string)
-	expressions := ExpressionPatternDotAll.FindAllStringSubmatch(toolsMetaJSON, -1)
+	expressions := conditions.ExpressionPatternDotAll.FindAllStringSubmatch(toolsMetaJSON, -1)
 	for _, match := range expressions {
 		if len(match) < 2 {
 			continue

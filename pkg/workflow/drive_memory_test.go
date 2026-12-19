@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -478,7 +479,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)
 
-	node, err := ParseExpression(job.If)
+	node, err := conditions.ParseExpression(job.If)
 	require.NoError(t, err)
 	for _, agentResult := range []string{"success", "failure", "cancelled", "skipped", ""} {
 		for _, detectionResult := range []string{"success", "failure", "cancelled", "skipped", ""} {

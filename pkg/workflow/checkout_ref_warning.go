@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/checkoutpolicy"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -85,13 +86,13 @@ func checkoutRefMayBeUntrusted(repository, ref string) bool {
 			return true
 		}
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, []string{"needs"}) ||
-				referenceHasPrefix(path, []string{"github", "event"}) ||
-				referenceHasPrefix(path, []string{"github", "head_ref"}) ||
-				referenceHasPrefix(path, []string{"github", "base_ref"}) ||
-				referenceHasPrefix(path, []string{"github", "ref"}) ||
-				referenceHasPrefix(path, []string{"github", "ref_name"}) ||
-				referenceHasPrefix(path, []string{"inputs"}) {
+			if conditions.ReferenceHasPrefix(path, []string{"needs"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"github", "event"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"github", "head_ref"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"github", "base_ref"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"github", "ref"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"github", "ref_name"}) ||
+				conditions.ReferenceHasPrefix(path, []string{"inputs"}) {
 				return true
 			}
 		}

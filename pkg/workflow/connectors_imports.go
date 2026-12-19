@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // normalizeWorkflowConnectors normalizes registrations, custom trigger syntax,
@@ -281,7 +282,7 @@ func consumeQualifiedConnectorSection(root string, frontmatter, config map[strin
 				normalized["samples"] = options.Samples
 			}
 			if options.Staged != nil {
-				if isExpression(options.Staged.String()) {
+				if conditions.IsExpression(options.Staged.String()) {
 					normalized["staged"] = options.Staged.String()
 				} else {
 					normalized["staged"] = templatableBoolIsTrue(options.Staged)

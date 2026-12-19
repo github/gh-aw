@@ -1961,7 +1961,7 @@ jobs:
             FuzzRuntimeImportProcessExpressions:./pkg/parser/
         - group: Workflow-Core
           tests: >-
-            FuzzExpressionParser:./pkg/workflow/
+            FuzzExpressionParser:./pkg/workflow/conditions/
             FuzzBashCommandParserModel:./pkg/workflow/
             FuzzSkipIfQueryParser:./pkg/workflow/
             FuzzMentionsFiltering:./pkg/workflow/

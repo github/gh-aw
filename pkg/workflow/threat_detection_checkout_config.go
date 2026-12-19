@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	yaml "github.com/goccy/go-yaml"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 type detectionCheckout struct {
@@ -79,12 +81,12 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 }
 
 func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvView) string {
-	for _, reference := range interpolationReferences(value) {
+	for _, reference := range conditions.InterpolationReferences(value) {
 		switch strings.ToLower(reference[0]) {
 		case "steps", "job", "matrix", "strategy":
 			return reference[0]
 		case "github":
-			if referenceHasPrefix(reference, []string{"github", "job"}) {
+			if conditions.ReferenceHasPrefix(reference, []string{"github", "job"}) {
 				return "github.job"
 			}
 		case "env":
@@ -98,8 +100,8 @@ func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvV
 			if !ok {
 				return "env"
 			}
-			for _, dependency := range interpolationReferences(fmt.Sprint(declared)) {
-				if referenceHasPrefix(dependency, []string{"github", "job"}) {
+			for _, dependency := range conditions.InterpolationReferences(fmt.Sprint(declared)) {
+				if conditions.ReferenceHasPrefix(dependency, []string{"github", "job"}) {
 					return "github.job"
 				}
 				switch strings.ToLower(dependency[0]) {

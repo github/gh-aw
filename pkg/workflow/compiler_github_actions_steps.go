@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var compilerGitHubActionsStepsLog = logger.New("workflow:compiler_github_actions_steps")
@@ -89,7 +90,7 @@ func promptAuthorExpressions(mappings []*ExpressionMapping) map[string]string {
 		if mapping.IsLiteral {
 			binding = "__" + binding + "__"
 		}
-		bindings[stripExpressionWrapper(mapping.Original)] = binding
+		bindings[conditions.StripExpressionWrapper(mapping.Original)] = binding
 	}
 	return bindings
 }

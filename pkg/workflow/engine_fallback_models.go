@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func fallbackModelProvider(model string, primary LLMProvider) LLMProvider {
@@ -209,7 +210,7 @@ func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServi
 		return errors.New("engine.fallback-models cannot be combined with engine.model-routing; use fixed models for fallback")
 	}
 	for _, model := range cfg.FallbackModels {
-		if containsExpression(model) || strings.TrimSpace(model) == "" || strings.Contains(model, "*") {
+		if conditions.ContainsExpression(model) || strings.TrimSpace(model) == "" || strings.Contains(model, "*") {
 			return fmt.Errorf("engine.fallback-models must contain non-empty literal model identifiers, got %q", model)
 		}
 		if isAutomaticFallbackRetryModel(model) {

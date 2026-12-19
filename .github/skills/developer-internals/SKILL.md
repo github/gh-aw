@@ -97,9 +97,9 @@ Validates NPX package availability on npm registry.
 
 #### Expression Safety
 
-**File:** `pkg/workflow/expression_safety_validation.go`
+**File:** `pkg/workflow/conditions/expression_safety_validation.go`
 
-Validates GitHub Actions expression security with allowlist-based validation. The matching test coverage lives in `pkg/workflow/expression_safety_test.go`.
+Validates GitHub Actions expression security with allowlist-based validation. The matching test coverage lives in `pkg/workflow/conditions/expression_safety_test.go`.
 
 ### Validation Decision Tree
 

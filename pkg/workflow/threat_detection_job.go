@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -67,7 +68,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 			providerPrefix = behavior.Execution.ModelEnvProviderPrefix
 		}
 		provider, name, qualified := strings.Cut(model, "/")
-		if model == "" || (!isExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
+		if model == "" || (!conditions.IsExpression(model) && ((qualified && (provider == "" || name == "")) || (!qualified && providerPrefix == ""))) {
 			return nil, fmt.Errorf("imported detection engine %q requires a provider-qualified model in safe-outputs.threat-detection.model or engine.models.default", detectionEngineID)
 		}
 		detectionData := engines.externalDetectorSetupData(data, detectionEngineID, c.pinServicesFor(engines))
@@ -225,7 +226,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	// GitHub Actions skips the detection job at runtime when the expression evaluates to false.
 	if data.SafeOutputs.ThreatDetection.EnabledExpr != nil {
 		rawExpr := extractRawExpression(*data.SafeOutputs.ThreatDetection.EnabledExpr)
-		jobConditionNode = BuildAnd(jobConditionNode, &ExpressionNode{Expression: rawExpr})
+		jobConditionNode = BuildAnd(jobConditionNode, &conditions.ExpressionNode{Expression: rawExpr})
 		threatLog.Printf("Detection job condition includes runtime expression: %s", rawExpr)
 	}
 
@@ -347,7 +348,7 @@ func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs 
 				inspect(child)
 			}
 		case string:
-			for _, path := range interpolationReferences(v) {
+			for _, path := range conditions.InterpolationReferences(v) {
 				if len(path) >= 2 {
 					root := [2]string(path)
 					if strings.EqualFold(root[0], "needs") {
@@ -365,7 +366,7 @@ func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs 
 	}
 	inspect(version)
 	for _, step := range section.Steps {
-		if condition, ok := step["if"].(string); ok && !isExpression(condition) {
+		if condition, ok := step["if"].(string); ok && !conditions.IsExpression(condition) {
 			step["if"] = "${{ " + condition + " }}"
 		}
 		inspect(step)

@@ -1,4 +1,4 @@
-package workflow
+package conditions
 
 import (
 	"strings"
@@ -6,8 +6,8 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
-// interpolationReferences ignores quoted data and plain text outside Actions expressions.
-func interpolationReferences(source string) [][]string {
+// InterpolationReferences ignores quoted data and plain text outside Actions expressions.
+func InterpolationReferences(source string) [][]string {
 	var paths [][]string
 	spans, _ := actionslanguageservice.ExtractExpressions(source)
 	for _, span := range spans {
@@ -19,7 +19,7 @@ func interpolationReferences(source string) [][]string {
 	return paths
 }
 
-func referenceHasPrefix(path, prefix []string) bool {
+func ReferenceHasPrefix(path, prefix []string) bool {
 	if len(path) < len(prefix) {
 		return false
 	}
@@ -31,9 +31,9 @@ func referenceHasPrefix(path, prefix []string) bool {
 	return true
 }
 
-func expressionReferencePattern(whole bool, prefix []string, length, capture int) actionslanguageservice.Pattern {
+func ExpressionReferencePattern(whole bool, prefix []string, length, capture int) actionslanguageservice.Pattern {
 	return actionslanguageservice.ReferencePattern(whole, false, func(path []string) []string {
-		if len(path) != length || !referenceHasPrefix(path, prefix) {
+		if len(path) != length || !ReferenceHasPrefix(path, prefix) {
 			return nil
 		}
 		if capture >= 0 {
@@ -43,10 +43,10 @@ func expressionReferencePattern(whole bool, prefix []string, length, capture int
 	})
 }
 
-func expressionReferenceAccessPattern(prefix []string) actionslanguageservice.Pattern {
+func ExpressionReferenceAccessPattern(prefix []string) actionslanguageservice.Pattern {
 	return actionslanguageservice.Pattern{Filter: func(_ string, expression *actionslanguageservice.Expression) []string {
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, prefix) {
+			if ReferenceHasPrefix(path, prefix) {
 				return []string{}
 			}
 		}
@@ -54,12 +54,12 @@ func expressionReferenceAccessPattern(prefix []string) actionslanguageservice.Pa
 	}}
 }
 
-func credentialIdentifier(value string, allowHyphen bool) bool {
+func CredentialIdentifier(value string, allowHyphen bool) bool {
 	return actionslanguageservice.ActionsIdentifier(value, allowHyphen)
 }
 
 // Credential policies intentionally permit only named references and, for secrets,
 // a disjunction of named secret references, not arbitrary Actions expressions.
-func credentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) actionslanguageservice.Pattern {
+func CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) actionslanguageservice.Pattern {
 	return actionslanguageservice.CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv)
 }

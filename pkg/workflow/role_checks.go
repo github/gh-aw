@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var roleLog = logger.New("workflow:role_checks")
@@ -137,7 +138,7 @@ func (c *compilerInputs) buildWorkflowRunRepoSafetyCondition() string {
 	)
 
 	// Check that the triggering repository is NOT a fork
-	notFromForkCheck := &NotNode{
+	notFromForkCheck := &conditions.NotNode{
 		Child: BuildPropertyAccess("github.event.workflow_run.repository.fork"),
 	}
 
@@ -172,11 +173,11 @@ func (c *compilerInputs) combineJobIfConditions(existingCondition, workflowRunRe
 
 	// Both conditions present - combine them with AND
 	// Strip ${{ }} wrapper from existingCondition if present
-	unwrappedExisting := stripExpressionWrapper(existingCondition)
-	unwrappedSafety := stripExpressionWrapper(workflowRunRepoSafety)
+	unwrappedExisting := conditions.StripExpressionWrapper(existingCondition)
+	unwrappedSafety := conditions.StripExpressionWrapper(workflowRunRepoSafety)
 
-	existingNode := &ExpressionNode{Expression: unwrappedExisting}
-	safetyNode := &ExpressionNode{Expression: unwrappedSafety}
+	existingNode := &conditions.ExpressionNode{Expression: unwrappedExisting}
+	safetyNode := &conditions.ExpressionNode{Expression: unwrappedSafety}
 
 	combinedExpr := BuildAnd(existingNode, safetyNode)
 	return RenderCondition(combinedExpr)

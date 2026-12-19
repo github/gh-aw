@@ -75,6 +75,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -112,9 +113,9 @@ type UpdateEntityJobParams struct {
 	StepName        string // e.g., "Update Issue", "Update Pull Request"
 	ScriptGetter    func() string
 	PermissionsFunc func() *Permissions
-	CustomEnvVars   []string          // Type-specific environment variables
-	Outputs         map[string]string // Type-specific outputs
-	Condition       ConditionNode     // Job condition expression
+	CustomEnvVars   []string                 // Type-specific environment variables
+	Outputs         map[string]string        // Type-specific outputs
+	Condition       conditions.ConditionNode // Job condition expression
 }
 
 // UpdateEntityJobBuilder encapsulates entity-specific configuration for building update jobs
@@ -127,7 +128,7 @@ type UpdateEntityJobBuilder struct {
 	PermissionsFunc     func() *Permissions
 	BuildCustomEnvVars  func(*UpdateEntityConfig) []string
 	BuildOutputs        func() map[string]string
-	BuildEventCondition func(string) ConditionNode // Optional: builds event condition if target is empty
+	BuildEventCondition func(string) conditions.ConditionNode // Optional: builds event condition if target is empty
 }
 
 // parseUpdateEntityConfig is a generic function to parse update entity configurations

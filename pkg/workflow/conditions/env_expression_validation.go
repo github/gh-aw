@@ -1,4 +1,4 @@
-package workflow
+package conditions
 
 import (
 	"fmt"
@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// validateTopLevelEnvExpressions rejects expression contexts that GitHub Actions
+// ValidateTopLevelEnvExpressions rejects expression contexts that GitHub Actions
 // only makes available within jobs or reusable workflow outputs.
-func validateTopLevelEnvExpressions(env map[string]any) error {
+func ValidateTopLevelEnvExpressions(env map[string]any) error {
 	names := make([]string, 0, len(env))
 	for name := range env {
 		names = append(names, name)
@@ -33,7 +33,7 @@ func validateTopLevelEnvExpressions(env map[string]any) error {
 
 func findUnavailableContextsInExpression(stringValue string) []string {
 	var unavailableContexts []string
-	for _, path := range interpolationReferences(stringValue) {
+	for _, path := range InterpolationReferences(stringValue) {
 		ctxName := strings.ToLower(path[0])
 		switch ctxName {
 		case "env", "job", "jobs", "matrix", "needs", "runner", "steps", "strategy":
@@ -69,7 +69,7 @@ func buildTopLevelEnvError(name, stringValue string, unavailableContexts []strin
 		remediation = fmt.Sprintf("Move this environment variable to a job or step env block. Example:\njobs:\n  agent:\n    env:\n      %s: %s", name, stringValue)
 	}
 
-	return NewValidationError(
+	return newValidationError(
 		"env."+name,
 		stringValue,
 		reason,

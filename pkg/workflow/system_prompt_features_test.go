@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,7 +129,7 @@ Say hello.
 			}
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
 			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: "+tc.mode)
-			if (tc.mode == "lazy" || isExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
+			if (tc.mode == "lazy" || conditions.IsExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
 				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-native-skills-awf-docker")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
@@ -136,7 +137,7 @@ Say hello.
 				assert.Contains(t, lock, `--no-context-files --no-prompt-templates --no-extensions --no-themes --system-prompt`)
 				assert.Contains(t, lock, `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
 				assert.NotContains(t, lock, "--no-skills")
-				if isExpression(tc.mode) {
+				if conditions.IsExpression(tc.mode) {
 					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")
 				}
 			} else if tc.mode == "lazy" {

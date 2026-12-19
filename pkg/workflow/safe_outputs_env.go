@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsEnvLog = logger.New("workflow:safe_outputs_env")
@@ -55,7 +56,7 @@ func applySafeOutputEnvToMap(env map[string]string, data *WorkflowData, safeOutp
 
 	// Add staged flag if specified
 	if value := resolveSafeOutputsStagedValue(trial.Enabled, data.SafeOutputs.Staged); value != nil {
-		if isExpression(*value) {
+		if conditions.IsExpression(*value) {
 			env["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 		} else {
 			env["GH_AW_SAFE_OUTPUTS_STAGED"] = "true"
@@ -321,7 +322,7 @@ func (c *compilerInputs) safeOutputGitHubTokenSource(data *WorkflowData) string 
 }
 
 func isGitHubActionsToken(token string) bool {
-	if !isExpression(token) {
+	if !conditions.IsExpression(token) {
 		return false
 	}
 	expression := strings.TrimSpace(token[3 : len(token)-2])

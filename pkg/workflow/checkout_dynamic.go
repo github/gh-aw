@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const defaultCheckoutMaxRepos = 10
@@ -32,7 +34,7 @@ func generateDynamicCheckoutStepsWithVerification(entry *resolvedCheckout, index
 	if entry.detectionState != "" {
 		// Detection tolerates preparation errors. Never run a local action (or
 		// consume its plan) unless this job successfully created it itself.
-		prepared := &ExpressionNode{Expression: fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)}
+		prepared := &conditions.ExpressionNode{Expression: fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)}
 		checkout = injectStepCondition([]string{checkout}, prepared)[0]
 		finish = injectStepCondition([]string{finish}, prepared)[0]
 	}

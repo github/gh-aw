@@ -6,6 +6,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func TestExtractStringFromMap(t *testing.T) {
@@ -1127,7 +1129,7 @@ func TestPreprocessStringArrayFieldAsTemplatable(t *testing.T) {
 					t.Errorf("expected single-element slice, got len=%d: %v", len(wrapped), wrapped)
 					return
 				}
-				if !isExpression(wrapped[0]) {
+				if !conditions.IsExpression(wrapped[0]) {
 					t.Errorf("expected expression in wrapped slice, got %q", wrapped[0])
 				}
 			}

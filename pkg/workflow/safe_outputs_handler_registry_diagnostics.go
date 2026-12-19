@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -138,7 +139,7 @@ func buildReportIncompleteIssue(cfg *SafeOutputsConfig) map[string]any {
 	// When create-issue is a GitHub Actions expression, embed it in the handler config.
 	// GitHub Actions evaluates the expression before the handler runs; the JavaScript
 	// handler then parses the resolved value via parseBoolTemplatable at runtime.
-	if c.CreateIssue != nil && isExpression(*c.CreateIssue) {
+	if c.CreateIssue != nil && conditions.IsExpression(*c.CreateIssue) {
 		builder = builder.AddTemplatableBool("create-issue", c.CreateIssue)
 	}
 	return builder.Build()

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,7 +88,7 @@ func TestGenerateNpmInstallSteps_GlobalScriptProtection(t *testing.T) {
 				step := strings.Join(steps[0], "\n")
 				assert.Contains(t, step, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
 				assert.NotContains(t, step, "--ignore-scripts")
-				if ExpressionPattern.MatchString(version) {
+				if conditions.ExpressionPattern.MatchString(version) {
 					assert.Contains(t, step, `npm install -g example-cli@"${ENGINE_VERSION}"`)
 					assert.Contains(t, step, "ENGINE_VERSION: "+version)
 				} else {

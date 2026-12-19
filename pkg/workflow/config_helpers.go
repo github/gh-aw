@@ -41,6 +41,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -82,7 +83,7 @@ func ParseStringArrayOrExprFromConfig(m map[string]any, key string, debugLog *lo
 		}
 		// Accept a GitHub Actions expression string: wrap it in a single-element slice.
 		if s, ok := value.(string); ok {
-			if isExpression(s) {
+			if conditions.IsExpression(s) {
 				if debugLog != nil {
 					debugLog.Printf("Field %s is a GitHub Actions expression, wrapping in single-element array", key)
 				}

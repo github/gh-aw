@@ -1,4 +1,4 @@
-package workflow
+package conditions
 
 import (
 	"regexp"
@@ -8,9 +8,9 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-func hasExpressionMarker(source string) bool { return strings.Contains(source, "${{") }
+func HasExpressionMarker(source string) bool { return strings.Contains(source, "${{") }
 
-func containsExpression(source string) bool {
+func ContainsExpression(source string) bool {
 	for _, match := range ExpressionPattern.FindAllStringSubmatch(source, -1) {
 		if match[1] != "" {
 			return true
@@ -19,7 +19,7 @@ func containsExpression(source string) bool {
 	return false
 }
 
-func isExpression(source string) bool { return model.IsExpression(source) }
+func IsExpression(source string) bool { return model.IsExpression(source) }
 
 var (
 	ExpressionPattern       = actionslanguageservice.Pattern{}
@@ -27,25 +27,25 @@ var (
 	InlineExpressionPattern = ExpressionPattern
 
 	NeedsStepsPattern = actionslanguageservice.ReferencePattern(true, true, func(path []string) []string {
-		if len(path) >= 2 && (path[0] == "needs" || path[0] == "steps") && namedAccessPath(path) {
+		if len(path) >= 2 && (path[0] == "needs" || path[0] == "steps") && NamedAccessPath(path) {
 			return []string{}
 		}
 		return nil
 	})
-	InputsPattern                   = contextAccessPattern("github.event.inputs", 1, 1, false)
-	WorkflowCallInputsPattern       = contextAccessPattern("inputs", 1, 1, false)
-	AWInputsPattern                 = contextAccessPattern("github.aw.inputs", 1, 1, false)
-	AWImportInputsPattern           = contextAccessPattern("github.aw.import-inputs", 1, 2, false)
-	EnvPattern                      = contextAccessPattern("env", 1, 1, false)
-	AWInputsExpressionPattern       = contextAccessPattern("github.aw.inputs", 1, 1, true)
-	AWImportInputsExpressionPattern = contextAccessPattern("github.aw.import-inputs", 1, 2, true)
+	InputsPattern                   = ContextAccessPattern("github.event.inputs", 1, 1, false)
+	WorkflowCallInputsPattern       = ContextAccessPattern("inputs", 1, 1, false)
+	AWInputsPattern                 = ContextAccessPattern("github.aw.inputs", 1, 1, false)
+	AWImportInputsPattern           = ContextAccessPattern("github.aw.import-inputs", 1, 2, false)
+	EnvPattern                      = ContextAccessPattern("env", 1, 1, false)
+	AWInputsExpressionPattern       = ContextAccessPattern("github.aw.inputs", 1, 1, true)
+	AWImportInputsExpressionPattern = ContextAccessPattern("github.aw.import-inputs", 1, 2, true)
 
 	SecretExpressionPattern = actionslanguageservice.Pattern{Filter: func(_ string, expression *actionslanguageservice.Expression) []string {
 		if expression.Kind == "logical" && expression.Token.Kind == "||" {
 			expression = expression.Child(0)
 		}
 		path, ok := actionslanguageservice.Reference(expression)
-		if !ok || len(path) != 2 || path[0] != "secrets" || !secretIdentifier(path[1]) || path[1] != strings.ToUpper(path[1]) {
+		if !ok || len(path) != 2 || path[0] != "secrets" || !SecretIdentifier(path[1]) || path[1] != strings.ToUpper(path[1]) {
 			return nil
 		}
 		return []string{path[1]}
@@ -99,10 +99,10 @@ var (
 	RangePattern          = regexp.MustCompile(`^\d+-\d+$`)
 )
 
-func contextAccessPattern(prefix string, min, max int, wrapped bool) actionslanguageservice.Pattern {
+func ContextAccessPattern(prefix string, min, max int, wrapped bool) actionslanguageservice.Pattern {
 	expected := strings.Split(prefix, ".")
 	return actionslanguageservice.ReferencePattern(!wrapped, !wrapped, func(path []string) []string {
-		if len(path) < len(expected)+min || len(path) > len(expected)+max || !namedAccessPath(path) {
+		if len(path) < len(expected)+min || len(path) > len(expected)+max || !NamedAccessPath(path) {
 			return nil
 		}
 		for i, part := range expected {
@@ -114,7 +114,7 @@ func contextAccessPattern(prefix string, min, max int, wrapped bool) actionslang
 	})
 }
 
-func namedAccessPath(path []string) bool {
+func NamedAccessPath(path []string) bool {
 	for _, part := range path {
 		if part == "" {
 			return false
@@ -143,10 +143,10 @@ func secretsOnlyExpression(expression *actionslanguageservice.Expression) bool {
 		return true
 	}
 	path, ok := actionslanguageservice.Reference(expression)
-	return ok && len(path) == 2 && path[0] == "secrets" && secretIdentifier(path[1])
+	return ok && len(path) == 2 && path[0] == "secrets" && SecretIdentifier(path[1])
 }
 
-func secretIdentifier(name string) bool {
+func SecretIdentifier(name string) bool {
 	return actionslanguageservice.ActionsIdentifier(name, false)
 }
 

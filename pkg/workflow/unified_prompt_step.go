@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var unifiedPromptLog = logger.New("workflow:unified_prompt_step")
@@ -174,8 +175,8 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 		for key, value := range section.EnvVars {
 			// Extract the GitHub expression from the value (e.g., "${{ github.repository }}" -> "github.repository")
 			// This is needed for the substitution step
-			if isExpression(value) {
-				content := stripExpressionWrapper(value)
+			if conditions.IsExpression(value) {
+				content := conditions.StripExpressionWrapper(value)
 				// Add to both allEnvVars (for prompt creation step) and expressionMappingsMap (for substitution step)
 				allEnvVars[key] = value
 				// Only add if not already present (user prompt expressions take precedence)

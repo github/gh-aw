@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -174,7 +175,7 @@ func runGeneratedMetadataPrompt(t *testing.T, dir, generated string, values map[
 		for key, value := range steps[i].Env {
 			if key == "GH_AW_ACTIONS_DIR" {
 				steps[i].Env[key] = runtimeDir
-			} else if expression := stripExpressionWrapper(value); isExpression(value) {
+			} else if expression := conditions.StripExpressionWrapper(value); conditions.IsExpression(value) {
 				if expression == "runner.temp" {
 					steps[i].Env[key] = dir
 				} else {

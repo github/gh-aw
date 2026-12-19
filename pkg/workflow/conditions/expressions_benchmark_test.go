@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package conditions
 
 import (
 	"testing"
@@ -89,7 +89,7 @@ Run ID: ${{ github.run_id }}
 `
 
 	for b.Loop() {
-		_ = validateExpressionSafety(markdown)
+		_ = ValidateExpressionSafety(markdown)
 	}
 }
 
@@ -130,7 +130,7 @@ func BenchmarkValidateExpressionSafety_Complex(b *testing.B) {
 `
 
 	for b.Loop() {
-		_ = validateExpressionSafety(markdown)
+		_ = ValidateExpressionSafety(markdown)
 	}
 }
 
@@ -142,7 +142,7 @@ Analyze issue #${{ github.event.issue.number }}.
 `
 
 	for b.Loop() {
-		_ = validateExpressionSafety(markdown)
+		_ = ValidateExpressionSafety(markdown)
 	}
 }
 

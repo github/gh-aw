@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var piLog = logger.New("workflow:pi_engine")
@@ -503,7 +504,7 @@ func piModelRequiresRuntimeResolution(workflowData *EngineRun) bool {
 	}
 	modelCatalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
 	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
-	return hasDeferredDefaultAlias || piHasCLIModelFlag(workflowData) || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model())
+	return hasDeferredDefaultAlias || piHasCLIModelFlag(workflowData) || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || conditions.HasExpressionMarker(workflowData.Model())
 }
 
 // GetErrorDetectionScriptId returns the host-runner script that detects agent errors,
@@ -556,7 +557,7 @@ func (e *PiEngine) buildPiCommand(workflowData *EngineRun, commandName string, p
 	var piCommand string
 	configuredPrompt := systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() != ""
 	nativeSkills := configuredPrompt && workflowData.PromptIsolation() == piLazyNativeSkillsIsolation
-	dynamicNativeSkills := nativeSkills && isExpression(systemPromptMode(workflowData))
+	dynamicNativeSkills := nativeSkills && conditions.IsExpression(systemPromptMode(workflowData))
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig().Driver)
 		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {

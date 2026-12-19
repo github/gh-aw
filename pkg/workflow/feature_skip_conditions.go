@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -130,7 +131,7 @@ func applySkipConditionsIfGuard(data *WorkflowData, jobIfCondition string) strin
 	)
 }
 
-func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *WorkflowData) []ConditionNode {
+func appendSkipConditionsActivatedConditions(conditions []cond.ConditionNode, data *WorkflowData) []cond.ConditionNode {
 	s := data.Triggers.SkipConditions
 	conditions = appendPreActivationCondition(conditions, s.IfMatch != nil, constants.CheckSkipIfMatchStepID, constants.SkipCheckOkOutput)
 	conditions = appendPreActivationCondition(conditions, s.IfNoMatch != nil, constants.CheckSkipIfNoMatchStepID, constants.SkipNoMatchCheckOkOutput)

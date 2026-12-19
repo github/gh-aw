@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsMaxValidationLog = logger.New("workflow:safe_outputs_max_validation")
@@ -28,7 +29,7 @@ const maxInvalidErrSuffix = "\n\nThe max field controls how many times this safe
 // Returns an error if the max value is invalid (0 or negative, except -1).
 // Returns nil if the max pointer is nil, the value is an expression, or is valid.
 func checkMaxField(toolName string, maxPtr *string) error {
-	if maxPtr == nil || isExpression(*maxPtr) {
+	if maxPtr == nil || conditions.IsExpression(*maxPtr) {
 		return nil
 	}
 	n, err := strconv.Atoi(*maxPtr)
@@ -71,7 +72,7 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 
 func validateRequestContinuationMax(c *RequestContinuationConfig) error {
 	max := c.Max
-	if max != nil && !isExpression(*max) {
+	if max != nil && !conditions.IsExpression(*max) {
 		if n, err := strconv.Atoi(*max); err == nil && n <= 0 {
 			return fmt.Errorf("safe-outputs.request-continuation: max must be a positive integer, got %d\n\nProvide a positive integer (e.g., max: 1 or max: 5)", n)
 		}
@@ -84,7 +85,7 @@ func validateDispatchRepositoryMax(c *DispatchRepositoryConfig) error {
 
 	for _, toolName := range sortedToolNames {
 		tool := c.Tools[toolName]
-		if tool == nil || tool.Max == nil || isExpression(*tool.Max) {
+		if tool == nil || tool.Max == nil || conditions.IsExpression(*tool.Max) {
 			continue
 		}
 

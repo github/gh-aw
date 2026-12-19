@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -47,7 +48,7 @@ type shellHeredocRegion struct {
 
 func maskShellActionsExpressions(content string) []byte {
 	masked := []byte(content)
-	for _, loc := range ExpressionPattern.FindAllStringSubmatchIndex(content, -1) {
+	for _, loc := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(content, -1) {
 		if len(loc) < 2 {
 			continue
 		}
