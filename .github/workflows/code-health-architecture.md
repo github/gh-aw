@@ -41,21 +41,23 @@ safe-outputs:
     create-issue: false
 ---
 
-# Architecture: prove the cost of change
+# Architecture: what should be able to change independently?
 
-**If every current bug were fixed, what would still make an ordinary change, test or reuse unnecessarily hard?** Look for a responsibility in the wrong place, not a file that looks untidy. A small fix can have broad value.
+**Decide whether the sampled code reveals an architectural problem worth addressing.** Trace how a capability works across components. Look for design choices that make it unnecessarily hard to change, extend or reuse one component independently of another.
 
-## Find one responsibility
+Publish at most one finding, and only if one of the evidence paths below demonstrates a meaningful cost and you can explain what would become easier to change. **Finding nothing worth reporting is a successful review.** If no lead clears that bar, use `noop` to explain briefly what you checked and why. If blocked, follow the shared `report_incomplete` rule instead.
 
-The first sampled file is random. The second, when one is available, repeatedly changed with a file in another directory. Before choosing a lead, run this once for each starting file (also for a manual target):
+## Trace a capability
+
+The first sampled file is random. The second, when one is available, repeatedly changed with a file in another directory. Run this once for each starting file before comparing leads (also for a manual target):
 
 ```bash
 node .github/workflows/shared/code-health-explore.cjs focus ${{ github.run_number }} '<repo-relative-path>'
 ```
 
-`changedTogether` lists up to three source files that changed with this one in at least two recent non-bulk commits, other directories first. `changes` lists the two most recent of those commits for each partner, with their ID, date, subject and touched paths. Co-edits are leads, not proof: read the current code to see why each change had to touch each place. Without history, use current callers and tests.
+`changedTogether` lists up to three source files that changed with this one in at least two recent non-bulk commits, other directories first. `changes` lists the two most recent of those commits for each partner, with their ID, date, subject and touched paths, not diffs. Co-edits are leads, not proof. Cite a change only when its description and current code or tests establish why both places had to change.
 
-Map each start to a responsibility, owner, consumers and parallel implementations. Prefer responsibilities that cross owners or phases over isolated utilities, and prefer the start with stronger evidence. Follow the strongest lead without stopping at the first bug or forcing unrelated samples together.
+For each start, identify a decision, who owns it and who depends on it. Where does another component have to reconstruct that decision, know private details or coordinate steps in a particular order? Follow promising evidence across boundaries. Judge impact by the work the design forces on others, not by the size of the fix.
 
 Use `startingLens` to frame the first investigation, **not** as a quota or a five-pass checklist. Follow evidence into another lens if it better explains the cost.
 
@@ -63,28 +65,30 @@ Use `startingLens` to frame the first investigation, **not** as a quota or a fiv
 |---|---|
 | Encapsulation | From an owner to independent callers. Which private representation or invariant do they have to reconstruct? |
 | Cohesion | Group behavior by callers and reasons to change. Which unrelated responsibilities must be changed or tested together, or which single responsibility is scattered? |
-| Coupling | Compare what a consumer uses with everything it must import, construct or mock. Which dependency could actually be avoided? |
+| Coupling | Which part of a larger system must a consumer bring along to use one capability? What does that prevent it from doing independently? |
 | State ownership | Trace one value from creation through writers, readers, retries and reuse. Who must know a hidden ordering or reset rule? |
 | Abstraction | Compare independent implementations of one decision, or callers forced through one interface despite distinct needs. Which rules must evolve together and which must not? |
 
-## Show the cost
+## Demonstrate the impact
 
-Cite one of these by commit ID or by test or caller name. If `changes` lists commits that had to edit code outside the responsibility's owner, cite them too, even when you also cite a current dependency:
+Use a real change, caller or test to show how the design limits independent change. Name the affected components and the work one must do because of a decision in the other. What burden would remain even if every current bug were fixed?
 
-- **A past change:** a commit that had to edit code outside the responsibility's owner, plus a second commit or later fix that paid the same cost.
-- **A current dependency:** a named test, caller or reuse site that must construct, import or mock something it never uses.
+- **Recurring changes:** Show two changes, or a change and a later fix, that forced the same coordination outside the owner.
+- **A current dependency:** Trace a named caller or test to an existing constraint on how a component can evolve or be reused. Explain the consequence for the capability itself. Tests can expose that constraint even without commit history.
 
-Several copies of a rule, a future change that would require several edits, or one current bug are not enough on their own. Report a current bug only if a cost you can cite remains after fixing it.
-
-For example, "two recent format changes each also had to edit three clients that rebuild the same storage key" is evidence. "Five handlers repeat the same check, so a future rule change would need five edits" is not.
+For example, "three clients build storage keys, so a future change might need three edits" is only a lead. The evidence is that two actual format changes each forced those clients to rebuild keys differently. If storage owned key construction, clients could keep looking up records by identity while the format evolved. A single bug likewise needs evidence of a lasting design cost.
 
 ## Try to disprove the finding
 
 1. **Challenge it.** Name the tests, parity checks or deliberate separations that already contain the cost, and explain why the cost remains. Check compatibility constraints and existing solutions.
-2. **Replay it.** Replay the cited change or test under one small proposed design. Which edits or dependencies disappear, which differences must remain, and what check keeps future changes local? Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
+2. **Replay it.** Walk through the cited change, caller or test under one small proposed design using the current code. Which component could now change independently? Which edits or dependencies disappear, which differences must remain, and what check keeps future changes local? Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
 
 If the only benefit is fewer copies, do not file. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
 ## Publish at most one verified finding
 
-Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the cited change or test as the before/after scenario. Under **Scope & evidence**, list every supporting commit ID from `changes` with what it had to change, then any test or caller names. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
+Follow the shared protocol. If several findings qualify, choose the one with the greatest demonstrated impact. Report one root cause. Name the design problem in the title and use the real task as the before/after scenario.
+
+Under **Scope & evidence**, name the callers or tests that demonstrate the cost. When `changes` supports the finding, also cite each supporting commit ID and what had to change. Without supporting history, explain how the named caller or test establishes the current constraint.
+
+For `noop`, name the starting lens if used and why the evidence fell short.
