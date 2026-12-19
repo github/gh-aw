@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -159,7 +160,7 @@ sandbox:
 							expectedCondition.WriteString(".outcome == 'success'")
 						}
 						require.Equal(t, expectedCondition.String(), step.If, step.Name)
-						condition, err := ParseExpression(step.If)
+						condition, err := conditions.ParseExpression(step.If)
 						require.NoError(t, err)
 						assert.True(t, evaluateRedactionUploadGate(t, condition, outcomes), "all successful redactors permit upload independently of the agent outcome")
 						for _, id := range requiredIDs {
@@ -178,12 +179,12 @@ sandbox:
 }
 
 // Evaluate only the status function and outcome comparisons used by these upload gates.
-func evaluateRedactionUploadGate(t *testing.T, node ConditionNode, outcomes map[string]string) bool {
+func evaluateRedactionUploadGate(t *testing.T, node conditions.ConditionNode, outcomes map[string]string) bool {
 	t.Helper()
 	switch node := node.(type) {
-	case *AndNode:
+	case *conditions.AndNode:
 		return evaluateRedactionUploadGate(t, node.Left, outcomes) && evaluateRedactionUploadGate(t, node.Right, outcomes)
-	case *ExpressionNode:
+	case *conditions.ExpressionNode:
 		if node.Expression == "always()" {
 			return true
 		}

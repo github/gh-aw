@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+
 	"errors"
 	"fmt"
 	"maps"
@@ -21,7 +23,7 @@ func (c *Compiler) PrepareWorkerBatch() {
 
 // FinishWorkerBatch restores live pin selection after all workers and replays.
 func (c *Compiler) FinishWorkerBatch() {
-	c.actionCache.unfreezePinView()
+	c.actionCache.UnfreezePinView()
 }
 
 // CloneForWorker creates a single-file compiler from a prepared parent. Only
@@ -75,7 +77,7 @@ type deferredWorkflowOutput struct {
 	beforeLint                   []func(*Compiler) error
 	finishLint                   func(*Compiler) error
 	postLint                     *postLintReport
-	actionUsage                  actionUsage
+	actionUsage                  actioncache.ActionPinUsage
 	reads                        workflowReadRecorder
 	includes                     workflowReadRecorder
 }
@@ -190,7 +192,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		return false, errors.New("worker outcomes must be merged on the parent compiler")
 	}
 	c.addFileContribution(result.fileContribution)
-	c.actionResolver.mergeActionUsage(&out.actionUsage)
+	c.actionResolver.MergeActionUsage(&out.actionUsage)
 	for _, replay := range out.beforeLint {
 		if err := replay(c); err != nil {
 			return false, err

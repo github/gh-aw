@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var secretLog = logger.New("workflow:secret_extraction")
@@ -34,7 +35,7 @@ func visitValueExpressions(value string, visit func(string, *actionslanguageserv
 func ExtractSecretName(value string) string {
 	var name string
 	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
-		if path, ok := leadingValueReference(expression); ok && len(path) == 2 && path[0] == "secrets" && secretIdentifier(path[1]) && name == "" {
+		if path, ok := leadingValueReference(expression); ok && len(path) == 2 && path[0] == "secrets" && conditions.SecretIdentifier(path[1]) && name == "" {
 			name = path[1]
 		}
 	})
@@ -47,7 +48,7 @@ func ExtractSecretsFromValue(value string) map[string]string {
 	secrets := make(map[string]string)
 	visitValueExpressions(value, func(full string, expression *actionslanguageservice.Expression) {
 		for _, path := range actionslanguageservice.References(expression) {
-			if len(path) >= 2 && strings.EqualFold(path[0], "secrets") && secretIdentifier(path[1]) {
+			if len(path) >= 2 && strings.EqualFold(path[0], "secrets") && conditions.SecretIdentifier(path[1]) {
 				secrets[path[1]] = full
 			}
 		}
@@ -95,7 +96,7 @@ func ContainsJobOutputExpr(value string) bool {
 	found := false
 	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, []string{"needs"}) &&
+			if conditions.ReferenceHasPrefix(path, []string{"needs"}) &&
 				(len(path) < 3 || !strings.EqualFold(path[2], "result")) {
 				found = true
 				break
@@ -116,7 +117,7 @@ func ExtractEnvExpressionsFromValue(value string) map[string]string {
 	result := make(map[string]string)
 	visitValueExpressions(value, func(full string, expression *actionslanguageservice.Expression) {
 		path, ok := leadingValueReference(expression)
-		if ok && len(path) == 2 && path[0] == "env" && secretIdentifier(path[1]) {
+		if ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
 			existing, exists := result[path[1]]
 			if !exists || (!strings.Contains(existing, "||") && strings.Contains(full, "||")) {
 				result[path[1]] = full
@@ -153,21 +154,21 @@ func replaceSecretsWithPrefixedEnvVars(value string, secrets map[string]string, 
 }
 
 func replaceEnvExpressionsWithPrefixedEnvVars(value string, prefix string) string {
-	return ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
 		expression, ok := actionslanguageservice.WrappedExpression(full)
 		if !ok {
 			return full
 		}
 		path, ok := leadingValueReference(expression)
-		if ok && len(path) == 2 && path[0] == "env" && secretIdentifier(path[1]) {
+		if ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
 			return prefix + path[1] + "}"
 		}
 		return full
 	})
 }
 
-var gitHubContextExprPattern = contextAccessPattern("github", 1, 10, true)
-var workflowInputExpressionPattern = contextAccessPattern("inputs", 1, 1, true)
+var gitHubContextExprPattern = conditions.ContextAccessPattern("github", 1, 10, true)
+var workflowInputExpressionPattern = conditions.ContextAccessPattern("inputs", 1, 1, true)
 
 var gitHubContextEnvVarMap = map[string]string{
 	"workflow": "GITHUB_WORKFLOW", "run_id": "GITHUB_RUN_ID",
@@ -214,7 +215,7 @@ func ReplaceTemplateExpressionsWithEnvVars(value string) string {
 	secrets := ExtractSecretsFromValue(value)
 	value = replaceSecretsWithPrefixedEnvVars(value, secrets, "\\${")
 	value = replaceEnvExpressionsWithPrefixedEnvVars(value, "\\${")
-	return ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
 		expression, ok := actionslanguageservice.WrappedExpression(full)
 		if ok {
 			if path, ok := actionslanguageservice.Reference(expression); ok && len(path) == 2 && path[0] == "github" && path[1] == "workspace" {

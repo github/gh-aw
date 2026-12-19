@@ -4,9 +4,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var dockerLog = logger.New("workflow:docker")
@@ -170,7 +172,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		if mcpConfig, ok := toolValue.(map[string]any); ok {
 			if hasMcp, _ := hasMCPConfig(mcpConfig); hasMcp {
 				// Check if this tool uses a container
-				if mcpConf, err := getMCPConfig(mcpConfig, toolName); err == nil {
+				if mcpConf, err := mcpconfig.DecodeConnection(mcpConfig, toolName); err == nil {
 					// Check for direct container field
 					if mcpConf.Container != "" {
 						image := mcpConf.Container
@@ -276,11 +278,11 @@ func applyContainerPinsWithPins(images []string, workflowData engineInput, pins 
 				repo, tag = img[:idx], img[idx+1:]
 			}
 			if pins.recordResolutionFailure != nil {
-				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
+				pins.recordResolutionFailure(pinFailure{ResolutionFailure: actionpins.ResolutionFailure{
 					Repo:      repo,
 					Ref:       tag,
 					ErrorType: "container_pin_not_found",
-				})
+				}})
 			}
 		}
 	}

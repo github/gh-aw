@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // FuzzYAMLParsing performs fuzz testing on YAML parsing to detect security
@@ -157,7 +159,7 @@ items: [1, 2, 3
 
 		// Try to validate expression safety on the content
 		// This exercises the expression parser
-		_ = validateExpressionSafety(content)
+		_ = conditions.ValidateExpressionSafety(content)
 
 		// Try to extract frontmatter data
 		// The compiler should handle all inputs gracefully
@@ -220,7 +222,7 @@ func FuzzTemplateRendering(f *testing.F) {
 	// Run the fuzzer
 	f.Fuzz(func(t *testing.T, content string) {
 		// Expression safety validation should never panic
-		err := validateExpressionSafety(content)
+		err := conditions.ValidateExpressionSafety(content)
 
 		// Basic validation checks
 		if err != nil && err.Error() == "" {

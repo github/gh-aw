@@ -57,6 +57,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/gradershell"
 	"github.com/goccy/go-yaml"
 	"mvdan.cc/sh/v3/syntax"
@@ -90,7 +91,7 @@ type sanitizedExpression struct {
 //   - true when at least one expression was extracted, false otherwise
 func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, bool) {
 	runVal, ok := step["run"].(string)
-	if !ok || !hasExpressionMarker(runVal) {
+	if !ok || !conditions.HasExpressionMarker(runVal) {
 		return step, nil, false
 	}
 	regions, parsed := shellHeredocRegions(runVal, false)
@@ -104,7 +105,7 @@ func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, 
 	// bodies. Scan comments and expanding heredocs as well as executable code,
 	// but leave quoted heredocs for validation to reject without rewriting them.
 	scanContent := transformShellRegions(runVal, regions, func(content string) string { return content }, true)
-	if !hasExpressionMarker(scanContent) {
+	if !conditions.HasExpressionMarker(scanContent) {
 		return step, nil, false
 	}
 
@@ -150,7 +151,7 @@ func runStepUsesShellCodeEvaluation(run string) bool {
 		return true
 	}
 
-	expressions := ExpressionPattern.FindAllStringSubmatchIndex(run, -1)
+	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(run, -1)
 	return gradershell.HasShellCodeEvaluation(tree, func(word *syntax.Word) bool {
 		if _, literal := gradershell.LiteralWord(word); !literal {
 			return true
@@ -167,7 +168,7 @@ func runStepUsesShellCodeEvaluation(run string) bool {
 
 func runStepExpressionsToExtract(scanContent string) []sanitizedExpression {
 	// Find all distinct ${{ ... }} expressions in the expandable portions and comments.
-	matches := ExpressionPattern.FindAllStringSubmatch(scanContent, -1)
+	matches := conditions.ExpressionPattern.FindAllStringSubmatch(scanContent, -1)
 
 	// Build a deduplicated, ordered list of expressions to extract.
 	extractor := NewExpressionExtractor()
@@ -328,7 +329,7 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 // When re-serialisation of the modified steps fails, the original string is
 // returned unchanged and a non-nil error is returned.
 func sanitizeCustomStepsYAML(customSteps string) (string, []string, error) {
-	if !hasExpressionMarker(customSteps) {
+	if !conditions.HasExpressionMarker(customSteps) {
 		return customSteps, nil, nil
 	}
 

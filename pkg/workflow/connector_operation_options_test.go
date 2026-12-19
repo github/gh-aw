@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -357,7 +358,7 @@ Review.
 			_, staged, enabled := c.connectorCredentialMintCondition(data, config, secrets["add-comment"][0], "safe-output")
 			require.True(t, enabled)
 			driverConfig, err := json.Marshal(map[string]any{
-				"live": live, "staged": stripExpressionWrapper(staged), "shared": shared,
+				"live": live, "staged": conditions.StripExpressionWrapper(staged), "shared": shared,
 			})
 			require.NoError(t, err)
 			driver := fmt.Sprintf(`
@@ -453,7 +454,7 @@ Review.
 	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise hostile expression results")
 	}
-	expression := stripExpressionWrapper(handler["staged"].(string))
+	expression := conditions.StripExpressionWrapper(handler["staged"].(string))
 	encoded, err := json.Marshal(expression)
 	require.NoError(t, err)
 	driver := fmt.Sprintf(`

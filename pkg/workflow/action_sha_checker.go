@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/goccy/go-yaml"
 )
 
@@ -108,7 +109,7 @@ func resolveActionUsageVersion(repo, sha string, match []string) string {
 }
 
 // CheckActionSHAUpdates checks if actions need updating by comparing with latest SHAs
-func CheckActionSHAUpdates(ctx context.Context, actions []ActionUsage, resolver *ActionResolver) []ActionUpdateCheck {
+func CheckActionSHAUpdates(ctx context.Context, actions []ActionUsage, resolver *actioncache.ActionResolver) []ActionUpdateCheck {
 	actionSHACheckerLog.Printf("Checking %d actions for updates", len(actions))
 
 	results := make([]ActionUpdateCheck, 0, len(actions))

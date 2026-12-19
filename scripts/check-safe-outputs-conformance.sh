@@ -4266,7 +4266,7 @@ check_project_status_update_default_max() {
         log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
         failed=1
     fi
-    if ! awk '/"create_project_status_update"/{f=1} f&&/DefaultMax:/{print; exit}' pkg/workflow/safe_outputs_validation_config.go 2>/dev/null | grep -qE 'DefaultMax: 1,'; then
+    if ! awk '/"create_project_status_update"/{f=1} f&&/DefaultMax:/{print; exit}' pkg/workflow/safeoutputs/validation.go 2>/dev/null | grep -qE 'DefaultMax: 1,'; then
         log_medium "TYPE-025: Runtime validation config does not default create_project_status_update max to 1"
         failed=1
     fi

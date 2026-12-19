@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -35,7 +36,7 @@ esac
 	for _, ref := range []string{"tag", "commit", "peel", "fallback"} {
 		t.Run(ref, func(t *testing.T) {
 			t.Parallel()
-			resolver := NewActionResolver(NewActionCache(""))
+			resolver := actioncache.NewActionResolver(actioncache.NewActionCache(""))
 			got, err := resolver.ResolveSHA(t.Context(), "example/action", ref)
 			if ref == "fallback" {
 				require.NoError(t, err)
@@ -48,7 +49,7 @@ esac
 			require.Equal(t, []string{located.Error()}, ExpandErrorMessages(located))
 			require.NoError(t, t.Context().Err())
 
-			resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+			resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) { return sha, nil })
 			got, err = resolver.ResolveSHA(t.Context(), "example/action", ref)
 			require.NoError(t, err)
 			require.Equal(t, sha, got)

@@ -10,6 +10,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 //go:embed data/model_routing_engines.json
@@ -123,7 +125,7 @@ func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *Engi
 	}
 	efforts := make([]string, 0, len(cap.SupportedEfforts))
 	for _, effort := range cap.SupportedEfforts {
-		if minVersion, gated := cap.EffortMinVersions[effort]; gated && (isExpression(version) || !versionAtLeast(version, "", minVersion)) {
+		if minVersion, gated := cap.EffortMinVersions[effort]; gated && (conditions.IsExpression(version) || !versionAtLeast(version, "", minVersion)) {
 			continue
 		}
 		efforts = append(efforts, effort)
@@ -151,7 +153,7 @@ func apiProxySupportsVersion(input engineInput, minVersion constants.Version, ch
 	return apiProxySupportsVersionWithCache(data, minVersion, check, nil)
 }
 
-func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
+func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
 		return false
@@ -187,7 +189,7 @@ func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEffortsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
@@ -206,7 +208,7 @@ func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
 	return apiProxySupportsRoutingEndpointsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

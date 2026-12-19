@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // assembleDetectionSteps uses the build's engine binding, including any separate detector.
@@ -437,7 +438,10 @@ func (c *compilerInputs) buildWorkflowContextEnvVars(data *WorkflowData) []strin
 }
 
 func artifactDetectionEnv(data *WorkflowData) []string {
-	if data.SafeOutputs != nil && (data.SafeOutputs.CreateIssueArtifact != nil || data.SafeOutputs.CreatePullRequestArtifact != nil) {
+	if data.SafeOutputs != nil &&
+		(data.SafeOutputs.CreateIssueArtifact != nil ||
+			data.SafeOutputs.CreatePullRequestArtifact != nil ||
+			(data.SafeOutputs.CreatePullRequests != nil && data.SafeOutputs.CreatePullRequests.EffectiveMaxArtifacts() > 0)) {
 		return []string{"          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n"}
 	}
 	return nil
@@ -511,7 +515,7 @@ func (c *compilerInputs) buildCustomThreatDetectionSteps(steps []any) []string {
 			maps.Copy(injected, stepMap)
 			injected["if"] = detectionPreparedCondition
 			if original, hasIf := stepMap["if"]; hasIf {
-				condition := stripExpressionWrapper(fmt.Sprint(original))
+				condition := conditions.StripExpressionWrapper(fmt.Sprint(original))
 				injected["if"] = detectionCredentialsCondition + " && (" + condition + ")"
 			}
 			if stepYAML, err := ConvertStepToYAML(injected); err == nil {

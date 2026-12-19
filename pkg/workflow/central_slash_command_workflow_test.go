@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
@@ -175,9 +176,9 @@ func TestGenerateCentralSlashCommandWorkflow_PinsSetupActionWithResolver(t *test
 	SetIsRelease(true)
 
 	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
-	cache := NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
-	resolver := NewActionResolver(cache)
+	resolver := actioncache.NewActionResolver(cache)
 	data := []*WorkflowData{
 		{
 			WorkflowID: "without-resolver",

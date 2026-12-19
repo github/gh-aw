@@ -21,7 +21,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const (
@@ -63,7 +65,7 @@ func isModelRoutingDynamic(input engineInput) bool {
 // to a router value at run time. Ineligible workflows keep today's behavior, in
 // which a router value from an expression stops the run before the agent starts.
 func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
-	if ctx == nil || ctx.workflowData == nil || !containsExpression(ctx.workflowData.Model) {
+	if ctx == nil || ctx.workflowData == nil || !conditions.ContainsExpression(ctx.workflowData.Model) {
 		return
 	}
 	data := ctx.workflowData
@@ -181,7 +183,7 @@ func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
 // dynamicRoutingAwInfoModelConfig returns the activation-job expression for the
 // aw_info model configuration: the routed configuration for the mode chosen at
 // run time, or the non-routed configuration when routing does not apply.
-func dynamicRoutingAwInfoModelConfig(data *WorkflowData, cache *ActionCache) string {
+func dynamicRoutingAwInfoModelConfig(data *WorkflowData, cache *actioncache.ActionCache) string {
 	plain, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), cache)
 	branches := make([]string, 0, len(routerModelValues)+1)
 	for _, entry := range routerModelValues {

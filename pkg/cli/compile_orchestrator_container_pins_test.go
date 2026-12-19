@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -106,7 +107,7 @@ Extract a document.
 	const image = "ghcr.io/xberg-io/xberg:1.3.6"
 	oldDigest := "sha256:" + strings.Repeat("1", 64)
 	newDigest := "sha256:" + strings.Repeat("2", 64)
-	cache := workflow.NewActionCache(".")
+	cache := actioncache.NewActionCache(".")
 	cache.SetContainerPin(image, oldDigest, image+"@"+oldDigest)
 	require.NoError(t, cache.Save())
 	compile := func() {

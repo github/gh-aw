@@ -3288,7 +3288,9 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
       "branch": {"type": "string", "description": "Source branch (defaults to current)"},
       "base": {"type": "string", "description": "Target base branch override (allowed only when configured by allowed-base-branches)"},
       "labels": {"type": "array", "items": {"type": "string"}},
-      "draft": {"type": "boolean", "description": "Create as draft (default: true)"}
+      "draft": {"type": "boolean", "description": "Create as draft (default: true)"},
+      "temporary_id": {"type": "string"},
+      "artifacts": {"type": "array", "maxItems": 5, "description": "Pull request artifacts to publish on the created pull request (limited by max-artifacts)"}
     },
     "additionalProperties": false
   }
@@ -3345,6 +3347,13 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
 - `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
+- `max-artifacts`: Integer 0–5, default `0`. Positive values opt in to the optional `artifacts` tool input, each published as a [pull request artifact](#type-create_pull_request_artifact) on the created pull request. `0` disables the field; the MCP backend and handler MUST reject non-empty `artifacts` without creating the pull request.
+
+**Pull Request Artifacts**: Each `artifacts` entry accepts `name`, `artifact_type` (`generic` or `embedded_html`), exactly one of `content` or `file`, and, for Markdown, `attachments` (PNG basenames referenced as `![description](filename.png)`). The MCP backend MUST snapshot `file` and PNG attachments with the configured `create-pull-request-artifact` policy or that output's default limits, and the queued output, including artifacts, MUST fit within 64 KiB. Compilation MUST reject opt-in inline artifacts without AI threat detection and require complete, readable structured evidence, including in warn mode.
+
+The safe-output manager MUST order the PR after queued producers referenced by `#aw_ID` in artifact content, excluding the PR's own `temporary_id`. After creation, the handler MUST resolve these references, including the PR's own ID, and MUST NOT publish an artifact with unresolved references. Publication MUST use `create_pull_request_artifact` semantics and require a `success` threat detection conclusion, the workflow repository as target, GitHub.com, and a confirmed PR head. For an extra CI-trigger commit, the handler MUST guard the push with the previously pushed SHA as the expected remote head; if the head cannot be confirmed, it MUST skip publication.
+
+Artifact failures MUST be isolated per artifact and reported in the result, execution record, manifest, and step summary as sanitized statuses and URLs; they MUST NOT fail the created pull request or prevent remaining artifacts from being attempted. Staged runs MUST NOT publish artifacts.
 
 ##### Unsigned Pushes from Runtime Checkouts
 
@@ -8981,6 +8990,8 @@ safe-outputs:
 
 **Version 1.44.0** (2026-12-19):
 
+- **Added**: Inline `create_pull_request` artifacts, including the `temporary_id` and `artifacts` tool fields, the `max-artifacts` configuration limit, artifact input and snapshot constraints, temporary-ID substitution, threat-detection and repository-target requirements, per-artifact failure reporting, and staged-run publication prohibition.
+- **Preserved**: Existing `create_pull_request` branch, repository, signing, transport-integrity, review, authorization, and pull-request creation obligations.
 - **Added**: The `Unsigned Pushes from Runtime Checkouts` requirements for
   `create_pull_request` and `push_to_pull_request_branch`, covering
   manifest-identified `multi` or expression-based checkouts, use of the
@@ -9488,7 +9499,7 @@ This section maps normative specification requirements (§3–§11) to implement
 | §5.2 Global Parameters | `footer`, `staged`, `steer`, global max limits | `actions/setup/js/safe_outputs_config.cjs`, `pkg/workflow/compiler_safe_outputs.go`, `pkg/workflow/compiler_steering_issue.go` |
 | §6 Universal Feature Interpretation | Max limit semantics (MR1–MR4), staged mode (SM1–SM4), footer attribution (FA1–FA6) | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_mcp_server.cjs` |
 | §7 Safe Output Type Definitions | Handler implementations for each type | `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/safe_outputs_tools.json` |
-| §7.0.3 Declared Field Payload Construction | Normalized payload construction, undeclared field stripping, `x-strip-on-error` advisory field handling | `actions/setup/js/collect_ndjson_output.cjs`, `actions/setup/js/safe_output_type_validator.cjs`, `pkg/workflow/safe_outputs_validation_config.go` |
+| §7.0.3 Declared Field Payload Construction | Normalized payload construction, undeclared field stripping, `x-strip-on-error` advisory field handling | `actions/setup/js/collect_ndjson_output.cjs`, `actions/setup/js/safe_output_type_validator.cjs`, `pkg/workflow/safeoutputs/validation.go` |
 | §7.1 Core Issue Operations | `create_issue`, `add_comment`, `hide_comment`, `close_issue` | `actions/setup/js/add_comment.cjs`, `actions/setup/js/safe_outputs_handlers.cjs` |
 | §7.3 `push_to_pull_request_branch` and `upload_asset` | Append-only patch/bundle transport, versioned incremental bundle previews, merge-to-tree `git am` patches, size diagnostics, trusted patch metadata derivation, and upload asset staged-file metadata derivation | `actions/setup/js/generate_git_patch.cjs`, `actions/setup/js/git_patch_utils.cjs`, `actions/setup/js/push_to_pull_request_branch.cjs`, `actions/setup/js/safe_outputs_handlers.cjs`, `actions/setup/js/upload_assets.cjs` |
 | §8 Protocol Exchange Patterns | stdio container transport, tool invocation, MCP server constraint enforcement | `actions/setup/js/safe_outputs_mcp_server.cjs`, `actions/setup/js/safe_outputs_mcp_server_http.cjs` |

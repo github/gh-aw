@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -168,12 +169,11 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "safe-outputs data schema error includes example",
 			testFunc: func() error {
-				_, err := simplifyDataSchemaNode(map[string]any{
+				return safeoutputs.ValidateDataSchema(&SafeOutputsConfig{Data: map[string]any{
 					"type":                 "object",
 					"properties":           map[string]any{"verdict": "string"},
 					"additionalProperties": "no",
-				}, "safe-outputs.data", true)
-				return err
+				}})
 			},
 			shouldContain: []string{
 				"safe-outputs.data.additionalProperties: must be boolean",

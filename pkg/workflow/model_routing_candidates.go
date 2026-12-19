@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var modelRoutingCandidatesLog = logger.New("workflow:model_routing_candidates")
@@ -95,7 +97,7 @@ func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([
 			return nil, fmt.Errorf("engine.model-routing.allowed-models contains invalid %s %q", modelLabel, model)
 		}
 		_, explicitModel := explicitModels[model]
-		exact := prefixed || containsExpression(model) || explicitModel
+		exact := prefixed || conditions.ContainsExpression(model) || explicitModel
 		key := model
 		if !exact && aliases[model] != nil {
 			key = "alias:" + model
@@ -156,7 +158,7 @@ func stripModelRoutingNamespacePrefix(model, namespace string) (string, bool, er
 		unprefixed = strings.TrimPrefix(unprefixed, "copilot/")
 		return unprefixed, unprefixed != model, nil
 	}
-	masked := ExpressionPattern.ReplaceAllStringFunc(model, func(expression string) string {
+	masked := conditions.ExpressionPattern.ReplaceAllStringFunc(model, func(expression string) string {
 		return strings.Repeat("x", len(expression))
 	})
 	slash := strings.IndexByte(masked, '/')
@@ -164,7 +166,7 @@ func stripModelRoutingNamespacePrefix(model, namespace string) (string, bool, er
 		return model, false, nil
 	}
 	provider, name := model[:slash], model[slash+1:]
-	if containsExpression(provider) {
+	if conditions.ContainsExpression(provider) {
 		return model, false, nil
 	}
 	if strings.EqualFold(provider, namespace) {
@@ -264,7 +266,7 @@ func intersectModelRoutingPolicy(groups []modelRoutingCandidateGroup, allowed, b
 	for _, group := range groups {
 		kept := 0
 		for _, candidate := range group.Patterns {
-			if containsExpression(candidate) {
+			if conditions.ContainsExpression(candidate) {
 				if len(allowed) > 0 || len(blocked) > 0 {
 					return nil, nil, errors.New("GitHub Actions expressions in engine.model-routing.allowed-models cannot be checked against models.allowed or models.blocked")
 				}
@@ -443,7 +445,7 @@ func modelPatternsMayOverlap(a, b string) bool {
 // candidates keep their github-copilot/ prefix; native routing.candidateModels are bare
 // model ids or patterns of the routing provider named by apiProxy.routing.provider, while
 // native candidates on the legacy allowlist keep their provider prefix.
-func modelRoutingAWFCandidatesWithCache(input engineInput, engineName string, allowed, blocked []string, cache *ActionCache) ([]string, error) {
+func modelRoutingAWFCandidatesWithCache(input engineInput, engineName string, allowed, blocked []string, cache *actioncache.ActionCache) ([]string, error) {
 	data := engineSettings(input)
 	modelRoutingCandidatesLog.Printf("Resolving model-routing AWF candidates for engine=%s", engineName)
 	groups, err := resolveModelRoutingCandidateGroups(data, engineName)

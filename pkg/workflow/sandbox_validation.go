@@ -17,6 +17,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
@@ -38,7 +39,7 @@ func validateSandboxConfig(workflowData *WorkflowData) error {
 	return validateSandboxConfigWithCache(workflowData, nil)
 }
 
-func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCache) error { //nolint:largefunc // Existing sandbox validation remains centralized.
+func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncache.ActionCache) error { //nolint:largefunc // Existing sandbox validation remains centralized.
 	if workflowData == nil {
 		return nil
 	}

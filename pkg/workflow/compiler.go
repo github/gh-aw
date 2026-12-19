@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -153,7 +154,7 @@ func (c *Compiler) acceptCompilation(build *compilation) {
 	}
 }
 
-func (p *pinEvidence) recordActionResolutionFailure(failure GHAWManifestResolutionFailure) {
+func (p *pinEvidence) recordActionResolutionFailure(failure pinFailure) {
 	p.actionResolutionFailures = append(p.actionResolutionFailures, failure)
 }
 
@@ -163,15 +164,21 @@ func (p *pinEvidence) recordDockerImages(images []string, pins []GHAWManifestCon
 }
 
 // Combine source failures with this build's lookups (including safe outputs).
-// Keep source order for linting and let result and manifest sorting use a fresh slice.
+// Result and manifest sorting must not reorder the build's evidence.
 func (p pinEvidence) allActionResolutionFailures(data *WorkflowData) []GHAWManifestResolutionFailure {
 	var out []GHAWManifestResolutionFailure
+	add := func(ref actionpins.ResolutionFailure) {
+		out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
+	}
 	if data != nil {
 		for _, ref := range data.Document.UnresolvedActions {
-			out = append(out, GHAWManifestResolutionFailure{Repo: ref.Repo, Ref: ref.Ref, ErrorType: string(ref.ErrorType)})
+			add(ref)
 		}
 	}
-	return append(out, p.actionResolutionFailures...)
+	for _, failure := range p.actionResolutionFailures {
+		add(failure.ResolutionFailure)
+	}
+	return out
 }
 
 func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
@@ -896,7 +903,7 @@ func (r postLintReport) publish(c *compilerInputs) {
 
 	// Hardcoded generator actions aren't necessarily resolved from Markdown.
 	if resolver := c.GetSharedActionResolver(); resolver != nil {
-		resolver.MarkCompilerGeneratedActionsAsUsed()
+		markCompilerGeneratedActionsAsUsed(resolver)
 	}
 }
 

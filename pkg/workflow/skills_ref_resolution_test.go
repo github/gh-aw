@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,8 +45,8 @@ func withCapturedStderr(t *testing.T, fn func()) string {
 
 func TestResolveFrontmatterSkillRefs_PinsNonSHARefUsingCache(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "skill-ref-cache")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
+	cache := actioncache.NewActionCache(tmpDir)
+	resolver := actioncache.NewActionResolver(cache)
 	const sha = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 	cache.Set("githubnext/skills", "main", sha)
 
@@ -64,8 +65,8 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefUsingCache(t *testing.T) {
 
 func TestResolveFrontmatterSkillRefs_PinsNonSHARefWithNilContext(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "skill-ref-cache-nil-context")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
+	cache := actioncache.NewActionCache(tmpDir)
+	resolver := actioncache.NewActionResolver(cache)
 	const sha = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 	cache.Set("githubnext/skills", "main", sha)
 
@@ -125,11 +126,11 @@ func TestResolveFrontmatterSkillRefs_LeavesLocalPathUnchanged(t *testing.T) {
 
 func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "skill-ref-cache-fail")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
+	cache := actioncache.NewActionCache(tmpDir)
+	resolver := actioncache.NewActionResolver(cache)
 	// Mark this resolution as already failed so ResolveSHA short-circuits without
 	// attempting a network call.
-	resolver.markFailed(formatActionCacheKey("githubnext/does-not-exist", "no-such-ref"), errors.New("missing skill ref"))
+	resolver.MarkFailedForTesting(formatActionCacheKey("githubnext/does-not-exist", "no-such-ref"), errors.New("missing skill ref"))
 
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionCache = cache

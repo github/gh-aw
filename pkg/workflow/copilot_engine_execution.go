@@ -32,6 +32,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var copilotExecLog = logger.New("workflow:copilot_engine_execution")
@@ -677,7 +678,7 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	// The model is always passed via the native COPILOT_MODEL env var, which the Copilot CLI reads directly.
 	// When model is not configured, map the GitHub org variable to COPILOT_MODEL so users can set a default.
 	if modelConfigured {
-		if containsExpression(workflowData.Model()) {
+		if conditions.ContainsExpression(workflowData.Model()) {
 			if workflowRunPhase(workflowData) == runPhaseDetection {
 				catalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
 				fallback := compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
@@ -783,7 +784,7 @@ func copilotSupportsNoAskUser(engineConfig *EngineConfig) bool {
 	}
 	// Expression versions resolve at runtime; treat as supported so the generated execution
 	// flags match the installed binary for any version >= CopilotNoAskUserMinVersion.
-	if containsExpression(versionStr) {
+	if conditions.ContainsExpression(versionStr) {
 		copilotExecLog.Printf("copilotSupportsNoAskUser: expression version %q treated as supported", versionStr)
 		return true
 	}

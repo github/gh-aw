@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 )
 
@@ -26,7 +27,7 @@ func validateEnclaveDiagnostics(data *WorkflowData) error {
 	return validateEnclaveDiagnosticsWithCache(data, nil)
 }
 
-func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) error {
+func validateEnclaveDiagnosticsWithCache(input engineInput, cache *actioncache.ActionCache) error {
 	data := engineSettings(input)
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil

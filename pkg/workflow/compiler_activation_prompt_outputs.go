@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -13,7 +14,7 @@ func rewriteActivationPromptOutputs(content string, outputs map[string]string) (
 	bindings := make(map[string]string, len(outputs))
 	for name, value := range outputs {
 		if strings.HasPrefix(strings.TrimSpace(value), "${{") {
-			bindings[name] = "(" + stripExpressionWrapper(value) + ")"
+			bindings[name] = "(" + conditions.StripExpressionWrapper(value) + ")"
 			continue
 		}
 		var literal string

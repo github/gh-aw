@@ -8,6 +8,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // ========================================
@@ -146,7 +148,7 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 				handlerCfg["protected_dot_folder_excludes"] = dotFolderExcludes
 			}
 		}
-		if data.SafeOutputs != nil && data.SafeOutputs.DataEnabled && isDataSchemaEnabledType(handlerName) {
+		if data.SafeOutputs != nil && data.SafeOutputs.DataEnabled && safeoutputs.SupportsDataSchema(handlerName) {
 			handlerCfg["data_enabled"] = true
 			if data.SafeOutputs.NormalizedDataSchema != nil {
 				handlerCfg["data_schema"] = data.SafeOutputs.NormalizedDataSchema
@@ -270,10 +272,10 @@ func addConnectorThreatWarningPolicies(config map[string]any, scripts map[string
 			handler["max"] = script.ConnectorOptions.Max
 			if script.ConnectorOptions.Staged != nil {
 				staged := script.ConnectorOptions.Staged
-				if isExpression(staged.String()) {
+				if conditions.IsExpression(staged.String()) {
 					// Only interpolate a canonical boolean into the JSON config.
 					// An arbitrary expression result must not inject policy fields.
-					handler["staged"] = "${{ format('{0}', " + stripExpressionWrapper(staged.String()) + ") == 'true' }}"
+					handler["staged"] = "${{ format('{0}', " + conditions.StripExpressionWrapper(staged.String()) + ") == 'true' }}"
 				} else {
 					handler["staged"] = templatableBoolIsTrue(staged)
 				}

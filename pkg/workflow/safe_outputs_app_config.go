@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -36,19 +37,19 @@ func parseAppConfig(appMap map[string]any) *GitHubAppConfig {
 // `${{ ... }}` (for example, `${{ secrets.APP_ID }}` -> `secrets.APP_ID`).
 // It returns false for literals and malformed/empty wrappers.
 func extractWrappedGitHubExpression(value string) (string, bool) {
-	if !isExpression(value) {
+	if !conditions.IsExpression(value) {
 		return "", false
 	}
-	return stripExpressionWrapper(value), true
+	return conditions.StripExpressionWrapper(value), true
 }
 
 // buildGitHubExpressionNonEmptyCheck renders a non-empty check node from wrapped
 // expressions (`${{ secrets.KEY }}` -> `secrets.KEY != ”`) or literals
 // (`plain-value` -> `'plain-value' != ”`).
-func buildGitHubExpressionNonEmptyCheck(value string) ConditionNode {
+func buildGitHubExpressionNonEmptyCheck(value string) conditions.ConditionNode {
 	trimmed := strings.TrimSpace(value)
 	if inner, ok := extractWrappedGitHubExpression(trimmed); ok {
-		return BuildNotEquals(&ExpressionNode{Expression: inner}, BuildStringLiteral(""))
+		return BuildNotEquals(&conditions.ExpressionNode{Expression: inner}, BuildStringLiteral(""))
 	}
 	return BuildNotEquals(BuildStringLiteral(strings.TrimSpace(githubExpressionWhitespaceReplacer.Replace(trimmed))), BuildStringLiteral(""))
 }
@@ -183,7 +184,7 @@ func appendStepEnvAssignments(steps []string, assignments []stepEnvAssignment) [
 // Values referencing the secrets or jobs contexts are routed through step-local env
 // aliases so the guard can still check them through the supported env context.
 func buildIgnoreIfMissingCondition(app *GitHubAppConfig) ignoreIfMissingGuard {
-	var checks []ConditionNode
+	var checks []conditions.ConditionNode
 	guard := ignoreIfMissingGuard{}
 	for _, credential := range []struct {
 		value   string
@@ -203,7 +204,7 @@ func buildIgnoreIfMissingCondition(app *GitHubAppConfig) ignoreIfMissingGuard {
 					Name:  credential.envName,
 					Value: trimmed,
 				})
-				checks = append(checks, BuildNotEquals(&ExpressionNode{Expression: "env." + credential.envName}, BuildStringLiteral("")))
+				checks = append(checks, BuildNotEquals(&conditions.ExpressionNode{Expression: "env." + credential.envName}, BuildStringLiteral("")))
 				continue
 			}
 		}
@@ -334,7 +335,7 @@ func appendGitHubAppTokenRepositoryInput(steps []string, app *GitHubAppConfig, f
 	return steps
 }
 
-func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
+func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
 	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
 	var steps []string
 
@@ -342,9 +343,9 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 	steps = append(steps, ownerSteps...)
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", stepName))
 	steps = append(steps, fmt.Sprintf("        id: %s\n", stepID))
-	condition := strings.Join(conditions, " && ")
-	if len(conditions) > 1 {
-		condition = combineGitHubIfExpressions(conditions...)
+	condition := strings.Join(stepConditions, " && ")
+	if len(stepConditions) > 1 {
+		condition = combineGitHubIfExpressions(stepConditions...)
 	}
 	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
@@ -352,7 +353,7 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 		if condition == "" {
 			condition = guard.Condition
 		} else if guard.Condition != "" {
-			condition = combineGitHubIfExpressions(condition, "("+stripExpressionWrapper(guard.Condition)+")")
+			condition = combineGitHubIfExpressions(condition, "("+conditions.StripExpressionWrapper(guard.Condition)+")")
 		}
 	}
 	if condition != "" {
@@ -550,9 +551,6 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // ========================================
 // Activation Token Steps Generation
 // ========================================
-
-const appTokenAction = "actions/create-github-app-token"
-const privateKeyAppTokenVersion = "v3.4.0"
 
 // v3.5+ falls back to OIDC when a configured key secret resolves empty.
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.

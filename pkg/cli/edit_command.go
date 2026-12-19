@@ -14,7 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 )
@@ -357,25 +357,25 @@ func expandTriggers(triggers any) (map[string]any, error) {
 	return nil, fmt.Errorf("on is not a trigger object, got %T", triggers)
 }
 
-func expandTriggerString(triggers string) (map[string]any, error) {
-	triggers = strings.TrimSpace(triggers)
-	if _, _, err := parser.ParseSchedule(triggers); err == nil {
-		return map[string]any{"schedule": triggers, "workflow_dispatch": nil}, nil
+func expandTriggerString(input string) (map[string]any, error) {
+	input = strings.TrimSpace(input)
+	if _, _, err := parser.ParseSchedule(input); err == nil {
+		return map[string]any{"schedule": input, "workflow_dispatch": nil}, nil
 	}
-	trigger, err := workflow.ParseTriggerShorthand(triggers)
+	trigger, err := triggers.ParseShorthand(input)
 	if err != nil {
-		return nil, fmt.Errorf("on shorthand %q is not a recognized trigger: %w", triggers, err)
+		return nil, fmt.Errorf("on shorthand %q is not a recognized trigger: %w", input, err)
 	}
 	if trigger != nil {
 		if len(trigger.Conditions) > 0 {
-			return nil, fmt.Errorf("expand the on shorthand %q into its object form before editing it", triggers)
+			return nil, fmt.Errorf("expand the on shorthand %q into its object form before editing it", input)
 		}
 		return trigger.ToYAMLMap(), nil
 	}
-	if strings.ContainsAny(triggers, " \t/") {
-		return nil, fmt.Errorf("expand the on shorthand %q into its object form before editing it", triggers)
+	if strings.ContainsAny(input, " \t/") {
+		return nil, fmt.Errorf("expand the on shorthand %q into its object form before editing it", input)
 	}
-	return map[string]any{triggers: nil}, nil
+	return map[string]any{input: nil}, nil
 }
 
 // applyEditChangeToParent applies a change to parent and reports whether it modified it.

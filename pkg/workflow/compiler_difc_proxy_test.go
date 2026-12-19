@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
@@ -551,7 +552,7 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 	image := constants.DefaultMCPGatewayContainer + ":" + effectiveMCPGatewayVersion(data)
 	digest := "sha256:" + strings.Repeat("a", 64)
 	pinnedImage := image + "@" + digest
-	compiler.actionCache = &ActionCache{ContainerPins: make(map[string]ContainerPin)}
+	compiler.actionCache = &actioncache.ActionCache{ContainerPins: make(map[string]ContainerPin)}
 	compiler.actionCache.SetContainerPin(image, digest, pinnedImage)
 
 	result, err := compiler.CompileToYAML(data, "test-workflow.md")
@@ -1230,7 +1231,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 					},
 				},
 			}
-			cache := &ActionCache{ContainerPins: make(map[string]ContainerPin)}
+			cache := &actioncache.ActionCache{ContainerPins: make(map[string]ContainerPin)}
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}

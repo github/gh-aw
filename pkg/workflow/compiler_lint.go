@@ -10,8 +10,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
@@ -98,7 +100,7 @@ func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workfl
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.index(c.requestContext(), c.GetSharedActionCache(), content)
+	index, err := c.actionAdvisories.LookupIndex(c.requestContext(), c.GetSharedActionCache(), content)
 	if err == nil {
 		return index
 	}
@@ -113,10 +115,10 @@ func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workfl
 }
 
 func (c *compilerInputs) warnAdvisoryUnavailable(err error) {
-	if c.actionAdvisories.reportOnce(err) != nil {
+	if c.actionAdvisories.AcceptWarning(err) != nil {
 		c.emitDiagnostic(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
-				". " + ActionAdvisoryUnavailableHint + "."))
+				". " + actioncache.ActionAdvisoryUnavailableHint + "."))
 	}
 }
 
@@ -166,7 +168,7 @@ func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Wo
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := requestGHHost(c.requestContext())
+	host := ghcli.RequestHost(c.requestContext())
 	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver
@@ -187,15 +189,19 @@ func (c *compilation) compilerGeneratedActionRefs(data *WorkflowData, rendered *
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range pins.allActionResolutionFailures(data) {
-		if failure.compilerGenerated {
-			continue
-		}
+	removeFailure := func(repo, ref string) {
 		for reference := range generated {
-			if extractActionRepo(reference) == failure.Repo &&
-				extractActionVersion(reference) == failure.Ref {
+			if extractActionRepo(reference) == repo && extractActionVersion(reference) == ref {
 				delete(generated, reference)
 			}
+		}
+	}
+	for _, failure := range data.Document.UnresolvedActions {
+		removeFailure(failure.Repo, failure.Ref)
+	}
+	for _, failure := range pins.actionResolutionFailures {
+		if !failure.generated {
+			removeFailure(failure.Repo, failure.Ref)
 		}
 	}
 	for _, value := range data.Jobs {

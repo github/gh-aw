@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func TestValidateSafeOutputsTarget(t *testing.T) {
@@ -517,7 +519,7 @@ func TestContainsExpressionForTargetValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := containsExpression(tt.s)
+			got := conditions.ContainsExpression(tt.s)
 			if got != tt.want {
 				t.Errorf("containsExpression() = %v, want %v", got, tt.want)
 			}

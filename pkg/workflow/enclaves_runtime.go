@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func hasCloudHypervisorEnclaves(input engineInput) bool {
@@ -130,7 +131,7 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||
-		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
+		strings.TrimSpace(conditions.StripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
 	if !data.Triggers.DispatchOnly {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -15,13 +16,13 @@ import (
 const promptGitHubScriptToken = "no-authentication"
 
 func promptValueUsesCredentials(value string) bool {
-	return slices.ContainsFunc(interpolationReferences(value), isCredentialReference)
+	return slices.ContainsFunc(conditions.InterpolationReferences(value), isCredentialReference)
 }
 
 func isCredentialReference(path []string) bool {
-	return referenceHasPrefix(path, []string{"secrets"}) ||
-		referenceHasPrefix(path, []string{"github", "token"}) ||
-		referenceHasPrefix(path, []string{"github", "*"}) ||
+	return conditions.ReferenceHasPrefix(path, []string{"secrets"}) ||
+		conditions.ReferenceHasPrefix(path, []string{"github", "token"}) ||
+		conditions.ReferenceHasPrefix(path, []string{"github", "*"}) ||
 		slices.EqualFunc(path, []string{"github"}, strings.EqualFold)
 }
 
@@ -72,7 +73,7 @@ func valueUsesCredentialReference(value string) bool {
 
 func validatePromptSecretBindings(config *PromptConfig, localImports string, env map[string]any) error {
 	prompt := removeXMLComments(config.MarkdownContent + "\n" + config.MainWorkflowMarkdown + "\n" + config.PromptMarkdown + "\n" + config.ImportedMarkdown + "\n" + localImports)
-	for _, ref := range interpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
+	for _, ref := range conditions.InterpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
 		if len(ref) < 2 || !strings.EqualFold(ref[0], "env") { //nolint:uncheckedsliceindex // Short-circuiting checks the context bounds.
 			continue
 		}

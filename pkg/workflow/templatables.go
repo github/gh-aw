@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -57,7 +58,7 @@ func templatableBoolEnvVarValue(value *TemplatableBool) *string {
 		return nil
 	}
 	s := value.String()
-	if s == "true" || isExpression(s) {
+	if s == "true" || conditions.IsExpression(s) {
 		return &s
 	}
 	return nil
@@ -80,7 +81,7 @@ func buildTemplatableEnvVar(envVarName string, value *string) []string {
 		return nil
 	}
 	v := *value
-	if isExpression(v) {
+	if conditions.IsExpression(v) {
 		return []string{fmt.Sprintf("          %s: %s\n", envVarName, v)}
 	}
 	return []string{fmt.Sprintf("          %s: %q\n", envVarName, v)}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,7 +70,7 @@ func TestResolveEnclavesWorkflowDispatchOnly(t *testing.T) {
 			cfg, err := resolveEnclaves(fm)
 			require.NoError(t, err)
 			require.True(t, cfg.Enabled())
-			assert.Equal(t, tt.want, summarizeTriggers(fm).DispatchOnly)
+			assert.Equal(t, tt.want, triggers.Summarize(fm).DispatchOnly)
 		})
 	}
 

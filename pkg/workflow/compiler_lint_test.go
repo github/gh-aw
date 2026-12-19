@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
 
@@ -249,7 +251,7 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{
 				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
-				Triggers: summarizeTriggers(map[string]any{"on": tt.validatedOn}),
+				Triggers: triggers.Summarize(map[string]any{"on": tt.validatedOn}),
 				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 			}
 			compiler := NewCompiler(WithLint(true))
@@ -271,7 +273,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
-		Triggers: summarizeTriggers(document.Frontmatter),
+		Triggers: triggers.Summarize(document.Frontmatter),
 		Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 	}
 	compiler := NewCompiler(WithLint(true))
@@ -292,7 +294,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
 	data.Document.Source = model.NewSourceDocument(document)
-	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.Triggers = triggers.Summarize(document.Frontmatter)
 	build = compiler.standaloneSteps()
 	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
@@ -301,7 +303,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
 	data.Document.Source = model.NewSourceDocument(document)
-	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.Triggers = triggers.Summarize(document.Frontmatter)
 	data.WorkflowPolicy.StrictDisabled = true
 	build = compiler.standaloneSteps()
 	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
@@ -906,12 +908,12 @@ Triage new issues.
 			if mode == ActionModeRelease {
 				repo = GitHubOrgRepo + "/actions/setup"
 			}
-			resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
+			resolver.MarkFailedForTesting(repo+"@v0.93.5", errors.New("missing version"))
 			baseRepo := GitHubActionsOrgRepo
 			if mode == ActionModeRelease {
 				baseRepo = GitHubOrgRepo
 			}
-			resolver.markFailed(baseRepo+"@v0.93.5", errors.New("missing version"))
+			resolver.MarkFailedForTesting(baseRepo+"@v0.93.5", errors.New("missing version"))
 			require.NoError(t, compiler.CompileWorkflow(path))
 			require.Positive(t, compiler.BatchReport().WarningCount, "unresolved generated refs must remain visible")
 			lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -938,7 +940,7 @@ Triage new issues.
 			if mode == ActionModeAction {
 				runtimeSource := strings.Replace(source, "tools:\n", "tools:\n  agentic-workflows: true\n", 1)
 				runtimeSource = strings.Replace(runtimeSource, "permissions:\n", "permissions:\n  actions: read\n", 1)
-				resolver.markFailed(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
+				resolver.MarkFailedForTesting(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
 				require.NoError(t, os.WriteFile(path, []byte(runtimeSource), 0o600))
 				require.NoError(t, compiler.CompileWorkflow(path), "compiler-owned setup-cli failures must remain advisory")
 				lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -1012,7 +1014,7 @@ func TestCompilerLintResolvedSafeOutputFallback(t *testing.T) {
 	cache, resolver := compiler.ensureSharedActionCacheAndResolver()
 	// The authored action resolves by repository, but generated setup uses its own cache key.
 	require.True(t, cache.Set(GitHubActionsOrgRepo, "v0.93.5", sha))
-	resolver.markFailed(setup, errors.New("missing version"))
+	resolver.MarkFailedForTesting(setup, errors.New("missing version"))
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "resolved.lock.yml"))
 	require.NoError(t, err)
@@ -1047,7 +1049,7 @@ Inspect workflows.
 	compiler.skipValidation = true
 	_, resolver := compiler.ensureSharedActionCacheAndResolver()
 	for _, repo := range []string{GitHubActionsOrgRepo, GitHubActionsOrgRepo + "/setup", GitHubActionsOrgRepo + "/setup-cli"} {
-		resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
+		resolver.MarkFailedForTesting(repo+"@v0.93.5", errors.New("missing version"))
 	}
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "runtime.lock.yml"))
@@ -1059,15 +1061,16 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 	t.Parallel()
 	const reference = "github/gh-aw-actions/setup@v0.93.5"
 	for _, tc := range []struct {
-		name    string
-		failure GHAWManifestResolutionFailure
-		jobs    map[string]any
-		want    bool
+		name      string
+		failure   actionpins.ResolutionFailure
+		generated bool
+		jobs      map[string]any
+		want      bool
 	}{
-		{name: "authored matching failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}},
-		{name: "sibling action failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/create-issue", Ref: "v0.93.5"}, want: true},
-		{name: "different version failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v1"}, want: true},
-		{name: "generated matching failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5", compilerGenerated: true}, want: true},
+		{name: "authored matching failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}},
+		{name: "sibling action failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/create-issue", Ref: "v0.93.5"}, want: true},
+		{name: "different version failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v1"}, want: true},
+		{name: "generated matching failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}, generated: true, want: true},
 		{name: "job env is not an action", jobs: map[string]any{"custom": map[string]any{"env": map[string]any{"uses": reference}}}, want: true},
 		{name: "step env and inputs are not actions", jobs: map[string]any{"custom": map[string]any{"steps": []any{map[string]any{
 			"env": map[string]any{"uses": reference}, "with": map[string]any{"uses": reference},
@@ -1082,13 +1085,37 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 			compiler.compileState.pins = pins
 			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				pins.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: tc.failure, generated: tc.generated})
 			}
 			_, got := compiler.compilerGeneratedActionRefs(data, nil)[reference]
 			require.Equal(t, tc.want, got)
 			require.Contains(t, pins.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
+}
+
+func TestCompilerLintPinFailureRetry(t *testing.T) {
+	t.Parallel()
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	data := &WorkflowData{}
+	first := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	discarded := first.pinServices()
+	retry := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	failure := actionpins.ResolutionFailure{Repo: "example/setup", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound}
+	const reference = "example/setup@v1"
+	for _, pins := range []actionPinServices{discarded, retry.pinServices()} {
+		pins.recordGeneratedRef(reference)
+		pins.recordResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
+	}
+	discarded.recordResolutionFailure(pinFailure{ResolutionFailure: failure})
+	require.NotContains(t, first.compilerGeneratedActionRefs(data, nil), reference)
+	require.Contains(t, retry.compilerGeneratedActionRefs(data, nil), reference)
+	require.Len(t, first.buildCompileResult(data).ActionResolutionFailures, 2)
+	require.Len(t, retry.buildCompileResult(data).ActionResolutionFailures, 1)
+
+	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{failure}
+	require.NotContains(t, retry.compilerGeneratedActionRefs(data, nil), reference, "an authored source failure takes precedence over the fallback")
 }
 
 func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {

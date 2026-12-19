@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
@@ -24,9 +25,8 @@ func NewAuthorizationVerificationCompiler(root string) *Compiler {
 	c.engineCatalog.offline = true
 	c.importCache = parser.NewImportCache(root)
 	c.importCache.SetLocalOnlyRoot(root)
-	c.actionCache = NewActionCache(root)
-	c.actionResolver = NewActionResolver(c.actionCache)
-	c.actionResolver.offline = true
+	c.actionCache = actioncache.NewActionCache(root)
+	c.actionResolver = actioncache.NewOfflineActionResolver(c.actionCache)
 	return c
 }
 

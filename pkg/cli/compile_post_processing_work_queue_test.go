@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,7 +60,7 @@ func TestEnsureMaintenanceWorkflowUsesCompilerCachedActionPins(t *testing.T) {
 	const setupSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const setupCLISHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-	cache := workflow.NewActionCache(repoRoot)
+	cache := actioncache.NewActionCache(repoRoot)
 	require.True(t, cache.Set("github/gh-aw/actions/setup", version, setupSHA))
 	require.True(t, cache.Set("github/gh-aw-actions/setup-cli", version, setupCLISHA))
 	require.NoError(t, cache.Save())

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // awInfoModelRouting is the configured routing policy recorded in aw_info.model_config.
@@ -50,7 +53,7 @@ func copilotEngineHarness(engineID string, data *WorkflowData) string {
 
 // buildAwInfoModelConfigWithCache returns the JSON model configuration and the budget value
 // (a literal or a GitHub Actions expression) for the aw_info step.
-func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (string, string) {
+func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.ActionCache) (string, string) {
 	config := awInfoModelConfig{}
 	if isModelRoutingEnabled(data) {
 		routing := data.Engine.ModelRouting
@@ -65,7 +68,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 			allowed := make([]string, 0, len(groups))
 			for _, group := range groups {
 				// Expression candidates resolve at runtime; omit the list rather than record a partial one.
-				if containsExpression(group.Name) {
+				if conditions.ContainsExpression(group.Name) {
 					allowed = nil
 					break
 				}
@@ -77,7 +80,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 		}
 		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data)
 		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.Engine.ID, policyAllowed, policyBlocked, cache); err == nil &&
-			!slices.ContainsFunc(candidates, containsExpression) {
+			!slices.ContainsFunc(candidates, conditions.ContainsExpression) {
 			config.Routing.CandidateModels = candidates
 		}
 	}
@@ -85,7 +88,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (st
 	if isFirewallEnabled(data) {
 		allowed, blocked := resolveModelPolicyForAWFConfig(data)
 		// Expression rules resolve at runtime; omit the policy rather than record a partial one.
-		if !slices.ContainsFunc(allowed, containsExpression) && !slices.ContainsFunc(blocked, containsExpression) {
+		if !slices.ContainsFunc(allowed, conditions.ContainsExpression) && !slices.ContainsFunc(blocked, conditions.ContainsExpression) {
 			config.Models = &awInfoModelPolicy{Allowed: append([]string{}, allowed...), Blocked: append([]string{}, blocked...)}
 		}
 		creditLimit := data.Budgets.MaxAICredits

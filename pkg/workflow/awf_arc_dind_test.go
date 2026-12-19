@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -274,7 +275,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 	t.Run("includes build-tools digest for arc-dind topology", func(t *testing.T) {
 		imageTag := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
 		buildToolsImage := constants.DefaultFirewallRegistry + "/build-tools:" + imageTag
-		cache := &ActionCache{ContainerPins: make(map[string]ContainerPin)}
+		cache := &actioncache.ActionCache{ContainerPins: make(map[string]ContainerPin)}
 		cache.SetContainerPin(
 			buildToolsImage,
 			"sha256:1111111111111111111111111111111111111111111111111111111111111111",

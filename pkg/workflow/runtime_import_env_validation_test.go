@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestRuntimeImportExpressionSafetyScope(t *testing.T) {
 	} {
 		t.Run(expression, func(t *testing.T) {
 			content := "${{ " + expression + " }}"
-			require.NoError(t, validateExpressionSafety(content), "main prompt compatibility")
+			require.NoError(t, conditions.ValidateExpressionSafety(content), "main prompt compatibility")
 			require.NoError(t, validateRuntimeImportExpressionSafety(content), "local files share author capabilities")
 		})
 	}
@@ -128,7 +129,7 @@ func TestCompilerMainPromptPreservesEnvBindings(t *testing.T) {
 							AuthorFile string `json:"author_file"`
 						}{".github/workflows/test.md"})
 						for _, mapping := range mappings {
-							assert.Equal(t, mapping.EnvVar, config.Expressions[stripExpressionWrapper(mapping.Original)])
+							assert.Equal(t, mapping.EnvVar, config.Expressions[conditions.StripExpressionWrapper(mapping.Original)])
 						}
 						_, err := nodejs.Executable()
 						require.NoError(t, err)

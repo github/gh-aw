@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const (
@@ -32,7 +33,7 @@ func rewriteShellActionCommands(line string) string {
 	for _, span := range spans {
 		expression, ok := actionslanguageservice.WrappedExpression(line[span.Start:span.End])
 		path, reference := actionslanguageservice.Reference(expression)
-		if !ok || !reference || len(path) != 2 || !referenceHasPrefix(path, []string{"runner", "temp"}) {
+		if !ok || !reference || len(path) != 2 || !conditions.ReferenceHasPrefix(path, []string{"runner", "temp"}) {
 			continue
 		}
 		command := shellActionCommandPrefixRE.FindStringSubmatchIndex(line[:span.Start])

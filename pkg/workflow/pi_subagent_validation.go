@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var piSubagentToolNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_*-]+$`)
@@ -57,7 +58,7 @@ func validatePiSubagentModel(name string, value any, provider string) error {
 	if !valid || strings.TrimSpace(model) == "" {
 		return fmt.Errorf("pi sub-agent %q model must be a non-empty string", name)
 	}
-	if containsExpression(model) || strings.ContainsAny(model, "*[]") {
+	if conditions.ContainsExpression(model) || strings.ContainsAny(model, "*[]") {
 		return fmt.Errorf("pi sub-agent %q model must be a literal model or alias, not a glob or expression", name)
 	}
 	if isReservedRouterModelName(model) {

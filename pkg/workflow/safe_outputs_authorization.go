@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -689,8 +690,8 @@ func authorizationStagedValue(staged *TemplatableBool) any {
 	if staged == nil {
 		return false
 	}
-	if isExpression(string(*staged)) {
-		return "${{ format('{0}', " + stripExpressionWrapper(string(*staged)) + ") == 'true' }}"
+	if conditions.IsExpression(string(*staged)) {
+		return "${{ format('{0}', " + conditions.StripExpressionWrapper(string(*staged)) + ") == 'true' }}"
 	}
 	return templatableBoolIsTrue(staged)
 }

@@ -122,7 +122,7 @@ test-unit-slow:
 	go test -v -parallel=4 -timeout=10m -run="$$pattern" ./... -short
 
 # Run concurrency-heavy package tests with the Go race detector
-RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow
+RACE_TEST_PACKAGES ?= ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workflow ./pkg/workflow/actioncache
 
 .PHONY: test-race
 test-race:
@@ -278,7 +278,7 @@ bench-memory:
 fuzz:
 	@echo "Running fuzz tests for 30 seconds..."
 	go test -fuzz=FuzzParseFrontmatter -fuzztime=30s ./pkg/parser/
-	go test -fuzz=FuzzExpressionParser -fuzztime=30s ./pkg/workflow/
+	go test -fuzz=FuzzExpressionParser -fuzztime=30s ./pkg/workflow/conditions/
 	go test -run='^$$' -fuzz=FuzzBashCommandParserModel -fuzztime=30s ./pkg/workflow/
 	go test -run='^$$' -fuzz=FuzzSkipIfQueryParser -fuzztime=30s ./pkg/workflow/
 

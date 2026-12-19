@@ -9,14 +9,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"go.uber.org/goleak"
 )
 
 // TestMain enforces goroutine-leak detection for all unit tests in the workflow package.
 func TestMain(m *testing.M) {
 	// Reachability tests inject per-resolver responses; all other tests stay offline.
-	commitReachabilityAPI = func(context.Context, string, string) (string, error) {
-		return "", errors.New("commit reachability network disabled in unit tests")
+	newCompilerActionResolver = func(cache *actioncache.ActionCache, host string) *actioncache.ActionResolver {
+		r := actioncache.NewActionResolverForHost(cache, host)
+		r.SetReachabilityForTesting(func(context.Context, string, string) (string, error) {
+			return "", errors.New("commit reachability network disabled in unit tests")
+		})
+		return r
 	}
 	// Unrelated compiler tests must not depend on live release metadata or the
 	// current age of default engine versions. Cooldown tests inject HTTP responses.

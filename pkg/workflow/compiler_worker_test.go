@@ -23,6 +23,7 @@ import (
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -43,7 +44,7 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.customOutput, parent.environmentOverride = "custom.yml", "staging"
 	parent.engineReleaseClient, parent.engineReleaseNow = &http.Client{}, time.Now
 	parent.configuredModelValidator = func(*WorkflowData) []string { return nil }
-	parent.actionAdvisories = NewActionAdvisoryChecker(nil)
+	parent.actionAdvisories = actioncache.NewActionAdvisoryChecker(nil)
 	parent.fileTracker = &SimpleMockFileTracker{}
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
@@ -172,8 +173,11 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Same(t, worker.worker, worker.destination())
 		case "ctx":
 			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
-			require.Nil(t, parent.ctx.Value(actionUsageKey{}))
-			require.Same(t, &worker.worker.actionUsage, worker.ctx.Value(actionUsageKey{}))
+			resolver := parent.GetSharedActionResolver()
+			resolver.MarkCacheKeyForContext(parent.ctx, "example/parent@v1")
+			resolver.MarkCacheKeyForContext(worker.ctx, "example/worker@v1")
+			require.Contains(t, resolver.GetUsedCacheKeys(), "example/parent@v1")
+			require.NotContains(t, resolver.GetUsedCacheKeys(), "example/worker@v1")
 		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost",
 			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
 			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
@@ -546,11 +550,11 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
 	var lookupErr error
 	resolver := parent.GetSharedActionResolver()
-	resolver.lookup = func(ctx context.Context, _, _ string) (string, error) {
+	resolver.SetLookupForTesting(func(ctx context.Context, _, _ string) (string, error) {
 		cancel()
 		lookupErr = ctx.Err()
 		return "", errors.New("signal: killed")
-	}
+	})
 	const input = "        uses: source/action@0123456789012345678901234567890123456789 # v1\n"
 	doc := yamlFinalization{
 		pins:    parent.CloneForWorker().standaloneSteps().finalPinContext(),
@@ -562,7 +566,7 @@ func TestCompilerWorkerCancelsFinalPinMapping(t *testing.T) {
 	require.Equal(t, input, doc.content, "must not accept a bundled checkout pin after cancellation")
 
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) { return sha, nil })
 	parent.SetContext(t.Context())
 	retry := yamlFinalization{pins: parent.standaloneSteps().finalPinContext(), content: input}
 	require.NoError(t, retry.mapPinsAndCollectActions())
@@ -597,7 +601,7 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 	}
 	_, err := parent.MergeBatchState(accepted.WorkerOutcome())
 	require.NoError(t, err)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	PruneOrphanedEntries(cache, resolver.GetUsedCacheKeys())
 	_, found := cache.Get("example/discarded", "v1")
 	require.False(t, found)
 	_, found = cache.Get("example/accepted", "v1")
@@ -607,7 +611,7 @@ func TestCompilerWorkerPrunesActionUsedOnlyByDiscardedAttempt(t *testing.T) {
 func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
 	parent := NewCompiler()
 	calls := 0
-	parent.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+	parent.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 		calls++
 		return nil, errors.New("offline")
 	})
@@ -940,7 +944,7 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 
 func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 	parent := NewCompiler()
-	parent.GetSharedActionResolver().offline = true
+	parent.actionResolver = actioncache.NewOfflineActionResolver(parent.GetSharedActionCache())
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
 	source := defaultAWFImageForRole(awfImageRoleSquid, "0.1.0")

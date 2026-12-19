@@ -11,8 +11,7 @@
 //   - extractRuntimeImportReferences() - Extracts file paths and expressions from {{#runtime-import}} macros
 //   - validateRuntimeImportFiles() - Validates expressions in all runtime-import files
 //
-// For expression security and allowlist validation, see expression_safety_validation.go.
-// For expression syntax validation, see expression_syntax_validation.go.
+// The conditions package owns expression syntax and allowlist validation.
 
 package workflow
 
@@ -24,9 +23,18 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
+
+var expressionValidationLog = logger.New("workflow:expression_safety_validation")
+
+// Local imported files are author sources and use the main prompt's allowlist.
+func validateRuntimeImportExpressionSafety(markdownContent string) error {
+	return wrapConditionValidationError(conditions.ValidateExpressionSafety(removeXMLComments(markdownContent)))
+}
 
 // runtimeImportMacroRe matches {{#runtime-import filepath}}, {{#runtime-import? filepath}},
 // and deprecated body-level {{#import}} forms normalized by the runtime.

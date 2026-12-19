@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var versionLog = logger.New("workflow:version")
@@ -40,7 +41,7 @@ func checkCompilerVersion(constraint string, version *string) error {
 			return fmt.Errorf("invalid compiler version range %q. Expected comparisons such as %q: %w", constraint, ">=1.2.0 <2.0.0", ErrCompilerVersion)
 		}
 		rest = rest[len(parts[0]):]
-		if version != nil && !matchesVersionComparison(current, parts[1], parts[2]) {
+		if version != nil && !actioncache.MatchesVersionComparison(current, parts[1], parts[2]) {
 			matches = false
 		}
 	}
@@ -48,23 +49,6 @@ func checkCompilerVersion(constraint string, version *string) error {
 		return fmt.Errorf("gh aw %q does not satisfy %q. Install a compatible release, use --ignore-gh-aw-version once, or run gh aw --update-gh-aw-version to change the requirement: %w", *version, constraint, ErrCompilerVersion)
 	}
 	return nil
-}
-
-func matchesVersionComparison(version, operator, bound string) bool {
-	comparison := semverutil.Compare(version, bound)
-	switch operator {
-	case ">=":
-		return comparison >= 0
-	case "<=":
-		return comparison <= 0
-	case ">":
-		return comparison > 0
-	case "<":
-		return comparison < 0
-	case "=", "":
-		return comparison == 0
-	}
-	return false
 }
 
 type compilerBuild struct {

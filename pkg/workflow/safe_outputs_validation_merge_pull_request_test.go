@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -175,7 +176,7 @@ func TestMergePullRequestProtectedFiles(t *testing.T) {
 			config := &SafeOutputsConfig{MergePullRequest: cfg}
 			require.NoError(t, validateMergePullRequestPolicies(config, "Test"))
 			handler := runtimeSafeOutputBuilder("merge_pull_request")(config)
-			if isExpression(tc.policy) {
+			if conditions.IsExpression(tc.policy) {
 				expression, ok := handler["protected_files_policy"].(templatableJSONExpression)
 				require.True(t, ok)
 				assert.Equal(t, "${{ toJSON(inputs.policy) }}", expression.expr)

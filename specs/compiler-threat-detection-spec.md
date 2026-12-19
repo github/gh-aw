@@ -682,7 +682,7 @@ Every active rule MUST map to implementation and test coverage. References are p
 | CTR-007 Markdown Content Security | `markdown_security_scanner.go`, `pull_request_target_validation.go` | corresponding workflow and sanitizer tests |
 | CTR-008 Pull Request Target Safety | `pkg/workflow/pull_request_target_validation.go`, shared `pkg/workflow/checkoutpolicy/target.go`; AST subsets: `pkg/workflow/lint/pull_request_target_roles.go`, `pull_request_target_checkout.go` | `pkg/workflow/pull_request_target_validation_test.go`, `ast_threat_policy_test.go`, `pkg/workflow/checkoutpolicy/target_test.go`, `pkg/workflow/lint/threat_policy_test.go`, `pull_request_target_checkout_test.go`; `specs/workflow-security/PullRequestTargetCheckout.tla` |
 | CTR-009 Shell Expansion in Safe-Outputs | `pkg/workflow/safe_outputs_steps_shell_expansion_validation.go`, shared `pkg/workflow/shellpattern/expansion.go`; AST adapter: `pkg/workflow/lint/safe_output_shell_expansion.go` | `pkg/workflow/safe_outputs_steps_shell_expansion_validation_test.go`, `pkg/workflow/shellpattern/expansion_test.go`, `pkg/workflow/lint/threat_policy_test.go` |
-| CTR-010 Expression Safety Allowlist | `pkg/workflow/expression_safety_validation.go`, `actions/setup/js/runtime_import.cjs`; safe-output shell/push validation, firewall validation; AST prompt-form subset: `pkg/workflow/lint/prompt_expression.go` | `pkg/workflow/expression_safety_test.go`, `pkg/workflow/runtime_import_validation_test.go`, `actions/setup/js/runtime_import.test.cjs`; `pkg/workflow/lint/prompt_expression_test.go`, `pkg/workflow/ast_threat_policy_test.go` |
+| CTR-010 Expression Safety Allowlist | `pkg/workflow/conditions/expression_safety_validation.go`, `actions/setup/js/runtime_import.cjs`; safe-output shell/push validation, firewall validation; AST prompt-form subset: `pkg/workflow/lint/prompt_expression.go` | `pkg/workflow/conditions/expression_safety_test.go`, `pkg/workflow/runtime_import_validation_test.go`, `actions/setup/js/runtime_import.test.cjs`; `pkg/workflow/lint/prompt_expression_test.go`, `pkg/workflow/ast_threat_policy_test.go` |
 | CTR-011 Network Firewall Configuration | safe-output shell/push validation, expression validation, firewall validation; AST subsets: `pkg/workflow/lint/runtime_policy.go`, `firewall_ssl_bump.go` | corresponding workflow tests; `pkg/workflow/lint/source_policy_test.go`, `threat_policy_test.go` |
 | CTR-012 Safe-Outputs Wildcard Push Scope | safe-output shell/push validation, expression validation, firewall validation | corresponding workflow tests |
 | CTR-013 Argument Injection via Package/Image Names | name, install-script, and allowed-label validation | `argument_injection_test.go`, corresponding validation tests |
@@ -911,7 +911,7 @@ These are compiler wiring and mocked runtime regressions, not live GitHub merge 
 |---|---|---|
 | Prompt-tree trust provenance | `actions/setup/js/interpolate_prompt.cjs`, `runtime_import.cjs` | `interpolate_prompt.test.cjs` covers the root and local/nested nodes. `runtime_import.test.cjs` covers author labels on local and cached imports. `runtime_import_target_policy.test.cjs` covers remote rejection before cache/dedup access, including remote targets nested in local files. |
 | Generated prompt-action compatibility | `pkg/workflow/credential_free_prompt.go` | `credential_free_prompt_test.go` covers retained action/version comments, non-secret token input, runtime cleanup, output routing, and unchanged shell steps. `wasm_golden_test.go`: `TestWasmGolden_AllEngines` tracks expected generated prompt steps across engines. Golden comparisons check compiler output, not live action initialization or pre-startup credential isolation. |
-| Local author bindings and credential-free prompts (CTR-010/017) | `pkg/workflow/expression_safety_validation.go`, `runtime_import_validation.go`, `compiler_yaml_prompt.go`, `credential_free_prompt.go`; `actions/setup/js/author_prompt.cjs`, `runtime_import.cjs` | `runtime_import_env_validation_test.go`: `TestRuntimeImportExpressionSafetyScope`, `TestCompilerRuntimeImportBindsNestedEnv`, `TestCompilerMainPromptPreservesEnvBindings`, and `TestRuntimeImportAnalysisBindsAuthorEnv` cover shared local/main capabilities, nested imports, comments, and runtime/inline/inlined-import modes. `env_secrets_validation_test.go`: `TestCompileEnvCredentialReferences` covers `github.*`, `toJSON(github.*)`, whole-context, computed, and token references across `env` and `engine.env` in strict and non-strict modes, with non-credential controls. `credential_free_prompt_test.go` covers the retained GitHub-script action with non-secret token input, post-initialization environment cleanup, preserved output routing and shell steps, absence of an authenticated module client, and secret-backed binding rejection. `TestCompilerPromptConfigurationVariableBoundary` and `TestPromptValueUsesCredentials` distinguish explicit non-secret configuration aliases from direct `vars` access and secret/token-backed compound expressions across strict/non-strict main and nested-local sources. `runtime_import.test.cjs` and expression fuzz tests retain direct evaluator token denial. `create_prompt.test.cjs` covers compiler-bound local conditions, literal values, and bounded nesting. |
+| Local author bindings and credential-free prompts (CTR-010/017) | `pkg/workflow/conditions/expression_safety_validation.go`, `runtime_import_validation.go`, `compiler_yaml_prompt.go`, `credential_free_prompt.go`; `actions/setup/js/author_prompt.cjs`, `runtime_import.cjs` | `runtime_import_env_validation_test.go`: `TestRuntimeImportExpressionSafetyScope`, `TestCompilerRuntimeImportBindsNestedEnv`, `TestCompilerMainPromptPreservesEnvBindings`, and `TestRuntimeImportAnalysisBindsAuthorEnv` cover shared local/main capabilities, nested imports, comments, and runtime/inline/inlined-import modes. `env_secrets_validation_test.go`: `TestCompileEnvCredentialReferences` covers `github.*`, `toJSON(github.*)`, whole-context, computed, and token references across `env` and `engine.env` in strict and non-strict modes, with non-credential controls. `credential_free_prompt_test.go` covers the retained GitHub-script action with non-secret token input, post-initialization environment cleanup, preserved output routing and shell steps, absence of an authenticated module client, and secret-backed binding rejection. `TestCompilerPromptConfigurationVariableBoundary` and `TestPromptValueUsesCredentials` distinguish explicit non-secret configuration aliases from direct `vars` access and secret/token-backed compound expressions across strict/non-strict main and nested-local sources. `runtime_import.test.cjs` and expression fuzz tests retain direct evaluator token denial. `create_prompt.test.cjs` covers compiler-bound local conditions, literal values, and bounded nesting. |
 | Event-derived work-claim data | `actions/setup/js/create_prompt.cjs`, `prompt_literal_values.cjs` | `create_prompt.test.cjs` covers data-only guidance, JSON assignment fidelity and escaped tags, literal import/conditional/skill/sub-agent markers, deferred-placeholder denial, preserved authored branches and claim-completion guidance, split prompt outputs, and unchanged prompts for unrelated event bodies. |
 | Local-only targets and no prompt-assembly networking | `pkg/workflow/runtime_import_validation.go`; `actions/setup/js/runtime_import.cjs` | `pkg/workflow/runtime_import_target_policy_test.go` covers rejection of every remote target, including public HTTPS, nested imports, optional/ranged/deprecated forms, and false conditionals across runtime/inline/inlined-import modes. `actions/setup/js/runtime_import_target_policy.test.cjs` spies on fetch, HTTP(S), DNS, TCP, and TLS interfaces; covers rejection before cache/dedup access, value-free target diagnostics, unchanged ordinary URL references, and preserved local nesting/ranges/optional files. `runtime_import.test.cjs` retains repo-root path, inline definition, and symlink regressions. |
 
@@ -1269,6 +1269,37 @@ The handler manager MUST deny the operation before authorization on a warning, f
 These local tests do not establish protection against every concurrent
 filesystem mutation or prove that partial-write failures can always be
 rolled back.
+
+### 7.24 Experimental Pull Request Artifact Publication
+
+The compiler MUST reject `safe-outputs.create-pull-request-artifact` and
+`safe-outputs.create-pull-request.max-artifacts` greater than zero without
+runnable AI threat detection. Enabling the standalone output MUST emit the
+experimental feature warning. Either form MUST require usable structured
+agent output in bundled detection. A zero or omitted `max-artifacts` does not
+independently enable inline artifacts or their detection requirement.
+
+The detector MUST inspect every standalone PR artifact and every inline
+`create_pull_request` artifact as untrusted data, including materialized
+content and attachments, without executing markup, fetching links, or
+uploading data. The complete serialized agent output MUST fit the 64 KiB
+detector-context budget. Missing, unreadable, malformed, or oversized evidence
+MUST NOT yield a clean verdict, including in warn mode; partial evidence MUST
+NOT authorize publication. The compiler MUST NOT export the file contents as
+an Actions agent job output.
+
+Publication MUST require a successful detection conclusion, the workflow
+repository on GitHub.com, and a confirmed PR head. Inline artifact failure
+MUST NOT undo or fail a successfully created pull request. The publisher's
+live-head checks and the safe-output specification's staging, authorization,
+and artifact validation requirements remain independent gates.
+
+**Conformance evidence**: `TestCreatePullRequestInlineArtifactsCompilation`
+and `TestCreatePullRequestArtifactHostDetection` cover opt-in, AI, and
+evidence configuration; `actions/setup/js/detect_threats.test.cjs` and
+`actions/setup/js/threat_assessment.test.cjs` cover required evidence.
+`actions/setup/js/create_pull_request.test.cjs` covers guarded head
+confirmation and isolated artifact failures.
 
 ## 8. Compliance Testing
 

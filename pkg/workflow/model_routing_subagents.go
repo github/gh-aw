@@ -16,6 +16,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var subagentRoutingLog = logger.New("workflow:model_routing_subagents")
@@ -53,7 +55,7 @@ func canonicalSubagentProvider(prefix string) string {
 // optional query parameters such as `?effort=high`).
 func isMatchingAutoSubagentModel(model, provider string) bool {
 	trimmed := strings.TrimSpace(model)
-	if trimmed == "" || containsExpression(trimmed) || isReservedRouterModelName(trimmed) {
+	if trimmed == "" || conditions.ContainsExpression(trimmed) || isReservedRouterModelName(trimmed) {
 		return false
 	}
 	if provider != "copilot" && provider != "openai" && provider != "anthropic" {
@@ -134,7 +136,7 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 
 // implicitRoutedInlineSubAgentsWithCache admits automatic and size-alias
 // prompts for staging. Explicit router roles always have priority.
-func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
+func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *actioncache.ActionCache) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
 	if data == nil || data.EngineConfig() == nil || data.EngineConfig().ModelRoutingDisabled {
 		return nil
@@ -199,7 +201,7 @@ func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCach
 
 // hasRoutedInlineSubAgentsWithCache reports whether any inline sub-agent is staged for
 // router-backed selection (explicit router values or eligible implicit aliases).
-func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) bool {
+func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return hasExplicitRoutedInlineSubAgents(data) || len(implicitRoutedInlineSubAgentsWithCache(data, cache)) > 0
 }
@@ -208,7 +210,7 @@ func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
 	return routedInlineSubAgentRolesWithCache(data, nil)
 }
 
-func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) map[string]string {
+func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *actioncache.ActionCache) map[string]string {
 	roles := make(map[string]string)
 	for _, agent := range implicitRoutedInlineSubAgentsWithCache(data, cache) {
 		roles[agent.name] = agent.role
@@ -236,7 +238,7 @@ func hasAWFRouterSidecar(data *EngineRun) bool {
 	return hasAWFRouterSidecarWithCache(data, nil)
 }
 
-func hasAWFRouterSidecarWithCache(input engineInput, cache *ActionCache) bool {
+func hasAWFRouterSidecarWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgentsWithCache(data, cache)
 }

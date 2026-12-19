@@ -13,6 +13,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -60,10 +62,10 @@ func applyModelRoutingEnv(env map[string]string, data *EngineRun) {
 }
 
 func validModelRoutingCandidate(model string) bool {
-	if !containsExpression(model) {
+	if !conditions.ContainsExpression(model) {
 		return routingModelNamePattern.MatchString(model)
 	}
-	withoutExpressions := ExpressionPattern.ReplaceAllString(model, "x")
+	withoutExpressions := conditions.ExpressionPattern.ReplaceAllString(model, "x")
 	return routingModelNamePattern.MatchString(withoutExpressions)
 }
 
@@ -174,7 +176,7 @@ func (c *Compiler) warnRoutedSubAgentModels(data *WorkflowData) {
 // modelRoutingCompileWarningsWithCache returns the compile-time warnings for a routed
 // main agent: fixed model overrides, allowed-models excluded by policy, and
 // sub-agent model compatibility.
-func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache) []string {
+func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache.ActionCache) []string {
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
@@ -265,7 +267,7 @@ func isModelRoutingOverrideEnvKey(key string) bool {
 }
 
 func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
-	if containsExpression(candidate) {
+	if conditions.ContainsExpression(candidate) {
 		return true
 	}
 	_, model, qualified := strings.Cut(candidate, "/")
@@ -395,7 +397,7 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	if !isModelRoutingEnabled(data) {
 		return false
@@ -440,7 +442,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	return validateModelRoutingWithCache(workflowData, engineName, nil)
 }
 
-func validateModelRoutingWithCache(input engineInput, engineName string, cache *ActionCache) error {
+func validateModelRoutingWithCache(input engineInput, engineName string, cache *actioncache.ActionCache) error {
 	workflowData := engineSettings(input)
 	if !isModelRoutingEnabled(workflowData) {
 		return nil

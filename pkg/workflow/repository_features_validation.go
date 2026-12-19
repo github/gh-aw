@@ -54,6 +54,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // repositoryFeaturesTimeout is the per-request timeout for repository feature API calls
@@ -174,7 +175,7 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 }
 
 func (c *compilerInputs) currentRepositoryDetails() (currentRepository, error) {
-	host := requestGHHost(c.requestContext())
+	host := ghcli.RequestHost(c.requestContext())
 	if host == "" {
 		return getCurrentRepositoryDetails()
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -70,18 +71,6 @@ func TestLabelCommandShorthandPreprocessing(t *testing.T) {
 			assert.True(t, hasDispatch, "on map should have workflow_dispatch key")
 		})
 	}
-}
-
-// TestExpandLabelCommandShorthand verifies the expand helper function.
-func TestExpandLabelCommandShorthand(t *testing.T) {
-	result := expandLabelCommandShorthand("deploy")
-
-	labelCmd, ok := result["label_command"]
-	require.True(t, ok, "expanded map should have label_command key")
-	assert.Equal(t, "deploy", labelCmd, "label_command should equal the label name")
-
-	_, hasDispatch := result["workflow_dispatch"]
-	assert.True(t, hasDispatch, "expanded map should have workflow_dispatch key")
 }
 
 // TestFilterLabelCommandEvents verifies that FilterLabelCommandEvents returns correct subsets.
@@ -360,7 +349,7 @@ func TestSlashAndLabelCommandFiltersMergedActions(t *testing.T) {
 		"label_command": "approved",
 		"issues":        issues,
 	}}
-	data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+	data := &WorkflowData{Triggers: triggers.Summarize(frontmatter)}
 	require.NoError(t, NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md"))
 	assert.Equal(t, []any{"unlabeled"}, issues["types"])
 	assert.Contains(t, data.If, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")

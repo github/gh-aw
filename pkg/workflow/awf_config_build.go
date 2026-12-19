@@ -13,7 +13,9 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -460,7 +462,7 @@ func buildAWFAllowDomains(domains []string) []string {
 
 // resolveAWFContainerImages returns the container image tag (with pinned digests)
 // and the custom image manifest for the AWF container section.
-func resolveAWFContainerImages(input engineInput, firewallConfig *FirewallConfig, cache *ActionCache) (string, map[string]string) {
+func resolveAWFContainerImages(input engineInput, firewallConfig *FirewallConfig, cache *actioncache.ActionCache) (string, map[string]string) {
 	workflowData := engineSettings(input)
 	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
 	// references. AWF rejects it alongside imageTag, which would select a different
@@ -572,7 +574,7 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 		return ""
 	}
 	stepTimeout := strings.TrimSpace(resolveStepTimeoutValue(workflowData))
-	if !isExpression(stepTimeout) {
+	if !conditions.IsExpression(stepTimeout) {
 		return ""
 	}
 	return stepTimeout

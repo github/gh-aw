@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,7 +77,7 @@ func TestHasNewlineInStringLiteral(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := hasNewlineInStringLiteral(tt.input)
+			result := conditions.HasNewlineInStringLiteral(tt.input)
 			assert.Equal(t, tt.expected, result, "hasNewlineInStringLiteral(%q)", tt.input)
 		})
 	}
@@ -139,7 +140,7 @@ func TestEscapeForYAMLDoubleQuoted(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := escapeForYAMLDoubleQuoted(tt.input)
+			result := conditions.EscapeForYAMLDoubleQuoted(tt.input)
 			assert.Equal(t, tt.expected, result, "escapeForYAMLDoubleQuoted(%q)", tt.input)
 		})
 	}

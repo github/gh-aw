@@ -4,41 +4,22 @@ import (
 	"context"
 	"os"
 
-	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // SetContext sets the default for subsequent operations. An active file keeps
 // its request, including the cancellation signal used by remote imports.
 func (c *Compiler) SetContext(ctx context.Context) {
 	if c.worker != nil {
-		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
+		ctx = actioncache.WithActionPinUsage(ctx, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
 	if c.importCache != nil && !c.importRequestBound {
 		c.importCache.SetContext(ctx)
 	}
-}
-
-// The empty default is meaningful: a public-host request must not inherit a
-// later CLI default when a resolver creates its gh subprocess.
-type defaultGHHostKey struct{}
-
-func requestDefaultGHHost(ctx context.Context) string {
-	if ctx != nil {
-		if host, ok := ctx.Value(defaultGHHostKey{}).(string); ok {
-			return host
-		}
-	}
-	return getDefaultGHHost()
-}
-
-func requestGHHost(ctx context.Context) string {
-	if host := lookupProcessEnv("GH_HOST"); host != "" {
-		return host
-	}
-	return requestDefaultGHHost(ctx)
 }
 
 // requestContext returns the active request context for network operations,
@@ -47,7 +28,7 @@ func (c *compilerInputs) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return context.WithValue(ctxutil.OrBackground(c.currentInputs().ctx), defaultGHHostKey{}, c.defaultGHHost)
+	return ghcli.WithHost(c.currentInputs().ctx, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -158,12 +139,14 @@ func (c *compilerInputs) AddSafeUpdateWarning(warning string) {
 	report.safeUpdateWarnings = append(report.safeUpdateWarnings, warning)
 }
 
+var newCompilerActionResolver = actioncache.NewActionResolverForHost
+
 // ensureSharedActionCacheAndResolver lazily initializes (on first call) and returns the
 // compiler's shared ActionCache and ActionResolver pair. The resolver always wraps the
 // returned cache, so both values are initialized and returned together to keep that
 // pairing explicit; all workflows compiled by this compiler instance share the same
 // in-memory cache.
-func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionResolver) {
+func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*actioncache.ActionCache, *actioncache.ActionResolver) {
 	if c.actionCache == nil {
 		// Initialize cache and resolver on first use
 		// Use git root if provided, otherwise fall back to current working directory
@@ -175,7 +158,7 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *Ac
 			}
 			baseDir = cwd
 		}
-		c.actionCache = NewActionCache(baseDir)
+		c.actionCache = actioncache.NewActionCache(baseDir)
 
 		// Load existing cache unless force refresh is enabled
 		if !c.forceRefreshActionPins {
@@ -186,16 +169,12 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *Ac
 			c.actionCacheCleared = true
 		}
 
-		c.actionResolver = NewActionResolver(c.actionCache)
-		host := c.defaultGHHost
-		c.actionResolver.lookup = func(ctx context.Context, repo, version string) (string, error) {
-			return resolveFromGitHub(context.WithValue(ctx, defaultGHHostKey{}, host), repo, version)
-		}
+		c.actionResolver = newCompilerActionResolver(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
-		c.actionCache.clearEntries()
+		c.actionCache.ClearEntries()
 		if c.actionResolver != nil {
 			c.actionResolver.ResetResolutionMemo()
 		}
@@ -228,7 +207,7 @@ func (c *compilerInputs) getSharedImportCache() *parser.ImportCache {
 // GetSharedActionCache returns the shared action cache used by this compiler instance.
 // The cache is lazily initialized on first access and shared across all workflows.
 // This allows action SHA validation and other operations to reuse cached resolutions.
-func (c *compilerInputs) GetSharedActionCache() *ActionCache {
+func (c *compilerInputs) GetSharedActionCache() *actioncache.ActionCache {
 	cache, _ := c.ensureSharedActionCacheAndResolver()
 	return cache
 }
@@ -236,7 +215,7 @@ func (c *compilerInputs) GetSharedActionCache() *ActionCache {
 // GetSharedActionResolver returns the shared action resolver used by this compiler instance.
 // The resolver is lazily initialized on first access and shared across all workflows.
 // It tracks which cache keys were used during compilation, enabling orphaned-entry pruning.
-func (c *compilerInputs) GetSharedActionResolver() *ActionResolver {
+func (c *compilerInputs) GetSharedActionResolver() *actioncache.ActionResolver {
 	_, resolver := c.ensureSharedActionCacheAndResolver()
 	return resolver
 }

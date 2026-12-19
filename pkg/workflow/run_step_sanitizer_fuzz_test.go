@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // FuzzSanitizeRunStepExpressions performs fuzz testing on the run-step sanitizer.
@@ -120,7 +122,7 @@ func FuzzSanitizeRunStepExpressions(f *testing.F) {
 		// Quoted bodies remain literal; expanding bodies must be sanitized.
 		sanitizedScan := shellExpansionContent(sanitizedRun)
 		if strings.Contains(sanitizedScan, "${{") {
-			if len(ExpressionPattern.FindAllString(sanitizedScan, -1)) > 0 {
+			if len(conditions.ExpressionPattern.FindAllString(sanitizedScan, -1)) > 0 {
 				t.Errorf("executable portion of sanitized run field still contains a complete expression: %q", sanitizedRun)
 			}
 			// An incomplete wrapper cannot be extracted, but must fail validation.

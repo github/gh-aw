@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -99,7 +100,7 @@ func preprocessHideOlderCommentsConfig(configData map[string]any, debugLog *logg
 		case bool:
 			configData["hide-older-comments"] = enabled
 		case string:
-			if !isExpression(enabled) {
+			if !conditions.IsExpression(enabled) {
 				return fmt.Errorf("field %q must be a boolean or a GitHub Actions expression", "hide-older-comments.enabled")
 			}
 			configData["hide-older-comments"] = enabled

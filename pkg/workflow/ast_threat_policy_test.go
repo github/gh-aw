@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,7 +69,7 @@ func TestPromptLintCompilerPolicy(t *testing.T) {
 			diagnostics, err := workflowlint.PromptExpressionRule().Check(context.Background(), workflowlint.Input{Document: document})
 			require.NoError(t, err)
 			assert.Equal(t, tt.unsafe, len(diagnostics) > 0)
-			assert.Equal(t, tt.unsafe, validateExpressionSafety(tt.prompt) != nil)
+			assert.Equal(t, tt.unsafe, conditions.ValidateExpressionSafety(tt.prompt) != nil)
 		})
 	}
 }

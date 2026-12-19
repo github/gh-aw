@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+
 	"context"
 	"os"
 	"path/filepath"
@@ -286,9 +288,9 @@ func TestGenerateMaintenanceWorkflow_ActionTag(t *testing.T) {
 	t.Run("release mode with action-tag and resolver uses SHA-pinned ref", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		// Set up an action resolver with a cached SHA for the setup action
-		cache := NewActionCache(tmpDir)
+		cache := actioncache.NewActionCache(tmpDir)
 		cache.Set("github/gh-aw/actions/setup", "v0.47.4", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-		resolver := NewActionResolver(cache)
+		resolver := actioncache.NewActionResolver(cache)
 
 		workflowDataList := []*WorkflowData{
 			{

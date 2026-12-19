@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
@@ -41,7 +42,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		})
 	}
 	t.Run("conditions remain expressions", func(t *testing.T) {
-		conditions := []ConditionNode{
+		conditions := []cond.ConditionNode{
 			BuildComparison(BuildPropertyAccess("steps.gate.outputs.ok"), "==", BuildStringLiteral("true")),
 			BuildComparison(BuildPropertyAccess("steps.check.outputs.ok"), "==", BuildStringLiteral("true")),
 		}

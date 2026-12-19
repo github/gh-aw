@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 
@@ -144,7 +145,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, concl
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
-			ifExpr = stripExpressionWrapper(c.extractExpressionFromIfString(strValue))
+			ifExpr = conditions.StripExpressionWrapper(c.extractExpressionFromIfString(strValue))
 			frontmatterLog.Printf("Extracted if condition from frontmatter: %s", ifExpr)
 		}
 	}

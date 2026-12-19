@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var codexEngineLog = logger.New("workflow:codex_engine")
@@ -547,7 +548,7 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 		return
 	}
 	if modelConfigured {
-		if containsExpression(workflowData.Model()) {
+		if conditions.ContainsExpression(workflowData.Model()) {
 			env[constants.EnvVarModelFallback] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 		}
 		model := codexModelID(workflowData.Model())

@@ -8,6 +8,8 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -36,7 +38,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
-	triggers := summarizeTriggers(result.Frontmatter)
+	summary := triggers.Summarize(result.Frontmatter)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -54,7 +56,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 	tools := buildEffectiveTools(toolsResult)
-	tools.WorkQueue = captureWorkQueue(result.Frontmatter, toolsResult.tools, triggers)
+	tools.WorkQueue = captureWorkQueue(result.Frontmatter, toolsResult.tools, summary)
 	prompt.ImportedMarkdown = toolsResult.importedMarkdown
 	prompt.ImportPaths = toolsResult.importPaths
 	prompt.PromptImports = toolsResult.promptImports
@@ -63,7 +65,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	prompt.MarkdownContent = toolsResult.markdownContent
 
 	workflowData := &WorkflowData{
-		Triggers:    triggers,
+		Triggers:    summary,
 		DisplayName: toolsResult.workflowName,
 		Name:        parsedFrontmatter.Name,
 		Emoji:       parsedFrontmatter.Emoji,
@@ -149,7 +151,7 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	config.ExplicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
 	config.Disabled = collectExplicitlyDisabledTools(result.tools)
 	config.HasExplicitGitHubTool = result.hasExplicitGitHubTool
-	config.ResolvedMCPServers = decodeMCPServerInventory(result.resolvedMCPServers)
+	config.ResolvedMCPServers = mcpconfig.DecodeInventory(result.resolvedMCPServers)
 	return config
 }
 

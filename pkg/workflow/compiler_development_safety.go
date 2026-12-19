@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -243,7 +244,7 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 				visit(value.Elem(), implicitCondition)
 			}
 		case reflect.String:
-			paths := interpolationReferences(value.String())
+			paths := conditions.InterpolationReferences(value.String())
 			// Conditions allow bare expressions; other strings remain literal
 			// unless explicitly wrapped in an Actions interpolation.
 			if implicitCondition && !strings.Contains(value.String(), "${{") && value.Type() != reflect.TypeFor[actions.Literal]() {

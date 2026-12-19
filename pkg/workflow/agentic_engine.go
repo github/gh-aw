@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -847,7 +848,7 @@ func resolveStepTimeoutValue(input engineInput) string {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 			return raw
 		}
-		if isExpression(raw) {
+		if conditions.IsExpression(raw) {
 			return raw
 		}
 		if raw != "" {

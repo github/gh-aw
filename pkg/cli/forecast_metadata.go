@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 // loadWorkflowMeta reads the workflow's Markdown file and extracts frontmatter metadata.
@@ -48,7 +49,7 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 	}
 
 	// Collect active trigger names.
-	meta.activeTriggers = workflow.TriggerNames(result.Frontmatter["on"])
+	meta.activeTriggers = triggers.Names(result.Frontmatter["on"])
 
 	// Concurrency limit: read the `cancel-in-progress` or derive from the concurrency value.
 	meta.concurrencyLimit = extractConcurrencyLimit(result.Frontmatter["concurrency"])

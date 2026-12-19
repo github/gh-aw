@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var labelCommandLog = logger.New("workflow:label_command")
@@ -35,7 +36,7 @@ func FilterLabelCommandEvents(identifiers []string) []string {
 // matches one of the configured label-command names. For non-label events (e.g.
 // workflow_dispatch and any other events in Slices.Commands.Label.OtherEvents), the condition
 // passes unconditionally so that manual runs and other triggers still work.
-func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string, hasOtherEvents bool) (ConditionNode, error) {
+func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string, hasOtherEvents bool) (conditions.ConditionNode, error) {
 	labelCommandLog.Printf("Building label-command condition: labels=%v, events=%v, has_other_events=%t",
 		labelNames, labelCommandEvents, hasOtherEvents)
 
@@ -49,14 +50,14 @@ func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string
 	}
 
 	// Build the label-name match condition: label1 == name OR label2 == name ...
-	var labelNameChecks []ConditionNode
+	var labelNameChecks []conditions.ConditionNode
 	for _, labelName := range labelNames {
 		labelNameChecks = append(labelNameChecks, BuildEquals(
 			BuildPropertyAccess("github.event.label.name"),
 			BuildStringLiteral(labelName),
 		))
 	}
-	var labelNameMatch ConditionNode
+	var labelNameMatch conditions.ConditionNode
 	if len(labelNameChecks) == 1 {
 		labelNameMatch = labelNameChecks[0]
 	} else {
@@ -64,9 +65,9 @@ func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string
 	}
 
 	// Build per-event checks: (event_name == 'issues' AND label matches) OR ...
-	var eventChecks []ConditionNode
+	var eventChecks []conditions.ConditionNode
 	for _, event := range filteredEvents {
-		eventChecks = append(eventChecks, &AndNode{
+		eventChecks = append(eventChecks, &conditions.AndNode{
 			Left:  BuildEventTypeEquals(event),
 			Right: labelNameMatch,
 		})
@@ -81,15 +82,15 @@ func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string
 	// When there are other events (e.g. workflow_dispatch from the expanded shorthand, or
 	// user-supplied events), we allow non-label events through unconditionally and only
 	// require the label-name check for label events.
-	var labelEventChecks []ConditionNode
+	var labelEventChecks []conditions.ConditionNode
 	for _, event := range filteredEvents {
 		labelEventChecks = append(labelEventChecks, BuildEventTypeEquals(event))
 	}
 	isLabelEvent := BuildDisjunction(false, labelEventChecks...)
-	isNotLabelEvent := &NotNode{Child: isLabelEvent}
+	isNotLabelEvent := &conditions.NotNode{Child: isLabelEvent}
 
-	return &OrNode{
-		Left:  &AndNode{Left: isLabelEvent, Right: labelNameMatch},
+	return &conditions.OrNode{
+		Left:  &conditions.AndNode{Left: isLabelEvent, Right: labelNameMatch},
 		Right: isNotLabelEvent,
 	}, nil
 }
@@ -98,7 +99,7 @@ func buildLabelCommandCondition(labelNames []string, labelCommandEvents []string
 // workflows that trigger through workflow_dispatch.
 // For workflow_dispatch events, label routing checks use aw_context fields rather than
 // github.event_name/github.event.label.
-func buildDispatchLabelCommandCondition(labelNames []string, labelCommandEvents []string) (ConditionNode, error) {
+func buildDispatchLabelCommandCondition(labelNames []string, labelCommandEvents []string) (conditions.ConditionNode, error) {
 	if len(labelNames) == 0 {
 		return nil, errors.New("no label names provided for label-command trigger")
 	}
@@ -110,20 +111,20 @@ func buildDispatchLabelCommandCondition(labelNames []string, labelCommandEvents 
 	labelExpr := BuildPropertyAccess("fromJSON(github.event.inputs.aw_context || '{}').trigger_label")
 	eventExpr := BuildPropertyAccess("fromJSON(github.event.inputs.aw_context || '{}').event_type")
 
-	var labelChecks []ConditionNode
+	var labelChecks []conditions.ConditionNode
 	for _, labelName := range labelNames {
 		labelChecks = append(labelChecks, BuildEquals(labelExpr, BuildStringLiteral(labelName)))
 	}
 	labelNameMatch := BuildDisjunction(false, labelChecks...)
 
-	var eventChecks []ConditionNode
+	var eventChecks []conditions.ConditionNode
 	for _, event := range filteredEvents {
 		eventChecks = append(eventChecks, BuildEquals(eventExpr, BuildStringLiteral(event)))
 	}
 	isLabelSourceEvent := BuildDisjunction(false, eventChecks...)
-	dispatchLabelCondition := &OrNode{
-		Left:  &AndNode{Left: isLabelSourceEvent, Right: labelNameMatch},
-		Right: &NotNode{Child: isLabelSourceEvent},
+	dispatchLabelCondition := &conditions.OrNode{
+		Left:  &conditions.AndNode{Left: isLabelSourceEvent, Right: labelNameMatch},
+		Right: &conditions.NotNode{Child: isLabelSourceEvent},
 	}
 	return dispatchLabelCondition, nil
 }

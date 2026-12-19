@@ -242,6 +242,13 @@ fmt.Println(console.FormatInfoMessage("Processing workflow..."))
 fmt.Fprintln(os.Stderr, console.FormatErrorMessage(err.Error()))
 ```
 
+#### Action pinning and lint
+
+Use the parsed source and the current build's pin evidence for lint. The lock
+manifest records each distinct failure once, so it cannot tell whether an author
+and the compiler both chose the same unresolved reference. Lint must still check
+the author's reference, even when the compiler's fallback is exempt.
+
 #### File Organization
 
 The agent follows these principles:
@@ -427,6 +434,25 @@ This structure is useful context when writing your agentic plan, so the core tea
 │   └── workflows/       # Sample workflows and CI
 └── Makefile             # Build automation (agent uses this)
 ```
+
+### Workflow triggers
+
+Use `triggers.Summarize` on frontmatter for facts about what the author
+declared, such as required inputs and fork settings. Use the compiler's
+effective events for generated jobs: a command can add webhook events that
+the author did not list. For just the `on` names, `triggers.RawNames` preserves
+list order, while `triggers.Names` sorts for forecasts. Both include gh-aw
+options in mappings.
+
+Keep shorthand rules in `pkg/workflow/triggers` so the editor and compiler can
+share and test them without importing the compiler. `ParseShorthand` returns
+event data and condition fragments, not rendered YAML. For example, `push to main`
+adds a branch filter and manual dispatch, while `push` falls through to the caller.
+
+The compiler calls `ExpandSpecialShorthand` first for slash commands, label
+commands and label events. It handles source diagnostics, merges conditions
+with an existing `if`, and tries schedules after shorthand. The editor tries
+schedules first and rejects expansions that would discard conditions.
 
 ## 📋 Dependency License Policy
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -91,7 +92,7 @@ func normalizeTemplatableModelFallbackEnabled(doc any) {
 		return
 	}
 	enabled, ok := modelFallback["enabled"].(string)
-	if !ok || !isExpression(enabled) {
+	if !ok || !conditions.IsExpression(enabled) {
 		return
 	}
 	modelFallback["enabled"] = true

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"go.yaml.in/yaml/v3"
 )
@@ -104,7 +105,7 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 		// Gate even jobs with always() and failure(), not only graph roots.
 		guard := splitSuccessCondition
 		if job.If != "" {
-			existing := stripExpressionWrapper(job.If)
+			existing := conditions.StripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
 				return nil, fmt.Errorf("jobs.%s.if: expected one condition for split compilation", name)
 			}

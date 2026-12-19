@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var dispatchRepositoryValidationLog = logger.New("workflow:dispatch_repository_validation")
@@ -67,7 +68,7 @@ func (c *compilerInputs) validateDispatchRepository(data *WorkflowData, workflow
 		}
 
 		// Validate single repository format (skip if it looks like a GitHub Actions expression)
-		if hasRepository && !hasExpressionMarker(tool.Repository) {
+		if hasRepository && !conditions.HasExpressionMarker(tool.Repository) {
 			if !repoSlugPattern.MatchString(tool.Repository) {
 				repoFmtErr := fmt.Errorf("dispatch_repository: tool %q has invalid 'repository' format %q (expected 'owner/repo')", toolKey, tool.Repository)
 				if returnErr := collector.Add(repoFmtErr); returnErr != nil {
@@ -78,7 +79,7 @@ func (c *compilerInputs) validateDispatchRepository(data *WorkflowData, workflow
 
 		// Validate allowed_repositories format
 		for _, repo := range tool.AllowedRepositories {
-			if hasExpressionMarker(repo) {
+			if conditions.HasExpressionMarker(repo) {
 				continue
 			}
 			// Allow glob patterns like "org/*"

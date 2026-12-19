@@ -9,6 +9,8 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsSetupLog = logger.New("workflow:mcp_setup_safe_outputs")
@@ -104,7 +106,7 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 		normalizedDataSchema = workflowData.SafeOutputs.NormalizedDataSchema
 		dataEnabled = workflowData.SafeOutputs.DataEnabled
 	}
-	validationConfigJSON, err := GetValidationConfigJSONWithDataSchema(enabledTypes, mentionsBlock, dataEnabled, normalizedDataSchema)
+	validationConfigJSON, err := safeoutputs.GetValidationConfigJSONWithDataSchema(enabledTypes, mentionsBlock, dataEnabled, normalizedDataSchema)
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("CRITICAL: Error generating validation config JSON: %v - validation will not work correctly", err)
 		validationConfigJSON = "{}"
@@ -177,7 +179,7 @@ func buildToolsMetaRuntimeData(toolsMetaJSON string) (string, []string, map[stri
 
 	extractor := NewExpressionExtractor()
 	expressionEnvVars := make(map[string]string)
-	expressions := ExpressionPatternDotAll.FindAllStringSubmatch(toolsMetaJSON, -1)
+	expressions := conditions.ExpressionPatternDotAll.FindAllStringSubmatch(toolsMetaJSON, -1)
 	for _, match := range expressions {
 		if len(match) < 2 {
 			continue

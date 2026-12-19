@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,7 +199,7 @@ Run the workflow.
 
 func TestResolveFrontmatterPluginRefs(t *testing.T) {
 	t.Run("pins a ref from the action cache", func(t *testing.T) {
-		cache := NewActionCache(testutil.TempDir(t, "plugin-ref-cache"))
+		cache := actioncache.NewActionCache(testutil.TempDir(t, "plugin-ref-cache"))
 		cache.Set("octo-org/agent-plugins/plugins/example", "main", testPluginSHA)
 
 		data := &WorkflowData{
@@ -206,7 +207,7 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		}
 		compiler := NewCompiler(WithVersion("dev"))
 		compiler.actionCache = cache
-		compiler.actionResolver = NewActionResolver(cache)
+		compiler.actionResolver = actioncache.NewActionResolver(cache)
 		err := compiler.resolveFrontmatterPluginRefs(data)
 
 		require.NoError(t, err)
@@ -230,10 +231,10 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 	})
 
 	t.Run("a later resolution failure does not publish partial pins", func(t *testing.T) {
-		cache := NewActionCache(testutil.TempDir(t, "plugin-ref-failure"))
+		cache := actioncache.NewActionCache(testutil.TempDir(t, "plugin-ref-failure"))
 		cache.Set("octo-org/first", "main", testPluginSHA)
-		resolver := NewActionResolver(cache)
-		resolver.markFailed(formatActionCacheKey("octo-org/agent-plugin", "missing"), errors.New("failed to resolve plugin"))
+		resolver := actioncache.NewActionResolver(cache)
+		resolver.MarkFailedForTesting(formatActionCacheKey("octo-org/agent-plugin", "missing"), errors.New("failed to resolve plugin"))
 		data := &WorkflowData{
 			Plugins: testPlugins("octo-org/first@main", "octo-org/agent-plugin@missing"),
 		}

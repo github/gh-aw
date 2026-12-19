@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 // ValidateLockSchemaCompatibility validates that a lock file's schema is compatible.
@@ -68,18 +69,18 @@ func ValidateLockSchemaCompatibility(content string, lockFilePath string) error 
 }
 
 // ValidateActionSHAsInLockFile reports outdated action SHAs and saves updates for standalone callers.
-func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cache *ActionCache, verbose bool) error {
-	return cache.validateActionSHAsInLockFile(ctx, lockFilePath, verbose, nil)
+func ValidateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cache *actioncache.ActionCache, verbose bool) error {
+	return validateActionSHAsInLockFile(ctx, lockFilePath, cache, verbose, nil)
 }
 
 // ValidateActionSHAsForBatch leaves persistence to post-processing. Saving earlier
 // deduplicates aliases that later workflows may still need for exact pin lookups.
 func (c *Compiler) ValidateActionSHAsForBatch(ctx context.Context, lockFilePath string, verbose bool) error {
 	cache, resolver := c.ensureSharedActionCacheAndResolver()
-	return cache.validateActionSHAsInLockFile(ctx, lockFilePath, verbose, resolver)
+	return validateActionSHAsInLockFile(ctx, lockFilePath, cache, verbose, resolver)
 }
 
-func (cache *ActionCache) validateActionSHAsInLockFile(ctx context.Context, lockFilePath string, verbose bool, batch *ActionResolver) error {
+func validateActionSHAsInLockFile(ctx context.Context, lockFilePath string, cache *actioncache.ActionCache, verbose bool, batch *actioncache.ActionResolver) error {
 	actionSHACheckerLog.Printf("Validating action SHAs in: %s", lockFilePath)
 
 	// Extract actions from lock file
@@ -97,7 +98,7 @@ func (cache *ActionCache) validateActionSHAsInLockFile(ctx context.Context, lock
 	}
 
 	// Keep validation lookups independent of failed resolutions during compilation.
-	resolver := NewActionResolver(cache)
+	resolver := actioncache.NewActionResolver(cache)
 
 	// Check for updates
 	checks := CheckActionSHAUpdates(ctx, actions, resolver)

@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -64,7 +65,7 @@ func commentMemoryGitHubTokenSource(data *WorkflowData, stepID string) string {
 	}
 	fallbackSource := safeOutputGitHubTokenSourceForToken(comment.GitHubToken)
 	if strings.HasPrefix(fallbackSource, "${{") {
-		fallbackSource = stripExpressionWrapper(fallbackSource)
+		fallbackSource = cond.StripExpressionWrapper(fallbackSource)
 	} else {
 		fallbackSource = strings.Trim(fallbackSource, `"`)
 		fallbackSource = "'" + fallbackSource + "'"

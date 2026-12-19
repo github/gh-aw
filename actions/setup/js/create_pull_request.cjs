@@ -19,7 +19,9 @@ const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, SAFE_OUTPUT_CONTRACT_PATCH_FILES, SAFE_OUTPUT_CONTRACT_PATCH_SIZE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
-const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
+const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId, normalizeTemporaryId, extractTemporaryIdReferences } = require("./temporary_id.cjs");
+const { publishPullRequestArtifact } = require("./create_pull_request_artifact.cjs");
+const { maxPullRequestArtifacts } = require("./pull_request_artifact_limits.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, resolveFailureIssueRepo } = require("./repo_helpers.cjs");
 const { addExpirationToFooter } = require("./ephemerals.cjs");
 const { generateWorkflowIdMarker, generateWorkflowCallIdMarker, generateCloseKeyMarker, normalizeCloseOlderKey } = require("./generate_footer.cjs");
@@ -28,7 +30,7 @@ const { assembleMarkdownBodyParts } = require("./markdown_body_helpers.cjs");
 const { appendExecutionProvenance, appendReportExecutionProvenance, stripExecutionProvenance } = require("./execution_provenance.cjs");
 const { getBodyHeader, getDisclosureHeader } = require("./messages_header.cjs");
 const { getBodyFooterMessage } = require("./messages_footer.cjs");
-const { getDetectionReasonText } = require("./threat_detection_warning.cjs");
+const { getDetectionReasonText, getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { generateHistoryUrl } = require("./generate_history_link.cjs");
 const { normalizeBranchName } = require("./normalize_branch_name.cjs");
 const { pushExtraEmptyCommit } = require("./extra_empty_commit.cjs");
@@ -691,6 +693,52 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
 }
 
 /**
+ * Publish the `artifacts` of a create_pull_request message on the newly created
+ * pull request. Failures are reported per artifact and never fail the pull request.
+ * @param {Record<string, any>[]} artifacts
+ * @param {{ client: any, pullNumber: number, headSha: string | undefined, itemRepo: string, temporaryId: string | null, resolvedTemporaryIds?: Record<string, any>, artifactPolicy?: Record<string, any> }} target
+ * @returns {Promise<Array<{ name: string, success: boolean, url?: string, number?: number, error?: string }>>}
+ */
+async function publishCreatedPullRequestArtifacts(artifacts, { client, pullNumber, headSha, itemRepo, temporaryId, resolvedTemporaryIds, artifactPolicy }) {
+  if (artifacts.length === 0) return [];
+  const skipAll = error => {
+    core.warning(`Pull request #${pullNumber} was created, but its artifacts were not published: ${error}`);
+    return artifacts.map(artifact => ({ name: typeof artifact?.name === "string" ? artifact.name : "", success: false, error }));
+  };
+  const detectionConclusion = getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, process.env.GH_AW_DETECTION_REASON);
+  if (detectionConclusion !== "success") return skipAll("pull request artifacts require a successful threat detection conclusion");
+  if (itemRepo.toLowerCase() !== `${context.repo.owner}/${context.repo.repo}`.toLowerCase()) return skipAll("pull request artifacts are only supported in the workflow repository");
+  if (typeof headSha !== "string" || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(headSha)) return skipAll("the pull request head commit is unavailable");
+
+  const tempIdMap = new Map(Object.entries(resolvedTemporaryIds || {}));
+  if (temporaryId) tempIdMap.set(normalizeTemporaryId(temporaryId), { repo: itemRepo, number: pullNumber });
+
+  const results = [];
+  for (const artifact of artifacts) {
+    const name = typeof artifact?.name === "string" ? artifact.name : "";
+    try {
+      const references = extractTemporaryIdReferences({ body: artifact?.content });
+      if ([...references].some(reference => !tempIdMap.has(reference))) {
+        results.push({ name, success: false, error: "artifact contains unresolved temporary ID references" });
+        continue;
+      }
+      const content = typeof artifact?.content === "string" ? replaceTemporaryIdReferences(artifact.content, tempIdMap, itemRepo) : artifact?.content;
+      /** @type {Record<string, any>} */
+      const result = await publishPullRequestArtifact({ ...artifact, content }, false, artifactPolicy || {}, { pullNumber, headSha, client });
+      if (result.success) {
+        results.push({ name, success: true, ...(result.url ? { url: result.url } : {}), ...(Number.isSafeInteger(result.artifact?.identifier) ? { number: result.artifact.identifier } : {}) });
+      } else {
+        results.push({ name, success: false, error: result.error || result.reason || "artifact was not published" });
+      }
+    } catch (error) {
+      core.warning(`Failed to publish pull request artifact: ${getErrorMessage(error)}`);
+      results.push({ name, success: false, error: "artifact publication failed" });
+    }
+  }
+  return results;
+}
+
+/**
  * Main handler factory for create_pull_request
  * Returns a message handler function that processes individual create_pull_request messages
  * @type {HandlerFactoryFunction}
@@ -928,7 +976,7 @@ async function main(config = {}) {
    * @param {Object} resolvedTemporaryIds - Map of temporary IDs to {repo, number}
    * @returns {Promise<Object>} Result with success/error status and PR details
    */
-  // Trace map: init invocation; limt count limit; tmpi invalid temporary ID;
+  // Trace map: init invocation; limt count limit; tmpi invalid temporary ID; artf invalid artifacts;
   // repo invalid repo; head head repo; base base override; pack object pack;
   // miss missing patch; alwe allow empty; flim patch file limit; pgen patch generation failed;
   // size oversized patch; deny/fall/revw protection deny/fallback/review; noop empty patch;
@@ -980,6 +1028,28 @@ async function main(config = {}) {
       return repoResult;
     }
     const { repo: itemRepo, repoParts } = repoResult;
+
+    /** @type {Record<string, any>[]} */
+    let pullRequestArtifacts = [];
+    if (pullRequestItem.artifacts !== undefined) {
+      let maxArtifacts;
+      try {
+        maxArtifacts = maxPullRequestArtifacts(config);
+      } catch (error) {
+        trace("artf");
+        return { success: false, error: getErrorMessage(error) };
+      }
+      if (!Array.isArray(pullRequestItem.artifacts) || pullRequestItem.artifacts.length > maxArtifacts) {
+        trace("artf");
+        const error =
+          maxArtifacts === 0
+            ? `${ERR_VALIDATION}: create_pull_request: pull request artifacts are disabled by max-artifacts; omit artifacts`
+            : `${ERR_VALIDATION}: create_pull_request: artifacts must be an array of at most ${maxArtifacts} item(s) (max-artifacts)`;
+        core.warning(`Skipping create_pull_request: ${error}`);
+        return { success: false, error };
+      }
+      pullRequestArtifacts = pullRequestItem.artifacts;
+    }
 
     // Determine the patch and bundle file paths. The MCP server sets these on
     // the entry it writes, but the validation step strips them as a defense
@@ -3058,14 +3128,18 @@ async function main(config = {}) {
         // Restricting to exactly 1 new commit prevents the CI trigger token being used on
         // multi-commit branches where workflow files may have been iteratively modified.
         transport.assertUnchanged();
-        const ciTriggerResult = await pushExtraEmptyCommit({
-          assertTransportUnchanged: transport.assertUnchanged,
-          branchName,
-          repoOwner: pushRepoParts.owner,
-          repoName: pushRepoParts.repo,
-          newCommitCount,
-          ...(recoveredSignedCommit ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
-        });
+        const validPushedCommit = typeof pushedCommitSha === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(pushedCommitSha);
+        const ciTriggerResult =
+          pullRequestArtifacts.length > 0 && !validPushedCommit
+            ? { success: false, skipped: true }
+            : await pushExtraEmptyCommit({
+                assertTransportUnchanged: transport.assertUnchanged,
+                branchName,
+                repoOwner: pushRepoParts.owner,
+                repoName: pushRepoParts.repo,
+                newCommitCount,
+                ...(recoveredSignedCommit || pullRequestArtifacts.length > 0 ? { requireExistingBranch: true, expectedRemoteHead: pushedCommitSha } : {}),
+              });
         if (ciTriggerResult.success && !ciTriggerResult.skipped) {
           core.info("Extra empty commit pushed - CI checks should start shortly");
         }
@@ -3079,6 +3153,22 @@ async function main(config = {}) {
           headSha = commitSha;
         }
         const revisionStatus = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(headSha) ? "confirmed" : "unavailable";
+
+        let artifactResults;
+        try {
+          artifactResults = await publishCreatedPullRequestArtifacts(pullRequestArtifacts, {
+            client: githubClient,
+            pullNumber: pullRequest.number,
+            headSha: revisionStatus === "confirmed" ? headSha : undefined,
+            itemRepo,
+            temporaryId,
+            resolvedTemporaryIds,
+            artifactPolicy: config.artifact_policy,
+          });
+        } catch (error) {
+          core.warning(`Failed to publish pull request artifacts: ${getErrorMessage(error)}`);
+          artifactResults = pullRequestArtifacts.map(artifact => ({ name: typeof artifact?.name === "string" ? artifact.name : "", success: false, error: "artifact publication failed" }));
+        }
 
         // Return success with PR details
         trace("capt");
@@ -3096,6 +3186,7 @@ async function main(config = {}) {
           ...(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha) ? { commit_sha: commitSha } : {}),
           ...(revisionStatus === "confirmed" ? { head_sha: headSha } : {}),
           revision_status: revisionStatus,
+          ...(artifactResults.length > 0 ? { artifacts: artifactResults } : {}),
         };
       } catch (prError) {
         trace("pber");
@@ -3271,6 +3362,7 @@ async function main(config = {}) {
 
 module.exports = {
   main,
+  publishCreatedPullRequestArtifacts,
   getProtectedFallbackIssueFingerprint,
   enforcePullRequestLimits,
   countUniquePatchFiles,

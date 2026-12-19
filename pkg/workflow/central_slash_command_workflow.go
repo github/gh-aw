@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var centralSlashCommandWorkflowLog = logger.New("workflow:central_slash_command_workflow")
@@ -85,9 +86,9 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	actionMode := DetectActionMode(GetVersion())
 	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
-	var cache *ActionCache
-	if shared, ok := resolver.(*ActionResolver); ok && shared != nil {
-		cache = shared.cache
+	var cache *actioncache.ActionCache
+	if shared, ok := resolver.(*actioncache.ActionResolver); ok {
+		cache = shared.Cache()
 	}
 	pinContext := &actionpins.PinContext{Ctx: ctx, Resolver: resolver}
 

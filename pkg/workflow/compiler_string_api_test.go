@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1144,9 +1145,8 @@ strict: false
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.quiet = true
 	compiler.gitRoot = tmpDir
-	compiler.actionCache = NewActionCache(tmpDir)
-	compiler.actionResolver = NewActionResolver(compiler.actionCache)
-	compiler.actionResolver.offline = true
+	compiler.actionCache = actioncache.NewActionCache(tmpDir)
+	compiler.actionResolver = actioncache.NewOfflineActionResolver(compiler.actionCache)
 
 	// Parse both workflows before compiling either.
 	unpinnedData, err := compiler.ParseWorkflowFile(unpinnedPath)
@@ -1203,9 +1203,8 @@ safe-outputs:
 	compiler := NewCompiler(WithSkipValidation(true))
 	compiler.quiet = true
 	compiler.gitRoot = dir
-	compiler.actionCache = NewActionCache(dir)
-	compiler.actionResolver = NewActionResolver(compiler.actionCache)
-	compiler.actionResolver.offline = true
+	compiler.actionCache = actioncache.NewActionCache(dir)
+	compiler.actionResolver = actioncache.NewOfflineActionResolver(compiler.actionCache)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Len(t, data.Document.UnresolvedActions, 1)

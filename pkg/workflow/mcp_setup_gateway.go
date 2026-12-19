@@ -816,6 +816,7 @@ func extractMCPVolumeArgMounts(argsRaw any) []string {
 func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflowData *WorkflowData, engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any, tools map[string]any) {
 	if enclavesEnabled(workflowData) {
 		containerCmd.WriteString(" -e " + enclaveMCPCapabilityEnv)
+		containerCmd.WriteString(" -e " + enclaveMCPDeferredServersEnv)
 	}
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) {
 		containerCmd.WriteString(" -e MCP_GATEWAY_DELEGATION_ENVELOPE")

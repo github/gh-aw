@@ -3,12 +3,14 @@
 package workflow
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/require"
 )
 
@@ -71,10 +73,10 @@ func TestFirstParseSharesValidatorActionCache(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	writeWorkflowFile(t, ".", "main.md", "---\non: workflow_dispatch\nsteps:\n  - uses: example/check@v1\n---\nRun.\n")
 	c := NewCompiler()
-	var cache *ActionCache
+	var cache *actioncache.ActionCache
 	c.configuredModelValidator = func(*WorkflowData) []string {
 		cache = c.GetSharedActionCache()
-		c.GetSharedActionResolver().offline = true
+		c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 		require.True(t, cache.Set("example/check", "v1", sha))
 		return nil
 	}
@@ -198,6 +200,26 @@ Test content
 	if sha != "shared-sha-123" {
 		t.Errorf("Expected SHA 'shared-sha-123', got '%s'", sha)
 	}
+}
+
+func TestCompilerForceRefreshResolvesAgain(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	resolver := c.GetSharedActionResolver()
+	upstream := strings.Repeat("a", 40)
+	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
+		return upstream, nil
+	})
+	resolve := func() string {
+		t.Helper()
+		sha, err := c.GetSharedActionResolver().ResolveSHA(t.Context(), "example/check", "v1")
+		require.NoError(t, err)
+		return sha
+	}
+	require.Equal(t, upstream, resolve())
+	c.forceRefreshActionPins = true
+	upstream = strings.Repeat("b", 40)
+	require.Equal(t, upstream, resolve())
 }
 
 func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {

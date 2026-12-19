@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")
@@ -53,7 +54,7 @@ func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
 		blocked = unionModelPolicyRules(blocked, envBlocked)
 	}
 	for _, rule := range blocked {
-		if strings.ContainsAny(rule, "?[\\") || containsExpression(rule) {
+		if strings.ContainsAny(rule, "?[\\") || conditions.ContainsExpression(rule) {
 			// AWF supports only * globs; an unchecked block must not be lost.
 			awfConfigPolicyLog.Print("Unsupported model block pattern; denying all models")
 			blocked = unionModelPolicyRules(blocked, []string{"*"})
@@ -110,7 +111,7 @@ func intersectModelPolicyRule(a, b string) (string, bool) {
 	if a == b {
 		return b, true
 	}
-	if containsExpression(a) || containsExpression(b) {
+	if conditions.ContainsExpression(a) || conditions.ContainsExpression(b) {
 		return "", false
 	}
 	// Go's case folding differs from JavaScript's, so infer coverage only

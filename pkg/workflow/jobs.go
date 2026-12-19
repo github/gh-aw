@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -345,14 +346,14 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 
 		if job.actionsCondition {
 			b.WriteString("    if: \"")
-			b.WriteString(escapeForYAMLDoubleQuoted(job.If))
+			b.WriteString(conditions.EscapeForYAMLDoubleQuoted(job.If))
 			b.WriteString("\"\n")
-		} else if hasNewlineInStringLiteral(job.If) {
+		} else if conditions.HasNewlineInStringLiteral(job.If) {
 			// The condition contains a literal newline inside a GitHub Actions expression string literal
 			// (e.g. startsWith(body, '/command\n') for matching bot comments with attribution metadata).
 			// Use a YAML double-quoted scalar so the \n escape is preserved as a real newline after
 			// YAML parsing, which GitHub Actions then evaluates correctly.
-			fmt.Fprintf(b, "    if: \"%s\"\n", escapeForYAMLDoubleQuoted(job.If)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(b, "    if: \"%s\"\n", conditions.EscapeForYAMLDoubleQuoted(job.If)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		} else if strings.Contains(job.If, "\n") || len(job.If) > int(constants.MaxExpressionLineLength) {
 			// Use YAML folded style for multiline expressions or long expressions
 			b.WriteString("    if: >\n")
@@ -367,7 +368,7 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 				}
 			} else {
 				// Long single-line expression, break it into logical lines
-				lines := BreakLongExpression(job.If)
+				lines := conditions.BreakLongExpression(job.If)
 				for _, line := range lines {
 					fmt.Fprintf(b, "      %s\n", strings.TrimSpace(line)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 				}
