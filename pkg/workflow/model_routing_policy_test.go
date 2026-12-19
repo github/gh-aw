@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,46 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// Models the pinned AWF guard's star and provider matching for these fixtures;
+// they do not exercise dynamic models, query strings, or catalogue aliases.
+func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
+	aliases := []string{provider}
+	switch provider {
+	case "copilot":
+		aliases = []string{"copilot", "github-copilot", "github"}
+	case "gemini":
+		aliases = []string{"gemini", "google"}
+	}
+	native := model
+	for _, alias := range aliases {
+		if strings.HasPrefix(strings.ToLower(native), alias+"/") {
+			native = native[len(alias)+1:]
+			break
+		}
+	}
+	matches := func(key string) bool {
+		rules, _ := proxy[key].([]any)
+		for _, raw := range rules {
+			rule := raw.(string)
+			pattern := "(?is)^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
+			names := []string{native}
+			if strings.Contains(rule, "/") {
+				names = nil
+				for _, alias := range aliases {
+					names = append(names, alias+"/"+native)
+				}
+			}
+			for _, name := range names {
+				if matched, _ := regexp.MatchString(pattern, name); matched {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return !matches("disallowedModels") && (proxy["allowedModels"] == nil || matches("allowedModels"))
+}
 
 func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candidates []string) *WorkflowData {
 	return &WorkflowData{
