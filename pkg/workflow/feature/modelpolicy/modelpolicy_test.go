@@ -267,7 +267,7 @@ func TestResolve_PolicyUnionAndConflicts(t *testing.T) {
 		assert.Equal(t, []string{"claude-opus", "gemini-pro", "gpt-5-pro"}, resolved.Blocked)
 	})
 
-	t.Run("blocked exact and bidirectional wildcard win over allowed", func(t *testing.T) {
+	t.Run("retains overlapping rules for firewall enforcement", func(t *testing.T) {
 		resolved, _, err := Resolve(
 			Config{},
 			[]ImportEntry{
@@ -279,7 +279,7 @@ func TestResolve_PolicyUnionAndConflicts(t *testing.T) {
 			ResolveOptions{},
 		)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"claude-sonnet"}, resolved.Allowed)
+		assert.Equal(t, []string{"*haiku*", "claude-opus", "claude-sonnet", "gpt-5"}, resolved.Allowed)
 		assert.Equal(t, []string{"*opus*", "claude-haiku", "gpt-5"}, resolved.Blocked)
 	})
 }
