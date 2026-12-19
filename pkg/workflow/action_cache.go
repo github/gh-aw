@@ -157,9 +157,7 @@ func (c *ActionCache) DeleteContainerPin(image string) {
 	}
 }
 
-// PruneOrphanedEntries removes unreferenced entries except those matching a
-// protected prefix. An empty reference set skips pruning.
-func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}, protectedPrefixes []string) int {
+func (c *ActionCache) pruneOrphanedEntries(referencedKeys map[string]struct{}, protectedPrefixes []string) int {
 	if len(referencedKeys) == 0 {
 		return 0
 	}

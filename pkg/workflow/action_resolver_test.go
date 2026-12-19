@@ -138,7 +138,7 @@ func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
 	cache.Set(appTokenAction, "v3.5.0", strings.Repeat("b", 40))
 	resolver := NewActionResolver(cache)
 	resolver.MarkCompilerGeneratedActionsAsUsed()
-	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes()); pruned != 0 {
+	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys()); pruned != 0 {
 		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
 	}
 }
@@ -169,7 +169,7 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 		t.Fatal("expected Save to remove the floating alias")
 	}
 	resolve(sha)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes())
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
 	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
 		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
 	}

@@ -431,7 +431,7 @@ func pruneOrphanedActionCacheEntries(compiler *workflow.Compiler, actionCache *w
 	}
 
 	usedKeys := resolver.GetUsedCacheKeys()
-	pruned := actionCache.PruneOrphanedEntries(usedKeys, workflow.CompilerGeneratedActionPrefixes())
+	pruned := actionCache.PruneOrphanedEntries(usedKeys)
 	if pruned > 0 {
 		compilePostProcessingLog.Printf("Pruned %d orphaned entries from actions-lock.json", pruned)
 	}

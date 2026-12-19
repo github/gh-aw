@@ -52,9 +52,11 @@ func formatActionCacheKey(repo, version string) string {
 	return actionpins.FormatCacheKey(repo, version)
 }
 
-// CompilerGeneratedActionPrefixes identifies cache entries to keep even when
-// generated steps don't record a lookup during compilation.
-func CompilerGeneratedActionPrefixes() []string {
+// PruneOrphanedEntries removes unreferenced pins except for compiler-generated
+// actions. An empty reference set skips pruning.
+func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) int {
+	// Core steps, coverage and CodeQL uploads, and runtime setup can be
+	// generated without a corresponding action reference in the markdown.
 	prefixes := []string{
 		"actions/cache/",
 		"actions/checkout",
@@ -67,7 +69,7 @@ func CompilerGeneratedActionPrefixes() []string {
 			prefixes = append(prefixes, runtime.ActionRepo)
 		}
 	}
-	return prefixes
+	return c.pruneOrphanedEntries(referencedKeys, prefixes)
 }
 
 // extractActionRepo extracts the action repository from a uses string.
