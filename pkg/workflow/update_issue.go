@@ -17,7 +17,7 @@ var updateIssueLog = logger.New("workflow:update_issue")
 type UpdateIssuesConfig = model.UpdateIssuesConfig
 
 // parseUpdateIssuesConfig handles update-issue configuration
-func (c *Compiler) parseUpdateIssuesConfig(outputMap map[string]any) *UpdateIssuesConfig {
+func (c *safeOutputDecoder) parseUpdateIssuesConfig(outputMap map[string]any) *UpdateIssuesConfig {
 	updateIssueLog.Print("Parsing update-issue config")
 	return parseUpdateEntityConfigTyped(c, outputMap,
 		UpdateEntityIssue, "update-issue", updateIssueLog,

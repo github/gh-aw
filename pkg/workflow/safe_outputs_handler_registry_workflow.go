@@ -12,7 +12,7 @@ var createSecurityAdvisoryHandler = staticSafeOutput[CreateSecurityAdvisoryConfi
 	key: "create-security-advisory", fieldName: "CreateSecurityAdvisory",
 	field:       func(cfg *SafeOutputsConfig) **CreateSecurityAdvisoryConfig { return &cfg.CreateSecurityAdvisory },
 	base:        (*CreateSecurityAdvisoryConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCreateSecurityAdvisoryConfig,
+	parse:       (*safeOutputDecoder).parseCreateSecurityAdvisoryConfig,
 	permissions: fixedPermissions[CreateSecurityAdvisoryConfig](advisoryWritePermissions),
 	build: func(cfg *SafeOutputsConfig, c *CreateSecurityAdvisoryConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -31,7 +31,7 @@ var createCodeScanningAlertHandler = staticSafeOutput[CreateCodeScanningAlertsCo
 	key: "create-code-scanning-alert", fieldName: "CreateCodeScanningAlerts",
 	field:       func(cfg *SafeOutputsConfig) **CreateCodeScanningAlertsConfig { return &cfg.CreateCodeScanningAlerts },
 	base:        (*CreateCodeScanningAlertsConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCodeScanningAlertsConfig,
+	parse:       (*safeOutputDecoder).parseCodeScanningAlertsConfig,
 	permissions: fixedPermissions[CreateCodeScanningAlertsConfig](permissions.NewSecurityEventsWrite),
 	constraints: createCodeScanningAlertConstraints,
 	repoTarget: func(c *CreateCodeScanningAlertsConfig) *SafeOutputTargetConfig {
@@ -54,7 +54,7 @@ var createCheckRunHandler = staticSafeOutput[CreateCheckRunConfig]{
 	key: "create-check-run", fieldName: "CreateCheckRun",
 	field:       func(cfg *SafeOutputsConfig) **CreateCheckRunConfig { return &cfg.CreateCheckRun },
 	base:        (*CreateCheckRunConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCreateCheckRunConfig,
+	parse:       (*safeOutputDecoder).parseCreateCheckRunConfig,
 	constraints: createCheckRunConstraints,
 	permissions: func(c *CreateCheckRunConfig, staged bool) *Permissions {
 		if staged {
@@ -88,7 +88,7 @@ var dispatchWorkflowHandler = staticSafeOutput[DispatchWorkflowConfig]{
 	key: "dispatch-workflow", fieldName: "DispatchWorkflow",
 	field:       func(cfg *SafeOutputsConfig) **DispatchWorkflowConfig { return &cfg.DispatchWorkflow },
 	base:        (*DispatchWorkflowConfig).SafeOutputBase,
-	parse:       (*Compiler).parseDispatchWorkflowConfig,
+	parse:       (*safeOutputDecoder).parseDispatchWorkflowConfig,
 	runtimeOnly: true,
 	permissions: fixedPermissions[DispatchWorkflowConfig](permissions.NewActionsWrite),
 	repoTarget: func(c *DispatchWorkflowConfig) *SafeOutputTargetConfig {
@@ -129,7 +129,7 @@ var dispatchRepositoryHandler = staticSafeOutput[DispatchRepositoryConfig]{
 	key: "dispatch-repository", fieldName: "DispatchRepository",
 	aliases:         []string{"dispatch_repository"},
 	field:           func(cfg *SafeOutputsConfig) **DispatchRepositoryConfig { return &cfg.DispatchRepository },
-	parse:           (*Compiler).parseDispatchRepositoryConfig,
+	parse:           (*safeOutputDecoder).parseDispatchRepositoryConfig,
 	managerOptional: true,
 	runtimeOnly:     true,
 	authorization:   func(c *DispatchRepositoryConfig) **SafeOutputAuthorization { return &c.Authorization },
@@ -160,7 +160,7 @@ var callWorkflowHandler = staticSafeOutput[CallWorkflowConfig]{
 	key: "call-workflow", fieldName: "CallWorkflow",
 	field:       func(cfg *SafeOutputsConfig) **CallWorkflowConfig { return &cfg.CallWorkflow },
 	base:        (*CallWorkflowConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCallWorkflowConfig,
+	parse:       (*safeOutputDecoder).parseCallWorkflowConfig,
 	runtimeOnly: true,
 	outputs:     map[string]string{"call_workflow_name": "call_workflow_name", "call_workflow_payload": "call_workflow_payload"},
 	build: func(_ *SafeOutputsConfig, c *CallWorkflowConfig) map[string]any {
@@ -182,7 +182,7 @@ var autofixCodeScanningAlertHandler = staticSafeOutput[AutofixCodeScanningAlertC
 	key: "autofix-code-scanning-alert", fieldName: "AutofixCodeScanningAlert",
 	field:       func(cfg *SafeOutputsConfig) **AutofixCodeScanningAlertConfig { return &cfg.AutofixCodeScanningAlert },
 	base:        (*AutofixCodeScanningAlertConfig).SafeOutputBase,
-	parse:       (*Compiler).parseAutofixCodeScanningAlertConfig,
+	parse:       (*safeOutputDecoder).parseAutofixCodeScanningAlertConfig,
 	permissions: fixedPermissions[AutofixCodeScanningAlertConfig](permissions.NewSecurityEventsWriteActionsRead),
 	build: func(_ *SafeOutputsConfig, c *AutofixCodeScanningAlertConfig) map[string]any {
 		return newHandlerConfigBuilder().
@@ -197,7 +197,7 @@ var uploadCodeCoverageHandler = staticSafeOutput[UploadCodeCoverageConfig]{
 	key: "upload-code-coverage", fieldName: "UploadCodeCoverage",
 	field:        func(cfg *SafeOutputsConfig) **UploadCodeCoverageConfig { return &cfg.UploadCodeCoverage },
 	base:         (*UploadCodeCoverageConfig).SafeOutputBase,
-	parse:        (*Compiler).parseUploadCodeCoverageConfig,
+	parse:        (*safeOutputDecoder).parseUploadCodeCoverageConfig,
 	omitFromKeys: true,
 	outputs: map[string]string{
 		"upload_code_coverage_file":     "upload_code_coverage_file",
@@ -219,7 +219,7 @@ var uploadAssetHandler = staticSafeOutput[UploadAssetsConfig]{
 	key: "upload-asset", fieldName: "UploadAssets",
 	field:           func(cfg *SafeOutputsConfig) **UploadAssetsConfig { return &cfg.UploadAssets },
 	base:            (*UploadAssetsConfig).SafeOutputBase,
-	parse:           (*Compiler).parseUploadAssetConfig,
+	parse:           (*safeOutputDecoder).parseUploadAssetConfig,
 	managerOptional: true,
 	constraints:     uploadAssetConstraints,
 	build: func(_ *SafeOutputsConfig, c *UploadAssetsConfig) map[string]any {
@@ -238,7 +238,7 @@ var uploadArtifactHandler = staticSafeOutput[UploadArtifactConfig]{
 	key: "upload-artifact", fieldName: "UploadArtifact",
 	field:        func(cfg *SafeOutputsConfig) **UploadArtifactConfig { return &cfg.UploadArtifact },
 	base:         (*UploadArtifactConfig).SafeOutputBase,
-	parse:        (*Compiler).parseUploadArtifactConfig,
+	parse:        (*safeOutputDecoder).parseUploadArtifactConfig,
 	omitFromKeys: true,
 	outputs:      map[string]string{"upload_artifact_count": "upload_artifact_count"},
 	build: func(_ *SafeOutputsConfig, c *UploadArtifactConfig) map[string]any {

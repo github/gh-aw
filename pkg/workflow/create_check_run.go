@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createCheckRunLog = logger.New("workflow:create_check_run")
@@ -12,7 +13,7 @@ type CreateCheckRunOutputConfig = model.CreateCheckRunOutputConfig
 type CreateCheckRunConfig = model.CreateCheckRunConfig
 
 // parseCreateCheckRunConfig handles create-check-run configuration
-func (c *Compiler) parseCreateCheckRunConfig(outputMap map[string]any) *CreateCheckRunConfig {
+func (c *safeOutputDecoder) parseCreateCheckRunConfig(outputMap map[string]any) *CreateCheckRunConfig {
 	if _, exists := outputMap["create-check-run"]; !exists {
 		return nil
 	}
@@ -53,7 +54,7 @@ func (c *Compiler) parseCreateCheckRunConfig(outputMap map[string]any) *CreateCh
 		}
 
 		// Parse common base fields with default max of 1
-		c.parseBaseSafeOutputConfig(configMap, &checkRunConfig.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &checkRunConfig.BaseSafeOutputConfig, 1)
 	} else {
 		// If configData is nil or not a map (e.g., "create-check-run:" with no value),
 		// still set the default max of 1

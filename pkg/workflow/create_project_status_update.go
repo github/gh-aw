@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createProjectStatusUpdateLog = logger.New("workflow:create_project_status_update")
@@ -10,14 +11,14 @@ var createProjectStatusUpdateLog = logger.New("workflow:create_project_status_up
 type CreateProjectStatusUpdateConfig = model.CreateProjectStatusUpdateConfig
 
 // parseCreateProjectStatusUpdateConfig handles create-project-status-update configuration
-func (c *Compiler) parseCreateProjectStatusUpdateConfig(outputMap map[string]any) *CreateProjectStatusUpdateConfig {
+func (c *safeOutputDecoder) parseCreateProjectStatusUpdateConfig(outputMap map[string]any) *CreateProjectStatusUpdateConfig {
 	if configData, exists := outputMap["create-project-status-update"]; exists {
 		createProjectStatusUpdateLog.Print("Parsing create-project-status-update configuration")
 		config := &CreateProjectStatusUpdateConfig{}
 		config.Max = defaultIntStr(1) // Default max is 1
 
 		if configMap, ok := configData.(map[string]any); ok {
-			c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 
 			// Parse project URL override if specified
 			if project, exists := configMap["project"]; exists {

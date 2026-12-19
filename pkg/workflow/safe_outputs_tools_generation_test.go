@@ -382,14 +382,13 @@ func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
 }
 
 func TestParseUpdateIssuesConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"update-issue": map[string]any{
 			"target-repo": "*",
 		},
 	}
 
-	result := compiler.parseUpdateIssuesConfig(outputMap)
+	result := new(safeOutputDecoder).parseUpdateIssuesConfig(outputMap)
 	require.NotNil(t, result, "parseUpdateIssuesConfig should return non-nil for wildcard target-repo")
 	assert.Equal(t, "*", result.TargetRepoSlug, "TargetRepoSlug should be '*'")
 }

@@ -10,8 +10,7 @@ import (
 )
 
 func TestParseCreateIssuesConfigMapsCloseOlderConfig(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateIssuesConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{
 		"create-issue": map[string]any{
 			"close-older-issues": true,
 			"close-older-key":    "issue-key",
@@ -25,8 +24,7 @@ func TestParseCreateIssuesConfigMapsCloseOlderConfig(t *testing.T) {
 }
 
 func TestParseCreateDiscussionsConfigMapsCloseOlderConfig(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateDiscussionsConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreateDiscussionsConfig(map[string]any{
 		"create-discussion": map[string]any{
 			"close-older-discussions": "${{ true }}",
 			"close-older-key":         "discussion-key",
@@ -40,8 +38,7 @@ func TestParseCreateDiscussionsConfigMapsCloseOlderConfig(t *testing.T) {
 }
 
 func TestParseCreatePullRequestsConfigMapsCloseOlderConfig(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreatePullRequestsConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{
 		"create-pull-request": map[string]any{
 			"close-older-pull-requests": true,
 			"close-older-key":           "pull-request-key",
@@ -55,8 +52,7 @@ func TestParseCreatePullRequestsConfigMapsCloseOlderConfig(t *testing.T) {
 }
 
 func TestParseCreateIssuesConfigNoCloseOlderWhenAbsent(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateIssuesConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{
 		"create-issue": map[string]any{},
 	})
 
@@ -66,8 +62,7 @@ func TestParseCreateIssuesConfigNoCloseOlderWhenAbsent(t *testing.T) {
 }
 
 func TestParseCreateIssuesConfigCloseOlderExplicitFalse(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateIssuesConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{
 		"create-issue": map[string]any{
 			"close-older-issues": false,
 		},
@@ -79,8 +74,7 @@ func TestParseCreateIssuesConfigCloseOlderExplicitFalse(t *testing.T) {
 }
 
 func TestParseCreateDiscussionsConfigNoCloseOlderWhenAbsent(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateDiscussionsConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreateDiscussionsConfig(map[string]any{
 		"create-discussion": map[string]any{},
 	})
 
@@ -90,8 +84,7 @@ func TestParseCreateDiscussionsConfigNoCloseOlderWhenAbsent(t *testing.T) {
 }
 
 func TestParseCreatePullRequestsConfigNoCloseOlderWhenAbsent(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreatePullRequestsConfig(map[string]any{
+	config := new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{
 		"create-pull-request": map[string]any{},
 	})
 
@@ -105,8 +98,8 @@ func TestParseCreatePullRequestsConfigNoCloseOlderWhenAbsent(t *testing.T) {
 // change) is not accepted directly as a workflow-authored YAML key, since Enabled is now
 // tagged yaml:"-" and only populated via closeOlderEnabledFromConfigData.
 func TestParseCreateIssuesConfigCloseOlderEnabledIsNotAPublicKey(t *testing.T) {
-	compiler := NewCompiler(WithFailFast(true))
-	config := compiler.parseCreateIssuesConfig(map[string]any{
+
+	config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{
 		"create-issue": map[string]any{
 			"close-older-enabled": true,
 		},

@@ -20,7 +20,7 @@ var issueArtifactSizePattern = regexp.MustCompile(`(?i)^\s*([0-9]+(?:\.[0-9]+)?)
 type CreateIssuesConfig = model.CreateIssuesConfig
 
 // parseCreateIssuesConfig handles create-issue configuration
-func (c *Compiler) parseCreateIssuesConfig(outputMap map[string]any) *CreateIssuesConfig {
+func (c *safeOutputDecoder) parseCreateIssuesConfig(outputMap map[string]any) *CreateIssuesConfig {
 	if enabled, ok := outputMap["create-issue"].(bool); ok && !enabled {
 		return nil
 	}

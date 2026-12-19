@@ -13,6 +13,7 @@ import (
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
@@ -37,7 +38,7 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 		}
 
 		safeJob := &SafeJobConfig{}
-		safeJob.Authorization = parseLocalSafeOutputAuthorization(jobConfig["authorization"])
+		safeJob.Authorization = safeoutputs.ParseLocalAuthorization(jobConfig["authorization"])
 		safeJob.Staged = parseAuthorizationStaged(jobConfig["staged"])
 
 		// Parse name

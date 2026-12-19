@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createAgentSessionLog = logger.New("workflow:create_agent_session")
@@ -10,7 +11,7 @@ var createAgentSessionLog = logger.New("workflow:create_agent_session")
 type CreateAgentSessionConfig = model.CreateAgentSessionConfig
 
 // parseAgentSessionConfig handles create-agent-session configuration
-func (c *Compiler) parseAgentSessionConfig(outputMap map[string]any) *CreateAgentSessionConfig {
+func (c *safeOutputDecoder) parseAgentSessionConfig(outputMap map[string]any) *CreateAgentSessionConfig {
 	// Try new key first
 	if configData, exists := outputMap["create-agent-session"]; exists {
 		createAgentSessionLog.Print("Parsing create-agent-session configuration")
@@ -32,7 +33,7 @@ func (c *Compiler) parseAgentSessionConfig(outputMap map[string]any) *CreateAgen
 			agentSessionConfig.TargetRepoSlug = targetRepoSlug
 
 			// Parse common base fields with default max of 1
-			c.parseBaseSafeOutputConfig(configMap, &agentSessionConfig.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &agentSessionConfig.BaseSafeOutputConfig, 1)
 		} else {
 			// If configData is nil or not a map (e.g., "create-agent-session:" with no value),
 			// still set the default max
@@ -63,7 +64,7 @@ func (c *Compiler) parseAgentSessionConfig(outputMap map[string]any) *CreateAgen
 			agentSessionConfig.TargetRepoSlug = targetRepoSlug
 
 			// Parse common base fields with default max of 1
-			c.parseBaseSafeOutputConfig(configMap, &agentSessionConfig.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &agentSessionConfig.BaseSafeOutputConfig, 1)
 		} else {
 			// If configData is nil or not a map (e.g., "create-agent-task:" with no value),
 			// still set the default max

@@ -8,7 +8,6 @@ import (
 )
 
 func TestParseUploadAssetConfig(t *testing.T) {
-	c := &Compiler{}
 
 	tests := []struct {
 		name     string
@@ -83,7 +82,7 @@ func TestParseUploadAssetConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.parseUploadAssetConfig(tt.input)
+			result := new(safeOutputDecoder).parseUploadAssetConfig(tt.input)
 
 			if tt.expected == nil {
 				if result != nil {

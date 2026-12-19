@@ -17,14 +17,13 @@ import (
 )
 
 func TestSetIssueStatusConfig(t *testing.T) {
-	compiler := NewCompiler()
-	assert.Nil(t, compiler.parseSetIssueStatusConfig(map[string]any{}))
-	config := compiler.parseSetIssueStatusConfig(map[string]any{"set-issue-status": nil})
+	assert.Nil(t, new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{}))
+	config := new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{"set-issue-status": nil})
 	require.NotNil(t, config)
 	assert.False(t, config.AllowClose)
 	assert.False(t, config.AllowReopen)
 
-	config = compiler.parseSetIssueStatusConfig(map[string]any{"set-issue-status": map[string]any{
+	config = new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{"set-issue-status": map[string]any{
 		"allowed": []any{"In progress", 12}, "allow-close": true, "allow-reopen": true,
 		"target": "*", "target-repo": "owner/repo", "allowed-repos": []any{"other/repo"},
 		"required-labels": []any{"triaged"}, "required-title-prefix": "[work]", "max": 7,
@@ -94,9 +93,8 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 }
 
 func TestCreateIssuePlanningStatusConfig(t *testing.T) {
-	compiler := NewCompiler()
 	for _, status := range []any{"In progress", 12} {
-		config := compiler.parseCreateIssuesConfig(map[string]any{"create-issue": map[string]any{
+		config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{"create-issue": map[string]any{
 			"planning-status": status, "allowed-statuses": []any{"In progress", 12},
 		}})
 		require.NotNil(t, config)

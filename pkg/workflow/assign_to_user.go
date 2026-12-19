@@ -10,7 +10,7 @@ var assignToUserLog = logger.New("workflow:assign_to_user")
 type AssignToUserConfig = model.AssignToUserConfig
 
 // parseAssignToUserConfig handles assign-to-user configuration
-func (c *Compiler) parseAssignToUserConfig(outputMap map[string]any) *AssignToUserConfig {
+func (c *safeOutputDecoder) parseAssignToUserConfig(outputMap map[string]any) *AssignToUserConfig {
 	// Check key existence first so we can preprocess templatable fields before YAML unmarshaling
 	if _, exists := outputMap["assign-to-user"]; !exists {
 		return nil

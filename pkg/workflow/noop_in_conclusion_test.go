@@ -92,10 +92,10 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		"report-missing-tool": map[string]any{"staged": true},
 	}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
-		NoOp:             compiler.parseNoOpConfig(config),
-		ReportIncomplete: compiler.parseReportIncompleteConfig(config),
-		MissingData:      compiler.parseMissingDataConfig(config),
-		MissingTool:      compiler.parseMissingToolConfig(config),
+		NoOp:             new(safeOutputDecoder).parseNoOpConfig(config),
+		ReportIncomplete: new(safeOutputDecoder).parseReportIncompleteConfig(config),
+		MissingData:      new(safeOutputDecoder).parseMissingDataConfig(config),
+		MissingTool:      new(safeOutputDecoder).parseMissingToolConfig(config),
 	}}
 	env := strings.Join(compiler.buildConclusionSafeOutputPolicyEnvVars(data), "")
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)

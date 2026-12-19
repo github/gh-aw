@@ -63,14 +63,13 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				compiler := NewCompiler()
 				outputMap := map[string]any{
 					"submit-pull-request-review": map[string]any{
 						"footer": tc.value,
 					},
 				}
 
-				config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+				config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 				require.NotNil(t, config, "Config should be parsed")
 				require.NotNil(t, config.Footer, "Footer should be set")
 				assert.Equal(t, tc.expected, *config.Footer, "Footer value should match")
@@ -90,14 +89,13 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				compiler := NewCompiler()
 				outputMap := map[string]any{
 					"submit-pull-request-review": map[string]any{
 						"footer": tc.value,
 					},
 				}
 
-				config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+				config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 				require.NotNil(t, config, "Config should be parsed")
 				require.NotNil(t, config.Footer, "Footer value should be set")
 				assert.Equal(t, tc.expected, *config.Footer, "Footer value should be mapped from boolean")
@@ -106,33 +104,30 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 	})
 
 	t.Run("ignores invalid footer values", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"footer": "invalid-value",
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Nil(t, config.Footer, "Invalid footer value should be ignored")
 	})
 
 	t.Run("footer not set when omitted", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max": 1,
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Nil(t, config.Footer, "Footer should be nil when not configured")
 	})
 
 	t.Run("parses target field", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":    1,
@@ -140,26 +135,24 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, "42", config.Target, "Target should be parsed")
 	})
 
 	t.Run("target empty when omitted", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max": 1,
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Empty(t, config.Target, "Target should be empty when not configured")
 	})
 
 	t.Run("parses target-repo field", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":         1,
@@ -167,26 +160,24 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, "consumer-org/consumer-repo", config.TargetRepoSlug, "TargetRepoSlug should be parsed")
 	})
 
 	t.Run("target-repo empty when omitted", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max": 1,
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Empty(t, config.TargetRepoSlug, "TargetRepoSlug should be empty when not configured")
 	})
 
 	t.Run("parses allowed-repos field", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":           1,
@@ -195,13 +186,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, []string{"consumer-org/other-repo", "consumer-org/another-repo"}, config.AllowedRepos, "AllowedRepos should be parsed")
 	})
 
 	t.Run("parses allowed-events field", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -209,13 +199,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, []string{"COMMENT", "REQUEST_CHANGES"}, config.AllowedEvents, "AllowedEvents should be parsed")
 	})
 
 	t.Run("parses allowed-events and normalizes to uppercase", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -223,13 +212,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, []string{"COMMENT", "APPROVE"}, config.AllowedEvents, "AllowedEvents should be normalized to uppercase")
 	})
 
 	t.Run("ignores invalid values in allowed-events when mixed with valid values", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -237,13 +225,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed when at least one valid event remains")
 		assert.Equal(t, []string{"COMMENT", "APPROVE"}, config.AllowedEvents, "Invalid events should be ignored while valid ones remain")
 	})
 
 	t.Run("returns nil when allowed-events contains only invalid values (fail closed)", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -251,12 +238,11 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		assert.Nil(t, config, "Config should be nil when all allowed-events values are invalid (fail closed)")
 	})
 
 	t.Run("returns nil when allowed-events is not a list (fail closed)", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -264,25 +250,23 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		assert.Nil(t, config, "Config should be nil when allowed-events is not a list (fail closed)")
 	})
 
 	t.Run("allowed-events empty when omitted", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max": 1,
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Empty(t, config.AllowedEvents, "AllowedEvents should be empty when not configured")
 	})
 
 	t.Run("parses supersede-older-reviews field", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":                     1,
@@ -290,13 +274,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.True(t, config.SupersedeOlderReviews, "SupersedeOlderReviews should be parsed")
 	})
 
 	t.Run("parses all three valid event types in allowed-events", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":            1,
@@ -304,13 +287,12 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		assert.Equal(t, []string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, config.AllowedEvents, "All three event types should be parsed")
 	})
 
 	t.Run("returns nil for wildcard target-repo", func(t *testing.T) {
-		compiler := NewCompiler()
 		outputMap := map[string]any{
 			"submit-pull-request-review": map[string]any{
 				"max":         1,
@@ -318,21 +300,21 @@ func TestSubmitPRReviewFooterConfig(t *testing.T) {
 			},
 		}
 
-		config := compiler.parseSubmitPullRequestReviewConfig(outputMap)
+		config := new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(outputMap)
 		assert.Nil(t, config, "Config should be nil for wildcard target-repo")
 	})
 }
 
 func TestCreatePRReviewCommentNoFooter(t *testing.T) {
 	t.Run("create-pull-request-review-comment does not have footer field", func(t *testing.T) {
-		compiler := NewCompiler()
+
 		outputMap := map[string]any{
 			"create-pull-request-review-comment": map[string]any{
 				"side": "RIGHT",
 			},
 		}
 
-		config := compiler.parsePullRequestReviewCommentsConfig(outputMap)
+		config := new(safeOutputDecoder).parsePullRequestReviewCommentsConfig(outputMap)
 		require.NotNil(t, config, "Config should be parsed")
 		// CreatePullRequestReviewCommentsConfig no longer has a Footer field;
 		// footer control belongs on submit-pull-request-review
@@ -347,10 +329,10 @@ func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {
 			safeOutputs := &SafeOutputsConfig{}
 			var handler string
 			if useInline {
-				safeOutputs.CreatePullRequestReviewComments = compiler.parsePullRequestReviewCommentsConfig(map[string]any{"create-pull-request-review-comment": config})
+				safeOutputs.CreatePullRequestReviewComments = new(safeOutputDecoder).parsePullRequestReviewCommentsConfig(map[string]any{"create-pull-request-review-comment": config})
 				handler = "create_pull_request_review_comment"
 			} else {
-				safeOutputs.SubmitPullRequestReview = compiler.parseSubmitPullRequestReviewConfig(map[string]any{"submit-pull-request-review": config})
+				safeOutputs.SubmitPullRequestReview = new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(map[string]any{"submit-pull-request-review": config})
 				handler = "submit_pull_request_review"
 			}
 			runtimeConfig := runtimeSafeOutputBuilder(handler)(safeOutputs)

@@ -197,7 +197,6 @@ func TestExtractTargetRepoFromMap(t *testing.T) {
 // Integration tests to verify the helpers work correctly in the parser functions
 
 func TestParseIssuesConfigWithHelpers(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-issue": map[string]any{
 			"title-prefix": "[bot] ",
@@ -206,7 +205,7 @@ func TestParseIssuesConfigWithHelpers(t *testing.T) {
 		},
 	}
 
-	result := compiler.parseCreateIssuesConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreateIssuesConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -225,7 +224,6 @@ func TestParseIssuesConfigWithHelpers(t *testing.T) {
 }
 
 func TestParsePullRequestsConfigWithHelpers(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request": map[string]any{
 			"title-prefix":    "[auto] ",
@@ -235,7 +233,7 @@ func TestParsePullRequestsConfigWithHelpers(t *testing.T) {
 		},
 	}
 
-	result := compiler.parseCreatePullRequestsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -278,14 +276,13 @@ func TestParseSafeOutputsConfigWithSteer(t *testing.T) {
 }
 
 func TestParseIssuesConfigWithSingleStringAssignee(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-issue": map[string]any{
 			"assignees": "single-assignee",
 		},
 	}
 
-	result := compiler.parseCreateIssuesConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreateIssuesConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -299,7 +296,6 @@ func TestParseIssuesConfigWithSingleStringAssignee(t *testing.T) {
 }
 
 func TestParsePullRequestsConfigWithSingleStringReviewerAndTeamReviewer(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request": map[string]any{
 			"reviewers":      "single-reviewer",
@@ -307,7 +303,7 @@ func TestParsePullRequestsConfigWithSingleStringReviewerAndTeamReviewer(t *testi
 		},
 	}
 
-	result := compiler.parseCreatePullRequestsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -328,14 +324,13 @@ func TestParsePullRequestsConfigWithSingleStringReviewerAndTeamReviewer(t *testi
 }
 
 func TestParsePullRequestsConfigWithSingleStringAssignee(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request": map[string]any{
 			"assignees": "single-assignee",
 		},
 	}
 
-	result := compiler.parseCreatePullRequestsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -368,14 +363,14 @@ func TestParsePullRequestsConfigExpires(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
+
 			outputMap := map[string]any{
 				"create-pull-request": map[string]any{
 					"expires": tt.expiresInput,
 				},
 			}
 
-			result := compiler.parseCreatePullRequestsConfig(outputMap)
+			result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 			if result == nil {
 				t.Fatal("expected non-nil result")
 			}
@@ -388,7 +383,6 @@ func TestParsePullRequestsConfigExpires(t *testing.T) {
 }
 
 func TestParseDiscussionsConfigWithHelpers(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-discussion": map[string]any{
 			"title-prefix": "[analysis] ",
@@ -396,7 +390,7 @@ func TestParseDiscussionsConfigWithHelpers(t *testing.T) {
 		},
 	}
 
-	result := compiler.parseCreateDiscussionsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreateDiscussionsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -411,14 +405,13 @@ func TestParseDiscussionsConfigWithHelpers(t *testing.T) {
 }
 
 func TestParseCommentsConfigWithHelpers(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"add-comment": map[string]any{
 			"target-repo": "upstream/project",
 		},
 	}
 
-	result := compiler.parseCommentsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCommentsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -429,14 +422,13 @@ func TestParseCommentsConfigWithHelpers(t *testing.T) {
 }
 
 func TestParsePRReviewCommentsConfigWithHelpers(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request-review-comment": map[string]any{
 			"target-repo": "company/codebase",
 		},
 	}
 
-	result := compiler.parsePullRequestReviewCommentsConfig(outputMap)
+	result := new(safeOutputDecoder).parsePullRequestReviewCommentsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -449,14 +441,13 @@ func TestParsePRReviewCommentsConfigWithHelpers(t *testing.T) {
 // Test wildcard target-repo is now allowed for all create/close handlers
 
 func TestParseIssuesConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-issue": map[string]any{
 			"target-repo": "*",
 		},
 	}
 
-	result := compiler.parseCreateIssuesConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreateIssuesConfig(outputMap)
 	if result == nil {
 		t.Errorf("expected non-nil config for wildcard target-repo, got nil")
 	} else if result.TargetRepoSlug != "*" {
@@ -465,14 +456,13 @@ func TestParseIssuesConfigWithWildcardTargetRepo(t *testing.T) {
 }
 
 func TestParsePullRequestsConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request": map[string]any{
 			"target-repo": "*",
 		},
 	}
 
-	result := compiler.parseCreatePullRequestsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 	if result == nil {
 		t.Errorf("expected non-nil config for wildcard target-repo, got nil")
 	} else if result.TargetRepoSlug != "*" {
@@ -481,7 +471,6 @@ func TestParsePullRequestsConfigWithWildcardTargetRepo(t *testing.T) {
 }
 
 func TestParseDiscussionsConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-discussion": map[string]any{
 			"target-repo": "*",
@@ -489,7 +478,7 @@ func TestParseDiscussionsConfigWithWildcardTargetRepo(t *testing.T) {
 		},
 	}
 
-	result := compiler.parseCreateDiscussionsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCreateDiscussionsConfig(outputMap)
 	if result == nil {
 		t.Errorf("expected non-nil config for wildcard target-repo, got nil")
 	} else if result.TargetRepoSlug != "*" {
@@ -498,14 +487,13 @@ func TestParseDiscussionsConfigWithWildcardTargetRepo(t *testing.T) {
 }
 
 func TestParseCommentsConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"add-comment": map[string]any{
 			"target-repo": "*",
 		},
 	}
 
-	result := compiler.parseCommentsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCommentsConfig(outputMap)
 	if result == nil {
 		t.Errorf("expected non-nil config for wildcard target-repo, got nil")
 	} else if result.TargetRepoSlug != "*" {
@@ -514,14 +502,13 @@ func TestParseCommentsConfigWithWildcardTargetRepo(t *testing.T) {
 }
 
 func TestParsePRReviewCommentsConfigWithWildcardTargetRepo(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"create-pull-request-review-comment": map[string]any{
 			"target-repo": "*",
 		},
 	}
 
-	result := compiler.parsePullRequestReviewCommentsConfig(outputMap)
+	result := new(safeOutputDecoder).parsePullRequestReviewCommentsConfig(outputMap)
 	if result != nil {
 		t.Errorf("expected nil for wildcard target-repo, got %+v", result)
 	}
@@ -1276,14 +1263,14 @@ func TestParsePullRequestsConfigExpressionFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
+
 			outputMap := map[string]any{
 				"create-pull-request": map[string]any{
 					tt.field: tt.expr,
 				},
 			}
 
-			result := compiler.parseCreatePullRequestsConfig(outputMap)
+			result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 			if result == nil {
 				t.Fatal("expected non-nil result")
 			}
@@ -1302,7 +1289,6 @@ func TestParsePullRequestsConfigExpressionFields(t *testing.T) {
 // TestParseAddCommentConfigExpressionFields verifies that add-comment accepts a
 // GitHub Actions expression string for allowed-repos.
 func TestParseAddCommentConfigExpressionFields(t *testing.T) {
-	compiler := &Compiler{}
 	expr := "${{ inputs['allowed-repos'] }}"
 	outputMap := map[string]any{
 		"add-comment": map[string]any{
@@ -1310,7 +1296,7 @@ func TestParseAddCommentConfigExpressionFields(t *testing.T) {
 		},
 	}
 
-	result := compiler.parseCommentsConfig(outputMap)
+	result := new(safeOutputDecoder).parseCommentsConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -1349,14 +1335,14 @@ func TestParsePushToPullRequestBranchExpressionFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
+
 			outputMap := map[string]any{
 				"push-to-pull-request-branch": map[string]any{
 					tt.field: tt.expr,
 				},
 			}
 
-			result := compiler.parsePushToPullRequestBranchConfig(outputMap)
+			result := new(safeOutputDecoder).parsePushToPullRequestBranchConfig(outputMap)
 			if result == nil {
 				t.Fatal("expected non-nil result")
 			}
@@ -1373,14 +1359,13 @@ func TestParsePushToPullRequestBranchExpressionFields(t *testing.T) {
 }
 
 func TestParsePushToPullRequestBranchMaxPatchSize(t *testing.T) {
-	compiler := &Compiler{}
 	outputMap := map[string]any{
 		"push-to-pull-request-branch": map[string]any{
 			"max-patch-size": 2048,
 		},
 	}
 
-	result := compiler.parsePushToPullRequestBranchConfig(outputMap)
+	result := new(safeOutputDecoder).parsePushToPullRequestBranchConfig(outputMap)
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
@@ -1565,7 +1550,6 @@ func TestHandlerConfigExpressionFields(t *testing.T) {
 // are rejected (return nil / return error) rather than silently accepted.
 func TestExpressionFieldsRejectedForInvalidStrings(t *testing.T) {
 	// create-pull-request: non-expression bare string returns nil config
-	compiler := &Compiler{}
 
 	for _, field := range []string{"labels", "allowed-repos", "allowed-base-branches", "allowed-branches"} {
 		t.Run("create-pull-request/"+field+"/non-expression", func(t *testing.T) {
@@ -1574,7 +1558,7 @@ func TestExpressionFieldsRejectedForInvalidStrings(t *testing.T) {
 					field: "not-an-expression",
 				},
 			}
-			result := compiler.parseCreatePullRequestsConfig(outputMap)
+			result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 			// Must return nil (invalid input is rejected)
 			if result != nil {
 				t.Errorf("expected nil result for invalid bare string in %q, got %+v", field, result)
@@ -1589,7 +1573,7 @@ func TestExpressionFieldsRejectedForInvalidStrings(t *testing.T) {
 				"allowed-repos": "not-an-expression",
 			},
 		}
-		result := compiler.parseCommentsConfig(outputMap)
+		result := new(safeOutputDecoder).parseCommentsConfig(outputMap)
 		if result != nil {
 			t.Errorf("expected nil result for invalid bare string in allowed-repos, got %+v", result)
 		}
@@ -1625,13 +1609,13 @@ func TestAllListEncodingForms(t *testing.T) {
 	// verify the Labels field.
 	runPRLabelsCase := func(t *testing.T, tc listFieldCase) {
 		t.Helper()
-		compiler := &Compiler{}
+
 		outputMap := map[string]any{
 			"create-pull-request": map[string]any{
 				"labels": tc.value,
 			},
 		}
-		result := compiler.parseCreatePullRequestsConfig(outputMap)
+		result := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputMap)
 		if tc.wantSlice == nil {
 			// Invalid input — parser should reject (nil config)
 			if result != nil && len(result.Labels) > 0 {
@@ -1855,7 +1839,6 @@ func TestAllListEncodingForms(t *testing.T) {
 }
 
 func TestParsePullRequestsConfigStackedPullRequests(t *testing.T) {
-	compiler := &Compiler{}
 
 	tests := []struct {
 		name          string
@@ -1881,7 +1864,7 @@ func TestParsePullRequestsConfigStackedPullRequests(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.parseCreatePullRequestsConfig(map[string]any{"create-pull-request": tt.config})
+			result := new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{"create-pull-request": tt.config})
 			if result == nil {
 				t.Fatal("expected non-nil result")
 			}

@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var callWorkflowLog = logger.New("workflow:call_workflow")
@@ -10,7 +11,7 @@ var callWorkflowLog = logger.New("workflow:call_workflow")
 type CallWorkflowConfig = model.CallWorkflowConfig
 
 // parseCallWorkflowConfig handles call-workflow configuration
-func (c *Compiler) parseCallWorkflowConfig(outputMap map[string]any) *CallWorkflowConfig {
+func (c *safeOutputDecoder) parseCallWorkflowConfig(outputMap map[string]any) *CallWorkflowConfig {
 	callWorkflowLog.Print("Parsing call-workflow configuration")
 	if configData, exists := outputMap["call-workflow"]; exists {
 		callWorkflowConfig := &CallWorkflowConfig{}
@@ -44,7 +45,7 @@ func (c *Compiler) parseCallWorkflowConfig(outputMap map[string]any) *CallWorkfl
 			}
 
 			// Parse common base fields with default max of 1
-			c.parseBaseSafeOutputConfig(configMap, &callWorkflowConfig.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &callWorkflowConfig.BaseSafeOutputConfig, 1)
 
 			// Cap max at 50 (absolute maximum allowed) – only for literal integer values
 			if maxVal := templatableIntValue(callWorkflowConfig.Max); maxVal > 50 {

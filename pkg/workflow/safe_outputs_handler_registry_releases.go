@@ -8,7 +8,7 @@ var updateReleaseHandler = staticSafeOutput[UpdateReleaseConfig]{
 	key: "update-release", fieldName: "UpdateRelease",
 	field:       func(cfg *SafeOutputsConfig) **UpdateReleaseConfig { return &cfg.UpdateRelease },
 	base:        (*UpdateReleaseConfig).SafeOutputBase,
-	parse:       (*Compiler).parseUpdateReleaseConfig,
+	parse:       (*safeOutputDecoder).parseUpdateReleaseConfig,
 	permissions: fixedPermissions[UpdateReleaseConfig](permissions.NewContentsWrite),
 	constraints: updateReleaseConstraints,
 	repoTarget:  (*UpdateReleaseConfig).RepoTarget,

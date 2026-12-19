@@ -95,7 +95,7 @@ type CloseEntityJobParams struct {
 }
 
 // parseCloseEntityConfig is a generic function to parse close entity configurations
-func (c *Compiler) parseCloseEntityConfig(outputMap map[string]any, params CloseEntityJobParams, logger *logger.Logger) *CloseEntityConfig {
+func (c *safeOutputDecoder) parseCloseEntityConfig(outputMap map[string]any, params CloseEntityJobParams, logger *logger.Logger) *CloseEntityConfig {
 	// Check if the key exists
 	if _, exists := outputMap[params.ConfigKey]; !exists {
 		return nil
@@ -257,7 +257,7 @@ type ClosePullRequestsConfig = model.ClosePullRequestsConfig
 type CloseDiscussionsConfig = model.CloseDiscussionsConfig
 
 // parseCloseIssuesConfig handles close-issue configuration
-func (c *Compiler) parseCloseIssuesConfig(outputMap map[string]any) *CloseIssuesConfig {
+func (c *safeOutputDecoder) parseCloseIssuesConfig(outputMap map[string]any) *CloseIssuesConfig {
 	def := closeEntityRegistry[0] // issue
 	params := CloseEntityJobParams{
 		EntityType: def.EntityType,
@@ -267,7 +267,7 @@ func (c *Compiler) parseCloseIssuesConfig(outputMap map[string]any) *CloseIssues
 }
 
 // parseClosePullRequestsConfig handles close-pull-request configuration
-func (c *Compiler) parseClosePullRequestsConfig(outputMap map[string]any) *ClosePullRequestsConfig {
+func (c *safeOutputDecoder) parseClosePullRequestsConfig(outputMap map[string]any) *ClosePullRequestsConfig {
 	def := closeEntityRegistry[1] // pull request
 	params := CloseEntityJobParams{
 		EntityType: def.EntityType,
@@ -277,7 +277,7 @@ func (c *Compiler) parseClosePullRequestsConfig(outputMap map[string]any) *Close
 }
 
 // parseCloseDiscussionsConfig handles close-discussion configuration
-func (c *Compiler) parseCloseDiscussionsConfig(outputMap map[string]any) *CloseDiscussionsConfig {
+func (c *safeOutputDecoder) parseCloseDiscussionsConfig(outputMap map[string]any) *CloseDiscussionsConfig {
 	def := closeEntityRegistry[2] // discussion
 	params := CloseEntityJobParams{
 		EntityType: def.EntityType,

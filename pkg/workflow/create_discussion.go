@@ -13,7 +13,7 @@ var discussionLog = logger.New("workflow:create_discussion")
 type CreateDiscussionsConfig = model.CreateDiscussionsConfig
 
 // parseCreateDiscussionsConfig handles create-discussion configuration
-func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *CreateDiscussionsConfig {
+func (c *safeOutputDecoder) parseCreateDiscussionsConfig(outputMap map[string]any) *CreateDiscussionsConfig {
 	config := parseCreateEntityConfig(
 		outputMap,
 		"create-discussion",
@@ -59,7 +59,7 @@ func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *Creat
 	}
 
 	// Normalize and validate category naming convention
-	config.Category = normalizeDiscussionCategory(c.diagnosticSink, config.Category, discussionLog, c.markdownPath)
+	config.Category = c.normalizeDiscussionCategory(config.Category, discussionLog)
 
 	// Log configured values
 	if config.TitlePrefix != "" {
@@ -97,7 +97,7 @@ func (c *Compiler) parseCreateDiscussionsConfig(outputMap map[string]any) *Creat
 }
 
 // Returns normalized category (or original if it's a category ID)
-func normalizeDiscussionCategory(sink diagnosticSink, category string, debugLog *logger.Logger, markdownPath string) string {
+func (c *safeOutputDecoder) normalizeDiscussionCategory(category string, debugLog *logger.Logger) string {
 	// Empty category is allowed (GitHub Discussions will use default)
 	if category == "" {
 		return category
@@ -108,33 +108,15 @@ func normalizeDiscussionCategory(sink diagnosticSink, category string, debugLog 
 		return category
 	}
 
-	// List of known category naming issues and their corrections
-	categoryCorrections := map[string]string{
-		"Audits":   "audits",
-		"General":  "general",
-		"Reports":  "reports",
-		"Research": "research",
-	}
-
 	// Check if category has uppercase letters and normalize
 	normalizedCategory := strings.ToLower(category)
 	if category != normalizedCategory {
-		var message string
-		// Check if we have a known correction
-		if corrected, exists := categoryCorrections[category]; exists {
-			message = fmt.Sprintf("Discussion category %q normalized to lowercase: %q", category, corrected)
-			if debugLog != nil {
-				debugLog.Printf("Normalized discussion category %q to lowercase: %q", category, corrected)
-			}
-		} else {
-			message = fmt.Sprintf("Discussion category %q normalized to lowercase: %q", category, normalizedCategory)
-			if debugLog != nil {
-				debugLog.Printf("Normalized discussion category %q to lowercase: %q", category, normalizedCategory)
-			}
+		if debugLog != nil {
+			debugLog.Printf("Normalized discussion category %q to lowercase: %q", category, normalizedCategory)
 		}
-
-		// Print formatted info message to stderr
-		sink.emitDiagnostic(formatCompilerMessage(markdownPath, "info", message))
+		c.notices = append(c.notices, safeOutputNotice{
+			message: fmt.Sprintf("Discussion category %q normalized to lowercase: %q", category, normalizedCategory),
+		})
 	}
 
 	// Warn about singular forms of common categories

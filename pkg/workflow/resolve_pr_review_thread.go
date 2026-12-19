@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var resolvePRReviewThreadLog = logger.New("workflow:resolve_pr_review_thread")
@@ -10,7 +11,7 @@ var resolvePRReviewThreadLog = logger.New("workflow:resolve_pr_review_thread")
 type ResolvePullRequestReviewThreadConfig = model.ResolvePullRequestReviewThreadConfig
 
 // parseResolvePullRequestReviewThreadConfig handles resolve-pull-request-review-thread configuration
-func (c *Compiler) parseResolvePullRequestReviewThreadConfig(outputMap map[string]any) *ResolvePullRequestReviewThreadConfig {
+func (c *safeOutputDecoder) parseResolvePullRequestReviewThreadConfig(outputMap map[string]any) *ResolvePullRequestReviewThreadConfig {
 	if configData, exists := outputMap["resolve-pull-request-review-thread"]; exists {
 		resolvePRReviewThreadLog.Print("Parsing resolve-pull-request-review-thread configuration")
 		config := &ResolvePullRequestReviewThreadConfig{}
@@ -19,7 +20,7 @@ func (c *Compiler) parseResolvePullRequestReviewThreadConfig(outputMap map[strin
 			resolvePRReviewThreadLog.Print("Found resolve-pull-request-review-thread config map")
 
 			// Parse common base fields with default max of 10
-			c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)
+			safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)
 
 			// Parse target config (target, target-repo, allowed-repos)
 			targetConfig, _ := ParseTargetConfig(configMap)

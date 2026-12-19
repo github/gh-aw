@@ -17,7 +17,7 @@ type AddCommentConfig = AddCommentsConfig
 type AddCommentsConfig = model.AddCommentsConfig
 
 // parseCommentsConfig handles add-comment configuration
-func (c *Compiler) parseCommentsConfig(outputMap map[string]any) *AddCommentsConfig {
+func (c *safeOutputDecoder) parseCommentsConfig(outputMap map[string]any) *AddCommentsConfig {
 	if _, exists := outputMap["add-comment"]; !exists {
 		return nil
 	}

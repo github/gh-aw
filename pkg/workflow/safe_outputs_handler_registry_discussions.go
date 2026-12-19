@@ -8,7 +8,7 @@ var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 	key: "create-discussion", fieldName: "CreateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CreateDiscussionsConfig { return &cfg.CreateDiscussions },
 	base:        (*CreateDiscussionsConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCreateDiscussionsConfig,
+	parse:       (*safeOutputDecoder).parseCreateDiscussionsConfig,
 	constraints: createDiscussionConstraints,
 	repoTarget: func(c *CreateDiscussionsConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
@@ -41,7 +41,7 @@ var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
 	key: "close-discussion", fieldName: "CloseDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CloseDiscussionsConfig { return &cfg.CloseDiscussions },
 	base:        (*CloseDiscussionsConfig).SafeOutputBase,
-	parse:       (*Compiler).parseCloseDiscussionsConfig,
+	parse:       (*safeOutputDecoder).parseCloseDiscussionsConfig,
 	constraints: closeDiscussionConstraints,
 	repoTarget:  (*CloseDiscussionsConfig).RepoTarget,
 	permissions: fixedPermissions[CloseDiscussionsConfig](permissions.NewDiscussionsWrite, PermissionDiscussions),
@@ -64,7 +64,7 @@ var updateDiscussionHandler = staticSafeOutput[UpdateDiscussionsConfig]{
 	key: "update-discussion", fieldName: "UpdateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **UpdateDiscussionsConfig { return &cfg.UpdateDiscussions },
 	base:        (*UpdateDiscussionsConfig).SafeOutputBase,
-	parse:       (*Compiler).parseUpdateDiscussionsConfig,
+	parse:       (*safeOutputDecoder).parseUpdateDiscussionsConfig,
 	constraints: updateDiscussionConstraints,
 	repoTarget:  (*UpdateDiscussionsConfig).RepoTarget,
 	permissions: fixedPermissions[UpdateDiscussionsConfig](permissions.NewDiscussionsWrite),

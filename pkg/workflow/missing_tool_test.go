@@ -186,7 +186,6 @@ func TestMissingToolNotEnabledByDefault(t *testing.T) {
 }
 
 func TestMissingToolConfigParsing(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name              string
@@ -326,7 +325,7 @@ func TestMissingToolConfigParsing(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseMissingToolConfig(tt.configData)
+			config := new(safeOutputDecoder).parseMissingToolConfig(tt.configData)
 
 			if tt.expectMax == -1 {
 				if config != nil {
@@ -369,7 +368,6 @@ func TestMissingToolConfigParsing(t *testing.T) {
 
 // TestMissingToolReportAsFailureConfig verifies the report-as-failure field behavior.
 func TestMissingToolReportAsFailureConfig(t *testing.T) {
-	compiler := NewCompiler()
 
 	tests := []struct {
 		name                  string
@@ -413,7 +411,7 @@ func TestMissingToolReportAsFailureConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseMissingToolConfig(tt.configData)
+			config := new(safeOutputDecoder).parseMissingToolConfig(tt.configData)
 			if tt.expectReportAsFailure == nil {
 				if config != nil && config.ReportAsFailure != nil {
 					t.Errorf("Expected report-as-failure nil, got %q", *config.ReportAsFailure)
@@ -434,11 +432,10 @@ func TestMissingToolReportAsFailureConfig(t *testing.T) {
 
 // TestReportIncompleteDoesNotHaveReportAsFailure verifies that report-incomplete does not parse report-as-failure.
 func TestReportIncompleteDoesNotHaveReportAsFailure(t *testing.T) {
-	compiler := NewCompiler()
 	configData := map[string]any{
 		"report-incomplete": map[string]any{"report-as-failure": false},
 	}
-	config := compiler.parseReportIncompleteConfig(configData)
+	config := new(safeOutputDecoder).parseReportIncompleteConfig(configData)
 	if config == nil {
 		t.Fatal("Expected non-nil config")
 	}

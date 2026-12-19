@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ func TestSafeOutputAuthorizationSerializationFailsClosed(t *testing.T) {
 	_, err := NewCompiler().buildAuthorizationGateStep(&WorkflowData{SafeOutputs: config}, "create_issue", "job",
 		map[string]any{"unsupported": make(chan int)}, nil, authorizationGateOptions{})
 	require.ErrorContains(t, err, "cannot serialize")
-	local := parseLocalSafeOutputAuthorization(map[string]any{"endpoint": "http://insecure.example"})
+	local := safeoutputs.ParseLocalAuthorization(map[string]any{"endpoint": "http://insecure.example"})
 	_, err = effectiveSafeOutputAuthorization(nil, local, false)
 	require.Error(t, err, "invalid local authorization must survive extraction as a compilation error")
 }
@@ -120,7 +121,7 @@ func TestSafeOutputAuthorizationValidation(t *testing.T) {
 		"https://authority.example/a?", "https://authority.example/a b", "${{ inputs.endpoint }}",
 	} {
 		t.Run(endpoint, func(t *testing.T) {
-			_, err := parseSafeOutputAuthorization(authorizationTestAuthority(endpoint))
+			_, err := safeoutputs.ParseAuthorization(authorizationTestAuthority(endpoint))
 			require.Error(t, err)
 		})
 	}

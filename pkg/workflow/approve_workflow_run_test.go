@@ -57,7 +57,7 @@ Approve eligible workflow runs.
 }
 
 func TestApproveWorkflowRunDefaultConfiguration(t *testing.T) {
-	config := NewCompiler().parseApproveWorkflowRunConfig(map[string]any{
+	config := new(safeOutputDecoder).parseApproveWorkflowRunConfig(map[string]any{
 		"approve-workflow-run": nil,
 	})
 
@@ -68,7 +68,7 @@ func TestApproveWorkflowRunDefaultConfiguration(t *testing.T) {
 }
 
 func TestApproveWorkflowRunCommentDisabled(t *testing.T) {
-	config := NewCompiler().parseApproveWorkflowRunConfig(map[string]any{
+	config := new(safeOutputDecoder).parseApproveWorkflowRunConfig(map[string]any{
 		"approve-workflow-run": map[string]any{
 			"comment": false,
 		},
@@ -207,7 +207,7 @@ func TestApproveWorkflowRunHandlerAuthentication(t *testing.T) {
 }
 
 func TestApproveWorkflowRunAllowedPullRequests(t *testing.T) {
-	config := NewCompiler().parseApproveWorkflowRunConfig(map[string]any{
+	config := new(safeOutputDecoder).parseApproveWorkflowRunConfig(map[string]any{
 		"approve-workflow-run": map[string]any{
 			"allowed-pull-requests": "${{ inputs.allowed-pull-requests }}",
 		},

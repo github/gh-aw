@@ -10,7 +10,7 @@ var assignMilestoneLog = logger.New("workflow:assign_milestone")
 type AssignMilestoneConfig = model.AssignMilestoneConfig
 
 // parseAssignMilestoneConfig handles assign-milestone configuration
-func (c *Compiler) parseAssignMilestoneConfig(outputMap map[string]any) *AssignMilestoneConfig {
+func (c *safeOutputDecoder) parseAssignMilestoneConfig(outputMap map[string]any) *AssignMilestoneConfig {
 	return parseConfigScaffoldWithPostProcess(outputMap, "assign-milestone", assignMilestoneLog,
 		func(err error) *AssignMilestoneConfig {
 			assignMilestoneLog.Printf("Failed to unmarshal config: %v", err)

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var publishAssetsLog = logger.New("workflow:publish_assets")
@@ -39,7 +40,7 @@ func normalizeAllowedExtension(extension string) string {
 type UploadAssetsConfig = model.UploadAssetsConfig
 
 // parseUploadAssetConfig handles upload-asset configuration
-func (c *Compiler) parseUploadAssetConfig(outputMap map[string]any) *UploadAssetsConfig {
+func (c *safeOutputDecoder) parseUploadAssetConfig(outputMap map[string]any) *UploadAssetsConfig {
 	if configData, exists := outputMap["upload-asset"]; exists {
 		// Explicit false disables upload-asset (e.g. when passed via import-inputs)
 		if b, ok := configData.(bool); ok && !b {
@@ -98,7 +99,7 @@ func (c *Compiler) parseUploadAssetConfig(outputMap map[string]any) *UploadAsset
 			}
 
 			// Parse common base fields with default max of 0 (no limit)
-			c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 0)
+			safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 0)
 			publishAssetsLog.Printf("Parsed upload-asset config: branch=%s, max_size_kb=%d, allowed_exts=%d", config.BranchName, config.MaxSizeKB, len(config.AllowedExts))
 		} else if configData == nil {
 			// Handle null case: create config with defaults

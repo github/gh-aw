@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var mergePullRequestLog = logger.New("workflow:merge_pull_request")
@@ -16,7 +17,7 @@ var mergePullRequestLog = logger.New("workflow:merge_pull_request")
 type MergePullRequestConfig = model.MergePullRequestConfig
 
 // parseMergePullRequestConfig handles merge-pull-request configuration.
-func (c *Compiler) parseMergePullRequestConfig(outputMap map[string]any) *MergePullRequestConfig {
+func (c *safeOutputDecoder) parseMergePullRequestConfig(outputMap map[string]any) *MergePullRequestConfig {
 	configData, exists := outputMap["merge-pull-request"]
 	if !exists {
 		return nil
@@ -60,7 +61,7 @@ func (c *Compiler) parseMergePullRequestConfig(outputMap map[string]any) *MergeP
 			}
 		}
 		cfg.RequiredApprovers = ParseStringArrayFromConfig(configMap, "required-approvers", mergePullRequestLog)
-		c.parseBaseSafeOutputConfig(configMap, &cfg.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &cfg.BaseSafeOutputConfig, 1)
 		mergePullRequestLog.Printf("Parsed merge-pull-request config: requiredLabels=%v, allowedBranches=%v, requiredTitlePrefix=%q", cfg.RequiredLabels, cfg.AllowedBranches, cfg.RequiredTitlePrefix)
 		return cfg
 	}

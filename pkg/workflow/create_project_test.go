@@ -179,8 +179,8 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			config := compiler.parseCreateProjectsConfig(tt.outputMap)
+
+			config := new(safeOutputDecoder).parseCreateProjectsConfig(tt.outputMap)
 
 			if tt.expectedNil {
 				assert.Nil(t, config, "Expected nil config")
@@ -214,15 +214,13 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 }
 
 func TestCreateProjectsConfig_DefaultMax(t *testing.T) {
-	compiler := NewCompiler()
-
 	outputMap := map[string]any{
 		"create-project": map[string]any{
 			"target-owner": "myorg",
 		},
 	}
 
-	config := compiler.parseCreateProjectsConfig(outputMap)
+	config := new(safeOutputDecoder).parseCreateProjectsConfig(outputMap)
 	require.NotNil(t, config)
 
 	// Default max should be 1 when not specified
@@ -230,8 +228,6 @@ func TestCreateProjectsConfig_DefaultMax(t *testing.T) {
 }
 
 func TestCreateProjectsConfig_ViewsParsing(t *testing.T) {
-	compiler := NewCompiler()
-
 	outputMap := map[string]any{
 		"create-project": map[string]any{
 			"max": 1,
@@ -249,7 +245,7 @@ func TestCreateProjectsConfig_ViewsParsing(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseCreateProjectsConfig(outputMap)
+	config := new(safeOutputDecoder).parseCreateProjectsConfig(outputMap)
 	require.NotNil(t, config)
 	require.Len(t, config.Views, 2, "Should parse 2 views")
 
@@ -265,8 +261,6 @@ func TestCreateProjectsConfig_ViewsParsing(t *testing.T) {
 }
 
 func TestCreateProjectsConfig_FieldDefinitionsParsing(t *testing.T) {
-	compiler := NewCompiler()
-
 	outputMap := map[string]any{
 		"create-project": map[string]any{
 			"max": 1,
@@ -288,7 +282,7 @@ func TestCreateProjectsConfig_FieldDefinitionsParsing(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseCreateProjectsConfig(outputMap)
+	config := new(safeOutputDecoder).parseCreateProjectsConfig(outputMap)
 	require.NotNil(t, config, "Config should not be nil")
 	require.Len(t, config.FieldDefinitions, 3, "Should parse 3 field definitions")
 
@@ -309,8 +303,6 @@ func TestCreateProjectsConfig_FieldDefinitionsParsing(t *testing.T) {
 }
 
 func TestCreateProjectsConfig_FieldDefinitionsWithUnderscores(t *testing.T) {
-	compiler := NewCompiler()
-
 	// Test underscore variant of field-definitions and data-type
 	outputMap := map[string]any{
 		"create-project": map[string]any{
@@ -324,7 +316,7 @@ func TestCreateProjectsConfig_FieldDefinitionsWithUnderscores(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseCreateProjectsConfig(outputMap)
+	config := new(safeOutputDecoder).parseCreateProjectsConfig(outputMap)
 	require.NotNil(t, config, "Config should not be nil")
 	require.Len(t, config.FieldDefinitions, 1, "Should parse 1 field definition")
 
@@ -333,7 +325,6 @@ func TestCreateProjectsConfig_FieldDefinitionsWithUnderscores(t *testing.T) {
 }
 
 func TestCreateProjectsConfig_ViewsAndFieldDefinitions(t *testing.T) {
-	compiler := NewCompiler()
 
 	outputMap := map[string]any{
 		"create-project": map[string]any{
@@ -359,7 +350,7 @@ func TestCreateProjectsConfig_ViewsAndFieldDefinitions(t *testing.T) {
 		},
 	}
 
-	config := compiler.parseCreateProjectsConfig(outputMap)
+	config := new(safeOutputDecoder).parseCreateProjectsConfig(outputMap)
 	require.NotNil(t, config, "Config should not be nil")
 
 	// Check views

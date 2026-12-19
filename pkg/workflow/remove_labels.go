@@ -13,7 +13,7 @@ var removeLabelsLog = logger.New("workflow:remove_labels")
 type RemoveLabelsConfig = model.RemoveLabelsConfig
 
 // parseRemoveLabelsConfig handles remove-labels configuration
-func (c *Compiler) parseRemoveLabelsConfig(outputMap map[string]any) *RemoveLabelsConfig {
+func (c *safeOutputDecoder) parseRemoveLabelsConfig(outputMap map[string]any) *RemoveLabelsConfig {
 	return parseConfigScaffoldWithPostProcess(outputMap, "remove-labels", removeLabelsLog,
 		func(err error) *RemoveLabelsConfig {
 			removeLabelsLog.Printf("Failed to unmarshal config: %v", err)

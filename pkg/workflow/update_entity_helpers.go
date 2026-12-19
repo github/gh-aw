@@ -77,6 +77,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var updateEntityHelpersLog = logger.New("workflow:update_entity_helpers")
@@ -132,7 +133,7 @@ type UpdateEntityJobBuilder struct {
 }
 
 // parseUpdateEntityConfig is a generic function to parse update entity configurations
-func (c *Compiler) parseUpdateEntityConfig(outputMap map[string]any, params UpdateEntityJobParams, logger *logger.Logger, parseSpecificFields func(map[string]any, *UpdateEntityConfig)) *UpdateEntityConfig {
+func (c *safeOutputDecoder) parseUpdateEntityConfig(outputMap map[string]any, params UpdateEntityJobParams, logger *logger.Logger, parseSpecificFields func(map[string]any, *UpdateEntityConfig)) *UpdateEntityConfig {
 	if configData, exists := outputMap[params.ConfigKey]; exists {
 		logger.Printf("Parsing %s configuration", params.ConfigKey)
 		config := &UpdateEntityConfig{}
@@ -153,7 +154,7 @@ func (c *Compiler) parseUpdateEntityConfig(outputMap map[string]any, params Upda
 			}
 
 			// Parse common base fields with default max of 1
-			c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+			safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 		} else {
 			// If configData is nil or not a map, still set the default max
 			config.Max = defaultIntStr(1)
@@ -177,7 +178,7 @@ func (c *Compiler) parseUpdateEntityConfig(outputMap map[string]any, params Upda
 //   - configMap: The entity-specific config map for additional field parsing (nil if not present)
 //
 // Callers should check if baseConfig is nil before proceeding with entity-specific parsing.
-func (c *Compiler) parseUpdateEntityBase(
+func (c *safeOutputDecoder) parseUpdateEntityBase(
 	outputMap map[string]any,
 	entityType UpdateEntityType,
 	configKey string,
@@ -333,7 +334,7 @@ type UpdateEntityParseOptions struct {
 //	...
 //
 // Returns nil if parsing fails, otherwise parsing is done in-place via field specs.
-func (c *Compiler) parseUpdateEntityConfigWithFields(
+func (c *safeOutputDecoder) parseUpdateEntityConfigWithFields(
 	outputMap map[string]any,
 	opts UpdateEntityParseOptions,
 ) (*UpdateEntityConfig, map[string]any) {
@@ -395,7 +396,7 @@ func (c *Compiler) parseUpdateEntityConfigWithFields(
 //     so the base config can be assigned without enumerating entity types
 //
 // Parameters:
-//   - c: Compiler instance
+//   - c: safe-output decoder
 //   - outputMap: The safe-outputs configuration map
 //   - entityType: Type of entity (issue, pull request, discussion, release)
 //   - configKey: Config key in YAML (e.g., "update-issue")
@@ -408,7 +409,7 @@ func (c *Compiler) parseUpdateEntityConfigWithFields(
 //
 // Usage example:
 //
-//	func (c *Compiler) parseUpdateIssuesConfig(outputMap map[string]any) *UpdateIssuesConfig {
+//	func (c *safeOutputDecoder) parseUpdateIssuesConfig(outputMap map[string]any) *UpdateIssuesConfig {
 //	    return parseUpdateEntityConfigTyped(c, outputMap,
 //	        UpdateEntityIssue, "update-issue", updateIssueLog,
 //	        func(cfg *UpdateIssuesConfig) []UpdateEntityFieldSpec {
@@ -423,7 +424,7 @@ func parseUpdateEntityConfigTyped[T any, PT interface {
 	*T
 	updateEntityConfigSetter
 }](
-	c *Compiler,
+	c *safeOutputDecoder,
 	outputMap map[string]any,
 	entityType UpdateEntityType,
 	configKey string,

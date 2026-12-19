@@ -1,10 +1,29 @@
-package workflow
+package safeoutputs
 
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestParseBase(t *testing.T) {
+	var cfg model.BaseSafeOutputConfig
+	ParseBase(map[string]any{
+		"max": "${{ inputs.limit }}", "staged": false,
+		"github-token":  "${{ secrets.WRITE }}",
+		"github-app":    map[string]any{"client-id": "app"},
+		"samples":       map[string]any{"body": "example"},
+		"authorization": map[string]any{"endpoint": "http://invalid"},
+	}, &cfg, 1)
+	require.Equal(t, "${{ inputs.limit }}", *cfg.Max)
+	require.Equal(t, model.TemplatableBool("false"), *cfg.Staged)
+	require.Equal(t, "${{ secrets.WRITE }}", cfg.GitHubToken)
+	require.Equal(t, "app", cfg.GitHubApp.AppID)
+	require.Equal(t, []map[string]any{{"body": "example"}}, cfg.Samples)
+	require.Error(t, cfg.Authorization.ParseError)
+}
 
 func TestParseSamplesValue(t *testing.T) {
 	tests := []struct {
@@ -109,7 +128,7 @@ func TestParseSamplesValue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := parseSamplesValue(tt.input)
+			result := ParseSamples(tt.input)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

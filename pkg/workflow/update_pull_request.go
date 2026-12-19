@@ -15,7 +15,7 @@ var updatePullRequestLog = logger.New("workflow:update_pull_request")
 type UpdatePullRequestsConfig = model.UpdatePullRequestsConfig
 
 // parseUpdatePullRequestsConfig handles update-pull-request configuration
-func (c *Compiler) parseUpdatePullRequestsConfig(outputMap map[string]any) *UpdatePullRequestsConfig {
+func (c *safeOutputDecoder) parseUpdatePullRequestsConfig(outputMap map[string]any) *UpdatePullRequestsConfig {
 	updatePullRequestLog.Print("Parsing update pull request configuration")
 
 	return parseUpdateEntityConfigTyped(c, outputMap,

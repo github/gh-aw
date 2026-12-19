@@ -10,7 +10,7 @@ var assignToAgentLog = logger.New("workflow:assign_to_agent")
 type AssignToAgentConfig = model.AssignToAgentConfig
 
 // parseAssignToAgentConfig handles assign-to-agent configuration
-func (c *Compiler) parseAssignToAgentConfig(outputMap map[string]any) *AssignToAgentConfig {
+func (c *safeOutputDecoder) parseAssignToAgentConfig(outputMap map[string]any) *AssignToAgentConfig {
 	// Check key existence first so we can preprocess templatable fields before YAML unmarshaling
 	if _, exists := outputMap["assign-to-agent"]; !exists {
 		return nil

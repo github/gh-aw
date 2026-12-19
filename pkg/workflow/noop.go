@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var noopLog = logger.New("workflow:noop")
@@ -65,7 +66,7 @@ func noopConclusion(config *NoOpConfig, facts noopConclusionFacts) conclusionRep
 }
 
 // parseNoOpConfig handles noop configuration
-func (c *Compiler) parseNoOpConfig(outputMap map[string]any) *NoOpConfig {
+func (c *safeOutputDecoder) parseNoOpConfig(outputMap map[string]any) *NoOpConfig {
 	if configData, exists := outputMap["noop"]; exists {
 		noopLog.Print("Parsing noop configuration from safe-outputs")
 
@@ -96,7 +97,7 @@ func (c *Compiler) parseNoOpConfig(outputMap map[string]any) *NoOpConfig {
 			}
 
 			// Parse common base fields with default max of 2
-			c.parseBaseSafeOutputConfig(configMap, &noopConfig.BaseSafeOutputConfig, 2)
+			safeoutputs.ParseBase(configMap, &noopConfig.BaseSafeOutputConfig, 2)
 
 			// Parse report-as-issue field with default of true
 			if reportAsIssue, ok := configMap["report-as-issue"].(string); ok {

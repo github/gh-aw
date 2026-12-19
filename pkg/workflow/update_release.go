@@ -10,7 +10,7 @@ var updateReleaseLog = logger.New("workflow:update_release")
 type UpdateReleaseConfig = model.UpdateReleaseConfig
 
 // parseUpdateReleaseConfig handles update-release configuration
-func (c *Compiler) parseUpdateReleaseConfig(outputMap map[string]any) *UpdateReleaseConfig {
+func (c *safeOutputDecoder) parseUpdateReleaseConfig(outputMap map[string]any) *UpdateReleaseConfig {
 	updateReleaseLog.Print("Parsing update-release config")
 	return parseUpdateEntityConfigTyped(c, outputMap,
 		UpdateEntityRelease, "update-release", updateReleaseLog,

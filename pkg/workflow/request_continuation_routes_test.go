@@ -11,9 +11,8 @@ import (
 )
 
 func TestRequestContinuationRouteParsing(t *testing.T) {
-	c := NewCompiler()
 	parse := func(fields map[string]any) *RequestContinuationConfig {
-		return c.parseRequestContinuationConfig(map[string]any{"request-continuation": fields})
+		return new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": fields})
 	}
 	for _, entry := range []struct {
 		fields map[string]any
@@ -81,7 +80,7 @@ func TestRequestContinuationRouteRoles(t *testing.T) {
 		{map[string]any{"route": "dispatch", "workflow": "summarize"}, true, true, "route: dispatch requires an ordinary workflow"},
 		{map[string]any{"route": "dispatch", "workflow": "summarize"}, true, false, "route: dispatch requires an ordinary workflow"},
 	} {
-		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
+		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
 		if entry.worker {
 			data.Tools = &ToolsConfig{WorkQueue: worker}
 		} else if entry.wq {
@@ -94,7 +93,7 @@ func TestRequestContinuationRouteRoles(t *testing.T) {
 	for _, route := range []string{"workqueue", "issue"} {
 		data := &WorkflowData{
 			Tools:       &ToolsConfig{WorkQueue: worker},
-			SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})},
+			SafeOutputs: &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})},
 		}
 		require.NoError(t, c.validateRequestContinuationRoute(data, "/repo/.github/workflows/worker.md"))
 	}
@@ -153,15 +152,14 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 	}
 
 	c := NewCompiler()
-	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
 	require.NoError(t, c.validateRequestContinuationRoute(data, source))
 	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, runtimeSafeOutputBuilder("request_continuation")(data.SafeOutputs))
 }
 
 func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
-	c := NewCompiler()
 	routed := func(fields map[string]any) *SafeOutputsConfig {
-		return &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": fields})}
+		return &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": fields})}
 	}
 	descriptor, ok := getSafeOutputHandlerByKey("request-continuation")
 	require.True(t, ok)
@@ -215,8 +213,8 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 }
 
 func TestRequestContinuationAgentConfigCarriesRouteOnly(t *testing.T) {
-	c := NewCompiler()
-	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
+
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
 	data.SafeOutputs.RequestContinuation.WorkflowFile = "summarize.lock.yml"
 	encoded, err := generateSafeOutputsConfig(data, nil)
 	require.NoError(t, err)

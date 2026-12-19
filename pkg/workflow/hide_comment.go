@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var hideCommentLog = logger.New("workflow:hide_comment")
@@ -10,7 +11,7 @@ var hideCommentLog = logger.New("workflow:hide_comment")
 type HideCommentConfig = model.HideCommentConfig
 
 // parseHideCommentConfig handles hide-comment configuration
-func (c *Compiler) parseHideCommentConfig(outputMap map[string]any) *HideCommentConfig {
+func (c *safeOutputDecoder) parseHideCommentConfig(outputMap map[string]any) *HideCommentConfig {
 	hideCommentLog.Print("Parsing hide-comment configuration")
 	if configData, exists := outputMap["hide-comment"]; exists {
 		hideCommentConfig := &HideCommentConfig{}
@@ -40,7 +41,7 @@ func (c *Compiler) parseHideCommentConfig(outputMap map[string]any) *HideComment
 			}
 
 			// Parse common base fields with default max of 5
-			c.parseBaseSafeOutputConfig(configMap, &hideCommentConfig.BaseSafeOutputConfig, 5)
+			safeoutputs.ParseBase(configMap, &hideCommentConfig.BaseSafeOutputConfig, 5)
 
 			hideCommentLog.Printf("Parsed hide-comment config: max=%v, target_repo=%s",
 				hideCommentConfig.Max, hideCommentConfig.TargetRepoSlug)

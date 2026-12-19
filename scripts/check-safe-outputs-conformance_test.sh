@@ -162,7 +162,8 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
 # Exercise SEC-014 against negative fixtures for missing documentation, staged ordering, protocol limits, and redirects.
 (
     fixture="$FIXTURE_ROOT/sec014"
-    mkdir -p "$fixture/docs/src/content/docs/specs" "$fixture/pkg/workflow" "$fixture/actions/setup/js"
+    mkdir -p "$fixture/docs/src/content/docs/specs" "$fixture/pkg/workflow/safeoutputs" "$fixture/actions/setup/js"
+    cp "$REPO_ROOT/pkg/workflow/safeoutputs/base.go" "$fixture/pkg/workflow/safeoutputs/base.go"
     printf '#### Safe-output invocation authorization\n' >"$fixture/docs/src/content/docs/specs/safe-outputs-specification.md"
     : >"$fixture/docs/src/content/docs/specs/safe-output-authorization.tsp"
     cp "$REPO_ROOT/pkg/workflow/safe_outputs_authorization.go" "$fixture/pkg/workflow/safe_outputs_authorization.go"
@@ -196,11 +197,11 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
     fi
 
     rm "$fixture/docs/src/content/docs/specs/safe-output-authorization.tsp"
-    sed 's/u\.Scheme != "https"/u.Scheme != "http"/' "$fixture/pkg/workflow/safe_outputs_authorization.go" >"$OUTPUT"
-    cp "$OUTPUT" "$fixture/pkg/workflow/safe_outputs_authorization.go"
+    sed 's/u\.Scheme != "https"/u.Scheme != "http"/' "$fixture/pkg/workflow/safeoutputs/base.go" >"$OUTPUT"
+    cp "$OUTPUT" "$fixture/pkg/workflow/safeoutputs/base.go"
     assert_sec014_failure "CRITICAL: SEC-014: Compiler does not reject non-HTTPS authorization endpoints"
 
-    cp "$REPO_ROOT/pkg/workflow/safe_outputs_authorization.go" "$fixture/pkg/workflow/safe_outputs_authorization.go"
+    cp "$REPO_ROOT/pkg/workflow/safeoutputs/base.go" "$fixture/pkg/workflow/safeoutputs/base.go"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization.cjs" "$fixture/actions/setup/js/safe_output_authorization.cjs"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization_gate.cjs" "$fixture/actions/setup/js/safe_output_authorization_gate.cjs"
     touch "$fixture/docs/src/content/docs/specs/safe-output-authorization.tsp"
@@ -430,7 +431,7 @@ PY
     (cd "$fixture" && check_issue_intent_opt_in >"$OUTPUT")
     grep -q '^HIGH: TYPE-024:' "$OUTPUT"
     rm "$fixture/actions/setup/js/explicit_opt_out.cjs"
-    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
+    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
     assert_regression check_project_status_update_default_max pkg/workflow/safeoutputs/validation.go $'"create_project_status_update": {\n\t\tDefaultMax: 1,' $'"create_project_status_update": {\n\t\tDefaultMax: 10,' 'MEDIUM: TYPE-025: Runtime validation config'
     assert_regression check_project_status_update_default_max actions/setup/js/create_project_status_update.cjs 'config.max || 1;' 'config.max || 10;' 'MEDIUM: TYPE-025:'
     failure=actions/setup/js/handle_agent_failure.cjs

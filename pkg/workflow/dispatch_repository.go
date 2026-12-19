@@ -4,6 +4,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var dispatchRepositoryLog = logger.New("workflow:dispatch_repository")
@@ -13,7 +14,7 @@ type DispatchRepositoryToolConfig = model.DispatchRepositoryToolConfig
 type DispatchRepositoryConfig = model.DispatchRepositoryConfig
 
 // parseDispatchRepositoryConfig parses dispatch-repository configuration from the safe-outputs map.
-func (c *Compiler) parseDispatchRepositoryConfig(outputMap map[string]any) *DispatchRepositoryConfig {
+func (c *safeOutputDecoder) parseDispatchRepositoryConfig(outputMap map[string]any) *DispatchRepositoryConfig {
 	dispatchRepositoryLog.Print("Parsing dispatch-repository configuration")
 
 	var configData any
@@ -38,7 +39,7 @@ func (c *Compiler) parseDispatchRepositoryConfig(outputMap map[string]any) *Disp
 	dispatchRepoConfig := &DispatchRepositoryConfig{
 		Tools: make(map[string]*DispatchRepositoryToolConfig),
 	}
-	dispatchRepoConfig.Authorization = parseLocalSafeOutputAuthorization(configMap["authorization"])
+	dispatchRepoConfig.Authorization = safeoutputs.ParseLocalAuthorization(configMap["authorization"])
 
 	for toolKey, toolValue := range configMap {
 		if toolKey == "authorization" {
@@ -61,8 +62,8 @@ func (c *Compiler) parseDispatchRepositoryConfig(outputMap map[string]any) *Disp
 	return dispatchRepoConfig
 }
 
-func (c *Compiler) parseDispatchRepositoryTool(toolKey string, toolMap map[string]any) *DispatchRepositoryToolConfig {
-	tool := &DispatchRepositoryToolConfig{Authorization: parseLocalSafeOutputAuthorization(toolMap["authorization"])}
+func (c *safeOutputDecoder) parseDispatchRepositoryTool(toolKey string, toolMap map[string]any) *DispatchRepositoryToolConfig {
+	tool := &DispatchRepositoryToolConfig{Authorization: safeoutputs.ParseLocalAuthorization(toolMap["authorization"])}
 
 	if desc, ok := toolMap["description"].(string); ok {
 		tool.Description = desc
@@ -100,7 +101,7 @@ func (c *Compiler) parseDispatchRepositoryTool(toolKey string, toolMap map[strin
 
 	// Parse max (templatable int, default 1)
 	var baseCfg BaseSafeOutputConfig
-	c.parseBaseSafeOutputConfig(toolMap, &baseCfg, 1)
+	safeoutputs.ParseBase(toolMap, &baseCfg, 1)
 	tool.Max = baseCfg.Max
 	tool.GitHubToken = baseCfg.GitHubToken
 	tool.GitHubApp = baseCfg.GitHubApp

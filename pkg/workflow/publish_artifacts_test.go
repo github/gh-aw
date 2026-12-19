@@ -13,7 +13,6 @@ import (
 )
 
 func TestParseUploadArtifactConfig(t *testing.T) {
-	c := &Compiler{}
 
 	tests := []struct {
 		name     string
@@ -139,7 +138,7 @@ func TestParseUploadArtifactConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.parseUploadArtifactConfig(tt.input)
+			result := new(safeOutputDecoder).parseUploadArtifactConfig(tt.input)
 
 			if tt.isNil {
 				assert.Nil(t, result, "expected nil result")

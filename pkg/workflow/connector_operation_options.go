@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const (
@@ -66,7 +67,7 @@ func parseConnectorOperationOptions(value any) (ConnectorOperationOptions, error
 			default:
 				return options, errors.New("samples must be an object or an array of objects")
 			}
-			options.Samples = parseSamplesValue(samples)
+			options.Samples = safeoutputs.ParseSamples(samples)
 		default:
 			return options, fmt.Errorf("unknown connector operation option %q; allowed options are max, staged and samples", name)
 		}

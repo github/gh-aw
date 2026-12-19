@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var submitPRReviewLog = logger.New("workflow:submit_pr_review")
@@ -13,7 +14,7 @@ var submitPRReviewLog = logger.New("workflow:submit_pr_review")
 type SubmitPullRequestReviewConfig = model.SubmitPullRequestReviewConfig
 
 // parseSubmitPullRequestReviewConfig handles submit-pull-request-review configuration
-func (c *Compiler) parseSubmitPullRequestReviewConfig(outputMap map[string]any) *SubmitPullRequestReviewConfig {
+func (c *safeOutputDecoder) parseSubmitPullRequestReviewConfig(outputMap map[string]any) *SubmitPullRequestReviewConfig {
 	if _, exists := outputMap["submit-pull-request-review"]; !exists {
 		submitPRReviewLog.Printf("Configuration not found")
 		return nil
@@ -27,7 +28,7 @@ func (c *Compiler) parseSubmitPullRequestReviewConfig(outputMap map[string]any) 
 	if configMap, ok := configData.(map[string]any); ok {
 		config.RequireFreshSnapshot, _ = configMap["require-fresh-snapshot"].(bool)
 		// Parse common base fields with default max of 1
-		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
+		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
 
 		// Parse target config (target, target-repo, allowed-repos)
 		// Uses parseTargetRepoWithValidation to disallow wildcard "*" for target-repo

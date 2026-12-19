@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var replyToPRReviewCommentLog = logger.New("workflow:reply_to_pr_review_comment")
@@ -10,7 +11,7 @@ var replyToPRReviewCommentLog = logger.New("workflow:reply_to_pr_review_comment"
 type ReplyToPullRequestReviewCommentConfig = model.ReplyToPullRequestReviewCommentConfig
 
 // parseReplyToPullRequestReviewCommentConfig handles reply-to-pull-request-review-comment configuration
-func (c *Compiler) parseReplyToPullRequestReviewCommentConfig(outputMap map[string]any) *ReplyToPullRequestReviewCommentConfig {
+func (c *safeOutputDecoder) parseReplyToPullRequestReviewCommentConfig(outputMap map[string]any) *ReplyToPullRequestReviewCommentConfig {
 	if configData, exists := outputMap["reply-to-pull-request-review-comment"]; exists {
 		replyToPRReviewCommentLog.Print("Parsing reply-to-pull-request-review-comment configuration")
 		config := &ReplyToPullRequestReviewCommentConfig{}
@@ -19,7 +20,7 @@ func (c *Compiler) parseReplyToPullRequestReviewCommentConfig(outputMap map[stri
 			replyToPRReviewCommentLog.Print("Found reply-to-pull-request-review-comment config map")
 
 			// Parse common base fields with default max of 10
-			c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)
+			safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)
 
 			// Parse target
 			if targetStr := extractTargetFromMap(configMap, replyToPRReviewCommentLog); targetStr != "" {

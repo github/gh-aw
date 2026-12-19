@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var linkSubIssueLog = logger.New("workflow:link_sub_issue")
@@ -10,7 +11,7 @@ var linkSubIssueLog = logger.New("workflow:link_sub_issue")
 type LinkSubIssueConfig = model.LinkSubIssueConfig
 
 // parseLinkSubIssueConfig handles link-sub-issue configuration
-func (c *Compiler) parseLinkSubIssueConfig(outputMap map[string]any) *LinkSubIssueConfig {
+func (c *safeOutputDecoder) parseLinkSubIssueConfig(outputMap map[string]any) *LinkSubIssueConfig {
 	linkSubIssueLog.Print("Parsing link-sub-issue configuration")
 	if configData, exists := outputMap["link-sub-issue"]; exists {
 		linkSubIssueConfig := &LinkSubIssueConfig{}
@@ -28,7 +29,7 @@ func (c *Compiler) parseLinkSubIssueConfig(outputMap map[string]any) *LinkSubIss
 			linkSubIssueConfig.AllowedRepos = ParseStringArrayOrExprFromConfig(configMap, "allowed-repos", linkSubIssueLog)
 
 			// Parse common base fields with default max of 5
-			c.parseBaseSafeOutputConfig(configMap, &linkSubIssueConfig.BaseSafeOutputConfig, 5)
+			safeoutputs.ParseBase(configMap, &linkSubIssueConfig.BaseSafeOutputConfig, 5)
 
 			// Parse parent-required-labels
 			linkSubIssueConfig.ParentRequiredLabels = ParseStringArrayFromConfig(configMap, "parent-required-labels", linkSubIssueLog)

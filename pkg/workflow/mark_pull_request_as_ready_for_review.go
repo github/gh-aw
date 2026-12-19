@@ -10,7 +10,7 @@ var markPullRequestAsReadyForReviewLog = logger.New("workflow:mark_pull_request_
 type MarkPullRequestAsReadyForReviewConfig = model.MarkPullRequestAsReadyForReviewConfig
 
 // parseMarkPullRequestAsReadyForReviewConfig handles mark-pull-request-as-ready-for-review configuration
-func (c *Compiler) parseMarkPullRequestAsReadyForReviewConfig(outputMap map[string]any) *MarkPullRequestAsReadyForReviewConfig {
+func (c *safeOutputDecoder) parseMarkPullRequestAsReadyForReviewConfig(outputMap map[string]any) *MarkPullRequestAsReadyForReviewConfig {
 	markPullRequestAsReadyForReviewLog.Print("Parsing mark-pull-request-as-ready-for-review config")
 	config := parseConfigScaffoldWithPostProcess(outputMap, "mark-pull-request-as-ready-for-review", markPullRequestAsReadyForReviewLog,
 		func(err error) *MarkPullRequestAsReadyForReviewConfig {
