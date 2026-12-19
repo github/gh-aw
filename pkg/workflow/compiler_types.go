@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
@@ -182,11 +183,16 @@ type compileState struct {
 	pullRequestTargetWarned bool
 }
 
+type pinFailure struct {
+	actionpins.ResolutionFailure
+	generated bool
+}
+
 // Pin services can outlive the call that requested them. Bind their writes to
 // a separate allocation, never to a field overwritten when the host is reused.
 type pinEvidence struct {
 	generatedActionRefs      map[string]struct{}
-	actionResolutionFailures []GHAWManifestResolutionFailure
+	actionResolutionFailures []pinFailure
 	dockerImages             []string
 	dockerImagePins          []GHAWManifestContainer
 }
