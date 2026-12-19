@@ -46,6 +46,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/goccy/go-yaml"
 )
 
@@ -207,7 +208,7 @@ func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) err
 	for toolName, toolConfig := range tools {
 		if config, ok := toolConfig.(map[string]any); ok {
 			// Get the MCP configuration to extract container info
-			mcpConfig, err := getMCPConfig(config, toolName)
+			mcpConfig, err := mcpconfig.DecodeConnection(config, toolName)
 			if err != nil {
 				// If we can't parse the MCP config, skip validation (will be caught elsewhere)
 				continue

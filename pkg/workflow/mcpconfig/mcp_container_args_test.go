@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package mcpconfig
 
 import (
 	"testing"
@@ -18,9 +18,9 @@ func TestContainerWithCustomArgs(t *testing.T) {
 		"allowed": []any{"*"},
 	}
 
-	result, err := getMCPConfig(config, "test-tool")
+	result, err := DecodeConnection(config, "test-tool")
 	if err != nil {
-		t.Fatalf("getMCPConfig failed: %v", err)
+		t.Fatalf("DecodeConnection failed: %v", err)
 	}
 
 	// Check that container is set (MCP Gateway format)
@@ -65,9 +65,9 @@ func TestContainerWithoutCustomArgs(t *testing.T) {
 		"allowed": []any{"*"},
 	}
 
-	result, err := getMCPConfig(config, "test-tool")
+	result, err := DecodeConnection(config, "test-tool")
 	if err != nil {
-		t.Fatalf("getMCPConfig failed: %v", err)
+		t.Fatalf("DecodeConnection failed: %v", err)
 	}
 
 	// Check that container is set (MCP Gateway format)
@@ -92,9 +92,9 @@ func TestContainerWithVersionField(t *testing.T) {
 		"allowed": []any{"*"},
 	}
 
-	result, err := getMCPConfig(config, "test-tool")
+	result, err := DecodeConnection(config, "test-tool")
 	if err != nil {
-		t.Fatalf("getMCPConfig failed: %v", err)
+		t.Fatalf("DecodeConnection failed: %v", err)
 	}
 
 	// Check that container includes the version
@@ -116,9 +116,9 @@ func TestContainerWithEntrypointArgs(t *testing.T) {
 		"allowed": []any{"*"},
 	}
 
-	result, err := getMCPConfig(config, "test-tool")
+	result, err := DecodeConnection(config, "test-tool")
 	if err != nil {
-		t.Fatalf("getMCPConfig failed: %v", err)
+		t.Fatalf("DecodeConnection failed: %v", err)
 	}
 
 	// Check that container is set with version
@@ -158,9 +158,9 @@ func TestContainerWithArgsAndEntrypointArgs(t *testing.T) {
 		"allowed": []any{"*"},
 	}
 
-	result, err := getMCPConfig(config, "test-tool")
+	result, err := DecodeConnection(config, "test-tool")
 	if err != nil {
-		t.Fatalf("getMCPConfig failed: %v", err)
+		t.Fatalf("DecodeConnection failed: %v", err)
 	}
 
 	// Check that container is set with version
