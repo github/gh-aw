@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"slices"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // ========================================

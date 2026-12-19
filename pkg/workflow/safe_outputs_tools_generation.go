@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // ========================================
@@ -434,9 +435,6 @@ func issueIntentRequired(issueIntent *bool) bool {
 	return issueIntent != nil && *issueIntent
 }
 
-// closeIssueStateReasonValues is the full set of supported state reasons for close_issue.
-var closeIssueStateReasonValues = []string{"completed", "not_planned", "duplicate"}
-
 // computePropertyInjections returns a map of tool name → property name → property schema
 // for properties that must be injected into the tool schema based on workflow configuration.
 //
@@ -458,13 +456,13 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 			// List or omitted: expose state_reason with the permitted enum.
 			enumValues := c.AllowedStateReason
 			if len(enumValues) == 0 {
-				enumValues = closeIssueStateReasonValues
+				enumValues = safeoutputs.CloseIssueStateReasonValues
 			} else {
 				// Validate each configured value against the supported API values so that
 				// invalid strings (e.g. "done", "wontfix") are caught at compile time rather
 				// than producing a GitHub API 422 at runtime.
-				supported := make(map[string]struct{}, len(closeIssueStateReasonValues))
-				for _, v := range closeIssueStateReasonValues {
+				supported := make(map[string]struct{}, len(safeoutputs.CloseIssueStateReasonValues))
+				for _, v := range safeoutputs.CloseIssueStateReasonValues {
 					supported[v] = struct{}{}
 				}
 				valid := make([]string, 0, len(enumValues))
@@ -472,14 +470,14 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 					if _, ok := supported[v]; ok {
 						valid = append(valid, v)
 					} else {
-						safeOutputsConfigLog.Printf("Warning: allowed-state-reason value %q is not a supported GitHub API value; valid values: %v", v, closeIssueStateReasonValues)
+						safeOutputsConfigLog.Printf("Warning: allowed-state-reason value %q is not a supported GitHub API value; valid values: %v", v, safeoutputs.CloseIssueStateReasonValues)
 					}
 				}
 				if len(valid) == 0 {
 					// All values were invalid; fall back to the full set so that compilation
 					// succeeds, relying on schema validation to have already warned the author.
 					safeOutputsConfigLog.Printf("Warning: all allowed-state-reason values were invalid; falling back to full supported set")
-					valid = closeIssueStateReasonValues
+					valid = safeoutputs.CloseIssueStateReasonValues
 				}
 				enumValues = valid
 			}

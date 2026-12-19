@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer")
@@ -392,7 +393,7 @@ func createCheckRunConstraints(config *CreateCheckRunConfig) []string {
 func addLabelsConstraints(config *AddLabelsConfig) []string {
 	return buildConstraints(config, func(config *AddLabelsConfig, constraints *[]string) {
 		if config.Max == nil {
-			*constraints = append(*constraints, fmt.Sprintf("Maximum %d add_labels call(s) allowed.", defaultMaxAddLabelsCalls))
+			*constraints = append(*constraints, fmt.Sprintf("Maximum %d add_labels call(s) allowed.", safeoutputs.DefaultMaxAddLabelsCalls))
 		} else {
 			appendMaxConstraint(constraints, config.Max, "Maximum %d add_labels call(s) allowed.")
 		}

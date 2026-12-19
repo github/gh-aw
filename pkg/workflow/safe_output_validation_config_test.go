@@ -4,11 +4,11 @@ package workflow
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/actions/setup"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestValidationConfigCoversToolInputSchemas(t *testing.T) {

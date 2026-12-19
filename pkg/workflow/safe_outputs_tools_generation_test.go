@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -902,7 +903,7 @@ func TestComputePropertyInjectionsAllInvalidFallsBackToFullSet(t *testing.T) {
 	require.Contains(t, injections, "close_issue")
 	prop, ok := injections["close_issue"]["state_reason"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, closeIssueStateReasonValues, prop["enum"])
+	assert.Equal(t, safeoutputs.CloseIssueStateReasonValues, prop["enum"])
 }
 
 func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {

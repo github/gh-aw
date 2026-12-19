@@ -57,14 +57,23 @@ type TypeValidationConfig struct {
 	CollapseData     bool                       `json:"collapseData,omitempty"`
 }
 
+// CloseIssueStateReasonValues is the full set of supported state reasons for close_issue.
+var CloseIssueStateReasonValues = []string{"completed", "not_planned", "duplicate"}
+
 // Constants for validation
 const (
-	MaxBodyLength           = 65000
-	MaxGitHubUsernameLength = 39
-	MaxGitHubTeamSlugLength = 100
-	MinIssueBodyLength      = 20 // Minimum body length for create_issue to prevent placeholder-only submissions
-	MinDiscussionBodyLength = 64 // Minimum body length for create_discussion to prevent placeholder-only submissions
-	MinReleaseBodyLength    = 20 // Minimum body length for update_release to prevent placeholder-only submissions
+	DefaultMaxAddLabelsCalls = 5
+	// LedgerMutationDefaultMax bounds how many ledger audit entries one run may report.
+	// MAX_ENTRIES in actions/setup/js/merge_ledger_transactions.cjs mirrors this bound.
+	// Appends are already bounded by the ledger record, segment, patch, and shard limits;
+	// this bound only keeps the transaction log and step summary readable.
+	LedgerMutationDefaultMax = 1000
+	MaxBodyLength            = 65000
+	MaxGitHubUsernameLength  = 39
+	MaxGitHubTeamSlugLength  = 100
+	MinIssueBodyLength       = 20 // Minimum body length for create_issue to prevent placeholder-only submissions
+	MinDiscussionBodyLength  = 64 // Minimum body length for create_discussion to prevent placeholder-only submissions
+	MinReleaseBodyLength     = 20 // Minimum body length for update_release to prevent placeholder-only submissions
 )
 
 // ValidationConfig contains all safe output type validation rules
@@ -159,7 +168,7 @@ var ValidationConfig = map[string]TypeValidationConfig{
 		},
 	},
 	"add_labels": {
-		DefaultMax: defaultMaxAddLabelsCalls,
+		DefaultMax: DefaultMaxAddLabelsCalls,
 		Fields: map[string]FieldValidation{
 			"labels":      {Required: true, Type: "array"}, // Item-level validation/sanitization handled by JS issue-intent label normalization.
 			"item_number": {IssueNumberOrTemporaryID: true},
@@ -367,7 +376,7 @@ var ValidationConfig = map[string]TypeValidationConfig{
 			"body":         {Type: "string", Sanitize: true, MaxLength: MaxBodyLength},
 			"issue_number": {OptionalPositiveInteger: true},
 			"duplicate_of": {IssueOrPRNumber: true},
-			"state_reason": {Type: "string", Enum: closeIssueStateReasonValues},
+			"state_reason": {Type: "string", Enum: CloseIssueStateReasonValues},
 			"rationale":    {Type: "string", Sanitize: true, MaxLength: 280, StripOnError: true},
 			"confidence":   {Type: "string", Enum: []string{"LOW", "MEDIUM", "HIGH"}, StripOnError: true},
 			"suggest":      {Type: "boolean"},
