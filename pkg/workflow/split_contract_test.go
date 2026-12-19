@@ -19,7 +19,8 @@ func TestSplitGolden(t *testing.T) {
 		data:  &WorkflowData{}, content: "jobs:\n  activation:\n    needs: split_contract\n    if: \"${{ needs.split_contract.result == 'success' }}\"\n    permissions: {contents: read}\n",
 	}
 	doc.inventory.secrets = []string{"BOT_TOKEN"}
-	require.NoError(t, doc.assembleSplit("permissions: {}\non:\n  push: {branches: [main]}\n"))
+	require.NoError(t, doc.assembleSplit("name: Doctor\npermissions: {}\non:\n  push: {branches: [main]}\n"))
+	require.True(t, strings.HasPrefix(doc.content, "on:\n    workflow_call:\n"))
 	header, err := (&LockMetadata{SchemaVersion: LockSchemaV4, SplitMetadata: doc.header.split}).ToJSON()
 	require.NoError(t, err)
 	callee := []byte("# gh-aw-metadata: " + header + "\n" + doc.content)

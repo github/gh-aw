@@ -54,8 +54,7 @@
 #   - ghcr.io/github/gh-aw-firewall/router:0.29.32@sha256:54d2586c876396f9f0d30372a43b42b54d1fdf5e907a8e447cb9bf0e35f48b92
 #   - ghcr.io/github/gh-aw-firewall/squid:0.29.32@sha256:076faf2d967ac85ac33f8e1d7e39151b83692862cfdb1bcacde1834ac8d654ba
 
-name: Daily Agentic Workflow Health
-"on":
+on:
     workflow_call:
         inputs:
             aw_context:
@@ -77,6 +76,7 @@ name: Daily Agentic Workflow Health
                 required: false
             GH_AW_GITHUB_TOKEN:
                 required: false
+name: Daily Agentic Workflow Health
 permissions: {}
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}
@@ -106,7 +106,7 @@ jobs:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
       GH_AW_SPLIT_CALLEE: ${{ needs.split_contract.outputs.callee }}
       GH_AW_SPLIT_CALLEE_SHA: ${{ needs.split_contract.outputs.sha }}
-      GH_AW_SPLIT_CALLEE_VERSION: "v1.4.15-66-g45ad0704ceb-dirty"
+      GH_AW_SPLIT_CALLEE_VERSION: "v1.4.15-68-g21380e2213d-dirty"
       GH_AW_SPLIT_CALLER: ${{ github.workflow_ref }}
       GH_AW_SPLIT_FORMAT_VERSION: ${{ inputs.split_format_version }}
       GH_AW_SPLIT_SIGNATURE: ${{ inputs.split_signature }}
@@ -1372,7 +1372,7 @@ jobs:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
       GH_AW_SPLIT_CALLEE: ${{ needs.split_contract.outputs.callee }}
       GH_AW_SPLIT_CALLEE_SHA: ${{ needs.split_contract.outputs.sha }}
-      GH_AW_SPLIT_CALLEE_VERSION: "v1.4.15-66-g45ad0704ceb-dirty"
+      GH_AW_SPLIT_CALLEE_VERSION: "v1.4.15-68-g21380e2213d-dirty"
       GH_AW_SPLIT_CALLER: ${{ github.workflow_ref }}
       GH_AW_SPLIT_FORMAT_VERSION: ${{ inputs.split_format_version }}
       GH_AW_SPLIT_SIGNATURE: ${{ inputs.split_signature }}

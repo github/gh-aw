@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
-	"go.yaml.in/yaml/v3"
 )
 
 var splitInputName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
@@ -212,8 +211,8 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 		}
 		on["schedule"] = schedules
 	}
-	caller["on"] = on
-	body, err := yaml.Marshal(caller)
+	delete(caller, "on")
+	body, err := marshalSplitYAML(on, caller)
 	if err != nil {
 		return nil, err
 	}

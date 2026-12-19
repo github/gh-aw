@@ -167,6 +167,19 @@ func splitInterface(events map[string]any, secrets []string) (splitCall, error) 
 	return call, nil
 }
 
+// Keep the trigger first and bypass the encoder's YAML 1.1 quoting of "on".
+func marshalSplitYAML(on, fields map[string]any) ([]byte, error) {
+	var trigger, root yaml.Node
+	if err := trigger.Encode(on); err != nil {
+		return nil, err
+	}
+	if err := root.Encode(fields); err != nil {
+		return nil, err
+	}
+	root.Content = append([]*yaml.Node{{Kind: yaml.ScalarNode, Value: "on"}, &trigger}, root.Content...)
+	return yaml.Marshal(&root)
+}
+
 func (doc *yamlFinalization) assembleSplit(preamble string) error {
 	if strings.Contains(doc.content, "{{#runtime-import") {
 		return errors.New("split compilation requires all prompt imports to be resolved; check imported files in the source repository")
@@ -202,8 +215,8 @@ func (doc *yamlFinalization) assembleSplit(preamble string) error {
 	for _, schedule := range doc.data.Triggers.ScheduleSources {
 		doc.header.split.SplitSchedules = append(doc.header.split.SplitSchedules, schedule.FuzzyCron)
 	}
-	header["on"] = map[string]any{"workflow_call": call}
-	encoded, err := yaml.Marshal(header)
+	delete(header, "on")
+	encoded, err := marshalSplitYAML(map[string]any{"workflow_call": call}, header)
 	if err != nil {
 		return err
 	}
@@ -213,7 +226,7 @@ func (doc *yamlFinalization) assembleSplit(preamble string) error {
 		}
 	}
 	allowed := strings.Join(contract.Events, "|")
-	doc.content = doc.envPrefix + string(encoded) + doc.content + fmt.Sprintf(splitGate, doc.split.runner, signature, splitFormatVersion, allowed)
+	doc.content = string(encoded) + doc.envPrefix + doc.content + fmt.Sprintf(splitGate, doc.split.runner, signature, splitFormatVersion, allowed)
 	return nil
 }
 

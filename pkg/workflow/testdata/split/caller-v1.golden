@@ -1,4 +1,8 @@
 # gh-aw-metadata: {"compilation_mode":"split","split_role":"caller","split_format_version":1,"split_signature":"sha256:f13ea68cf8d9b54694d6880dca9b66c83f08e6bed1605c14c0666a98248d2fc3","source":"central/ops/.github/workflows/doctor.lock.yml@channels/stable","split_callee":{"repository":"central/ops","path":".github/workflows/doctor.lock.yml","ref":"channels/stable"},"split_events":["push"],"schema_version":"v4","compiler_version":"v1.0.0"}
+on:
+    push:
+        branches:
+            - main
 jobs:
     agentic:
         permissions:
@@ -9,8 +13,4 @@ jobs:
         with:
             split_format_version: "1"
             split_signature: sha256:f13ea68cf8d9b54694d6880dca9b66c83f08e6bed1605c14c0666a98248d2fc3
-"on":
-    push:
-        branches:
-            - main
 permissions: {}
