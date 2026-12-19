@@ -482,7 +482,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 
 	var split *splitPlan
 	if c.split {
-		split, err = planSplitJobs(jobs, c.version)
+		split, err = planSplitJobs(jobs)
 		if err != nil {
 			return nil, err
 		}
