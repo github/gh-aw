@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // TestIfExpressionCleanHandling tests that if expressions are handled cleanly
@@ -91,13 +93,13 @@ github.event_name == 'issue_comment'`,
 // TestMultilineExpressionYAMLFolding tests that complex expressions use YAML folded style
 func TestMultilineExpressionYAMLFolding(t *testing.T) {
 	// Create a multiline disjunction expression
-	terms := []ConditionNode{
-		&ExpressionNode{Expression: "github.event_name == 'issues'", Description: "Handle issues"},
-		&ExpressionNode{Expression: "github.event_name == 'pull_request'", Description: "Handle PRs"},
-		&ExpressionNode{Expression: "github.event_name == 'issue_comment'", Description: "Handle comments"},
+	terms := []conditions.ConditionNode{
+		&conditions.ExpressionNode{Expression: "github.event_name == 'issues'", Description: "Handle issues"},
+		&conditions.ExpressionNode{Expression: "github.event_name == 'pull_request'", Description: "Handle PRs"},
+		&conditions.ExpressionNode{Expression: "github.event_name == 'issue_comment'", Description: "Handle comments"},
 	}
 
-	disjunction := &DisjunctionNode{
+	disjunction := &conditions.DisjunctionNode{
 		Terms:     terms,
 		Multiline: true,
 	}

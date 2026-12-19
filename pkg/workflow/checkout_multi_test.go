@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,7 +44,7 @@ func TestSingleCheckoutDoesNotApplyMultiRestrictions(t *testing.T) {
 			assert.Contains(t, steps, "submodules: recursive")
 			assert.Contains(t, steps, "lfs: true")
 			assert.NotContains(t, buildCheckoutsPromptContent([]*CheckoutConfig{cfg}), "<owner>/<repo>")
-			if containsExpression(repository) {
+			if conditions.ContainsExpression(repository) {
 				assert.Contains(t, steps, "validateSingleRepository")
 				assert.Less(t, strings.Index(steps, "validateSingleRepository"), strings.Index(steps, "uses: actions/checkout@"))
 				assert.Contains(t, steps, "GH_AW_CHECKOUT_REPOSITORY:")

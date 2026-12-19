@@ -20,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
@@ -200,7 +201,7 @@ func adaptiveRoutingPullRequestTriggers(onSection string) ([]string, bool) {
 // adaptiveRoutingPullRequestBaseEligibility builds the conjunction that identifies
 // first-attempt, same-repository, non-bot pull_request runs targeting the
 // repository's default branch.
-func adaptiveRoutingPullRequestBaseEligibility() ConditionNode {
+func adaptiveRoutingPullRequestBaseEligibility() conditions.ConditionNode {
 	return BuildAnd(
 		BuildAnd(
 			BuildAnd(
@@ -222,7 +223,7 @@ func adaptiveRoutingPullRequestBaseEligibility() ConditionNode {
 // adaptiveRoutingPullRequestPrepareCondition gates the pre-run prepare step on
 // workflows with a pull_request trigger so fork, bot, non-default-base, and
 // re-run PR contexts skip preparation and run ordinary routing cleanly.
-func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
+func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) conditions.ConditionNode {
 	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}
@@ -237,7 +238,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 // adaptiveRoutingPullRequestDownstreamCondition gates judge-only evals and
 // push_routing_history on workflows with a pull_request trigger. Pull request
 // runs must pass prepare-time trust checks.
-func adaptiveRoutingPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
+func adaptiveRoutingPullRequestDownstreamCondition(data *WorkflowData) conditions.ConditionNode {
 	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}

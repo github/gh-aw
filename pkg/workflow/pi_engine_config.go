@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 type piSessionConfig struct {
@@ -74,7 +75,7 @@ func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
 		isFirewallEnabled(data) && config.LLMProvider == "" {
 		return fmt.Errorf("engine 'pi' provider %q has no credential-isolated AWF route; configure engine.model-provider and a compatible custom API target, or explicitly disable the agent sandbox for native provider authentication", provider)
 	}
-	if config.Version != "" && config.Version != "latest" && !isExpression(config.Version) &&
+	if config.Version != "" && config.Version != "latest" && !conditions.IsExpression(config.Version) &&
 		!versionAtLeast(config.Version, string(constants.DefaultPiVersion), "1.0.0") {
 		return errors.New("engine 'pi' requires version 1.0.0 or newer for native MCP and session extensions; update engine.version or omit it")
 	}
@@ -133,7 +134,7 @@ func validatePiSessionConfig(raw json.RawMessage) error {
 	if session.ID != "" && session.Resume != "" {
 		return errors.New("engine.config.session for Pi cannot combine id and resume")
 	}
-	if slices.ContainsFunc([]string{session.ID, session.Resume, session.Fork}, containsExpression) {
+	if slices.ContainsFunc([]string{session.ID, session.Resume, session.Fork}, conditions.ContainsExpression) {
 		return errors.New("engine 'pi' session identifiers and paths must be literal values, not GitHub Actions expressions")
 	}
 	return nil
@@ -172,7 +173,7 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *EngineRun) {
 	applyModelAliasOverridesEnv(env, "GH_AW_PI_MODEL_ALIASES", data)
 	applyModelCatalogEnv(env, data)
 	env["GH_AW_PI_SUBAGENT_ARGS"] = encodePiArgs(e.buildPiArgs(data.ForSubagent()))
-	if isExpression(systemPromptMode(data)) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
+	if conditions.IsExpression(systemPromptMode(data)) && data.PromptIsolation() == piLazyNativeSkillsIsolation {
 		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = encodePiArgs(piLazyNativeSkillArgs())
 	}
 	env["GH_AW_PI_TOOL_BUDGET_DIR"] = constants.TmpPiAgentDir + "/tool-budget"

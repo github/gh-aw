@@ -2,6 +2,8 @@ package workflow
 
 import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifactConfig]{
@@ -202,7 +204,7 @@ var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "merge-pull-request", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		if isExpression(c.ProtectedFilesPolicy) {
+		if conditions.IsExpression(c.ProtectedFilesPolicy) {
 			handler["protected_files_policy"] = newTemplatableJSONExpression(wrapExpressionWithToJSON(c.ProtectedFilesPolicy))
 		}
 		if len(c.RequiredCheckApps) > 0 {

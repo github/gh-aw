@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -125,11 +126,11 @@ func connectorCredentialLiveCondition(config *WorkflowConnector, secret string, 
 		if templatableBoolIsTrue(staged) {
 			continue
 		}
-		if staged == nil || !isExpression(staged.String()) {
+		if staged == nil || !conditions.IsExpression(staged.String()) {
 			alwaysLive = true
 			break
 		}
-		terms = append(terms, "format('{0}', "+stripExpressionWrapper(staged.String())+") != 'true'")
+		terms = append(terms, "format('{0}', "+conditions.StripExpressionWrapper(staged.String())+") != 'true'")
 	}
 	if !alwaysLive && len(terms) == 0 {
 		return "", false, nil
@@ -140,8 +141,8 @@ func connectorCredentialLiveCondition(config *WorkflowConnector, secret string, 
 		terms = slices.Compact(terms)
 		condition = "(" + strings.Join(terms, " || ") + ")"
 	}
-	if global != nil && isExpression(global.String()) {
-		globalCondition := "format('{0}', " + stripExpressionWrapper(global.String()) + ") != 'true'"
+	if global != nil && conditions.IsExpression(global.String()) {
+		globalCondition := "format('{0}', " + conditions.StripExpressionWrapper(global.String()) + ") != 'true'"
 		if condition == "" {
 			condition = globalCondition
 		} else {

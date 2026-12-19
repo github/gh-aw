@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -76,7 +77,7 @@ func validateSteeringIssuePermissions(data *WorkflowData, permissions *Permissio
 // isTemplatableStagedExpression reports whether a staged value is a GitHub Actions
 // expression that can only be resolved at runtime.
 func isTemplatableStagedExpression(value *TemplatableBool) bool {
-	return value != nil && isExpression(value.String())
+	return value != nil && conditions.IsExpression(value.String())
 }
 
 type CreatePullRequestReviewConfig = model.CreatePullRequestReviewConfig
@@ -134,7 +135,7 @@ func (c *Compiler) parseCreatePullRequestsConfig(outputMap map[string]any) *Crea
 						configData["auto-merge"] = "false"
 					}
 				case string:
-					if !isExpression(v) && v != "true" && v != "false" && v != "squash" && v != "merge" && v != "rebase" {
+					if !conditions.IsExpression(v) && v != "true" && v != "false" && v != "squash" && v != "merge" && v != "rebase" {
 						createPRLog.Printf("Invalid auto-merge value %q, ignoring", v)
 						delete(configData, "auto-merge")
 					}

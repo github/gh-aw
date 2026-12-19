@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/syncutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 //go:embed data/model_routing_engines.json
@@ -123,7 +124,7 @@ func modelRoutingEngineSupportedEffortsForWorkflow(engineName string, data *Engi
 	}
 	efforts := make([]string, 0, len(cap.SupportedEfforts))
 	for _, effort := range cap.SupportedEfforts {
-		if minVersion, gated := cap.EffortMinVersions[effort]; gated && (isExpression(version) || !versionAtLeast(version, "", minVersion)) {
+		if minVersion, gated := cap.EffortMinVersions[effort]; gated && (conditions.IsExpression(version) || !versionAtLeast(version, "", minVersion)) {
 			continue
 		}
 		efforts = append(efforts, effort)

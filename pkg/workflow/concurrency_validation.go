@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var concurrencyValidationLog = logger.New("workflow:concurrency_validation")
@@ -63,13 +64,13 @@ func validateConcurrencyGroupExpression(group string) error {
 	concurrencyValidationLog.Printf("Validating concurrency group expression: %s", group)
 
 	// Check for balanced ${{ }} braces
-	if err := validateBalancedBraces(group); err != nil {
-		return err
+	if err := conditions.ValidateBalancedBraces(group); err != nil {
+		return wrapConditionValidationError(err)
 	}
 
 	// Extract and validate each GitHub Actions expression within ${{ }}
-	if err := validateExpressionSyntax(group); err != nil {
-		return err
+	if err := conditions.ValidateExpressionSyntax(group); err != nil {
+		return wrapConditionValidationError(err)
 	}
 
 	concurrencyValidationLog.Print("Concurrency group expression validation passed")

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -306,7 +307,7 @@ func rewriteExpressionReferences(s string, prefix []string, replace func(string)
 				return true
 			}
 			index := len(prefix)
-			if index >= 0 && index < len(path) && len(path) == index+1 && referenceHasPrefix(path, prefix) {
+			if index >= 0 && index < len(path) && len(path) == index+1 && conditions.ReferenceHasPrefix(path, prefix) {
 				if replacement, changed := replace(path[index]); changed {
 					start, end := span.Start+3+node.Start, span.Start+3+node.End
 					b.WriteString(s[last:start])
@@ -498,6 +499,6 @@ func pushExperimentsStateJobCondition() string {
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.ActivationJobName)),
 		BuildStringLiteral("success"),
 	)
-	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
+	notCancelled := &conditions.NotNode{Child: BuildFunctionCall("cancelled")}
 	return RenderCondition(BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), activationSucceeded))
 }

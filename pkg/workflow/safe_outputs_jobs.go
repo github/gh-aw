@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsJobsLog = logger.New("workflow:safe_outputs_jobs")
@@ -33,17 +34,17 @@ type SafeOutputJobConfig struct {
 	ScriptName string
 
 	// Job configuration
-	Permissions                *Permissions      // Job permissions
-	Outputs                    map[string]string // Job outputs
-	Condition                  ConditionNode     // Job condition (if clause)
-	Needs                      []string          // Job dependencies
-	PreSteps                   []string          // Optional steps to run before the GitHub Script step
-	PostSteps                  []string          // Optional steps to run after the GitHub Script step
-	Token                      string            // GitHub token for this output type
-	GitHubApp                  *GitHubAppConfig  // Optional per-handler installation credential
-	UseCopilotRequestsToken    bool              // Whether to use Copilot token preference chain
-	UseCopilotCodingAgentToken bool              // Whether to use agent token preference chain (config token > GH_AW_AGENT_TOKEN)
-	TargetRepoSlug             string            // Target repository for cross-repo operations
+	Permissions                *Permissions             // Job permissions
+	Outputs                    map[string]string        // Job outputs
+	Condition                  conditions.ConditionNode // Job condition (if clause)
+	Needs                      []string                 // Job dependencies
+	PreSteps                   []string                 // Optional steps to run before the GitHub Script step
+	PostSteps                  []string                 // Optional steps to run after the GitHub Script step
+	Token                      string                   // GitHub token for this output type
+	GitHubApp                  *GitHubAppConfig         // Optional per-handler installation credential
+	UseCopilotRequestsToken    bool                     // Whether to use Copilot token preference chain
+	UseCopilotCodingAgentToken bool                     // Whether to use agent token preference chain (config token > GH_AW_AGENT_TOKEN)
+	TargetRepoSlug             string                   // Target repository for cross-repo operations
 }
 
 // buildSafeOutputJob creates a safe output job with common scaffolding

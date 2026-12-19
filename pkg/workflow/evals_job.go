@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -21,7 +22,7 @@ func (c *compilerInputs) hasEvalsJob(data *WorkflowData) bool {
 	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 
-func evalsAgentSucceeded() ConditionNode {
+func evalsAgentSucceeded() conditions.ConditionNode {
 	return BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("success"))
 }
 
@@ -58,7 +59,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	agentResult := evalsAgentSucceeded()
 	if c.adaptiveRoutingActive(data) {
-		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
+		agentFailed := conditions.ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 			if data.Evals.HasEvals() {
 				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
@@ -187,7 +188,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.EvalsJobName)),
 		BuildStringLiteral("skipped"),
 	)
-	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
+	notCancelled := &conditions.NotNode{Child: BuildFunctionCall("cancelled")}
 	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
 	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
 	if c.adaptiveRoutingActive(data) {

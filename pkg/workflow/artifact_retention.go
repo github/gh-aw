@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -17,8 +18,8 @@ func artifactRetentionDays(config *RepoConfig, fallback string) string {
 	if config != nil && config.ArtifactRetentionDays != nil {
 		return config.ArtifactRetentionDays.String()
 	}
-	if isExpression(fallback) {
-		fallback = "(" + stripExpressionWrapper(fallback) + ")"
+	if conditions.IsExpression(fallback) {
+		fallback = "(" + conditions.StripExpressionWrapper(fallback) + ")"
 	} else {
 		fallback = "'" + strings.ReplaceAll(fallback, "'", "''") + "'"
 	}

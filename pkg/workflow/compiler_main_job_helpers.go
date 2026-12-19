@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // buildMainJobCondition computes the if-condition string for the main agent job.
@@ -39,11 +40,11 @@ func (c *compilerInputs) buildMainJobCondition(data *WorkflowData, activationJob
 			// the agent instead of failing activation; warning mode stays fail-open.
 			guardExpression += fmt.Sprintf(" && needs.%s.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'", constants.ActivationJobName)
 		}
-		guard := &ExpressionNode{Expression: guardExpression}
+		guard := &conditions.ExpressionNode{Expression: guardExpression}
 		if jobCondition == "" {
 			jobCondition = RenderCondition(guard)
 		} else {
-			jobCondition = RenderCondition(BuildAnd(&ExpressionNode{Expression: stripExpressionWrapper(jobCondition)}, guard))
+			jobCondition = RenderCondition(BuildAnd(&conditions.ExpressionNode{Expression: conditions.StripExpressionWrapper(jobCondition)}, guard))
 		}
 	}
 	if activationJobCreated && workQueueRequiresAssignment(data) {
@@ -51,7 +52,7 @@ func (c *compilerInputs) buildMainJobCondition(data *WorkflowData, activationJob
 		if jobCondition == "" {
 			jobCondition = RenderCondition(open)
 		} else {
-			jobCondition = RenderCondition(BuildAnd(&ExpressionNode{Expression: stripExpressionWrapper(jobCondition)}, open))
+			jobCondition = RenderCondition(BuildAnd(&conditions.ExpressionNode{Expression: conditions.StripExpressionWrapper(jobCondition)}, open))
 		}
 	}
 	compilerMainJobLog.Printf("Built main job condition: activationJobCreated=%v, hasCondition=%v", activationJobCreated, jobCondition != "")

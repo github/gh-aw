@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -150,7 +151,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 			if err != nil {
 				return fmt.Errorf("failed to build combined label-command condition: %w", err)
 			}
-			derivedConditionTree = &OrNode{Left: commandConditionTree, Right: labelConditionTree}
+			derivedConditionTree = &conditions.OrNode{Left: commandConditionTree, Right: labelConditionTree}
 		}
 		data.If = RenderCondition(BuildConditionTree(data.If, derivedConditionTree.Render()))
 	} else if cmds.Label.Enabled() {

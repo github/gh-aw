@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var copilotInstallerLog = logger.New("workflow:copilot_installer")
@@ -42,7 +43,7 @@ func generateCopilotInstallerSteps(version, stepName string, rootless bool, comp
 	// GH_HOST is pinned to github.com at the step level to prevent any workflow-level
 	// env.GH_HOST (common on GHES deployments) from leaking into this step and
 	// interfering with the Copilot CLI install/auth path, which requires github.com.
-	if ExpressionPattern.MatchString(version) {
+	if conditions.ExpressionPattern.MatchString(version) {
 		// Version is a GitHub Actions expression (e.g. ${{ inputs.engine-version }}).
 		// Pass it via an env var instead of direct shell interpolation to prevent injection.
 		// GH_AW_COMPILED_VERSION is also injected so the script can fall back to compat.json

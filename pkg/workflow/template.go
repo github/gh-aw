@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var templateLog = logger.New("workflow:template")
@@ -65,8 +66,8 @@ func wrapExpressionsInTemplateConditionals(markdown string) string {
 	}
 
 	// Process {{#if ...}} tags
-	ifPattern := conditionalPattern{TemplateIfPattern}
-	elseIfPattern := conditionalPattern{TemplateElseIfPattern}
+	ifPattern := conditionalPattern{conditions.TemplateIfPattern}
+	elseIfPattern := conditionalPattern{conditions.TemplateElseIfPattern}
 	result := replaceConditionalTags(markdown, ifPattern, func(match string, codeExample bool) string {
 		return wrapTagExpr(ifPattern, match, "{{#if ", codeExample)
 	})

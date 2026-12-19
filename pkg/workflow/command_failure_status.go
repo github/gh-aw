@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -38,7 +39,7 @@ func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 
 func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string, error) {
 	cmds := data.Triggers.Commands
-	var matches []ConditionNode
+	var matches []conditions.ConditionNode
 	if cmds.Slash.Enabled() {
 		match := BuildNotEquals(
 			BuildPropertyAccess("needs.pre_activation.outputs.matched_command"),
@@ -53,7 +54,7 @@ func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string
 	if cmds.Label.Enabled() {
 		if cmds.Label.Decentralized || cmds.Slash.Centralized {
 			// Check the routed label and event in the script rather than evaluating untrusted JSON in a job if.
-			matches = append(matches, BuildAnd(BuildEventTypeEquals("workflow_dispatch"), &ExpressionNode{
+			matches = append(matches, BuildAnd(BuildEventTypeEquals("workflow_dispatch"), &conditions.ExpressionNode{
 				Expression: "github.event.inputs != null && github.event.inputs.aw_context != ''",
 			}))
 		} else {
@@ -61,29 +62,29 @@ func commandFailureStatusCondition(jobs *JobManager, data *WorkflowData) (string
 			if err != nil {
 				return "", err
 			}
-			matches = append(matches, BuildAnd(&ExpressionNode{Expression: "github.event.action == 'labeled' && github.event.label != null"}, labelMatch))
+			matches = append(matches, BuildAnd(&conditions.ExpressionNode{Expression: "github.event.action == 'labeled' && github.event.label != null"}, labelMatch))
 		}
 	}
 	condition := BuildAnd(
-		&ExpressionNode{Expression: "failure() && !cancelled()"},
+		&conditions.ExpressionNode{Expression: "failure() && !cancelled()"},
 		BuildDisjunction(false, matches...),
 	)
 	if _, exists := jobs.GetJob(string(constants.PreActivationJobName)); exists {
-		condition = BuildAnd(condition, &ExpressionNode{
+		condition = BuildAnd(condition, &conditions.ExpressionNode{
 			Expression: "needs.pre_activation.result == 'success' && needs.pre_activation.outputs.activated == 'true'",
 		})
 	}
 	return RenderCondition(condition), nil
 }
 
-func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
-	var events []ConditionNode
+func commandFailureStatusNativeSlashEvents(data *WorkflowData) conditions.ConditionNode {
+	var events []conditions.ConditionNode
 	for _, event := range FilterCommentEvents(data.Triggers.Commands.Slash.Events) {
-		eventCheck := ConditionNode(BuildEventTypeEquals(GetActualGitHubEventName(event.EventName)))
+		eventCheck := conditions.ConditionNode(BuildEventTypeEquals(GetActualGitHubEventName(event.EventName)))
 		if event.IsIssueComment || event.IsPRComment {
 			issue := BuildPropertyAccess("github.event.issue")
 			pr := BuildPropertyAccess("github.event.issue.pull_request")
-			var kind ConditionNode = BuildEquals(pr, BuildNullLiteral())
+			var kind conditions.ConditionNode = BuildEquals(pr, BuildNullLiteral())
 			if event.IsPRComment {
 				kind = BuildNotEquals(pr, BuildNullLiteral())
 			}

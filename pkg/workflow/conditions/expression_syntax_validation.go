@@ -2,9 +2,8 @@
 // It validates structural correctness: balanced braces, balanced quotes,
 // empty expressions, and parenthesis pairing.
 // For security/allowlist validation, see expression_safety_validation.go.
-// For runtime-import file validation, see runtime_import_validation.go.
 
-package workflow
+package conditions
 
 import (
 	"fmt"
@@ -13,12 +12,12 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
-// validateBalancedBraces checks that all ${{ }} braces are balanced and properly closed
-func validateBalancedBraces(group string) error {
+// ValidateBalancedBraces checks that all ${{ }} braces are balanced and properly closed
+func ValidateBalancedBraces(group string) error {
 	expressionValidationLog.Print("Checking balanced braces in expression")
 	expressions, err := actionslanguageservice.ExtractExpressions(group)
 	if err != nil {
-		return NewValidationError(
+		return newValidationError(
 			"expression",
 			"unclosed expression braces",
 			err.Error(),
@@ -40,7 +39,7 @@ func validateBalancedBraces(group string) error {
 }
 
 func unexpectedClosingBraces(group string, offset int) error {
-	return NewValidationError(
+	return newValidationError(
 		"expression",
 		"unbalanced closing braces",
 		fmt.Sprintf("found '}}' at position %d without matching opening '${{' in expression: %s", offset+strings.Index(group[offset:], "}}"), group),
@@ -48,8 +47,8 @@ func unexpectedClosingBraces(group string, offset int) error {
 	)
 }
 
-// validateExpressionSyntax validates the syntax of expressions within ${{ }}
-func validateExpressionSyntax(group string) error {
+// ValidateExpressionSyntax validates the syntax of expressions within ${{ }}
+func ValidateExpressionSyntax(group string) error {
 	expressions, err := actionslanguageservice.ExtractExpressions(group)
 	if err != nil {
 		return err
@@ -58,7 +57,7 @@ func validateExpressionSyntax(group string) error {
 	for _, expression := range expressions {
 		exprContent := strings.TrimSpace(expression.Content)
 		if exprContent == "" {
-			return NewValidationError(
+			return newValidationError(
 				"expression",
 				"empty expression content",
 				"found empty expression '${{ }}' in: "+group,
@@ -93,7 +92,7 @@ func validateExpressionContent(expr string, fullGroup string) error {
 		case ')':
 			parenCount--
 			if parenCount < 0 {
-				return NewValidationError(
+				return newValidationError(
 					"expression",
 					"unbalanced parentheses in expression",
 					fmt.Sprintf("found closing ')' without matching opening '(' at position %d in expression: %s", i, expr),
@@ -104,7 +103,7 @@ func validateExpressionContent(expr string, fullGroup string) error {
 	}
 
 	if parenCount > 0 {
-		return NewValidationError(
+		return newValidationError(
 			"expression",
 			"unclosed parentheses in expression",
 			fmt.Sprintf("found %d unclosed opening '(' in expression: %s", parenCount, expr),
@@ -117,7 +116,7 @@ func validateExpressionContent(expr string, fullGroup string) error {
 		return err
 	}
 
-	return NewValidationError(
+	return newValidationError(
 		"expression",
 		"invalid expression syntax",
 		"failed to parse expression: "+parseErr.Error(),
@@ -149,21 +148,21 @@ func validateBalancedQuotes(expr string) error {
 	}
 	switch quote {
 	case '\'':
-		return NewValidationError(
+		return newValidationError(
 			"expression",
 			"unclosed single quote",
 			"found unclosed single quote in expression: "+expr,
 			"Add the missing closing single quote (') to your expression.",
 		)
 	case '"':
-		return NewValidationError(
+		return newValidationError(
 			"expression",
 			"unclosed double quote",
 			"found unclosed double quote in expression: "+expr,
 			"Add the missing closing double quote (\") to your expression.",
 		)
 	case '`':
-		return NewValidationError(
+		return newValidationError(
 			"expression",
 			"unclosed backtick",
 			"found unclosed backtick in expression: "+expr,

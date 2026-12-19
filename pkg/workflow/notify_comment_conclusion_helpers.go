@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
@@ -18,7 +19,7 @@ const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activ
 // conclusionWorkQueueActivationArtifactDirShell is conclusionWorkQueueActivationArtifactDir in shell form.
 const conclusionWorkQueueActivationArtifactDirShell = "${RUNNER_TEMP}/gh-aw-activation"
 
-func buildDetectionNoVerdictCondition() ConditionNode {
+func buildDetectionNoVerdictCondition() conditions.ConditionNode {
 	job := "needs." + string(constants.DetectionJobName)
 	reason := BuildPropertyAccess(job + ".outputs.detection_reason")
 	return BuildAnd(
@@ -423,7 +424,7 @@ func buildAgentFailureTargetVars(data *WorkflowData) []string {
 		// compile-time configuration. Values built from GitHub Actions expressions are
 		// resolved at runtime from caller-controlled data (e.g. reusable-workflow inputs),
 		// so flag them for allowlist validation by the failure-reporting scripts.
-		if hasExpressionMarker(data.SafeOutputs.FailureIssueRepo) {
+		if conditions.HasExpressionMarker(data.SafeOutputs.FailureIssueRepo) {
 			envVars = append(envVars, "          GH_AW_FAILURE_ISSUE_REPO_FROM_EXPRESSION: \"true\"\n")
 		}
 	}
@@ -557,7 +558,7 @@ func (c *compilerInputs) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowDa
 }
 
 // buildConclusionJobCondition builds the condition guarding the conclusion job.
-func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJobName string, safeOutputJobNames []string) ConditionNode {
+func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJobName string, safeOutputJobNames []string) conditions.ConditionNode {
 	if workQueueRequiresAssignment(data) || workQueueIssuesConfig(data) != nil && isWorkQueueParticipant(data) {
 		return BuildFunctionCall("always")
 	}
@@ -569,7 +570,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 	activationFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.ActivationJobName)), BuildStringLiteral("failure"))
 	lockdownCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.lockdown_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 	oauthTokenCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.oauth_token_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
-	var oauthOrStaleCheckFailed ConditionNode = oauthTokenCheckFailed
+	var oauthOrStaleCheckFailed conditions.ConditionNode = oauthTokenCheckFailed
 	if data.Triggers.ActivationChecks.StaleCheckEnabled() {
 		staleLockFileFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.stale_lock_file_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 		oauthOrStaleCheckFailed = BuildOr(oauthTokenCheckFailed, staleLockFileFailed)
@@ -616,7 +617,7 @@ func (in outputJobInputs) buildConclusionJobCondition(data *WorkflowData, mainJo
 	return withReactionCleanupCondition(data, condition)
 }
 
-func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames []string) ConditionNode {
+func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames []string) conditions.ConditionNode {
 	if !slices.Contains(safeOutputJobNames, "add_comment") {
 		return nil
 	}
@@ -628,8 +629,8 @@ func buildConclusionJobCommentCondition(data *WorkflowData, safeOutputJobNames [
 	return commentCondition
 }
 
-func buildConclusionCommentCondition(data *WorkflowData) ConditionNode {
-	noComment := ConditionNode(&NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
+func buildConclusionCommentCondition(data *WorkflowData) conditions.ConditionNode {
+	noComment := conditions.ConditionNode(&conditions.NotNode{Child: BuildPropertyAccess("needs.add_comment.outputs.comment_id")})
 	if IsDetectionJobEnabled(data.SafeOutputs) {
 		noComment = BuildOr(noComment, buildDetectionNoVerdictCondition())
 	}
@@ -654,7 +655,7 @@ func conclusionCommentStepCondition(condition string, hasAddCommentJob bool) str
 	return condition + " && " + commentGate
 }
 
-func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *WorkflowData, mainJobName string) ConditionNode {
+func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *WorkflowData, mainJobName string) conditions.ConditionNode {
 	if !conclusionReportFailedJobsEnabled(data) || isWorkQueueParticipant(data) {
 		return nil
 	}
@@ -671,7 +672,7 @@ func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *W
 		}
 	}
 	slices.Sort(names)
-	var failed ConditionNode
+	var failed conditions.ConditionNode
 	for _, id := range names {
 		jobFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", id)), BuildStringLiteral("failure"))
 		if failed == nil {
@@ -684,7 +685,7 @@ func buildConclusionCustomPrerequisitesFailedCondition(jobs *JobManager, data *W
 		return nil
 	}
 	gate := BuildAnd(
-		&NotNode{Child: BuildFunctionCall("cancelled")},
+		&conditions.NotNode{Child: BuildFunctionCall("cancelled")},
 		BuildEquals(BuildPropertyAccess("needs.activation.result"), BuildStringLiteral("success")),
 	)
 	if hasMaxDailyAICGuardrail(data) && !data.DailyAICredits.ContinueOnError {
@@ -773,7 +774,7 @@ func buildFailedJobsDisplayNames(jobs map[string]*Job) map[string]string {
 		if name == "" {
 			name = id
 		}
-		if !containsExpression(name) {
+		if !conditions.ContainsExpression(name) {
 			names[id] = name
 		}
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var commandLog = logger.New("workflow:command")
@@ -19,7 +20,7 @@ func isWildcardCommandName(commandName string) bool {
 // buildEventAwareCommandCondition creates a condition that only applies command checks to comment-related events
 // commandNames: list of command names that can trigger this workflow
 // commandEvents: list of event identifiers where command should be active (nil = all events)
-func buildEventAwareCommandCondition(commandNames []string, commandEvents []string, hasOtherEvents bool) (ConditionNode, error) {
+func buildEventAwareCommandCondition(commandNames []string, commandEvents []string, hasOtherEvents bool) (conditions.ConditionNode, error) {
 	commandLog.Printf("Building event-aware command condition: commands=%v, event_count=%d, has_other_events=%t",
 		commandNames, len(commandEvents), hasOtherEvents)
 
@@ -33,7 +34,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 	commandLog.Printf("Filtered command events: commands=%v, filtered_count=%d", commandNames, len(eventNames))
 
 	// Build command checks for different content sources based on filtered events
-	var commandChecks []ConditionNode
+	var commandChecks []conditions.ConditionNode
 
 	// Check which events are enabled
 	hasIssues := slices.Contains(eventNames, "issues")
@@ -46,8 +47,8 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	// Helper function to build OR condition for multiple command checks
 	// Uses strict matching: command at start of line only
-	buildMultiCommandCheck := func(bodyAccessor string) ConditionNode {
-		var commandOrChecks []ConditionNode
+	buildMultiCommandCheck := func(bodyAccessor string) conditions.ConditionNode {
+		var commandOrChecks []conditions.ConditionNode
 		for _, commandName := range commandNames {
 			if isWildcardCommandName(commandName) {
 				commandPrefix := "/" + strings.TrimSuffix(commandName, "*")
@@ -89,9 +90,9 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 			)
 
 			// Combine: exact match OR starts with space OR starts with newline OR starts with carriage return
-			commandCheck := &OrNode{
-				Left: &OrNode{
-					Left: &OrNode{
+			commandCheck := &conditions.OrNode{
+				Left: &conditions.OrNode{
+					Left: &conditions.OrNode{
 						Left:  startsWithMatch,
 						Right: startsWithNewlineMatch,
 					},
@@ -111,7 +112,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasIssues {
 		// issues event - check github.event.issue.body only when event is 'issues'
-		issueBodyCheck := &AndNode{
+		issueBodyCheck := &conditions.AndNode{
 			Left:  BuildEventTypeEquals("issues"),
 			Right: buildMultiCommandCheck("github.event.issue.body"),
 		}
@@ -120,9 +121,9 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasIssueComment {
 		// issue_comment event only on issues (not PRs)
-		commentBodyCheck := &AndNode{
+		commentBodyCheck := &conditions.AndNode{
 			Left: BuildEventTypeEquals("issue_comment"),
-			Right: &AndNode{
+			Right: &conditions.AndNode{
 				Left: buildMultiCommandCheck("github.event.comment.body"),
 				Right: BuildEquals(
 					BuildPropertyAccess("github.event.issue.pull_request"),
@@ -135,9 +136,9 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasPRComment {
 		// pull_request_comment event only on PRs
-		prCommentBodyCheck := &AndNode{
+		prCommentBodyCheck := &conditions.AndNode{
 			Left: BuildEventTypeEquals("issue_comment"),
-			Right: &AndNode{
+			Right: &conditions.AndNode{
 				Left: buildMultiCommandCheck("github.event.comment.body"),
 				Right: BuildNotEquals(
 					BuildPropertyAccess("github.event.issue.pull_request"),
@@ -150,7 +151,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasPRReview {
 		// pull_request_review_comment uses github.event.comment.body
-		reviewCommentBodyCheck := &AndNode{
+		reviewCommentBodyCheck := &conditions.AndNode{
 			Left:  BuildEventTypeEquals("pull_request_review_comment"),
 			Right: buildMultiCommandCheck("github.event.comment.body"),
 		}
@@ -159,7 +160,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasPR {
 		// pull_request event - check github.event.pull_request.body
-		prBodyCheck := &AndNode{
+		prBodyCheck := &conditions.AndNode{
 			Left:  BuildEventTypeEquals("pull_request"),
 			Right: buildMultiCommandCheck("github.event.pull_request.body"),
 		}
@@ -168,7 +169,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasDiscussion {
 		// discussion event - check github.event.discussion.body
-		discussionBodyCheck := &AndNode{
+		discussionBodyCheck := &conditions.AndNode{
 			Left:  BuildEventTypeEquals("discussion"),
 			Right: buildMultiCommandCheck("github.event.discussion.body"),
 		}
@@ -177,7 +178,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 
 	if hasDiscussionComment {
 		// discussion_comment event - check github.event.comment.body
-		discussionCommentBodyCheck := &AndNode{
+		discussionCommentBodyCheck := &conditions.AndNode{
 			Left:  BuildEventTypeEquals("discussion_comment"),
 			Right: buildMultiCommandCheck("github.event.comment.body"),
 		}
@@ -185,7 +186,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 	}
 
 	// Combine all command checks with OR
-	var commandCondition ConditionNode
+	var commandCondition conditions.ConditionNode
 	if len(commandChecks) == 0 {
 		// No events enabled - this indicates a configuration error
 		return nil, fmt.Errorf("no valid comment events specified for commands %v - at least one event must be enabled", commandNames)
@@ -201,7 +202,7 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 	commandLog.Print("Using event-aware condition (mixed command and non-command events)")
 
 	// Define which events should be checked for command
-	var commentEventTerms []ConditionNode
+	var commentEventTerms []conditions.ConditionNode
 	actualEventNames := make(map[string]struct { // Use map to deduplicate
 	})
 	for _, eventName := range eventNames {
@@ -216,16 +217,16 @@ func buildEventAwareCommandCondition(commandNames []string, commandEvents []stri
 	commentEventChecks := BuildDisjunction(false, commentEventTerms...)
 
 	// For comment events: check command; for other events: allow unconditionally
-	commentEventCheck := &AndNode{
+	commentEventCheck := &conditions.AndNode{
 		Left:  commentEventChecks,
 		Right: commandCondition,
 	}
 
 	// Allow all non-comment events to run
-	nonCommentEvents := &NotNode{Child: commentEventChecks}
+	nonCommentEvents := &conditions.NotNode{Child: commentEventChecks}
 
 	// Combine: (comment events && command check) || (non-comment events)
-	return &OrNode{
+	return &conditions.OrNode{
 		Left:  commentEventCheck,
 		Right: nonCommentEvents,
 	}, nil

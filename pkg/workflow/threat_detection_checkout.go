@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func needsDetectionCheckoutState(data *WorkflowData) bool {
@@ -58,14 +60,14 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 	if c.getActionPin("actions/checkout") == "" {
 		return nil
 	}
-	condition := &ExpressionNode{Expression: "always() && needs.agent.outputs.has_patch == 'true'"}
+	condition := &conditions.ExpressionNode{Expression: "always() && needs.agent.outputs.has_patch == 'true'"}
 	checkouts, _ := c.detectionCheckouts(data)
 	state := "fromJSON(steps.detection_checkout_state.outputs.state || '{}')"
 	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", c.getActionPin("actions/github-script"))}
 	for _, checkout := range checkouts {
 		entry := *checkout.entry
 		snapshot := state + "." + checkout.key
-		present := &ExpressionNode{Expression: snapshot + "[0].sha != ''"}
+		present := &conditions.ExpressionNode{Expression: snapshot + "[0].sha != ''"}
 		entry.cleanCreds = false
 		entry.fetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
 		entry.ref = "${{ " + snapshot + "[0].sha }}"

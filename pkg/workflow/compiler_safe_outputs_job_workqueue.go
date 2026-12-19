@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func (c *compilerInputs) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
@@ -77,7 +78,7 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 		staged = data.SafeOutputs.Staged
 	}
 	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-		if isExpression(*value) {
+		if conditions.IsExpression(*value) {
 			env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: "+*value+"\n")
 		} else {
 			env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: \"true\"\n")

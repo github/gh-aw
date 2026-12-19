@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -150,8 +151,8 @@ func extractCustomJobTimeoutMinutes(job *Job, jobName string, configMap map[stri
 			return fmt.Errorf("job '%s' timeout-minutes must be a positive integer; expressions are not supported", jobName)
 		}
 		// isExpression validates full GitHub Actions expression syntax (${{
-		// ... }}) and is defined in expression_patterns.go.
-		if isExpression(v) {
+		// ... }}) and is defined in the conditions package.
+		if conditions.IsExpression(v) {
 			job.TimeoutMinutes = 0
 			job.TimeoutMinutesExpression = v
 		} else {

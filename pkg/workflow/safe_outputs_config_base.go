@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // parseBaseSafeOutputConfig parses common fields (max, github-token, github-app, staged) from a config map.
@@ -21,7 +22,7 @@ func (c *Compiler) parseBaseSafeOutputConfig(configMap map[string]any, config *B
 		switch v := max.(type) {
 		case string:
 			// Accept GitHub Actions expression strings
-			if isExpression(v) {
+			if conditions.IsExpression(v) {
 				safeOutputsConfigLog.Printf("Parsed max as GitHub Actions expression: %s", v)
 				config.Max = &v
 			}

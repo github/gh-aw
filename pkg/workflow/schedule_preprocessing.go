@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -195,7 +196,7 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 				schedulePreprocessingLog.Printf("Setting if condition from trigger shorthand: %s", condition)
 				// Merge with any existing if condition, stripping any ${{ }} wrapper first
 				if existing, ok := frontmatter["if"].(string); ok && existing != "" {
-					existing = stripExpressionWrapper(existing)
+					existing = conditions.StripExpressionWrapper(existing)
 					frontmatter["if"] = "(" + existing + ") && (" + condition + ")"
 				} else {
 					frontmatter["if"] = condition

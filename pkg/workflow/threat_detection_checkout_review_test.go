@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
@@ -21,12 +22,12 @@ func detectionReviewSteps(t *testing.T, content string) []map[string]any {
 	return document.Steps
 }
 
-func evaluateDetectionReviewGate(t *testing.T, node ConditionNode, values map[string]string) bool {
+func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, values map[string]string) bool {
 	t.Helper()
-	if and, ok := node.(*AndNode); ok {
+	if and, ok := node.(*conditions.AndNode); ok {
 		return evaluateDetectionReviewGate(t, and.Left, values) && evaluateDetectionReviewGate(t, and.Right, values)
 	}
-	if expression, ok := node.(*ExpressionNode); ok {
+	if expression, ok := node.(*conditions.ExpressionNode); ok {
 		switch expression.Expression {
 		case "true":
 			return true
@@ -43,7 +44,7 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 	for _, index := range []int{1, 2} {
 		condition := steps[index]["if"].(string)
 		require.Contains(t, condition, "steps.checkout-validate-0.outcome == 'success'")
-		node, err := ParseExpression(condition)
+		node, err := conditions.ParseExpression(condition)
 		require.NoError(t, err)
 		for _, outcome := range []string{"success", "failure", "skipped", "cancelled", ""} {
 			values := map[string]string{"steps.checkout-validate-0.outcome": outcome, "steps.checkout-validate-0.conclusion": "success"}
@@ -71,7 +72,7 @@ func TestCustomDetectionCredentialGateConditionFormats(t *testing.T) {
 			require.Equal(t, original, input["if"], "generation must not mutate the source map")
 			condition := steps[0]["if"].(string)
 			require.NotContains(t, condition, "${{")
-			node, err := ParseExpression(condition)
+			node, err := conditions.ParseExpression(condition)
 			require.NoError(t, err)
 			for _, outcome := range []string{"success", "failure", "skipped", "cancelled", ""} {
 				want := outcome == "success" && original != false

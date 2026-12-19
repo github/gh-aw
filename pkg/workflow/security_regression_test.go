@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -84,7 +85,7 @@ func TestSecurityTemplateInjectionPrevention(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateExpressionSafety(tt.content)
+			err := conditions.ValidateExpressionSafety(tt.content)
 
 			if tt.shouldBlock && err == nil {
 				t.Errorf("Security violation: %s - %s was not blocked", tt.name, tt.description)
@@ -133,7 +134,7 @@ func TestSecurityCommandInjectionPrevention(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateExpressionSafety(tt.content)
+			err := conditions.ValidateExpressionSafety(tt.content)
 
 			if tt.shouldBlock && err == nil {
 				t.Errorf("Security violation: %s - %s was not blocked", tt.name, tt.description)
@@ -262,7 +263,7 @@ func TestSecurityDoSViaLargeInputs(t *testing.T) {
 
 			// The parser should handle these without panic or timeout
 			// We don't require a specific result, just that it doesn't hang
-			err := validateExpressionSafety(content)
+			err := conditions.ValidateExpressionSafety(content)
 			_ = err // We don't care about the result, just that it completes
 		})
 	}
@@ -410,7 +411,7 @@ func TestSecurityUnauthorizedAccess(t *testing.T) {
 
 	for _, tt := range unauthorizedPatterns {
 		t.Run(tt.description, func(t *testing.T) {
-			err := validateExpressionSafety(tt.pattern)
+			err := conditions.ValidateExpressionSafety(tt.pattern)
 			if err == nil {
 				t.Errorf("Security violation: %s should be blocked", tt.pattern)
 			}
@@ -455,7 +456,7 @@ func TestSecurityTokenLeakage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateExpressionSafety(tt.content)
+			err := conditions.ValidateExpressionSafety(tt.content)
 
 			if tt.shouldBlock && err == nil {
 				t.Errorf("Security violation: %s - %s", tt.name, tt.description)
@@ -769,7 +770,7 @@ func TestSecurityRegressionKnownVulnerabilities(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateExpressionSafety(tt.content)
+			err := conditions.ValidateExpressionSafety(tt.content)
 
 			if tt.shouldBlock && err == nil {
 				t.Errorf("Regression: %s - %s should be blocked", tt.name, tt.description)

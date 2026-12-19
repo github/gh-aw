@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var (
@@ -28,7 +29,7 @@ func mcpConfigExpressionDiagnosticsAtPath(configPath string, config map[string]a
 			} else {
 				rendered, _ = replaceMCPExpressions(value, preserveLegacy)
 			}
-			if ExpressionPattern.MatchString(rendered) {
+			if conditions.ExpressionPattern.MatchString(rendered) {
 				return fmt.Errorf("%s: unsupported Actions expression in MCP configuration; use a supported expression in an expression-enabled field or supply a fully evaluated value", path)
 			}
 			normalized := normalizeMCPShellReferences(rendered)
@@ -83,7 +84,7 @@ func inspectMCPStringValues(path string, value any, inspect func(string, string)
 }
 
 func hasUnsupportedMCPShellExpansion(value string) bool {
-	literal := ExpressionPattern.ReplaceAllString(value, "__GH_AW_ACTIONS_VALUE__")
+	literal := conditions.ExpressionPattern.ReplaceAllString(value, "__GH_AW_ACTIONS_VALUE__")
 	escaped := false
 	for i, ch := range literal {
 		if escaped {

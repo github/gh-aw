@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -47,7 +48,7 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[str
 	filtersLog.Printf("Found draft filter configuration: draft=%v", draftBool)
 
 	// Generate conditional logic based on draft value using expression nodes
-	var draftCondition ConditionNode
+	var draftCondition conditions.ConditionNode
 	if draftBool {
 		// draft: true - include only draft PRs
 		// The condition should be true for non-pull_request events or for draft pull_requests
@@ -59,7 +60,7 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[str
 			BuildPropertyAccess("github.event.pull_request.draft"),
 			BuildBooleanLiteral(true),
 		)
-		draftCondition = &OrNode{
+		draftCondition = &conditions.OrNode{
 			Left:  notPullRequestEvent,
 			Right: isDraftPR,
 		}
@@ -74,7 +75,7 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[str
 			BuildPropertyAccess("github.event.pull_request.draft"),
 			BuildBooleanLiteral(false),
 		)
-		draftCondition = &OrNode{
+		draftCondition = &conditions.OrNode{
 			Left:  notPullRequestEvent,
 			Right: isNotDraftPR,
 		}
@@ -152,7 +153,7 @@ func (c *Compiler) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 		)
 	}
 
-	forkCondition := &OrNode{
+	forkCondition := &conditions.OrNode{
 		Left:  notPullRequestEvent,
 		Right: allowedForksCondition,
 	}
@@ -328,7 +329,7 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 }
 
 func (c *Compiler) applyLabelFilter(data *WorkflowData) {
-	var labelConditions []ConditionNode
+	var labelConditions []conditions.ConditionNode
 	for _, filter := range data.Triggers.LabelFilters {
 		// Build condition for this event section
 		// The condition should be:
@@ -336,7 +337,7 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 		// (event_name != 'issues' OR action != 'unlabeled' OR label.name in names)
 
 		// For each label name, create a condition
-		var labelNameConditions []ConditionNode
+		var labelNameConditions []conditions.ConditionNode
 		for _, labelName := range filter.Names {
 			labelNameConditions = append(labelNameConditions, BuildEquals(
 				BuildPropertyAccess("github.event.label.name"),
@@ -345,15 +346,15 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 		}
 
 		// Combine label name conditions with OR
-		var labelNameMatch ConditionNode
+		var labelNameMatch conditions.ConditionNode
 		if len(labelNameConditions) == 1 {
 			labelNameMatch = labelNameConditions[0]
 		} else {
-			labelNameMatch = &DisjunctionNode{Terms: labelNameConditions}
+			labelNameMatch = &conditions.DisjunctionNode{Terms: labelNameConditions}
 		}
 
 		// Build conditions for labeled and unlabeled
-		var sectionCondition ConditionNode
+		var sectionCondition conditions.ConditionNode
 
 		if filter.Labeled && filter.Unlabeled {
 			// Both labeled and unlabeled: check for either action
@@ -373,10 +374,10 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 			)
 
 			// (event_name != 'issues') OR (action != 'labeled' AND action != 'unlabeled') OR (label.name matches)
-			notLabelAction := &AndNode{Left: notLabeledAction, Right: notUnlabeledAction}
-			sectionCondition = &OrNode{
+			notLabelAction := &conditions.AndNode{Left: notLabeledAction, Right: notUnlabeledAction}
+			sectionCondition = &conditions.OrNode{
 				Left: notThisEvent,
-				Right: &OrNode{
+				Right: &conditions.OrNode{
 					Left:  notLabelAction,
 					Right: labelNameMatch,
 				},
@@ -394,9 +395,9 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 			)
 
 			// (event_name != 'issues') OR (action != 'labeled') OR (label.name matches)
-			sectionCondition = &OrNode{
+			sectionCondition = &conditions.OrNode{
 				Left: notThisEvent,
-				Right: &OrNode{
+				Right: &conditions.OrNode{
 					Left:  notLabeledAction,
 					Right: labelNameMatch,
 				},
@@ -414,9 +415,9 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 			)
 
 			// (event_name != 'issues') OR (action != 'unlabeled') OR (label.name matches)
-			sectionCondition = &OrNode{
+			sectionCondition = &conditions.OrNode{
 				Left: notThisEvent,
-				Right: &OrNode{
+				Right: &conditions.OrNode{
 					Left:  notUnlabeledAction,
 					Right: labelNameMatch,
 				},
@@ -431,14 +432,14 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 	// If we have label conditions, combine them and apply to the workflow
 	if len(labelConditions) > 0 {
 		filtersLog.Printf("Applying label name filters: %d conditions found", len(labelConditions))
-		var finalCondition ConditionNode
+		var finalCondition conditions.ConditionNode
 		if len(labelConditions) == 1 {
 			finalCondition = labelConditions[0]
 		} else {
 			// Combine all conditions with AND
 			finalCondition = labelConditions[0]
 			for i := 1; i < len(labelConditions); i++ {
-				finalCondition = &AndNode{
+				finalCondition = &conditions.AndNode{
 					Left:  finalCondition,
 					Right: labelConditions[i],
 				}

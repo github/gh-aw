@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
@@ -253,7 +254,7 @@ func validateTargetValue(configName, target string) error {
 	}
 
 	// Check if it's a GitHub Actions expression
-	if containsExpression(target) {
+	if conditions.ContainsExpression(target) {
 		safeOutputsTargetValidationLog.Printf("Target for %s is a GitHub Actions expression", configName)
 		return nil
 	}

@@ -3,6 +3,8 @@ package workflow
 import (
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func validateSafeOutputsRequiredAuthors(config *SafeOutputsConfig) error {
@@ -31,7 +33,7 @@ func validateSafeOutputRequiredAuthor(handler, value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("%s cannot be empty or whitespace-only", field)
 	}
-	if hasExpressionMarker(value) && !isExpression(value) {
+	if conditions.HasExpressionMarker(value) && !conditions.IsExpression(value) {
 		return fmt.Errorf("%s must be a complete GitHub Actions expression; mixed literal/expression values are not supported", field)
 	}
 	return nil

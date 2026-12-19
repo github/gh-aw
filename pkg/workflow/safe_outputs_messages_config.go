@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputMessagesLog = logger.New("workflow:safe_outputs_config_messages")
@@ -110,7 +111,7 @@ func parseMentionsConfig(mentions any) *MentionsConfig {
 			safeOutputMessagesLog.Printf("mentions.max: %v", err)
 		} else if maxValue, exists := mentionsMap["max"]; exists {
 			if max, ok := maxValue.(string); ok {
-				if templatableIntValue(&max) >= 1 || isExpression(max) {
+				if templatableIntValue(&max) >= 1 || conditions.IsExpression(max) {
 					config.Max = &max
 				} else {
 					safeOutputMessagesLog.Printf("mentions.max must be at least 1, got %q", max)

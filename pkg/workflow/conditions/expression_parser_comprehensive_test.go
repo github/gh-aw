@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package conditions
 
 import (
 	"strings"
@@ -568,7 +568,7 @@ func TestExpressionSafetyComprehensive(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateExpressionSafety(tt.content)
+			err := ValidateExpressionSafety(tt.content)
 
 			if tt.wantErr && err == nil {
 				t.Errorf("Expected error for %s but got none", tt.description)
@@ -618,7 +618,7 @@ This workflow uses several expressions:
 `
 
 	for b.Loop() {
-		err := validateExpressionSafety(content)
+		err := ValidateExpressionSafety(content)
 		if err != nil {
 			b.Fatalf("Safety validation error: %v", err)
 		}

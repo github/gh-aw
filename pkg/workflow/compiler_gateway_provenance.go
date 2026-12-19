@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -90,7 +91,7 @@ func (jm *JobManager) guardGatewayProvenanceJobs(data *WorkflowData) error {
 		}
 		condition := strings.Join(conditions, " && ")
 		if job.If != "" {
-			existing := stripExpressionWrapper(job.If)
+			existing := cond.StripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
 				return fmt.Errorf("jobs.%s.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper", name)
 			}

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var tokenLog = logger.New("workflow:github_token")
@@ -20,8 +21,8 @@ func wrapGitHubExpression(expression string) string {
 
 func combineTokenExpressions(primaryExpression, fallbackExpression string) string {
 	combined := BuildOr(
-		&ExpressionNode{Expression: stripExpressionWrapper(primaryExpression)},
-		&ExpressionNode{Expression: stripExpressionWrapper(fallbackExpression)},
+		&conditions.ExpressionNode{Expression: conditions.StripExpressionWrapper(primaryExpression)},
+		&conditions.ExpressionNode{Expression: conditions.StripExpressionWrapper(fallbackExpression)},
 	)
 	return wrapGitHubExpression(RenderCondition(combined))
 }
