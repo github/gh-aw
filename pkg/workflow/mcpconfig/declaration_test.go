@@ -9,6 +9,23 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
+func TestNonMapDeclarationAndInventory(t *testing.T) {
+	if decl := ReadDeclaration(false); decl.CustomFields["value"] != false {
+		t.Fatalf("lost scalar declaration: %+v", decl)
+	}
+	if server, found := DecodeInventory(map[string]any{"github": false})["github"]; !found || server != nil {
+		t.Fatalf("expected a nil entry for a refused server, got %v (found %t)", server, found)
+	}
+}
+
+func TestLocalTransport(t *testing.T) {
+	raw := map[string]any{"type": "local", "command": "custom"}
+	conn, err := DecodeConnection(raw, "example")
+	if err != nil || conn.Type != "stdio" || ReadDeclaration(raw).Type != "local" {
+		t.Fatalf("local transport: %+v, %v", conn, err)
+	}
+}
+
 func TestDeclarationAndConnection(t *testing.T) {
 	raw := map[string]any{"command": "npx", "args": []any{"example", "--stdio"}}
 	conn, err := DecodeConnection(raw, "example")
