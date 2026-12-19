@@ -258,7 +258,7 @@ describe("generate_aw_info.cjs", () => {
     const signature = `sha256:${"c".repeat(64)}`;
     vi.stubEnv("GH_AW_SPLIT_SIGNATURE", signature);
     vi.stubEnv("GH_AW_SPLIT_FORMAT_VERSION", "1");
-    vi.stubEnv("GH_AW_SPLIT_CALLEE_VERSION", "v2.0.0");
+    vi.stubEnv("GH_AW_INFO_CLI_VERSION", "v2.0.0");
     vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
     await main(mockCore, mockContext);
     expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).toMatchObject({
