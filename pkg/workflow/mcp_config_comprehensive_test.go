@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 // TestMapToolConfigGetString tests the GetString method of MapToolConfig
@@ -620,7 +621,7 @@ func TestGetMCPConfigStdioTypeInference(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test-tool")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test-tool")
 
 			if tt.wantError {
 				if err == nil {
@@ -634,7 +635,7 @@ func TestGetMCPConfigStdioTypeInference(t *testing.T) {
 			}
 
 			if result.Type != tt.expectedType {
-				t.Errorf("getMCPConfig() type = %q, want %q", result.Type, tt.expectedType)
+				t.Errorf("mcpconfig.DecodeConnection() type = %q, want %q", result.Type, tt.expectedType)
 			}
 		})
 	}
@@ -687,7 +688,7 @@ func TestGetMCPConfigHTTPType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test-tool")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test-tool")
 
 			if tt.wantError {
 				if err == nil {
@@ -701,20 +702,20 @@ func TestGetMCPConfigHTTPType(t *testing.T) {
 			}
 
 			if result.Type != "http" {
-				t.Errorf("getMCPConfig() type = %q, want %q", result.Type, "http")
+				t.Errorf("mcpconfig.DecodeConnection() type = %q, want %q", result.Type, "http")
 			}
 
 			if result.URL != tt.expectedURL {
-				t.Errorf("getMCPConfig() URL = %q, want %q", result.URL, tt.expectedURL)
+				t.Errorf("mcpconfig.DecodeConnection() URL = %q, want %q", result.URL, tt.expectedURL)
 			}
 
 			if len(result.Headers) != len(tt.expectedHeaders) {
-				t.Errorf("getMCPConfig() headers count = %d, want %d", len(result.Headers), len(tt.expectedHeaders))
+				t.Errorf("mcpconfig.DecodeConnection() headers count = %d, want %d", len(result.Headers), len(tt.expectedHeaders))
 			}
 
 			for key, value := range tt.expectedHeaders {
 				if result.Headers[key] != value {
-					t.Errorf("getMCPConfig() headers[%q] = %q, want %q", key, result.Headers[key], value)
+					t.Errorf("mcpconfig.DecodeConnection() headers[%q] = %q, want %q", key, result.Headers[key], value)
 				}
 			}
 		})
@@ -758,13 +759,13 @@ func TestGetMCPConfigWithRegistry(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test-tool")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test-tool")
 			if err != nil {
 				t.Fatalf("Unexpected error: %v", err)
 			}
 
 			if result.Registry != tt.expectedRegistry {
-				t.Errorf("getMCPConfig() Registry = %q, want %q", result.Registry, tt.expectedRegistry)
+				t.Errorf("mcpconfig.DecodeConnection() Registry = %q, want %q", result.Registry, tt.expectedRegistry)
 			}
 		})
 	}
@@ -798,18 +799,18 @@ func TestGetMCPConfigWithProxyArgs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test-tool")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test-tool")
 			if err != nil {
 				t.Fatalf("Unexpected error: %v", err)
 			}
 
 			if len(result.ProxyArgs) != len(tt.expectedProxyArgs) {
-				t.Errorf("getMCPConfig() ProxyArgs count = %d, want %d", len(result.ProxyArgs), len(tt.expectedProxyArgs))
+				t.Errorf("mcpconfig.DecodeConnection() ProxyArgs count = %d, want %d", len(result.ProxyArgs), len(tt.expectedProxyArgs))
 			}
 
 			for i, expected := range tt.expectedProxyArgs {
 				if i < len(result.ProxyArgs) && result.ProxyArgs[i] != expected {
-					t.Errorf("getMCPConfig() ProxyArgs[%d] = %q, want %q", i, result.ProxyArgs[i], expected)
+					t.Errorf("mcpconfig.DecodeConnection() ProxyArgs[%d] = %q, want %q", i, result.ProxyArgs[i], expected)
 				}
 			}
 		})
@@ -853,18 +854,18 @@ func TestGetMCPConfigWithAllowedTools(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test-tool")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test-tool")
 			if err != nil {
 				t.Fatalf("Unexpected error: %v", err)
 			}
 
 			if len(result.Allowed) != len(tt.expectedAllowed) {
-				t.Errorf("getMCPConfig() Allowed count = %d, want %d", len(result.Allowed), len(tt.expectedAllowed))
+				t.Errorf("mcpconfig.DecodeConnection() Allowed count = %d, want %d", len(result.Allowed), len(tt.expectedAllowed))
 			}
 
 			for i, expected := range tt.expectedAllowed {
 				if i < len(result.Allowed) && result.Allowed[i] != expected {
-					t.Errorf("getMCPConfig() Allowed[%d] = %q, want %q", i, result.Allowed[i], expected)
+					t.Errorf("mcpconfig.DecodeConnection() Allowed[%d] = %q, want %q", i, result.Allowed[i], expected)
 				}
 			}
 		})

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -662,7 +663,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 			"version": "1.0.0",
 		}
 
-		config := parseMCPServerConfig(configMap)
+		config := mcpconfig.ReadDeclaration(configMap)
 
 		if config.Command != "node" {
 			t.Errorf("expected command 'node', got %q", config.Command)
@@ -699,7 +700,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 			"toolsets": []any{"repos", "issues"},
 		}
 
-		config := parseMCPServerConfig(configMap)
+		config := mcpconfig.ReadDeclaration(configMap)
 
 		if config.Type != "http" {
 			t.Errorf("expected type 'http', got %q", config.Type)
@@ -724,7 +725,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 			"entrypointArgs": []any{"--config", "/etc/config.json"},
 		}
 
-		config := parseMCPServerConfig(configMap)
+		config := mcpconfig.ReadDeclaration(configMap)
 
 		if config.Container != "ghcr.io/example/mcp-server:latest" {
 			t.Errorf("expected container image, got %q", config.Container)
@@ -742,7 +743,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 			"customField2": 42,
 		}
 
-		config := parseMCPServerConfig(configMap)
+		config := mcpconfig.ReadDeclaration(configMap)
 
 		if config.Command != "node" {
 			t.Errorf("expected command 'node', got %q", config.Command)
@@ -758,7 +759,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 	})
 
 	t.Run("handles nil config", func(t *testing.T) {
-		config := parseMCPServerConfig(nil)
+		config := mcpconfig.ReadDeclaration(nil)
 
 		if config.Command != "" {
 			t.Errorf("expected empty command, got %q", config.Command)
@@ -774,7 +775,7 @@ func TestParseMCPServerConfig(t *testing.T) {
 			"version": 2.0,
 		}
 
-		config := parseMCPServerConfig(configMap)
+		config := mcpconfig.ReadDeclaration(configMap)
 
 		if config.Version != "2" {
 			t.Errorf("expected version '2', got %q", config.Version)

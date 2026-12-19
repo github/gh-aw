@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 )
 
@@ -210,11 +211,11 @@ func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
 	if !found {
 		t.Fatal("Missing update_issue tool schema")
 	}
-	configJSON, err := GetValidationConfigJSONWithDataSchema([]string{"update_issue"}, nil, false, nil)
+	configJSON, err := safeoutputs.GetValidationConfigJSONWithDataSchema([]string{"update_issue"}, nil, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var configs map[string]TypeValidationConfig
+	var configs map[string]safeoutputs.TypeValidationConfig
 	if err := json.Unmarshal([]byte(configJSON), &configs); err != nil {
 		t.Fatal(err)
 	}

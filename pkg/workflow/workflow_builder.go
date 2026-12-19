@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -149,7 +150,7 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	config.ExplicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
 	config.Disabled = collectExplicitlyDisabledTools(result.tools)
 	config.HasExplicitGitHubTool = result.hasExplicitGitHubTool
-	config.ResolvedMCPServers = decodeMCPServerInventory(result.resolvedMCPServers)
+	config.ResolvedMCPServers = mcpconfig.DecodeInventory(result.resolvedMCPServers)
 	return config
 }
 

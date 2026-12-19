@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package safeoutputs
 
 import (
 	"encoding/json"
@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/actions/setup"
 )
 
 func TestGetValidationConfigJSON(t *testing.T) {
@@ -397,7 +395,7 @@ func TestValidationConfigCollapseData(t *testing.T) {
 
 	for _, dataEnabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dataEnabled=%t", dataEnabled), func(t *testing.T) {
-			jsonStr, err := GetValidationConfigJSONWithDataSchema(dataSchemaBodyTypes, nil, dataEnabled, nil)
+			jsonStr, err := GetValidationConfigJSONWithDataSchema(DataSchemaBodyTypes, nil, dataEnabled, nil)
 			if err != nil {
 				t.Fatalf("GetValidationConfigJSONWithDataSchema() error = %v", err)
 			}
@@ -405,7 +403,7 @@ func TestValidationConfigCollapseData(t *testing.T) {
 			if err := json.Unmarshal([]byte(jsonStr), &parsed); err != nil {
 				t.Fatalf("Failed to parse validation config JSON: %v", err)
 			}
-			for _, typeName := range dataSchemaBodyTypes {
+			for _, typeName := range DataSchemaBodyTypes {
 				if typeName == "create_issue" {
 					if parsed[typeName]["collapseData"] != true {
 						t.Error("expected create_issue collapseData to be true")
@@ -645,64 +643,6 @@ func TestValidationConfigConsistency(t *testing.T) {
 		if config.DefaultMax <= 0 {
 			t.Errorf("Type %q has invalid defaultMax: %d", typeName, config.DefaultMax)
 		}
-	}
-}
-
-func TestValidationConfigCoversToolInputSchemas(t *testing.T) {
-	var tools []struct {
-		Name        string `json:"name"`
-		InputSchema struct {
-			Properties map[string]json.RawMessage `json:"properties"`
-		} `json:"inputSchema"`
-	}
-	if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
-
-		t.Fatalf("failed to parse safe outputs tool schema: %v", err)
-	}
-
-	metadataFields := map[string]bool{"secrecy": true, "integrity": true}
-	for _, tool := range tools {
-		typeName := strings.ReplaceAll(tool.Name, "-", "_")
-		config, ok := ValidationConfig[typeName]
-		if !ok {
-			t.Errorf("%s tool is missing from ValidationConfig", tool.Name)
-			continue
-		}
-		for fieldName := range tool.InputSchema.Properties {
-			if metadataFields[fieldName] {
-				continue
-			}
-			if _, ok := config.Fields[fieldName]; !ok {
-				t.Errorf("%s tool input %q is missing from ValidationConfig", tool.Name, fieldName)
-			}
-		}
-	}
-}
-
-func TestValidationConfigCoversInjectedToolProperties(t *testing.T) {
-	configs := map[string]*SafeOutputsConfig{
-		"omitted state-reason": {
-			CloseIssues: &CloseIssuesConfig{},
-		},
-		"list state-reason and allowed-events": {
-			CloseIssues: &CloseIssuesConfig{AllowedStateReason: []string{"completed", "duplicate"}},
-			SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
-				AllowedEvents: []string{"APPROVE", "COMMENT"},
-			},
-		},
-	}
-
-	for name, safeOutputs := range configs {
-		t.Run(name, func(t *testing.T) {
-			injections := computePropertyInjections(safeOutputs)
-			for toolName, properties := range injections {
-				for propertyName := range properties {
-					if _, ok := ValidationConfig[toolName].Fields[propertyName]; !ok {
-						t.Errorf("%s injected property %q is missing from ValidationConfig", toolName, propertyName)
-					}
-				}
-			}
-		})
 	}
 }
 

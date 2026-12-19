@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 // TestMCPErrorMessageQuality verifies that MCP configuration error messages follow
@@ -100,7 +101,7 @@ func TestMCPErrorMessageQuality(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := getMCPConfig(tt.toolConfig, tt.toolName)
+			_, err := mcpconfig.DecodeConnection(tt.toolConfig, tt.toolName)
 
 			if tt.expectError {
 				if err == nil {
@@ -373,7 +374,7 @@ func TestMCPErrorMessageStructure(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.description, func(t *testing.T) {
-			_, err := getMCPConfig(tc.toolConfig, tc.toolName)
+			_, err := mcpconfig.DecodeConnection(tc.toolConfig, tc.toolName)
 			if err == nil {
 				t.Fatal("Expected error but got none")
 			}

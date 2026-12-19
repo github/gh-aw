@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var dockerLog = logger.New("workflow:docker")
@@ -173,7 +174,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 		if mcpConfig, ok := toolValue.(map[string]any); ok {
 			if hasMcp, _ := hasMCPConfig(mcpConfig); hasMcp {
 				// Check if this tool uses a container
-				if mcpConf, err := getMCPConfig(mcpConfig, toolName); err == nil {
+				if mcpConf, err := mcpconfig.DecodeConnection(mcpConfig, toolName); err == nil {
 					// Check for direct container field
 					if mcpConf.Container != "" {
 						image := mcpConf.Container

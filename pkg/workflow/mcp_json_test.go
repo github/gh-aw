@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/types"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 func TestGetMCPConfig(t *testing.T) {
@@ -82,10 +83,10 @@ func TestGetMCPConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := getMCPConfig(tt.toolConfig, "test")
+			result, err := mcpconfig.DecodeConnection(tt.toolConfig, "test")
 
 			if tt.wantErr != (err != nil) {
-				t.Errorf("getMCPConfig() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("mcpconfig.DecodeConnection() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 
@@ -98,13 +99,13 @@ func TestGetMCPConfig(t *testing.T) {
 					len(result.Args) != len(tt.expected.Args) ||
 					len(result.Env) != len(tt.expected.Env) ||
 					len(result.Headers) != len(tt.expected.Headers) {
-					t.Errorf("getMCPConfig() = %+v, want %+v", result, tt.expected)
+					t.Errorf("mcpconfig.DecodeConnection() = %+v, want %+v", result, tt.expected)
 				}
 
 				// Check args array
 				for i, arg := range result.Args {
 					if i < len(tt.expected.Args) && arg != tt.expected.Args[i] {
-						t.Errorf("getMCPConfig() args[%d] = %v, want %v", i, arg, tt.expected.Args[i])
+						t.Errorf("mcpconfig.DecodeConnection() args[%d] = %v, want %v", i, arg, tt.expected.Args[i])
 					}
 				}
 			}
@@ -123,9 +124,9 @@ func TestGetMCPConfigWithAuth(t *testing.T) {
 			},
 		}
 
-		result, err := getMCPConfig(toolConfig, "my-server")
+		result, err := mcpconfig.DecodeConnection(toolConfig, "my-server")
 		if err != nil {
-			t.Fatalf("getMCPConfig() unexpected error: %v", err)
+			t.Fatalf("mcpconfig.DecodeConnection() unexpected error: %v", err)
 		}
 
 		if result.Auth == nil {
@@ -148,9 +149,9 @@ func TestGetMCPConfigWithAuth(t *testing.T) {
 			},
 		}
 
-		result, err := getMCPConfig(toolConfig, "my-server")
+		result, err := mcpconfig.DecodeConnection(toolConfig, "my-server")
 		if err != nil {
-			t.Fatalf("getMCPConfig() unexpected error: %v", err)
+			t.Fatalf("mcpconfig.DecodeConnection() unexpected error: %v", err)
 		}
 
 		if result.Auth == nil {
@@ -170,9 +171,9 @@ func TestGetMCPConfigWithAuth(t *testing.T) {
 			"url":  "https://my-server.example.com/mcp",
 		}
 
-		result, err := getMCPConfig(toolConfig, "my-server")
+		result, err := mcpconfig.DecodeConnection(toolConfig, "my-server")
 		if err != nil {
-			t.Fatalf("getMCPConfig() unexpected error: %v", err)
+			t.Fatalf("mcpconfig.DecodeConnection() unexpected error: %v", err)
 		}
 
 		if result.Auth != nil {

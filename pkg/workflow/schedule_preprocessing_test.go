@@ -5,6 +5,7 @@ package workflow
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1645,7 +1646,7 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 							names = append(names, s)
 						}
 					}
-					if !slicesEqual(names, tt.wantLabelNames) {
+					if !slices.Equal(names, tt.wantLabelNames) {
 						t.Errorf("expected names %v, got %v", tt.wantLabelNames, names)
 					}
 				}
