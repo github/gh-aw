@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,19 +24,45 @@ func mergeSplitGrant(grants map[string]string, scope, level string) {
 }
 
 type publishedSplit struct {
-	Permissions map[string]string    `yaml:"permissions"`
-	On          map[string]splitCall `yaml:"on"`
-	Jobs        map[string]struct {
-		Needs       any               `yaml:"needs"`
-		If          string            `yaml:"if"`
-		Permissions map[string]string `yaml:"permissions"`
-		Uses        string            `yaml:"uses"`
-		Steps       []struct {
-			Run  string            `yaml:"run"`
-			Uses string            `yaml:"uses"`
-			Env  map[string]string `yaml:"env"`
-		} `yaml:"steps"`
-	} `yaml:"jobs"`
+	Permissions map[string]string            `yaml:"permissions"`
+	On          map[string]splitCall         `yaml:"on"`
+	Jobs        map[string]publishedSplitJob `yaml:"jobs"`
+}
+
+type publishedSplitJob struct {
+	RunsOn      any               `yaml:"runs-on"`
+	Needs       any               `yaml:"needs"`
+	If          string            `yaml:"if"`
+	Permissions map[string]string `yaml:"permissions"`
+	Uses        string            `yaml:"uses"`
+	Steps       []struct {
+		Run   string            `yaml:"run"`
+		Uses  string            `yaml:"uses"`
+		Env   map[string]string `yaml:"env"`
+		Extra map[string]any    `yaml:",inline"`
+	} `yaml:"steps"`
+	Extra map[string]any `yaml:",inline"`
+}
+
+// Compare the whole format-1 gate, including execution controls, to the
+// compiler's template. Only the runner varies independently of the contract.
+func verifySplitGate(gate publishedSplitJob, signature string, events []string) error {
+	for _, event := range events {
+		if !splitEventName.MatchString(event) {
+			return fmt.Errorf("unsupported split event %q", event)
+		}
+	}
+	var expected map[string]publishedSplitJob
+	template := fmt.Sprintf(splitGate, "runs-on: null", signature, splitFormatVersion, strings.Join(events, "|"))
+	if err := decodeSplitYAML([]byte(template), &expected); err != nil {
+		return err
+	}
+	want := expected["split_contract"]
+	want.RunsOn = gate.RunsOn
+	if gate.RunsOn == nil || !reflect.DeepEqual(gate, want) {
+		return errors.New("missing or inconsistent published split entry point")
+	}
+	return nil
 }
 
 func hasSplitGuard(condition string) bool {
@@ -50,39 +77,41 @@ func hasSplitGuard(condition string) bool {
 
 // Reconstruct the contract from the published workflow, not a local source
 // checkout or the compiler version advertised by its header.
-func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, error) {
+func verifyPublishedSplit(content []byte, m *SplitMetadata, deps *SplitDependencies) (splitContract, error) {
 	var doc publishedSplit
 	var c splitContract
 	if err := decodeSplitYAML(content, &doc); err != nil {
 		return c, err
 	}
-	gate := doc.Jobs["split_contract"]
 	call, ok := doc.On["workflow_call"]
-	if len(doc.On) != 1 || !ok || doc.Permissions == nil || len(doc.Permissions) != 0 ||
-		gate.Needs != nil || gate.If != "" || len(gate.Permissions) != 0 ||
-		len(gate.Steps) != 1 || !strings.Contains(gate.Steps[0].Run, "SPLIT_CONTRACT_INCOMPATIBLE") || gate.Steps[0].Env["EXPECTED_SIGNATURE"] != m.SplitSignature ||
-		gate.Steps[0].Env["EXPECTED_FORMAT"] != strconv.Itoa(splitFormatVersion) ||
-		gate.Steps[0].Env["RECEIVED_SIGNATURE"] != "${{ inputs.split_signature }}" ||
-		gate.Steps[0].Env["RECEIVED_FORMAT"] != "${{ inputs.split_format_version }}" {
+	if len(doc.On) != 1 || !ok || doc.Permissions == nil || len(doc.Permissions) != 0 {
 		return c, errors.New("missing or inconsistent published split entry point")
 	}
 	if call.Secrets == nil {
 		call.Secrets = map[string]splitSecret{}
 	}
 	events, _ := m.SplitTriggers["on"].(map[string]any)
+	expected, err := splitInterface(events, nil)
+	if err != nil {
+		return c, err
+	}
+	if !reflect.DeepEqual(expected.Inputs, call.Inputs) {
+		return c, errors.New("published split dispatch inputs differ from the workflow_call interface")
+	}
 	c = newSplitContract(call, events, map[string]string{})
-	if strings.Join(c.Events, "|") != gate.Steps[0].Env["ALLOWED_EVENTS"] {
-		return c, errors.New("published split event set differs from the activation gate")
+	if err := verifySplitGate(doc.Jobs["split_contract"], m.SplitSignature, c.Events); err != nil {
+		return c, err
 	}
 	for name, job := range doc.Jobs {
-		if name != "split_contract" {
-			needs, err := slicedecode.StringOrList(job.Needs, "jobs."+name+".needs")
-			if err != nil {
-				return c, err
-			}
-			if !slices.Contains(needs, "split_contract") || !hasSplitGuard(job.If) {
-				return c, fmt.Errorf("jobs.%s is not guarded by the split contract", name)
-			}
+		if name == "split_contract" {
+			continue
+		}
+		needs, err := slicedecode.StringOrList(job.Needs, "jobs."+name+".needs")
+		if err != nil {
+			return c, err
+		}
+		if !slices.Contains(needs, "split_contract") || !hasSplitGuard(job.If) {
+			return c, fmt.Errorf("jobs.%s is not guarded by the split contract", name)
 		}
 		if job.Uses != "" {
 			return c, errors.New("nested split workflow calls are unsupported")
@@ -90,6 +119,9 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, erro
 		for _, step := range job.Steps {
 			if strings.HasPrefix(step.Uses, "./") {
 				return c, errors.New("split compilation requires remote actions; use release mode")
+			}
+			if deps != nil {
+				deps.add(name, step.Uses, step.Env)
 			}
 		}
 		for scope, level := range job.Permissions {
@@ -105,15 +137,17 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata) (splitContract, erro
 
 // SplitCallerPlan shares the verified contract, never a target's scattered cron.
 type SplitCallerPlan struct {
-	header    string
-	events    map[string]any
-	caller    splitCallerFields
-	schedules []string
+	Dependencies SplitDependencies
+	header       string
+	events       map[string]any
+	caller       splitCallerFields
+	schedules    []string
 }
 
 type splitCallerFields struct {
 	RunName     any               `yaml:"run-name,omitempty"`
 	Permissions map[string]string `yaml:"permissions"`
+	Name        any               `yaml:"name,omitempty"`
 	Concurrency any               `yaml:"concurrency,omitempty"`
 	Jobs        map[string]any    `yaml:"jobs"`
 }
@@ -130,7 +164,8 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 	if m == nil || m.SplitRole != "callee" || m.SplitFormatVersion != splitFormatVersion {
 		return nil, errors.New("expected a compatible central lock published with compile --split")
 	}
-	c, err := verifyPublishedSplit(callee, m)
+	var deps SplitDependencies
+	c, err := verifyPublishedSplit(callee, m, &deps)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +208,7 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 	caller := splitCallerFields{
 		RunName:     m.SplitTriggers["run-name"],
 		Permissions: map[string]string{},
+		Name:        m.SplitTriggers["name"],
 		Concurrency: m.SplitTriggers["concurrency"],
 		Jobs:        map[string]any{"agentic": job},
 	}
@@ -184,7 +220,7 @@ func NewSplitCallerPlan(callee []byte, repository, path, ref, compilerVersion st
 	if err != nil {
 		return nil, err
 	}
-	return &SplitCallerPlan{header: header, events: on, caller: caller, schedules: m.SplitSchedules}, nil
+	return &SplitCallerPlan{Dependencies: deps, header: header, events: on, caller: caller, schedules: m.SplitSchedules}, nil
 }
 
 func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -103,6 +104,10 @@ func prepareSplitDeployment(cmd *cobra.Command, specs []string, target string) (
 		d.report(target, "compilation_failed")
 		return nil, fmt.Errorf("cannot generate split caller from %s/%s@%s: %w", repo, path, ref, err)
 	}
+	if bound := d.plan.Dependencies.GatewayWorkflowPath; bound != "" && d.path != bound {
+		d.report(target, "compilation_failed")
+		return nil, fmt.Errorf("gateway-dispatch admission requires caller path %q; cannot deploy %s with a different --name", bound, d.path)
+	}
 	if err := d.loadSharingPolicy(cmd.Context()); err != nil {
 		d.report(target, "reusable_workflow_inaccessible")
 		return nil, err
@@ -126,8 +131,7 @@ func (d *splitDeployment) api(ctx context.Context, repo, suffix string, flags ..
 func (d *splitDeployment) loadSharingPolicy(ctx context.Context) error {
 	visibility, err := d.api(ctx, d.repo, "", "--jq", ".visibility")
 	if err != nil {
-		warnSplitAccess(d.repo, "central repository visibility", err)
-		return nil
+		return fmt.Errorf("cannot verify central repository visibility in %s: %w", d.repo, err)
 	}
 	d.visibility = strings.TrimSpace(string(visibility))
 	switch d.visibility {
@@ -135,17 +139,19 @@ func (d *splitDeployment) loadSharingPolicy(ctx context.Context) error {
 		return nil
 	case "private", "internal":
 	default:
-		warnSplitAccess(d.repo, "central repository visibility", nil)
-		return nil
+		return fmt.Errorf("unknown central repository visibility in %s", d.repo)
 	}
 	access, err := d.api(ctx, d.repo, "/actions/permissions/access", "--jq", ".access_level")
+	if err != nil {
+		return fmt.Errorf("cannot verify reusable workflow sharing in %s: %w", d.repo, err)
+	}
 	d.access = strings.TrimSpace(string(access))
 	switch d.access {
 	case "none":
 		return fmt.Errorf("%s does not share reusable workflows; check Settings → Actions → General → Access", d.repo)
 	case "organization", "user", "enterprise":
 	default:
-		warnSplitAccess(d.repo, "reusable workflow sharing (Access)", err)
+		return fmt.Errorf("unknown reusable workflow sharing level in %s; check Settings → Actions → General → Access", d.repo)
 	}
 	return nil
 }
@@ -181,6 +187,14 @@ func (d *splitDeployment) checkAccess(ctx context.Context, target string) error 
 		if !sameSplitOwner(d.repo, target) {
 			return fmt.Errorf("the local_only Actions policy in %s does not allow external reusable workflows from %s", target, d.repo)
 		}
+		for _, repo := range d.plan.Dependencies.ActionRepositories {
+			if !sameSplitOwner(repo, target) {
+				return fmt.Errorf("the local_only Actions policy in %s does not allow actions from %s used by %s", target, repo, d.repo)
+			}
+		}
+		if d.plan.Dependencies.UnverifiedActions {
+			warnSplitAccess(target, "whether local_only permits all actions used by "+d.repo, nil)
+		}
 	default:
 		warnSplitAccess(target, "whether the Actions allowlist permits "+d.repo, nil)
 	}
@@ -205,12 +219,15 @@ func (d *splitDeployment) checkSharing(ctx context.Context, target string) error
 		}
 	}
 	targetVisibility, err := d.api(ctx, target, "", "--jq", ".visibility")
+	if err != nil {
+		return fmt.Errorf("cannot verify target visibility in %s: %w", target, err)
+	}
 	dest := strings.TrimSpace(string(targetVisibility))
 	if dest == "public" || (dest == "internal" && d.visibility == "private") {
 		return fmt.Errorf("%s repository %s cannot call a %s workflow in %s", dest, target, d.visibility, d.repo)
 	}
 	if dest != "private" && dest != "internal" {
-		warnSplitAccess(target, "target visibility", err)
+		return fmt.Errorf("unknown target visibility in %s", target)
 	}
 	return nil
 }
@@ -220,7 +237,7 @@ func deploySplitCaller(ctx context.Context, target string, opts AddOptions) (str
 		return "", err
 	}
 	d := opts.splitDeploy
-	reason, err := d.install(ctx, target)
+	reason, err := d.install(ctx, target, opts.Force)
 	if err != nil {
 		return "", err
 	}
@@ -318,7 +335,7 @@ func (d *splitDeployment) compatiblePR(ctx context.Context, slug string, caller 
 	return 0, nil
 }
 
-func (d *splitDeployment) install(ctx context.Context, target string) (string, error) {
+func (d *splitDeployment) install(ctx context.Context, target string, force bool) (string, error) {
 	root, err := os.OpenRoot(".")
 	if err != nil {
 		return "", err
@@ -345,6 +362,13 @@ func (d *splitDeployment) install(ctx context.Context, target string) (string, e
 	existing, err := root.ReadFile(d.path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
+	}
+	if err == nil && !force {
+		// A damaged signature is repairable, but an unrelated workflow is not ours to replace.
+		m, err := workflow.ReadLockMetadataHeader(bytes.NewReader(existing))
+		if err != nil || m == nil || m.SplitMetadata == nil || m.CompilationMode != "split" || m.SplitRole != "caller" {
+			return "", fmt.Errorf("%s already exists and is not an identifiable split caller; use --name to choose another path or --force to overwrite", d.path)
+		}
 	}
 	slug, _ := repoutil.NormalizeRepoForAPI(target)
 	caller, err := d.plan.Render(slug, strings.TrimSuffix(d.path, ".lock.yml")+".md")

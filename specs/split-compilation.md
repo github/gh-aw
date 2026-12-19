@@ -22,6 +22,8 @@ assembly, and emit `.github/workflows/NAME.lock.yml`. Maintainers MUST publish
 this reusable workflow before deploying its callers. They SHOULD review source
 and central lock changes in the same PR and enforce split compilation in CI.
 No central event other than `workflow_call` may start the implementation.
+Recompilation MUST preserve an existing callee's split mode unless the caller
+explicitly requests ordinary compilation (`gh aw compile --split=false NAME`).
 
 The compiler MUST build the ordinary event-aware job graph, including access,
 activation context, sandbox, firewall, prompts, engines, tools, MCP configuration,
@@ -34,7 +36,8 @@ grants and forwarding, metadata, and one call to the published lock.
 Version 1 requires portable jobs. Local actions, runtime source imports,
 repository-only imports, external agent or skill files, SDK staging, custom
 jobs or steps, MCP scripts, local MCP commands or host mounts, nested workflow
-calls, work queues, separate command routers,
+calls, work queues, separate command routers, adaptive routing,
+dispatch-based continuations, GitHub Enterprise Server compatibility mode,
 dynamic secret selection, dynamic network inputs, trial mode and full Markdown
 stale checks MUST be rejected rather than resolved in the consumer. Runtime
 scripts supplied by setup MUST come from the referenced runtime, not a local
@@ -46,8 +49,8 @@ admission, version checks or fork protections.
 
 The compiler MUST lower `on` using normal trigger compilation, including
 filters, slash-command event expansion and compiler-managed dispatch inputs.
-It MUST export the resulting event definitions, workflow `concurrency` and
-`run-name` as the caller plan. Job concurrency, event-specific conditions,
+It MUST preserve the compiled workflow `name`, event definitions, workflow
+`concurrency` and `run-name` in the caller. Job concurrency, event-specific conditions,
 slash-command matching and authorization MUST remain on the original jobs.
 The caller MUST use the original GitHub event; a synthetic dispatch MUST NOT
 replace it. `--split-events` selects a nonempty subset by **compiled** event
@@ -60,6 +63,8 @@ The callee MUST declare required string inputs `split_signature` and
 `inputs`, preserving boolean, number and string types; choice and environment
 selectors yield strings. Typed, required or nonempty-default manual inputs
 MUST use dispatch-only triggers in v1 to avoid coercion on other events.
+Deployment MUST verify that the published dispatch metadata produces the
+declared call input types, required flags and defaults.
 Split compilation MUST reject an existing `workflow_call` trigger, even alongside
 other events. The compiler owns the entire reusable interface and MUST NOT
 merge or replace an authored one. Collisions with protocol names MUST fail. The caller consumes no
@@ -89,7 +94,7 @@ The following additional fields define the split relationship:
 | `split_callee` (caller) | object with `repository`, `path` and exact `ref` strings |
 | `source` (caller) | `repository/path@ref`, identical to `jobs.agentic.uses` |
 | `split_events` (caller) | sorted selected event names |
-| `split_triggers` (callee) | object with `on` and optional `concurrency` and `run-name` |
+| `split_triggers` (callee) | object with `on` and optional `name`, `concurrency` and `run-name` |
 | `split_schedules` (callee) | aligned fuzzy cron strings, empty string for fixed cron; absent without schedules |
 
 Implementations MUST hash the UTF-8 bytes of the following closed record
@@ -128,11 +133,14 @@ expected and received identifiers, caller and callee, event and redeployment
 instructions. GitHub itself rejects missing required arguments before any
 callee job can produce a diagnostic. Empty or malformed delivered values MUST
 fail in the gate. These identifiers are public and MUST NOT authenticate callers.
+Deployment MUST verify the format-1 gate script and its execution controls,
+not just the presence of the diagnostic message.
 
 Run information and unified sessions MUST use execution evidence: caller ref,
 `job.workflow_ref`, `job.workflow_sha`, contract identifiers, callee compiler
 and runtime versions where available. Logs and audit MUST NOT reconstruct
 missing historical values by dereferencing today's branch or tag.
+Agent-written `aw_info.json` MUST NOT establish split provenance.
 
 ## 5. Deployment and upgrades
 
@@ -151,7 +159,10 @@ as Actions sharing authorization. Public targets require public sources;
 internal targets admit public or authorized internal sources; private targets
 also admit authorized private sources. Nonpublic sharing requires the applicable
 owner or enterprise relationship and repository access settings. The CLI MUST
-reject known denials and report unverified relationships and allowlists;
+stop if it cannot determine source visibility or, for nonpublic sources,
+the sharing level or target visibility. A `local_only` policy applies to
+the callee and the actions it references. The CLI MUST reject known
+denials and report unverified relationships and allowlists;
 operators MUST verify outstanding policies before merging. Public reuse across
 unrelated organizations remains subject to target policy.
 
@@ -161,9 +172,14 @@ order. Compatibility and location MUST be checked separately. A valid match
 MUST preserve existing bytes and skip PR creation. A missing caller, changed
 selection, effective YAML, ref, signature, format or invalid metadata requires
 installation or repair. A header-only compiler upgrade MUST NOT create a PR.
+Deployment MUST reject a renamed gateway-dispatch caller whose path differs
+from its admission binding. Replacing an existing lock that is not an
+identifiable split caller requires `--force`. A local Markdown source
+MUST NOT be overwritten even with `--force`.
 Ordinary compile, purge, watch, update and upgrade MUST NOT treat a source-less
 caller as an orphan or install central Markdown. Status SHOULD identify its
-central dependency.
+central dependency. Repository-level setup and pin maintenance MUST still
+run in repositories containing only split callers.
 
 Before creating a PR for a changed or missing caller, deployment MUST check
 open same-repository PRs targeting the checked-out base branch. Generated PR

@@ -29,7 +29,7 @@ func (l SplitLocation) uses() string {
 	return l.Repository + "/" + l.Path + "@" + l.Ref
 }
 
-var splitUses = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+/\.github/workflows/[a-zA-Z0-9_.-]+\.lock\.yml@[a-zA-Z0-9_./-]+$`)
+var splitUses = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+/\.github/workflows/[a-zA-Z0-9_.-]+\.lock\.yml@[a-zA-Z0-9_./+-]+$`)
 var splitDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 func (l *SplitLocation) valid() bool {

@@ -5,7 +5,10 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,20 +61,54 @@ func TestDeploySplitValidation(t *testing.T) {
 	}
 }
 
-func TestDeploySplitOrgPublishedCaller(t *testing.T) {
-	t.Chdir(testutil.TempDir(t, "split-central-*"))
-	require.NoError(t, os.WriteFile("triage.md", []byte(`---
-on:
-  issues:
-    types: [opened]
-  workflow_dispatch:
-permissions:
-  contents: read
----
-# Triage
+func TestDeploySplitCompatiblePR(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, initTestGitRepo("."))
+	d := splitDeployment{path: writeSplitCallerFixture(t, ".github/workflows")}
+	caller, err := os.ReadFile(d.path)
+	require.NoError(t, err)
+	original := splitDeployAPI
+	t.Cleanup(func() { splitDeployAPI = original })
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	for _, tc := range []struct {
+		name, head string
+		file       []byte
+		readErr    error
+		number     int
+		wantErr    string
+	}{
+		{"compatible", sha, caller, nil, 42, ""},
+		{"changed", sha, []byte(strings.Replace(string(caller), "on: push", "on: issues", 1)), nil, 0, ""},
+		{"invalid head", "main", nil, nil, 0, "invalid split deployment"},
+		{"read failed", sha, nil, errors.New("403"), 0, "cannot verify split caller"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+				switch args[1] {
+				case "/repos/octo/app/pulls?state=open&base=main&per_page=100":
+					return fmt.Appendf(nil, `[[],[{"number":42,"body":%q,"head":{"sha":%q,"repo":{"full_name":"octo/app"}}}]]`, d.prMarker(), tc.head), nil
+				case "/repos/octo/app/contents/" + d.path + "?ref=" + sha:
+					return tc.file, tc.readErr
+				default:
+					t.Fatalf("unexpected API call: %v", args)
+					return nil, nil
+				}
+			}
+			number, err := d.compatiblePR(t.Context(), "octo/app", caller)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+			assert.Equal(t, tc.number, number)
+		})
+	}
+}
 
-Triage issues.
-`), 0o600))
+func compileDeploySplitCallee(t *testing.T, triggers string) []byte {
+	t.Helper()
+	source := "---\non:\n" + triggers + "\npermissions:\n  contents: read\n---\n# Triage\n\nTriage issues.\n"
+	require.NoError(t, os.WriteFile("triage.md", []byte(source), 0o600))
 	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{
 		Split: true, Version: "v1.0.0", ActionMode: workflow.ActionModeRelease,
 		ActionTag: "0123456789012345678901234567890123456789",
@@ -79,6 +116,39 @@ Triage issues.
 	require.NoError(t, compiler.CompileWorkflow("triage.md"))
 	callee, err := os.ReadFile("triage.lock.yml")
 	require.NoError(t, err)
+	return callee
+}
+
+func TestDeploySplitGatewayCallerName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, initTestGitRepo("."))
+	require.NoError(t, os.MkdirAll(filepath.Dir(workflow.RepoConfigFileName), 0o755))
+	require.NoError(t, os.WriteFile(workflow.RepoConfigFileName, []byte(`{"gateway-dispatch":true}`), 0o600))
+	callee := compileDeploySplitCallee(t, "  gateway-dispatch:\n    issue: {}")
+	original := splitDeployAPI
+	t.Cleanup(func() { splitDeployAPI = original })
+	splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if args[1] == "/repos/octo/central" {
+			return []byte("public"), nil
+		}
+		require.Contains(t, args[1], "/contents/")
+		return callee, nil
+	}
+	for _, name := range []string{"triage", "renamed"} {
+		cmd := NewDeployCommand(func(string) error { return nil })
+		require.NoError(t, cmd.ParseFlags([]string{"--split", "--name", name}))
+		_, err := prepareSplitDeployment(cmd, []string{splitDeploySpec}, "octo/app")
+		if name == "triage" {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, "gateway-dispatch admission requires caller path")
+		}
+	}
+}
+
+func TestDeploySplitOrgPublishedCaller(t *testing.T) {
+	t.Chdir(testutil.TempDir(t, "split-central-*"))
+	callee := compileDeploySplitCallee(t, "  issues:\n    types: [opened]\n  workflow_dispatch:")
 	ordinary := workflow.NewFileCompiler(workflow.CompilerOptions{Version: "v1.0.0", ActionMode: workflow.ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
 	require.NoError(t, CompileWorkflowWithValidation(t.Context(), ordinary, "triage.md", CompileValidationOptions{}))
 	prior, err := readLockMetadataFromHeader("triage.lock.yml")
@@ -122,7 +192,7 @@ Triage issues.
 		require.NoError(t, initTestGitRepo("."))
 		d := opts.splitDeploy
 		require.NotNil(t, d)
-		reason, err := d.install(t.Context(), target)
+		reason, err := d.install(t.Context(), target, opts.Force)
 		require.NoError(t, err)
 		assert.Equal(t, "new_split_deployment", reason)
 		caller, err := os.ReadFile(".github/workflows/triage.lock.yml")
@@ -135,7 +205,7 @@ Triage issues.
 		assert.Equal(t, []string{"issues"}, metadata.SplitEvents)
 		unchanged := append(caller, []byte("\n# Existing comment\n")...)
 		require.NoError(t, os.WriteFile(d.path, unchanged, 0o600))
-		reason, err = d.install(t.Context(), target)
+		reason, err = d.install(t.Context(), target, opts.Force)
 		require.NoError(t, err)
 		assert.Equal(t, "compatible", reason)
 		after, err := os.ReadFile(d.path)
@@ -150,12 +220,78 @@ Triage issues.
 	assert.ElementsMatch(t, []string{"octo/app-one", "octo/app-two"}, targets)
 }
 
+func TestDeploySplitOverwrite(t *testing.T) {
+	t.Chdir(t.TempDir())
+	callee := compileDeploySplitCallee(t, "  issues: {types: [opened]}")
+	d := splitDeployment{repo: "octo/central", path: ".github/workflows/triage.lock.yml"}
+	plan, err := workflow.NewSplitCallerPlan(callee, d.repo, d.path, "main", "v1.0.0", nil)
+	require.NoError(t, err)
+	d.plan = plan
+	t.Chdir(t.TempDir())
+	require.NoError(t, initTestGitRepo("."))
+	require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
+	original := splitDeployAPI
+	t.Cleanup(func() { splitDeployAPI = original })
+	splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		require.Contains(t, args[1], "/pulls?")
+		return []byte("[[]]"), nil
+	}
+	unrelated := []byte("on: push\njobs: {}\n")
+	for _, existing := range [][]byte{callee, {}, unrelated} {
+		require.NoError(t, os.WriteFile(d.path, existing, 0o600))
+		_, err = d.install(t.Context(), "octo/app", false)
+		require.ErrorContains(t, err, "--force")
+		after, err := os.ReadFile(d.path)
+		require.NoError(t, err)
+		require.Equal(t, existing, after)
+	}
+	_, err = d.install(t.Context(), "octo/app", true)
+	require.NoError(t, err)
+	caller, err := os.ReadFile(d.path)
+	require.NoError(t, err)
+	metadata, err := workflow.ReadSplitMetadata(caller)
+	require.NoError(t, err)
+	require.NotNil(t, metadata)
+	damaged := strings.Replace(string(caller), metadata.SplitSignature, "broken", 1)
+	require.NoError(t, os.WriteFile(d.path, []byte(damaged), 0o600))
+	reason, err := d.install(t.Context(), "octo/app", false)
+	require.NoError(t, err)
+	require.Equal(t, "invalid_split_metadata", reason)
+	after, err := os.ReadFile(d.path)
+	require.NoError(t, err)
+	require.Equal(t, caller, after)
+}
+
+func TestDeploySplitLocalOnly(t *testing.T) {
+	t.Chdir(t.TempDir())
+	callee := compileDeploySplitCallee(t, "  issues: {types: [opened]}")
+	plan, err := workflow.NewSplitCallerPlan(callee, "octo/central", ".github/workflows/triage.lock.yml", "main", "v1.0.0", nil)
+	require.NoError(t, err)
+	d := splitDeployment{repo: "octo/central", plan: plan}
+	original := splitDeployAPI
+	t.Cleanup(func() { splitDeployAPI = original })
+	splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		require.Equal(t, "/repos/octo/app/actions/permissions", args[1])
+		return []byte(`{"enabled":true,"allowed_actions":"local_only"}`), nil
+	}
+	require.ErrorContains(t, d.checkAccess(t.Context(), "octo/app"), "does not allow actions from")
+	plan.Dependencies = workflow.SplitDependencies{ActionRepositories: []string{"Octo/setup"}}
+	stderr := testutil.CaptureStderr(t, func() { require.NoError(t, d.checkAccess(t.Context(), "octo/app")) })
+	assert.Empty(t, stderr)
+	plan.Dependencies.UnverifiedActions = true
+	stderr = testutil.CaptureStderr(t, func() { require.NoError(t, d.checkAccess(t.Context(), "octo/app")) })
+	assert.Contains(t, stderr, "whether local_only permits all actions")
+}
+
 func TestDeploySplitAccessPreflight(t *testing.T) {
 	original := splitDeployAPI
 	t.Cleanup(func() { splitDeployAPI = original })
 	for _, tc := range []struct {
 		name, source, access, target, policy, want string
 	}{
+		{"source lookup failed", "", "", "", "", "cannot verify central repository visibility"},
+		{"access lookup failed", "private", "", "", "", "cannot verify reusable workflow sharing"},
+		{"target lookup failed", "private", "organization", "", "", "cannot verify target visibility"},
 		{"private not shared", "private", "none", "private", "", "does not share"},
 		{"private to public", "private", "organization", "public", "", "cannot call"},
 		{"private to internal", "private", "organization", "internal", "", "cannot call"},
@@ -167,10 +303,19 @@ func TestDeploySplitAccessPreflight(t *testing.T) {
 			splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
 				switch args[1] {
 				case "/repos/octo/central":
+					if tc.source == "" {
+						return nil, errors.New("403")
+					}
 					return []byte(tc.source), nil
 				case "/repos/octo/central/actions/permissions/access":
+					if tc.access == "" {
+						return nil, errors.New("403")
+					}
 					return []byte(tc.access), nil
 				case "/repos/octo/app":
+					if tc.target == "" {
+						return nil, errors.New("403")
+					}
 					return []byte(tc.target), nil
 				case "/repos/octo/app/actions/permissions":
 					if tc.policy == "" {
@@ -207,7 +352,7 @@ func TestDeploySplitProtectsCheckout(t *testing.T) {
 	d := splitDeployment{path: ".github/workflows/triage.lock.yml"}
 	require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
 	require.NoError(t, os.WriteFile(".github/workflows/triage.md", nil, 0o600))
-	_, err := d.install(t.Context(), "octo/app")
+	_, err := d.install(t.Context(), "octo/app", true)
 	require.ErrorContains(t, err, "locally managed")
 	require.NoError(t, os.Remove(".github/workflows/triage.md"))
 	require.NoError(t, os.WriteFile("README.md", []byte("original"), 0o600))
@@ -215,7 +360,7 @@ func TestDeploySplitProtectsCheckout(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err = d.install(t.Context(), "octo/app")
+	_, err = d.install(t.Context(), "octo/app", true)
 	require.ErrorContains(t, err, "symbolic link")
 	body, err := os.ReadFile("README.md")
 	require.NoError(t, err)

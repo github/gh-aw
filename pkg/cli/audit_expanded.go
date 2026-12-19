@@ -365,7 +365,7 @@ func loadAwInfoForEngineConfigWithSession(logsPath string, sessionRouting *sessi
 			auditExpandedLog.Printf("Failed to parse aw_info.json for engine config: %v", err)
 			return nil
 		}
-		clearUntrustedAgentRoutingMetadata(logsPath, awInfoPath, awInfo)
+		sanitizeAgentMetadata(logsPath, awInfoPath, awInfo, sessionRouting)
 		return awInfo
 	}
 	if foundSession && sessionRouting != nil {
@@ -374,7 +374,7 @@ func loadAwInfoForEngineConfigWithSession(logsPath string, sessionRouting *sessi
 	return nil
 }
 
-func clearUntrustedAgentRoutingMetadata(logsPath, awInfoPath string, awInfo *AwInfo) {
+func sanitizeAgentMetadata(logsPath, awInfoPath string, awInfo *AwInfo, session *sessionModelRoutingAttribution) {
 	if awInfo != nil && filepath.Clean(awInfoPath) == filepath.Join(logsPath, "agent", "aw_info.json") {
 		if awInfo.ModelRouting != nil || awInfo.ModelSelection != nil {
 			awInfo.Model = ""
@@ -383,6 +383,26 @@ func clearUntrustedAgentRoutingMetadata(logsPath, awInfoPath string, awInfo *AwI
 		awInfo.ModelRouting = nil
 		awInfo.ModelSelection = nil
 		awInfo.ModelConfig = nil
+
+		// Only a runner-authored workflow.info can supply split evidence when
+		// the sole aw_info.json is agent-writable. Logs load the session lazily.
+		if session == nil {
+			if routing, found, err := readSessionModelRouting(logsPath); err != nil {
+				auditExpandedLog.Printf("Failed to read split provenance from unified session: %v", err)
+			} else if found {
+				session = routing
+			}
+		}
+		trusted := &sessionWorkflowInfo{}
+		if session != nil && session.WorkflowInfo != nil {
+			trusted = session.WorkflowInfo
+		}
+		awInfo.CallerWorkflowRef = trusted.CallerWorkflowRef
+		awInfo.WorkflowRef = trusted.WorkflowRef
+		awInfo.WorkflowSHA = trusted.WorkflowSHA
+		awInfo.SplitSignature = trusted.SplitSignature
+		awInfo.SplitFormatVersion = trusted.SplitFormatVersion
+		awInfo.SplitCalleeVersion = trusted.SplitCalleeVersion
 	}
 }
 

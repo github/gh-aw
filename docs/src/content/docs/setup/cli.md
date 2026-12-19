@@ -1535,13 +1535,19 @@ gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
 ```
 
-`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+Recompiling a central workflow preserves split mode while its reusable lock exists. To restore ordinary triggers, run `gh aw compile --split=false triage`. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
+
+Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.
+
+`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock and preserves the central workflow's display name. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+
+If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
 
 Rerunning the command skips unchanged callers, including comment-only changes. Before opening a PR, the CLI checks open deployment PRs targeting the same branch. It uses an XML comment in the PR description to locate candidates and verifies the caller at each PR's head commit. Keep the marker when editing the description so retries can find the PR.
 
 Protect mutable refs: advancing one changes the code that receives consumer permissions and secrets. Promote reviewed commits, keep a rollback SHA, and publish breaking contracts on a separate channel. Redeploy callers when their triggers or contract change. Pinning a SHA instead requires a consumer PR to change implementations.
 
-The CLI needs source read and target workflow and PR write access. Check Actions sharing and target policies separately; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
+The CLI needs source read and target workflow and PR write access. Deployment stops if it cannot read the source visibility or, for nonpublic sources, the sharing level or target visibility. Check any unverified Actions policies before merging; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
 
 From the gh-aw source checkout, `make deploy-split-workflow-health SPLIT_HEALTH_REF=<published-commit-sha>` opens a PR in `githubnext/gh-aw-test` for the daily health check. The target receives only the scheduled caller; the prompt and jobs stay in the reusable workflow in `github/gh-aw`. The target does not merge the PR or dispatch the workflow.
 

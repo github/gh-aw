@@ -5,6 +5,7 @@ on:
             - main
 run-name: Check health
 permissions: {}
+name: Doctor
 concurrency: doctor
 jobs:
     agentic:

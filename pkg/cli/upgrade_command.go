@@ -328,9 +328,7 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 	if workflowDirExists && !info.IsDir() {
 		return fmt.Errorf("workflow directory %s is not a directory", workflowDir)
 	}
-	if workflowDirExists && onlySplitCallers(workflowDir, nil) {
-		return nil
-	}
+	upgradeSources := workflowDirExists && !onlySplitCallers(workflowDir, nil)
 	finish, err := observeUpdateChanges(opts.ctx, workflowDir)
 	if err != nil {
 		return err
@@ -360,7 +358,7 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 	}
 
 	// Step 2: Apply codemods to all workflows (unless --no-fix is specified)
-	if !opts.noFix && workflowDirExists {
+	if !opts.noFix && upgradeSources {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Applying codemods to all workflows..."))
 		upgradeLog.Print("Applying codemods to all workflows")
 
@@ -390,7 +388,7 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 		}
 	} else if !workflowDirExists && !opts.noFix {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No workflow directory found; skipping workflow-dependent phases."))
-	} else {
+	} else if opts.noFix {
 		upgradeLog.Print("Skipping codemods (--no-fix specified)")
 		if opts.verbose {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Skipping codemods (--no-fix specified)"))
@@ -418,8 +416,8 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 			// Only update "uses:" references in source .md files when actions-lock.json
 			// was successfully updated, so both files stay in sync. Compilation is
 			// deferred to Step 4.
-			upgradeLog.Print("Updating action references in workflow .md files")
-			if workflowDirExists {
+			if upgradeSources {
+				upgradeLog.Print("Updating action references in workflow .md files")
 				if err := UpdateActionsInWorkflowFiles(opts.ctx, workflowDir, opts.engineOverride, opts.verbose, false, true, 0, false); err != nil {
 					runErr = errors.Join(runErr, fmt.Errorf("failed to update action references: %w", err))
 					reportUpdateWarning(opts.ctx, "workflow_actions", err)
@@ -447,7 +445,7 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 	}
 
 	// Step 4: Compile all workflows (unless --no-fix or --no-compile is specified)
-	if !opts.noFix && !opts.noCompile && workflowDirExists {
+	if !opts.noFix && !opts.noCompile && upgradeSources {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Compiling all workflows..."))
 		upgradeLog.Print("Compiling all workflows")
 
@@ -497,7 +495,7 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 		if err := opts.ctx.Err(); err != nil {
 			return errors.Join(runErr, err)
 		}
-		if newPins && !opts.noCompile {
+		if newPins && !opts.noCompile && upgradeSources {
 			upgradeLog.Print("Recompiling workflows to embed new container digest pins")
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Recompiling workflows to embed container digest pins..."))
 			if recompileErr := recompileAllWorkflows(opts.ctx, opts.workflowDir, opts.engineOverride, opts.verbose, opts.approve); recompileErr != nil {

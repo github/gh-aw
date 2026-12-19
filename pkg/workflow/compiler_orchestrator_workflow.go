@@ -40,11 +40,12 @@ type workflowBuildContext struct {
 
 // ParseWorkflowFile resolves a workflow and its imports without building jobs.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
-	return c.parseFile(c.inputsFor(markdownPath))
+	return c.parseFile(c.diskInputsFor(markdownPath))
 }
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 	resolver := c.workflowResolver(file)
+	resolver.split = c.split || file.inheritedSplit
 	defer c.acceptResolution(resolver)
 
 	data, err := c.parseWorkflowFile(resolver)

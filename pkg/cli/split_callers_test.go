@@ -58,11 +58,33 @@ func TestSplitCallerLifecycle(t *testing.T) {
 	require.NoFileExists(t, orphan)
 	handleFileDeleted(filepath.Join(dir, "deployed.md"), false)
 	require.NoError(t, RunUpdateWorkflows(t.Context(), UpdateWorkflowsOptions{WorkflowNames: []string{"deployed"}}))
+	withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
 	require.NoError(t, runUpgradeCommand(upgradeOptions{ctx: t.Context(), skipExtensionUpgrade: true, noActions: true}))
+	require.FileExists(t, filepath.Join(".github", "skills", "agentic-workflows", "SKILL.md"))
 	after, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, before, after)
 	require.NoFileExists(t, filepath.Join(dir, "deployed.md"))
+}
+
+func TestSplitCallerRepositoryPinMaintenance(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, initTestGitRepo(root))
+	t.Chdir(root)
+	dir := filepath.Join(".github", "workflows")
+	t.Setenv("GH_AW_WORKFLOWS_DIR", dir)
+	writeSplitCallerFixture(t, dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "image.lock.yml"), []byte("run: bash download_docker_images.sh ghcr.io/example/agent:v1\n"), 0o644))
+	lock := filepath.Join(".github", "aw", "actions-lock.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(lock), 0o755))
+	require.NoError(t, os.WriteFile(lock, []byte("invalid json"), 0o644))
+
+	err := RunUpdateWorkflows(t.Context(), UpdateWorkflowsOptions{})
+	require.ErrorContains(t, err, "failed to update actions-lock.json")
+	require.ErrorContains(t, err, "failed to update container pins")
+	err = runUpgradeCommand(upgradeOptions{ctx: t.Context(), skipExtensionUpgrade: true, noSkill: true})
+	require.ErrorContains(t, err, "failed to update actions")
+	require.ErrorContains(t, err, "failed to update container pins")
 }
 
 func TestSplitCallerStatus(t *testing.T) {

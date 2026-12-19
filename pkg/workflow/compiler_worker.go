@@ -43,7 +43,7 @@ func (c *Compiler) CloneForWorker() *Compiler {
 			trialMode: c.trialMode, trialLogicalRepoSlug: c.trialLogicalRepoSlug, useSamples: c.useSamples,
 			refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
 			actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
-			skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt, split: c.split,
+			skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt, split: c.split, splitSet: c.splitSet,
 			requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
 
 			gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,

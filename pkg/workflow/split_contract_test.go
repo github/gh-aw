@@ -26,6 +26,13 @@ func TestSplitGolden(t *testing.T) {
 	callee := []byte("# gh-aw-metadata: " + header + "\n" + doc.content)
 	require.Equal(t, string(golden), string(fixtureCaller(t, callee, "v1.0.0")))
 	require.Equal(t, "compatible", CompareSplitCaller(golden, fixtureCaller(t, callee, "v2.0.0")))
+	const tag = "v1.0.0+build.1"
+	plan, err := NewSplitCallerPlan(callee, "central/ops", ".github/workflows/doctor.lock.yml", tag, "v2", nil)
+	require.NoError(t, err)
+	caller, err := plan.Render("apps/consumer", ".github/workflows/doctor.md")
+	require.NoError(t, err)
+	require.Contains(t, string(caller), "uses: central/ops/.github/workflows/doctor.lock.yml@"+tag)
+	require.Equal(t, "split_reference_changed", CompareSplitCaller(golden, caller))
 	_, err = NewSplitCallerPlan(callee, "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", []string{"issues"})
 	require.ErrorContains(t, err, "not enabled")
 	_, err = NewSplitCallerPlan([]byte(strings.ReplaceAll(string(callee), "contents: read", "contents: write")), "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", nil)
@@ -35,11 +42,41 @@ func TestSplitGolden(t *testing.T) {
 		{"'success' }}", "'success' || always() }}"},
 		{"'success' }}", "'success' && (true) || (always()) }}"},
 		{"${{ inputs.split_format_version }}", "'1'"},
+		{"exit 1", "exit 0"},
+		{`"$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || `, ""},
+		{"runs-on: ubuntu-latest", "runs-on: ubuntu-latest\n    continue-on-error: true"},
+		{"shell: bash", "shell: bash\n        continue-on-error: true"},
+		{"shell: bash", "shell: bash\n        if: false"},
+		{"shell: bash", "shell: sh"},
 		{"permissions: {}", "permissions: {contents: read}"},
 	} {
 		broken := strings.Replace(string(callee), change.from, change.to, 1)
+		require.NotEqual(t, string(callee), broken, change.from)
 		_, err = NewSplitCallerPlan([]byte(broken), "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", nil)
 		require.Error(t, err, change.to)
+	}
+}
+
+func TestSplitPublishedDispatchInterface(t *testing.T) {
+	callee := compileSplitFixture(t, "v1.0.0", `  workflow_dispatch:
+    inputs:
+      enabled:
+        type: boolean
+        required: true
+        default: false
+      region:
+        type: choice
+        options: [east, west]
+        default: east`, "", "Check.")
+	require.Contains(t, string(fixtureCaller(t, callee, "v1")), "inputs['region']")
+	for _, change := range []struct{ from, to string }{
+		{`"type":"boolean"`, `"type":"string"`},
+		{`"required":true`, `"required":false`},
+		{`"default":false`, `"default":true`},
+	} {
+		broken := strings.Replace(string(callee), change.from, change.to, 1)
+		_, err := NewSplitCallerPlan([]byte(broken), "central/ops", ".github/workflows/doctor.lock.yml", "main", "v2", nil)
+		require.ErrorContains(t, err, "dispatch inputs differ", change.from)
 	}
 }
 

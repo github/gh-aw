@@ -235,7 +235,7 @@ func TestSplitWorkflowDeploymentIntegration(t *testing.T) {
 	compile := func(prompt string, args ...string) *splitDeployment {
 		t.Helper()
 		require.NoError(t, os.WriteFile(source, []byte("---\non:\n  issues:\n    types: [opened]\n  workflow_dispatch:\n---\n# Triage\n"+prompt), 0600))
-		args = append([]string{"compile", "--ghes", "--action-tag", pin, source}, args...)
+		args = append([]string{"compile", "--action-tag", pin, source}, args...)
 		out, err := exec.Command(setup.binaryPath, args...).CombinedOutput()
 		require.NoError(t, err, string(out))
 		lock, err := os.ReadFile(path)
@@ -326,16 +326,27 @@ func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
 	require.Equal(t, "compatible_open_pr", reason)
 	require.NoFileExists(t, path)
 	proposed = bytes.ReplaceAll(before, []byte("@stable"), []byte("@previous"))
-	reason, err = upgrade.install(t.Context(), "team/app")
+	reason, err = upgrade.install(t.Context(), "team/app", false)
 	require.NoError(t, err)
 	require.Equal(t, "new_split_deployment", reason)
 	proposed = nil
-	reason, err = upgrade.install(t.Context(), "team/app")
+	reason, err = upgrade.install(t.Context(), "team/app", false)
 	require.NoError(t, err)
 	require.Equal(t, "compatible", reason)
 	after, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, before, after)
+}
+
+func TestSplitGHESConflictIntegration(t *testing.T) {
+	setup := setupIntegrationTest(t)
+	defer setup.cleanup()
+	const source = ".github/workflows/triage.md"
+	require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n# Triage\nReview."), 0600))
+	out, err := exec.Command(setup.binaryPath, "compile", "--split", "--ghes", source).CombinedOutput()
+	require.Error(t, err)
+	require.Contains(t, string(out), "GitHub Enterprise Server compatibility mode")
+	require.NoFileExists(t, ".github/workflows/triage.lock.yml")
 }
 
 func TestSplitWorkflowCallConflictIntegration(t *testing.T) {

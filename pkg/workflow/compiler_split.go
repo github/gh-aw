@@ -26,21 +26,57 @@ func prepareSplitWorkflow(data *WorkflowData) (*WorkflowData, error) {
 	if data.Triggers.Commands.Slash.Centralized || data.Triggers.Commands.Label.Decentralized {
 		return nil, errors.New("split workflows cannot depend on a separate command router; use native event triggers")
 	}
-	if inlineBodyImportRe.MatchString(data.Prompt.PromptMarkdown) || inlineBodyImportRe.MatchString(data.Prompt.MarkdownContent) || data.AgentFile != "" {
-		return nil, errors.New("split compilation cannot resolve runtime imports or agent files from the consumer; inline them in the source")
+	if data.ModelPolicy.AdaptiveSetting.Enabled {
+		return nil, errors.New("split compilation does not support model-routing.adaptive because each caller numbers its own runs; set adaptive: false")
 	}
-	if !data.Prompt.InlinedImports || len(data.Document.RepositoryImports) > 0 || data.Document.AgentImportSpec != "" ||
-		data.Skills.Enabled() || data.Engine != nil && data.Engine.CopilotSDK ||
-		data.Steps != "" || data.PreSteps != "" || data.PostSteps != "" || data.PreAgentSteps != "" ||
-		len(data.Jobs) > 0 || len(data.Triggers.ActivationHooks.Steps) > 0 || isWorkQueueEnabled(data) ||
-		data.Network.AllowedInput || data.Triggers.ActivationChecks.StaleCheckFull() {
-		return nil, errors.New("split compilation requires inline prompts and portable assets; repository imports, external agents, skills, SDK, custom jobs/steps, queues, network inputs and full source stale checks are unsupported")
+	if requestContinuationRoute(data.SafeOutputs) == RequestContinuationRouteDispatch {
+		return nil, errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
+	}
+	if feature := unsupportedSplitFeature(data); feature != "" {
+		return nil, fmt.Errorf("split compilation does not support %s; remove it or compile with --split=false", feature)
 	}
 	result := *data
 	// No consumer Markdown exists. The mandatory contract gate replaces the
 	// source-vs-lock check, not the version, access or admission checks.
 	result.Triggers.ActivationChecks.StaleCheck = activationchecks.StaleCheckDisabled
 	return &result, nil
+}
+
+func unsupportedSplitFeature(data *WorkflowData) string {
+	switch {
+	case inlineBodyImportRe.MatchString(data.Prompt.PromptMarkdown) || inlineBodyImportRe.MatchString(data.Prompt.MarkdownContent):
+		return "runtime imports"
+	case !data.Prompt.InlinedImports:
+		return "inlined-imports: false"
+	case len(data.Document.RepositoryImports) > 0:
+		return "repository-only imports"
+	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
+		return "external agent files"
+	case data.Skills.Enabled():
+		return "skills"
+	case data.Engine != nil && data.Engine.CopilotSDK:
+		return "engine.copilot-sdk"
+	case data.Steps != "":
+		return "steps"
+	case data.PreSteps != "":
+		return "pre-steps"
+	case data.PostSteps != "":
+		return "post-steps"
+	case data.PreAgentSteps != "":
+		return "pre-agent-steps"
+	case len(data.Jobs) > 0:
+		return "jobs"
+	case len(data.Triggers.ActivationHooks.Steps) > 0:
+		return "on.steps"
+	case isWorkQueueEnabled(data):
+		return "tools.work-queue"
+	case data.Network.AllowedInput:
+		return "network.allowed-input"
+	case data.Triggers.ActivationChecks.StaleCheckFull():
+		return "on.stale-check: full"
+	default:
+		return ""
+	}
 }
 
 type splitPlan struct {
@@ -205,6 +241,9 @@ func (doc *yamlFinalization) assembleSplit(preamble string) error {
 		return err
 	}
 	triggers := map[string]any{"on": events}
+	if name, ok := header["name"]; ok {
+		triggers["name"] = name
+	}
 	for _, key := range []string{"concurrency", "run-name"} {
 		if v, ok := header[key]; ok {
 			triggers[key] = v

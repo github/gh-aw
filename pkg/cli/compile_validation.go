@@ -38,7 +38,6 @@ func CompileWorkflowWithValidation(ctx context.Context, compiler *workflow.Compi
 	compiler.SetContext(ctx)
 
 	setWorkflowFileContext(compiler, filePath)
-	defer preserveSplitMode(compiler, filePath)()
 
 	// Compile the workflow first
 	if err := compiler.CompileWorkflow(filePath); err != nil {

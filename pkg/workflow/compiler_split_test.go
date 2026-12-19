@@ -89,6 +89,39 @@ func TestSplitRejectsWorkflowCall(t *testing.T) {
 	}
 }
 
+func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
+	for _, tc := range []struct {
+		feature, frontmatter, repoConfig string
+	}{
+		{"model-routing.adaptive", "model-routing:\n  adaptive: true", ""},
+		{"model-routing.adaptive", "", `{"model_routing":{"adaptive":true}}`},
+		{"safe-outputs.request-continuation.route: dispatch", "safe-outputs:\n  request-continuation:\n    route: dispatch\n    workflow: follow-up", ""},
+		{"pre-steps", "pre-steps:\n  - run: echo prepare", ""},
+		{"tools.work-queue", "tools:\n  work-queue:\n    worker: true", ""},
+		{"GitHub Enterprise Server compatibility mode", "", `{"ghes":true}`},
+	} {
+		t.Run(tc.feature, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, ".github", "workflows")
+			require.NoError(t, os.MkdirAll(dir, 0755))
+			if tc.repoConfig != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, RepoConfigFileName), []byte(tc.repoConfig), 0600))
+			}
+			target := "---\non:\n  workflow_dispatch:\n    inputs:\n      gh_aw_continuation:\n        type: string\n---\nFollow up.\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "follow-up.md"), []byte(target), 0600))
+			path := filepath.Join(dir, "triage.md")
+			source := "---\non: workflow_dispatch\nengine: copilot\npermissions:\n  contents: read\n" + tc.frontmatter + "\n---\nTriage.\n"
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			compiler := NewFileCompiler(CompilerOptions{Split: true, Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+			compiler.gitRoot = root
+			err := compiler.CompileWorkflow(path)
+			require.ErrorContains(t, err, "split compilation")
+			require.ErrorContains(t, err, tc.feature)
+			require.NoFileExists(t, filepath.Join(dir, "triage.lock.yml"))
+		})
+	}
+}
+
 func TestSplitSlashCommand(t *testing.T) {
 	callee := compileSplitFixture(t, "v1.0.0", "  slash_command:\n    name: inspect", "", "Review.")
 	caller := fixtureCaller(t, callee, "v1", "issue_comment")

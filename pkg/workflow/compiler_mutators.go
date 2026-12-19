@@ -55,14 +55,6 @@ func (c *Compiler) IsNoEmit() bool {
 	return c.noEmit
 }
 
-// UseSplitMode preserves the mode of an existing central lock for just one
-// compile, without changing the batch default for subsequent workflows.
-func (c *Compiler) UseSplitMode() func() {
-	previous := c.split
-	c.split = true
-	return func() { c.split = previous }
-}
-
 // GetActionMode returns the current action mode
 func (c *compilerInputs) GetActionMode() ActionMode {
 	return c.actionMode

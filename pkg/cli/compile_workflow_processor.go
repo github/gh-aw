@@ -154,7 +154,6 @@ func (result *compileWorkflowFileResult) fail(kind string, err error) {
 func (result *compileWorkflowFileResult) compile(ctx context.Context, compiler *workflow.Compiler, resolvedFile string) {
 	compileWorkflowProcessorLog.Printf("Parsing workflow file: %s", resolvedFile)
 	setWorkflowFileContext(compiler, resolvedFile)
-	defer preserveSplitMode(compiler, resolvedFile)()
 	compiler.SetContext(ctx)
 
 	// Parse the workflow

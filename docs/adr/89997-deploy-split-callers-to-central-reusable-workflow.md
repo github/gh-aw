@@ -18,7 +18,7 @@ Compile a central reusable lock with `gh aw compile --split`. It contains the fu
 
 Deploy a caller lock per consumer with `gh aw deploy --split`. The caller contains only:
 
-- trigger configuration, concurrency, and run-name for the selected events,
+- the workflow name, trigger configuration, concurrency, and run-name for the selected events,
 - explicit permission grants and secret forwarding by name,
 - the `split_format_version` and `split_signature` inputs and metadata,
 - one call to the published lock.
@@ -48,7 +48,7 @@ Deployment compares caller YAML semantically and preserves unchanged bytes. It c
 - A mutable ref (branch, tag, or release channel) lets central maintainers change code that receives consumer-granted permissions and secrets. Protected channels, reviewed promotion, and a retained rollback SHA are required operational controls, and the CLI cannot enforce them.
 - The signature gate replaces the consumer-side Markdown freshness check. The identifiers are public and do not authenticate callers, so actor authorization and fork protection remain the callee's responsibility.
 - Version 1 rejects many configurations, which limits the workflows that can be split.
-- The CLI does not verify Actions sharing or target policies. A PAT cannot override them, and unverifiable settings produce warnings only.
+- A PAT cannot override Actions sharing or target policies. The CLI can reject known denials, but operators must verify any relationships or allowlists it cannot establish.
 - The versioned canonicalization protocol must stay stable and needs conformance tests.
 - Consumers must configure forwarded secrets themselves.
-- Live cross-repository deployment and workflow dispatch have not been exercised. The 100-repository results are simulated, and the focused Go and JavaScript suites cover the implementation.
+- Cross-repository deployment has opened a [caller PR](https://github.com/githubnext/gh-aw-test/pull/37329), but that does not establish successful execution. The 100-repository results are simulated.

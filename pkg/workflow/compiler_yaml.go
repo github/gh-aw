@@ -451,6 +451,9 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 
 	// Build all jobs and validate dependencies
 	if c.split {
+		if c.ghesArtifactCompat {
+			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); compile with --split=false")
+		}
 		renderData, err = prepareSplitWorkflow(renderData)
 		if err != nil {
 			return nil, err
@@ -555,7 +558,7 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 	}
 
 	if doc.split != nil {
-		if _, err := verifyPublishedSplit([]byte(doc.content), doc.header.split); err != nil {
+		if _, err := verifyPublishedSplit([]byte(doc.content), doc.header.split, nil); err != nil {
 			return "", nil, nil, fmt.Errorf("invalid split workflow: %w", err)
 		}
 	}
