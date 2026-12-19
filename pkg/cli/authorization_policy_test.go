@@ -137,6 +137,7 @@ tools:
 safe-outputs:
   request-continuation:
     route: workqueue
+  create-issue: {}
 ---
 # Triage
 Do nothing.
@@ -167,6 +168,23 @@ Do nothing.
 		require.Equal(t, "executor_uncovered", result.Findings[0].Code)
 		require.Equal(t, admission, result.Findings[0].Route)
 	}
+
+	const managerRoute = "create_issue"
+	var managerExecutor string
+	for _, route := range workflow.InspectEffectiveAuthorization(data) {
+		if route.Name == managerRoute {
+			managerExecutor = route.Executor
+			break
+		}
+	}
+	require.Equal(t, "manager", managerExecutor)
+	data.SafeOutputs.AuthorizationCoverage[admission] = "queue"
+	data.SafeOutputs.AuthorizationCoverage[managerRoute] = "queue"
+	result = &AuthorizationPolicyResult{}
+	verifyAuthorizationWorkflow(root, relative, data, generated, dependencies, policy, result)
+	require.Len(t, result.Findings, 1)
+	require.Equal(t, "executor_uncovered", result.Findings[0].Code)
+	require.Equal(t, managerRoute, result.Findings[0].Route)
 }
 
 func TestAuthorizationGitEnvironmentIsolated(t *testing.T) {

@@ -100,7 +100,7 @@ func verifyAuthorizationWorkflow(root, relative string, data *workflow.WorkflowD
 		if route.Staged {
 			result.Staged++
 		}
-		if !workflow.IsRecognizedAuthorizationCoverage(route.Coverage) {
+		if !workflow.IsRecognizedAuthorizationCoverage(route.Coverage, route.Executor) {
 			result.addFinding("executor_uncovered", relative, route.Name, "No compiler-classified authorization executor covers this route.", "")
 		}
 	}

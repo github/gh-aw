@@ -418,12 +418,14 @@ const (
 
 // IsRecognizedAuthorizationCoverage reports whether coverage names a compiler
 // executor or an explicit non-executing coverage state.
-func IsRecognizedAuthorizationCoverage(coverage string) bool {
+func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 	switch coverage {
 	case authorizationExecutorManager, authorizationExecutorStandalone, authorizationExecutorWorkflow,
-		authorizationExecutorScript, authorizationExecutorAction, authorizationExecutorJob, authorizationExecutorQueue,
+		authorizationExecutorScript, authorizationExecutorAction, authorizationExecutorJob,
 		authorizationCoverageStaged, authorizationCoverageBuiltinExempt, authorizationCoverageUnconfigured:
 		return true
+	case authorizationExecutorQueue:
+		return executor == authorizationExecutorQueue
 	default:
 		return false
 	}
