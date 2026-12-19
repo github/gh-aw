@@ -1,23 +1,24 @@
 //go:build !integration
 
-package workflow
+package safeoutputs
 
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestValidateSafeOutputsDataSchemaInlineShorthand(t *testing.T) {
-	cfg := &SafeOutputsConfig{
+	cfg := &model.SafeOutputsConfig{
 		Data: map[string]any{
 			"verdict":         "string",
 			"criteria_passed": "number",
 		},
 	}
 
-	err := validateSafeOutputsDataSchema(cfg)
+	err := ValidateDataSchema(cfg)
 	require.NoError(t, err)
 	assert.True(t, cfg.DataEnabled)
 	require.NotNil(t, cfg.NormalizedDataSchema)
@@ -45,9 +46,9 @@ func TestValidateSafeOutputsDataSchemaRejectsInvalidDataType(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &SafeOutputsConfig{Data: tc.data}
+			cfg := &model.SafeOutputsConfig{Data: tc.data}
 
-			err := validateSafeOutputsDataSchema(cfg)
+			err := ValidateDataSchema(cfg)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "safe-outputs.data")
 		})
@@ -55,7 +56,7 @@ func TestValidateSafeOutputsDataSchemaRejectsInvalidDataType(t *testing.T) {
 }
 
 func TestValidateSafeOutputsDataSchemaRejectsUnsupportedKeyword(t *testing.T) {
-	cfg := &SafeOutputsConfig{
+	cfg := &model.SafeOutputsConfig{
 		Data: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -67,13 +68,13 @@ func TestValidateSafeOutputsDataSchemaRejectsUnsupportedKeyword(t *testing.T) {
 		},
 	}
 
-	err := validateSafeOutputsDataSchema(cfg)
+	err := ValidateDataSchema(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported keyword")
 }
 
 func TestValidateSafeOutputsDataSchemaRejectsAdditionalPropertiesTrue(t *testing.T) {
-	cfg := &SafeOutputsConfig{
+	cfg := &model.SafeOutputsConfig{
 		Data: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -83,30 +84,30 @@ func TestValidateSafeOutputsDataSchemaRejectsAdditionalPropertiesTrue(t *testing
 		},
 	}
 
-	err := validateSafeOutputsDataSchema(cfg)
+	err := ValidateDataSchema(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must be false for OpenAI Codex structured outputs compatibility")
 }
 
 func TestValidateSafeOutputsDataSchemaDisabledByDefault(t *testing.T) {
-	cfg := &SafeOutputsConfig{}
-	err := validateSafeOutputsDataSchema(cfg)
+	cfg := &model.SafeOutputsConfig{}
+	err := ValidateDataSchema(cfg)
 	require.NoError(t, err)
 	assert.False(t, cfg.DataEnabled)
 	assert.Nil(t, cfg.NormalizedDataSchema)
 }
 
 func TestValidateSafeOutputsDataSchemaBooleanTrueAllowsAnyObject(t *testing.T) {
-	cfg := &SafeOutputsConfig{Data: true}
-	err := validateSafeOutputsDataSchema(cfg)
+	cfg := &model.SafeOutputsConfig{Data: true}
+	err := ValidateDataSchema(cfg)
 	require.NoError(t, err)
 	assert.True(t, cfg.DataEnabled)
 	assert.Nil(t, cfg.NormalizedDataSchema)
 }
 
 func TestValidateSafeOutputsDataSchemaAllowsExpression(t *testing.T) {
-	cfg := &SafeOutputsConfig{Data: "${{ fromJSON(inputs.safe_outputs_data_schema) }}"}
-	err := validateSafeOutputsDataSchema(cfg)
+	cfg := &model.SafeOutputsConfig{Data: "${{ fromJSON(inputs.safe_outputs_data_schema) }}"}
+	err := ValidateDataSchema(cfg)
 	require.NoError(t, err)
 	assert.True(t, cfg.DataEnabled)
 	assert.Nil(t, cfg.NormalizedDataSchema)
@@ -114,10 +115,10 @@ func TestValidateSafeOutputsDataSchemaAllowsExpression(t *testing.T) {
 }
 
 func TestValidateSafeOutputsDataSchemaAllowsJSONStringSchema(t *testing.T) {
-	cfg := &SafeOutputsConfig{
+	cfg := &model.SafeOutputsConfig{
 		Data: `{"type":"object","properties":{"verdict":{"type":"string"}},"required":["verdict"],"additionalProperties":false}`,
 	}
-	err := validateSafeOutputsDataSchema(cfg)
+	err := ValidateDataSchema(cfg)
 	require.NoError(t, err)
 	assert.True(t, cfg.DataEnabled)
 	require.NotNil(t, cfg.NormalizedDataSchema)
@@ -125,8 +126,8 @@ func TestValidateSafeOutputsDataSchemaAllowsJSONStringSchema(t *testing.T) {
 }
 
 func TestValidateSafeOutputsDataSchemaRejectsInvalidStringSyntax(t *testing.T) {
-	cfg := &SafeOutputsConfig{Data: "not json and not expression"}
-	err := validateSafeOutputsDataSchema(cfg)
+	cfg := &model.SafeOutputsConfig{Data: "not json and not expression"}
+	err := ValidateDataSchema(cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must be a GitHub Actions expression or JSON object schema")
 }

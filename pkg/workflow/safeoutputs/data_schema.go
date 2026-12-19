@@ -1,4 +1,4 @@
-package workflow
+package safeoutputs
 
 import (
 	"encoding/json"
@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var safeOutputsDataSchemaLog = logger.New("workflow:safe_outputs_data_schema")
@@ -37,7 +38,8 @@ var dataSchemaAllowedKeys = map[string]struct{}{
 	"pattern":              {},
 }
 
-var dataSchemaBodyTypes = []string{
+// DataSchemaBodyTypes lists the outputs whose tools accept structured body data.
+var DataSchemaBodyTypes = []string{
 	"create_issue",
 	"add_comment",
 	"create_pull_request",
@@ -46,15 +48,17 @@ var dataSchemaBodyTypes = []string{
 	"reply_to_pull_request_review_comment",
 }
 
-func isDataSchemaEnabledType(typeName string) bool {
-	return slices.Contains(dataSchemaBodyTypes, typeName)
+// SupportsDataSchema reports whether the output can carry data in its body.
+func SupportsDataSchema(typeName string) bool {
+	return slices.Contains(DataSchemaBodyTypes, typeName)
 }
 
-func validateSafeOutputsDataSchema(config *SafeOutputsConfig) error {
+// ValidateDataSchema records the normalized schema or expression on success.
+func ValidateDataSchema(config *model.SafeOutputsConfig) error {
 	if config == nil {
 		return nil
 	}
-	enabled, schema, schemaExpression, err := resolveSafeOutputsDataSchema(config)
+	enabled, schema, schemaExpression, err := resolveDataSchema(config)
 	if err != nil {
 		return err
 	}
@@ -65,7 +69,7 @@ func validateSafeOutputsDataSchema(config *SafeOutputsConfig) error {
 	return nil
 }
 
-func resolveSafeOutputsDataSchema(config *SafeOutputsConfig) (bool, map[string]any, string, error) {
+func resolveDataSchema(config *model.SafeOutputsConfig) (bool, map[string]any, string, error) {
 	if config == nil {
 		return false, nil, "", nil
 	}
