@@ -1,16 +1,3 @@
-// This file contains MCP (Model Context Protocol) validation entry points.
-//
-// # MCP Validation Entry Points
-//
-//   - validateMCPConfigsWithWarnings() - Orchestrates MCP validation for merged tools map entries
-//   - ValidateToolsSection() - Validates built-in tool names in tools:
-//   - getRawMCPConfig() - Extracts raw MCP config fields and checks unknown properties
-//   - inferMCPType() - Infers MCP type (http/stdio) from present fields
-//
-// Detailed property and mount validation helpers are intentionally split into:
-//   - mcp_property_validation.go
-//   - mcp_mount_validation.go
-
 package workflow
 
 import (
@@ -20,8 +7,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
@@ -59,16 +44,6 @@ var builtInToolNamesForError = func() string {
 	return strings.Join(names, ", ")
 }()
 
-func validateMCPServerNames(servers map[string]any) error {
-	for _, name := range sliceutil.SortedKeys(servers) {
-		if setutil.Contains(constants.DangerousPropertyNamesSet, name) {
-			return NewValidationError("mcp-servers."+name, name, "reserved JavaScript property name",
-				"Rename the MCP server to a non-reserved name, such as 'my-server'.")
-		}
-	}
-	return nil
-}
-
 func validateMCPConfigsWithWarnings(tools map[string]any) ([]string, error) {
 	mcpValidationLog.Printf("Validating MCP configurations for %d tools", len(tools))
 	var warnings []string
@@ -96,37 +71,15 @@ func validateMCPConfigsWithWarnings(tools map[string]any) ([]string, error) {
 			continue
 		}
 
-		compatibilityWarnings, err := validateCustomMCPConfigWithWarnings(toolName, config)
+		compatibilityWarnings, err := mcpconfig.ValidateServer(toolName, config)
 		if err != nil {
-			return nil, err
+			return nil, wrapMCPValidationError(err)
 		}
 		warnings = append(warnings, compatibilityWarnings...)
 	}
 
 	mcpValidationLog.Print("MCP configuration validation completed successfully")
 	return warnings, nil
-}
-
-func validateCustomMCPConfigWithWarnings(toolName string, config map[string]any) ([]string, error) {
-	mcpConfig, err := getRawMCPConfig(config)
-	if err != nil {
-		mcpValidationLog.Printf("Invalid MCP configuration for tool %s: %v", toolName, err)
-		return nil, fmt.Errorf("tool '%s' has invalid MCP configuration: %w", toolName, err)
-	}
-	if len(mcpConfig) == 0 {
-		return nil, nil
-	}
-	mcpValidationLog.Printf("Validating MCP requirements for tool: %s", toolName)
-	// Specific requirement errors precede catch-all schema validation.
-	if err := validateMCPRequirements(toolName, mcpConfig, config); err != nil {
-		return nil, err
-	}
-	// Exclude tool-specific fields not defined in mcp_config_schema.json.
-	if err := parser.ValidateMCPConfigWithSchema(buildSchemaMCPConfig(config)); err != nil {
-		mcpValidationLog.Printf("JSON schema validation failed for tool %s: %v", toolName, err)
-		return nil, fmt.Errorf("tool '%s' has invalid MCP configuration: %w", toolName, err)
-	}
-	return mcpconfig.ExpressionDiagnostics("mcp-servers."+toolName, config)
 }
 
 func builtinMCPExpressionDiagnostics(toolName string, toolConfig any) ([]string, error) {
@@ -162,83 +115,9 @@ func ValidateToolsSection(tools map[string]any) error {
 	return nil
 }
 
-// getRawMCPConfig extracts MCP configuration without any transformations for validation
-func getRawMCPConfig(toolConfig map[string]any) (map[string]any, error) {
-	result := make(map[string]any)
-
-	// List of MCP fields that can be direct children of the tool config
-	// Note: "args" is NOT included here because it's used for built-in tools (github, playwright)
-	// to add custom arguments without triggering custom MCP tool processing logic. Including "args"
-	// would incorrectly classify built-in tools as custom MCP tools, changing their processing behavior
-	// and causing validation errors.
-	mcpFields := []string{"type", "url", "command", "container", "env", "headers"}
-
-	// List of all known tool config fields (not just MCP)
-	knownToolFields := map[string]struct {
-	}{
-		"type":            {},
-		"url":             {},
-		"command":         {},
-		"container":       {},
-		"env":             {},
-		"headers":         {},
-		"auth":            {}, // upstream OIDC authentication (HTTP servers only)
-		"ca-cert-file":    {},
-		"version":         {},
-		"args":            {},
-		"entrypoint":      {},
-		"entrypointArgs":  {},
-		"mounts":          {},
-		"proxy-args":      {},
-		"registry":        {},
-		"allowed":         {},
-		"mode":            {}, // for github tool: prompt/runtime mode (cli) or legacy MCP transport (local/remote)
-		"github-token":    {}, // for github tool
-		"read-only":       {}, // for github tool
-		"toolsets":        {}, // for github tool
-		"integrity-proxy": {   // for github tool
-		},
-		"id":             {}, // for cache-memory (array notation)
-		"key":            {}, // for cache-memory
-		"description":    {}, // for cache-memory
-		"retention-days": {   // for cache-memory
-		},
-		"required": {}, // startup connectivity criticality for MCP servers
+func wrapMCPValidationError(err error) error {
+	if ve, ok := err.(*mcpconfig.ValidationError); ok {
+		return NewValidationError(ve.Field, ve.Value, ve.Reason, ve.Suggestion)
 	}
-
-	// Check new format: direct fields in tool config
-	for _, field := range mcpFields {
-		if value, exists := toolConfig[field]; exists {
-			result[field] = value
-		}
-	}
-
-	// Check for unknown fields that might be typos or deprecated (like "network")
-	for field := range toolConfig {
-		if !setutil.Contains(knownToolFields, field) {
-			// Build list of valid fields for the error message
-			validFields := sliceutil.SortedKeys(knownToolFields)
-			maxFields := min(10, len(validFields))
-			return nil, fmt.Errorf("unknown property '%s' in tool configuration. Valid properties include: %s.\n\nExample:\ntools:\n  my-tool:\n    command: \"node server.js\"\n    args: [\"--verbose\"]\n\nSee: %s", field, strings.Join(validFields[:maxFields], ", "), constants.DocsToolsURL)
-		}
-	}
-
-	return result, nil
-}
-
-// inferMCPType infers the MCP connection type from the fields present in a config map.
-// Returns "http" when a url field is present, "stdio" when command or container is present,
-// and an empty string when the type cannot be determined. It does not validate the explicit
-// 'type' field — that is done by the caller.
-func inferMCPType(config map[string]any) string {
-	if _, hasURL := config["url"]; hasURL {
-		return "http"
-	}
-	if _, hasCommand := config["command"]; hasCommand {
-		return "stdio"
-	}
-	if _, hasContainer := config["container"]; hasContainer {
-		return "stdio"
-	}
-	return ""
+	return err
 }
