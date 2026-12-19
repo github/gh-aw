@@ -44,6 +44,9 @@ func deduplicateMarkdownMetadata(header string, manifest *Manifest, records []Ma
 			indexMarkdownMetadataValues(index, value, "/metadata")
 		}
 	}
+	if records == nil {
+		return nil
+	}
 	encoded, err := json.Marshal(manifest)
 	if err != nil {
 		return err
@@ -204,6 +207,7 @@ func deduplicateMarkdownMetadataValue(value any, pointer string, index, referenc
 }
 
 // Header returns the manifest comment without changing the activation catalog.
+// A nil catalog preserves extracted metadata; an empty catalog clears it.
 func (m Manifest) Header(header string, records []MarkdownMetadataRecord) (string, error) {
 	if err := deduplicateMarkdownMetadata(header, &m, slices.Clone(records)); err != nil {
 		return "", fmt.Errorf("cannot deduplicate Markdown metadata: %w", err)

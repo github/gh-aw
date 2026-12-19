@@ -8,6 +8,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestHeaderRewritesExtractedMetadata(t *testing.T) {
+	const header = `# gh-aw-manifest: {"version":1,"secrets":[],"actions":[],"mcp_servers":[],"admission":false,"agent_metadata":{"abc":{"name":"reader"}},"metadata_refs":{"artifact:abc":{"/engine":"/metadata/agent_id"}},"metadata_errors":{"artifact:def":"invalid source"}}`
+	m, err := Extract(header)
+	require.NoError(t, err)
+	require.NotNil(t, m)
+	line, err := m.Header("", nil)
+	require.NoError(t, err)
+	require.Equal(t, header+"\n", line)
+
+	line, err = m.Header("", []MarkdownMetadataRecord{})
+	require.NoError(t, err)
+	cleared, err := Extract(line)
+	require.NoError(t, err)
+	require.NotNil(t, cleared)
+	require.Empty(t, cleared.AgentMetadata)
+	require.Empty(t, cleared.MetadataRefs)
+	require.Empty(t, cleared.MetadataErrors)
+}
+
 func TestHeaderPreservesCatalogAndEscapesExpressions(t *testing.T) {
 	m := New(nil, nil, nil, nil, "", nil, nil, false, false)
 	m.MCPServers = []MCPServer{}

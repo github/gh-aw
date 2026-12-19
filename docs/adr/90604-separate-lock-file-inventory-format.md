@@ -1,7 +1,8 @@
 # ADR-90604: Separate the lock-file inventory format from workflow compilation
 
 **Date**: 2026-12-19
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **PR**: #90604
 **Related issue**: #90595
 
@@ -23,9 +24,9 @@ Issue #90595 asks for one package that reads, normalizes, and writes the invento
 
 Move the inventory format and its readers into a new package, `pkg/workflow/lockmanifest`:
 
-- `lockmanifest/manifest.go` defines `Manifest`, its record types (`Action`, `Container`, `ResolutionFailure`, `MemoryValidationScript`, `MCPServer`, and others), `Version = 1`, `Extract` for reading a lock header, and header encoding.
-- `lockmanifest/metadata.go` holds the Markdown metadata reference records.
-- The compiler still collects the inventory and assembles the document. It passes the existing metadata header and Markdown records to `Manifest.Header` before writing the header, even when header output is disabled.
+- `lockmanifest/manifest.go` defines the version 1 records, normalization, JSON encoding and `Extract` for reading a lock header.
+- `lockmanifest/metadata.go` derives references from a copy of the Markdown records and escapes expressions when writing the comment.
+- The compiler collects inventory before adding headers, even when header output is disabled (ADR-89777). When emitting a header it passes the existing metadata header and Markdown records to `Manifest.Header`. The compiler still assembles the document.
 - Safe update still chooses the baseline and applies approval policy. The new package does not own either.
 - Callers in `pkg/cli` and `pkg/workflow` import `lockmanifest` directly.
 
@@ -46,10 +47,10 @@ Out of scope, per issue #90595: moving inventory collection, file access, approv
 
 **Negative**
 
-- The PR touches 66 files, many of them import and type-name updates (`workflow.GHAWManifest*` to `lockmanifest.*`). This raises review load and the risk of a missed call site.
-- The header format is now read in two places that must stay in step: the Go `lockmanifest` package and the JavaScript reader `actions/setup/js/lock_file_headers.cjs`, which the header spec lists as a reader. Whether this PR changes the JavaScript reader is not verified from the reviewed evidence.
+- Go callers need to migrate from `workflow.GHAWManifest` to `lockmanifest.Manifest` as described in `CONTRIBUTING.md`.
+- Future changes must keep the Go and JavaScript readers compatible. The JavaScript reader is unchanged.
 - Policy belongs in the callers, not in the format package. Contributors must keep that boundary when they add fields.
 
 ## Change Log
 
-- 2026-12-19: Draft created from PR #90604 evidence (title, body, linked issue #90595, changed files, and the new `lockmanifest` package).
+- 2026-12-19: Decision recorded for PR #90604 and reviewed by the PR author.
