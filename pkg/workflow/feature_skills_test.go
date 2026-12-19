@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,7 +81,7 @@ skills:
 		lock, err := os.ReadFile(filepath.Join(tmpDir, "workflow.lock.yml"))
 		require.NoError(t, err)
 		verifyYAML(t, string(lock))
-		manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+		manifest, err := lockmanifest.Extract(string(lock))
 		require.NoError(t, err)
 		require.NotNil(t, manifest)
 		assert.ElementsMatch(t, []string{

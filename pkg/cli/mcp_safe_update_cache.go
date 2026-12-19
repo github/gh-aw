@@ -3,11 +3,11 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 // CollectLockFileManifests scans all *.lock.yml files in workflowsDir (defaults to
@@ -17,12 +17,12 @@ import (
 //
 // This function must be called at MCP server startup, before any agent interaction,
 // so that the returned manifests cannot be tampered with by the agent.
-func CollectLockFileManifests(workflowsDir string) map[string]*workflow.GHAWManifest {
+func CollectLockFileManifests(workflowsDir string) map[string]*lockmanifest.Manifest {
 	if workflowsDir == "" {
 		workflowsDir = constants.GetWorkflowDir()
 	}
 
-	result := make(map[string]*workflow.GHAWManifest)
+	result := make(map[string]*lockmanifest.Manifest)
 
 	pattern := filepath.Join(workflowsDir, "*.lock.yml")
 	lockFiles, err := filepath.Glob(pattern)
@@ -38,7 +38,7 @@ func CollectLockFileManifests(workflowsDir string) map[string]*workflow.GHAWMani
 			continue
 		}
 
-		manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(content))
+		manifest, err := lockmanifest.Extract(string(content))
 		if err != nil {
 			mcpLog.Printf("Failed to extract manifest from %s: %v", lockFile, err)
 			continue
@@ -59,7 +59,7 @@ func CollectLockFileManifests(workflowsDir string) map[string]*workflow.GHAWMani
 
 // WritePriorManifestFile serialises the manifest cache to a temporary JSON file and
 // returns its path.  The caller is responsible for removing the file when done.
-func WritePriorManifestFile(cache map[string]*workflow.GHAWManifest) (string, error) {
+func WritePriorManifestFile(cache map[string]*lockmanifest.Manifest) (string, error) {
 	mcpLog.Printf("Writing prior manifest cache to temp file: %d entries", len(cache))
 	data, err := json.Marshal(cache)
 	if err != nil {

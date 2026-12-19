@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path"
@@ -17,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/scanfindings"
-	"github.com/github/gh-aw/pkg/workflow"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -87,7 +87,7 @@ func runGrantOnLockFiles(lockFiles []string, verbose bool, strict bool) error {
 		return err
 	}
 
-	scannable := make([]workflow.GHAWManifestContainer, 0, len(images))
+	scannable := make([]lockmanifest.Container, 0, len(images))
 	for _, img := range images {
 		if grantIsImageIgnored(ignoredImages, img.Image, img.PinnedImage) {
 			name := img.Image

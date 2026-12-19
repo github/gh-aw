@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -635,7 +636,7 @@ Do something useful.
 	assert.Contains(t, lockStr, "      - name: Check for OAuth tokens\n", "OAuth token check step should still be present")
 	assert.NotContains(t, lockStr, "secrets.COPILOT_GITHUB_TOKEN", "secrets.COPILOT_GITHUB_TOKEN should not appear anywhere in the lock file when copilot-requests: write is set")
 
-	manifest, err := ExtractGHAWManifestFromLockFile(lockStr)
+	manifest, err := lockmanifest.Extract(lockStr)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.NotContains(t, manifest.Secrets, "COPILOT_GITHUB_TOKEN", "gh-aw-manifest secrets should not include COPILOT_GITHUB_TOKEN when copilot-requests: write is set")

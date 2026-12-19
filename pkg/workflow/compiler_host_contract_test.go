@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"io/fs"
 	"net/http"
 	"os"
@@ -863,8 +864,8 @@ func newHostContractCompiler(t *testing.T, host, path string, options ...Compile
 		c.gitRoot = "."
 		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
-		c.priorManifests = map[string]*GHAWManifest{
-			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
+		c.priorManifests = map[string]*lockmanifest.Manifest{
+			stringutil.MarkdownToLockFile(path): {Version: lockmanifest.Version},
 		}
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }

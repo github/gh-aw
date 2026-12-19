@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,7 +135,7 @@ Extract a document.
 
 	lockPath := filepath.Join(workflowsDir, "test.lock.yml")
 	scanned := collectContainerImagesFromLockFiles([]string{lockPath})
-	require.Contains(t, scanned, workflow.GHAWManifestContainer{
+	require.Contains(t, scanned, lockmanifest.Container{
 		Image: image, Digest: newDigest, PinnedImage: image + "@" + newDigest,
 	})
 	lock, err := os.ReadFile(lockPath)

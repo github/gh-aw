@@ -4,6 +4,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -167,10 +168,10 @@ func TestSafeUpdateFirstCompileCreatesBaselineForActions(t *testing.T) {
 	lockFilePath := filepath.Join(setup.workflowsDir, "safe-update-action.lock.yml")
 	lockContent, readErr := os.ReadFile(lockFilePath)
 	require.NoError(t, readErr, "lock file should be written after first compile")
-	manifest, manifestErr := workflow.ExtractGHAWManifestFromLockFile(string(lockContent))
+	manifest, manifestErr := lockmanifest.Extract(string(lockContent))
 	require.NoError(t, manifestErr)
 	require.NotNil(t, manifest, "lock file should contain the manifest baseline")
-	assert.Contains(t, manifest.Actions, workflow.GHAWManifestAction{
+	assert.Contains(t, manifest.Actions, lockmanifest.Action{
 		Repo:    "my-org/custom-action",
 		SHA:     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		Version: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

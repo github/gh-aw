@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -442,7 +443,7 @@ func assertModelRoutingImagesInManifest(t *testing.T, data *WorkflowData, images
 	for _, role := range []string{awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleSquid, awfImageRoleRouter} {
 		image := images[role].(string)
 		require.Contains(t, manifestImages, image, role)
-		require.Contains(t, manifestPins, GHAWManifestContainer{Image: image}, role)
+		require.Contains(t, manifestPins, lockmanifest.Container{Image: image}, role)
 	}
 }
 

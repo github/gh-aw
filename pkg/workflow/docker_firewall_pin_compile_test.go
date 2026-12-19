@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -298,7 +299,7 @@ Test workflow.`
 		t.Fatalf("Failed to read lock file: %v", err)
 	}
 
-	manifest, err := ExtractGHAWManifestFromLockFile(string(yaml))
+	manifest, err := lockmanifest.Extract(string(yaml))
 	if err != nil {
 		t.Fatalf("Failed to parse gh-aw-manifest: %v", err)
 	}
@@ -372,7 +373,7 @@ Test workflow.`
 		t.Fatalf("Failed to read lock file: %v", err)
 	}
 
-	manifest, err := ExtractGHAWManifestFromLockFile(string(yaml))
+	manifest, err := lockmanifest.Extract(string(yaml))
 	if err != nil {
 		t.Fatalf("Failed to parse gh-aw-manifest: %v", err)
 	}
@@ -380,12 +381,12 @@ Test workflow.`
 		t.Fatal("Expected a gh-aw-manifest header in the compiled lock file")
 	}
 
-	failure := GHAWManifestResolutionFailure{
+	failure := lockmanifest.ResolutionFailure{
 		Repo:      constants.DefaultFirewallRegistry + "/agent",
 		Ref:       imageTag,
 		ErrorType: "container_pin_not_found",
 	}
-	for _, failures := range [][]GHAWManifestResolutionFailure{result.ActionResolutionFailures, manifest.ResolutionFailures} {
+	for _, failures := range [][]lockmanifest.ResolutionFailure{result.ActionResolutionFailures, manifest.ResolutionFailures} {
 		if !slices.Contains(failures, failure) {
 			t.Errorf("Expected resolution failure %+v, got %+v", failure, failures)
 		}

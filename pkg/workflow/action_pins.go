@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"regexp"
 	"strings"
 
@@ -111,7 +112,7 @@ type actionPinServices struct {
 	emitWarning                          func(key, line string)
 	recordGeneratedRef                   func(string)
 	recordResolutionFailure              func(pinFailure)
-	recordDockerImages                   func([]string, []GHAWManifestContainer)
+	recordDockerImages                   func([]string, []lockmanifest.Container)
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       *string

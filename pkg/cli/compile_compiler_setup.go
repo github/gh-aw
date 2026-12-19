@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,7 +143,7 @@ func setupRepositoryContext(options *workflow.CompilerOptions, config CompileCon
 
 // loadPriorManifestFile reads a JSON file containing pre-cached manifests and
 // registers each entry with the compiler.  The file must contain a JSON object
-// mapping lock-file paths to serialised GHAWManifest objects, as written by
+// mapping lock-file paths to serialised lockmanifest.Manifest objects, as written by
 // writePriorManifestFile in the MCP server startup path.
 func loadPriorManifestFile(options *workflow.CompilerOptions, filePath string) error {
 	data, err := os.ReadFile(filePath)
@@ -155,14 +156,14 @@ func loadPriorManifestFile(options *workflow.CompilerOptions, filePath string) e
 		return fmt.Errorf("unmarshal prior manifest file: %w", err)
 	}
 
-	manifests := make(map[string]*workflow.GHAWManifest, len(raw))
+	manifests := make(map[string]*lockmanifest.Manifest, len(raw))
 	for lockFile, msg := range raw {
 		if msg == nil {
 			// nil entry means "treat as empty manifest" (new workflow with no prior lock file)
 			manifests[lockFile] = nil
 			continue
 		}
-		var m workflow.GHAWManifest
+		var m lockmanifest.Manifest
 		if err := json.Unmarshal(*msg, &m); err != nil {
 			compileCompilerSetupLog.Printf("Skipping malformed manifest for %s: %v", lockFile, err)
 			continue

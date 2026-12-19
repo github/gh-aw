@@ -259,7 +259,7 @@ The [TLA+ baseline lifecycle model](https://github.com/github/gh-aw/blob/main/sp
 - `pkg/workflow/compiler.go`
 - `pkg/workflow/compiler_yaml.go`
 - `pkg/workflow/safe_update_enforcement.go`
-- `pkg/workflow/safe_update_manifest.go`
+- `pkg/workflow/lockmanifest/manifest.go`
 - `pkg/workflow/compiler_types.go`
 
 ### Informative References

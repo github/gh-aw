@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -246,7 +247,7 @@ func TestCollectConnectorConfigsForManifest(t *testing.T) {
 	require.NoError(t, err)
 
 	configs := collectConnectorConfigsForManifest(data)
-	require.Equal(t, []GHAWManifestConnectorConfig{{
+	require.Equal(t, []lockmanifest.ConnectorConfig{{
 		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
 	}}, configs)
 }

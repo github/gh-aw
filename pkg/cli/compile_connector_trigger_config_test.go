@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,9 +105,9 @@ func TestCompileConnectorTriggerConfigStoresParsedConfigInManifest(t *testing.T)
 
 	lockContent, err := os.ReadFile(filepath.Join(root, "triage.lock.yml"))
 	require.NoError(t, err)
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lockContent))
+	manifest, err := lockmanifest.Extract(string(lockContent))
 	require.NoError(t, err)
-	require.Equal(t, []workflow.GHAWManifestConnectorConfig{{
+	require.Equal(t, []lockmanifest.ConnectorConfig{{
 		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
 	}}, manifest.ConnectorConfigs)
 

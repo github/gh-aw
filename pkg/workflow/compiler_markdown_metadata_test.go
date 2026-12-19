@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,7 +91,7 @@ func TestCompilerEmbedsActivationMarkdownMetadata(t *testing.T) {
 	require.NotContains(t, embedded, "${{", "the embedded env value must not contain a live expression")
 	require.Contains(t, embedded, `\u0024{{ inputs.model }}`, "authored expressions must stay inert")
 	require.Contains(t, embedded, `it\u0027s-caf\u00e9`)
-	var catalog GHAWMarkdownMetadata
+	var catalog lockmanifest.MarkdownMetadata
 	require.NoError(t, json.Unmarshal([]byte(embedded), &catalog))
 	require.Equal(t, 2, catalog.Version)
 	require.NotEmpty(t, catalog.Records)
@@ -137,7 +138,7 @@ func TestCompilerEmbedsOnlyPiInlineSkillDescriptions(t *testing.T) {
 				require.Empty(t, embedded)
 				return
 			}
-			var catalog GHAWMarkdownMetadata
+			var catalog lockmanifest.MarkdownMetadata
 			require.NoError(t, json.Unmarshal([]byte(embedded), &catalog))
 			require.Len(t, catalog.Records, 1)
 			digest := sha256.Sum256([]byte("inline-skill\x00" + frontmatter))
@@ -190,7 +191,7 @@ jobs:
 	payload := executeActivationMetadataChunks(t, generated, t.TempDir())
 	payloadSize := len(payload)
 	require.Greater(t, payloadSize, 128*1024)
-	var catalog GHAWMarkdownMetadata
+	var catalog lockmanifest.MarkdownMetadata
 	require.NoError(t, json.Unmarshal(payload, &catalog))
 	require.Len(t, catalog.Records, 200)
 	var value struct{ Model string }
@@ -221,7 +222,7 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 		require.NotEmpty(t, embedded)
 		require.NotContains(t, embedded, "'")
 		require.NotContains(t, embedded, "${{")
-		var catalog GHAWMarkdownMetadata
+		var catalog lockmanifest.MarkdownMetadata
 		require.NoError(t, json.Unmarshal([]byte(embedded), &catalog))
 		var value struct{ Model string }
 		require.NoError(t, json.Unmarshal(catalog.Records[0].Value, &value))
@@ -238,7 +239,7 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 		_, err := os.Stat(filepath.Join(runnerTemp, "metadata-escaped"))
 		require.ErrorIs(t, err, os.ErrNotExist)
 
-		var catalog GHAWMarkdownMetadata
+		var catalog lockmanifest.MarkdownMetadata
 		require.NoError(t, json.Unmarshal(payload, &catalog))
 		var value struct{ Model string }
 		require.NoError(t, json.Unmarshal(catalog.Records[0].Value, &value))
@@ -260,7 +261,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
 	job.insertPreStepsAtEarliestBoundary([]string{authored}, false)
-	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
+	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	require.Equal(t, authored, job.Steps[1])
 	require.Contains(t, job.Steps[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
@@ -272,7 +273,7 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
-	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: value}}}
+	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: value}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
 	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
 	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
@@ -285,9 +286,9 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 
 func TestCompilerActivationMarkdownMetadataErrors(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{}}
+	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "an empty catalog embeds nothing")
-	catalog.Records = append(catalog.Records, GHAWMarkdownMetadataRecord{SHA256: strings.Repeat("a", 64), Kind: "artifact", Value: json.RawMessage(`{"model":"small"}`)})
+	catalog.Records = append(catalog.Records, lockmanifest.MarkdownMetadataRecord{SHA256: strings.Repeat("a", 64), Kind: "artifact", Value: json.RawMessage(`{"model":"small"}`)})
 	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "activation job missing")
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "activation"}))
 	require.ErrorContains(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog), "run info step missing")
@@ -338,19 +339,19 @@ func TestCompilerMarkdownMetadataWithoutActivation(t *testing.T) {
 }
 
 func TestCompilerMarkdownMetadataReusesCatalogWithoutMutation(t *testing.T) {
-	record := GHAWMarkdownMetadataRecord{
+	record := lockmanifest.MarkdownMetadataRecord{
 		SHA256: strings.Repeat("a", 64),
 		Kind:   "artifact",
 		Value:  json.RawMessage(`{"model":"small"}`),
 	}
-	catalog := GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{record}}
+	catalog := lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{record}}
 	data := &WorkflowData{}
 	compiler := NewCompiler()
 	var header strings.Builder
 	header.WriteString("# gh-aw-metadata: {\"agent_model\":\"small\"}\n")
 	require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{markdown: catalog}))
 	require.Contains(t, header.String(), `"metadata_refs"`)
-	require.Equal(t, []GHAWMarkdownMetadataRecord{record}, catalog.Records, "manifest references must not leak into activation metadata")
+	require.Equal(t, []lockmanifest.MarkdownMetadataRecord{record}, catalog.Records, "manifest references must not leak into activation metadata")
 }
 
 func TestCompilerMarkdownMetadataManifest(t *testing.T) {
@@ -491,7 +492,7 @@ func TestCompileIgnoresRestoredInlineAgent(t *testing.T) {
 func TestCompilerMarkdownMetadataDelimiterForms(t *testing.T) {
 	for _, fence := range []string{"\uFEFF---", "  ---\t", "\uFEFF \t--- "} {
 		t.Run(fence, func(t *testing.T) {
-			records := map[string]GHAWMarkdownMetadataRecord{}
+			records := map[string]lockmanifest.MarkdownMetadataRecord{}
 			scanMarkdownMetadata(records, fence+"\r\nmodel: small\r\ntools: [Read]\r\n \t--- \r\nBody", "artifact", false)
 			require.Len(t, records, 1)
 			for _, record := range records {
@@ -500,13 +501,13 @@ func TestCompilerMarkdownMetadataDelimiterForms(t *testing.T) {
 			}
 		})
 	}
-	records := map[string]GHAWMarkdownMetadataRecord{}
+	records := map[string]lockmanifest.MarkdownMetadataRecord{}
 	scanMarkdownMetadata(records, "---\n---\nBody\n---\nmodel: forged\n---", "artifact", false)
 	require.Len(t, records, 1)
 	for _, record := range records {
 		require.JSONEq(t, `{}`, string(record.Value))
 	}
-	records = map[string]GHAWMarkdownMetadataRecord{}
+	records = map[string]lockmanifest.MarkdownMetadataRecord{}
 	scanMarkdownMetadata(records, "## agent: reader\n---\nmodel: small", "workflow", false)
 	require.Len(t, records, 1)
 	for _, record := range records {

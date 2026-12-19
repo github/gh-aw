@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"io"
 	"net/url"
 	"regexp"
@@ -269,7 +270,7 @@ func observedAuditBOMEntries(event unifiedDetectionEvent, data map[string]any) [
 }
 
 func declaredManifestAgBOMEntries(lock []byte) ([]bom.Entry, error) {
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	if err != nil || manifest == nil {
 		return nil, err
 	}

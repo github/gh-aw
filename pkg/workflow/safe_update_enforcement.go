@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"slices"
 	"strings"
 
@@ -46,13 +47,13 @@ type PullRequestEventTransition struct {
 
 // SafeUpdateOptions contains the inputs used to validate a safe update.
 type SafeUpdateOptions struct {
-	Manifest                *GHAWManifest
+	Manifest                *lockmanifest.Manifest
 	SecretNames             []string
 	DynamicSecretReferences []string
 	ActionRefs              []string
 	CurrentRedirect         string
 	PullRequestTransition   PullRequestEventTransition
-	MemoryValidationScripts []GHAWManifestMemoryValidationScript
+	MemoryValidationScripts []lockmanifest.MemoryValidationScript
 }
 
 // EnforceSafeUpdate validates that no new restricted secrets or unapproved action
@@ -64,13 +65,13 @@ type SafeUpdateOptions struct {
 //   - nil means a lock file was found but it predates the safe-updates feature
 //     (no gh-aw-manifest section). Enforcement is skipped so legacy lock files
 //     are not flagged on upgrade.
-//   - non-nil (including an empty &GHAWManifest{}) means the caller has a
-//     baseline to compare against. Pass &GHAWManifest{} when no lock file
+//   - non-nil (including an empty &lockmanifest.Manifest{}) means the caller has a
+//     baseline to compare against. Pass &lockmanifest.Manifest{} when no lock file
 //     exists yet (first compilation); all new secrets/actions will be flagged.
 //
 // SecretNames contains the raw names produced by CollectSecretReferences (i.e.
 // they may or may not carry the "secrets." prefix; both forms are normalized
-// via normalizeSecretName before comparison).
+// via lockmanifest.NormalizeSecretName before comparison).
 //
 // ActionRefs contains the raw action reference strings produced by CollectActionReferences,
 // e.g. "actions/checkout@abc1234 # v4".
@@ -149,7 +150,7 @@ func extractPullRequestEventPresenceFromCompiledWorkflow(content string) (hasPR 
 // collectSecretViolations returns the normalized secret names that are new (not in the
 // previous manifest) and are not among the always-allowed secrets (GITHUB_TOKEN and
 // gh-aw-internal secrets automatically injected by the compiler).
-func collectSecretViolations(manifest *GHAWManifest, secretNames []string) []string {
+func collectSecretViolations(manifest *lockmanifest.Manifest, secretNames []string) []string {
 	known := make(map[string]struct {
 	}, len(manifest.Secrets))
 	for _, s := range manifest.Secrets {
@@ -159,7 +160,7 @@ func collectSecretViolations(manifest *GHAWManifest, secretNames []string) []str
 
 	var violations []string
 	for _, name := range secretNames {
-		full := normalizeSecretName(name)
+		full := lockmanifest.NormalizeSecretName(name)
 		if full == githubTokenSecret {
 			continue
 		}
@@ -175,13 +176,13 @@ func collectSecretViolations(manifest *GHAWManifest, secretNames []string) []str
 	return violations
 }
 
-func collectDynamicSecretViolations(manifest *GHAWManifest, references []string) []string {
+func collectDynamicSecretViolations(manifest *lockmanifest.Manifest, references []string) []string {
 	known := make(map[string]struct{}, len(manifest.DynamicSecretReferences))
 	for _, reference := range manifest.DynamicSecretReferences {
 		known[reference] = struct{}{}
 	}
 	var violations []string
-	for _, reference := range normalizeDynamicSecretReferences(references) {
+	for _, reference := range lockmanifest.NormalizeDynamicSecretReferences(references) {
 		if !setutil.Contains(known, reference) {
 			violations = append(violations, reference)
 		}
@@ -223,7 +224,7 @@ func isTrustedActionRepo(repo string) bool {
 // already-approved repo are not flagged.
 // Actions belonging to the "actions/" GitHub org, gh-aw infrastructure repos, and
 // runtime manager repos are always trusted and never flagged.
-func collectActionViolations(manifest *GHAWManifest, actionRefs []string) (added []string, removed []string) {
+func collectActionViolations(manifest *lockmanifest.Manifest, actionRefs []string) (added []string, removed []string) {
 	// Build known repo set from previous manifest.
 	knownRepos := make(map[string]struct {
 	}, len(manifest.Actions))
@@ -233,7 +234,7 @@ func collectActionViolations(manifest *GHAWManifest, actionRefs []string) (added
 	}
 
 	// Build new repo set from the freshly compiled action refs.
-	newActions := parseActionRefs(actionRefs)
+	newActions := lockmanifest.ParseActionRefs(actionRefs)
 	newRepos := make(map[string]struct {
 	}, len(newActions))
 	for _, a := range newActions {
@@ -273,7 +274,7 @@ func collectActionViolations(manifest *GHAWManifest, actionRefs []string) (added
 // It returns:
 //   - added: a redirect newly configured in current frontmatter
 //   - removed: a previously-approved redirect that is now absent
-func collectRedirectViolations(manifest *GHAWManifest, currentRedirect string) (added string, removed string) {
+func collectRedirectViolations(manifest *lockmanifest.Manifest, currentRedirect string) (added string, removed string) {
 	knownRedirect := strings.TrimSpace(manifest.Redirect)
 	current := strings.TrimSpace(currentRedirect)
 
@@ -291,7 +292,7 @@ func collectRedirectViolations(manifest *GHAWManifest, currentRedirect string) (
 	return current, knownRedirect
 }
 
-func collectMemoryValidationScriptChanges(manifest *GHAWManifest, current []GHAWManifestMemoryValidationScript) []string {
+func collectMemoryValidationScriptChanges(manifest *lockmanifest.Manifest, current []lockmanifest.MemoryValidationScript) []string {
 	type hashes struct {
 		script      string
 		jsonSchemas string

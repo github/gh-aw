@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,7 +49,7 @@ func TestCompileGatewayGitHubNotificationsJSONContract(t *testing.T) {
 	}
 	lock, err := os.ReadFile(filepath.Join(root, "github-notifications.lock.yml"))
 	require.NoError(t, err)
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.Equal(t, result.validationResult.WebhookSubscriptions, manifest.WebhookSubscriptions)

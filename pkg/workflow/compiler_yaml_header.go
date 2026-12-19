@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +15,8 @@ import (
 
 var compilerYAMLHeaderLog = logger.New("workflow:compiler_yaml_header")
 
-func collectDetectionPolicyForManifest(data *WorkflowData) *GHAWManifestDetectionPolicy {
-	policy := &GHAWManifestDetectionPolicy{Mode: "disabled"}
+func collectDetectionPolicyForManifest(data *WorkflowData) *lockmanifest.DetectionPolicy {
+	policy := &lockmanifest.DetectionPolicy{Mode: "disabled"}
 	if IsDetectionJobEnabled(data.SafeOutputs) {
 		policy.Mode = "enabled"
 	}
@@ -26,8 +27,8 @@ func collectDetectionPolicyForManifest(data *WorkflowData) *GHAWManifestDetectio
 	return policy
 }
 
-func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnectorConfig {
-	var configs []GHAWManifestConnectorConfig
+func collectConnectorConfigsForManifest(data *WorkflowData) []lockmanifest.ConnectorConfig {
+	var configs []lockmanifest.ConnectorConfig
 	for alias, connector := range data.Connectors.Resolved {
 		if connector == nil || connector.Plan == nil {
 			continue
@@ -37,12 +38,12 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 			if !ok {
 				continue
 			}
-			configs = append(configs, GHAWManifestConnectorConfig{
+			configs = append(configs, lockmanifest.ConnectorConfig{
 				Alias: alias, Trigger: trigger, Config: config,
 			})
 		}
 	}
-	slices.SortFunc(configs, func(a, b GHAWManifestConnectorConfig) int {
+	slices.SortFunc(configs, func(a, b lockmanifest.ConnectorConfig) int {
 		if order := strings.Compare(a.Alias, b.Alias); order != 0 {
 			return order
 		}
@@ -52,14 +53,14 @@ func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnec
 }
 
 type headerInventory struct {
-	markdown                GHAWMarkdownMetadata // Full catalog from the activation metadata scan.
-	dockerImages            []string             // Display order from job construction.
-	dockerImagePins         []GHAWManifestContainer
-	resolutionFailures      []GHAWManifestResolutionFailure // Source and build lookups.
-	admission               bool                            // Bound before dry-run narrowing.
-	dynamicSecretReferences []string                        // Frontmatter plus the transformed body.
-	secrets                 []string                        // Body references and workflow_call declarations.
-	actions                 []string                        // Body references after pin mapping.
+	markdown                lockmanifest.MarkdownMetadata // Full catalog from the activation metadata scan.
+	dockerImages            []string                      // Display order from job construction.
+	dockerImagePins         []lockmanifest.Container
+	resolutionFailures      []lockmanifest.ResolutionFailure // Source and build lookups.
+	admission               bool                             // Bound before dry-run narrowing.
+	dynamicSecretReferences []string                         // Frontmatter plus the transformed body.
+	secrets                 []string                         // Body references and workflow_call declarations.
+	actions                 []string                         // Body references after pin mapping.
 }
 
 type headerInputs struct {
@@ -148,15 +149,11 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
-	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
+	manifest := lockmanifest.New(inventory.secrets, inventory.actions, inventory.resolutionFailures, inventory.dockerImagePins, data.Redirect, data.Skills.Specs(), data.Plugins.Strings(), data.Triggers.HasPullRequest, data.Triggers.HasPullRequestTarget)
+	manifest.DynamicSecretReferences = lockmanifest.NormalizeDynamicSecretReferences(inventory.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
-	// Deduplication replaces records with header references, not self-contained values.
-	metadata := inventory.markdown
-	metadata.Records = slices.Clone(metadata.Records)
-	manifest.MarkdownMetadata = &metadata
 	if isWorkQueueWorker(data) {
-		manifest.WorkQueue = &GHAWManifestWorkQueue{Worker: true}
+		manifest.WorkQueue = &lockmanifest.WorkQueue{Worker: true}
 	}
 	manifest.ThreatDetectionSuppressions = data.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
@@ -167,17 +164,11 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
 	manifest.WebhookSubscriptions = data.Connectors.WebhookSubscriptions
-	if err := deduplicateMarkdownMetadata(yaml.String(), manifest); err != nil {
-		return fmt.Errorf("cannot generate gh-aw-manifest header: cannot deduplicate Markdown metadata: %w", err)
-	}
-	manifestJSON, err := manifest.ToJSON()
+	line, err := manifest.Header(yaml.String(), inventory.markdown.Records)
 	if err != nil {
 		return fmt.Errorf("cannot generate gh-aw-manifest header: %w", err)
 	}
-	// Header JSON is data, not an Actions expression-bearing YAML value. Escape
-	// the dollar in authored templates without changing the decoded manifest.
-	manifestJSON = strings.ReplaceAll(manifestJSON, "${{", `\u0024{{`)
-	fmt.Fprintf(yaml, "# gh-aw-manifest: %s\n", manifestJSON) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	yaml.WriteString(line)
 	return nil
 }
 

@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,7 +186,7 @@ Test workflow - safe outputs MCP server without GitHub tool.`,
 				}
 
 				if len(tt.manifestImages) > 0 {
-					manifest, err := ExtractGHAWManifestFromLockFile(string(yaml))
+					manifest, err := lockmanifest.Extract(string(yaml))
 					if err != nil {
 						t.Fatalf("Failed to parse gh-aw-manifest: %v", err)
 					}

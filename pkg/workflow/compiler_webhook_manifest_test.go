@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,10 +68,10 @@ func TestWebhookManifestCompilation(t *testing.T) {
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(stringutil.MarkdownToLockFile(path))
 			require.NoError(t, err)
-			manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+			manifest, err := lockmanifest.Extract(string(lock))
 			require.NoError(t, err)
 			require.NotNil(t, manifest)
-			assert.Equal(t, currentGHAWManifestVersion, manifest.Version)
+			assert.Equal(t, lockmanifest.Version, manifest.Version)
 			actual, err := json.Marshal(manifest.WebhookSubscriptions)
 			require.NoError(t, err)
 			assert.JSONEq(t, string(expected), string(actual))
@@ -113,7 +114,7 @@ func TestWebhookManifestCompilation(t *testing.T) {
 			}
 			encoded, err := manifest.ToJSON()
 			require.NoError(t, err)
-			roundtrip, err := ExtractGHAWManifestFromLockFile("# gh-aw-manifest: " + encoded + "\n")
+			roundtrip, err := lockmanifest.Extract("# gh-aw-manifest: " + encoded + "\n")
 			require.NoError(t, err)
 			assert.Equal(t, manifest, roundtrip)
 		})
@@ -141,7 +142,7 @@ func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 
 	var header strings.Builder
 	require.NoError(t, NewCompiler().generateManifestHeader(&header, data, headerInventory{}))
-	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+	manifest, err := lockmanifest.Extract(header.String())
 	require.NoError(t, err)
 	require.NotNil(t, manifest.WorkQueue)
 	assert.True(t, manifest.WorkQueue.Worker)

@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,7 +148,7 @@ Run workflow with main and imported plugins.
 	require.NoError(t, err)
 	lockText := string(lockContent)
 
-	manifest, err := ExtractGHAWManifestFromLockFile(lockText)
+	manifest, err := lockmanifest.Extract(lockText)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.Equal(t, []string{

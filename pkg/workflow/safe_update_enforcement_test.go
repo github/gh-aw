@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
@@ -13,7 +14,7 @@ import (
 func TestEnforceSafeUpdate(t *testing.T) {
 	tests := []struct {
 		name               string
-		manifest           *GHAWManifest
+		manifest           *lockmanifest.Manifest
 		secretNames        []string
 		actionRefs         []string
 		redirect           string
@@ -54,7 +55,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:        "empty non-nil manifest (no lock file) enforces — new secret flagged",
-			manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+			manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 			secretNames: []string{"MY_SECRET"},
 			actionRefs:  []string{},
 			wantErr:     true,
@@ -62,7 +63,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:        "empty non-nil manifest (no lock file) enforces — custom action flagged",
-			manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+			manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 			secretNames: []string{},
 			actionRefs:  []string{"my-org/my-action@abc1234 # v1"},
 			wantErr:     true,
@@ -70,73 +71,73 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:        "empty non-nil manifest (no lock file) allows GITHUB_TOKEN",
-			manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+			manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 			secretNames: []string{"GITHUB_TOKEN"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "empty secrets and actions with existing manifest passes",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "GITHUB_TOKEN always allowed even when not in manifest",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GITHUB_TOKEN"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "compiler-injected OTLP default secrets are always allowed",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GH_AW_DEFAULT_OTLP_ENDPOINT", "GH_AW_DEFAULT_OTLP_HEADERS"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "compiler-injected OTLP endpoint secret alone is allowed",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GH_AW_DEFAULT_OTLP_ENDPOINT"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "compiler-injected OTLP endpoint secret is allowed when headers secret already exists in manifest",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{"GH_AW_DEFAULT_OTLP_HEADERS"}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{"GH_AW_DEFAULT_OTLP_HEADERS"}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GH_AW_DEFAULT_OTLP_ENDPOINT"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "compiler-injected OTLP headers secret alone is allowed",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GH_AW_DEFAULT_OTLP_HEADERS"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "compiler-injected OTLP headers secret is allowed when endpoint secret already exists in manifest",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{"GH_AW_DEFAULT_OTLP_ENDPOINT"}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{"GH_AW_DEFAULT_OTLP_ENDPOINT"}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"GH_AW_DEFAULT_OTLP_HEADERS"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name:        "GITHUB_TOKEN with secrets. prefix always allowed",
-			manifest:    &GHAWManifest{Version: 1, Secrets: []string{}, Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Version: 1, Secrets: []string{}, Actions: []lockmanifest.Action{}},
 			secretNames: []string{"secrets.GITHUB_TOKEN"},
 			actionRefs:  []string{},
 			wantErr:     false,
 		},
 		{
 			name: "known secret passes",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{"MY_SECRET"},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"MY_SECRET"},
 			actionRefs:  []string{},
@@ -144,10 +145,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "new restricted secret causes failure",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{"EXISTING_SECRET"},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"EXISTING_SECRET", "NEW_SECRET"},
 			actionRefs:  []string{},
@@ -156,10 +157,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "multiple new secrets listed in error",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"SECRET_A", "SECRET_B"},
 			actionRefs:  []string{},
@@ -168,10 +169,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "GITHUB_TOKEN plus known secret passes",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{"MY_SECRET"},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"GITHUB_TOKEN", "MY_SECRET"},
 			actionRefs:  []string{},
@@ -179,10 +180,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "empty manifest blocks any new secret except GITHUB_TOKEN",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"SOME_SECRET"},
 			actionRefs:  []string{},
@@ -192,10 +193,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		// Action enforcement tests.
 		{
 			name: "known action passes",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{{Repo: "my-org/my-action", SHA: "abc1234", Version: "v1"}},
+				Actions: []lockmanifest.Action{{Repo: "my-org/my-action", SHA: "abc1234", Version: "v1"}},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"my-org/my-action@abc1234 # v1"},
@@ -203,10 +204,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "known action with different SHA (pin update) passes",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{{Repo: "my-org/my-action", SHA: "abc1234", Version: "v1"}},
+				Actions: []lockmanifest.Action{{Repo: "my-org/my-action", SHA: "abc1234", Version: "v1"}},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"my-org/my-action@def5678 # v2"},
@@ -214,10 +215,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "new unapproved action causes failure",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}},
+				Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"actions/checkout@abc1234 # v4", "evil-org/steal-secrets@deadbeef # v1"},
@@ -226,10 +227,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "removed previously-approved action causes failure",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{
+				Actions: []lockmanifest.Action{
 					{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"},
 					{Repo: "my-org/setup-tool", SHA: "def5678", Version: "v3"},
 				},
@@ -241,10 +242,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "both added and removed actions reported together",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{{Repo: "my-org/approved-action", SHA: "abc1234", Version: "v4"}},
+				Actions: []lockmanifest.Action{{Repo: "my-org/approved-action", SHA: "abc1234", Version: "v4"}},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"evil-org/bad-action@deadbeef # v1"},
@@ -253,10 +254,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "new secret and new action both reported in one error",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{"NEW_SECRET"},
 			actionRefs:  []string{"new-org/new-action@abc # v1"},
@@ -273,10 +274,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "new actions/ action (not in manifest) is always allowed",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"actions/setup-node@abc1234 # v4"},
@@ -284,10 +285,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "removal of actions/ action from manifest is not flagged",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}},
+				Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{},
@@ -295,10 +296,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "actions/ action allowed alongside non-actions/ violation",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{},
+				Actions: []lockmanifest.Action{},
 			},
 			secretNames: []string{},
 			actionRefs:  []string{"actions/checkout@abc1234 # v4", "evil-org/bad-action@deadbeef # v1"},
@@ -308,10 +309,10 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		// gh-aw infrastructure action exemption tests.
 		{
 			name: "gh aw upgrade: gh-aw-actions/setup added after manifest had gh-aw/actions/setup",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version: 1,
 				Secrets: []string{},
-				Actions: []GHAWManifestAction{
+				Actions: []lockmanifest.Action{
 					{Repo: "github/gh-aw/actions/setup", SHA: "abc1234", Version: "v0.66.1"},
 				},
 			},
@@ -328,7 +329,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:        "new redirect causes failure",
-			manifest:    &GHAWManifest{Version: 1},
+			manifest:    &lockmanifest.Manifest{Version: 1},
 			secretNames: []string{},
 			actionRefs:  []string{},
 			redirect:    "owner/repo/workflows/new.md@main",
@@ -337,7 +338,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "removed redirect causes failure",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version:  1,
 				Redirect: "owner/repo/workflows/old.md@main",
 			},
@@ -349,7 +350,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "changed redirect reports add and remove",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version:  1,
 				Redirect: "owner/repo/workflows/old.md@main",
 			},
@@ -366,7 +367,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name: "redirect whitespace differences are normalized",
-			manifest: &GHAWManifest{
+			manifest: &lockmanifest.Manifest{
 				Version:  1,
 				Redirect: "owner/repo/workflows/new.md@main",
 			},
@@ -377,7 +378,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:               "pull_request converted to pull_request_target is flagged",
-			manifest:           &GHAWManifest{Version: 1},
+			manifest:           &lockmanifest.Manifest{Version: 1},
 			secretNames:        []string{},
 			actionRefs:         []string{},
 			oldHasPR:           true,
@@ -387,7 +388,7 @@ func TestEnforceSafeUpdate(t *testing.T) {
 		},
 		{
 			name:               "pull_request_target added without removing pull_request is not conversion",
-			manifest:           &GHAWManifest{Version: 1},
+			manifest:           &lockmanifest.Manifest{Version: 1},
 			secretNames:        []string{},
 			actionRefs:         []string{},
 			oldHasPR:           true,
@@ -498,14 +499,14 @@ func TestBuildSafeUpdateError(t *testing.T) {
 }
 
 func TestMemoryValidationScriptChangesRequireSafeUpdateReview(t *testing.T) {
-	manifest := &GHAWManifest{
-		MemoryValidationScripts: []GHAWManifestMemoryValidationScript{
+	manifest := &lockmanifest.Manifest{
+		MemoryValidationScripts: []lockmanifest.MemoryValidationScript{
 			{Memory: "cache-memory:unchanged", SHA256: "same"},
 			{Memory: "repo-memory:modified", SHA256: "before"},
 			{Memory: "repo-memory:removed", SHA256: "removed"},
 		},
 	}
-	current := []GHAWManifestMemoryValidationScript{
+	current := []lockmanifest.MemoryValidationScript{
 		{Memory: "cache-memory:added", SHA256: "added"},
 		{Memory: "cache-memory:unchanged", SHA256: "same"},
 		{Memory: "repo-memory:modified", SHA256: "after"},
@@ -533,8 +534,8 @@ func TestMemoryValidationScriptChangesRequireSafeUpdateReview(t *testing.T) {
 func TestEnforceSafeUpdateTracksDynamicSecretSelectors(t *testing.T) {
 	first := "${{ secrets[vars.SECRET_NAME] }}"
 	changed := "${{ secrets[inputs.secret_name] }}"
-	manifest := &GHAWManifest{
-		DynamicSecretReferences: normalizeDynamicSecretReferences([]string{first}),
+	manifest := &lockmanifest.Manifest{
+		DynamicSecretReferences: lockmanifest.NormalizeDynamicSecretReferences([]string{first}),
 	}
 
 	require.NoError(t, EnforceSafeUpdate(SafeUpdateOptions{
@@ -546,7 +547,7 @@ func TestEnforceSafeUpdateTracksDynamicSecretSelectors(t *testing.T) {
 		DynamicSecretReferences: []string{first, changed},
 	})
 	require.ErrorContains(t, err, "New computed secret selector(s)")
-	require.Contains(t, err.Error(), normalizeDynamicSecretReferences([]string{changed})[0])
+	require.Contains(t, err.Error(), lockmanifest.NormalizeDynamicSecretReferences([]string{changed})[0])
 	require.NotContains(t, err.Error(), changed)
 }
 
@@ -582,63 +583,63 @@ jobs: {}
 func TestCollectActionViolations(t *testing.T) {
 	tests := []struct {
 		name        string
-		manifest    *GHAWManifest
+		manifest    *lockmanifest.Manifest
 		actionRefs  []string
 		wantAdded   []string
 		wantRemoved []string
 	}{
 		{
 			name:        "no changes passes",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc"}}},
 			actionRefs:  []string{"actions/checkout@abc # v4"},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "SHA change on same repo passes",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc"}}},
 			actionRefs:  []string{"actions/checkout@def # v5"},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "new repo is an addition",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc"}}},
 			actionRefs:  []string{"actions/checkout@abc", "new-org/new-action@xyz"},
 			wantAdded:   []string{"new-org/new-action"},
 			wantRemoved: nil,
 		},
 		{
 			name:        "missing repo is a removal",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "my-org/custom-action", SHA: "abc"}, {Repo: "my-org/setup-tool", SHA: "def"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "my-org/custom-action", SHA: "abc"}, {Repo: "my-org/setup-tool", SHA: "def"}}},
 			actionRefs:  []string{"my-org/custom-action@abc"},
 			wantAdded:   nil,
 			wantRemoved: []string{"my-org/setup-tool"},
 		},
 		{
 			name:        "empty manifest with no new actions passes",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{}},
 			actionRefs:  []string{},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "new actions/ action is not an addition violation",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{}},
 			actionRefs:  []string{"actions/checkout@abc1234 # v4"},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "removal of actions/ action from manifest is not a removal violation",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}}},
 			actionRefs:  []string{},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name: "actions/ action not flagged, non-actions/ action is flagged",
-			manifest: &GHAWManifest{Actions: []GHAWManifestAction{
+			manifest: &lockmanifest.Manifest{Actions: []lockmanifest.Action{
 				{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"},
 			}},
 			actionRefs:  []string{"actions/setup-node@def5678 # v4", "evil-org/bad-action@deadbeef # v1"},
@@ -648,28 +649,28 @@ func TestCollectActionViolations(t *testing.T) {
 		// gh-aw infrastructure action exemption tests.
 		{
 			name:        "new github/gh-aw-actions/ action is not an addition violation",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{}},
 			actionRefs:  []string{"github/gh-aw-actions/setup@abc1234 # v0.68.1"},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "new github/gh-aw/actions/ action is not an addition violation",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{}},
 			actionRefs:  []string{"github/gh-aw/actions/setup@abc1234 # v0.68.1"},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name:        "removal of github/gh-aw-actions/ action from manifest is not a removal violation",
-			manifest:    &GHAWManifest{Actions: []GHAWManifestAction{{Repo: "github/gh-aw-actions/setup", SHA: "abc1234", Version: "v0.66.1"}}},
+			manifest:    &lockmanifest.Manifest{Actions: []lockmanifest.Action{{Repo: "github/gh-aw-actions/setup", SHA: "abc1234", Version: "v0.66.1"}}},
 			actionRefs:  []string{},
 			wantAdded:   nil,
 			wantRemoved: nil,
 		},
 		{
 			name: "gh-aw-actions replacement of gh-aw/actions is not a violation",
-			manifest: &GHAWManifest{Actions: []GHAWManifestAction{
+			manifest: &lockmanifest.Manifest{Actions: []lockmanifest.Action{
 				{Repo: "github/gh-aw/actions/setup", SHA: "abc1234", Version: "v0.66.1"},
 			}},
 			actionRefs:  []string{"github/gh-aw-actions/setup@def5678 # v0.68.1"},

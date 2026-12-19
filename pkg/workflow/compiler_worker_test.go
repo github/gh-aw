@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"io"
 	"net/http"
 	"os"
@@ -47,7 +48,7 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.fileTracker = &SimpleMockFileTracker{}
 	parent.workflowIdentifier, parent.markdownPath = "old", "old.md"
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
-	parent.priorManifests["old.lock.yml"] = &GHAWManifest{}
+	parent.priorManifests["old.lock.yml"] = &lockmanifest.Manifest{}
 	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
 	parent.engineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()

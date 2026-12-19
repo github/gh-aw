@@ -5,6 +5,7 @@ package workflow
 import (
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -177,15 +178,15 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	}, data, ActionModeRelease, setup.actionPins)
 	require.Equal(t, map[string]struct{}{repo + "@" + sha: {}}, run.compilerGeneratedActionRefs(data, nil))
 	var header strings.Builder
-	inventory := run.compileState.headerInventory(data, GHAWMarkdownMetadata{})
+	inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
 	inventory.actions = []string{cached}
 
 	require.NoError(t, c.generateManifestHeader(&header, data, inventory))
-	manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+	manifest, err := lockmanifest.Extract(header.String())
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
-	require.Equal(t, []GHAWManifestAction{{Repo: repo, SHA: sha, Version: "v1"}}, manifest.Actions)
-	require.Equal(t, []GHAWManifestContainer{{Image: "example/retry:v1"}}, manifest.Containers)
+	require.Equal(t, []lockmanifest.Action{{Repo: repo, SHA: sha, Version: "v1"}}, manifest.Actions)
+	require.Equal(t, []lockmanifest.Container{{Image: "example/retry:v1"}}, manifest.Containers)
 	require.Empty(t, manifest.ResolutionFailures)
 }
 
