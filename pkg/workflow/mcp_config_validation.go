@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -116,7 +117,8 @@ func ValidateToolsSection(tools map[string]any) error {
 }
 
 func wrapMCPValidationError(err error) error {
-	if ve, ok := err.(*mcpconfig.ValidationError); ok {
+	var ve *mcpconfig.ValidationError
+	if errors.As(err, &ve) {
 		return NewValidationError(ve.Field, ve.Value, ve.Reason, ve.Suggestion)
 	}
 	return err
