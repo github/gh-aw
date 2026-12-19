@@ -8,9 +8,9 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.4.1<br>
+**Version**: 1.5.0<br>
 **Status**: Working Draft  
-**Publication Date**: 2026-12-17<br>
+**Publication Date**: 2026-12-19<br>
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [checkout-behavior-specification](/gh-aw/specs/checkout-behavior-specification/)  
 **Latest Published Version**: This document
@@ -567,6 +567,16 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.5.0 (Working Draft)
+
+- **Added**: Specified unsigned same-repository pull-request pushes from
+  manifest-identified runtime checkouts, including `multi` and
+  expression-based repository entries, using the existing pull-request API
+  credential only for the push; selected checkout paths and effective fetch
+  and push origins MUST be verified, redirects MUST be disabled, and original
+  checkout credentials MUST be restored on failure. Static checkout-scoped App
+  grants, warnings, and their existing exclusions remain unchanged.
 
 ### Version 1.4.1 (Working Draft)
 

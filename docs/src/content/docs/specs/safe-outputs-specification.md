@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.43.1<br>
+**Version**: 1.44.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-17<br>
+**Publication Date**: 2026-12-19<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -8971,6 +8971,15 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.0** (2026-12-19):
+
+- **Added**: The `Unsigned Pushes from Runtime Checkouts` requirements for
+  `create_pull_request` and `push_to_pull_request_branch`, covering
+  manifest-identified `multi` or expression-based checkouts, use of the
+  existing pull-request API credential only for the push, selected-path and
+  effective fetch/push-origin verification, redirect disabling, and credential
+  restoration on failure.
 
 **Version 1.43.1** (2026-12-17):
 
