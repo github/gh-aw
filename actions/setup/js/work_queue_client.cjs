@@ -133,23 +133,40 @@ async function clientToken(client) {
  */
 async function rpcAsync(op, request, { client, env = {} } = {}) {
   const token = await clientToken(client);
-  const pending = execFileAsync(cliPath(), ["work-queue", "rpc", op], {
-    env: rpcEnv({ ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) }),
-    encoding: "utf8",
-    maxBuffer: RPC_MAX_BUFFER,
-    timeout: RPC_TIMEOUT_MS,
-  });
-  pending.child.stdin?.end(JSON.stringify(request));
-  let stdout;
-  try {
-    const result = await pending;
+  const childEnv = rpcEnv({ ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) });
+  const input = JSON.stringify(request);
+  // Memory publication rechecks Claim authorization and cannot overwrite a Claim branch.
+  /** @type {Record<string, any> | undefined} */
+  const adapter = request.adapter && typeof request.adapter === "object" ? request.adapter : undefined;
+  const retryPipe = op === "effect.execute" && request.kind === "git_tree" && adapter?.mode === "script" && adapter["field-map"]?.files === "files" && !adapter["git-tree"]?.["pull-request"];
+  for (let attempt = 0; ; attempt++) {
+    const pending = execFileAsync(cliPath(), ["work-queue", "rpc", op], {
+      env: childEnv,
+      encoding: "utf8",
+      maxBuffer: RPC_MAX_BUFFER,
+      timeout: RPC_TIMEOUT_MS,
+    });
+    /** @type {NodeJS.ErrnoException | undefined} */
+    let writeError;
+    pending.child.stdin?.once("error", error => {
+      writeError = error;
+    });
+    pending.child.stdin?.end(input);
+    let result;
+    try {
+      result = await pending;
+    } catch (error) {
+      if (typeof error?.stderr === "string" && error.stderr) process.stderr.write(error.stderr);
+      if (retryPipe && attempt < 2 && (error?.signal === "SIGPIPE" || (!error?.signal && (error?.code === "EPIPE" || writeError?.code === "EPIPE")))) {
+        const delay = 250 * 2 ** attempt;
+        await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay));
+        continue;
+      }
+      throw new Error(`Work queue rpc ${op} failed (${typeof error?.code === "number" ? `exit ${error.code}` : error?.signal ? `signal ${error.signal}` : error?.message})`, { cause: error });
+    }
     if (result.stderr) process.stderr.write(result.stderr);
-    stdout = result.stdout;
-  } catch (error) {
-    if (typeof error?.stderr === "string" && error.stderr) process.stderr.write(error.stderr);
-    throw new Error(`Work queue rpc ${op} failed (${typeof error?.code === "number" ? `exit ${error.code}` : error?.signal ? `signal ${error.signal}` : error?.message})`, { cause: error });
+    return rpcResult(op, result.stdout);
   }
-  return rpcResult(op, stdout);
 }
 
 function freeze(value) {

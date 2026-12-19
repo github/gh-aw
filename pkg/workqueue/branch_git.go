@@ -125,6 +125,7 @@ func (s *gitLedgerStore) close() {
 func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
+	var timer *time.Timer
 	for attempt := 0; ; attempt++ {
 		// Repeat only the same transport operation, including the original push lease.
 		output, err, transient := s.gitAttempt(ctx, network, input, args...)
@@ -132,10 +133,17 @@ func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, ar
 			return output, err
 		}
 		delay := (250 * time.Millisecond) << attempt
+		delay += rand.N(delay) //nolint:gosec // Non-cryptographic retry jitter.
+		if timer == nil {
+			timer = time.NewTimer(delay)
+		} else {
+			timer.Reset(delay)
+		}
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return nil, err
-		case <-time.After(delay + rand.N(delay)): //nolint:gosec // Non-cryptographic retry jitter.
+		case <-timer.C:
 		}
 	}
 }
