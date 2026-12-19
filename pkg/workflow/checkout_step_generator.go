@@ -211,10 +211,9 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 	writeYAMLEnv(&sb, "          ", "GH_AW_CHECKOUT_MANIFEST_COUNT", strconv.Itoa(len(entries)))
 	if len(dynamicIndexes) > 0 {
 		writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEXES", strings.Join(dynamicIndexes, ","))
-		for _, index := range dynamicIndexes {
-			checkoutIndex, _ := strconv.Atoi(index)
-			if repo := cm.unsignedPushRepositories[checkoutIndex]; cm.keepCredentialsForPush && repo != "" {
-				writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_PUSH_REPO_"+index, repo)
+		for checkoutIndex, entry := range cm.ordered {
+			if repo := cm.unsignedPushRepositories[checkoutIndex]; cm.keepCredentialsForPush && entry.key.multi && repo != "" {
+				writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_PUSH_REPO_"+strconv.Itoa(checkoutIndex), repo)
 			}
 		}
 	}
