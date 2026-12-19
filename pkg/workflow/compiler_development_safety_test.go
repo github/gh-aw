@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		{"custom MCP servers", WorkflowData{Tools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"mcp-scripts", WorkflowData{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
-		{"permissions.id-token", WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite})}},
+		{"permissions.id-token", WorkflowData{Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite})}},
 		{"on.permissions.id-token", WorkflowData{
 			Triggers: TriggerSummary{
 				ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}},
@@ -51,7 +52,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		Jobs: map[string]any{
 			"custom": map[string]any{"steps": []any{map[string]any{"run": "echo disabled"}}},
 		},
@@ -154,7 +155,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job := &Job{
-					Name: name, If: "${{ always() }}", Permissions: NewPermissionsIssuesWrite(),
+					Name: name, If: "${{ always() }}", Permissions: permissions.NewIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
 					Steps: []string{"      - id: publish\n        run: gh issue close 1\n"},

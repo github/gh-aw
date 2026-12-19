@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,7 +55,7 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			if id != "copilot" {
 				require.NotContains(t, env, "MCP_GATEWAY_AGENT_ID")
 			}
-			data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
+			data.Permissions = permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
 			for _, step := range buildFallbackProviderValidationSteps(data) {

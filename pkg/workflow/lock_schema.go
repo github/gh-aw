@@ -1,8 +1,12 @@
 package workflow
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,6 +37,7 @@ const (
 
 // LockMetadata represents the structured metadata embedded in lock files
 type LockMetadata struct {
+	*SplitMetadata
 	SchemaVersion   LockSchemaVersion `json:"schema_version"`
 	FrontmatterHash string            `json:"frontmatter_hash,omitempty"`
 	BodyHash        string            `json:"body_hash,omitempty"`
@@ -68,6 +73,50 @@ var SupportedSchemaVersions = []LockSchemaVersion{
 // IsSchemaVersionSupported checks if a schema version is supported
 func IsSchemaVersionSupported(version LockSchemaVersion) bool {
 	return slices.Contains(SupportedSchemaVersions, version)
+}
+
+// ReadLockMetadataFromHeader reads only the initial comments of a lock file.
+func ReadLockMetadataFromHeader(path string) (metadata *LockMetadata, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}()
+	return ReadLockMetadataHeader(file)
+}
+
+// ReadLockMetadataHeader reads the first metadata comment before the YAML body.
+func ReadLockMetadataHeader(r io.Reader) (*LockMetadata, error) {
+	reader := bufio.NewReader(r)
+	for {
+		line, readErr := reader.ReadString('\n')
+		if readErr != nil && !errors.Is(readErr, io.EOF) {
+			return nil, readErr
+		}
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") {
+			return nil, nil
+		}
+		comment := strings.TrimSpace(strings.TrimPrefix(line, "#"))
+		if payload, found := strings.CutPrefix(comment, "gh-aw-metadata:"); found {
+			payload = strings.TrimSpace(payload)
+			if !strings.HasPrefix(payload, "{") {
+				return nil, errors.New("invalid gh-aw-metadata header: expected a JSON object; recompile with gh aw compile")
+			}
+			var metadata LockMetadata
+			if err := json.Unmarshal([]byte(payload), &metadata); err != nil {
+				return nil, fmt.Errorf("lock metadata JSON must be a valid JSON object; recompile with gh aw compile: %w", err)
+			}
+			return &metadata, nil
+		}
+		if errors.Is(readErr, io.EOF) {
+			return nil, nil
+		}
+	}
 }
 
 // ExtractMetadataFromLockFile extracts structured metadata from a lock file's comment header

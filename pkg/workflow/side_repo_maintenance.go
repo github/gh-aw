@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/stringutil"
 )
@@ -144,7 +145,7 @@ func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) strin
 	var c Compiler
 	lines := c.buildGitHubAppTokenMintStepWithMeta(
 		app,
-		NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+		permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionActions:      PermissionRead,
 			PermissionContents:     PermissionWrite,
 			PermissionDiscussions:  PermissionWrite,
@@ -289,23 +290,24 @@ func generateSideRepoMaintenanceWorkflow(
 }
 
 type sideRepoMaintenanceRenderContext struct {
-	ctx             context.Context
-	repoSlug        string
-	token           string
-	outPath         string
-	version         string
-	actionMode      ActionMode
-	actionTag       string
-	runsOnValue     string
-	resolver        SHAResolver
-	hasExpires      bool
-	minExpiresDays  int
-	mintStepYAML    string
-	setupActionRef  string
-	cronSchedule    string
-	scheduleDesc    string
-	formattedRunsOn string
-	noLogo          bool
+	ctx                context.Context
+	repoSlug           string
+	token              string
+	outPath            string
+	version            string
+	actionMode         ActionMode
+	actionTag          string
+	runsOnValue        string
+	resolver           SHAResolver
+	hasExpires         bool
+	minExpiresDays     int
+	mintStepYAML       string
+	workloadFederation bool
+	setupActionRef     string
+	cronSchedule       string
+	scheduleDesc       string
+	formattedRunsOn    string
+	noLogo             bool
 }
 
 func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideRepoMaintenanceWorkflowOptions) sideRepoMaintenanceRenderContext {
@@ -328,6 +330,7 @@ func newSideRepoMaintenanceRenderContext(ctx context.Context, opts generateSideR
 	maintenanceLog.Printf("Building side-repo workflow content: repo=%s, actionMode=%s, hasExpires=%t", renderCtx.repoSlug, renderCtx.actionMode, renderCtx.hasExpires)
 	if opts.target.GitHubApp != nil && opts.target.GitHubToken == "" {
 		renderCtx.mintStepYAML = sideRepoAppTokenMintStepYAML(opts.target.GitHubApp, opts.target.Repository)
+		renderCtx.workloadFederation = opts.target.GitHubApp.WorkloadFederation
 		maintenanceLog.Printf("GitHub App auth configured for %s; will emit mint step in cross-repo jobs", renderCtx.repoSlug)
 	} else if opts.target.GitHubApp != nil {
 		maintenanceLog.Printf("SideRepoTarget %s has both GitHubToken and GitHubApp configured; skipping app token mint step", renderCtx.repoSlug)
@@ -425,7 +428,9 @@ func buildCloseExpiredEntitiesJob(renderCtx sideRepoMaintenanceRenderContext) st
     if: ${{ ` + RenderCondition(closeExpiredCondition) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
-      discussions: write
+`)
+	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
+	b.WriteString(`      discussions: write
       issues: write
       pull-requests: write
     # Runs on schedule: ` + renderCtx.cronSchedule + ` (` + renderCtx.scheduleDesc + `)
@@ -447,7 +452,9 @@ func buildApplySafeOutputsJob(renderCtx sideRepoMaintenanceRenderContext) string
     if: ${{ ` + RenderCondition(buildDispatchOperationCondition("safe_outputs")) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
-      actions: read
+`)
+	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
+	b.WriteString(`      actions: read
       contents: write
       discussions: write
       issues: write
@@ -472,7 +479,9 @@ func buildCreateLabelsJob(renderCtx sideRepoMaintenanceRenderContext) string {
     if: ${{ ` + RenderCondition(buildDispatchOperationCondition("create_labels")) + ` }}
     runs-on: ` + renderCtx.runsOnValue + `
     permissions:
-      contents: read
+`)
+	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
+	b.WriteString(`      contents: read
       issues: write
     steps:
 `)
@@ -493,7 +502,9 @@ func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
     runs-on: ` + renderCtx.runsOnValue + `
     timeout-minutes: 120
     permissions:
-      actions: read
+`)
+	b.WriteString(sideRepoMaintenanceOIDCPermission(renderCtx))
+	b.WriteString(`      actions: read
       contents: read
       issues: write
     steps:
@@ -506,6 +517,13 @@ func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
 	b.WriteString(buildActivityReportCacheSteps(renderCtx))
 	b.WriteString(buildActivityReportIssueStep(renderCtx))
 	return b.String()
+}
+
+func sideRepoMaintenanceOIDCPermission(renderCtx sideRepoMaintenanceRenderContext) string {
+	if renderCtx.workloadFederation {
+		return "      id-token: write\n"
+	}
+	return ""
 }
 
 func buildValidateWorkflowsJob(renderCtx sideRepoMaintenanceRenderContext) string {

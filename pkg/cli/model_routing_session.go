@@ -12,21 +12,27 @@ import (
 )
 
 type sessionWorkflowInfo struct {
-	EngineID       string                        `json:"engineId"`
-	Model          string                        `json:"model"`
-	RequestedModel string                        `json:"requestedModel"`
-	FallbackModel  string                        `json:"fallbackModel"`
-	CLIVersion     string                        `json:"cliVersion"`
-	AWFVersion     string                        `json:"awfVersion"`
-	MCPGVersion    string                        `json:"mcpgVersion"`
-	AgentVersion   string                        `json:"agentVersion"`
-	TriggerType    string                        `json:"triggerType"`
-	Workflow       string                        `json:"workflow"`
-	Repository     string                        `json:"repository"`
-	RunID          NumericID                     `json:"runId"`
-	DryRun         bool                          `json:"dryRun"`
-	ModelRouting   *sessionModelRoutingPayload   `json:"modelRouting"`
-	ModelSelection *sessionModelSelectionPayload `json:"modelSelection"`
+	EngineID           string                        `json:"engineId"`
+	Model              string                        `json:"model"`
+	RequestedModel     string                        `json:"requestedModel"`
+	FallbackModel      string                        `json:"fallbackModel"`
+	CLIVersion         string                        `json:"cliVersion"`
+	AWFVersion         string                        `json:"awfVersion"`
+	MCPGVersion        string                        `json:"mcpgVersion"`
+	AgentVersion       string                        `json:"agentVersion"`
+	TriggerType        string                        `json:"triggerType"`
+	Workflow           string                        `json:"workflow"`
+	CallerWorkflowRef  string                        `json:"callerWorkflowRef"`
+	WorkflowRef        string                        `json:"workflowRef"`
+	WorkflowSHA        string                        `json:"workflowSha"`
+	SplitSignature     string                        `json:"splitSignature"`
+	SplitFormatVersion int                           `json:"splitFormatVersion"`
+	SplitCalleeVersion string                        `json:"splitCalleeVersion"`
+	Repository         string                        `json:"repository"`
+	RunID              NumericID                     `json:"runId"`
+	DryRun             bool                          `json:"dryRun"`
+	ModelRouting       *sessionModelRoutingPayload   `json:"modelRouting"`
+	ModelSelection     *sessionModelSelectionPayload `json:"modelSelection"`
 }
 
 type sessionModelSelectionPayload struct {
@@ -488,21 +494,27 @@ func (attribution *sessionModelRoutingAttribution) awInfo() *AwInfo {
 	}
 	workflow := attribution.WorkflowInfo
 	return &AwInfo{
-		EngineID:       workflow.EngineID,
-		Model:          workflow.Model,
-		RequestedModel: workflow.RequestedModel,
-		FallbackModel:  workflow.FallbackModel,
-		CLIVersion:     workflow.CLIVersion,
-		AwfVersion:     workflow.AWFVersion,
-		AwmgVersion:    workflow.MCPGVersion,
-		Version:        workflow.AgentVersion,
-		WorkflowName:   workflow.Workflow,
-		Repository:     workflow.Repository,
-		RunID:          workflow.RunID,
-		DryRun:         workflow.DryRun,
-		EventName:      workflow.TriggerType,
-		ModelRouting:   attribution.modelRouting(),
-		ModelSelection: workflow.ModelSelection.awInfo(),
-		ModelConfig:    attribution.ModelConfig,
+		EngineID:           workflow.EngineID,
+		Model:              workflow.Model,
+		RequestedModel:     workflow.RequestedModel,
+		FallbackModel:      workflow.FallbackModel,
+		CLIVersion:         workflow.CLIVersion,
+		AwfVersion:         workflow.AWFVersion,
+		AwmgVersion:        workflow.MCPGVersion,
+		Version:            workflow.AgentVersion,
+		WorkflowName:       workflow.Workflow,
+		CallerWorkflowRef:  workflow.CallerWorkflowRef,
+		WorkflowRef:        workflow.WorkflowRef,
+		WorkflowSHA:        workflow.WorkflowSHA,
+		SplitSignature:     workflow.SplitSignature,
+		SplitFormatVersion: workflow.SplitFormatVersion,
+		SplitCalleeVersion: workflow.SplitCalleeVersion,
+		Repository:         workflow.Repository,
+		RunID:              workflow.RunID,
+		DryRun:             workflow.DryRun,
+		EventName:          workflow.TriggerType,
+		ModelRouting:       attribution.modelRouting(),
+		ModelSelection:     workflow.ModelSelection.awInfo(),
+		ModelConfig:        attribution.ModelConfig,
 	}
 }

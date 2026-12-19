@@ -112,16 +112,14 @@ func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []
 	}
 	if app := resolved.GitHubApp; app != nil {
 		scan(app.Audience)
-		if cred := app.Credentials; cred != nil {
-			scan(cred.AppID)
-			scan(cred.PrivateKey)
-			scan(cred.Owner)
-			for _, repo := range cred.Repositories {
-				scan(repo)
-			}
-			for _, perm := range cred.Permissions {
-				scan(perm)
-			}
+		scan(app.AppID)
+		scan(app.PrivateKey)
+		scan(app.Owner)
+		for _, repo := range app.Repositories {
+			scan(repo)
+		}
+		for _, perm := range app.Permissions {
+			scan(perm)
 		}
 	}
 	if wi := resolved.WorkloadIdentity; wi != nil {

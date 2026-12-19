@@ -52,6 +52,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var permissionsCompilerLog = logger.New("workflow:permissions_compiler_validator")
@@ -63,7 +64,7 @@ var permissionsCompilerLog = logger.New("workflow:permissions_compiler_validator
 func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPath string) (*Permissions, error) { //nolint:largefunc // Orchestrates the ordered permission validation pipeline.
 	workflowPermissions := workflowData.Permissions
 	if workflowPermissions == nil {
-		workflowPermissions = NewPermissions()
+		workflowPermissions = permissions.New()
 	}
 
 	// Validate permission scope names for typos (e.g. "contnts" → "contents")

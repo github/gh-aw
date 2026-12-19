@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var activationHooksLog = logger.New("workflow:activation_hooks")
@@ -55,27 +56,13 @@ func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *
 	return pinned, nil
 }
 
-func activationHooksPermissions(perms *activationhooks.Permissions) *Permissions {
-	if perms == nil {
-		return nil
-	}
-	return (&PermissionsParser{
-		parsedPerms:     perms.Scopes,
-		isShorthand:     perms.Shorthand != "",
-		shorthandValue:  perms.Shorthand,
-		hasAll:          perms.All != "",
-		allLevel:        perms.All,
-		isExplicitEmpty: perms.ExplicitEmpty,
-	}).ToPermissions()
-}
-
 func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Permissions) *Permissions {
-	hookPerms := activationHooksPermissions(data.Triggers.ActivationHooks.Permissions)
+	hookPerms := permissions.FromActivationHooks(data.Triggers.ActivationHooks.Permissions)
 	if hookPerms == nil {
 		return perms
 	}
 	if perms == nil {
-		perms = NewPermissions()
+		perms = permissions.New()
 	}
 	perms.Merge(hookPerms)
 	return perms
@@ -126,12 +113,13 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 
 	if plan.Comment {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
+			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
 			steps = append(steps, strings.Join(configLines, ""))
 			var commentMemorySteps strings.Builder
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
 			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.EffectiveTools().Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("          script: |\n")
 			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")

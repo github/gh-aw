@@ -465,6 +465,12 @@ if ! grep -q 'SEC-005: All cross-repo handlers validate allowlists' "$OUTPUT" ||
     exit 1
 fi
 
+if ! grep -qF '[PASS] TYPE-008:' "$OUTPUT"; then
+    echo "FAIL: Expected both create-check-run permission profiles to be recognized"
+    grep 'TYPE-008:' "$OUTPUT" || true
+    exit 1
+fi
+
 for finding in TYPE-016 MCE-001 USE-001 USE-003 WTD-002; do
     if grep -E "\\[(HIGH|MEDIUM|LOW)\\] $finding:" "$OUTPUT" >/dev/null; then
         echo "FAIL: Expected no $finding safe-output conformance findings"

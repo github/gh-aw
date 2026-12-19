@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // workQueuePreparedJobName names an adapter's sole preparer. The `_0` suffix is the
@@ -132,7 +133,7 @@ func (c *compilation) newWorkQueuePreparedAdapterJob(data *WorkflowData, name st
 		Name: jobName, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs:            []string{string(constants.AgentJobName), string(constants.ActivationJobName)},
 		If:               "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
-		Permissions:      NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionActions: PermissionRead}),
+		Permissions:      permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionActions: PermissionRead}),
 		permissionLayout: contentsFirstPermissions,
 		TimeoutMinutes:   10,
 		Env: map[string]string{

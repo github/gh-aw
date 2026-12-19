@@ -3,7 +3,11 @@ package workqueue
 import (
 	"encoding/json"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var snapshotLog = logger.New("workqueue:snapshot")
 
 // Bounded host inputs of an activation snapshot.
 const (
@@ -63,7 +67,9 @@ func (envelope snapshotEnvelope) withoutLog() object {
 
 // parseSnapshotEnvelope parses and validates a v6 activation snapshot envelope.
 func parseSnapshotEnvelope(data []byte) (snapshotEnvelope, error) {
+	snapshotLog.Printf("Parsing snapshot envelope: size=%d bytes", len(data))
 	if len(data) > maxSnapshotParseBytes {
+		snapshotLog.Printf("Snapshot exceeds input limit: size=%d limit=%d", len(data), maxSnapshotParseBytes)
 		return snapshotEnvelope{}, plainError("work queue snapshot exceeds its bounded input limit")
 	}
 	value, err := decodeStrict(data)
@@ -101,6 +107,7 @@ func parseSnapshotEnvelope(data []byte) (snapshotEnvelope, error) {
 		return snapshotEnvelope{}, plainError("work queue snapshot role is invalid")
 	}
 	envelope.Role = role
+	snapshotLog.Printf("Snapshot role resolved: role=%s", role)
 	if worker := snapshot["worker"]; worker != nil {
 		if role != "worker" {
 			return snapshotEnvelope{}, plainError("only a worker snapshot carries an assignment")

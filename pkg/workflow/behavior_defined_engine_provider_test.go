@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -77,7 +78,7 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 				Sandbox:     SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}},
 			}
 			if useCopilotRequests {
-				data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
+				data.Permissions = tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			}
 			backend := engine.resolveBackend(data)
 			env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, NewMainEngineRun(data), true, backend)

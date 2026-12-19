@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
@@ -455,7 +456,7 @@ func (c *compilerInputs) addCallWorkflowPermissions(callJob *Job, data *Workflow
 			// scopes are merged on top — cloning a shorthand Permissions and then
 			// merging a map into it would clear the shorthand field without first
 			// expanding it, silently dropping the caller's baseline grant.
-			merged := NewPermissions()
+			merged := permissions.New()
 			merged.Merge(callerPerms)
 			merged.Merge(importedPerms.permissions)
 			effectivePerms = merged

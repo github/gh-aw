@@ -1,7 +1,11 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 func advisoryWritePermissions() *Permissions {
-	return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionRepositoryAdvisories: PermissionWrite})
+	return permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionRepositoryAdvisories: PermissionWrite})
 }
 
 var createSecurityAdvisoryHandler = staticSafeOutput[CreateSecurityAdvisoryConfig]{
@@ -28,7 +32,7 @@ var createCodeScanningAlertHandler = staticSafeOutput[CreateCodeScanningAlertsCo
 	field:       func(cfg *SafeOutputsConfig) **CreateCodeScanningAlertsConfig { return &cfg.CreateCodeScanningAlerts },
 	base:        (*CreateCodeScanningAlertsConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCodeScanningAlertsConfig,
-	permissions: fixedPermissions[CreateCodeScanningAlertsConfig](NewPermissionsSecurityEventsWrite),
+	permissions: fixedPermissions[CreateCodeScanningAlertsConfig](permissions.NewSecurityEventsWrite),
 	constraints: createCodeScanningAlertConstraints,
 	repoTarget: func(c *CreateCodeScanningAlertsConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
@@ -57,9 +61,9 @@ var createCheckRunHandler = staticSafeOutput[CreateCheckRunConfig]{
 			return nil
 		}
 		if c.Target != "" {
-			return NewPermissionsChecksWritePRRead()
+			return permissions.NewChecksWritePRRead()
 		}
-		return NewPermissionsChecksWrite()
+		return permissions.NewChecksWrite()
 	},
 	build: func(_ *SafeOutputsConfig, c *CreateCheckRunConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
@@ -86,7 +90,7 @@ var dispatchWorkflowHandler = staticSafeOutput[DispatchWorkflowConfig]{
 	base:        (*DispatchWorkflowConfig).SafeOutputBase,
 	parse:       (*Compiler).parseDispatchWorkflowConfig,
 	runtimeOnly: true,
-	permissions: fixedPermissions[DispatchWorkflowConfig](NewPermissionsActionsWrite),
+	permissions: fixedPermissions[DispatchWorkflowConfig](permissions.NewActionsWrite),
 	repoTarget: func(c *DispatchWorkflowConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
@@ -179,7 +183,7 @@ var autofixCodeScanningAlertHandler = staticSafeOutput[AutofixCodeScanningAlertC
 	field:       func(cfg *SafeOutputsConfig) **AutofixCodeScanningAlertConfig { return &cfg.AutofixCodeScanningAlert },
 	base:        (*AutofixCodeScanningAlertConfig).SafeOutputBase,
 	parse:       (*Compiler).parseAutofixCodeScanningAlertConfig,
-	permissions: fixedPermissions[AutofixCodeScanningAlertConfig](NewPermissionsSecurityEventsWriteActionsRead),
+	permissions: fixedPermissions[AutofixCodeScanningAlertConfig](permissions.NewSecurityEventsWriteActionsRead),
 	build: func(_ *SafeOutputsConfig, c *AutofixCodeScanningAlertConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

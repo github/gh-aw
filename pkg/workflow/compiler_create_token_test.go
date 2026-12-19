@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +23,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 				t.Run(permissions, func(t *testing.T) {
 					compiler := newJobBuilderCompiler()
 
-					job := &Job{Name: jobName, Permissions: NewPermissionsParser(permissions).ToPermissions(), Steps: []string{
+					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), Steps: []string{
 						"      - run: echo before\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 						"      - id: 'create-token'\n        uses: actions/create-github-app-token@v2\n",
 						"      - name: Start MCP Gateway\n        id: start-mcp-gateway\n        run: echo after\n",
@@ -99,7 +100,7 @@ func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "plain", Permissions: NewPermissionsEmpty(), Steps: []string{`      - run: |
+	job := &Job{Name: "plain", Permissions: tokenperms.NewEmpty(), Steps: []string{`      - run: |
           id: create-token
           env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -170,8 +171,8 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 		job  *Job
 	}{
 		{name: "safe outputs", data: &WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &none}}, job: &Job{Name: "agent"}},
-		{name: "workflow permissions", data: &WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}, job: &Job{Name: "agent"}},
-		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}},
+		{name: "workflow permissions", data: &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}, job: &Job{Name: "agent"}},
+		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
@@ -184,6 +185,102 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 			assert.NotContains(t, tt.job.Permissions.RenderToYAML(), "id-token: write")
 		})
 	}
+}
+
+func TestFederatedAppTokenOIDCRestrictions(t *testing.T) {
+	tests := []struct {
+		name        string
+		permissions string
+		wantErr     string
+	}{
+		{name: "explicit none", permissions: "permissions:\n  id-token: none", wantErr: "conflicting permission restrictions"},
+		{name: "explicit read", permissions: "permissions:\n  id-token: read", wantErr: "conflicting permission restrictions"},
+		{name: "read-all", permissions: "permissions: read-all", wantErr: "conflicting permission restrictions"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := newJobBuilderCompiler()
+			authored := tokenperms.NewParser(tt.permissions).ToPermissions()
+			job := &Job{
+				Name:                "safe_outputs",
+				Permissions:         tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
+				AuthoredPermissions: authored,
+				Steps:               []string{federatedAppTokenStep(t)},
+			}
+			require.NoError(t, compiler.jobManager.AddJob(job))
+			require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{}), tt.wantErr)
+		})
+	}
+}
+
+func TestFederatedAppTokenHonorsGlobalSafeOutputOIDCDenial(t *testing.T) {
+	none := string(PermissionNone)
+	compiler := newJobBuilderCompiler()
+	job := &Job{
+		Name:  "agent",
+		Steps: []string{federatedAppTokenStep(t)},
+	}
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	data := &WorkflowData{
+		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		SafeOutputs: &SafeOutputsConfig{
+			IDToken: &none,
+		},
+	}
+	require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(data), "conflicting permission restrictions")
+}
+
+func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
+	t.Run("omitted permissions inherit", func(t *testing.T) {
+		compiler := newJobBuilderCompiler()
+		job := &Job{Name: "safe_outputs", Steps: []string{federatedAppTokenStep(t)}}
+		require.NoError(t, compiler.jobManager.AddJob(job))
+		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
+			PermissionContents: PermissionRead,
+		})}
+		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(data))
+		assert.Equal(t, PermissionRead, job.Permissions.Permissions[PermissionContents])
+		assert.Equal(t, PermissionWrite, job.Permissions.Permissions[PermissionIdToken])
+	})
+
+	t.Run("explicit empty permissions do not inherit", func(t *testing.T) {
+		compiler := newJobBuilderCompiler()
+		empty := tokenperms.NewEmpty()
+		job := &Job{
+			Name:                "safe_outputs",
+			Permissions:         empty.Clone(),
+			AuthoredPermissions: empty,
+			Steps:               []string{federatedAppTokenStep(t)},
+		}
+		require.NoError(t, compiler.jobManager.AddJob(job))
+		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
+			PermissionContents: PermissionRead,
+		})}
+		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(data))
+		assert.NotContains(t, job.Permissions.Permissions, PermissionContents)
+		assert.Equal(t, PermissionWrite, job.Permissions.Permissions[PermissionIdToken])
+	})
+}
+
+func TestFederatedAppTokenRequiresAgentSandboxOIDCExclusion(t *testing.T) {
+	for _, data := range []*WorkflowData{
+		{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}},
+		{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: "v0.25.2"}}},
+	} {
+		job := &Job{Name: "agent"}
+		require.ErrorContains(t, validateFederatedAppTokenMint(job, data), "enabled AWF sandbox")
+	}
+}
+
+func federatedAppTokenStep(t *testing.T) string {
+	t.Helper()
+	pin, _, _ := strings.Cut(getActionPin(appTokenAction), " ")
+	return fmt.Sprintf(`      - id: federated-app-token
+        uses: %s
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          skip-token-revoke: false
+`, pin)
 }
 
 func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {

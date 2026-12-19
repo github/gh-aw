@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/tty"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var interactiveLog = logger.New("cli:interactive")
@@ -632,7 +633,7 @@ func (b *InteractiveWorkflowBuilder) generatePermissionsConfig() string {
 	// Compute read permissions needed by the AI agent for data access.
 	// Write permissions are NEVER set here — they are always handled automatically
 	// by the safe-outputs job via workflow.ComputePermissionsForSafeOutputs().
-	perms := workflow.NewPermissions()
+	perms := permissions.New()
 	perms.Set(workflow.PermissionContents, workflow.PermissionRead)
 
 	if slices.Contains(b.Tools, "github") {
@@ -649,7 +650,7 @@ func (b *InteractiveWorkflowBuilder) generatePermissionsConfig() string {
 	// Write permissions from ComputePermissionsForSafeOutputs are handled by the
 	// safe-outputs job automatically and must not appear in the main workflow block.
 	safeOutputsPerms := workflow.ComputePermissionsForSafeOutputs(workflow.SafeOutputsConfigFromKeys(b.SafeOutputs))
-	for _, scope := range workflow.GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		if level, exists := safeOutputsPerms.Get(scope); exists && level == workflow.PermissionRead {
 			perms.Set(scope, workflow.PermissionRead)
 		}

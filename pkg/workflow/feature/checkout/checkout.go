@@ -521,8 +521,8 @@ func decodeAppConfig(fieldName string, value any) (*githubapp.Config, error) {
 	if err != nil || appConfig == nil {
 		return nil, fmt.Errorf("checkout.%s must be an object. Example:\ncheckout:\n  %s:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_PRIVATE_KEY }}", fieldName, fieldName)
 	}
-	if appConfig.AppID == "" || appConfig.PrivateKey == "" {
-		return nil, fmt.Errorf("checkout.%s requires both client-id (or app-id) and private-key", fieldName)
+	if !appConfig.HasRequiredCredentials() {
+		return nil, fmt.Errorf("checkout.%s requires client-id (or app-id) and private-key, or client-id and workload-federation: true", fieldName)
 	}
 	return appConfig, nil
 }

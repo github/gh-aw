@@ -4,7 +4,7 @@ const { isIntegrityBelowMinimumDenial } = require("./parse_mcp_gateway_log.cjs")
 
 const fs = require("fs");
 const path = require("path");
-const { isSessionEvent, isNestedSessionEvent, redactArtifactToolCalls } = require("./agent_session.cjs");
+const { isSessionEvent, isNestedSessionEvent, redactArtifactToolCalls, sessionScopeKey, sessionToolSuccess } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -99,6 +99,63 @@ function isModelResolutionData(data) {
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
 /** @typedef {{component: string, phase: string, path: string, events: SessionEvent[], attemptId?: string, startupAttemptId?: string, indices?: number[], timestampUnit?: import("./unified_session_order.cjs").TimestampUnit}} SessionSource */
+
+/** @param {SessionSource[]} sources */
+function observedSkillLoads(sources) {
+  const loaded = new Set();
+  const uncertain = new Set();
+  let unknownTarget = false;
+  const markUncertain = name => {
+    if (name === null) unknownTarget = true;
+    else uncertain.add(name);
+  };
+  for (const source of sources) {
+    const pending = new Map();
+    for (const event of source.events) {
+      const { type, data } = event;
+      if (type === "skill.invoked" && typeof data.name === "string") loaded.add(data.name);
+      if (type !== "tool.execution_start" && type !== "tool.execution_complete") continue;
+      const key = JSON.stringify([sessionScopeKey(event), data.toolCallId]);
+      if (type === "tool.execution_start") {
+        if (pending.has(key)) {
+          markUncertain(pending.get(key));
+          pending.delete(key);
+        }
+        if (data.mcpServerName || data.mcpToolName || typeof data.toolName !== "string" || data.toolName.toLowerCase() !== "skill") continue;
+        const input = data.input ?? data.arguments;
+        const name = input && typeof input === "object" && "skill" in input && typeof input.skill === "string" && input.skill ? input.skill : null;
+        if (data.toolCallId) pending.set(key, name);
+        else markUncertain(name);
+      } else if (pending.has(key)) {
+        const success = sessionToolSuccess(data);
+        const name = pending.get(key);
+        if (success === undefined || data.mcpServerName || data.mcpToolName || (success && name === null)) markUncertain(name);
+        else if (success) loaded.add(name);
+        pending.delete(key);
+      }
+    }
+    for (const name of pending.values()) markUncertain(name);
+  }
+  return { loaded, uncertain, unknownTarget };
+}
+
+/** @param {SessionEvent[]} events */
+function hasCompleteSkillTrace(events) {
+  let active = false;
+  let closed = false;
+  for (const event of events) {
+    if (isNestedSessionEvent(event)) continue;
+    if (event.type === "session.start") {
+      if (active) return false;
+      active = true;
+    } else if (event.type === "session.shutdown") {
+      if (!active) return false;
+      active = false;
+      closed = true;
+    }
+  }
+  return closed && !active;
+}
 
 /** @param {unknown} value @returns {boolean} */
 const isNativePath = value => typeof value === "string" && /^sandbox\/agent\/logs\/copilot-session-state\/[A-Za-z0-9_-]+\/events\.jsonl$/.test(value);
@@ -677,6 +734,9 @@ function collectUnifiedSession({
     }
   }
   const skillInventory = choose(["skill_inventory.json", "activation/skill_inventory.json"]);
+  const ambiguousSkills = new Set();
+  /** @type {{skill: string, enabled: boolean, names: string[]}[]} */
+  const declarations = [];
   if (skillInventory) {
     const inventory = records(skillInventory)[0];
     if (inventory && Array.isArray(inventory.skills) && Array.isArray(inventory.conflicts)) {
@@ -692,6 +752,25 @@ function collectUnifiedSession({
       const conflicts = inventory.conflicts.filter(
         conflict => conflict && typeof conflict.name === "string" && ["name_collision", "scope_collision"].includes(conflict.kind) && Array.isArray(conflict.sources) && conflict.sources.every(source => typeof source === "string")
       );
+      if (Array.isArray(inventory.declarations)) {
+        // A name-only invocation cannot identify which copy supplied the skill.
+        const identities = new Map();
+        const stagedNames = new Set();
+        for (const skill of skills) {
+          const identity = JSON.stringify([skill.scope, skill.digest]);
+          if (identities.has(skill.name) && identities.get(skill.name) !== identity) ambiguousSkills.add(skill.name);
+          identities.set(skill.name, identity);
+          if (skill.scope === "engine") stagedNames.add(skill.name);
+        }
+        for (const item of inventory.declarations) {
+          if (!item || typeof item.skill !== "string" || typeof item.enabled !== "boolean" || !Array.isArray(item.names) || !item.names.every(name => typeof name === "string")) {
+            report(skillInventory, "invalid_skill_declaration", undefined);
+            continue;
+          }
+          const names = item.enabled ? item.names.filter(name => stagedNames.has(name)) : [];
+          declarations.push({ skill: item.skill, enabled: item.enabled, names });
+        }
+      }
       sources.push({
         component: "skill",
         phase: "activation",
@@ -1381,6 +1460,7 @@ function collectUnifiedSession({
   for (const source of sources) {
     const isLegacyAgyCheckpoint = event => event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
     const isSpoofed = event =>
+      event.type === "agbom.skills" ||
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
       event.type === "model.baseline_estimate" ||
       (event.type === "model.config" && source !== infoSource) ||
@@ -1393,6 +1473,21 @@ function collectUnifiedSession({
     if (!source.events.some(isSpoofed)) continue;
     source.indices = source.events.flatMap((event, index) => (isSpoofed(event) ? [] : [source.indices?.[index] ?? index]));
     source.events = source.events.filter(event => !isSpoofed(event));
+  }
+  if (declarations.length && skillInventory) {
+    const agentSources = sources.filter(source => source.component === "agent" && source.phase === "agent");
+    const { loaded: invoked, uncertain, unknownTarget } = observedSkillLoads(agentSources);
+    // Only a complete skill-aware trace can turn absence into negative evidence.
+    const traces = agentSources.filter(source => source.path === "agent-session.jsonl" || isNativePath(source.path));
+    const complete =
+      engine === "copilot" && !contextSourceIncomplete && !incompleteSources.has(canonical) && traces.length > 0 && traces.every(source => !incompleteSources.has(path.join(rootDir, source.path)) && hasCompleteSkillTrace(source.events));
+    const skills = declarations.map(({ skill, enabled, names }) => {
+      const loaded = names.filter(name => invoked.has(name) && !ambiguousSkills.has(name));
+      const knownUnused = complete && !unknownTarget && names.length > 0 && !names.some(name => uncertain.has(name) || ambiguousSkills.has(name));
+      const loadStatus = !enabled ? "disabled" : loaded.length ? "loaded" : knownUnused ? "not_loaded" : "unknown";
+      return { skill, enabled, names, loaded, loadStatus };
+    });
+    sources.push({ component: "skill", phase: "conclusion", path: path.relative(rootDir, skillInventory), events: [{ type: "agbom.skills", data: { skills } }] });
   }
   /** @type {SessionEvent[]} */
   const routingObservations = [];

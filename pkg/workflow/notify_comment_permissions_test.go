@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -225,7 +226,7 @@ func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
 func TestLimitConclusionIssuePermissionsPreservesOtherScopes(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
-	perms := NewPermissions()
+	perms := tokenperms.New()
 	perms.Set(PermissionIssues, PermissionWrite)
 	perms.Set(PermissionChecks, PermissionWrite)
 	limitConclusionIssuePermissions(data, perms)

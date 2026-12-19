@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +53,7 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 func TestFloatingHeadDoesNotEnableDisabledPRCheckout(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Checkout:    checkout.Resolved{Entries: []*CheckoutConfig{{PullRequestFloatingHead: true, PullRequest: &disabled}}},
 	}
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))

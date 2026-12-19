@@ -230,6 +230,12 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
+	for _, ref := range ctx.data.Skills.References {
+		if ref.Enabled != nil {
+			ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_DECISIONS", "${{ steps.resolve-skills.outputs.decisions }}"))
+			break
+		}
+	}
 	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps,
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),

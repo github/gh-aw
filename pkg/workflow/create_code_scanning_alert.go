@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")
@@ -89,7 +90,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// in this job — activation/safe_outputs app tokens have expired by this point.
 	defaultOverride := checkoutMgr.GetDefaultCheckoutOverride()
 	if defaultOverride != nil && defaultOverride.githubApp != nil {
-		permissions := NewPermissionsContentsReadSecurityEventsWrite()
+		permissions := tokenperms.NewContentsReadSecurityEventsWrite()
 		for _, step := range c.buildGitHubAppTokenMintStep(defaultOverride.githubApp, permissions, "") {
 			tokenMintSteps = append(tokenMintSteps,
 				strings.ReplaceAll(step, "id: safe-outputs-app-token", "id: checkout-restore-app-token"))
@@ -113,7 +114,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 
 	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
 	// actions:read for upload-sarif workflow run lookup in private repos
-	permissions := NewPermissionsContentsReadSecurityEventsWriteActionsRead()
+	permissions := tokenperms.NewContentsReadSecurityEventsWriteActionsRead()
 
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),

@@ -138,6 +138,15 @@ func exportAuditAgBOM(evidence auditAgBOMEvidence, runID int64, now time.Time) (
 			components[id] = c
 		}
 		c.states[entry.State] = true
+		if key == "skill" && entry.Properties["enabled"] != "" {
+			c.partial["enabled"] = entry.Properties["enabled"] == "true"
+			// Loading is evidence about this execution, not part of the inventory hash.
+			status := entry.Properties["load_status"]
+			runtime = append(runtime, map[string]any{"component_id": id, "load_status": status})
+			if status == "loaded" {
+				c.states["used"] = true
+			}
+		}
 		for _, field := range []string{"provider", "capability", "scope", "store_type", "source_type", "skill_md_sha256", "transport", "required", "allowed_tools", "availability", "tool_list", "model_alias"} {
 			if value := entry.Properties[field]; value != "" {
 				c.partial[field] = value

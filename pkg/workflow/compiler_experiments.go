@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var experimentsLog = logger.New("workflow:compiler_experiments")
@@ -415,7 +416,7 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          pushExperimentsStateJobCondition(),
-		Permissions: NewPermissionsContentsWrite(),
+		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
 		Steps:       c.buildPushExperimentsStateSteps(data),
 	}, nil
