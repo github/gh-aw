@@ -147,7 +147,7 @@ func referencesMintedToken(value any, declared map[string]struct{}) bool {
 			} else {
 				id = v[match[4]:match[5]]
 			}
-			if !safeOutputTokenStepIDRE.MatchString(id) || safeOutputStatusCheckRE.MatchString(v[match[1]:]) {
+			if (!safeOutputTokenStepIDRE.MatchString(id) && !strings.EqualFold(id, "work-queue-projector-token")) || safeOutputStatusCheckRE.MatchString(v[match[1]:]) {
 				continue
 			}
 			if _, ok := declared[strings.ToLower(id)]; !ok {

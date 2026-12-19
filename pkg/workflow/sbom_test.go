@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-node@abc
         with:
           node-version: '24'
-      - run: npm install -g @playwright/cli@0.1.25
+      - run: npm install -g @playwright/cli@0.1.26
 `)
 	input, err := collectSBOM(lock, "test.lock.yml")
 	require.NoError(t, err)

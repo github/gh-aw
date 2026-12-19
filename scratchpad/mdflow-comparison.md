@@ -550,7 +550,7 @@ commands:
 **Philosophy**: Unix philosophy for AI agents
 
 **Principles**:
-1. **No magic mapping** - Frontmatter keys pass directly to commands
+1. **No implicit mapping** - Frontmatter keys pass directly to commands
 2. **Stdin/stdout** - Pipe data in and out
 3. **Composable** - Chain agents together
 4. **Transparent** - See what runs in logs

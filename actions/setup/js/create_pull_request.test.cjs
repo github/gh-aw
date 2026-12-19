@@ -7,6 +7,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
+import { runtimeCheckoutFixture } from "./test_runtime_checkout_fixture.js";
 
 useExecutionProvenanceFixture();
 
@@ -608,6 +609,84 @@ describe("create_pull_request - auto-merge configuration", () => {
       });
     } finally {
       codePush.mockRestore();
+    }
+  });
+
+  it.each([false, true])("uses the PR API credential for unsigned runtime checkout delivery (handler override: %s)", async override => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput);
+    global.exec.getExecOutput = fixture.getExecOutput;
+    const { main } = require("./create_pull_request.cjs");
+    const previousGetOctokit = global.getOctokit;
+    global.getOctokit = vi.fn().mockReturnValue(global.github);
+    vi.stubEnv("GITHUB_TOKEN", "shared-checkout-fixture");
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const handler = await main({ allow_empty: true, signed_commits: false, ...(override && { "github-token": "handler-publisher-fixture" }) });
+      expect(await handler({ title: "Test PR", body: "Test body" }, {})).toMatchObject({ success: true });
+      fixture.verify(expect, override ? "handler-publisher-fixture" : "shared-publisher-fixture");
+    } finally {
+      fixture.cleanup();
+      global.getOctokit = previousGetOctokit;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    ["dynamic wildcard", "checkout-app-read", "safe-output-app-read", "shared-publisher-fixture"],
+    ["dynamic singleton optional mint", "checkout-app-read", "", "shared-publisher-fixture"],
+    ["dynamic singleton optional mint", "checkout-app-read", "scoped-write", "scoped-write"],
+  ])("uses compiled runtime checkout credentials for %s", async (compiled, readToken, safeOutputToken, expected) => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput, {
+      compiled,
+      outputs: {
+        "steps.checkout-app-token-1.outputs.token": readToken,
+        "steps.checkout-safe-output-app-token-1.outputs.token": safeOutputToken,
+      },
+    });
+    global.exec.getExecOutput = fixture.getExecOutput;
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, signed_commits: false });
+      expect(await handler({ title: "Test PR", body: "Test body" }, {})).toMatchObject({ success: true });
+      fixture.verify(expect, expected);
+    } finally {
+      fixture.cleanup();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
+    ["empty head settings", {}, {}, "publisher"],
+    ["configured destination head", { "head-repo": "test-owner/test-repo" }, {}, "checkout"],
+    ["configured head token", { "head-github-token": "head-fixture" }, {}, "checkout"],
+    ["explicit checkout credential", {}, { explicit_push_credential: true }, "checkout"],
+    ["scoped mint", {}, { scoped_push_credential: true }, "checkout"],
+    ["skipped mint", {}, { skipped_mint: true }, "publisher"],
+    ["LFS", {}, { lfs: true }, "reject"],
+  ])("selects the unsigned runtime credential for %s", async (_name, config, metadata, expected) => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput, metadata);
+    global.exec.getExecOutput = fixture.getExecOutput;
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, signed_commits: false, "head-repo": "", "head-github-token": "", ...config });
+      const result = await handler({ title: "Test PR", body: "Test body" }, {});
+      if (expected === "reject") {
+        expect(result.success).not.toBe(true);
+        expect(JSON.stringify(result)).toMatch(/LFS/);
+        fixture.verifyNoPush(expect);
+      } else {
+        expect(result).toMatchObject({ success: true });
+        if (expected === "checkout") fixture.verifyHeader(expect, "Authorization: basic checkout-read-fixture");
+        else fixture.verify(expect, "shared-publisher-fixture");
+      }
+    } finally {
+      fixture.cleanup();
+      vi.unstubAllEnvs();
     }
   });
 

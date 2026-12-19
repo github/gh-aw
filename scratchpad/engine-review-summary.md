@@ -93,7 +93,7 @@ Completed a detailed review of the agentic engine architecture, interface design
 
 The interface hierarchy follows the Interface Segregation Principle:
 
-```
+```text
 CodingAgentEngine (composite - backward compatibility)
 ├── Engine (core identity - required)
 │   ├── GetID()
@@ -136,7 +136,7 @@ CodingAgentEngine (composite - backward compatibility)
 | Copilot | 7 | Modular organization (7 files) |
 | Claude | 1 | Single-file implementation |
 | Codex | 3 | TOML config, 3-file structure |
-| Custom | 1 | Simple, focused |
+| Custom | 1 | Single-file, focused |
 
 All implementations follow established patterns and are thoroughly tested.
 

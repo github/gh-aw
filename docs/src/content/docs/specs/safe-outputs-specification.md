@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.43.1<br>
+**Version**: 1.44.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-17<br>
+**Publication Date**: 2026-12-19<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -3345,6 +3345,25 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
 - `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
+
+##### Unsigned Pushes from Runtime Checkouts
+
+For `create_pull_request` and `push_to_pull_request_branch` with
+`signed-commits: false`, a push from a manifest-identified runtime checkout
+to the authorized same-repository PR destination MUST use the PR API
+credential, including any per-handler override, unless an explicit checkout
+`github-token` is in use or a destination-scoped checkout write credential was
+successfully minted. In those cases, the handler MUST retain the checkout
+credential. An ordinary checkout App mint MUST NOT be treated as a write grant,
+and a skipped optional mint MUST NOT be treated as a successful mint.
+Otherwise, the handler MUST verify the
+selected checkout path and its effective fetch and push origin URLs before
+using the credential. A missing PR API credential MUST fail closed. The credential
+MUST be used only for the push, without following HTTP redirects. Persisted Git
+configuration MUST remain unchanged even on push failure. Other checkouts, signed delivery, fork delivery,
+and the shared Git credential MUST remain unchanged.
+When using the PR credential, LFS-enabled runtime checkouts MUST be rejected
+rather than bypassing LFS uploads or enabling arbitrary Git hooks.
 
 ##### Signed Commit Delivery Requirements
 
@@ -8959,6 +8978,15 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.0** (2026-12-19):
+
+- **Added**: The `Unsigned Pushes from Runtime Checkouts` requirements for
+  `create_pull_request` and `push_to_pull_request_branch`, covering
+  manifest-identified `multi` or expression-based checkouts, use of the
+  existing pull-request API credential only for the push, selected-path and
+  effective fetch/push-origin verification, redirect disabling, and credential
+  restoration on failure.
 
 **Version 1.43.1** (2026-12-17):
 
