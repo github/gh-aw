@@ -5,18 +5,19 @@ package triggers
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestExpandLabelCommandShorthand verifies the expand helper function.
-func TestExpandLabelCommandShorthand(t *testing.T) {
-	result := expandLabelCommandShorthand("deploy")
+func TestLabelCommandRequiresSpecialExpansion(t *testing.T) {
+	const input = "label-command   deploy now  "
+	ordinary, err := ParseShorthand(input)
+	require.NoError(t, err)
+	require.Nil(t, ordinary)
 
-	labelCmd, ok := result["label_command"]
-	require.True(t, ok, "expanded map should have label_command key")
-	assert.Equal(t, "deploy", labelCmd, "label_command should equal the label name")
+	special, err := ExpandSpecialShorthand(input)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"label_command": "deploy now", "workflow_dispatch": nil}, special)
 
-	_, hasDispatch := result["workflow_dispatch"]
-	assert.True(t, hasDispatch, "expanded map should have workflow_dispatch key")
+	_, err = ExpandSpecialShorthand("label-command   ")
+	require.EqualError(t, err, "label-command shorthand requires a label name after 'label-command'")
 }
