@@ -3065,7 +3065,7 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvBlockedUnionOnly(t *testing.T) {
 	assert.Contains(t, jsonStr, `"disallowedModels":["frontmatter-blocked","claude-opus"]`)
 }
 
-func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testing.T) {
+func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedEmptyIntersectionDeniesAll(t *testing.T) {
 	t.Setenv(compilerenv.PolicyModelsAllowed, "gemini-pro")
 	t.Setenv(compilerenv.PolicyModelsBlocked, "")
 
@@ -3092,7 +3092,7 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testi
 	require.True(t, ok)
 	_, hasAllowedModels := apiProxy["allowedModels"]
 	assert.False(t, hasAllowedModels)
-	assert.Contains(t, jsonStr, `"disallowedModels":["frontmatter-blocked"]`)
+	assert.Equal(t, []any{"frontmatter-blocked", "*"}, apiProxy["disallowedModels"])
 }
 
 func TestIntersectModelPolicyRules_EmptyOverrideKeepsLocal(t *testing.T) {
@@ -3108,6 +3108,31 @@ func TestIntersectModelPolicyRules_EmptyLocalUsesOverride(t *testing.T) {
 func TestIntersectModelPolicyRules_OverlapOnly(t *testing.T) {
 	got := intersectModelPolicyRules([]string{"gpt-5", "claude-sonnet"}, []string{"gemini-pro", "gpt-5"})
 	assert.Equal(t, []string{"gpt-5"}, got)
+}
+
+func TestIntersectModelPolicyRules_Patterns(t *testing.T) {
+	tests := []struct {
+		name, local, override string
+		want                  []string
+	}{
+		{name: "family and exact", local: "gpt-*", override: "GPT-5.4", want: []string{"GPT-5.4"}},
+		{name: "exact and family", local: "gpt-5.4", override: "GPT-*", want: []string{"gpt-5.4"}},
+		{name: "qualified and bare", local: "copilot/gpt-*", override: "gpt-5.4", want: []string{"copilot/gpt-5.4"}},
+		{name: "provider mismatch", local: "openai/gpt-*", override: "copilot/gpt-5.4"},
+		{name: "empty environment provider", local: "gpt-*", override: "/gpt-5.4"},
+		{name: "empty workflow provider", local: "/gpt-5.4", override: "gpt-*"},
+		{name: "identical empty providers", local: "/gpt-5.4", override: "/gpt-5.4"},
+		{name: "case variant empty providers", local: "/GPT-5.4", override: "/gpt-5.4"},
+		{name: "partially overlapping globs", local: "gpt-*mini", override: "gpt-5*"},
+		{name: "different expressions", local: "${{ format('A') }}", override: "${{ format('a') }}"},
+		{name: "non-ASCII case folding", local: "gpt-ſ", override: "gpt-S"},
+		{name: "line terminator", local: "gpt-*", override: "gpt-\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, intersectModelPolicyRules([]string{tt.local}, []string{tt.override}))
+		})
+	}
 }
 
 func TestUnionModelPolicyRules(t *testing.T) {

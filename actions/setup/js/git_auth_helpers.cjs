@@ -324,12 +324,100 @@ async function withGitHubHostToken(token, callback, cwd) {
   }
 }
 
+/**
+ * Use the PR API credential for one Git push from a runtime-selected checkout.
+ * The manifest identifies the checkout, but Git's effective origin URLs are
+ * checked separately before installing the credential.
+ *
+ * @param {string} repo
+ * @param {string | undefined} token
+ * @param {string[]} args
+ * @param {import("@actions/exec").ExecOptions} options
+ */
+async function pushWithRuntimeCheckoutToken(repo, token, args, options) {
+  const runPush = () => exec.getExecOutput("git", args, { ...options, silent: true });
+  const entry = require("./checkout_manifest.cjs").lookupCheckout(repo);
+  if (!entry?.runtime_selected) return runPush();
+  const cwd = options.cwd || process.cwd();
+  const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
+  try {
+    if (fs.realpathSync(path.resolve(workspace, entry.path)) !== fs.realpathSync(cwd)) return runPush();
+  } catch {
+    throw new Error(`Runtime checkout for '${repo}' has an invalid path; refusing unsigned push`);
+  }
+  if (entry.scoped_push_credential || entry.explicit_push_credential) return runPush();
+  if (entry.lfs) throw new Error(`Runtime checkout for '${repo}' has LFS enabled; unsigned pushes with PR credentials are unsupported`);
+  if (!token) throw new Error("GH_AW_PR_API_TOKEN is required for an unsigned push from a runtime-selected checkout");
+
+  const invalidOrigin = () => new Error(`Runtime checkout for '${repo}' has an invalid origin; refusing unsigned push`);
+  if (args[0] !== "push" || args.at(-2) !== "origin" || !require("./find_repo_checkout.cjs").resolveMappedCheckout(repo, entry.path)) throw invalidOrigin();
+
+  const server = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
+  const destination = `${server}/${repo}`.toLowerCase();
+  let pushUrl = "";
+  for (const flags of [[], ["--push"]]) {
+    const result = await exec.getExecOutput("git", ["remote", "get-url", ...flags, "--all", "origin"], { ...options, silent: true, ignoreReturnCode: true });
+    // The root checkout's identity step can add its read credential to origin.
+    // Ignore that userinfo when comparing identity, without logging the URL.
+    const url = result.stdout.trim().replace(/^https:\/\/x-access-token:[^\s/@]+@/, "https://");
+    if (result.exitCode !== 0 || !url.startsWith("https://") || ![destination, `${destination}.git`].includes(url.toLowerCase())) throw invalidOrigin();
+    pushUrl = url;
+  }
+
+  // Do not let the credential follow a redirect, hook, or recursive submodule push.
+  const suppliedRef = args[args.length - 1];
+  const matchingRef = /^refs\/heads\/([^:]+):refs\/heads\/\1$/.exec(suppliedRef);
+  const ref = matchingRef ? matchingRef[1] : suppliedRef;
+  if (ref.includes(":")) throw new Error("Invalid branch for unsigned runtime checkout push");
+  const pushArgs = [
+    "-c",
+    "http.followRedirects=false",
+    "-c",
+    `http.${pushUrl}.followRedirects=false`,
+    "-c",
+    `http.${pushUrl}.sslVerify=true`,
+    "-c",
+    "remote.origin.mirror=false",
+    "-c",
+    "push.followTags=false",
+    "push",
+    "--no-verify",
+    "--recurse-submodules=no",
+    ...args.slice(1, -1),
+    `refs/heads/${ref}:refs/heads/${ref}`,
+  ];
+  /** @type {Record<string, string>} */
+  const env = Object.fromEntries(
+    Object.entries({ ...process.env, ...(options.env || {}) }).filter(
+      /** @param {[string, string | undefined]} entry @returns {entry is [string, string]} */
+      entry => typeof entry[1] === "string"
+    )
+  );
+  const count = Number(env.GIT_CONFIG_COUNT || "0");
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid GIT_CONFIG_COUNT for runtime checkout push");
+  const encoded = Buffer.from(`x-access-token:${token}`).toString("base64");
+  maskSecret(token);
+  maskSecret(encoded);
+  const config = [
+    ["http.extraheader", ""],
+    [`http.${pushUrl}.extraheader`, ""],
+    [`http.${pushUrl}.extraheader`, `Authorization: basic ${encoded}`],
+  ];
+  config.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${count + i}`] = key;
+    env[`GIT_CONFIG_VALUE_${count + i}`] = value;
+  });
+  env.GIT_CONFIG_COUNT = String(count + config.length);
+  return exec.getExecOutput("git", pushArgs, { ...options, env, silent: true });
+}
+
 module.exports = {
   checkoutHasPersistedExtraheader,
   findIncludedExtraheaderConfigFiles,
   getGitAuthEnv,
   gitExecSilent,
   overridePersistedExtraheader,
+  pushWithRuntimeCheckoutToken,
   restorePersistedExtraheader,
   unsetExtraheaderAllScopes,
   withGitHubHostToken,

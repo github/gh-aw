@@ -111,7 +111,8 @@ Based on the results:
 - Review Dev Hawk's analysis in the PR comment
 - Examine the specific error messages and recommendations
 - Instruct the GitHub Copilot coding agent to fix the issues:
-  ```text  @copilot the dev workflow failed with [error]. Please fix the dev.md workflow to address this issue.
+  ```text
+  @copilot the dev workflow failed with [error]. Please fix the dev.md workflow to address this issue.
   ```
 - After fixes are committed, re-trigger the Dev workflow (repeat from Step 2)
 

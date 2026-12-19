@@ -249,7 +249,7 @@ This pattern suggests:
 
 | Tool | Type | Calls | Advantages |
 |------|------|-------|------------|
-| `Read` | Builtin | 8 | Simple, direct file access |
+| `Read` | Builtin | 8 | Direct file access |
 | `find_symbol` | Serena | 2 | Precise symbol lookup, cross-file |
 | `get_symbols_overview` | Serena | 0 | Structured symbol hierarchy |
 
