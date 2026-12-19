@@ -45,7 +45,7 @@ safe-outputs:
 
 **Decide whether the sampled code reveals an architectural problem worth addressing.** Trace how a capability works across components. Look for design choices that make it unnecessarily hard to change, extend or reuse one component independently of another.
 
-Publish at most one finding, and only if you can demonstrate a meaningful cost and explain what would become easier to change. **Finding nothing worth reporting is a successful review.** If no lead clears that bar, use `noop` to explain briefly what you checked and why. If blocked, follow the shared `report_incomplete` rule instead.
+Publish at most one finding, and only if one of the evidence paths below demonstrates a meaningful cost and you can explain what would become easier to change. **Finding nothing worth reporting is a successful review.** If no lead clears that bar, use `noop` to explain briefly what you checked and why. If blocked, follow the shared `report_incomplete` rule instead.
 
 ## Trace a capability
 
@@ -76,15 +76,19 @@ Use a real change, caller or test to show how the design limits independent chan
 - **Recurring changes:** Show two changes, or a change and a later fix, that forced the same coordination outside the owner.
 - **A current dependency:** Trace a named caller or test to an existing constraint on how a component can evolve or be reused. Explain the consequence for the capability itself. Tests can expose that constraint even without commit history.
 
-For example, two storage format changes each required three clients to rebuild keys differently. If storage owned key construction, the clients could keep looking up records by identity while the format evolved.
+For example, "three clients build storage keys, so a future change might need three edits" is only a lead. The evidence is that two actual format changes each forced those clients to rebuild keys differently. If storage owned key construction, clients could keep looking up records by identity while the format evolved. A single bug likewise needs evidence of a lasting design cost.
 
 ## Try to disprove the finding
 
 1. **Challenge it.** Name the tests, parity checks or deliberate separations that already contain the cost, and explain why the cost remains. Check compatibility constraints and existing solutions.
-2. **Replay it.** Walk through the same task under one small proposed design using the current code. Which component could now change independently? Which edits or dependencies disappear, which differences must remain, and what check keeps future changes local? Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
+2. **Replay it.** Walk through the cited change, caller or test under one small proposed design using the current code. Which component could now change independently? Which edits or dependencies disappear, which differences must remain, and what check keeps future changes local? Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
 
 If the only benefit is fewer copies, do not file. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
 ## Publish at most one verified finding
 
-Follow the shared protocol. If several findings qualify, choose the one with the greatest demonstrated impact. Name the design problem in the title and use the real task as the before/after scenario. Under **Scope & evidence**, cite every supporting commit ID from `changes` and what it had to change, even when a named caller or test also demonstrates the cost. Include the names of those callers or tests. For `noop`, name the starting lens if used and why the evidence fell short.
+Follow the shared protocol. If several findings qualify, choose the one with the greatest demonstrated impact. Report one root cause. Name the design problem in the title and use the real task as the before/after scenario.
+
+Under **Scope & evidence**, name the callers or tests that demonstrate the cost. When `changes` supports the finding, also cite each supporting commit ID and what had to change. Without supporting history, explain how the named caller or test establishes the current constraint.
+
+For `noop`, name the starting lens if used and why the evidence fell short.
