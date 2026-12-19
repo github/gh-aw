@@ -163,9 +163,10 @@ sandbox:
 // they do not exercise dynamic models, query strings, or catalogue aliases.
 func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
 	aliases := []string{provider}
-	if provider == "copilot" {
+	switch provider {
+	case "copilot":
 		aliases = []string{"copilot", "github-copilot", "github"}
-	} else if provider == "gemini" {
+	case "gemini":
 		aliases = []string{"gemini", "google"}
 	}
 	native := model
