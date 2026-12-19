@@ -1,0 +1,116 @@
+{
+ "date": "2026-12-19",
+ "run": "50536912742",
+ "window": "2026-11-19T20:41:22.000Z..2026-12-19T20:41:22.000Z (strict 30d; 707 fetched, 703 in window, 4 excluded)",
+ "category_rules": "explicit-v10-2026-12-10",
+ "total_prs": 703,
+ "merged": 556,
+ "closed": 142,
+ "open": 5,
+ "completed": 698,
+ "merge_rate": 0.797,
+ "last_7_days_rate": 0.794,
+ "last_7_days_completed": 107,
+ "created_last_7_days": 112,
+ "created_prior_7_days": 123,
+ "category_merge_rates": {
+  "bug_fix": 0.858,
+  "dependency": 0.805,
+  "security": 0.826,
+  "other": 0.792,
+  "feature": 0.936,
+  "testing": 0.857,
+  "investigate_only": 0.143,
+  "refactor": 0.763,
+  "docs": 0.787,
+  "triage_verify": 0.429
+ },
+ "category_counts": {
+  "bug_fix": 192,
+  "dependency": 42,
+  "security": 93,
+  "other": 48,
+  "feature": 109,
+  "testing": 42,
+  "investigate_only": 42,
+  "refactor": 38,
+  "docs": 90,
+  "triage_verify": 7
+ },
+ "investigate_only_count": 42,
+ "investigate_only_merge_rate": 0.143,
+ "triage_verify_merge_rate": 0.429,
+ "non_investigate_merge_rate": 0.838,
+ "wip_title": {
+  "n": 7,
+  "merged": 0,
+  "closed": 7,
+  "open": 0
+ },
+ "length_buckets_completed": {
+  "0-100": {
+   "total": 458,
+   "merged": 344,
+   "rate": 0.751
+  },
+  "101-150": {
+   "total": 179,
+   "merged": 163,
+   "rate": 0.911
+  },
+  "151-250": {
+   "total": 41,
+   "merged": 35,
+   "rate": 0.854
+  },
+  "251+": {
+   "total": 20,
+   "merged": 14,
+   "rate": 0.7
+  }
+ },
+ "structural": {
+  "code_block_merged_pct": 47.3,
+  "code_block_closed_pct": 27.5,
+  "bullet_list_merged_pct": 99.3,
+  "bullet_list_closed_pct": 97.9,
+  "avg_words_merged": 103.1,
+  "avg_words_closed": 117.1,
+  "median_words_merged": 93,
+  "median_words_closed": 79.5,
+  "empty_body": 0
+ },
+ "by_login": {
+  "gh-aw-bot": {
+   "n": 345,
+   "merged": 246,
+   "closed": 96,
+   "merge_rate": 0.719
+  },
+  "pelikhan": {
+   "n": 269,
+   "merged": 227,
+   "closed": 41,
+   "merge_rate": 0.847
+  },
+  "rabeckett": {
+   "n": 44,
+   "merged": 42,
+   "closed": 1,
+   "merge_rate": 0.977
+  },
+  "lpcox": {
+   "n": 40,
+   "merged": 37,
+   "closed": 3,
+   "merge_rate": 0.925
+  }
+ },
+ "open_prs": [
+  90507,
+  90468,
+  90263,
+  88969,
+  88186
+ ]
+}
