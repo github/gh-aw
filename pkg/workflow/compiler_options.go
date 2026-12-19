@@ -4,7 +4,11 @@ import (
 	"context"
 	"io"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var compilerOptionsLog = logger.New("workflow:compiler_options")
 
 // CompilerOption is a functional option for configuring a Compiler
 type CompilerOption func(*CompilerOptions)
@@ -100,12 +104,14 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 
 // NewFileCompiler creates the file host used by CLI compilation.
 func NewFileCompiler(o CompilerOptions) *Compiler {
+	compilerOptionsLog.Printf("Creating file compiler: version=%s action_mode=%s validate=%t no_emit=%t", o.Version, o.ActionMode, o.Validate, o.NoEmit)
 	build := defaultCompilerBuild()
 	if o.Version != "" {
 		build.version = o.Version
 	}
 	if o.ActionMode == "" {
 		o.ActionMode = build.detectActionMode(lookupProcessEnv)
+		compilerOptionsLog.Printf("Detected action mode: %s", o.ActionMode)
 	}
 	defaultHost := getDefaultGHHost()
 	if o.DefaultGHHost != nil {
@@ -156,6 +162,7 @@ func (c *Compiler) initLocalState(prior map[string]*GHAWManifest) {
 
 // NewStringCompiler creates the non-publishing editor and Wasm host.
 func NewStringCompiler(identifier string) *Compiler {
+	compilerOptionsLog.Printf("Creating string compiler: identifier=%s", identifier)
 	c := NewFileCompiler(CompilerOptions{NoEmit: true, WorkflowIdentifier: identifier})
 	c.stringInput = true
 	return c
