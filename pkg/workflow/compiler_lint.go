@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
@@ -166,7 +167,7 @@ func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Wo
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := requestGHHost(c.requestContext())
+	host := ghcli.RequestHost(c.requestContext())
 	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver

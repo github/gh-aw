@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var actionPinsLog = logger.New("workflow:action_pins")
@@ -165,11 +166,7 @@ func runPinContext(d *EngineRun, pins actionPinServices) *actionpins.PinContext 
 	// resolver targets that host and fails to resolve actions/* repos which live
 	// on github.com.  Silently falling back to bundled hardcoded pins in that
 	// case produces unverified SHA pins, so disable the fallback.
-	// When GH_HOST is unset, fall back to the programmatic default host (set
-	// for example from auto-detected git remotes).  Mirror setupGHCommand's
-	// (github_cli.go) precedence: GH_HOST wins when present; default host is
-	// only consulted when GH_HOST is absent.
-	if host := requestGHHost(pins.ctx); host != "" && host != "github.com" {
+	if host := ghcli.RequestHost(pins.ctx); host != "" && host != "github.com" {
 		actionPinsLog.Print("Non-github.com host detected; disabling hardcoded action pin fallback")
 		pinCtx.SkipHardcodedFallback = true
 	}

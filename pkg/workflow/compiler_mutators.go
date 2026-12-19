@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // SetContext sets the default for subsequent operations. An active file keeps
@@ -21,33 +22,13 @@ func (c *Compiler) SetContext(ctx context.Context) {
 	}
 }
 
-// The empty default is meaningful: a public-host request must not inherit a
-// later CLI default when a resolver creates its gh subprocess.
-type defaultGHHostKey struct{}
-
-func requestDefaultGHHost(ctx context.Context) string {
-	if ctx != nil {
-		if host, ok := ctx.Value(defaultGHHostKey{}).(string); ok {
-			return host
-		}
-	}
-	return getDefaultGHHost()
-}
-
-func requestGHHost(ctx context.Context) string {
-	if host := lookupProcessEnv("GH_HOST"); host != "" {
-		return host
-	}
-	return requestDefaultGHHost(ctx)
-}
-
 // requestContext returns the active request context for network operations,
 // defaulting to context.Background() when the compiler or its context is nil.
 func (c *compilerInputs) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
-	return context.WithValue(ctxutil.OrBackground(c.currentInputs().ctx), defaultGHHostKey{}, c.defaultGHHost)
+	return ghcli.WithHost(c.currentInputs().ctx, c.defaultGHHost)
 }
 
 // IsNoEmit reports whether compilation skips generating lock files.
@@ -189,7 +170,7 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *Ac
 		c.actionResolver = NewActionResolver(c.actionCache)
 		host := c.defaultGHHost
 		c.actionResolver.lookup = func(ctx context.Context, repo, version string) (string, error) {
-			return resolveFromGitHub(context.WithValue(ctx, defaultGHHostKey{}, host), repo, version)
+			return resolveFromGitHub(ghcli.WithHost(ctx, host), repo, version)
 		}
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {

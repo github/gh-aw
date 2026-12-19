@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 )
 
@@ -33,10 +34,10 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 	}
 	commitReachabilityLog.Printf("gh api %s", path)
 	cmd := ExecGHContext(callCtx, args...)
-	forceGitHubComGHEnv(callCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
-		return "", enrichGHError(err)
+		return "", ghcli.EnrichGHError(err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

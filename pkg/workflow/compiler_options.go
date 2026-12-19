@@ -6,6 +6,7 @@ import (
 	"maps"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var compilerOptionsLog = logger.New("workflow:compiler_options")
@@ -113,7 +114,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 		o.ActionMode = build.detectActionMode(lookupProcessEnv)
 		compilerOptionsLog.Printf("Detected action mode: %s", o.ActionMode)
 	}
-	defaultHost := getDefaultGHHost()
+	defaultHost := ghcli.DefaultHost()
 	if o.DefaultGHHost != nil {
 		defaultHost = *o.DefaultGHHost
 	}

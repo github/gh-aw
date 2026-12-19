@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,11 +39,37 @@ engine:
 ---
 `
 
+func TestCompilerPublicHostSurvivesCLIDefaultChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh requires a POSIX shell")
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	t.Setenv("GH_TOKEN", "public-token")
+	t.Setenv(GitHubComTokenEnvVar, "")
+	defer SetDefaultGHHost(ghcli.DefaultHost())
+	SetDefaultGHHost("")
+	c := NewCompiler(WithDefaultGHHost(""))
+	resolver := c.GetSharedActionResolver()
+	SetDefaultGHHost("later.example.com")
+
+	require.Contains(t, ExecGH("auth", "status").Environ(), "GH_HOST=later.example.com")
+	require.NotContains(t, ExecGHContext(c.requestContext(), "auth", "status").Environ(), "GH_HOST=later.example.com")
+	// A lookup that inherits the enterprise default would discard the public token.
+	fakeGHBin(t, `test "$GH_HOST" = github.com && test "$GH_TOKEN" = public-token && printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tcommit\n'`)
+	sha, err := resolver.ResolveSHA(t.Context(), "octo/action", "v1")
+	require.NoError(t, err)
+	require.Equal(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sha)
+}
+
 func TestCompilerHostServices(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("GH_HOST", "")
 	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
-	defer SetDefaultGHHost(getDefaultGHHost())
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Setenv(GitHubComTokenEnvVar, "")
+	defer SetDefaultGHHost(ghcli.DefaultHost())
 	SetDefaultGHHost("")
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	defer SetIsRelease(IsRelease())
@@ -90,7 +119,8 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, tc.host != "github.com", tc.c.pinServices().pinContext(&WorkflowData{}).SkipHardcodedFallback)
 		cmd := ExecGHContext(tc.c.requestContext(), "auth", "status")
 		require.Contains(t, cmd.Environ(), "GH_HOST="+tc.host)
-		require.Equal(t, tc.host != "github.com", configuredEnterpriseGitHubHost(tc.c.requestContext()) != "")
+		ghcli.ForceGitHubComGHEnvContext(tc.c.requestContext(), cmd)
+		require.Equal(t, tc.host == "github.com", slices.Contains(cmd.Environ(), "GH_TOKEN=test-token"))
 		alias, err := tc.c.ParseWorkflowString("---\non: workflow_dispatch\nengine: host-engine\n---\nRun.\n", "alias.md")
 		require.NoError(t, err)
 		folders, files := resolveAgentManifestPaths(tc.c.engineRegistry, alias)

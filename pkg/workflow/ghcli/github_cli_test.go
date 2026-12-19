@@ -1,6 +1,6 @@
-//go:build !integration
+//go:build !integration && !js && !wasm
 
-package workflow
+package ghcli
 
 import (
 	"bytes"
@@ -62,7 +62,7 @@ func TestForceGitHubComGHEnvSelectsGitHubComCredentials(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalHost := getDefaultGHHost()
+			originalHost := DefaultHost()
 			t.Cleanup(func() { SetDefaultGHHost(originalHost) })
 			SetDefaultGHHost("")
 			for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", GitHubComTokenEnvVar} {
@@ -130,7 +130,7 @@ func TestForceGitHubComGHEnvUsesOriginRemoteHost(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			originalHost := getDefaultGHHost()
+			originalHost := DefaultHost()
 			t.Cleanup(func() {
 				SetDefaultGHHost(originalHost)
 				SetOriginRemoteHostDetector(nil)
@@ -172,7 +172,7 @@ func TestForceGitHubComGHEnvUsesOriginRemoteHost(t *testing.T) {
 }
 
 func TestGitHubCLIHostPrecedence(t *testing.T) {
-	originalHost := getDefaultGHHost()
+	originalHost := DefaultHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
 	SetDefaultGHHost("detected.example.com")
 	t.Setenv("GH_HOST", "")
@@ -548,15 +548,15 @@ func TestRunGHFunctions(t *testing.T) {
 	})
 }
 
-// TestEnrichGHError tests that enrichGHError appends stderr from *exec.ExitError
+// TestEnrichGHError tests that EnrichGHError appends stderr from *exec.ExitError
 func TestEnrichGHError(t *testing.T) {
 	t.Run("nil error unchanged", func(t *testing.T) {
-		assert.NoError(t, enrichGHError(nil), "nil error should remain nil")
+		assert.NoError(t, EnrichGHError(nil), "nil error should remain nil")
 	})
 
 	t.Run("non-ExitError unchanged", func(t *testing.T) {
 		err := errors.New("plain error")
-		assert.Equal(t, err, enrichGHError(err), "non-ExitError should be returned unchanged")
+		assert.Equal(t, err, EnrichGHError(err), "non-ExitError should be returned unchanged")
 	})
 
 	t.Run("ExitError with no stderr unchanged", func(t *testing.T) {
@@ -564,7 +564,7 @@ func TestEnrichGHError(t *testing.T) {
 		cmd := exec.Command("sh", "-c", "exit 1")
 		_, cmdErr := cmd.Output()
 		require.Error(t, cmdErr, "command should fail")
-		enriched := enrichGHError(cmdErr)
+		enriched := EnrichGHError(cmdErr)
 		// With no stderr, the error should be equivalent to the original
 		assert.Equal(t, cmdErr.Error(), enriched.Error(), "ExitError with empty stderr should match original error message")
 	})
@@ -574,7 +574,7 @@ func TestEnrichGHError(t *testing.T) {
 		cmd := exec.Command("sh", "-c", "echo 'not found' >&2; exit 1")
 		_, cmdErr := cmd.Output()
 		require.Error(t, cmdErr, "command should fail")
-		enriched := enrichGHError(cmdErr)
+		enriched := EnrichGHError(cmdErr)
 		require.ErrorContains(t, enriched, "not found", "enriched error should contain stderr output")
 		require.ErrorContains(t, enriched, "exit status 1", "enriched error should still contain original error")
 	})
@@ -641,7 +641,7 @@ func TestSetGHHostEnv(t *testing.T) {
 }
 
 func TestSetupGHCommandUsesDefaultGHHost(t *testing.T) {
-	originalDefaultHost := getDefaultGHHost()
+	originalDefaultHost := DefaultHost()
 	defer SetDefaultGHHost(originalDefaultHost)
 
 	t.Run("applies default host when GH_HOST is not set", func(t *testing.T) {

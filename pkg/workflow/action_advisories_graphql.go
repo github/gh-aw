@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // actionAdvisoryGraphQLBatchSize bounds aliases per query. GitHub charges one
@@ -197,7 +199,7 @@ func runActionAdvisoryGraphQL(ctx context.Context, body []byte) ([]byte, error) 
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := ExecGHContext(callCtx, "api", "graphql", "--input", "-")
-	forceGitHubComGHEnv(callCtx, cmd)
+	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	cmd.Stdin = bytes.NewReader(body)
 	output, err := cmd.Output()
 	if err != nil {
