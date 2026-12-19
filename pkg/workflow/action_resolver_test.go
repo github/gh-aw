@@ -138,7 +138,7 @@ func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
 	cache.Set(appTokenAction, "v3.5.0", strings.Repeat("b", 40))
 	resolver := NewActionResolver(cache)
 	resolver.MarkCompilerGeneratedActionsAsUsed()
-	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys()); pruned != 0 {
+	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys(), CompilerGeneratedActionPrefixes()); pruned != 0 {
 		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
 	}
 }
