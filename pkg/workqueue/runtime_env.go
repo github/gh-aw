@@ -139,6 +139,9 @@ func (r *runtime) Token(purpose string) string {
 		if token := r.Getenv("GH_AW_WORK_QUEUE_PROJECTOR_TOKEN"); token != "" {
 			return token
 		}
+		if r.Getenv("GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED") == "true" {
+			return ""
+		}
 	}
 	for _, name := range []string{"GH_AW_WORK_QUEUE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"} {
 		if token := r.Getenv(name); token != "" {
@@ -152,6 +155,9 @@ func (r *runtime) Token(purpose string) string {
 func (r *runtime) GitHub(purpose string) (gitHub, error) {
 	token := r.Token(purpose)
 	if token == "" {
+		if purpose == tokenProjector {
+			return nil, queueError("repository_unavailable", "Work queue Issue projection requires a projector token")
+		}
 		return nil, queueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
 	return r.NewGitHub(token)

@@ -12,13 +12,20 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
 
+var canonicalJSONLog = logger.New("bom:canonical_json")
+
 func canonicalizeJSON(data []byte) ([]byte, error) {
+	canonicalJSONLog.Printf("Canonicalizing JSON: size=%d bytes", len(data))
 	if !utf8.Valid(data) {
+		canonicalJSONLog.Print("Rejecting JSON: invalid UTF-8")
 		return nil, errors.New("JSON must contain valid UTF-8")
 	}
 	if err := validateJSONSurrogatePairs(data); err != nil {
+		canonicalJSONLog.Printf("Rejecting JSON: surrogate pair validation failed: %v", err)
 		return nil, err
 	}
 
@@ -40,6 +47,7 @@ func canonicalizeJSON(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	canonicalJSONLog.Printf("Canonicalized JSON: output_size=%d bytes", len(canonical))
 	return canonical, nil
 }
 

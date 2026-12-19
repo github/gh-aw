@@ -156,12 +156,16 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 		"actions/download-artifact",
 		"actions/gh-drives-preview/checkout",
 		"actions/gh-drives-preview/commit",
-		"actions/create-github-app-token",
+		appTokenAction,
 		"docker/build-push-action",
 		"docker/setup-buildx-action",
 		"github/codeql-action/upload-sarif",
 	}
 
+	// Key-based mints use a separate pin from the latest federated action.
+	if _, ok := r.cache.Get(appTokenAction, privateKeyAppTokenVersion); ok {
+		r.MarkCacheKeyAsUsed(formatActionCacheKey(appTokenAction, privateKeyAppTokenVersion))
+	}
 	for _, repo := range compilerGeneratedRepos {
 		if cacheKey, _, found := r.cache.FindAnyEntryForRepo(repo); found {
 			r.MarkCacheKeyAsUsed(cacheKey)
