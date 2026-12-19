@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -33,19 +32,11 @@ type ValidationError struct {
 }
 
 func (e *ValidationError) Error() string {
-	header := fmt.Sprintf("Validation failed for field '%s'", e.Field)
-	return validationerror.Format(header, e.Payload, true)
+	return validationerror.FormatFieldError(e.Payload, true)
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{
-		Payload: validationerror.Payload{
-			Field:      field,
-			Value:      value,
-			Reason:     reason,
-			Suggestion: suggestion,
-		},
-	}
+	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
 }
 
 // PricingConfig holds per-token pricing rates ($/1M tokens) used as a fallback
@@ -647,55 +638,9 @@ func finalizePolicySets(allowedSet, blockedSet map[string]struct{}) ([]string, [
 	for model := range blockedSet {
 		blocked = append(blocked, model)
 	}
-	allowed = FilterAllowedConflicts(allowed, blockedSet)
 	slices.Sort(allowed)
 	slices.Sort(blocked)
 	return allowed, blocked
-}
-
-// FilterAllowedConflicts removes entries from allowed that conflict with any
-// entry in blockedSet, matching exact names and bidirectional glob patterns.
-func FilterAllowedConflicts(allowed []string, blockedSet map[string]struct{}) []string {
-	if len(allowed) == 0 || len(blockedSet) == 0 {
-		return allowed
-	}
-	filtered := make([]string, 0, len(allowed))
-	for _, model := range allowed {
-		if modelConflictsWithBlocked(model, blockedSet) {
-			continue
-		}
-		filtered = append(filtered, model)
-	}
-	return filtered
-}
-
-func modelConflictsWithBlocked(model string, blockedSet map[string]struct{}) bool {
-	for blocked := range blockedSet {
-		if blocked == model {
-			return true
-		}
-		if modelPolicyPatternMatches(blocked, model) {
-			return true
-		}
-		if modelPolicyPatternMatches(model, blocked) {
-			return true
-		}
-	}
-	return false
-}
-
-func modelPolicyPatternMatches(pattern, value string) bool {
-	if pattern == value {
-		return true
-	}
-	if !strings.ContainsAny(pattern, "*?") {
-		return false
-	}
-	re := "^" + regexp.QuoteMeta(pattern) + "$"
-	re = strings.ReplaceAll(re, `\*`, ".*")
-	re = strings.ReplaceAll(re, `\?`, ".")
-	matched, err := regexp.MatchString(re, value)
-	return err == nil && matched
 }
 
 func mergeProvidersLayer(acc, overlay map[string]any) map[string]any {

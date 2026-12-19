@@ -245,12 +245,13 @@ func (c *compilation) addAppTokenMintingSteps(data *WorkflowData) []string {
 	}
 	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
 		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
+		fallbackRepoExpr, ownerSourceRepository := commentMemoryAppTokenRepository(data)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			commentMemory.GitHubApp,
 			permissions.NewIssuesWrite(),
-			"",
-			"",
+			fallbackRepoExpr,
+			ownerSourceRepository,
 			"Generate GitHub App token (comment-memory)",
 			"comment-memory-app-token",
 		)...)

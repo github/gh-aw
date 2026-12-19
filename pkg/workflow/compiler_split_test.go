@@ -41,6 +41,7 @@ func TestSplitFleet(t *testing.T) {
 	const events = "  push:\n    branches: [main]\n  workflow_dispatch:"
 	callee := compileSplitFixture(t, "v1.0.0", events, "", "Private instructions.")
 	require.Contains(t, string(callee), "Central shared instruction.")
+	require.NotContains(t, string(callee), "GH_AW_SPLIT_CALLEE_VERSION:")
 	base := fixtureCaller(t, callee, "v1.0.0")
 	require.NotContains(t, string(base), "instruction")
 	require.Contains(t, string(base), "central/ops/.github/workflows/doctor.lock.yml@channels/stable")

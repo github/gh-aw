@@ -294,6 +294,11 @@ func (c *compilerInputs) applyBuiltinJobAugmentation(jobName string, rawConfig a
 	}
 	if augmentation.hasPermissions && configMap["permissions"] != nil {
 		perms := permissions.NewParserFromValue(configMap["permissions"]).ToPermissions()
+		if targetJob.AuthoredPermissions == nil {
+			targetJob.AuthoredPermissions = perms.Clone()
+		} else {
+			targetJob.AuthoredPermissions.Merge(perms)
+		}
 		if targetJobName == string(constants.ConclusionJobName) && conclusionIssueReportingDisabled(data) {
 			if level, ok := perms.Get(PermissionIssues); ok && level == PermissionWrite {
 				return fmt.Errorf("safe-outputs.report-issues: false is incompatible with jobs.%s.permissions issues: write; remove the permission or enable issue reporting", jobName)

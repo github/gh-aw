@@ -39,8 +39,8 @@ func validateConnectorGitHubApp(app *ConnectorGitHubApp, phase string) error {
 	if app.AppID == "" {
 		app.AppID = app.LegacyAppID
 	}
-	if !connectorAppIDPattern.MatchString(app.AppID) || !connectorAppKeyPattern.MatchString(app.PrivateKey) {
-		return errors.New("connector github-app requires a literal client-id or vars/secrets reference and a private-key secrets reference")
+	if !app.HasRequiredCredentials() || !connectorAppIDPattern.MatchString(app.AppID) || (!app.WorkloadFederation && !connectorAppKeyPattern.MatchString(app.PrivateKey)) {
+		return errors.New("connector github-app requires a literal client-id or vars/secrets reference and either a private-key secrets reference or workload-federation: true")
 	}
 	if app.IgnoreIfMissing {
 		return errors.New("connector github-app cannot ignore missing credentials")

@@ -17,6 +17,9 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 		projectorStep = len(projectorSteps) > 0
 		steps = append(steps, projectorSteps...)
 		token = c.workQueueProjectorToken(data, "conclusion")
+		if projectorStep {
+			token = combineTokenExpressions(token, workQueueCLIDefaultToken)
+		}
 	}
 	steps = append(steps,
 		"      - name: Terminate work queue worker\n",
@@ -25,7 +28,8 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 	)
 	steps = append(steps, workQueueStepEnv(token, c.workQueuePolicyEnvironment(data))...)
 	if projectorStep {
-		steps = append(steps, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+workQueueProjectorAppToken+"\n")
+		steps = append(steps, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "conclusion")+"\n")
+		steps = append(steps, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
 	}
 	if issues {
 		steps = append(steps, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")

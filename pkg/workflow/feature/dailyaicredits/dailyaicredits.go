@@ -195,7 +195,7 @@ func decodeMap(rawMap map[string]any) (Config, error) {
 
 	if appMap, ok := rawMap["github-app"].(map[string]any); ok {
 		app := githubapp.Parse(appMap)
-		if (app.AppID != "" && app.PrivateKey != "") || app.IgnoreIfMissing {
+		if app.HasRequiredCredentials() || app.IgnoreIfMissing {
 			cfg.GitHubApp = app
 		}
 	}

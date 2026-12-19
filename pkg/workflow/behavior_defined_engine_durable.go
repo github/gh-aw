@@ -18,32 +18,11 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
 	}
 	durable := behavior.Durable
-	if durable.Execution == nil || durable.Execution.CommandName == "" {
-		return nil, fmt.Errorf("engine %q behaviors.durable requires execution.command-name and session files", e.GetID())
-	}
-	if durable.Execution.ProtectedSessionCapture != e.protectedSessionCaptureEnabled() {
-		return nil, fmt.Errorf("engine %q behaviors.durable.execution.protected-session-capture must match behaviors.execution.protected-session-capture so capture and publication use the same source", e.GetID())
-	}
-	if data.Engine.Command != "" || data.Engine.Driver != "" || data.Engine.HarnessScript != "" {
-		return nil, fmt.Errorf("engine %q durable execution cannot be overridden by command, driver or harness", e.GetID())
-	}
-	env, err := durableExecutionEnv(data)
+	engine, durable, err := e.durableExecutionEngine(data)
 	if err != nil {
 		return nil, err
 	}
-	definition := deepCopyEngineDefinition(*e.definition)
-	definition.Behaviors.Execution = definition.Behaviors.Durable.Execution
-	definition.Behaviors.HarnessScript = durable.HarnessScript
-	definition.Behaviors.Durable = nil
-	if definition.Behaviors.Execution.Env == nil {
-		definition.Behaviors.Execution.Env = make(map[string]string)
-	}
-	maps.Copy(definition.Behaviors.Execution.Env, env)
-	engine, err := NewBehaviorDefinedEngine(&definition)
-	if err != nil {
-		return nil, err
-	}
-	files, err := resolveDurableFilePaths(durable.Files, env["GH_AW_DURABLE_CHECKPOINT"])
+	files, err := resolveDurableFilePaths(durable.Files, engine.definition.Behaviors.Execution.Env["GH_AW_DURABLE_CHECKPOINT"])
 	if err != nil {
 		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
@@ -58,7 +37,7 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 			return nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
 		}
 		depData := run.WithVersion(dependency.Version)
-		depDefinition := deepCopyEngineDefinition(definition)
+		depDefinition := deepCopyEngineDefinition(*engine.definition)
 		depDefinition.Behaviors.Installation = &dependency
 		depEngine, err := NewBehaviorDefinedEngine(&depDefinition)
 		if err != nil {
@@ -67,6 +46,43 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins)...)
 	}
 	return plan, nil
+}
+
+func (e *BehaviorDefinedEngine) durableExecutionEngine(data *WorkflowData) (*BehaviorDefinedEngine, *EngineDurableDefinition, error) {
+	behavior := e.behavior()
+	if behavior == nil || behavior.Durable == nil {
+		return nil, nil, fmt.Errorf("engine %q does not support durable execution", e.GetID())
+	}
+	durable := behavior.Durable
+	if durable.Execution == nil || durable.Execution.CommandName == "" {
+		return nil, nil, fmt.Errorf("engine %q behaviors.durable requires execution.command-name and session files", e.GetID())
+	}
+	if durable.Execution.ProtectedSessionCapture != e.protectedSessionCaptureEnabled() {
+		return nil, nil, fmt.Errorf("engine %q behaviors.durable.execution.protected-session-capture must match behaviors.execution.protected-session-capture so capture and publication use the same source", e.GetID())
+	}
+	if data == nil || data.Engine == nil {
+		return nil, nil, fmt.Errorf("engine %q durable execution requires engine.durable", e.GetID())
+	}
+	if data.Engine.Command != "" || data.Engine.Driver != "" || data.Engine.HarnessScript != "" {
+		return nil, nil, fmt.Errorf("engine %q durable execution cannot be overridden by command, driver or harness", e.GetID())
+	}
+	env, err := durableExecutionEnv(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	definition := deepCopyEngineDefinition(*e.definition)
+	definition.Behaviors.Execution = definition.Behaviors.Durable.Execution
+	definition.Behaviors.HarnessScript = durable.HarnessScript
+	definition.Behaviors.Durable = nil
+	if definition.Behaviors.Execution.Env == nil {
+		definition.Behaviors.Execution.Env = make(map[string]string)
+	}
+	maps.Copy(definition.Behaviors.Execution.Env, env)
+	engine, err := NewBehaviorDefinedEngine(&definition)
+	if err != nil {
+		return nil, nil, err
+	}
+	return engine, durable, nil
 }
 
 func resolveDurableFilePaths(declared []string, checkpoint string) ([]string, error) {

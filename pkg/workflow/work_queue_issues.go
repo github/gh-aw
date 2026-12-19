@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workqueue"
@@ -20,13 +21,22 @@ func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job strin
 	if data.SafeOutputs == nil || data.SafeOutputs.GitHubApp == nil {
 		return nil
 	}
+	app := *data.SafeOutputs.GitHubApp
+	app.Owner = "${{ github.repository_owner }}"
+	app.Repositories = nil
 	steps := c.buildGitHubAppTokenMintStepForJob(
-		job, data.SafeOutputs.GitHubApp, workQueueProjectorPermissions(), "",
+		job, &app, workQueueProjectorPermissions(), "",
 		"", "Generate Work queue projector token", "work-queue-projector-token",
 	)
+	steps = append(steps[:2], append([]string{"        continue-on-error: true\n"}, steps[2:]...)...)
 	if job == "conclusion" {
 		steps = injectStepCondition([]string{strings.Join(steps, "")}, BuildFunctionCall("always"))
 	}
+	steps = append(steps,
+		"      - name: Warn if Work queue projector token failed\n",
+		"        if: always() && steps.work-queue-projector-token.outcome == 'failure'\n",
+		"        run: echo '::warning::Work queue projector token mint failed; Issue projection will be skipped.'\n",
+	)
 	return steps
 }
 
@@ -43,9 +53,14 @@ func (c *compilerInputs) workQueueProjectorToken(data *WorkflowData, job string)
 	}
 	token := workQueueProjectorAppToken
 	if data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey() {
-		token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
+		fallback := cond.StripExpressionWrapper(resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
+		token = "${{ steps.work-queue-projector-token.outcome == 'skipped' && (" + fallback + ") || steps.work-queue-projector-token.outputs.token }}"
 	}
 	return token
+}
+
+func workQueueProjectorTokenRequired(data *WorkflowData) bool {
+	return !usesTokenBrokerSafeOutputs(data) && data.SafeOutputs != nil && data.SafeOutputs.GitHubApp != nil
 }
 
 // workQueueProjectorAppToken is the output of the step workQueueProjectorTokenSteps mints.

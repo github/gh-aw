@@ -40,7 +40,7 @@ Lease-like expiration of running Claims was also considered and excluded from th
 - Stale unclaimed Work stops being schedulable without a separate cleanup service; cancellation does not falsely satisfy its dependents.
 - Historical replay stays deterministic and machine-independent, and checkpoints keep the watermark, so checkpoint and suffix replay stay equivalent.
 - Expiration preserves running Claim authority, fairness charges, native reservations, Results, FIFO history, and stable requests.
-- The [expiration model](../../specs/work-queue/WorkExpiration.tla) supplies bounded safety evidence: 34,023 distinct states at depth 6, with five negative mutations and two safety-guarded witnesses. It is not an unbounded proof, runtime refinement, or liveness theorem.
+- The expiration model supplied bounded safety evidence: 34,023 distinct states at depth 6, with five negative mutations and two safety-guarded witnesses. It is not an unbounded proof, runtime refinement, or liveness theorem.
 
 #### Negative
 - Historical expiration advances only with committed time. Without queue activity, no timer publishes automatically; live readers use disposable time views. Clock skew, uncommitted clock rollback, or a deadline crossed during Git publication prevent a hard UTC fence.
