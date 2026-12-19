@@ -96,7 +96,7 @@ Set `tools.work-queue.allow-submit: false` on a worker to hide `work_queue_submi
 | MCP tool | Input | Purpose |
 | --- | --- | --- |
 | `work_queue_read` | `work`, `pool`, `limit`, `offset`, `sort` | Read the activation snapshot: counts, open Dispatches, Work rows with `attempts` and readiness, and a non-authoritative prediction of the next Work. |
-| `work_queue_submit` | `nodes` (1–256), `claim_handle` | Stage Work nodes. Omitted `graph_id`/`node_key` default to the payload hash and `root`; a worker's children inherit its Work's graph, pool, priority, and profile. |
+| `work_queue_submit` | `nodes` (1–256), `claim_handle` | Stage Work nodes. Omitted `graph_id`/`node_key` default to the payload hash and `root`; a worker's children inherit its Work's graph, pool, priority, and profile. `blocked_by` lists up to 64 Work IDs a node waits for; a node without `graph_id` joins the graph and pool of its first listed blocker already in the queue, with the payload hash as node key. |
 | `work_queue_dispatch_next` | `pool`, `max_claims`, `max_dispatches` | Stage a request for the scheduler to claim and launch the pool's next eligible Work. It accepts no Work selector. |
 | `work_queue_idle` | `{}` | End an idle or terminal dispatcher tick without submitting Work or launching a worker. Call once, without other queue controls. |
 | `work_queue_claim_finish` | `claim_handle`, `outcome` | Stage `completed` (default) or `failed` for one Claim. |
@@ -105,7 +105,7 @@ When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. 
 
 ### Dispatch and launch
 
-The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency` and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Order and limits apply inside one pool; pools are scheduled independently. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
+The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while a Work waiting on available Work lends its place to those blockers, so a blocker runs in its most urgent dependent's place. It continues while the pool has fewer non-closed Dispatches than `concurrency` and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Order and limits apply inside one pool; pools are scheduled independently. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
 
 For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":6,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
 
@@ -233,7 +233,7 @@ The projection is best-effort and never fails a job. It runs after dispatcher co
 - `completed` or `cancelled` Work gets a final comment and its Issue is closed, as completed or as not planned.
 - A labelled open Issue the projector created whose marked Work is absent from the ledger is commented on and closed as not planned.
 
-Each task Issue the projector created is a card. It leads with the task's status (`Queued` with its place in line, `Waiting` with what it waits for, `Running (attempt N of M)` with a link to the run, `Done`, or `Not planned` with the reason), the first of `payload.description`, `payload.task` or `payload.plan` (up to 300 characters), and a link to the pool's board (to the pool-label Issue search in project mode). A continuation links the task it follows up and shows its handoff message. Steering messages and how to steer or cancel follow; IDs, graph, node, pool, worker profile, subject, the submitting run and the ledger link sit under **Technical details**. The projector rewrites a card only when its content changes. Each configured pool with Work also gets one board Issue, `[WQ] <pool> board`, labelled with the configured label and `wq-board`. The board is a `Todo | In progress | Done | Not planned` table of at most 30 cards per column. Done and Not planned tasks stay on the board until the next ledger checkpoint drops them. The dispatcher also refreshes cards and boards after each scheduled run. `gh aw work-queue graph --pool POOL` prints the same board view.
+Each task Issue the projector created is a card. It leads with the task's status (`Queued` with its place in line, `Waiting` with what it waits for, `Running (attempt N of M)` with a link to the run, `Done`, or `Not planned` with the reason), the first of `payload.description`, `payload.task` or `payload.plan` (up to 300 characters), and a link to the pool's board (to the pool-label Issue search in project mode). A **Blocked by** list names each Work the task waits on and whether it is pending, done, or cancelled or removed. A continuation links the task it follows up and shows its handoff message. Steering messages and how to steer or cancel follow; IDs, graph, node, pool, worker profile, subject, the submitting run and the ledger link sit under **Technical details**. The projector rewrites a card only when its content changes. Each configured pool with Work also gets one board Issue, `[WQ] <pool> board`, labelled with the configured label and `wq-board`. The board is a `Todo | In progress | Done | Not planned` table of at most 30 cards per column. Done and Not planned tasks stay on the board until the next ledger checkpoint drops them. The dispatcher also refreshes cards and boards after each scheduled run. `gh aw work-queue graph --pool POOL` prints the same board view.
 
 Maintainers act on a task through its Issue:
 
@@ -280,6 +280,8 @@ In a repository with [issue statuses](https://docs.github.com/en/issues/tracking
 
 Statuses are matched by category, so a running task that someone moved to In review stays there. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
 
+Where the repository supports [issue dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies), the projector also marks each open task Issue it created as blocked by the task Issues of the unfinished Work it waits on. It only adds these relationships; one added or removed on GitHub does not change what the Work waits on.
+
 To set up the pool's project:
 
 1. Create a project owned by the same organization or user as the repository, with the **Board** layout and **Status** as its column field.
@@ -305,7 +307,7 @@ gh aw work-queue --repo OWNER/REPO [--branch QUEUE_BRANCH] [--json] COMMAND
 | `state [--graph ID] [--pool POOL] [--state STATE] [--search TEXT] [--offset N] [--limit N]` | Metadata-only ASCII Work/Claim forest, at most 256 rows and 64 KiB per page (default 80 rows). |
 | `inspect --work-id ID` or `--claim-id ID` | Metadata, dependencies, Dispatch, bound run, and effects of one Work or Claim. |
 | `tui` (alias `interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
-| `submit-work --file PATH --worker-profile WORKER` | Submit one Work item. Optional `--graph-id` (default: payload hash), `--node-key` (default `root`), `--pool` (default `default`), `--priority` 1–5 (default 3). |
+| `submit-work --file PATH --worker-profile WORKER` | Submit one Work item. Optional `--graph-id` (default: payload hash), `--node-key` (default `root`), `--pool` (default `default`), `--priority` 1–5 (default 3), `--blocked-by ID,...` (Work IDs to wait for; without `--graph-id` the Work joins the first one's graph and, unless set, its pool, with the payload hash as node key). |
 | `submit-graph --file PATH` | Atomically submit a JSON array of 1–256 complete Work operations, including Issue and pull request dependencies. |
 | `cancel-work --work-id ID[,ID...] [--reason REASON]` | Cancel `available` Work (default reason `operator`). Claimed Work must be released first. |
 | `release --dispatch-id ID [--reason REASON]` | Release a non-closed Dispatch (default reason `operator`); its Work returns to the pool or is cancelled with `attempts_exhausted`. |

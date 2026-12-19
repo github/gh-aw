@@ -5,6 +5,7 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,6 +42,39 @@ func TestDispatcherTickDispatchesBlockerFirst(t *testing.T) {
 	require.Len(t, claims, 1, "the tick claims exactly one Work")
 	for _, claim := range claims {
 		require.Equal(t, c.WorkID, claim.WorkID, "the blocker c takes its dependent b's turn ahead of a")
+	}
+}
+
+// TestDispatcherTickRefreshesBlockerGateFirst fills the 128-edge refresh budget
+// with better-placed gates; the blocker's gate is still read first because it
+// takes its dependent's turn.
+func TestDispatcherTickRefreshesBlockerGateFirst(t *testing.T) {
+	gate := func(number int) []Dependency {
+		id, key := strconv.Itoa(1000+number), strconv.Itoa(number)
+		return []Dependency{{Kind: "issue", Resource: &Resource{Kind: "issue", Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: id, Number: key}, Condition: "completed"}}
+	}
+	issues := map[string]any{"200": map[string]any{"id": 1200, "number": 200, "state": "closed", "state_reason": "completed"}}
+	works := []any{}
+	for number := 1; number <= 128; number++ {
+		works = append(works, testWork(t, "gated-"+strconv.Itoa(number), func(work *WorkDefinition) { work.DependsOn = gate(number) }))
+		issues[strconv.Itoa(number)] = map[string]any{"id": 1000 + number, "number": number, "state": "open"}
+	}
+	c := testWork(t, "c", func(work *WorkDefinition) {
+		work.Priority = 5
+		work.DependsOn = gate(200)
+	})
+	b := testWork(t, "b", func(work *WorkDefinition) {
+		work.Priority = 1
+		work.DependsOn = []Dependency{{Kind: "work", WorkID: c.WorkID}}
+	})
+	ledger := newControlLedger(t)
+	ledger.submit(testProducer, 1000, append(works, c, b)...)
+	sc := scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(256, 4), GitHub: map[string]any{"issues": issues}, Steps: []scenarioStep{dispatchTick(200000, 1, 2)}, scope: "control"}
+	_, states := blockedByReports(t, sc)
+	claims := states[0].Claims
+	require.Len(t, claims, 1, "the tick claims exactly one Work")
+	for _, claim := range claims {
+		require.Equal(t, c.WorkID, claim.WorkID, "the blocker's gate is refreshed within the budget")
 	}
 }
 
@@ -183,5 +217,19 @@ func TestIssueProjectionBlockedBy(t *testing.T) {
 			}
 		}
 		require.True(t, rewritten, "blocked card body was not rewritten with its blocker's Issue")
+	})
+
+	t.Run("tracker ID that does not match its Issue", func(t *testing.T) {
+		forged := Resource{Kind: "issue", Host: "github.com", Repository: scenarioRepository, RepositoryID: "1", ResourceID: "999", Number: "10"}
+		log := issueScenarioLink(t, testSubmit(t, nil, blocker, blocked), blocker.WorkID, forged)
+		sc := scenario{Ledger: issueScenarioLedger(t, log), Policy: issueScenarioPolicy(), scope: "issues",
+			GitHub: map[string]any{"blocked_by": map[string]any{}, "issues": map[string]any{
+				"10": issueScenarioRecord(10, "Filed by hand", "A maintainer filed this Issue.", "open", nil, false),
+			}},
+			Steps: []scenarioStep{{Entry: "project_issues", Now: 1_000_000, Env: issueScenarioEnv(nil)}},
+		}
+		reports, states := blockedByReports(t, sc)
+		require.NotNil(t, states[0].Works[blocked.WorkID].Tracker, "the blocked card is created")
+		require.Empty(t, dependencyWrites(reports[0]), "a tracker whose ID is not its Issue's ID is never linked")
 	})
 }

@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -408,11 +409,9 @@ func (o *controlOptions) refreshObservations(ctx context.Context, state Projecti
 	if o.resolver == nil || budget == 0 {
 		return nil
 	}
+	available, turns := state.dispatchTurns(parameters.Pool)
 	candidates := []*WorkState{}
-	for _, work := range state.Works {
-		if work.Pool != parameters.Pool || work.State != "available" {
-			continue
-		}
+	for _, work := range available {
 		if _, ok := parameters.Profiles[work.WorkerProfile]; !ok {
 			continue
 		}
@@ -423,12 +422,7 @@ func (o *controlOptions) refreshObservations(ctx context.Context, state Projecti
 		}
 		candidates = append(candidates, work)
 	}
-	slices.SortFunc(candidates, func(a, b *WorkState) int {
-		if a.Priority != b.Priority {
-			return a.Priority - b.Priority
-		}
-		return FIFOCompare(a.Position, b.Position)
-	})
+	slices.SortStableFunc(candidates, func(a, b *WorkState) int { return cmp.Compare(turns[a.WorkID], turns[b.WorkID]) })
 	keys := map[string]bool{}
 	edges := []Dependency{}
 	approvals := 0

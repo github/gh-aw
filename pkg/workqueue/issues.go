@@ -157,31 +157,39 @@ type issueProjector struct {
 	blockersOff bool
 }
 
-// missingBlockers are the Issue IDs of the local task Issues of work's pending
-// Work predecessors, or nil when the card already shows that many open
-// blockers or carries no dependency summary.
-func (p *issueProjector) missingBlockers(issue issueRecord, work *WorkState) []string {
+// missingBlockers are the trackers of the task Issues, in the queue's
+// repository (matched by ID, so renames keep matching), of work's pending Work
+// predecessors, or nil when the card already shows that many open blockers or
+// carries no dependency summary.
+func (p *issueProjector) missingBlockers(issue issueRecord, work *WorkState) []Resource {
 	if p.blockersOff || issue.Dependencies == nil {
 		return nil
 	}
-	var ids []string
+	repoID, err := p.localRepoID()
+	if err != nil {
+		return nil
+	}
+	var trackers []Resource
 	for _, edge := range work.DependsOn {
 		if edge.Kind != "work" {
 			continue
 		}
-		if blocker := p.current.Works[edge.WorkID]; blocker != nil && pendingWork(blocker.State) && p.localIssue(blocker) != nil {
-			ids = append(ids, blocker.Tracker.ResourceID)
+		blocker := p.current.Works[edge.WorkID]
+		if blocker != nil && pendingWork(blocker.State) && blocker.Tracker != nil && blocker.Tracker.Kind == "issue" && blocker.Tracker.RepositoryID == repoID {
+			trackers = append(trackers, *blocker.Tracker)
 		}
 	}
-	if issue.Dependencies.BlockedBy >= len(ids) {
+	if issue.Dependencies.BlockedBy >= len(trackers) {
 		return nil
 	}
-	return ids
+	return trackers
 }
 
 // syncBlockers marks a card as blocked by those of blockers it is not yet
-// blocked by; it reports whether it wrote.
-func (p *issueProjector) syncBlockers(issue issueRecord, blockers []string) (bool, error) {
+// blocked by; it reports whether it wrote. Tracker IDs come from the ledger, so
+// a link is written only for the ID GitHub returns for the tracker's Issue
+// number, and only when it matches the tracker.
+func (p *issueProjector) syncBlockers(issue issueRecord, blockers []Resource) (bool, error) {
 	if len(blockers) == 0 {
 		return false, nil
 	}
@@ -190,11 +198,23 @@ func (p *issueProjector) syncBlockers(issue issueRecord, blockers []string) (boo
 		return false, p.blockersFailed(err)
 	}
 	wrote := false
-	for _, id := range blockers {
-		if slices.Contains(linked, id) {
+	for _, tracker := range blockers {
+		if slices.Contains(linked, tracker.ResourceID) {
 			continue
 		}
-		if err := p.api.addBlockedBy(p.ctx, issue.Number, id); err != nil {
+		number, err := strconv.Atoi(tracker.Number)
+		if err != nil {
+			continue
+		}
+		blocker, err := p.api.get(p.ctx, number)
+		if err != nil {
+			return wrote, err
+		}
+		if blocker.ID.String() != tracker.ResourceID || blocker.isPullRequest() {
+			issuesLog.Printf("Issue #%d does not match tracker %s; not linking it as a blocker", number, tracker.ResourceID)
+			continue
+		}
+		if err := p.api.addBlockedBy(p.ctx, issue.Number, tracker.ResourceID); err != nil {
 			return wrote, p.blockersFailed(err)
 		}
 		wrote = true
