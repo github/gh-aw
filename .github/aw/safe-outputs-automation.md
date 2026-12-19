@@ -129,6 +129,8 @@ or unavailable status from Backlog. See the
   ```
 
   Triggers other agentic workflows using workflow_dispatch. Agent output includes `workflow_name` (without .md extension) and optional `inputs` (key-value pairs). Cross-repo dispatch is supported via `target-repo` plus an `allowed-repos` allowlist; cross-repo targets require a token with `actions: write` on the target repository. For queue workers, load [work-queue.md](work-queue.md) and use `work_queue_dispatch_next` to request a bounded pool prefix. Trusted processing selects Work and the compiled worker profile; do not select `work_id` through `dispatch_workflow` or declare reserved assignment/caller inputs.
+
+  In the generated tool, `ref` selects the dispatch branch or tag unless the target workflow declares an input named `ref` (or one normalizing to it, such as `REF`). Then that input is worker data and the override argument becomes `dispatch-ref` (`dispatch-ref-2`, `dispatch-ref-3` on collisions; use the name in the tool schema). In the raw `dispatch_workflow` payload, worker data goes in `inputs.ref` and the override stays top-level `ref`.
 - `dispatch-repository:` - Dispatch `repository_dispatch` events to external repositories
 
   ```yaml
