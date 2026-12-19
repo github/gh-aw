@@ -19,7 +19,7 @@ func TestSafeOutputDecoderNotices(t *testing.T) {
 			"create-discussion":           map[string]any{"category": "Reports"},
 		}})
 		require.Equal(t, "reports", cfg.CreateDiscussions.Category)
-		require.Empty(t, cfg.PushToPullRequestBranch.IfNoChanges)
+		require.Equal(t, "warn", cfg.PushToPullRequestBranch.IfNoChanges)
 		want := formatCompilerMessage("workflow.md", "info", `Discussion category "Reports" normalized to lowercase: "reports"`) + "\n"
 		if verbose {
 			want += console.FormatWarningMessage("invalid if-no-changes value 'invalid', using default 'warn'") + "\n"
