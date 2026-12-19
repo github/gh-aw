@@ -36,9 +36,9 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 		builtin := false
 		executor, staged := inspectAuthorizationCustomExecutor(config, base)
 		if name == requestContinuationAdmitAuthorization {
-			executor = "queue"
+			executor = safeOutputAuthorizationExecutor(name)
 		}
-		staged = staged || templatableBoolIsTrue(config.Staged) || coverage == "staged"
+		staged = staged || templatableBoolIsTrue(config.Staged) || coverage == authorizationCoverageStaged
 		for _, handler := range safeOutputHandlers {
 			if handler.ToolName == base {
 				builtin = safeOutputHandlerBuiltin(config, handler)
@@ -71,19 +71,19 @@ func inspectAuthorizationCustomExecutor(config *SafeOutputsConfig, base string) 
 	executor = safeOutputAuthorizationExecutor(base)
 	for name, script := range config.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = "script"
+			executor = authorizationExecutorScript
 			staged = staged || templatableBoolIsTrue(safeScriptAuthorizationStaged(script))
 		}
 	}
 	for name, action := range config.Actions {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = "action"
+			executor = authorizationExecutorAction
 			staged = staged || templatableBoolIsTrue(action.Staged)
 		}
 	}
 	for name, job := range config.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = "job"
+			executor = authorizationExecutorJob
 			staged = staged || templatableBoolIsTrue(job.Staged)
 		}
 	}
