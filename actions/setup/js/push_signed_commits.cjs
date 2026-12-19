@@ -505,6 +505,7 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
       cwd,
       env: { ...process.env, ...(gitAuthEnv || {}) },
       ignoreReturnCode: true,
+      silent: true,
     };
     const result = runtimeCheckoutPush && !pushRemoteUrl ? await pushWithRuntimeCheckoutToken(runtimeCheckoutPush.repository, runtimeCheckoutPush.token, pushArgs, pushOptions) : await getGitExecOutput(pushArgs, pushOptions);
     if (result.exitCode !== 0) {

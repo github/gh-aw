@@ -437,6 +437,18 @@ describe("runtime repository checkout", () => {
     expect(runGH).not.toHaveBeenCalled();
   });
 
+  it("marks only the runtime repository with a compiler-selected push grant", async () => {
+    await prepare(runtime);
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_INDEXES", "0");
+    vi.stubEnv("GH_AW_CHECKOUT_MANIFEST_COUNT", "0");
+    vi.stubEnv("GH_AW_DYNAMIC_PUSH_REPO_0", "ORG/A");
+    const entries = readManifestEntriesFromEnv();
+    const result = buildCheckoutManifest(entries, { runnerTemp, workspace, runGH: vi.fn() });
+    expect(result.manifest["org/a"]).toMatchObject({ runtime_selected: true, scoped_push_credential: true });
+    expect(result.manifest["org/b"]).toMatchObject({ runtime_selected: true });
+    expect(result.manifest["org/b"]).not.toHaveProperty("scoped_push_credential");
+  });
+
   it("rejects a missing runtime checkout plan instead of writing an incomplete manifest", () => {
     vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_INDEXES", "0");
     vi.stubEnv("GH_AW_CHECKOUT_MANIFEST_COUNT", "0");

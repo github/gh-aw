@@ -60,7 +60,7 @@ function createIsolatedRepo(prefix) {
 function createExecApi(repoDir, globalConfigPath) {
   function spawnGit(args, apiOptions = {}) {
     const cwd = apiOptions.cwd || repoDir;
-    const env = { ...process.env, GIT_CONFIG_GLOBAL: globalConfigPath };
+    const env = { ...process.env, ...(apiOptions.env || {}), GIT_CONFIG_GLOBAL: globalConfigPath };
     return spawnSync("git", args, { encoding: "utf8", cwd, env });
   }
   return {
@@ -163,6 +163,11 @@ describe("git_auth_helpers.cjs git integration", () => {
     { update: false, failure: "", label: "single repository expression" },
     { update: true, failure: "rejected", label: "failed update" },
     { update: false, failure: "origin mismatch", label: "mismatched push URL" },
+    { update: false, failure: "", label: "symlinked workspace" },
+    { update: false, failure: "", label: "scoped checkout credential" },
+    { update: false, failure: "", label: "literal checkout fallback" },
+    { update: false, failure: "", label: "different checkout fallback" },
+    { update: false, failure: "missing token", label: "missing runtime credential" },
   ])("uses the PR credential only for the destination push: $label", async ({ update, failure, label }) => {
     const manifest = require("./checkout_manifest.cjs");
     const { pushSignedCommits } = require("./push_signed_commits.cjs");
@@ -194,13 +199,15 @@ describe("git_auth_helpers.cjs git integration", () => {
     git(["merge", "--no-ff", "-m", "merge", "side"]);
     const tip = git(["rev-parse", "HEAD"]);
 
-    vi.stubEnv("GITHUB_WORKSPACE", root);
+    const workspace = label === "symlinked workspace" ? `${root}-link` : root;
+    if (workspace !== root) fs.symlinkSync(root, workspace);
+    vi.stubEnv("GITHUB_WORKSPACE", workspace);
     vi.stubEnv("GH_AW_CHECKOUT_MANIFEST", path.join(root, "manifest.json"));
     vi.stubEnv("GIT_CONFIG_GLOBAL", globalConfigPath);
     fs.writeFileSync(
       process.env.GH_AW_CHECKOUT_MANIFEST,
       JSON.stringify({
-        [repository]: { repository, path: path.basename(repoDir), runtime_selected: true },
+        [repository]: { repository, path: label === "different checkout fallback" ? other : path.basename(repoDir), runtime_selected: label !== "literal checkout fallback", scoped_push_credential: label === "scoped checkout credential" },
         [other]: { repository: other, path: other, runtime_selected: true },
       })
     );
@@ -208,15 +215,32 @@ describe("git_auth_helpers.cjs git integration", () => {
 
     const originalHeader = "Authorization: basic checkout-read";
     const otherHeader = "Authorization: basic other-checkout-read";
+    const sharedHeader = "Authorization: basic shared-read";
+    const includedHeader = "Authorization: basic included-read";
+    const credFile = path.join(root, "checkout-credentials.config");
+    const credContents = `[http "${SERVER_URL}/"]\n\textraheader = ${includedHeader}\n`;
+    fs.writeFileSync(credFile, credContents);
+    git(["config", "--local", `includeIf.gitdir:${repoDir}${path.sep}.path`, credFile]);
+    writeConfigValue(EXTRAHEADER_KEY, sharedHeader, "--global", repoDir, globalConfigPath);
     writeConfigValue(EXTRAHEADER_KEY, originalHeader, "--local", repoDir, globalConfigPath);
     writeConfigValue(EXTRAHEADER_KEY, otherHeader, "--local", otherCheckout, globalConfigPath);
-    const token = "publisher-fixture";
+    const token = failure === "missing token" || label.includes("fallback") ? "" : "publisher-fixture";
     const pushHeader = `Authorization: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
     const run = global.exec.getExecOutput;
     const push = vi.fn(async (cmd, args, options) => {
-      expect(args).toContain("http.followRedirects=false");
-      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([pushHeader]);
-      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([otherHeader]);
+      expect(options.silent).toBe(true);
+      if (token && label !== "scoped checkout credential") {
+        expect(args).toContain("http.followRedirects=false");
+        const effective = spawnSync("git", ["config", "--get-urlmatch", "http.extraheader", origin.href], {
+          encoding: "utf8",
+          cwd: repoDir,
+          env: { ...options.env, GIT_CONFIG_GLOBAL: globalConfigPath },
+        });
+        expect(effective.stdout.trim()).toBe(pushHeader);
+      }
+      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([sharedHeader, includedHeader, originalHeader]);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([sharedHeader, otherHeader]);
+      expect(fs.readFileSync(credFile, "utf8")).toBe(credContents);
       if (failure === "rejected") return { exitCode: 1, stdout: "", stderr: "push rejected" };
       return run(
         cmd,
@@ -225,9 +249,9 @@ describe("git_auth_helpers.cjs git integration", () => {
       );
     });
     global.exec.getExecOutput = (cmd, args, options) => {
-      if (args.includes("push") && args.includes("refs/heads/delivery:refs/heads/delivery")) return push(cmd, args, options);
+      if (args.includes("push") && args.includes("origin")) return push(cmd, args, options);
       if (args[0] === "ls-remote") {
-        expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([originalHeader]);
+        expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([sharedHeader, includedHeader, originalHeader]);
         return run(
           cmd,
           args.map(arg => (arg === "origin" ? remotePath : arg)),
@@ -237,6 +261,9 @@ describe("git_auth_helpers.cjs git integration", () => {
       return run(cmd, args, options);
     };
     try {
+      if (label === "create") {
+        await expect(require("./git_auth_helpers.cjs").pushWithRuntimeCheckoutToken(repository, token, ["push", "origin", "HEAD:refs/heads/main"], { cwd: repoDir })).rejects.toThrow("Invalid branch");
+      }
       const result = pushSignedCommits({
         owner: "org",
         repo: "target",
@@ -250,17 +277,19 @@ describe("git_auth_helpers.cjs git integration", () => {
         runtimeCheckoutPush: { repository, token },
       });
       if (failure) {
-        await expect(result).rejects.toThrow(failure === "origin mismatch" ? /invalid origin/ : /push rejected/);
+        await expect(result).rejects.toThrow(failure === "origin mismatch" ? /invalid origin/ : failure === "missing token" ? /GH_AW_PR_API_TOKEN/ : /push rejected/);
       } else {
         await expect(result).resolves.toBe(tip);
         expect(git(["--git-dir", remotePath, "rev-list", "-1", "--merges", "delivery"])).toBe(tip);
       }
-      expect(push).toHaveBeenCalledTimes(failure === "origin mismatch" ? 0 : 1);
+      expect(push).toHaveBeenCalledTimes(failure === "origin mismatch" || failure === "missing token" ? 0 : 1);
       expect(git(["remote", "get-url", "origin"])).toBe(origin.href);
-      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([originalHeader]);
-      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([otherHeader]);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([sharedHeader, includedHeader, originalHeader]);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([sharedHeader, otherHeader]);
+      expect(fs.readFileSync(credFile, "utf8")).toBe(credContents);
     } finally {
       manifest._resetCache();
+      if (workspace !== root) fs.unlinkSync(workspace);
     }
   });
 

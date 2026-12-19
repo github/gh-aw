@@ -33,10 +33,10 @@ Generated-workflow checks cover selection, fallback, optional minting, workflow-
 ## Amendment: Runtime-selected checkouts
 
 For unsigned same-repository PR branch pushes, the safe-outputs handlers
-temporarily swap in their existing PR API credential when the checkout
-manifest identifies a `multi` checkout or a repository expression. They
-verify the checkout and effective origin URLs before swapping credentials,
-disable redirects for the push, and restore the original credential even
+use their existing PR API credential when the checkout manifest identifies a
+`multi` checkout or a repository expression without a selected scoped write
+grant. They verify the checkout and effective origin URLs before using the
+credential, disable redirects, and leave persisted credentials unchanged even
 when the push fails. No checkout permissions are widened and no new token
 is minted. Runtime selection alone is no longer a reason for a compiler
 warning; the static checkout grant and its other warnings remain unchanged.

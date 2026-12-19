@@ -3351,11 +3351,13 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 For `create_pull_request` and `push_to_pull_request_branch` with
 `signed-commits: false`, a push from a manifest-identified runtime checkout
 to the authorized same-repository PR destination MUST use the PR API
-credential, including any per-handler override. The handler MUST verify the
+credential, including any per-handler override, unless the compiler selected a
+destination-scoped checkout write credential for that checkout. In that case,
+the handler MUST retain the checkout credential. Otherwise, the handler MUST verify the
 selected checkout path and its effective fetch and push origin URLs before
-installing the credential. The credential MUST be used only for the push,
-without following HTTP redirects. The original checkout credential MUST be
-restored even on push failure. Other checkouts, signed delivery, fork delivery,
+using the credential. A missing PR API credential MUST fail closed. The credential
+MUST be used only for the push, without following HTTP redirects. Persisted Git
+configuration MUST remain unchanged even on push failure. Other checkouts, signed delivery, fork delivery,
 and the shared Git credential MUST remain unchanged.
 
 ##### Signed Commit Delivery Requirements

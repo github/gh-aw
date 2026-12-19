@@ -392,6 +392,15 @@ Test checkout credentials.
 					require.Equal(t, "true", find("safe_outputs", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_CHECKOUT_RUNTIME_0"])
 					require.Empty(t, find("agent", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_CHECKOUT_RUNTIME_0"])
 				}
+				if strings.Contains(tc.checkout, "multi: true") {
+					manifest := find("safe_outputs", "Build checkout manifest for safe-outputs handlers")
+					if tc.permissions == "write" {
+						require.Equal(t, "org/target", manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+					} else {
+						require.Empty(t, manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+					}
+					require.Empty(t, find("agent", "Build checkout manifest for safe-outputs handlers").Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+				}
 				if tc.name == "explicit token" {
 					require.Equal(t, "${{ secrets.PUSH_TOKEN }}", process.Env["GITHUB_TOKEN"])
 				} else {

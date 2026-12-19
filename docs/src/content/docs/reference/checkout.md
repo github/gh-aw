@@ -508,10 +508,11 @@ destination credentials are removed immediately after handler processing,
 including on failure. App tokens retain the action's end-of-job revocation.
 
 A `multi: true` checkout or an expression in `checkout.repository` can also
-receive an unsigned push. The handler uses its PR API credential, which must
+receive an unsigned push. Unless the compiler selected a destination-scoped
+checkout write credential, the handler uses its PR API credential, which must
 have Contents write access to the destination. It verifies the checkout's
-remote, uses the credential only for that push, and restores the original
-checkout credential even if the push fails. No `safe-outputs-github-app` or
+remote and uses the credential only for that push without changing persisted
+Git configuration. No `safe-outputs-github-app` or
 literal singleton allowlist is required for this temporary credential swap.
 
 The separate checkout-scoped App grant still requires a known, unambiguous
