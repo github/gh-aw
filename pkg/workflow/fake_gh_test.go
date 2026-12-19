@@ -1,9 +1,10 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/testutil"
 	"os"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func fakeGHBin(t *testing.T, script string) {
