@@ -3,6 +3,7 @@ package workflow
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -739,6 +740,67 @@ func (c *compilation) computeAllowedDomainsForFirewall(data *WorkflowData) (stri
 	return domains, err
 }
 
+// AgentFirewallDomains returns the rules emitted for the main agent, not the
+// separate threat-detection firewall. Parse the workflow with this compiler first.
+func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string, error) {
+	if data == nil {
+		return nil, nil, errors.New("workflow data is required")
+	}
+	if err := rejectRawAWFDomainOverrides(data); err != nil {
+		return nil, nil, err
+	}
+	base, err := computeAgentFirewallDomainBase(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	engines := c.newEngineBinding()
+	maps.Copy(engines.engineCatalog.definitions, data.EngineDefinitions.ByID)
+	for _, def := range data.EngineDefinitions.DeclaredRuntimes {
+		if err := engines.engineRegistry.registerDeclaredRuntime(def); err != nil {
+			return nil, nil, err
+		}
+	}
+	engine, err := engines.getAgenticEngine(ResolveEngineID(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	if data.Engine != nil && data.Engine.Durable != nil {
+		if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok {
+			engine, _, err = behaviorEngine.durableExecutionEngine(data)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	pins := c.pinServicesFor(engines)
+	pins.allowedDomains = &base
+	run := newMainEngineRun(data, pins, nil)
+	var allowed string
+	switch engine := engine.(type) {
+	case *BehaviorDefinedEngine:
+		allowed, err = engine.resolveAllowedDomains(run)
+		if err != nil {
+			return nil, nil, err
+		}
+	case *CopilotEngine:
+		allowed = engine.buildCopilotAllowedDomains(run, pins)
+	case *AgyEngine:
+		allowed = engine.allowedDomains(run)
+	case *ClaudeEngine:
+		allowed = engine.claudeAllowedDomains(run, pins)
+	case *CodexEngine:
+		allowed = engine.codexAllowedDomains(run, pins)
+	case *PiEngine:
+		allowed = engine.piAllowedDomains(run, data.Engine != nil && data.Model != "", pins)
+	case *GeminiEngine:
+		allowed = engine.allowedDomains(run)
+	default:
+		return nil, nil, fmt.Errorf("unsupported agent firewall engine %q", engine.GetID())
+	}
+	blocked := splitDomainList(formatBlockedDomains(&data.Network))
+	return buildAWFAllowDomains(splitDomainList(allowed)), blocked, nil
+}
+
 // Watch mode keeps only the latest frontmatter hash for each source path.
 func (c *compilerInputs) lookupAgentDomains(data *WorkflowData) (string, error) {
 	path, hash := c.currentInputs().path, data.Document.FrontmatterHash
@@ -749,6 +811,19 @@ func (c *compilerInputs) lookupAgentDomains(data *WorkflowData) (string, error) 
 		}
 	}
 
+	base, err := computeAgentFirewallDomainBase(data)
+	if err != nil {
+		return "", err
+	}
+
+	if reusable {
+		c.allowedDomainsCache[path] = allowedDomain{frontmatterHash: hash, domains: base}
+	}
+
+	return base, nil
+}
+
+func computeAgentFirewallDomainBase(data *WorkflowData) (string, error) {
 	engineID, err := validateDomainEngineModel(data)
 	if err != nil {
 		return "", err
@@ -771,11 +846,36 @@ func (c *compilerInputs) lookupAgentDomains(data *WorkflowData) (string, error) 
 		base = mergeAPITargetDomains(base, geminiAPITarget)
 	}
 
-	if reusable {
-		c.allowedDomainsCache[path] = allowedDomain{frontmatterHash: hash, domains: base}
+	return base, nil
+}
+
+func rejectRawAWFDomainOverrides(data *WorkflowData) error {
+	args := []struct {
+		source string
+		values []string
+	}{}
+	if agent := getAgentConfig(data); agent != nil {
+		args = append(args, struct {
+			source string
+			values []string
+		}{source: "sandbox.agent.args", values: agent.Args})
+	}
+	if firewall := getFirewallConfig(data); firewall != nil {
+		args = append(args, struct {
+			source string
+			values []string
+		}{source: "network.firewall.args", values: firewall.Args})
 	}
 
-	return base, nil
+	for _, entry := range args {
+		for _, arg := range entry.values {
+			flag, _, _ := strings.Cut(arg, "=")
+			if flag == "--allow-domains" || flag == "--block-domains" || flag == "--config" {
+				return fmt.Errorf("%s contains raw AWF domain override %q; remove it to inspect the effective firewall policy", entry.source, flag)
+			}
+		}
+	}
+	return nil
 }
 
 func explicitGeminiAPITargetHost(input engineInput, engineID string) string {

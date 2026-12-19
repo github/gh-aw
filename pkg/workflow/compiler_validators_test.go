@@ -598,11 +598,9 @@ func TestValidatePermissions(t *testing.T) {
 				Permissions: tokenperms.NewContentsRead(),
 				Observability: observability.Resolved{
 					State: observability.StateConfigured,
-					GitHubApp: &observability.GitHubAppAuth{
-						Credentials: &GitHubAppConfig{
-							AppID:      "${{ vars.APP_ID }}",
-							PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
-						},
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ vars.APP_ID }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 					},
 				},
 			},

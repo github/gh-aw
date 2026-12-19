@@ -68,7 +68,7 @@ func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, le
 	if strings.TrimSpace(app.AppID) == "" {
 		app.AppID = "${{ '' }}"
 	}
-	if strings.TrimSpace(app.PrivateKey) == "" {
+	if !app.WorkloadFederation && strings.TrimSpace(app.PrivateKey) == "" {
 		app.PrivateKey = "${{ '' }}"
 	}
 	if level == PermissionWrite {
