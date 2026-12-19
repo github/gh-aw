@@ -28,6 +28,8 @@ Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors
 
 Use `pkg/workflow/conditions` for condition trees, parsing, optimization and expression validation. It must not import `pkg/workflow`. Keep workflow settings, prompt preprocessing, compiler diagnostics and job YAML rendering in the compiler.
 
+Use `pkg/workflow/safeoutputs` for field rules, data schema normalization and collector validation settings. Neither the package nor its tests may import `pkg/workflow`. Keep output selection and job generation in the compiler.
+
 For shared utilities, follow [Helper File Conventions](#helper-file-conventions). For string handling or platform-specific code, check [String Sanitization vs Normalization](#string-sanitization-vs-normalization) or [WASM Build-Variant Pattern](#wasm-build-variant-pattern) before editing.
 
 <!-- instruction-prefix-end -->

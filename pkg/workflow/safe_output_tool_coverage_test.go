@@ -9,7 +9,39 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
+
+func TestCompilerCollectorSchemaIsolation(t *testing.T) {
+	compiler := NewCompiler()
+	for _, data := range []string{"  data:\n    verdict: string\n", ""} {
+		const path = "verdict.md"
+		source := "---\non: workflow_dispatch\nsafe-outputs:\n  create-issue:\n  close-issue:\n" + data + "---\nReport a verdict.\n"
+		workflow, err := compiler.ParseWorkflowString(source, path)
+		require.NoError(t, err)
+		lock, err := compiler.CompileToYAML(workflow, path)
+		require.NoError(t, err)
+		var rules map[string]safeoutputs.TypeValidationConfig
+		for _, step := range lockJobs(t, lock)["agent"]["steps"].([]any) {
+			env, _ := step.(map[string]any)["env"].(map[string]any)
+			if raw, ok := env["GH_AW_VALIDATION_JSON"].(string); ok {
+				require.NoError(t, json.Unmarshal([]byte(raw), &rules))
+				break
+			}
+		}
+		require.Contains(t, rules, "close_issue")
+		require.False(t, rules["close_issue"].DataEnabled)
+		require.Nil(t, rules["close_issue"].DataSchema)
+		require.Contains(t, rules, "create_issue")
+		create := rules["create_issue"]
+		require.Equal(t, data != "", create.DataEnabled)
+		if data == "" {
+			require.Nil(t, create.DataSchema)
+		} else {
+			require.Equal(t, map[string]any{"verdict": map[string]any{"type": "string"}}, create.DataSchema["properties"])
+		}
+	}
+}
 
 func TestValidationConfigCoversToolInputSchemas(t *testing.T) {
 	var tools []struct {

@@ -386,30 +386,6 @@ func TestGetValidationConfigJSONWithDataSchema(t *testing.T) {
 	}
 }
 
-func TestCollectorSchemaIsolation(t *testing.T) {
-	types := []string{"create_issue", "close_issue"}
-	for _, enabled := range []bool{true, false} {
-		var schema map[string]any
-		if enabled {
-			schema = map[string]any{"type": "object"}
-		}
-		raw, err := GetValidationConfigJSONWithDataSchema(types, nil, enabled, schema)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var rules map[string]TypeValidationConfig
-		if err := json.Unmarshal([]byte(raw), &rules); err != nil {
-			t.Fatal(err)
-		}
-		for _, name := range types {
-			want := enabled && name == "create_issue"
-			if rule, ok := rules[name]; !ok || rule.DataEnabled != want || (rule.DataSchema != nil) != want {
-				t.Errorf("%s with data enabled=%t: got %+v", name, enabled, rule)
-			}
-		}
-	}
-}
-
 func TestValidationConfigCollapseData(t *testing.T) {
 	for typeName, config := range ValidationConfig {
 		if want := typeName == "create_issue"; config.CollapseData != want {
