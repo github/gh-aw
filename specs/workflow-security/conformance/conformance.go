@@ -6,11 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"go.yaml.in/yaml/v3"
 )

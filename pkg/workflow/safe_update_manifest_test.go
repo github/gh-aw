@@ -4,8 +4,9 @@ package workflow
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"

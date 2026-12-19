@@ -1,9 +1,10 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"

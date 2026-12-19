@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"

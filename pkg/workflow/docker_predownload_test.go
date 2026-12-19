@@ -3,11 +3,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"

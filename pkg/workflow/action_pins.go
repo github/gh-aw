@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/ctxutil"

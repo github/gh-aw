@@ -4,12 +4,13 @@ package cli
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"

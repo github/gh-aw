@@ -5,10 +5,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"

@@ -1,13 +1,14 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"

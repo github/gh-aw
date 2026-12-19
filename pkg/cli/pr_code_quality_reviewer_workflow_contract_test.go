@@ -4,13 +4,14 @@ package cli
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/stretchr/testify/assert"

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"io/fs"
 	"net/http"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/github/gh-aw/pkg/constants"

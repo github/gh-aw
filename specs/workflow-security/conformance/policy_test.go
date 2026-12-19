@@ -1,9 +1,10 @@
 package conformance
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"go.yaml.in/yaml/v3"
 )

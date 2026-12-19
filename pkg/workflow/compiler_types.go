@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"net/http"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"

@@ -5,12 +5,13 @@ package workflow
 import (
 	"context"
 	"errors"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

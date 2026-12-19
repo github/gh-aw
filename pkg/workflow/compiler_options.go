@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"io"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"

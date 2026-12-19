@@ -1,8 +1,9 @@
 package conformance
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 func effectivePolicy(doc document, profile string) (*lockmanifest.DetectionPolicy, []string) {
