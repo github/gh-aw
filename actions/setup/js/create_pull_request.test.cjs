@@ -633,6 +633,38 @@ describe("create_pull_request - auto-merge configuration", () => {
   });
 
   it.each([
+    ["empty head settings", {}, {}, "publisher"],
+    ["configured destination head", { "head-repo": "test-owner/test-repo" }, {}, "checkout"],
+    ["configured head token", { "head-github-token": "head-fixture" }, {}, "checkout"],
+    ["explicit checkout credential", {}, { explicit_push_credential: true }, "checkout"],
+    ["scoped mint", {}, { scoped_push_credential: true }, "checkout"],
+    ["skipped mint", {}, { skipped_mint: true }, "publisher"],
+    ["LFS", {}, { lfs: true }, "reject"],
+  ])("selects the unsigned runtime credential for %s", async (_name, config, metadata, expected) => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput, metadata);
+    global.exec.getExecOutput = fixture.getExecOutput;
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, signed_commits: false, "head-repo": "", "head-github-token": "", ...config });
+      const result = await handler({ title: "Test PR", body: "Test body" }, {});
+      if (expected === "reject") {
+        expect(result.success).not.toBe(true);
+        expect(JSON.stringify(result)).toMatch(/LFS/);
+        fixture.verifyNoPush(expect);
+      } else {
+        expect(result).toMatchObject({ success: true });
+        if (expected === "checkout") fixture.verifyHeader(expect, "Authorization: basic checkout-read-fixture");
+        else fixture.verify(expect, "shared-publisher-fixture");
+      }
+    } finally {
+      fixture.cleanup();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
     ["the push returned a different commit", "a".repeat(40), "b".repeat(40)],
     ["the push returned no commit", undefined, "b".repeat(40)],
     ["the PR response returned no head", "a".repeat(40), undefined],

@@ -190,7 +190,7 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 		outputs := data.SafeOutputs
 		create, push := outputs.CreatePullRequests, outputs.PushToPullRequestBranch
 		unsigned := func(signed *bool, headRepo, headToken string, staged *TemplatableBool) bool {
-			return signed != nil && !*signed && headRepo == "" && headToken == "" && !isHandlerStaged(templatableBoolIsTrue(outputs.Staged), staged)
+			return signed != nil && !*signed && (headRepo == "" || strings.Contains(headRepo, "${{")) && (headToken == "" || strings.Contains(headToken, "${{")) && !isHandlerStaged(templatableBoolIsTrue(outputs.Staged), staged)
 		}
 		if (create != nil && unsigned(create.SignedCommits, create.HeadRepoSlug, create.HeadGitHubToken, create.Staged)) ||
 			(push != nil && unsigned(push.SignedCommits, push.HeadRepoSlug, push.HeadGitHubToken, push.Staged)) {

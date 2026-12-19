@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 
-export function runtimeCheckoutFixture(vi, fallback) {
+export function runtimeCheckoutFixture(vi, fallback, metadata = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-checkout-handler-"));
   const checkout = path.join(root, "checkout");
   const remote = path.join(root, "remote.git");
@@ -25,7 +25,33 @@ export function runtimeCheckoutFixture(vi, fallback) {
   git("remote", "add", "origin", origin);
   git("config", "--local", "http.https://github.com/.extraheader", header);
   const manifestPath = path.join(root, "manifest.json");
-  fs.writeFileSync(manifestPath, JSON.stringify({ "test-owner/test-repo": { repository: "test-owner/test-repo", path: ".", default_branch: "main", runtime_selected: true } }));
+  const entry = { repository: "test-owner/test-repo", path: ".", default_branch: "main", runtime_selected: true };
+  if (metadata.skipped_mint) {
+    const planDir = path.join(root, "gh-aw", "dynamic-checkouts");
+    fs.mkdirSync(planDir, { recursive: true });
+    fs.writeFileSync(path.join(planDir, "0.json"), JSON.stringify([entry]));
+    const values = {
+      RUNNER_TEMP: root,
+      GH_AW_CHECKOUT_MANIFEST_COUNT: "0",
+      GH_AW_DYNAMIC_CHECKOUT_INDEXES: "0",
+      GH_AW_DYNAMIC_PUSH_REPO_0: entry.repository,
+      GH_AW_DYNAMIC_PUSH_MINTED_0: "false",
+    };
+    const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
+    try {
+      Object.assign(process.env, values);
+      const builder = require("./build_checkout_manifest.cjs");
+      const result = builder.buildCheckoutManifest(builder.readManifestEntriesFromEnv(), { runnerTemp: root });
+      fs.copyFileSync(result.manifestPath, manifestPath);
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  } else {
+    fs.writeFileSync(manifestPath, JSON.stringify({ "test-owner/test-repo": { ...entry, ...metadata } }));
+  }
   vi.stubEnv("GITHUB_WORKSPACE", checkout);
   vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
   vi.stubEnv("GH_AW_CHECKOUT_MANIFEST", manifestPath);
@@ -69,10 +95,17 @@ export function runtimeCheckoutFixture(vi, fallback) {
   return {
     getExecOutput,
     verify(expect, token) {
+      this.verifyHeader(expect, `Authorization: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`);
+    },
+    verifyHeader(expect, expectedHeader) {
       expect(pushes).toHaveLength(1);
-      expect(pushes[0].header).toBe(`Authorization: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`);
+      expect(pushes[0].header).toBe(expectedHeader);
       expect(pushes[0].status, pushes[0].stderr).toBe(0);
       expect(git("--git-dir", remote, "rev-parse", `refs/heads/${pushes[0].ref}`)).toBe(git("rev-parse", "HEAD"));
+      expect(git("config", "--local", "--get", "http.https://github.com/.extraheader")).toBe(header);
+    },
+    verifyNoPush(expect) {
+      expect(pushes).toHaveLength(0);
       expect(git("config", "--local", "--get", "http.https://github.com/.extraheader")).toBe(header);
     },
     cleanup() {

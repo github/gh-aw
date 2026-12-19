@@ -34,9 +34,11 @@ Generated-workflow checks cover selection, fallback, optional minting, workflow-
 
 For unsigned same-repository PR branch pushes, the safe-outputs handlers
 use their existing PR API credential when the checkout manifest identifies a
-`multi` checkout or a repository expression without a selected scoped write
-grant. They verify the checkout and effective origin URLs before using the
+`multi` checkout or a repository expression without an explicit checkout
+credential or a successfully minted scoped write grant. A skipped optional
+mint does not establish a grant. They verify the checkout and effective origin URLs before using the
 credential, disable redirects, and leave persisted credentials unchanged even
-when the push fails. No checkout permissions are widened and no new token
+when the push fails. The credential swap rejects LFS-enabled checkouts rather
+than bypassing LFS uploads. No checkout permissions are widened and no new token
 is minted. Runtime selection alone is no longer a reason for a compiler
 warning; the static checkout grant and its other warnings remain unchanged.

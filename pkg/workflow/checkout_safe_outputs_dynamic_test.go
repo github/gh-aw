@@ -130,6 +130,27 @@ func TestSafeOutputDynamicCheckoutDoesNotInheritAnotherEntryApp(t *testing.T) {
 	require.NotContains(t, steps, "GH_AW_DYNAMIC_TOKEN: ${{ steps.checkout-safe-output-app-token-0.outputs.token }}", "entry-scoped write credentials must not leak to other runtime repositories")
 }
 
+func TestRuntimeCheckoutManifestCredentialMetadata(t *testing.T) {
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true}
+	manager := NewCheckoutManager([]*CheckoutConfig{
+		{Repository: "${{ inputs.repo }}", Path: "single", GitHubToken: "${{ secrets.CHECKOUT_TOKEN }}", LFS: true},
+		{Repository: "${{ inputs.repos }}", Path: "multiple", Multi: true, AllowedRepos: []string{"org/target"}, SafeOutputGitHubApp: app},
+	})
+	manager.keepCredentialsForPush = true
+	manager.unsignedPushRepositories = map[int]string{1: "org/target"}
+	step := strings.Join(manager.GenerateCheckoutManifestStep(func(action string) string { return action + "@test" }), "")
+	require.Contains(t, step, "GH_AW_CHECKOUT_LFS_0: \"true\"")
+	require.Contains(t, step, "GH_AW_CHECKOUT_EXPLICIT_0: ${{ (secrets.CHECKOUT_TOKEN) != '' }}")
+	require.Contains(t, step, "GH_AW_DYNAMIC_PUSH_REPO_1: \"org/target\"")
+	require.Contains(t, step, "GH_AW_DYNAMIC_PUSH_MINTED_1: ${{ steps.checkout-safe-output-app-token-1.outputs.token != '' }}")
+	require.NotContains(t, step, "GH_AW_DYNAMIC_EXPLICIT_1:")
+
+	single := NewCheckoutManager([]*CheckoutConfig{{Repository: "${{ inputs.repo }}", Path: "single", SafeOutputGitHubApp: app}})
+	single.keepCredentialsForPush = true
+	step = strings.Join(single.GenerateCheckoutManifestStep(func(action string) string { return action + "@test" }), "")
+	require.NotContains(t, step, "GH_AW_CHECKOUT_EXPLICIT_0:")
+}
+
 func TestCompileSafeOutputDynamicCheckoutManifestAndAuth(t *testing.T) {
 	for _, operation := range []string{"create-pull-request", "push-to-pull-request-branch"} {
 		for _, staged := range []bool{false, true} {
@@ -247,6 +268,8 @@ func TestCompileUnsignedCheckoutAppPush(t *testing.T) {
 			{"dynamic singleton", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n", "write"},
 			{"dynamic singleton pattern", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target]", "    signed-commits: false\n    allowed-repos: [org/tar*]\n", "write"},
 			{"dynamic multiple", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
+			{"dynamic head repository expression", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n    head-repo: ${{ inputs.repositories }}\n", "read"},
+			{"dynamic head token expression", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n    head-github-token: ${{ secrets.HEAD_TOKEN }}\n", "read"},
 			{"dynamic multiple without checkout write app", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [org/target, org/unrelated]", "    signed-commits: false\n", "read"},
 			{"dynamic variable", "repository: ${{ inputs.repositories }}\n    multi: true\n    allowed-repos: [\"${{ vars.CHECKOUT_REPOS }}\"]", "    signed-commits: false\n", "read"},
 			{"single expression", "repository: ${{ inputs.repositories }}", "    signed-commits: false\n", "read"},
@@ -396,6 +419,7 @@ Test checkout credentials.
 					manifest := find("safe_outputs", "Build checkout manifest for safe-outputs handlers")
 					if tc.permissions == "write" {
 						require.Equal(t, "org/target", manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
+						require.Equal(t, "${{ steps.checkout-safe-output-app-token-1.outputs.token != '' }}", manifest.Env["GH_AW_DYNAMIC_PUSH_MINTED_1"])
 					} else {
 						require.Empty(t, manifest.Env["GH_AW_DYNAMIC_PUSH_REPO_1"])
 					}

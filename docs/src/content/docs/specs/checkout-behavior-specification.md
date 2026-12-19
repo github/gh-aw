@@ -320,7 +320,9 @@ eligible multi checkout, or a checkout that shares credentials with submodules
 or LFS.
 
 The safe-outputs checkout manifest MUST identify entries from `multi: true`
-and entries whose `repository` is an expression. For unsigned same-repository
+and entries whose `repository` is an expression. It MUST distinguish explicit
+checkout credentials, successful scoped App mints, and LFS-enabled checkouts
+without recording credential values. For unsigned same-repository
 PR branch pushes from those entries, the handler MUST follow the
 [runtime checkout credential requirements](/gh-aw/specs/safe-outputs-specification/#unsigned-pushes-from-runtime-checkouts).
 

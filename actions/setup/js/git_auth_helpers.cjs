@@ -345,7 +345,8 @@ async function pushWithRuntimeCheckoutToken(repo, token, args, options) {
   } catch {
     throw new Error(`Runtime checkout for '${repo}' has an invalid path; refusing unsigned push`);
   }
-  if (entry.scoped_push_credential) return runPush();
+  if (entry.scoped_push_credential || entry.explicit_push_credential) return runPush();
+  if (entry.lfs) throw new Error(`Runtime checkout for '${repo}' has LFS enabled; unsigned pushes with PR credentials are unsupported`);
   if (!token) throw new Error("GH_AW_PR_API_TOKEN is required for an unsigned push from a runtime-selected checkout");
 
   const invalidOrigin = () => new Error(`Runtime checkout for '${repo}' has an invalid origin; refusing unsigned push`);

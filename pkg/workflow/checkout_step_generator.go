@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -214,6 +215,15 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 		for checkoutIndex, entry := range cm.ordered {
 			if repo := cm.unsignedPushRepositories[checkoutIndex]; cm.keepCredentialsForPush && entry.key.multi && repo != "" {
 				writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_PUSH_REPO_"+strconv.Itoa(checkoutIndex), repo)
+				fmt.Fprintf(&sb, "          GH_AW_DYNAMIC_PUSH_MINTED_%d: ${{ steps.checkout-safe-output-app-token-%d.outputs.token != '' }}\n", checkoutIndex, checkoutIndex)
+			}
+			if cm.keepCredentialsForPush && entry.key.multi {
+				if condition := explicitCheckoutCredentialCondition(entry, checkoutIndex, cm.unsignedPushRepositories[checkoutIndex] == ""); condition != "" {
+					fmt.Fprintf(&sb, "          GH_AW_DYNAMIC_EXPLICIT_%d: %s\n", checkoutIndex, condition)
+				}
+				if entry.lfs {
+					writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_LFS_"+strconv.Itoa(checkoutIndex), "true")
+				}
 			}
 		}
 	}
@@ -224,6 +234,12 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 			fmt.Fprintf(&sb, "          %s: %s\n", repoKey, githubExpressionWhitespaceReplacer.Replace(e.repository))
 			if cm.keepCredentialsForPush {
 				writeYAMLEnv(&sb, "          ", fmt.Sprintf("GH_AW_CHECKOUT_RUNTIME_%d", manifestIndex), "true")
+				if e.explicitCredential != "" {
+					fmt.Fprintf(&sb, "          GH_AW_CHECKOUT_EXPLICIT_%d: %s\n", manifestIndex, e.explicitCredential)
+				}
+				if e.lfs {
+					writeYAMLEnv(&sb, "          ", fmt.Sprintf("GH_AW_CHECKOUT_LFS_%d", manifestIndex), "true")
+				}
 			}
 		} else {
 			writeYAMLEnv(&sb, "          ", repoKey, e.repository)
@@ -250,9 +266,33 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 }
 
 type checkoutManifestEntry struct {
-	repository string
-	path       string
-	token      string
+	repository         string
+	path               string
+	token              string
+	explicitCredential string
+	lfs                bool
+}
+
+func explicitCheckoutCredentialCondition(entry *resolvedCheckout, index int, includeSafeOutputApp bool) string {
+	var terms []string
+	if includeSafeOutputApp && entry.safeOutputApp != nil {
+		terms = append(terms, fmt.Sprintf("steps.checkout-safe-output-app-token-%d.outputs.token != ''", index))
+	}
+	if entry.githubApp != nil {
+		terms = append(terms, fmt.Sprintf("steps.checkout-app-token-%d.outputs.token != ''", index))
+	}
+	if entry.token != "" {
+		token := strings.TrimSpace(entry.token)
+		if actionslanguageservice.IsWholeExpression(token) {
+			terms = append(terms, "("+strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(token, "${{"), "}}"))+") != ''")
+		} else {
+			return `"true"`
+		}
+	}
+	if len(terms) == 0 {
+		return ""
+	}
+	return "${{ " + strings.Join(terms, " || ") + " }}"
 }
 
 func (cm *CheckoutManager) checkoutManifestEntries() ([]checkoutManifestEntry, []string) {
@@ -270,9 +310,11 @@ func (cm *CheckoutManager) checkoutManifestEntries() ([]checkoutManifestEntry, [
 			continue
 		}
 		entries = append(entries, checkoutManifestEntry{
-			repository: entry.key.repository,
-			path:       entry.key.path,
-			token:      resolveCheckoutTokenExpression(entry, checkoutIndex, false),
+			repository:         entry.key.repository,
+			path:               entry.key.path,
+			token:              resolveCheckoutTokenExpression(entry, checkoutIndex, false),
+			explicitCredential: explicitCheckoutCredentialCondition(entry, checkoutIndex, false),
+			lfs:                entry.lfs,
 		})
 	}
 	return entries, dynamicIndexes

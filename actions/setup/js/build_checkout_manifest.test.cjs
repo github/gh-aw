@@ -70,6 +70,28 @@ describe("build_checkout_manifest.cjs", () => {
     ]);
   });
 
+  it("records runtime credential and LFS metadata without recording credentials", () => {
+    const runnerTemp = createTempDir("checkout-manifest-metadata-");
+    tempDirs.push(runnerTemp);
+    setEnv("GH_AW_CHECKOUT_MANIFEST_COUNT", "1");
+    setEnv("GH_AW_CHECKOUT_REPO_0", "owner/repo");
+    setEnv("GH_AW_CHECKOUT_PATH_0", "repo");
+    setEnv("GH_AW_CHECKOUT_TOKEN_0", "checkout-fixture");
+    setEnv("GH_AW_CHECKOUT_RUNTIME_0", "true");
+    setEnv("GH_AW_CHECKOUT_EXPLICIT_0", "true");
+    setEnv("GH_AW_CHECKOUT_LFS_0", "true");
+    const result = buildCheckoutManifest(readManifestEntriesFromEnv(), { runnerTemp, runGit: () => "", runGH: () => "main" });
+    expect(result.manifest["owner/repo"]).toEqual({
+      repository: "owner/repo",
+      path: "repo",
+      default_branch: "main",
+      runtime_selected: true,
+      explicit_push_credential: true,
+      lfs: true,
+    });
+    expect(fs.readFileSync(result.manifestPath, "utf8")).not.toContain("checkout-fixture");
+  });
+
   it("resolves default branch from local git checkout before gh fallback", () => {
     const workspace = createTempDir("checkout-manifest-workspace-");
     tempDirs.push(workspace);

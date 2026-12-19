@@ -1844,6 +1844,40 @@ new file mode 100644
       }
     });
 
+    it.each([
+      ["empty head settings", {}, {}, "publisher"],
+      ["configured destination head", { "head-repo": "test-owner/test-repo" }, {}, "checkout"],
+      ["configured head token", { "head-github-token": "head-fixture" }, {}, "checkout"],
+      ["explicit checkout credential", {}, { explicit_push_credential: true }, "checkout"],
+      ["scoped mint", {}, { scoped_push_credential: true }, "checkout"],
+      ["skipped mint", {}, { skipped_mint: true }, "publisher"],
+      ["LFS", {}, { lfs: true }, "reject"],
+    ])("selects the unsigned runtime credential for %s", async (_name, config, metadata, expected) => {
+      const branch = "runtime-checkout-unsigned-update";
+      createPatchFile(branch);
+      mockGitForPrimaryPush();
+      const fixture = runtimeCheckoutFixture(vi, mockExec.getExecOutput, metadata);
+      mockExec.getExecOutput = fixture.getExecOutput;
+      vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ signed_commits: false, "head-repo": "", "head-github-token": "", ...config });
+        const result = await handler({ branch }, {});
+        if (expected === "reject") {
+          expect(result.success).not.toBe(true);
+          expect(JSON.stringify(result)).toMatch(/LFS/);
+          fixture.verifyNoPush(expect);
+        } else {
+          expect(result).toMatchObject({ success: true });
+          if (expected === "checkout") fixture.verifyHeader(expect, "Authorization: basic checkout-read-fixture");
+          else fixture.verify(expect, "shared-publisher-fixture");
+        }
+      } finally {
+        fixture.cleanup();
+        vi.unstubAllEnvs();
+      }
+    });
+
     it.each(["non-fast-forward", "fetch first"])("skips fallback when the PR closes after a %s rejection", async rejection => {
       const branch = `closed-after-${rejection.replaceAll(" ", "-")}`;
       createPatchFile(branch);
