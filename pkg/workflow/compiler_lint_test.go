@@ -906,12 +906,12 @@ Triage new issues.
 			if mode == ActionModeRelease {
 				repo = GitHubOrgRepo + "/actions/setup"
 			}
-			resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
+			resolver.MarkFailedForTesting(repo+"@v0.93.5", errors.New("missing version"))
 			baseRepo := GitHubActionsOrgRepo
 			if mode == ActionModeRelease {
 				baseRepo = GitHubOrgRepo
 			}
-			resolver.markFailed(baseRepo+"@v0.93.5", errors.New("missing version"))
+			resolver.MarkFailedForTesting(baseRepo+"@v0.93.5", errors.New("missing version"))
 			require.NoError(t, compiler.CompileWorkflow(path))
 			require.Positive(t, compiler.BatchReport().WarningCount, "unresolved generated refs must remain visible")
 			lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -938,7 +938,7 @@ Triage new issues.
 			if mode == ActionModeAction {
 				runtimeSource := strings.Replace(source, "tools:\n", "tools:\n  agentic-workflows: true\n", 1)
 				runtimeSource = strings.Replace(runtimeSource, "permissions:\n", "permissions:\n  actions: read\n", 1)
-				resolver.markFailed(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
+				resolver.MarkFailedForTesting(GitHubActionsOrgRepo+"/setup-cli@v0.93.5", errors.New("missing version"))
 				require.NoError(t, os.WriteFile(path, []byte(runtimeSource), 0o600))
 				require.NoError(t, compiler.CompileWorkflow(path), "compiler-owned setup-cli failures must remain advisory")
 				lock, err := os.ReadFile(filepath.Join(dir, "triage.lock.yml"))
@@ -1012,7 +1012,7 @@ func TestCompilerLintResolvedSafeOutputFallback(t *testing.T) {
 	cache, resolver := compiler.ensureSharedActionCacheAndResolver()
 	// The authored action resolves by repository, but generated setup uses its own cache key.
 	require.True(t, cache.Set(GitHubActionsOrgRepo, "v0.93.5", sha))
-	resolver.markFailed(setup, errors.New("missing version"))
+	resolver.MarkFailedForTesting(setup, errors.New("missing version"))
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "resolved.lock.yml"))
 	require.NoError(t, err)
@@ -1047,7 +1047,7 @@ Inspect workflows.
 	compiler.skipValidation = true
 	_, resolver := compiler.ensureSharedActionCacheAndResolver()
 	for _, repo := range []string{GitHubActionsOrgRepo, GitHubActionsOrgRepo + "/setup", GitHubActionsOrgRepo + "/setup-cli"} {
-		resolver.markFailed(repo+"@v0.93.5", errors.New("missing version"))
+		resolver.MarkFailedForTesting(repo+"@v0.93.5", errors.New("missing version"))
 	}
 	require.NoError(t, compiler.CompileWorkflow(path))
 	lock, err := os.ReadFile(filepath.Join(dir, "runtime.lock.yml"))

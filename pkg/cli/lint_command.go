@@ -10,7 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/spf13/cobra"
 )
@@ -121,10 +121,10 @@ func runLintCommand(cmd *cobra.Command, args []string) (resultErr error) {
 	lintCommandLog.Printf("Resolved %d workflow file(s) for linting", len(lockFiles))
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	debug, _ := cmd.Flags().GetBool("debug")
-	var advisories *workflow.ActionAdvisoryChecker
+	var advisories *actioncache.ActionAdvisoryChecker
 	if checkAdvisories, _ := cmd.Flags().GetBool("advisories"); checkAdvisories {
 		configureDefaultGHHostFromOriginRemoteIfUnset()
-		advisories = workflow.NewActionAdvisoryChecker(nil)
+		advisories = actioncache.NewActionAdvisoryChecker(nil)
 	}
 	javascript, closeJavaScript, err := javascriptLintOptions(cmd)
 	if err != nil {

@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -29,27 +30,27 @@ const (
 
 // ActionYAMLFile is the parsed structure of a GitHub Action's action.yml.
 type ActionYAMLFile struct {
-	Name        string                      `yaml:"name"`
-	Description string                      `yaml:"description"`
-	Inputs      map[string]*ActionYAMLInput `yaml:"inputs"`
+	Name        string                                 `yaml:"name"`
+	Description string                                 `yaml:"description"`
+	Inputs      map[string]*actionpins.ActionYAMLInput `yaml:"inputs"`
 }
 
 // ActionCacheEntry represents a cached action pin resolution.
 type ActionCacheEntry struct {
-	Repo              string                      `json:"repo"`
-	Version           string                      `json:"version"`
-	SHA               string                      `json:"sha"`
-	ReleasedAt        *time.Time                  `json:"released_at,omitempty"`        // publication date of this release, used for cooldown checks
-	Inputs            map[string]*ActionYAMLInput `json:"inputs,omitempty"`             // cached inputs from action.yml
-	ActionDescription string                      `json:"action_description,omitempty"` // cached description from action.yml
+	Repo              string                                 `json:"repo"`
+	Version           string                                 `json:"version"`
+	SHA               string                                 `json:"sha"`
+	ReleasedAt        *time.Time                             `json:"released_at,omitempty"`        // publication date of this release, used for cooldown checks
+	Inputs            map[string]*actionpins.ActionYAMLInput `json:"inputs,omitempty"`             // cached inputs from action.yml
+	ActionDescription string                                 `json:"action_description,omitempty"` // cached description from action.yml
 }
 
 // ActionCache methods are safe for concurrent use. Access the exported maps
 // directly only with exclusive ownership. Published inputs and dates are immutable.
 type ActionCache struct {
 	mu               sync.RWMutex
-	Entries          map[string]ActionCacheEntry `json:"entries"`              // key: "repo@version"
-	ContainerPins    map[string]ContainerPin     `json:"containers,omitempty"` // key: image tag
+	Entries          map[string]ActionCacheEntry        `json:"entries"`              // key: "repo@version"
+	ContainerPins    map[string]actionpins.ContainerPin `json:"containers,omitempty"` // key: image tag
 	path             string
 	dirty            bool // tracks if cache has unsaved changes
 	frozenPins       map[string]ActionCacheEntry
@@ -97,7 +98,7 @@ func NewActionCache(repoRoot string) *ActionCache {
 	actionCacheLog.Printf("Creating action cache with path: %s", cachePath)
 	return &ActionCache{
 		Entries:       make(map[string]ActionCacheEntry),
-		ContainerPins: make(map[string]ContainerPin),
+		ContainerPins: make(map[string]actionpins.ContainerPin),
 		path:          cachePath,
 		// dirty is initialized to false (zero value)
 	}
@@ -105,16 +106,16 @@ func NewActionCache(repoRoot string) *ActionCache {
 
 // GetContainerPin returns the cached pin for the given image tag.
 // Returns the pin and true if a digest pin is present, otherwise empty pin and false.
-func (c *ActionCache) GetContainerPin(image string) (ContainerPin, bool) {
+func (c *ActionCache) GetContainerPin(image string) (actionpins.ContainerPin, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if c.ContainerPins == nil {
-		return ContainerPin{}, false
+		return actionpins.ContainerPin{}, false
 	}
 	pin, ok := c.ContainerPins[image]
 	if !ok {
 		actionCacheLog.Printf("Container pin cache miss for image=%s", image)
-		return ContainerPin{}, false
+		return actionpins.ContainerPin{}, false
 	}
 	actionCacheLog.Printf("Container pin cache hit for image=%s, pinned=%s", image, pin.PinnedImage)
 	return pin, true
@@ -127,9 +128,9 @@ func (c *ActionCache) SetContainerPin(image, digest, pinnedImage string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.ContainerPins == nil {
-		c.ContainerPins = make(map[string]ContainerPin)
+		c.ContainerPins = make(map[string]actionpins.ContainerPin)
 	}
-	c.ContainerPins[image] = ContainerPin{
+	c.ContainerPins[image] = actionpins.ContainerPin{
 		Image:       image,
 		Digest:      digest,
 		PinnedImage: pinnedImage,
@@ -247,7 +248,7 @@ func (c *ActionCache) Load() error {
 		c.Entries = make(map[string]ActionCacheEntry)
 	}
 	if c.ContainerPins == nil {
-		c.ContainerPins = make(map[string]ContainerPin)
+		c.ContainerPins = make(map[string]actionpins.ContainerPin)
 	}
 
 	// Mark cache as clean after successful load (it matches disk state)
@@ -381,7 +382,7 @@ func (c *ActionCache) marshalSorted() ([]byte, error) {
 func (c *ActionCache) Delete(repo, version string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 
 	deleted := false
 
@@ -393,7 +394,7 @@ func (c *ActionCache) Delete(repo, version string) {
 	}
 
 	// Also delete any entries whose stored fields match repo and version,
-	// in case the map key does not exactly match formatActionCacheKey
+	// in case the map key does not exactly match actionpins.FormatCacheKey
 	// (key/version mismatch in the cache file).
 	for k, entry := range c.Entries {
 		if entry.Repo == repo && entry.Version == version {
@@ -424,7 +425,7 @@ func (c *ActionCache) DeleteByKey(key string) {
 
 // Get retrieves a cached entry if it exists
 func (c *ActionCache) Get(repo, version string) (string, bool) {
-	return c.GetByCacheKey(formatActionCacheKey(repo, version))
+	return c.GetByCacheKey(actionpins.FormatCacheKey(repo, version))
 }
 
 // GetEntry returns the live pin and metadata for a cache key.
@@ -557,7 +558,7 @@ func (c *ActionCache) SetActionMetadata(repo, version, sha string, metadata *Act
 		actionCacheLog.Printf("refusing to store action pin entry with empty SHA for %s@%s; entry skipped", repo, version)
 		return false
 	}
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -608,7 +609,7 @@ func (c *ActionCache) setActionEntryLocked(key, repo, version, sha string, metad
 	// Preserve previously-cached inputs only when the SHA is unchanged. If the SHA
 	// changes (e.g. for a moving tag that now points to a new commit), drop any
 	// existing inputs so they stay consistent with the pinned commit.
-	var inputs map[string]*ActionYAMLInput
+	var inputs map[string]*actionpins.ActionYAMLInput
 	var description string
 	var releasedAt *time.Time
 	if existing.SHA == sha {
@@ -638,8 +639,8 @@ func (c *ActionCache) setActionEntryLocked(key, repo, version, sha string, metad
 
 // GetInputs retrieves the cached action inputs for the given repo and version.
 // Returns the inputs map and true if cached inputs exist, otherwise nil and false.
-func (c *ActionCache) GetInputs(repo, version string) (map[string]*ActionYAMLInput, bool) {
-	key := formatActionCacheKey(repo, version)
+func (c *ActionCache) GetInputs(repo, version string) (map[string]*actionpins.ActionYAMLInput, bool) {
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.GetEntry(key)
 	if !exists || entry.Inputs == nil {
 		actionCacheLog.Printf("No cached inputs for key=%s", key)
@@ -653,14 +654,14 @@ func (c *ActionCache) GetInputs(repo, version string) (map[string]*ActionYAMLInp
 // If no cache entry with a non-empty SHA exists for the key, the call is a no-op.
 // Inputs are only stored for entries that already have a resolved SHA, preventing
 // placeholder entries with empty SHAs from being written to the on-disk cache.
-func (c *ActionCache) SetInputs(repo, version string, inputs map[string]*ActionYAMLInput) {
+func (c *ActionCache) SetInputs(repo, version string, inputs map[string]*actionpins.ActionYAMLInput) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if inputs == nil {
 		actionCacheLog.Printf("Nil inputs for %s@%s, skipping cache update", repo, version)
 		return
 	}
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.Entries[key]
 	if !exists || entry.SHA == "" {
 		actionCacheLog.Printf("No existing cache entry with SHA for key=%s, skipping inputs update", key)
@@ -675,7 +676,7 @@ func (c *ActionCache) SetInputs(repo, version string, inputs map[string]*ActionY
 // GetActionDescription retrieves the cached action description for the given repo and version.
 // Returns the description and true if a non-empty description is cached, otherwise "" and false.
 func (c *ActionCache) GetActionDescription(repo, version string) (string, bool) {
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.GetEntry(key)
 	if !exists || entry.ActionDescription == "" {
 		return "", false
@@ -700,7 +701,7 @@ func (c *ActionCache) SetActionDescription(repo, version, description string) {
 		// empty values is intentional to keep the cache file tidy.
 		return
 	}
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.Entries[key]
 	if !exists || entry.SHA == "" {
 		actionCacheLog.Printf("No existing cache entry with SHA for key=%s, skipping description update", key)
@@ -715,7 +716,7 @@ func (c *ActionCache) SetActionDescription(repo, version, description string) {
 // GetReleasedAt retrieves the cached release date for the given repo and version.
 // Returns the time and true if a release date is cached, otherwise zero time and false.
 func (c *ActionCache) GetReleasedAt(repo, version string) (time.Time, bool) {
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.GetEntry(key)
 	if !exists || entry.ReleasedAt == nil {
 		return time.Time{}, false
@@ -733,7 +734,7 @@ func (c *ActionCache) GetReleasedAt(repo, version string) (time.Time, bool) {
 func (c *ActionCache) SetReleasedAt(repo, version string, t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	entry, exists := c.Entries[key]
 	if !exists || entry.SHA == "" {
 		actionCacheLog.Printf("No existing cache entry with SHA for key=%s, skipping release date update", key)

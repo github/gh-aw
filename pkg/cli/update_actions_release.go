@@ -20,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 func getLatestActionReleaseWithDeps(ctx context.Context, deps actionUpdateDeps, repo, currentVersion string, allowMajor, verbose bool) (string, string, error) {
@@ -374,7 +375,7 @@ func getActionSHAForTag(ctx context.Context, repo, tag string) (string, error) {
 		return "", fmt.Errorf("failed to resolve tag: %w", err)
 	}
 
-	sha, objType, err := workflow.ParseTagRefTSV(string(output))
+	sha, objType, err := actioncache.ParseTagRefTSV(string(output))
 	if err != nil {
 		return "", fmt.Errorf("failed to parse API response for %s@%s: %w", repo, tag, err)
 	}
@@ -393,7 +394,7 @@ func getActionSHAForTag(ctx context.Context, repo, tag string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to peel annotated tag: %w", err)
 		}
-		sha, objType, err = workflow.ParseTagRefTSV(string(output2))
+		sha, objType, err = actioncache.ParseTagRefTSV(string(output2))
 		if err != nil {
 			return "", fmt.Errorf("failed to parse peeled tag API response for %s@%s: %w", repo, tag, err)
 		}

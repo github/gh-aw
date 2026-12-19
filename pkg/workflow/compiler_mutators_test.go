@@ -143,7 +143,7 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	c.gitRoot = t.TempDir()
 	resolver := c.GetSharedActionResolver()
 	lookups := 0
-	resolver.setLookupForTest(func(_ context.Context, action, _ string) (string, error) {
+	resolver.SetLookupForTesting(func(_ context.Context, action, _ string) (string, error) {
 		if action != repo {
 			return "", errors.New("offline")
 		}

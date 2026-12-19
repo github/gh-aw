@@ -13,7 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var updateValidationLog = logger.New("cli:update_validation")
@@ -91,7 +91,7 @@ func validateUpdateSHAEntriesWithResolvers(ctx context.Context, repoRoot string,
 		return fmt.Errorf("failed to read actions-lock.json metadata: %w", err)
 	}
 
-	cache := workflow.NewActionCache(repoRoot)
+	cache := actioncache.NewActionCache(repoRoot)
 	if err := cache.Load(); err != nil {
 		return fmt.Errorf("failed to load actions-lock.json: %w", err)
 	}

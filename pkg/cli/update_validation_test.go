@@ -14,7 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +41,7 @@ func TestValidateUpdateSHAEntries_NoActionsLock(t *testing.T) {
 func TestValidateUpdateSHAEntries_ValidEntries(t *testing.T) {
 	t.Parallel()
 	tmpDir := testutil.TempDir(t, "validate-update-sha-*")
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.Set("actions/checkout", "v5", "93cb6efe18208431cddfb8368fd83d5badbf9bfd")
 	digest := "sha256:" + strings.Repeat("a", 64)
 	image := "ghcr.io/github/gh-aw-firewall/agent:0.27.9"
@@ -124,7 +124,7 @@ func TestValidateUpdateSHAEntries_InvalidEntries(t *testing.T) {
 func TestValidateUpdateSHAEntries_NonFatalErrors(t *testing.T) {
 	t.Parallel()
 	tmpDir := testutil.TempDir(t, "validate-update-sha-*")
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.Set("actions/checkout", "v5", "93cb6efe18208431cddfb8368fd83d5badbf9bfd")
 	digest := "sha256:" + strings.Repeat("a", 64)
 	image := "ghcr.io/github/gh-aw-firewall/agent:0.27.9"
@@ -151,7 +151,7 @@ func TestValidateUpdateSHAEntries_ContainerStructuralOnly(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "validate-update-sha-*")
 	digest := "sha256:" + strings.Repeat("a", 64)
 	image := "ghcr.io/github/gh-aw-firewall/agent:latest"
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.SetContainerPin(image, digest, image+"@"+digest)
 	require.NoError(t, cache.Save())
 
@@ -164,7 +164,7 @@ func TestValidateUpdateSHAEntries_ContainerStructuralOnly(t *testing.T) {
 func TestValidateUpdateSHAEntries_DeduplicatesActionSubpathChecks(t *testing.T) {
 	t.Parallel()
 	tmpDir := testutil.TempDir(t, "validate-update-sha-*")
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	const sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 	cache.Set("actions/cache", "v6.1.0", sha)
 	cache.Set("actions/cache/restore", "v6.1.0", sha)
@@ -192,7 +192,7 @@ func TestValidateUpdateSHAEntries_DeduplicatesActionSubpathChecks(t *testing.T) 
 func TestValidateUpdateSHAEntriesOverlapsIndependentChecks(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	const sha = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 	cache.Set("actions/cache", "v6.1.0", sha)
 	require.NoError(t, cache.Save())

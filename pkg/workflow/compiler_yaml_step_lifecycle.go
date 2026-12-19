@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
@@ -338,7 +339,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	return envStart
 }
 
-func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *ActionCache) {
+func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *actioncache.ActionCache) {
 	routing := builtinEnginePolicies[engineID].routing
 	if len(data.SubAgentModels) == 0 || routing.defaultProvider == "" {
 		return

@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -11,8 +11,10 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 func TestExtractBaseRepo(t *testing.T) {
@@ -81,7 +83,7 @@ func TestActionResolverConcurrentMisses(t *testing.T) {
 		calls := make(chan string, 32)
 		missing := errors.New("missing version")
 		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
-			calls <- formatActionCacheKey(repo, version)
+			calls <- actionpins.FormatCacheKey(repo, version)
 			<-release
 			if version == "missing" {
 				return "", missing
@@ -134,11 +136,11 @@ func TestActionResolverConcurrentMisses(t *testing.T) {
 
 func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
 	cache := NewActionCache(t.TempDir())
-	cache.Set(appTokenAction, "v3.4.0", strings.Repeat("a", 40))
-	cache.Set(appTokenAction, "v3.5.0", strings.Repeat("b", 40))
+	cache.Set(AppTokenAction, "v3.4.0", strings.Repeat("a", 40))
+	cache.Set(AppTokenAction, "v3.5.0", strings.Repeat("b", 40))
 	resolver := NewActionResolver(cache)
 	resolver.MarkCompilerGeneratedActionsAsUsed()
-	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys()); pruned != 0 {
+	if pruned := cache.PruneExceptPrefixes(resolver.GetUsedCacheKeys(), nil); pruned != 0 {
 		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
 	}
 }
@@ -169,7 +171,7 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 		t.Fatal("expected Save to remove the floating alias")
 	}
 	resolve(sha)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	cache.PruneExceptPrefixes(resolver.GetUsedCacheKeys(), nil)
 	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
 		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
 	}
@@ -235,7 +237,7 @@ func TestActionResolverFailedResolutionCache(t *testing.T) {
 // layers. It covers the three reachable code paths: precise-version match,
 // range (major/minor) match, and no match.
 func TestLookupEmbeddedActionPin(t *testing.T) {
-	latestCheckoutPin, ok := getLatestActionPinByRepo("actions/checkout")
+	latestCheckoutPin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
 	if !ok || latestCheckoutPin.Version == "" {
 		t.Fatal("expected latest embedded pin for actions/checkout")
 	}
@@ -454,13 +456,13 @@ func TestActionResolverMarksCompilerGeneratedDockerActionsAsUsed(t *testing.T) {
 }
 
 // TestForceGHHostEnvWithPresetCmdEnv verifies the non-nil cmd.Env branch of
-// ForceGHHostEnv: a stale GH_HOST in a pre-populated cmd.Env is replaced,
+// ghcli.ForceGHHostEnv: a stale GH_HOST in a pre-populated cmd.Env is replaced,
 // other env entries are preserved, and there is exactly one GH_HOST entry.
 func TestForceGHHostEnvWithPresetCmdEnv(t *testing.T) {
-	cmd := ExecGHContext(context.Background(), "api", "/test")
+	cmd := ghcli.ExecGHContext(context.Background(), "api", "/test")
 	cmd.Env = []string{"GH_HOST=stale.ghe.com", "OTHER=value"}
 
-	ForceGHHostEnv(cmd, "github.com")
+	ghcli.ForceGHHostEnv(cmd, "github.com")
 
 	var ghHostEntries []string
 	preservedOther := false
@@ -525,13 +527,13 @@ func TestForceGHHostEnvSetsGitHubCom(t *testing.T) {
 				t.Setenv("GH_HOST", tt.ghHost)
 			}
 
-			cmd := ExecGHContext(context.Background(), "api", "/repos/actions/checkout/git/ref/tags/v4", "--jq", "[.object.sha, .object.type] | @tsv")
-			ForceGHHostEnv(cmd, "github.com")
+			cmd := ghcli.ExecGHContext(context.Background(), "api", "/repos/actions/checkout/git/ref/tags/v4", "--jq", "[.object.sha, .object.type] | @tsv")
+			ghcli.ForceGHHostEnv(cmd, "github.com")
 
 			// The command env must contain exactly GH_HOST=github.com and not
 			// any other GH_HOST value.
 			if cmd.Env == nil {
-				t.Fatal("expected cmd.Env to be set after ForceGHHostEnv, got nil")
+				t.Fatal("expected cmd.Env to be set after ghcli.ForceGHHostEnv, got nil")
 			}
 
 			found := slices.ContainsFunc(cmd.Env, func(e string) bool {

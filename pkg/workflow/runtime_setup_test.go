@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -539,17 +540,17 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewActionCache(t.TempDir())
+			cache := actioncache.NewActionCache(t.TempDir())
 			if tt.cacheVersion != "" {
 				cache.Set(runtime.ActionRepo, tt.cacheVersion, cachedSHA)
 			}
 			if tt.otherVersion != "" {
 				cache.Set(runtime.ActionRepo, tt.otherVersion, latest.SHA)
 			}
-			resolver := NewActionResolver(cache)
+			resolver := actioncache.NewActionResolver(cache)
 			if tt.failResolve {
 				t.Setenv("GH_HOST", "github.example.com")
-				resolver.markFailed(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
+				resolver.MarkFailedForTesting(formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion), errors.New("missing version"))
 			}
 			data := &WorkflowData{}
 			if tt.nilData {
@@ -608,7 +609,7 @@ func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
 	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
 	c.configureGHESCompatibility()
 	require.True(t, c.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
-	c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
+	c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 	data := &WorkflowData{}
 	data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "actions/setup-node", ActionVersion: "v7"}}
 	requirements := map[string]*RuntimeRequirement{"node": {Runtime: findRuntimeByID("node"), Version: "22"}}
@@ -664,9 +665,9 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cache := NewActionCache(t.TempDir())
+			cache := actioncache.NewActionCache(t.TempDir())
 			cache.Set(repo, version, sha)
-			resolver := NewActionResolver(cache)
+			resolver := actioncache.NewActionResolver(cache)
 			data := &WorkflowData{}
 			pins := actionPinServices{cache: cache, resolver: resolver}
 			step := tt.generate(data, pins)

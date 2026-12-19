@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -256,7 +257,7 @@ jobs:
 	assert.False(t, added, "no new pins should be added when all images are already pinned")
 
 	// Reload the cache from disk and confirm the original pin is still present.
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	require.NoError(t, cache.Load())
 
 	pin, ok := cache.GetContainerPin("ghcr.io/github/gh-aw-firewall/agent:0.27.9")
@@ -325,7 +326,7 @@ jobs:
 
 	// Load the cache and exercise PruneStaleContainerPins directly (Docker is not
 	// available in unit tests so we can't call the full UpdateContainerPins function).
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	require.NoError(t, cache.Load())
 
 	imageSet := map[string]struct{}{"ghcr.io/example/tool:v2": {}}
@@ -392,7 +393,7 @@ jobs:
 `
 	require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "my-workflow.lock.yml"), []byte(lockFileContent), 0644))
 
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	require.NoError(t, cache.Load())
 
 	imageSet := map[string]struct{}{"ghcr.io/github/gh-aw-firewall/agent:0.27.2": {}}
@@ -458,7 +459,7 @@ jobs:
 	require.NoError(t, err)
 	assert.True(t, changed, "refreshing an existing pin should report a change")
 
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	require.NoError(t, cache.Load())
 	pin, ok := cache.GetContainerPin("ghcr.io/github/github-mcp-server:v0.32.0")
 	require.True(t, ok)
@@ -542,7 +543,7 @@ func TestUpdateContainerPins_FailureSummary(t *testing.T) {
 			require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "test.lock.yml"),
 				[]byte("run: bash download_docker_images.sh ghcr.io/example/agent:v1 ghcr.io/example/proxy:v1\n"), 0o644))
-			cache := workflow.NewActionCache(".")
+			cache := actioncache.NewActionCache(".")
 			digest := "sha256:" + strings.Repeat("a", 64)
 			cache.SetContainerPin("ghcr.io/example/agent:v1", digest, "ghcr.io/example/agent:v1@"+digest)
 			require.NoError(t, cache.Save())
@@ -562,7 +563,7 @@ func TestUpdateContainerPins_FailureSummary(t *testing.T) {
 				require.False(t, changed)
 			})
 			assert.Equal(t, strings.TrimSpace(expected), containerPinNormalOutput(output), "emit exactly one informational line without per-image diagnostics")
-			cache = workflow.NewActionCache(".")
+			cache = actioncache.NewActionCache(".")
 			require.NoError(t, cache.Load())
 			pin, ok := cache.GetContainerPin("ghcr.io/example/agent:v1")
 			require.True(t, ok, "failed refresh must preserve the existing pin")
@@ -702,7 +703,7 @@ jobs:
 			assert.True(t, changed)
 			assert.ElementsMatch(t, tt.wantFetchedOf, fetched)
 
-			cache := workflow.NewActionCache(tmpDir)
+			cache := actioncache.NewActionCache(tmpDir)
 			require.NoError(t, cache.Load())
 			pin, ok := cache.GetContainerPin(builtinImage)
 			require.True(t, ok)

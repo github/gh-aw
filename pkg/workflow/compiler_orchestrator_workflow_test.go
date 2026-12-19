@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
@@ -553,9 +554,9 @@ func TestProcessAndMergeSteps_NoSteps(t *testing.T) {
 func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-main-only")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
@@ -580,9 +581,9 @@ func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-with-imports")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
@@ -624,9 +625,9 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-copilot-setup")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
@@ -680,9 +681,9 @@ func TestProcessAndMergePostSteps_NoPostSteps(t *testing.T) {
 func TestProcessAndMergePostSteps_WithPostSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "post-steps-defined")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
@@ -2032,9 +2033,9 @@ func TestMergeJobsFromImports_PreservesJobOrder(t *testing.T) {
 func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-imported-steps")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
@@ -2058,9 +2059,9 @@ func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
 func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-post-steps-yaml")
 	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
+	actionCache := actioncache.NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
+	compiler.actionResolver = actioncache.NewActionResolver(actionCache)
 	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{}

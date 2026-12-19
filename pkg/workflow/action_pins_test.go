@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
@@ -1011,8 +1012,8 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a temporary directory for cache
 			tmpDir := testutil.TempDir(t, "test-*")
-			cache := NewActionCache(tmpDir)
-			resolver := NewActionResolver(cache)
+			cache := actioncache.NewActionCache(tmpDir)
+			resolver := actioncache.NewActionResolver(cache)
 
 			// Simulate that we have a cached resolution for the precise version
 			// This mimics what would happen if another workflow referenced "v4.6.2"
@@ -1720,12 +1721,12 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		cacheEntry ActionCacheEntry
+		cacheEntry actioncache.ActionCacheEntry
 		want       string
 	}{
 		{
 			name: "prefers newer embedded pin over stale cache",
-			cacheEntry: ActionCacheEntry{
+			cacheEntry: actioncache.ActionCacheEntry{
 				Repo:    "actions/cache/restore",
 				Version: "v4",
 				SHA:     "0057852bfaa89a56745cba8c7296529d2fc39830",
@@ -1734,7 +1735,7 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 		},
 		{
 			name: "keeps equal cached version",
-			cacheEntry: ActionCacheEntry{
+			cacheEntry: actioncache.ActionCacheEntry{
 				Repo:    "actions/cache/restore",
 				Version: latestCacheRestorePin.Version,
 				SHA:     latestCacheRestorePin.SHA,
@@ -1743,7 +1744,7 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 		},
 		{
 			name: "keeps newer cached version",
-			cacheEntry: ActionCacheEntry{
+			cacheEntry: actioncache.ActionCacheEntry{
 				Repo:    "actions/cache/restore",
 				Version: "v999.0.0",
 				SHA:     "1111111111111111111111111111111111111111",
@@ -1752,7 +1753,7 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 		},
 		{
 			name: "falls back when cached version is unparseable",
-			cacheEntry: ActionCacheEntry{
+			cacheEntry: actioncache.ActionCacheEntry{
 				Repo:    "actions/cache/restore",
 				Version: "not-a-version",
 				SHA:     "2222222222222222222222222222222222222222",
@@ -1765,12 +1766,12 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
 			cacheKey := formatActionCacheKey(tt.cacheEntry.Repo, tt.cacheEntry.Version)
-			c.actionCache = &ActionCache{
-				Entries: map[string]ActionCacheEntry{
+			c.actionCache = &actioncache.ActionCache{
+				Entries: map[string]actioncache.ActionCacheEntry{
 					cacheKey: tt.cacheEntry,
 				},
 			}
-			c.actionResolver = NewActionResolver(c.actionCache)
+			c.actionResolver = actioncache.NewActionResolver(c.actionCache)
 
 			got := c.getActionPin(tt.cacheEntry.Repo)
 			if got != tt.want {
@@ -2139,10 +2140,10 @@ func TestMapPinnedUsesResolvesMirrorTag(t *testing.T) {
 	if _, err := mapPinnedUsesInYAML(input, mappings, nil, nil, nil); err == nil {
 		t.Fatal("unresolvable mirror tag must not leave an unmapped public action")
 	}
-	cache := NewActionCache(t.TempDir())
+	cache := actioncache.NewActionCache(t.TempDir())
 	sha := strings.Repeat("a", 40)
 	cache.Set("internal/checkout", "v4", sha)
-	output, err := mapPinnedUsesInYAML(input, mappings, nil, nil, NewActionResolver(cache))
+	output, err := mapPinnedUsesInYAML(input, mappings, nil, nil, actioncache.NewActionResolver(cache))
 	if err != nil {
 		t.Fatal(err)
 	}

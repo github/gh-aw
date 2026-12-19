@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1538,7 +1539,7 @@ source: owner/repo/workflows/test-workflow.md@` + latestRef + `
 func TestMarshalActionsLockSorted(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "test-*")
 
-	cache := workflow.NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 
 	// Add entries in non-alphabetical order
 	cache.Set("zebra/action", "v1", "abc123")

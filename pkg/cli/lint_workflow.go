@@ -13,7 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
@@ -29,7 +29,7 @@ type workflowLintOptions struct {
 	JavaScript *taint.JavaScriptOptions
 	Debug      bool
 	// Advisories enables known-vulnerable-actions lookups; nil keeps lint offline.
-	Advisories *workflow.ActionAdvisoryChecker
+	Advisories *actioncache.ActionAdvisoryChecker
 }
 
 func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.Runner, output io.Writer, jsonOutput bool, options ...workflowLintOptions) error {
@@ -38,7 +38,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		configuration = options[0]
 	}
 	diagnostics := make([]workflowLintDiagnostic, 0)
-	failures, actionCaches := []error(nil), make(map[string]*workflow.ActionCache)
+	failures, actionCaches := []error(nil), make(map[string]*actioncache.ActionCache)
 	if err := primeWorkflowLintJavaScript(ctx, files, runner, configuration); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 			if err != nil && !advisoryWarningShown {
 				advisoryWarningShown = true
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
-					". "+workflow.ActionAdvisoryUnavailableHint+"."))
+					". "+actioncache.ActionAdvisoryUnavailableHint+"."))
 			}
 		}
 		current, err := runner.Run(ctx, input)
@@ -105,7 +105,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 
 // primeWorkflowLintAdvisories batches advisory lookups for every file so the
 // per-file checks below are served from the checker's memory.
-func primeWorkflowLintAdvisories(ctx context.Context, files []string, checker *workflow.ActionAdvisoryChecker) {
+func primeWorkflowLintAdvisories(ctx context.Context, files []string, checker *actioncache.ActionAdvisoryChecker) {
 	if checker == nil {
 		return
 	}
@@ -119,7 +119,7 @@ func primeWorkflowLintAdvisories(ctx context.Context, files []string, checker *w
 }
 
 // Lint reports its own warning without consuming the compiler's warning.
-func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker, caches map[string]*workflow.ActionCache) (map[string][]workflowlint.ActionAdvisory, error) {
+func workflowLintAdvisories(ctx context.Context, file string, checker *actioncache.ActionAdvisoryChecker, caches map[string]*actioncache.ActionCache) (map[string][]workflowlint.ActionAdvisory, error) {
 	content, err := os.ReadFile(file)
 	if err != nil {
 		lintCommandLog.Printf("Skipping advisory lookup for unreadable workflow %s: %v", file, err)
@@ -131,7 +131,7 @@ func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.
 // workflowLintActionCache loads the actions-lock.json of the repository that
 // owns file so uncommented SHA pins can still be mapped to versions. Caches are
 // memoized per repository root; a missing or unreadable cache yields nil.
-func workflowLintActionCache(file string, caches map[string]*workflow.ActionCache) *workflow.ActionCache {
+func workflowLintActionCache(file string, caches map[string]*actioncache.ActionCache) *actioncache.ActionCache {
 	absolute, err := filepath.Abs(file)
 	if err != nil {
 		return nil
@@ -146,10 +146,10 @@ func workflowLintActionCache(file string, caches map[string]*workflow.ActionCach
 		root = filepath.Dir(githubDir)
 	}
 	if cache, loaded := caches[root]; loaded {
-		lintCommandLog.Printf("Reusing %s for %s (loaded=%t)", workflow.CacheFileName, root, cache != nil)
+		lintCommandLog.Printf("Reusing %s for %s (loaded=%t)", actioncache.CacheFileName, root, cache != nil)
 		return cache
 	}
-	cache := workflow.NewActionCache(root)
+	cache := actioncache.NewActionCache(root)
 	if err := cache.Load(); err != nil {
 		lintCommandLog.Printf("Ignoring unreadable %s for %s: %v", cache.GetCachePath(), root, err)
 		cache = nil

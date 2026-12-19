@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -143,14 +144,14 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	ghAwRuntime := findRuntimeByID("gh-aw")
 	require.NotNil(t, ghAwRuntime)
 
-	cache := NewActionCache(t.TempDir())
+	cache := actioncache.NewActionCache(t.TempDir())
 	sha := "0123456789abcdef0123456789abcdef01234567"
 	cache.Set("github/gh-aw-actions/setup-cli", "v0.72.1", sha)
 
 	data := &WorkflowData{}
 	pins := actionPinServices{
 		cache:    cache,
-		resolver: NewActionResolver(cache),
+		resolver: actioncache.NewActionResolver(cache),
 	}
 
 	steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{

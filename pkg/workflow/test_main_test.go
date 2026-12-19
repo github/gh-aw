@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+
 	"net/http"
 	"testing"
 	"time"
@@ -13,7 +15,7 @@ import (
 // TestMain enforces goroutine-leak detection for all unit tests in the workflow package.
 func TestMain(m *testing.M) {
 	// Reachability tests inject per-resolver responses; all other tests stay offline.
-	disableCommitReachabilityNetwork()
+	actioncache.DisableCommitReachabilityForTesting()
 	// Unrelated compiler tests must not depend on live release metadata or the
 	// current age of default engine versions. Cooldown tests inject HTTP responses.
 	engineReleaseTimeLookup = func(c *Compiler, endpoint, packageName, version string) (time.Time, error) {

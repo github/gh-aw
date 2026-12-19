@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 // TestActionSHAValidationIntegration tests the complete SHA validation flow
@@ -24,7 +25,7 @@ func TestActionSHAValidationIntegration(t *testing.T) {
 	}
 
 	// Create a cache with some pre-populated data
-	cache := NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 
 	// Pre-populate cache with "current" SHAs
 	cache.Set("actions/checkout", "v5", "93cb6efe18208431cddfb8368fd83d5badbf9bfd")
@@ -108,7 +109,7 @@ jobs:
 	}
 
 	// Create cache but don't pre-populate it (simulates first run)
-	cache := NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 
 	// Validation should handle missing cache gracefully
 	err := ValidateActionSHAsInLockFile(context.Background(), lockFile, cache, false)
@@ -215,7 +216,7 @@ jobs:
 		t.Fatalf("Failed to create lock file: %v", err)
 	}
 
-	cache := NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 	cache.Set("actions/checkout", "v5", "93cb6efe18208431cddfb8368fd83d5badbf9bfd")
 
 	// Capture stderr output to verify message format

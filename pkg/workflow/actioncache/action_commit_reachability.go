@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 		args = append(args, "-H", "Accept: application/json")
 	}
 	commitReachabilityLog.Printf("gh api %s", path)
-	cmd := ExecGHContext(callCtx, args...)
+	cmd := ghcli.ExecGHContext(callCtx, args...)
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {

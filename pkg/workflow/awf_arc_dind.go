@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var arcDindPathLog = logger.New("workflow:awf_arc_dind")
@@ -39,7 +40,7 @@ func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) st
 	return buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, nil)
 }
 
-func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, cache *ActionCache) string {
+func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, cache *actioncache.ActionCache) string {
 	workflowData := engineSettings(input)
 	if imageTag == "" {
 		return imageTag
@@ -90,7 +91,7 @@ func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
 	return defaultDockerEnclaveImageRolesWithCache(data, nil)
 }
 
-func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *ActionCache) []string {
+func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *actioncache.ActionCache) []string {
 	data := engineSettings(input)
 	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
@@ -120,7 +121,7 @@ func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
 	return validateDefaultDockerEnclaveImagePinsWithCache(data, nil)
 }
 
-func validateDefaultDockerEnclaveImagePinsWithCache(input engineInput, cache *ActionCache) error {
+func validateDefaultDockerEnclaveImagePinsWithCache(input engineInput, cache *actioncache.ActionCache) error {
 	data := engineSettings(input)
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFDockerEnclaveSetupMinVersion) {
 		return nil
@@ -152,7 +153,7 @@ func lookupContainerDigest(image string, _ *WorkflowData) string {
 
 // lookupContainerDigestWithCache resolves a container image digest from cache first,
 // then falls back to embedded container pins.
-func lookupContainerDigestWithCache(image string, cache *ActionCache) string {
+func lookupContainerDigestWithCache(image string, cache *actioncache.ActionCache) string {
 	if pin, ok := lookupContainerPin(image, cache); ok && pin.Digest != "" {
 		return pin.Digest
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
@@ -50,7 +51,7 @@ func TestModelRoutingDefaultImagesIncludeServerEnclave(t *testing.T) {
 	data := newImagesWorkflowData(nil)
 	data.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{}}}
 	image := defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, getAWFImageTag(getFirewallConfig(data)))
-	cache := NewActionCache(t.TempDir())
+	cache := actioncache.NewActionCache(t.TempDir())
 	pinned := image + "@sha256:" + strings.Repeat("a", 64)
 	cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
 	images, _ := modelRoutingDefaultImagesWithCache(NewMainEngineRun(data), nil, cache)

@@ -20,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -69,7 +70,7 @@ func adaptiveRoutingIneligibility(data *WorkflowData) string {
 	return adaptiveRoutingIneligibilityWithCache(data, nil)
 }
 
-func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCache) string {
+func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *actioncache.ActionCache) string {
 	routed := isModelRoutingEnabled(data)
 	imageCheck := apiProxyCheckOptionalImage
 	if routed {

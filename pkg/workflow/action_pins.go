@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
@@ -55,7 +56,7 @@ func formatActionCacheKey(repo, version string) string {
 
 // PruneOrphanedEntries removes unreferenced pins except for compiler-generated
 // actions. An empty reference set skips pruning.
-func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) int {
+func PruneOrphanedEntries(c *actioncache.ActionCache, referencedKeys map[string]struct{}) int {
 	// Core steps, coverage and CodeQL uploads, and runtime setup can be
 	// generated without a corresponding action reference in the markdown.
 	prefixes := []string{
@@ -105,8 +106,8 @@ type actionPinServices struct {
 	useSamples                           bool
 	trial                                trialPolicy
 	ctx                                  context.Context
-	cache                                *ActionCache
-	resolver                             *ActionResolver
+	cache                                *actioncache.ActionCache
+	resolver                             *actioncache.ActionResolver
 	warnings                             map[string]bool
 	emitWarning                          func(key, line string)
 	recordGeneratedRef                   func(string)
@@ -118,7 +119,7 @@ type actionPinServices struct {
 	engineRegistry                       *EngineRegistry
 }
 
-func (p actionPinServices) effectiveCache() *ActionCache {
+func (p actionPinServices) effectiveCache() *actioncache.ActionCache {
 	if p.cache != nil {
 		return p.cache
 	}
@@ -380,7 +381,7 @@ func getEmbeddedContainerPin(image string) (actionpins.ContainerPin, bool) {
 
 // lookupContainerPin returns the ContainerPin for the given image, checking cache first
 // then falling back to embedded pins. Returns false if the image is not pinned.
-func lookupContainerPin(image string, cache *ActionCache) (ContainerPin, bool) {
+func lookupContainerPin(image string, cache *actioncache.ActionCache) (ContainerPin, bool) {
 	if cache != nil {
 		if pin, ok := cache.GetContainerPin(image); ok {
 			return pin, true
@@ -516,7 +517,7 @@ func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinSe
 	return resolveCachedActionPin(repo, pinCtx, pins.effectiveCache())
 }
 
-func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *ActionCache) string {
+func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *actioncache.ActionCache) string {
 	if pinCtx != nil && pinCtx.Resolver != nil && cache != nil {
 		if resolver, ok := cache.FrozenPinResolver(pinCtx.Resolver); ok {
 			frozen := *pinCtx

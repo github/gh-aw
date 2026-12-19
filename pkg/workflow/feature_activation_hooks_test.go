@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,9 +138,9 @@ Test workflow
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 
 	c := NewCompiler()
-	cache := NewActionCache(workflowDir)
+	cache := actioncache.NewActionCache(workflowDir)
 	c.actionCache = cache
-	c.actionResolver = NewActionResolver(cache)
+	c.actionResolver = actioncache.NewActionResolver(cache)
 
 	data, err := c.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)

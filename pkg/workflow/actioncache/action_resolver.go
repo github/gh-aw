@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -167,6 +167,12 @@ func (r *ActionResolver) rememberUpstreamResolution(cacheKey, sha string) {
 	r.resolvedUpstream[cacheKey] = sha
 }
 
+// App token pins differ for federated and private-key authentication.
+const (
+	AppTokenAction            = "actions/create-github-app-token"
+	PrivateKeyAppTokenVersion = "v3.4.0"
+)
+
 // MarkCompilerGeneratedActionsAsUsed scans the cache for any entries matching
 // compiler-generated action repos and marks them as used. This ensures that actions
 // embedded in generated YAML (e.g., actions/cache, actions/checkout) aren't pruned
@@ -191,15 +197,15 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 		"actions/download-artifact",
 		"actions/gh-drives-preview/checkout",
 		"actions/gh-drives-preview/commit",
-		appTokenAction,
+		AppTokenAction,
 		"docker/build-push-action",
 		"docker/setup-buildx-action",
 		"github/codeql-action/upload-sarif",
 	}
 
 	// Key-based mints use a separate pin from the latest federated action.
-	if _, ok := r.cache.Get(appTokenAction, privateKeyAppTokenVersion); ok {
-		r.MarkCacheKeyAsUsed(formatActionCacheKey(appTokenAction, privateKeyAppTokenVersion))
+	if _, ok := r.cache.Get(AppTokenAction, PrivateKeyAppTokenVersion); ok {
+		r.MarkCacheKeyAsUsed(actionpins.FormatCacheKey(AppTokenAction, PrivateKeyAppTokenVersion))
 	}
 	for _, repo := range compilerGeneratedRepos {
 		if cacheKey, _, found := r.cache.FindAnyEntryForRepo(repo); found {
@@ -229,7 +235,7 @@ type frozenPinResolver struct {
 }
 
 func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
-	key := formatActionCacheKey(repo, version)
+	key := actionpins.FormatCacheKey(repo, version)
 	r.resolver.MarkCacheKeyForContext(ctx, key)
 	if entry, ok := r.pins[key]; ok {
 		return entry.SHA, nil
@@ -243,7 +249,7 @@ func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string)
 // ResolveSHA resolves a given action@version once per run. Concurrent callers
 // sharing a resolver must share the batch's cancellation lifetime.
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
-	cacheKey := formatActionCacheKey(repo, version)
+	cacheKey := actionpins.FormatCacheKey(repo, version)
 	// All callers mark usage, even when resolution itself is coalesced.
 	r.MarkCacheKeyForContext(ctx, cacheKey)
 	// Check both successful and failed resolutions inside the flight so a late
@@ -390,7 +396,7 @@ func resolveFromGitHub(ctx context.Context, repo, version string) (string, error
 	// Fetch both SHA and object type to detect annotated tags.
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
-	cmd := ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
+	cmd := ghcli.ExecGHContext(callCtx, "api", apiPath, "--jq", "[.object.sha, .object.type] | @tsv")
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
@@ -479,7 +485,7 @@ func resolveCommitRefSHA(ctx context.Context, repoSlug, ref string) (string, err
 	resolverLog.Printf("Querying commits endpoint: %s", commitsPath)
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
+	cmd := ghcli.ExecGHContext(callCtx, "api", commitsPath, "--jq", ".sha")
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
@@ -505,7 +511,7 @@ func peelTagObject(ctx context.Context, baseRepo, repo, version, sha string) (ne
 	// context so we don't accidentally shrink the budget across iterations.
 	peelCtx, peelCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer peelCancel()
-	cmd := ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
+	cmd := ghcli.ExecGHContext(peelCtx, "api", tagPath, "--jq", "[.object.sha, .object.type] | @tsv")
 	ghcli.ForceGitHubComGHEnvContext(peelCtx, cmd)
 	output, peelErr := cmd.Output()
 	if peelErr != nil {

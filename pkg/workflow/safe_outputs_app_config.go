@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model"
@@ -552,8 +553,8 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // Activation Token Steps Generation
 // ========================================
 
-const appTokenAction = "actions/create-github-app-token"
-const privateKeyAppTokenVersion = "v3.4.0"
+const appTokenAction = actioncache.AppTokenAction
+const privateKeyAppTokenVersion = actioncache.PrivateKeyAppTokenVersion
 
 // v3.5+ falls back to OIDC when a configured key secret resolves empty.
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.

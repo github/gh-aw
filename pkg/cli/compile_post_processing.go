@@ -46,6 +46,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var compilePostProcessingLog = logger.New("cli:compile_post_processing")
@@ -393,7 +394,7 @@ func displayCentralizedSlashCommandRecommendation(compiler *workflow.Compiler, w
 // action cache whose version does not match the compiler's current version.
 // This prevents actions-lock.json from accumulating entries for old compiler
 // releases that are no longer referenced by any compiled workflow.
-func pruneStaleActionCacheEntries(compiler *workflow.Compiler, actionCache *workflow.ActionCache) {
+func pruneStaleActionCacheEntries(compiler *workflow.Compiler, actionCache *actioncache.ActionCache) {
 	if actionCache == nil {
 		return
 	}
@@ -417,7 +418,7 @@ func pruneStaleActionCacheEntries(compiler *workflow.Compiler, actionCache *work
 // This is only safe to call after a full-directory compilation — compiling a
 // subset of files would incorrectly prune entries still referenced by other
 // (uncompiled) workflows — and only when there were zero compile errors.
-func pruneOrphanedActionCacheEntries(compiler *workflow.Compiler, actionCache *workflow.ActionCache, errorCount int) {
+func pruneOrphanedActionCacheEntries(compiler *workflow.Compiler, actionCache *actioncache.ActionCache, errorCount int) {
 	if actionCache == nil {
 		return
 	}
@@ -431,7 +432,7 @@ func pruneOrphanedActionCacheEntries(compiler *workflow.Compiler, actionCache *w
 	}
 
 	usedKeys := resolver.GetUsedCacheKeys()
-	pruned := actionCache.PruneOrphanedEntries(usedKeys)
+	pruned := workflow.PruneOrphanedEntries(actionCache, usedKeys)
 	if pruned > 0 {
 		compilePostProcessingLog.Printf("Pruned %d orphaned entries from actions-lock.json", pruned)
 	}

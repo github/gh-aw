@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -175,7 +176,7 @@ func (c *Compiler) warnRoutedSubAgentModels(data *WorkflowData) {
 // modelRoutingCompileWarningsWithCache returns the compile-time warnings for a routed
 // main agent: fixed model overrides, allowed-models excluded by policy, and
 // sub-agent model compatibility.
-func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache) []string {
+func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *actioncache.ActionCache) []string {
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
@@ -396,7 +397,7 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *ActionCache) bool {
+func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *actioncache.ActionCache) bool {
 	data := engineSettings(input)
 	if !isModelRoutingEnabled(data) {
 		return false
@@ -441,7 +442,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	return validateModelRoutingWithCache(workflowData, engineName, nil)
 }
 
-func validateModelRoutingWithCache(input engineInput, engineName string, cache *ActionCache) error {
+func validateModelRoutingWithCache(input engineInput, engineName string, cache *actioncache.ActionCache) error {
 	workflowData := engineSettings(input)
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
