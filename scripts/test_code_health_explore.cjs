@@ -155,6 +155,48 @@ test("architecture rotates one starting lens per run and suggests only repeated 
   assert.throws(() => run("focus", "1", "src/untracked.ts"), /not a tracked repository file/);
 });
 
+test("co-changed starts come from repeated partners in another directory, and focus lists their commits", t => {
+  const { git, write, run } = makeFixture(t);
+  const commit = (message, files) => {
+    for (const file of files) write(file, message);
+    git("add", "-A");
+    git("commit", "-q", "-m", message);
+  };
+  commit("initial", ["src/random.ts", "src/peer.ts", "src/same.ts", "api/handler.ts", "api/types.ts", "client/request.ts"]);
+  for (const revision of ["one", "two"]) {
+    commit(`change request format ${revision}`, ["api/handler.ts", "client/request.ts"]);
+    commit(`same directory ${revision}`, ["src/peer.ts", "src/same.ts"]);
+  }
+  for (const revision of ["one", "two", "three"]) commit(`adjust handler types ${revision}`, ["api/handler.ts", "api/types.ts"]);
+
+  const leads = ["api/handler.ts", "client/request.ts"];
+  for (let i = 0; i < 5; i++) {
+    const { picked } = run("pick", "--starts=co-changed");
+    assert.equal(picked.length, 2);
+    assert.ok(leads.includes(picked[1].target), `expected a cross-directory lead, got ${picked[1].target}`);
+    assert.notEqual(picked[0].target, picked[1].target);
+  }
+
+  // A partner in another directory ranks first even when a sibling changed more often.
+  const focus = run("focus", "1", "api/handler.ts");
+  assert.deepEqual(focus.changedTogether, [
+    { path: "client/request.ts", commits: 2 },
+    { path: "api/types.ts", commits: 3 },
+  ]);
+  assert.deepEqual(
+    focus.changes.map(change => change.subject),
+    ["adjust handler types three", "adjust handler types two", "adjust handler types one", "change request format two", "change request format one"]
+  );
+  assert.deepEqual(focus.changes[3].paths, ["api/handler.ts", "client/request.ts"]);
+  assert.match(focus.changes[3].commit, /^[0-9a-f]{7,}$/);
+  assert.match(focus.changes[3].date, /^\d{4}-\d{2}-\d{2}$/);
+
+  // Without a lead, the second start falls back to weighted random sampling.
+  for (const lead of leads) run("record", "clean", lead);
+  assert.equal(run("pick", "--starts=co-changed").picked.length, 2);
+  assert.throws(() => run("pick", "--starts=hot"));
+});
+
 test("sampling and co-changes need no historical blobs for rename detection", t => {
   const { repo, git, write } = makeFixture(t);
   write("old.go", "one\ntwo\nthree\n");
@@ -194,7 +236,8 @@ test("unavailable history does not prevent sampling or choosing a lens", t => {
   assert.equal(pick.status, 0, pick.stderr);
   assert.match(pick.stderr, /Recent history unavailable \(git log\): exit \d+/);
   assert.deepEqual(JSON.parse(pick.stdout).picked, [{ target: "src/app.ts", recentCommits: null }]);
-  assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null });
+  assert.equal(run("pick", "--starts=co-changed").picked.length, 1);
+  assert.deepEqual(run("focus", "3", "src/app.ts"), { startingLens: "Coupling", changedTogether: null, changes: null });
 });
 
 test("both code-health reviews publish from a read-only checkout without duplicate searches and share a bounded weekday queue", () => {
@@ -248,10 +291,14 @@ test("both code-health reviews publish from a read-only checkout without duplica
 
     const cooldown = architecture ? 30 : 14;
     const sampler = "node .github/workflows/shared/code-health-explore.cjs";
+    const pick = `${sampler} pick --cooldown-days=${cooldown} --starts=${architecture ? "co-changed" : "random"}`;
+    assert.ok(content.includes(pick), `${name}: expected ${pick}`);
     if (architecture) {
       assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} focus 6 'src/module.ts'` }).kind, "approve-once", `${name}: focus must be allowed`);
+      const history = readFileSync(SCRIPT, "utf8").match(/const HISTORY_COMMITS = (\d+);/)[1];
+      assert.ok(content.includes(`fetch-depth: ${history}`), `${name}: checkout must cover the sampler's history window`);
     }
-    assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} pick --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: pick must be allowed`);
+    assert.equal(handler({ kind: "shell", fullCommandText: pick }).kind, "approve-once", `${name}: pick must be allowed`);
     assert.equal(handler({ kind: "shell", fullCommandText: `${sampler} record clean 'pkg/workflow/compiler.go' --cooldown-days=${cooldown}` }).kind, "approve-once", `${name}: record must be allowed`);
     assert.equal(handler({ kind: "shell", fullCommandText: "node -e 'process.exit(0)'" }).kind, "reject", `${name}: arbitrary node -e must be rejected`);
     assert.equal(handler({ kind: "write", fileName: "/repo/pkg/workflow/compiler.go" }).kind, "reject", `${name}: writes must be rejected`);

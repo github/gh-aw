@@ -1,6 +1,6 @@
 const { execFileSync, spawnSync } = require("node:child_process");
 const { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } = require("node:fs");
-const { extname, join, relative, resolve } = require("node:path");
+const { extname, join, posix, relative, resolve } = require("node:path");
 
 const ROOT = process.env.GH_AW_CACHE_DIR || "/tmp/gh-aw/cache-memory";
 const STATE_FILE = join(ROOT, "checked.json");
@@ -10,6 +10,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PICK_COUNT = 2;
 const LENSES = ["Encapsulation", "Cohesion", "Coupling", "State ownership", "Abstraction"];
 const MAX_COCHANGE_PATHS = 25;
+// Keep in sync with the Architecture checkout depth; a shallower checkout silently shortens the window.
+const HISTORY_COMMITS = 500;
+const MAX_CHANGES = 6;
+const MAX_SUBJECT_LENGTH = 200;
+const STARTS = new Set(["random", "co-changed"]);
 
 const CODE_EXTS = new Set([
   ".go",
@@ -129,10 +134,10 @@ function isSourceCandidate(path) {
   return true;
 }
 
-function recentCommitCounts(target) {
+function recentHistory() {
   // Rename detection can require uncached blobs in the credential-free checkout.
-  // -m includes merges; the extra NUL separates commits from NUL-delimited filenames.
-  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--no-renames", "--min-parents=1", "-200", "--since=30 days ago", "--name-only", "--format=%x00"], {
+  // -m includes merges. With -z, each record starts with the RS-marked header, then NUL-terminated paths.
+  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--no-renames", "--min-parents=1", `-${HISTORY_COMMITS}`, "--since=30 days ago", "--name-only", "--format=%x1e%h %cs %s"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -144,28 +149,66 @@ function recentCommitCounts(target) {
     console.error(`Recent history unavailable (git log): ${reason}`);
     return null;
   }
-  const counts = new Map();
-  for (const commit of log.stdout.split("\0\0\n")) {
-    const paths = commit.split("\0").filter(Boolean);
-    // Bulk edits still count for sampling but are weak evidence of a shared responsibility.
-    if (target && (paths.length > MAX_COCHANGE_PATHS || !paths.includes(target))) continue;
-    for (const path of paths) counts.set(path, (counts.get(path) || 0) + 1);
-  }
-  return counts;
-}
-
-function changedTogether(target, tracked) {
-  const counts = recentCommitCounts(target);
-  if (!counts) return null;
-
-  const peers = [];
-  for (const [path, commits] of [...counts].sort((a, b) => b[1] - a[1])) {
-    if (commits < 2 || peers.length === 3) break;
-    if (path !== target && tracked.has(path) && isSourceCandidate(path) && isReadableNonGenerated(path)) {
-      peers.push({ path, commits });
+  const history = [];
+  for (const token of log.stdout.split("\0")) {
+    const field = token.replace(/^\n/, "");
+    if (field.startsWith("\x1e")) {
+      const [commit, date, ...subject] = field.slice(1).split(" ");
+      history.push({ commit, date, subject: subject.join(" ").slice(0, MAX_SUBJECT_LENGTH), paths: [] });
+    } else if (field && history.length > 0) {
+      history.at(-1).paths.push(field);
     }
   }
-  return peers;
+  return history;
+}
+
+// Up to three source files that changed with target in two or more non-bulk commits, other directories first.
+function coChangePeers(history, target, tracked) {
+  // Bulk edits still count for sampling but are weak evidence of a shared responsibility.
+  const related = history.filter(({ paths }) => paths.length <= MAX_COCHANGE_PATHS && paths.includes(target));
+  const counts = new Map();
+  for (const { paths } of related) for (const path of paths) counts.set(path, (counts.get(path) || 0) + 1);
+
+  const directory = posix.dirname(target);
+  const peers = [];
+  const ranked = [...counts]
+    .filter(([path, commits]) => commits >= 2 && path !== target && tracked.has(path) && isSourceCandidate(path))
+    .map(([path, commits]) => ({ path, commits, otherDirectory: posix.dirname(path) !== directory }))
+    .sort((a, b) => b.otherDirectory - a.otherDirectory || b.commits - a.commits);
+  for (const peer of ranked) {
+    if (peers.length === 3) break;
+    if (isReadableNonGenerated(peer.path)) peers.push(peer);
+  }
+  return { related, peers };
+}
+
+// A file that repeatedly changed with one in another directory: a responsibility that may cross owners.
+function pickCoChangedLead(history, eligible, tracked) {
+  const nonBulkCounts = new Map();
+  for (const { paths } of history) {
+    if (paths.length > MAX_COCHANGE_PATHS) continue;
+    for (const path of paths) nonBulkCounts.set(path, (nonBulkCounts.get(path) || 0) + 1);
+  }
+  let lead = null;
+  for (const item of eligible) {
+    if ((nonBulkCounts.get(item.target) || 0) < 2 || !isReadableNonGenerated(item.target)) continue;
+    const [best] = coChangePeers(history, item.target, tracked).peers;
+    if (!best?.otherDirectory) continue;
+    const key = weightedKey(best.commits);
+    if (!lead || key > lead.key) lead = { item, key };
+  }
+  return lead?.item ?? null;
+}
+
+// Efraimidis-Spirakis single-pass weighted shuffle key.
+function weightedKey(weight) {
+  return Math.pow(Math.random() || Number.MIN_VALUE, 1 / weight);
+}
+
+function countPaths(history) {
+  const counts = new Map();
+  for (const { paths } of history) for (const path of paths) counts.set(path, (counts.get(path) || 0) + 1);
+  return counts;
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -175,9 +218,13 @@ const now = Date.now();
 const cooldownMs = cooldownDays * DAY_MS;
 
 if (cmd === "pick") {
+  const starts = rest.find(arg => arg.startsWith("--starts="))?.slice("--starts=".length) ?? "random";
+  if (!STARTS.has(starts)) throw new Error("Usage: code-health-explore.cjs pick [--cooldown-days=N] [--starts=random|co-changed]");
   const checked = loadState();
-  const candidates = listTrackedFiles().filter(isSourceCandidate);
-  const commits = recentCommitCounts();
+  const tracked = listTrackedFiles();
+  const candidates = tracked.filter(isSourceCandidate);
+  const history = recentHistory();
+  const commits = history && countPaths(history);
 
   const eligible = [];
   let skippedCooldown = 0;
@@ -188,19 +235,18 @@ if (cmd === "pick") {
       continue;
     }
     const recentCommits = commits ? commits.get(target) || 0 : null;
-    // Efraimidis-Spirakis single-pass weighted shuffle: weight = sqrt(1 + recentCommits).
-    const weight = Math.sqrt(1 + (recentCommits ?? 0));
-    const key = Math.pow(Math.random() || Number.MIN_VALUE, 1 / weight);
-    eligible.push({ target, recentCommits, key });
+    eligible.push({ target, recentCommits, key: weightedKey(Math.sqrt(1 + (recentCommits ?? 0))) });
   }
 
   eligible.sort((a, b) => b.key - a.key);
+  const lead = starts === "co-changed" && history ? pickCoChangedLead(history, eligible, new Set(tracked)) : null;
   const picked = [];
   for (const item of eligible) {
-    if (picked.length >= PICK_COUNT) break;
-    if (!isReadableNonGenerated(item.target)) continue;
+    if (picked.length >= PICK_COUNT - (lead ? 1 : 0)) break;
+    if (item === lead || !isReadableNonGenerated(item.target)) continue;
     picked.push({ target: item.target, recentCommits: item.recentCommits });
   }
+  if (lead) picked.push({ target: lead.target, recentCommits: lead.recentCommits });
 
   console.log(
     JSON.stringify(
@@ -224,7 +270,16 @@ if (cmd === "pick") {
   if (!tracked.has(target)) throw new Error(`Target is not a tracked repository file: "${target}"`);
 
   const startingLens = LENSES[(run - 1) % LENSES.length];
-  console.log(JSON.stringify({ startingLens, changedTogether: changedTogether(target, tracked) }, null, 2));
+  const history = recentHistory();
+  if (!history) {
+    console.log(JSON.stringify({ startingLens, changedTogether: null, changes: null }, null, 2));
+  } else {
+    const { related, peers } = coChangePeers(history, target, tracked);
+    const peerPaths = new Set(peers.map(peer => peer.path));
+    const changes = related.filter(({ paths }) => paths.some(path => peerPaths.has(path))).slice(0, MAX_CHANGES);
+    const changedTogether = peers.map(({ path, commits }) => ({ path, commits }));
+    console.log(JSON.stringify({ startingLens, changedTogether, changes }, null, 2));
+  }
 } else if (cmd === "record") {
   const [outcome, rawTarget] = positional;
   const target = normalizeTarget(rawTarget);
