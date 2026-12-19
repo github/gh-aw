@@ -182,23 +182,28 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 	c.addSafeOutputTokenEnvVars(&steps, data)
 	steps = append(steps, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
 
-	// With section for github-token
-	// Use the standard safe-outputs token for the shared github-script client.
-	// Project operations use GH_AW_PROJECT_GITHUB_TOKEN from env with dedicated handler logic.
-	steps = append(steps, "        with:\n")
-	// Token precedence for the handler manager step:
-	//   1. Safe-outputs level token (so.GitHubToken)
-	//   2. Magic secret fallback via resolveSafeOutputGitHubToken()
-	//
-	// Note: We do NOT fall back to per-output tokens (add-comment, create-issue, etc.)
-	// because those are specific to their operations. The handler manager needs a
-	// general-purpose token for the github-script client.
-	configToken := ""
-	if data.SafeOutputs != nil && data.SafeOutputs.GitHubToken != "" {
-		configToken = data.SafeOutputs.GitHubToken
+	// For runtime checkout pushes, expose the same shared credential as
+	// github-script, independently of GITHUB_TOKEN (shared Git checkout auth).
+	apiToken := resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true)
+	if usesPatchesAndCheckouts(data.SafeOutputs) {
+		outputs := data.SafeOutputs
+		create, push := outputs.CreatePullRequests, outputs.PushToPullRequestBranch
+		unsigned := func(signed *bool, headRepo, headToken string, staged *TemplatableBool) bool {
+			return signed != nil && !*signed && headRepo == "" && headToken == "" && !isHandlerStaged(templatableBoolIsTrue(outputs.Staged), staged)
+		}
+		if (create != nil && unsigned(create.SignedCommits, create.HeadRepoSlug, create.HeadGitHubToken, create.Staged)) ||
+			(push != nil && unsigned(push.SignedCommits, push.HeadRepoSlug, push.HeadGitHubToken, push.Staged)) {
+			checkouts := NewCheckoutManager(data.Checkout.Entries)
+			if slices.ContainsFunc(checkouts.ordered, func(entry *resolvedCheckout) bool {
+				return !entry.key.wiki && (entry.key.multi || strings.Contains(entry.key.repository, "${{"))
+			}) {
+				steps = append(steps, fmt.Sprintf("          GH_AW_PR_API_TOKEN: %s\n", apiToken))
+			}
+		}
 	}
-	c.addSafeOutputGitHubTokenForConfig(&steps, data, configToken)
 
+	steps = append(steps, "        with:\n")
+	steps = append(steps, fmt.Sprintf("          github-token: %s\n", apiToken))
 	steps = append(steps, "          script: |\n")
 	steps = append(steps, generateGitHubScriptWithCredentialSource("process_safe_outputs.cjs", true))
 

@@ -610,6 +610,27 @@ describe("create_pull_request - auto-merge configuration", () => {
     }
   });
 
+  it.each([false, true])("passes the PR API credential to unsigned runtime checkout delivery (handler override: %s)", async override => {
+    const { main } = require("./create_pull_request.cjs");
+    const previousGetOctokit = global.getOctokit;
+    global.getOctokit = vi.fn().mockReturnValue(global.github);
+    vi.stubEnv("GITHUB_TOKEN", "shared-checkout-fixture");
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const handler = await main({ allow_empty: true, signed_commits: false, ...(override && { "github-token": "handler-publisher-fixture" }) });
+      expect(await handler({ title: "Test PR", body: "Test body" }, {})).toMatchObject({ success: true });
+      expect(require("./push_signed_commits.cjs").pushSignedCommits).toHaveBeenCalledWith(
+        expect.objectContaining({
+          signedCommits: false,
+          runtimeCheckoutPush: { repository: "test-owner/test-repo", token: override ? "handler-publisher-fixture" : "shared-publisher-fixture" },
+        })
+      );
+    } finally {
+      global.getOctokit = previousGetOctokit;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([
     ["the push returned a different commit", "a".repeat(40), "b".repeat(40)],
     ["the push returned no commit", undefined, "b".repeat(40)],

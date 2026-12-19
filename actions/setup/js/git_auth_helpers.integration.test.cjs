@@ -128,6 +128,8 @@ describe("git_auth_helpers.cjs git integration", () => {
     process.env.GITHUB_SERVER_URL = SERVER_URL;
 
     mockCore = {
+      debug: vi.fn(),
+      error: vi.fn(),
       info: vi.fn(),
       warning: vi.fn(),
       setSecret: vi.fn(),
@@ -151,7 +153,115 @@ describe("git_auth_helpers.cjs git integration", () => {
     }
     delete global.core;
     delete global.exec;
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    { update: false, failure: "", label: "create" },
+    { update: true, failure: "", label: "update" },
+    { update: false, failure: "", label: "single repository expression" },
+    { update: true, failure: "rejected", label: "failed update" },
+    { update: false, failure: "origin mismatch", label: "mismatched push URL" },
+  ])("uses the PR credential only for the destination push: $label", async ({ update, failure, label }) => {
+    const manifest = require("./checkout_manifest.cjs");
+    const { pushSignedCommits } = require("./push_signed_commits.cjs");
+    const repository = "org/target";
+    const other = "org/other";
+    const otherCheckout = path.join(root, other);
+    fs.mkdirSync(otherCheckout, { recursive: true });
+    const remotePath = path.join(root, "remote.git");
+    const git = (args, cwd = repoDir) => {
+      const result = runGit(args, cwd, globalConfigPath);
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout.trim();
+    };
+    git(["init", "--bare", remotePath]);
+    git(["init"], otherCheckout);
+    const origin = new URL(`${SERVER_URL}/${repository}.git`);
+    if (label === "single repository expression") {
+      origin.username = "x-access-token";
+      origin.password = "checkout-fixture";
+    }
+    git(["remote", "add", "origin", origin.href]);
+    git(["remote", "add", "origin", `${SERVER_URL}/${other}.git`], otherCheckout);
+    if (failure === "origin mismatch") git(["remote", "set-url", "--push", "origin", `${SERVER_URL}/${other}.git`]);
+    git(["switch", "-c", "delivery"]);
+    if (update) git(["push", remotePath, "delivery"]);
+    git(["switch", "-c", "side"]);
+    git(["commit", "--allow-empty", "-m", "side"]);
+    git(["switch", "delivery"]);
+    git(["merge", "--no-ff", "-m", "merge", "side"]);
+    const tip = git(["rev-parse", "HEAD"]);
+
+    vi.stubEnv("GITHUB_WORKSPACE", root);
+    vi.stubEnv("GH_AW_CHECKOUT_MANIFEST", path.join(root, "manifest.json"));
+    vi.stubEnv("GIT_CONFIG_GLOBAL", globalConfigPath);
+    fs.writeFileSync(
+      process.env.GH_AW_CHECKOUT_MANIFEST,
+      JSON.stringify({
+        [repository]: { repository, path: path.basename(repoDir), runtime_selected: true },
+        [other]: { repository: other, path: other, runtime_selected: true },
+      })
+    );
+    manifest._resetCache();
+
+    const originalHeader = "Authorization: basic checkout-read";
+    const otherHeader = "Authorization: basic other-checkout-read";
+    writeConfigValue(EXTRAHEADER_KEY, originalHeader, "--local", repoDir, globalConfigPath);
+    writeConfigValue(EXTRAHEADER_KEY, otherHeader, "--local", otherCheckout, globalConfigPath);
+    const token = "publisher-fixture";
+    const pushHeader = `Authorization: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+    const run = global.exec.getExecOutput;
+    const push = vi.fn(async (cmd, args, options) => {
+      expect(args).toContain("http.followRedirects=false");
+      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([pushHeader]);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([otherHeader]);
+      if (failure === "rejected") return { exitCode: 1, stdout: "", stderr: "push rejected" };
+      return run(
+        cmd,
+        args.map(arg => (arg === "origin" ? remotePath : arg)),
+        options
+      );
+    });
+    global.exec.getExecOutput = (cmd, args, options) => {
+      if (args.includes("push") && args.includes("refs/heads/delivery:refs/heads/delivery")) return push(cmd, args, options);
+      if (args[0] === "ls-remote") {
+        expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([originalHeader]);
+        return run(
+          cmd,
+          args.map(arg => (arg === "origin" ? remotePath : arg)),
+          options
+        );
+      }
+      return run(cmd, args, options);
+    };
+    try {
+      const result = pushSignedCommits({
+        owner: "org",
+        repo: "target",
+        githubClient: {},
+        branch: "delivery",
+        cwd: repoDir,
+        baseRef: "HEAD^",
+        signedCommits: false,
+        requireExistingBranch: update,
+        requireAbsentBranch: !update,
+        runtimeCheckoutPush: { repository, token },
+      });
+      if (failure) {
+        await expect(result).rejects.toThrow(failure === "origin mismatch" ? /invalid origin/ : /push rejected/);
+      } else {
+        await expect(result).resolves.toBe(tip);
+        expect(git(["--git-dir", remotePath, "rev-list", "-1", "--merges", "delivery"])).toBe(tip);
+      }
+      expect(push).toHaveBeenCalledTimes(failure === "origin mismatch" ? 0 : 1);
+      expect(git(["remote", "get-url", "origin"])).toBe(origin.href);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, repoDir, globalConfigPath)).toEqual([originalHeader]);
+      expect(readConfigValues(EXTRAHEADER_KEY, null, otherCheckout, globalConfigPath)).toEqual([otherHeader]);
+    } finally {
+      manifest._resetCache();
+    }
   });
 
   // ──────────────────────────────────────────────────────

@@ -10,7 +10,6 @@ import (
 )
 
 var literalPushRepository = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$`)
-var checkoutRepositoryWildcard = regexp.MustCompile(`\$\{\{.*?\}\}|\$\{\{.*|\*|\?|\[[^]]*\]|\[`)
 
 // unsignedPRPushTargets excludes fork pushes and workflows with an explicit
 // handler token, which takes precedence for shared PR checkout credentials.
@@ -63,14 +62,12 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		repo := strings.ToLower(entry.key.repository)
 		if entry.key.multi {
 			if len(entry.allowedRepos) != 1 || !literalPushRepository.MatchString(entry.allowedRepos[0]) {
-				limitedDynamicScope = limitedDynamicScope || dynamicCheckoutMayContainTarget(entry.allowedRepos, targets)
 				continue
 			}
 			repo = strings.ToLower(entry.allowedRepos[0])
 		}
 		matches, allowWorkflows := unsignedPushTargetMatches(repo, targets)
 		if !matches {
-			limitedDynamicScope = limitedDynamicScope || (strings.Contains(repo, "${{") && dynamicCheckoutMayContainTarget([]string{repo}, targets))
 			continue
 		}
 		if selected[repo] {
@@ -138,42 +135,6 @@ func unsignedPushTargetMatches(repo string, targets map[string]bool) (matches, a
 	return matches, allowWorkflows
 }
 
-func dynamicCheckoutMayContainTarget(allowed []string, targets map[string]bool) bool {
-	for _, value := range allowed {
-		if strings.Contains(value, "${{") && strings.ContainsAny(value, ",\r\n") && len(targets) > 0 {
-			return true
-		}
-		for _, pattern := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\r' || r == '\n' }) {
-			for target := range targets {
-				pattern = strings.ToLower(strings.TrimSpace(pattern))
-				if checkoutRepositoryPatternsMayOverlap(pattern, target) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-// Expressions and glob patterns are unknown at compile time. Only rule out an
-// overlap when their literal prefixes or suffixes are incompatible.
-func checkoutRepositoryPatternsMayOverlap(a, b string) bool {
-	bounds := func(value string) (string, string, bool) {
-		matches := checkoutRepositoryWildcard.FindAllStringIndex(value, -1)
-		if len(matches) == 0 {
-			return value, value, false
-		}
-		return value[:matches[0][0]], value[matches[len(matches)-1][1]:], true
-	}
-	ap, as, aw := bounds(a)
-	bp, bs, bw := bounds(b)
-	if !aw && !bw {
-		return a == b
-	}
-	return (strings.HasPrefix(ap, bp) || strings.HasPrefix(bp, ap)) &&
-		(strings.HasSuffix(as, bs) || strings.HasSuffix(bs, as))
-}
-
 func (cm *CheckoutManager) unsignedPushCheckoutPath(index int) string {
 	checkoutPath, _ := knownCheckoutPushPath(cm.ordered[index])
 	return checkoutPath
@@ -226,7 +187,7 @@ func (cm *CheckoutManager) unsignedPushCleanupSteps() []string {
 func (c *compilerInputs) warnUnsignedCheckoutPushScope(limitedDynamicScope, nestedCheckoutAuth bool) {
 	if limitedDynamicScope {
 		c.emitCountedWarning(console.FormatWarningMessageStderr(
-			"Unsigned PR pushes require a known, unambiguous checkout path and an App scope that includes the destination. Multi checkouts also require checkout.allowed-repos to identify only that repository. No contents: write grant was added for unresolved or overwritten checkouts; use a separate checkout path and a literal singleton allowlist (for example, allowed-repos: [org/repo]).",
+			"Retaining an App write credential for unsigned PR pushes requires a known, unambiguous checkout path and an App scope that includes the destination. No contents: write grant was added for unresolved or overwritten checkouts.",
 		))
 	}
 	if nestedCheckoutAuth {

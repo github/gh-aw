@@ -3346,6 +3346,18 @@ Only the publisher job needs `pull-requests: write`. The agent job MUST remain r
 - `preserve-branch-name`: When `true`, use the agent-supplied branch name verbatim without appending a random salt suffix (default: `false`)
 - `recreate-ref`: When `true` (and `preserve-branch-name: true`), allows the handler to replace a colliding remote branch in place, except the repository's default branch. When `false` (default), an existing remote branch under `preserve-branch-name: true` causes a fallback rather than overwriting the remote ref. Has no effect when `preserve-branch-name: false`. (default: `false`)
 
+##### Unsigned Pushes from Runtime Checkouts
+
+For `create_pull_request` and `push_to_pull_request_branch` with
+`signed-commits: false`, a push from a manifest-identified runtime checkout
+to the authorized same-repository PR destination MUST use the PR API
+credential, including any per-handler override. The handler MUST verify the
+selected checkout path and its effective fetch and push origin URLs before
+installing the credential. The credential MUST be used only for the push,
+without following HTTP redirects. The original checkout credential MUST be
+restored even on push failure. Other checkouts, signed delivery, fork delivery,
+and the shared Git credential MUST remain unchanged.
+
 ##### Signed Commit Delivery Requirements
 
 These requirements apply to `create_pull_request` and `push_to_pull_request_branch` signed delivery, including new-branch GraphQL publication and rebasing stale commits before GraphQL signed delivery.

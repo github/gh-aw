@@ -96,10 +96,8 @@ exactly one destination repository and a known checkout path. A named checkout
 repository matching an authorized literal or wildcard pattern qualifies. A
 multi checkout qualifies only when `allowed-repos` is a literal list containing
 exactly one destination repository. Other runtime-resolved, expression-dependent,
-or multiple-repository scopes MUST NOT be elevated; when they may contain an
-unsigned push destination, the compiler MUST warn and leave the existing
-permission request unchanged.
-Disjoint checkout allowlists MUST NOT trigger an unsigned-push scope warning.
+or multiple-repository scopes MUST NOT be elevated. The compiler MUST NOT warn
+solely because the repository is selected at runtime.
 If a destination has multiple eligible checkout paths, the compiler MUST select
 one path and bind its token grant, handler checkout mapping, and credential
 preservation to that same path. Other paths for that repository MUST NOT inherit
@@ -316,8 +314,15 @@ The compiler MUST NOT apply this narrowed permission request to signed pushes,
 explicit handler `github-token` configurations, fork head-repository/token
 handling, agent or detection checkouts, submodule or LFS checkouts, or
 safe-output API credentials. Scopes that do not meet §3.1's isolation conditions
-MUST retain the existing permission behavior; the compiler MUST emit a warning
-when such a checkout may contain an unsigned push destination.
+MUST retain the existing permission behavior. The compiler MUST continue to
+warn for an ambiguous checkout path, an incompatible scope on an otherwise
+eligible multi checkout, or a checkout that shares credentials with submodules
+or LFS.
+
+The safe-outputs checkout manifest MUST identify entries from `multi: true`
+and entries whose `repository` is an expression. For unsigned same-repository
+PR branch pushes from those entries, the handler MUST follow the
+[runtime checkout credential requirements](./safe-outputs-specification.md#unsigned-pushes-from-runtime-checkouts).
 
 ### 4.4 Credential Lifecycle Boundary
 

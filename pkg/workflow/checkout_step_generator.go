@@ -215,6 +215,9 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 		pathKey := fmt.Sprintf("GH_AW_CHECKOUT_PATH_%d", manifestIndex)
 		if strings.Contains(e.repository, "${{") {
 			fmt.Fprintf(&sb, "          %s: %s\n", repoKey, githubExpressionWhitespaceReplacer.Replace(e.repository))
+			if cm.keepCredentialsForPush {
+				writeYAMLEnv(&sb, "          ", fmt.Sprintf("GH_AW_CHECKOUT_RUNTIME_%d", manifestIndex), "true")
+			}
 		} else {
 			writeYAMLEnv(&sb, "          ", repoKey, e.repository)
 		}

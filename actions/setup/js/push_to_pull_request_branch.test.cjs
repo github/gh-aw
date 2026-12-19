@@ -1821,6 +1821,32 @@ new file mode 100644
       });
     }
 
+    it.each([false, true])("passes the PR API credential to unsigned runtime checkout delivery (handler override: %s)", async override => {
+      const branch = "runtime-checkout-unsigned-update";
+      createPatchFile(branch);
+      mockGitForPrimaryPush();
+      const pushSignedSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
+      const previousGetOctokit = global.getOctokit;
+      global.getOctokit = vi.fn().mockReturnValue(mockGithub);
+      vi.stubEnv("GITHUB_TOKEN", "shared-checkout-fixture");
+      vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ signed_commits: false, ...(override && { "github-token": "handler-publisher-fixture" }) });
+        expect(await handler({ branch }, {})).toMatchObject({ success: true });
+        expect(pushSignedSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            signedCommits: false,
+            runtimeCheckoutPush: { repository: process.env.GITHUB_REPOSITORY, token: override ? "handler-publisher-fixture" : "shared-publisher-fixture" },
+          })
+        );
+      } finally {
+        pushSignedSpy.mockRestore();
+        global.getOctokit = previousGetOctokit;
+        vi.unstubAllEnvs();
+      }
+    });
+
     it.each(["non-fast-forward", "fetch first"])("skips fallback when the PR closes after a %s rejection", async rejection => {
       const branch = `closed-after-${rejection.replaceAll(" ", "-")}`;
       createPatchFile(branch);

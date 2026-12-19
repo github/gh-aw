@@ -324,12 +324,69 @@ async function withGitHubHostToken(token, callback, cwd) {
   }
 }
 
+/**
+ * Use the PR API credential for one Git push from a runtime-selected checkout.
+ * The manifest identifies the checkout, but Git's effective origin URLs are
+ * checked separately before installing the credential.
+ *
+ * @param {string} repo
+ * @param {string | undefined} token
+ * @param {string[]} args
+ * @param {import("@actions/exec").ExecOptions} options
+ */
+async function pushWithRuntimeCheckoutToken(repo, token, args, options) {
+  const runPush = () => exec.getExecOutput("git", args, options);
+  if (!token) return runPush();
+  const entry = require("./checkout_manifest.cjs").lookupCheckout(repo);
+  if (!entry?.runtime_selected) return runPush();
+  const cwd = options.cwd || process.cwd();
+  const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
+  if (path.resolve(workspace, entry.path) !== path.resolve(cwd)) return runPush();
+
+  const invalidOrigin = () => new Error(`Runtime checkout for '${repo}' has an invalid origin; refusing unsigned push`);
+  if (args[0] !== "push" || args.at(-2) !== "origin" || !require("./find_repo_checkout.cjs").resolveMappedCheckout(repo, entry.path)) throw invalidOrigin();
+
+  const server = (process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "");
+  const destination = `${server}/${repo}`.toLowerCase();
+  let pushUrl = "";
+  for (const flags of [[], ["--push"]]) {
+    const result = await exec.getExecOutput("git", ["remote", "get-url", ...flags, "--all", "origin"], { ...options, silent: true, ignoreReturnCode: true });
+    // The root checkout's identity step can add its read credential to origin.
+    // Ignore that userinfo when comparing identity, without logging the URL.
+    const url = result.stdout.trim().replace(/^https:\/\/x-access-token:[^\s/@]+@/, "https://");
+    if (result.exitCode !== 0 || !url.startsWith("https://") || ![destination, `${destination}.git`].includes(url.toLowerCase())) throw invalidOrigin();
+    pushUrl = url;
+  }
+
+  // Do not let the credential follow a redirect, hook, or recursive submodule push.
+  const ref = args[args.length - 1];
+  const pushArgs = [
+    "-c",
+    "http.followRedirects=false",
+    "-c",
+    `http.${pushUrl}.followRedirects=false`,
+    "-c",
+    `http.${pushUrl}.sslVerify=true`,
+    "-c",
+    "remote.origin.mirror=false",
+    "-c",
+    "push.followTags=false",
+    "push",
+    "--no-verify",
+    "--recurse-submodules=no",
+    ...args.slice(1, -1),
+    ref.includes(":") ? ref : `refs/heads/${ref}:refs/heads/${ref}`,
+  ];
+  return withGitHubHostToken(token, () => exec.getExecOutput("git", pushArgs, { ...options, silent: true }), cwd);
+}
+
 module.exports = {
   checkoutHasPersistedExtraheader,
   findIncludedExtraheaderConfigFiles,
   getGitAuthEnv,
   gitExecSilent,
   overridePersistedExtraheader,
+  pushWithRuntimeCheckoutToken,
   restorePersistedExtraheader,
   unsetExtraheaderAllScopes,
   withGitHubHostToken,

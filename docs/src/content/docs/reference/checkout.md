@@ -507,16 +507,16 @@ Checkout token minting is skipped when there is no PR output to process;
 destination credentials are removed immediately after handler processing,
 including on failure. App tokens retain the action's end-of-job revocation.
 
-For `multi: true`, automatic write access requires `checkout.allowed-repos`
-to contain only the literal destination repository and the App to cover that
-repository. If the runtime checkout can include other repositories, the
-compiler leaves its token permissions unchanged and warns rather than granting
-write access to the whole list. Use a separate checkout for the push destination.
-Disjoint runtime allowlists do not produce this warning. Runtime-dependent
-checkout paths and paths that later checkouts could overwrite cannot receive
-the automatic grant.
-Automatic write access also requires submodules and LFS to be disabled on the
-push checkout so those operations never receive the write token.
+A `multi: true` checkout or an expression in `checkout.repository` can also
+receive an unsigned push. The handler uses its PR API credential, which must
+have Contents write access to the destination. It verifies the checkout's
+remote, uses the credential only for that push, and restores the original
+checkout credential even if the push fails. No `safe-outputs-github-app` or
+literal singleton allowlist is required for this temporary credential swap.
+
+The separate checkout-scoped App grant still requires a known, unambiguous
+path, an App that covers the destination, and, for `multi: true`, a literal
+singleton allowlist. It is not applied to checkouts with submodules or LFS.
 
 ## Checkout Merging
 

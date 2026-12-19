@@ -12,7 +12,7 @@ const { createHash, randomUUID } = require("node:crypto");
 const { loadTemporaryIdMapFromResolved, replaceTemporaryIdReferencesInPatch, TEMPORARY_ID_CANDIDATE_REFERENCE_PATTERN } = require("./temporary_id.cjs");
 const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
-const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
+const { overridePersistedExtraheader, pushWithRuntimeCheckoutToken, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
 const { getErrorMessage, getErrorStatus } = require("./error_helpers.cjs");
 const { isTransientError, isWorkflowsScopeTimeoutError } = require("./error_recovery.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
@@ -474,6 +474,7 @@ async function lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken
  * @param {any} [opts.gitAuthEnv]
  * @param {string} [opts.pushRemoteUrl]
  * @param {string} [opts.pushToken]
+ * @param {{repository: string, token: string}} [opts.runtimeCheckoutPush]
  * @param {() => void} [opts.assertTransportUnchanged]
  * @param {boolean} [opts.requireExistingBranch]
  * @param {boolean} [opts.requireAbsentBranch]
@@ -481,7 +482,7 @@ async function lsRemoteHeadOid(branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken
  * @param {string} [opts.expectedRemoteHead] - Push only while the remote branch is exactly this commit
  * @returns {Promise<string>}
  */
-async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate }) {
+async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, runtimeCheckoutPush, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate }) {
   const pushOnce = async () => {
     const pushArgs = ["push"];
     if (requireAbsentBranch) pushArgs.push("--porcelain");
@@ -500,14 +501,15 @@ async function pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl
     await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: pushRemoteUrl || "origin", branch, cwd, gitAuthEnv });
     assertTransportUnchanged?.();
     await beforeBranchUpdate?.();
-    const result = await getGitExecOutput(pushArgs, {
+    const pushOptions = {
       cwd,
       env: { ...process.env, ...(gitAuthEnv || {}) },
       ignoreReturnCode: true,
-    });
+    };
+    const result = runtimeCheckoutPush && !pushRemoteUrl ? await pushWithRuntimeCheckoutToken(runtimeCheckoutPush.repository, runtimeCheckoutPush.token, pushArgs, pushOptions) : await getGitExecOutput(pushArgs, pushOptions);
     if (result.exitCode !== 0) {
       const output = `${result.stdout || ""}\n${result.stderr || ""}`.trim();
-      const secrets = [pushToken, process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN].filter(secret => typeof secret === "string");
+      const secrets = [pushToken, runtimeCheckoutPush?.token, process.env.GH_TOKEN, process.env.GITHUB_TOKEN, process.env.GITHUB_APP_TOKEN].filter(secret => typeof secret === "string");
       const detail = redactDiagnosticSecrets(output, secrets).content;
       throw new Error(`${ERR_SYSTEM}: git push failed (exit code ${result.exitCode}): ${detail}${getWorkflowPermissionHint(detail)}`);
     }
@@ -600,6 +602,7 @@ async function resolveLocalHeadSha(cwd) {
  * @param {any} [opts.gitAuthEnv] - Environment variables for git push fallback auth
  * @param {string} [opts.pushRemoteUrl] - Optional explicit git remote URL used for direct git push fallback
  * @param {string} [opts.pushToken] - Optional token used when pushing to pushRemoteUrl
+ * @param {{repository: string, token: string}} [opts.runtimeCheckoutPush] - PR API credential for an unsigned push from a runtime checkout
  * @param {boolean} [opts.signedCommits=true] - When false, skip GraphQL signed commits and use git push directly
  * @param {"graphql" | "rest"} [opts.initialCommit="graphql"] - API used for the first commit on a new branch
  * @param {boolean} [opts.allowGitPushFallback=true] - When false, refuse any fallback path that would use direct git push
@@ -626,6 +629,7 @@ async function pushSignedCommits({
   gitAuthEnv,
   pushRemoteUrl,
   pushToken,
+  runtimeCheckoutPush,
   signedCommits = true,
   initialCommit = "graphql",
   allowGitPushFallback = true,
@@ -676,7 +680,7 @@ async function pushSignedCommits({
   if (signedCommits === false) {
     if (requireBaseRefMatch) throw new Error(`${ERR_VALIDATION}: signed commits are required for an atomic ledger transition`);
     core.info(`pushSignedCommits: signed-commits disabled (using direct git push) for branch ${branch}`);
-    const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate });
+    const headSha = await pushBranchAndResolveHead({ branch, cwd, gitAuthEnv, pushRemoteUrl, pushToken, runtimeCheckoutPush, assertTransportUnchanged, requireExistingBranch, expectedRemoteHead, requireAbsentBranch, beforeBranchUpdate });
     core.info(`pushSignedCommits: git push and HEAD resolution completed, HEAD=${headSha}`);
     return headSha;
   }

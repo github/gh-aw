@@ -62,10 +62,11 @@ describe("build_checkout_manifest.cjs", () => {
     setEnv("GH_AW_CHECKOUT_TOKEN_0", "${{ secrets.REPO_A_TOKEN }}");
     setEnv("GH_AW_CHECKOUT_REPO_1", "owner/b");
     setEnv("GH_AW_CHECKOUT_PATH_1", "");
+    setEnv("GH_AW_CHECKOUT_RUNTIME_1", "true");
 
     expect(readManifestEntriesFromEnv()).toEqual([
       { repository: "owner/a", path: "./a", token: "${{ secrets.REPO_A_TOKEN }}" },
-      { repository: "owner/b", path: "", token: "" },
+      { repository: "owner/b", path: "", token: "", runtime_selected: true },
     ]);
   });
 
@@ -244,6 +245,7 @@ describe("build_checkout_manifest.cjs", () => {
         repository: "Owner/Repo",
         path: checkoutPath,
         default_branch: "main",
+        runtime_selected: true,
       });
       expect(scan).not.toHaveBeenCalled();
     } finally {

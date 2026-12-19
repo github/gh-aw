@@ -29,3 +29,14 @@ Resolve the shared runtime fallback independently from the destination token. A 
 Unsigned merge-preserving pushes need no PAT when an eligible destination App has the required installation permissions. Unrelated grants remain unchanged. Non-isolatable runtime scopes and nested authentication receive warnings rather than broader permissions.
 
 Generated-workflow checks cover selection, fallback, optional minting, workflow-file opt-in, warnings, and cleanup. Local Git tests cover authenticated create/update pushes, duplicate checkout credentials, and remote path consistency. These offline checks do not prove live GitHub installation permissions.
+
+## Amendment: Runtime-selected checkouts
+
+For unsigned same-repository PR branch pushes, the safe-outputs handlers
+temporarily swap in their existing PR API credential when the checkout
+manifest identifies a `multi` checkout or a repository expression. They
+verify the checkout and effective origin URLs before swapping credentials,
+disable redirects for the push, and restore the original credential even
+when the push fails. No checkout permissions are widened and no new token
+is minted. Runtime selection alone is no longer a reason for a compiler
+warning; the static checkout grant and its other warnings remain unchanged.

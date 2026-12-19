@@ -39,6 +39,7 @@ function readManifestEntriesFromEnv() {
       repository: process.env[`GH_AW_CHECKOUT_REPO_${i}`] || "",
       path: process.env[`GH_AW_CHECKOUT_PATH_${i}`] || "",
       token: process.env[`GH_AW_CHECKOUT_TOKEN_${i}`] || "",
+      ...(process.env[`GH_AW_CHECKOUT_RUNTIME_${i}`] === "true" && { runtime_selected: true }),
     });
   }
   const dynamicIndexes = process.env.GH_AW_DYNAMIC_CHECKOUT_INDEXES;
@@ -50,7 +51,7 @@ function readManifestEntriesFromEnv() {
       const planPath = path.join(runnerTemp, "gh-aw", "dynamic-checkouts", `${index}.json`);
       try {
         const plan = parseManifestEntries(fs.readFileSync(planPath, "utf8"));
-        entries.push(...plan);
+        entries.push(...plan.map(entry => ({ ...entry, runtime_selected: true })));
       } catch (error) {
         throw new Error("Unable to read runtime checkouts for the checkout manifest", { cause: error });
       }
@@ -164,6 +165,7 @@ function buildCheckoutManifest(entries, options = {}) {
       repository,
       path: checkoutPath,
       default_branch: defaultBranch,
+      ...(entry.runtime_selected === true && { runtime_selected: true }),
     };
     core.info(`checkout-manifest: ${repository} -> path=${checkoutPath} default_branch=${defaultBranch || "<unresolved>"}`);
   }
