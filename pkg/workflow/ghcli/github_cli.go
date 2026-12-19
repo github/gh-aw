@@ -311,7 +311,10 @@ func ForceGitHubComGHEnv(cmd *exec.Cmd) {
 	ForceGitHubComGHEnvContext(context.Background(), cmd)
 }
 
-// ForceGitHubComGHEnvContext selects public credentials using the request's host.
+// ForceGitHubComGHEnvContext applies the same github.com targeting and credential
+// rules as ForceGitHubComGHEnv using the request's host. Callers relying on the
+// git origin to identify enterprise credentials must register a detector with
+// SetOriginRemoteHostDetector before running lookups.
 func ForceGitHubComGHEnvContext(ctx context.Context, cmd *exec.Cmd) {
 	ForceGHHostEnv(cmd, "github.com")
 	token := lookupProcessEnv(GitHubComTokenEnvVar)
