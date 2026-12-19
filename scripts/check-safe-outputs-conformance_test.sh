@@ -159,6 +159,24 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
     fi
 )
 
+# SEC-012 follows both callers through the shared App exclusion.
+(
+    fixture="$FIXTURE_ROOT/sec012"
+    mkdir -p "$fixture/pkg/workflow/safeoutputs"
+    cp "$REPO_ROOT"/pkg/workflow/safe_outputs_{permissions,access}.go "$fixture/pkg/workflow/"
+    cp "$REPO_ROOT/pkg/workflow/safeoutputs/access.go" "$fixture/pkg/workflow/safeoutputs/"
+    cd "$fixture"
+    log_high() { echo "HIGH: $1"; }
+    log_pass() { echo "PASS: $1"; }
+    eval "$(sed -n '/^check_handler_token_global_app_exclusion() {/,/^}/p' "$SCRIPT_DIR/check-safe-outputs-conformance.sh")"
+    check_handler_token_global_app_exclusion >"$OUTPUT"
+    grep -q '^PASS: SEC-012:' "$OUTPUT"
+    sed 's/!ownApp && !explicitToken/!ownApp/' pkg/workflow/safeoutputs/access.go >"$OUTPUT"
+    cp "$OUTPUT" pkg/workflow/safeoutputs/access.go
+    check_handler_token_global_app_exclusion >"$OUTPUT"
+    grep -q '^HIGH: SEC-012: Shared App grants' "$OUTPUT"
+)
+
 # Exercise SEC-014 against negative fixtures for missing documentation, staged ordering, protocol limits, and redirects.
 (
     fixture="$FIXTURE_ROOT/sec014"
@@ -167,6 +185,7 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
     printf '#### Safe-output invocation authorization\n' >"$fixture/docs/src/content/docs/specs/safe-outputs-specification.md"
     : >"$fixture/docs/src/content/docs/specs/safe-output-authorization.tsp"
     cp "$REPO_ROOT/pkg/workflow/safe_outputs_authorization.go" "$fixture/pkg/workflow/safe_outputs_authorization.go"
+    cp "$REPO_ROOT/pkg/workflow/safeoutputs/authorization.go" "$fixture/pkg/workflow/safeoutputs/"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization.cjs" "$fixture/actions/setup/js/safe_output_authorization.cjs"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization_gate.cjs" "$fixture/actions/setup/js/safe_output_authorization_gate.cjs"
     cp "$REPO_ROOT/actions/setup/js/service_correlation.cjs" "$fixture/actions/setup/js/service_correlation.cjs"

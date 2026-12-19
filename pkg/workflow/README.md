@@ -6,6 +6,8 @@
 
 **Package decision ([#90579](https://github.com/github/gh-aw/issues/90579)).** Keep field rules, structured data normalization and collector validation settings in [safeoutputs](./safeoutputs/) so contributors can run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler selects outputs and constructs jobs. The package uses the shared model and conditions, not compiler callbacks.
 
+Decide access before supplying credentials. The catalog computes each selected handler's staged or live permissions. `safeoutputs` resolves inherited authorization and decides which grants apply to the job, shared App or handler App. An explicit token can fall back to the job token but must not expand the shared App's grant. Keep credential references, token minting and job-specific adjustments in the compiler.
+
 Register built-in parsers as methods of `safeOutputDecoder`. Use `safeoutputs.ParseBase` for shared options. To report a configuration notice, append a `safeOutputNotice` with the unformatted message to the decoder's `notices`. Set `verboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
 
 Import discovery ends when the compiler or doctor supplies ordered settings to `MergeSafeOutputs`. Capture authored keys after normalizing aliases but before applying defaults. An explicit main choice (including `false`) wins; an explicit import can replace an implicit default, but two unshadowed imports cannot supply the same handler.

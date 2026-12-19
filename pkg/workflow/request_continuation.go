@@ -15,7 +15,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -25,8 +24,8 @@ var requestContinuationLog = logger.New("workflow:request_continuation")
 // trusted follow-up task; without a route the request is metadata only.
 const (
 	RequestContinuationRouteWorkqueue = "workqueue"
-	RequestContinuationRouteIssue     = "issue"
-	RequestContinuationRouteDispatch  = "dispatch"
+	RequestContinuationRouteIssue     = safeoutputs.RouteIssue
+	RequestContinuationRouteDispatch  = safeoutputs.RouteDispatch
 
 	// requestContinuationMaxDepthLimit bounds the automatic hop budget of one chain.
 	requestContinuationMaxDepthLimit = 16
@@ -198,16 +197,6 @@ func safeOutputHandlerBuiltin(config *SafeOutputsConfig, handler safeOutputHandl
 		return false
 	}
 	return handler.Builtin
-}
-
-func validateRequestContinuationAuthorization(config *SafeOutputsConfig) error {
-	if config == nil || config.RequestContinuation == nil || config.RequestContinuation.Authorization == nil {
-		return nil
-	}
-	if config.RequestContinuation.Route != "" {
-		return errors.New("safe-outputs.request-continuation.authorization is not supported; continuation routes are authorized by the global safe-outputs.authorization")
-	}
-	return errors.New("safe-outputs.request-continuation.authorization is not supported because continuation requests are recorded in the conclusion step")
 }
 
 // validateRequestContinuationRoute checks the effective (imported) route against the
@@ -441,29 +430,6 @@ func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string
 		return "", config.RequestContinuation.ParseError
 	}
 	return config.RequestContinuation.Route, nil
-}
-
-// computeRequestContinuationRoutePermissions returns the safe-output publisher's grant
-// for a routed continuation: issues: write to open an approval Issue, actions: write to
-// dispatch a follow-up workflow. Queue successors use the ledger's existing grants.
-// Staged routes only preview and need no write.
-func computeRequestContinuationRoutePermissions(safeOutputs *SafeOutputsConfig, excludePerHandlerApps bool) *Permissions {
-	config := safeOutputs.RequestContinuation
-	if config == nil || config.Route == "" || isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), config.Staged) {
-		return nil
-	}
-	// Broker policy, not GITHUB_TOKEN job permissions, authorizes brokered effects.
-	if safeOutputs.TokenBroker && !excludePerHandlerApps {
-		return nil
-	}
-	switch config.Route {
-	case RequestContinuationRouteIssue:
-		return permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
-	case RequestContinuationRouteDispatch:
-		return permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionWrite})
-	default:
-		return nil
-	}
 }
 
 // continuationEvidenceStepID binds the producing attempt's agent output for routed

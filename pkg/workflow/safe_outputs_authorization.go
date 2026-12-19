@@ -75,7 +75,7 @@ func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
 			if err != nil {
 				return err
 			}
-			if !sameSafeOutputAuthority(requirement, auth) {
+			if !safeoutputs.CompatibleAuthorities(requirement, auth) {
 				return fmt.Errorf("conflicting authorization authorities for safe-output aliases of %q", handler.Key)
 			}
 			if auth != nil {
@@ -87,10 +87,6 @@ func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
 		}
 	}
 	return nil
-}
-
-func sameSafeOutputAuthority(a, b *SafeOutputAuthorization) bool {
-	return a == nil || b == nil || (a.Endpoint == b.Endpoint && a.Audience == b.Audience && a.FromEnvironment == b.FromEnvironment)
 }
 
 func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
@@ -112,7 +108,7 @@ func mergeSafeOutputAuthorizations(result, imported *SafeOutputsConfig) error {
 		safeOutputAuthorizationLog.Print("Imported authorization rejected: invalid_configuration")
 		return imported.AuthorizationParseError
 	}
-	if !sameSafeOutputAuthority(result.Authorization, imported.Authorization) {
+	if !safeoutputs.CompatibleAuthorities(result.Authorization, imported.Authorization) {
 		safeOutputAuthorizationLog.Print("Imported authorization rejected: conflicting_authorities")
 		return errors.New("conflicting safe-outputs authorization authorities across imports")
 	}
@@ -121,7 +117,7 @@ func mergeSafeOutputAuthorizations(result, imported *SafeOutputsConfig) error {
 	}
 	for _, handler := range safeOutputHandlers {
 		a, b := nativeSafeOutputAuthorization(result, handler), nativeSafeOutputAuthorization(imported, handler)
-		if !sameSafeOutputAuthority(a, b) {
+		if !safeoutputs.CompatibleAuthorities(a, b) {
 			return fmt.Errorf("conflicting authorization authorities for safe-output %q across imports", handler.Key)
 		}
 		if a == nil && b != nil {
@@ -172,7 +168,7 @@ func mergeImportedCustomAuthorization(result *SafeOutputsConfig, name string, au
 		result.ImportedCustomAuthorizations = make(map[string]*SafeOutputAuthorization)
 	}
 	key := stringutil.NormalizeSafeOutputIdentifier(name)
-	if !sameSafeOutputAuthority(result.ImportedCustomAuthorizations[key], authority) {
+	if !safeoutputs.CompatibleAuthorities(result.ImportedCustomAuthorizations[key], authority) {
 		return fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
 	}
 	result.ImportedCustomAuthorizations[key] = authority
@@ -181,7 +177,7 @@ func mergeImportedCustomAuthorization(result *SafeOutputsConfig, name string, au
 
 func importedCustomAuthorization(config *SafeOutputsConfig, name string, local *SafeOutputAuthorization) (*SafeOutputAuthorization, error) {
 	imported := config.ImportedCustomAuthorizations[stringutil.NormalizeSafeOutputIdentifier(name)]
-	if !sameSafeOutputAuthority(imported, local) {
+	if !safeoutputs.CompatibleAuthorities(imported, local) {
 		return nil, fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
 	}
 	if local != nil {
@@ -249,7 +245,7 @@ func resolveNativeSafeOutputAuthorizations(config *SafeOutputsConfig) (map[strin
 		if !handler.typed.enabled(config) {
 			continue
 		}
-		requirement, err := effectiveSafeOutputAuthorization(config.Authorization, nativeSafeOutputAuthorization(config, handler), safeOutputHandlerBuiltin(config, handler))
+		requirement, err := safeoutputs.EffectiveAuthorization(config.Authorization, nativeSafeOutputAuthorization(config, handler), safeOutputHandlerBuiltin(config, handler))
 		if err != nil {
 			return nil, fmt.Errorf("safe-output %q: %w", handler.Key, err)
 		}
@@ -269,7 +265,7 @@ func resolveCustomSafeOutputAuthorizations(config *SafeOutputsConfig, seen map[s
 		if err != nil {
 			return err
 		}
-		requirement, err := effectiveSafeOutputAuthorization(config.Authorization, local, false)
+		requirement, err := safeoutputs.EffectiveAuthorization(config.Authorization, local, false)
 		if err != nil {
 			return fmt.Errorf("safe-output %q: %w", name, err)
 		}
@@ -303,7 +299,7 @@ func resolveCustomSafeOutputAuthorizations(config *SafeOutputsConfig, seen map[s
 			if err != nil {
 				return err
 			}
-			requirement, err := effectiveSafeOutputAuthorization(parent, local, false)
+			requirement, err := safeoutputs.EffectiveAuthorization(parent, local, false)
 			if err != nil {
 				return fmt.Errorf("repository dispatch tool %q: %w", name, err)
 			}
@@ -353,7 +349,7 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		}
 		if config.Authorization == nil {
 			config.AuthorizationRequirements[name] = nil
-			config.AuthorizationCoverage[name] = authorizationCoverageUnconfigured
+			config.AuthorizationCoverage[name] = safeoutputs.CoverageUnconfigured
 			continue
 		}
 		requirement := *config.Authorization
@@ -365,7 +361,7 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		if staged {
-			config.AuthorizationCoverage[name] = authorizationCoverageStaged
+			config.AuthorizationCoverage[name] = safeoutputs.CoverageStaged
 		} else if !dryRun && config.IDToken != nil && *config.IDToken == "none" {
 			return fmt.Errorf("safe-output %q authorization requires id-token: write; remove safe-outputs.id-token: none", name)
 		}
@@ -381,10 +377,6 @@ const (
 	authorizationExecutorAction     = "action"
 	authorizationExecutorJob        = "job"
 	authorizationExecutorQueue      = "queue"
-
-	authorizationCoverageStaged        = "staged"
-	authorizationCoverageBuiltinExempt = "builtin-exempt"
-	authorizationCoverageUnconfigured  = "unconfigured"
 )
 
 // IsRecognizedAuthorizationCoverage reports whether coverage names a compiler
@@ -393,7 +385,7 @@ func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 	switch coverage {
 	case authorizationExecutorManager, authorizationExecutorStandalone, authorizationExecutorWorkflow,
 		authorizationExecutorScript, authorizationExecutorAction, authorizationExecutorJob,
-		authorizationCoverageStaged, authorizationCoverageBuiltinExempt, authorizationCoverageUnconfigured:
+		safeoutputs.CoverageStaged, safeoutputs.CoverageBuiltinExempt, safeoutputs.CoverageUnconfigured:
 		return true
 	case authorizationExecutorQueue:
 		return executor == authorizationExecutorQueue
@@ -405,17 +397,9 @@ func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 	config.AuthorizationCoverage = make(map[string]string)
 	add := func(name, executor string, builtin bool, staged *TemplatableBool) {
-		requirement := config.AuthorizationRequirements[name]
-		switch {
-		case requirement != nil && isHandlerStaged(templatableBoolIsTrue(config.Staged), staged):
-			config.AuthorizationCoverage[name] = authorizationCoverageStaged
-		case requirement != nil:
-			config.AuthorizationCoverage[name] = executor
-		case config.Authorization != nil && builtin:
-			config.AuthorizationCoverage[name] = authorizationCoverageBuiltinExempt
-		default:
-			config.AuthorizationCoverage[name] = authorizationCoverageUnconfigured
-		}
+		config.AuthorizationCoverage[name] = safeoutputs.AuthorizationCoverage(
+			config.AuthorizationRequirements[name] != nil, isHandlerStaged(templatableBoolIsTrue(config.Staged), staged),
+			config.Authorization != nil && builtin, executor)
 	}
 	for _, handler := range safeOutputHandlers {
 		if staged, enabled := handlerStaging(config, handler.StructField); enabled {
@@ -442,30 +426,6 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		}
 	}
 	return nil
-}
-
-func effectiveSafeOutputAuthorization(global, local *SafeOutputAuthorization, builtin bool) (*SafeOutputAuthorization, error) {
-	for _, requirement := range []*SafeOutputAuthorization{global, local} {
-		if requirement != nil && requirement.ParseError != nil {
-			return nil, requirement.ParseError
-		}
-	}
-	if !sameSafeOutputAuthority(global, local) {
-		return nil, errors.New("local authorization conflicts with inherited global authority")
-	}
-	if local != nil {
-		result := *local
-		result.Source = "local"
-		return &result, nil
-	}
-	if global != nil && !builtin {
-		result := *global
-		if result.Source == "" {
-			result.Source = "global"
-		}
-		return &result, nil
-	}
-	return nil, nil
 }
 
 func safeOutputAuthorizationEnabled(config *SafeOutputsConfig) bool {

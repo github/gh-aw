@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var consolidatedSafeOutputsStepsLog = logger.New("workflow:compiler_safe_outputs_steps")
@@ -223,29 +224,11 @@ func (c *compilation) addAppTokenMintingSteps(data *WorkflowData) []string {
 
 	var steps []string
 
-	// Per-handler GitHub App tokens: each registered handler may declare its own app.
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField == "" {
-			continue
-		}
-		handlerApp := getHandlerGitHubApp(data.SafeOutputs, handler.StructField)
-		if handlerApp == nil || handler.PermissionBuilder == nil {
-			continue
-		}
-		handlerPermissions := handler.PermissionBuilder(data.SafeOutputs)
-		if handlerPermissions == nil {
-			continue
-		}
-		stepID := handler.Key + "-app-token"
-		consolidatedSafeOutputsStepsLog.Printf("Adding per-handler GitHub App token minting step for %s", handler.Key)
+	for grant := range handlerGrants(data.SafeOutputs, safeoutputs.HandlerApp) {
+		consolidatedSafeOutputsStepsLog.Printf("Adding per-handler GitHub App token minting step for %s", grant.key)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			"safe_outputs",
-			handlerApp,
-			handlerPermissions,
-			"",
-			"",
-			fmt.Sprintf("Generate GitHub App token (%s)", handler.Key),
-			stepID,
+			"safe_outputs", grant.app, grant.permissions, "", "",
+			fmt.Sprintf("Generate GitHub App token (%s)", grant.key), grant.key+"-app-token",
 		)...)
 	}
 	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
@@ -274,10 +257,10 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) [
 			toolKeys = append(toolKeys, toolKey)
 		}
 		slices.Sort(toolKeys)
-		globalStaged := templatableBoolIsTrue(data.SafeOutputs.Staged)
 		for _, toolKey := range toolKeys {
 			tool := data.SafeOutputs.DispatchRepository.Tools[toolKey]
-			if tool == nil || tool.GitHubApp == nil || isHandlerStaged(globalStaged, tool.Staged) {
+			grant := safeoutputs.DispatchToolPermissions(data.SafeOutputs, tool, safeoutputs.HandlerApp)
+			if grant == nil {
 				continue
 			}
 			stepID := dispatchRepositoryToolAppTokenStepID(toolKey)
@@ -285,7 +268,7 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) [
 			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 				"safe_outputs",
 				tool.GitHubApp,
-				permissions.NewContentsWrite(),
+				grant,
 				"",
 				"",
 				fmt.Sprintf("Generate GitHub App token (dispatch-repository %s)", toolKey),

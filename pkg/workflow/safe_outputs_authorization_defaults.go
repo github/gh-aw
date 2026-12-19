@@ -46,7 +46,7 @@ func (c *Compiler) applyRepoSafeOutputAuthorization(data *WorkflowData) error {
 	if repo == nil || repo.SafeOutputAuthorization == nil || data.SafeOutputs == nil {
 		return nil
 	}
-	if !sameSafeOutputAuthority(repo.SafeOutputAuthorization, data.SafeOutputs.Authorization) {
+	if !safeoutputs.CompatibleAuthorities(repo.SafeOutputAuthorization, data.SafeOutputs.Authorization) {
 		return errors.New("safe-outputs authorization conflicts with aw.json safe_output_authorization")
 	}
 	if data.SafeOutputs.Authorization == nil {

@@ -23,7 +23,7 @@ func TestSafeOutputAuthorizationSerializationFailsClosed(t *testing.T) {
 		map[string]any{"unsupported": make(chan int)}, nil, authorizationGateOptions{})
 	require.ErrorContains(t, err, "cannot serialize")
 	local := safeoutputs.ParseLocalAuthorization(map[string]any{"endpoint": "http://insecure.example"})
-	_, err = effectiveSafeOutputAuthorization(nil, local, false)
+	_, err = safeoutputs.EffectiveAuthorization(nil, local, false)
 	require.Error(t, err, "invalid local authorization must survive extraction as a compilation error")
 }
 

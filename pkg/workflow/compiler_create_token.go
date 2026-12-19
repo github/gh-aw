@@ -234,17 +234,8 @@ func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) 
 	if config == nil || token == "" {
 		return false
 	}
-	if config.GitHubToken == token {
-		return true
-	}
-	if config.Mentions != nil && config.Mentions.GitHubToken == token {
-		return true
-	}
-	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil && config.CreatePullRequests.Review.GitHubToken == token {
-		return true
-	}
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField != "" && getHandlerGitHubToken(config, handler.StructField) == token {
+	for value := range safeOutputTokenReferences(config) {
+		if value == token {
 			return true
 		}
 	}
