@@ -2472,6 +2472,7 @@ func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
       client-id: ${{ vars.SCANNING_APP_ID }}
       private-key: ${{ secrets.SCANNING_APP_KEY }}
 `
+	const optionalScanningApp = scanningApp + "      ignore-if-missing: true\n"
 	const sharedToken = `  github-token: ${{ secrets.SHARED_UPLOAD_TOKEN }}
 `
 	const scanningToken = `    github-token: ${{ secrets.SCANNING_UPLOAD_TOKEN }}
@@ -2482,13 +2483,16 @@ func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
 	}{
 		{"handler App overrides shared App", "", sharedApp, scanningApp, checkoutToken, appToken, "", "SCANNING", false},
 		{"inherits shared App", "", sharedApp, "", checkoutToken, appToken, "", "SHARED", false},
+		{"shared App takes precedence over shared token", "", sharedToken + sharedApp, "", checkoutToken, appToken, "", "SHARED", false},
 		{"optional App falls back to non-App credentials", "", sharedApp + "    ignore-if-missing: true\n", "", checkoutToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", "", "SHARED", false},
 		{"handler token overrides shared token and App", "", sharedToken + sharedApp, scanningToken, checkoutToken, "${{ secrets.SCANNING_UPLOAD_TOKEN }}", "", "", false},
-		{"shared token overrides handler App", "", sharedToken, scanningApp, checkoutToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "", "", false},
+		{"handler App overrides shared token", "", sharedToken, scanningApp, checkoutToken, appToken, "", "SCANNING", false},
 		{"uses checkout token without output credentials", "", "", "", checkoutToken, checkoutToken, "", "", false},
 		{"separate checkout and scanning Apps use distinct tokens and permissions", checkoutApp, "", scanningApp, restoreAppToken, appToken, "CHECKOUT", "SCANNING", false},
-		{"explicit token overrides scanning App with checkout App", checkoutApp, sharedToken, scanningApp, restoreAppToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "CHECKOUT", "", false},
-		{"optional scanning App falls back to non-App credentials", checkoutApp, "", scanningApp + "      ignore-if-missing: true\n", restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", "CHECKOUT", "SCANNING", false},
+		{"scanning App overrides shared token with checkout App", checkoutApp, sharedToken, scanningApp, restoreAppToken, appToken, "CHECKOUT", "SCANNING", false},
+		{"optional scanning App prefers handler token over shared token as fallback", "", sharedToken, scanningToken + optionalScanningApp, checkoutToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.SCANNING_UPLOAD_TOKEN }}", "", "SCANNING", false},
+		{"optional scanning App falls back to shared token", checkoutApp, sharedToken, optionalScanningApp, restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.SHARED_UPLOAD_TOKEN }}", "CHECKOUT", "SCANNING", false},
+		{"optional scanning App falls back to non-App credentials", checkoutApp, "", optionalScanningApp, restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", "CHECKOUT", "SCANNING", false},
 		{"checkout App remains upload fallback", checkoutApp, "", "", restoreAppToken, restoreAppToken, "CHECKOUT", "", true},
 		{"handler wildcard App can mint upload token", "", sharedApp, scanningApp + "      repositories: [\"*\"]\n", checkoutToken, appToken, "", "SCANNING", false},
 		{"shared wildcard App can mint upload token", "", sharedApp + "    repositories: [\"*\"]\n", "", checkoutToken, appToken, "", "SHARED", false},

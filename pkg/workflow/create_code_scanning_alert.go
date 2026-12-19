@@ -79,13 +79,15 @@ func (c *Compiler) parseCodeScanningAlertsConfig(outputMap map[string]any) *Crea
 func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) {
 	createCodeScanningAlertLog.Print("Building upload_code_scanning_sarif job")
 
-	// Compute the resolved token for checkout/upload in this job.
-	// We cannot pass tokens through job outputs (GitHub Actions masks secret references).
-	// We must either compute the static token directly or mint a fresh GitHub App token.
+	// The upload runs in a new job, but keeps the handler's credential overrides.
+	// Either a scanning App or a scanning token takes precedence over the shared App.
 	safeOutputs := data.SafeOutputs
 	scanning := safeOutputs.CreateCodeScanningAlerts
+	scanningApp := scanning.GitHubApp
+	if topLevelFallbackNeeded(scanningApp, scanning.GitHubToken) {
+		scanningApp = safeOutputs.GitHubApp
+	}
 	staticToken := stdcmp.Or(scanning.GitHubToken, safeOutputs.GitHubToken)
-	scanningApp := stdcmp.Or(scanning.GitHubApp, safeOutputs.GitHubApp)
 	uploadFallsBackToRestoreToken := staticToken == "" && scanningApp == nil
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
@@ -122,25 +124,22 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
 	// actions:read for upload-sarif workflow run lookup in private repos.
 	permissions := tokenperms.NewContentsReadSecurityEventsWriteActionsRead()
-	uploadAppPermissions := tokenperms.NewSecurityEventsWriteActionsRead()
 
-	uploadToken := restoreToken
-	if staticToken != "" {
-		uploadToken = resolveSafeOutputGitHubToken(staticToken)
-	} else if scanningApp != nil {
-		const stepID = "upload-sarif-app-token"
+	const stepID = "upload-sarif-app-token"
+	uploadToken := resolveHandlerGitHubTokenWithStepID(scanningApp, stepID, stdcmp.Or(staticToken, restoreToken))
+	if scanningApp != nil {
+		// GitHub masks secrets in job outputs, so mint a fresh token for the selected App.
 		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
 			string(constants.UploadCodeScanningJobName),
 			scanningApp,
-			uploadAppPermissions,
+			tokenperms.NewSecurityEventsWriteActionsRead(),
 			"",
 			"",
 			"Generate GitHub App token for SARIF upload",
 			stepID,
 		)...)
-		uploadToken = resolveHandlerGitHubTokenWithStepID(scanningApp, stepID, restoreToken)
 		if scanningApp.ShouldIgnoreMissingKey() {
-			uploadToken = combineTokenExpressions(uploadToken, resolveSafeOutputGitHubToken(""))
+			uploadToken = combineTokenExpressions(uploadToken, resolveSafeOutputGitHubToken(staticToken))
 		}
 	}
 
