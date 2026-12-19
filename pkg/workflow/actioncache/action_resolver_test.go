@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -9,10 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 func TestExtractBaseRepo(t *testing.T) {
@@ -72,77 +73,6 @@ func TestActionResolverCache(t *testing.T) {
 	}
 }
 
-func TestActionResolverConcurrentMisses(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		cache := NewActionCache("")
-		cache.Set("actions/checkout", "v1", "cached")
-		resolver := NewActionResolver(cache)
-		release := make(chan struct{})
-		calls := make(chan string, 32)
-		missing := errors.New("missing version")
-		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
-			calls <- formatActionCacheKey(repo, version)
-			<-release
-			if version == "missing" {
-				return "", missing
-			}
-			return "resolved-" + version, nil
-		}
-
-		for _, version := range []string{"v1", "v2", "missing"} {
-			for range 8 {
-				go func() {
-					resolver.MarkCompilerGeneratedActionsAsUsed()
-					sha, err := resolver.ResolveSHA(t.Context(), "owner/action", version)
-					if version == "missing" {
-						if !errors.Is(err, missing) {
-							t.Errorf("concurrent lookup: got %v, want %v", err, missing)
-						}
-					} else if err != nil || sha != "resolved-"+version {
-						t.Errorf("resolution of %s: %q, %v", version, sha, err)
-					}
-				}()
-			}
-		}
-		// All callers are blocked. Distinct keys must have reached the
-		// upstream lookup together, with only one leader per key.
-		synctest.Wait()
-		if len(calls) != 3 {
-			t.Errorf("got %d simultaneous lookups, want 3", len(calls))
-		}
-		close(release)
-		synctest.Wait()
-		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); !errors.Is(err, missing) {
-			t.Errorf("failure not remembered: %v", err)
-		}
-		close(calls)
-		counts := make(map[string]int)
-		for key := range calls {
-			counts[key]++
-		}
-		used := resolver.GetUsedCacheKeys()
-		for _, key := range []string{"owner/action@v1", "owner/action@v2", "owner/action@missing", "actions/checkout@v1"} {
-			if _, ok := used[key]; !ok {
-				t.Errorf("missing used key %q", key)
-			}
-			if key != "actions/checkout@v1" && counts[key] != 1 {
-				t.Errorf("got %d lookups for %s, want 1", counts[key], key)
-			}
-		}
-	})
-}
-
-func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
-	cache := NewActionCache(t.TempDir())
-	cache.Set(appTokenAction, "v3.4.0", strings.Repeat("a", 40))
-	cache.Set(appTokenAction, "v3.5.0", strings.Repeat("b", 40))
-	resolver := NewActionResolver(cache)
-	resolver.MarkCompilerGeneratedActionsAsUsed()
-	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys()); pruned != 0 {
-		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
-	}
-}
-
 func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 	const repo, sha = "owner/action", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	cache := NewActionCache(t.TempDir())
@@ -169,7 +99,7 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 		t.Fatal("expected Save to remove the floating alias")
 	}
 	resolve(sha)
-	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	cache.PruneExceptPrefixes(resolver.GetUsedCacheKeys(), nil)
 	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
 		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
 	}
@@ -235,7 +165,7 @@ func TestActionResolverFailedResolutionCache(t *testing.T) {
 // layers. It covers the three reachable code paths: precise-version match,
 // range (major/minor) match, and no match.
 func TestLookupEmbeddedActionPin(t *testing.T) {
-	latestCheckoutPin, ok := getLatestActionPinByRepo("actions/checkout")
+	latestCheckoutPin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
 	if !ok || latestCheckoutPin.Version == "" {
 		t.Fatal("expected latest embedded pin for actions/checkout")
 	}
@@ -432,35 +362,14 @@ func TestActionResolverGetUsedCacheKeysReturnsCopy(t *testing.T) {
 	}
 }
 
-func TestActionResolverMarksCompilerGeneratedDockerActionsAsUsed(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
-
-	cache.Set("docker/build-push-action", "v7.4.0", "build_push_sha")
-	cache.Set("docker/setup-buildx-action", "v4.4.0", "setup_buildx_sha")
-
-	resolver.MarkCompilerGeneratedActionsAsUsed()
-
-	usedKeys := resolver.GetUsedCacheKeys()
-	for _, key := range []string{
-		"docker/build-push-action@v7.4.0",
-		"docker/setup-buildx-action@v4.4.0",
-	} {
-		if _, ok := usedKeys[key]; !ok {
-			t.Errorf("Expected compiler-generated Docker action %s to be marked used", key)
-		}
-	}
-}
-
 // TestForceGHHostEnvWithPresetCmdEnv verifies the non-nil cmd.Env branch of
-// ForceGHHostEnv: a stale GH_HOST in a pre-populated cmd.Env is replaced,
+// ghcli.ForceGHHostEnv: a stale GH_HOST in a pre-populated cmd.Env is replaced,
 // other env entries are preserved, and there is exactly one GH_HOST entry.
 func TestForceGHHostEnvWithPresetCmdEnv(t *testing.T) {
-	cmd := ExecGHContext(context.Background(), "api", "/test")
+	cmd := ghcli.ExecGHContext(context.Background(), "api", "/test")
 	cmd.Env = []string{"GH_HOST=stale.ghe.com", "OTHER=value"}
 
-	ForceGHHostEnv(cmd, "github.com")
+	ghcli.ForceGHHostEnv(cmd, "github.com")
 
 	var ghHostEntries []string
 	preservedOther := false
@@ -525,13 +434,13 @@ func TestForceGHHostEnvSetsGitHubCom(t *testing.T) {
 				t.Setenv("GH_HOST", tt.ghHost)
 			}
 
-			cmd := ExecGHContext(context.Background(), "api", "/repos/actions/checkout/git/ref/tags/v4", "--jq", "[.object.sha, .object.type] | @tsv")
-			ForceGHHostEnv(cmd, "github.com")
+			cmd := ghcli.ExecGHContext(context.Background(), "api", "/repos/actions/checkout/git/ref/tags/v4", "--jq", "[.object.sha, .object.type] | @tsv")
+			ghcli.ForceGHHostEnv(cmd, "github.com")
 
 			// The command env must contain exactly GH_HOST=github.com and not
 			// any other GH_HOST value.
 			if cmd.Env == nil {
-				t.Fatal("expected cmd.Env to be set after ForceGHHostEnv, got nil")
+				t.Fatal("expected cmd.Env to be set after ghcli.ForceGHHostEnv, got nil")
 			}
 
 			found := slices.ContainsFunc(cmd.Env, func(e string) bool {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 func TestExtractActionsFromLockFile(t *testing.T) {
@@ -112,7 +113,7 @@ jobs:
 func TestCheckActionSHAUpdates(t *testing.T) {
 	// Create a test action cache
 	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
+	cache := actioncache.NewActionCache(tmpDir)
 
 	// Create test actions with known SHAs
 	actions := []ActionUsage{
@@ -135,7 +136,7 @@ func TestCheckActionSHAUpdates(t *testing.T) {
 	cache.Set("actions/setup-node", "v6", "newsha0000000000000000000000000000000000")
 
 	// Create resolver with the cache
-	resolver := NewActionResolver(cache)
+	resolver := actioncache.NewActionResolver(cache)
 
 	// Check for updates
 	checks := CheckActionSHAUpdates(context.Background(), actions, resolver)
@@ -158,10 +159,10 @@ func TestCheckActionSHAUpdates(t *testing.T) {
 
 func TestCheckActionSHAUpdatesSkipsFullSHAVersion(t *testing.T) {
 	const sha = "d07a5b1faab1b49fe2a841f847c519f03a53eb71"
-	cache := NewActionCache(testutil.TempDir(t, "test-*"))
+	cache := actioncache.NewActionCache(testutil.TempDir(t, "test-*"))
 	actions := []ActionUsage{{Repo: "github/gh-aw-actions/setup", SHA: sha, Version: sha}}
 
-	checks := CheckActionSHAUpdates(context.Background(), actions, NewActionResolver(cache))
+	checks := CheckActionSHAUpdates(context.Background(), actions, actioncache.NewActionResolver(cache))
 
 	if len(checks) != 0 {
 		t.Errorf("expected an immutable SHA version to be skipped, got %d checks", len(checks))

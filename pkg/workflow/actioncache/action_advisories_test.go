@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,11 +164,11 @@ func TestResolveAdvisoryActionVersionVerifiesAndSelectsCacheEntries(t *testing.T
 			Repo: "tj-actions/changed-files", Version: "v45.0.7", SHA: tjActionsSHA,
 		},
 	}}
-	version, source := resolveAdvisoryActionVersion("tj-actions/changed-files", tjActionsSHA, "v46.0.1", cache)
+	version, source := ResolveAdvisoryActionVersion("tj-actions/changed-files", tjActionsSHA, "v46.0.1", cache)
 	assert.Equal(t, "v45.0.7", version)
 	assert.Contains(t, source, "conflicting version comment ignored")
 
-	version, source = resolveAdvisoryActionVersion("TJ-ACTIONS/changed-files", tjActionsSHA, "v45.0.7", cache)
+	version, source = ResolveAdvisoryActionVersion("TJ-ACTIONS/changed-files", tjActionsSHA, "v45.0.7", cache)
 	assert.Equal(t, "v45.0.7", version)
 	assert.Equal(t, "verified version comment", source)
 }
@@ -244,7 +244,7 @@ func TestFetchGitHubActionAdvisoriesPaginates(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GH_ADVISORY_ARGS_FILE", argsFile)
 	t.Setenv("GH_ADVISORY_PAGES", `[[{"ghsa_id":"GHSA-page-one"}],[{"ghsa_id":"GHSA-page-two"}]]`)
-	for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", GitHubComTokenEnvVar} {
+	for _, key := range []string{"GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_SERVER_URL", "GITHUB_ENTERPRISE_HOST", "GITHUB_HOST", ghcli.GitHubComTokenEnvVar} {
 		t.Setenv(key, "")
 	}
 
@@ -256,45 +256,6 @@ func TestFetchGitHubActionAdvisoriesPaginates(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(args), "--paginate --slurp")
 	assert.Contains(t, string(args), "affects=owner/repo")
-}
-
-func TestCompilerLintKnownVulnerableActions(t *testing.T) {
-	content := `name: Vulnerable
-on: workflow_dispatch
-permissions:
-  contents: read
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: tj-actions/changed-files@` + tjActionsSHA + ` # v45.0.7
-`
-	t.Run("advisory match fails compilation", func(t *testing.T) {
-		calls := 0
-		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls))
-		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
-		require.ErrorContains(t, err, "[known-vulnerable-actions]")
-		require.ErrorContains(t, err, "GHSA-mrrh-fwg8-r2c3 (high severity")
-		require.ErrorContains(t, err, "uses: tj-actions/changed-files@v46.0.1")
-	})
-	t.Run("lookup failure only warns", func(t *testing.T) {
-		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
-			return nil, errors.New("offline")
-		})
-		_, err := compiler.actionAdvisories.LookupIndex(t.Context(), nil, "steps:\n  - uses: example/lint@v1.2.3\n")
-		require.ErrorContains(t, err, "example/lint: offline")
-		output := testutil.CaptureStderr(t, func() {
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
-		})
-		assert.Contains(t, output, "Skipped GitHub Security Advisory checks")
-		assert.Contains(t, output, "tj-actions/changed-files: offline")
-	})
-	t.Run("disabled without checker", func(t *testing.T) {
-		require.NoError(t, newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
-	})
 }
 
 // graphQLAdvisoryNode mirrors one securityVulnerabilities node from GitHub GraphQL.
@@ -537,39 +498,4 @@ func TestActionAdvisoryCheckerStopsAfterBatchConnectivityFailure(t *testing.T) {
 			assert.Zero(t, restCalls, "a connectivity failure does not wait on REST timeouts")
 		})
 	}
-}
-
-func TestActionAdvisoryIndexRecommendsVersionOutsideEveryRange(t *testing.T) {
-	advisory := func(ghsa, versionRange, patched string) GitHubActionAdvisory {
-		vulnerability := GitHubActionAdvisoryVulnerability{VulnerableVersionRange: versionRange, FirstPatchedVersion: patched}
-		vulnerability.Package.Ecosystem = "actions"
-		vulnerability.Package.Name = "owner/action"
-		return GitHubActionAdvisory{GHSAID: ghsa, Severity: "high", Vulnerabilities: []GitHubActionAdvisoryVulnerability{vulnerability}}
-	}
-	content := `name: Vulnerable
-on: workflow_dispatch
-permissions:
-  contents: read
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: owner/action@v1.0.0
-`
-	lint := func(advisories ...GitHubActionAdvisory) error {
-		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
-			return advisories, nil
-		})
-		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
-	}
-
-	err := lint(advisory("GHSA-aaaa", "< 2.0.0", "2.0.0"), advisory("GHSA-bbbb", ">= 2.0.0, < 3.0.0", "3.0.0"))
-	require.ErrorContains(t, err, "uses: owner/action@v3.0.0", "v2.0.0 is affected by another advisory")
-	assert.NotContains(t, err.Error(), "@v2.0.0")
-
-	err = lint(advisory("GHSA-aaaa", "< 2.0.0", "2.0.0"), advisory("GHSA-bbbb", ">= 2.0.0", ""))
-	require.ErrorContains(t, err, "No patched version clear of all known advisories is known")
-	assert.NotContains(t, err.Error(), "uses: owner/action@")
 }

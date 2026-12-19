@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
@@ -382,16 +383,16 @@ jobs:
 
 	// Seed a newer SHA so validation detects an update without a network lookup.
 	const latest = "2222222222222222222222222222222222222222"
-	cache := NewActionCache(testDir)
+	cache := actioncache.NewActionCache(testDir)
 	cache.Set("actions/checkout", "v5", latest)
 	require.NoFileExists(t, cache.GetCachePath())
 	require.NoError(t, ValidateActionSHAsInLockFile(t.Context(), lockFile, cache, false))
-	saved := NewActionCache(testDir)
+	saved := actioncache.NewActionCache(testDir)
 	require.NoError(t, saved.Load())
 	require.Equal(t, latest, saved.Entries["actions/checkout@v5"].SHA)
 
 	// A failed save is non-fatal, unlike a failed lock file read.
-	unwritable := NewActionCache(lockFile)
+	unwritable := actioncache.NewActionCache(lockFile)
 	unwritable.Set("actions/checkout", "v5", latest)
 	require.NoError(t, ValidateActionSHAsInLockFile(t.Context(), lockFile, unwritable, false))
 	require.ErrorIs(t, ValidateActionSHAsInLockFile(t.Context(), lockFile+".missing", cache, false), os.ErrNotExist)

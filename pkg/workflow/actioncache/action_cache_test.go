@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package actioncache
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -47,7 +48,7 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 	for _, name := range []string{"title", "body"} {
 		wg.Go(func() {
 			metadata := &ActionYAMLFile{
-				Inputs:      map[string]*ActionYAMLInput{name: {Required: true}},
+				Inputs:      map[string]*actionpins.ActionYAMLInput{name: {Required: true}},
 				Description: name,
 			}
 			for range 100 {
@@ -81,34 +82,6 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 	}
 }
 
-func TestActionCacheFrozenGeneratedPin(t *testing.T) {
-	const repo = "actions/checkout"
-	embedded, ok := getLatestActionPinByRepo(repo)
-	if !ok {
-		t.Fatal("expected an embedded checkout pin")
-	}
-	for _, version := range []string{"v999.0.0", embedded.Version} {
-		cache := NewActionCache("")
-		compiler := newJobBuilderCompiler()
-		compiler.actionCache = cache
-		compiler.actionResolver = NewActionResolver(cache)
-		oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
-		cache.Set(repo, version, oldSHA)
-		cache.FreezePinView()
-		cache.Set(repo, version, newSHA)
-		pin := compiler.getCachedActionPin(repo, &WorkflowData{})
-		if ExtractSHAFromPinnedRef(pin) != oldSHA {
-			t.Errorf("generated pin for %s used live SHA: %s", version, pin)
-		}
-		if _, used := compiler.actionResolver.GetUsedCacheKeys()[formatActionCacheKey(repo, version)]; !used {
-			t.Errorf("generated pin not recorded for %s", version)
-		}
-		if sha, err := compiler.actionResolver.ResolveSHA(t.Context(), repo, version); err != nil || sha != newSHA {
-			t.Errorf("explicit pin for %s: %s, %v", version, sha, err)
-		}
-	}
-}
-
 func TestActionCacheFrozenPinView(t *testing.T) {
 	root := t.TempDir()
 	cache := NewActionCache(root)
@@ -124,10 +97,10 @@ func TestActionCacheFrozenPinView(t *testing.T) {
 	if _, entry, ok := cache.FindNewestEntryForRepo(repo); !ok || entry.SHA != oldSHA {
 		t.Fatalf("newest pin changed: %+v", entry)
 	}
-	if version, _ := resolveAdvisoryActionVersion(repo, newSHA, "", cache); version != "" {
+	if version, _ := ResolveAdvisoryActionVersion(repo, newSHA, "", cache); version != "" {
 		t.Fatalf("advisory inferred mid-batch version %q", version)
 	}
-	if version, _ := resolveAdvisoryActionVersion(repo, oldSHA, "", cache); version != "v8.0.0" {
+	if version, _ := ResolveAdvisoryActionVersion(repo, oldSHA, "", cache); version != "v8.0.0" {
 		t.Fatalf("lost pre-batch advisory version: %q", version)
 	}
 	if sha, ok := cache.Get(repo, "v9.0.0"); !ok || sha != newSHA {
@@ -764,7 +737,7 @@ func TestActionCacheInputs(t *testing.T) {
 	}
 
 	// Store inputs
-	toCache := map[string]*ActionYAMLInput{
+	toCache := map[string]*actionpins.ActionYAMLInput{
 		"labels": {Description: "Labels to add.", Required: true},
 		"number": {Description: "PR number."},
 	}
@@ -803,7 +776,7 @@ func TestActionCacheInputs(t *testing.T) {
 	}
 
 	// SetInputs on a missing key is now a no-op — it does not create empty-SHA entries.
-	cache.SetInputs("owner/repo", "v99", map[string]*ActionYAMLInput{
+	cache.SetInputs("owner/repo", "v99", map[string]*actionpins.ActionYAMLInput{
 		"x": {Description: "x"},
 	})
 	inputs, ok = cache.GetInputs("owner/repo", "v99")
@@ -996,169 +969,6 @@ func TestActionCacheReleasedAtClearedOnSHAChange(t *testing.T) {
 	}
 }
 
-// TestPruneOrphanedEntries verifies that PruneOrphanedEntries removes entries
-// whose keys are absent from the referenced set, while preserving referenced ones.
-func TestPruneOrphanedEntries(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-
-	// Simulate a version bump: v1.7.2 was old, v1.9.1 is now used.
-	cache.Set("microsoft/apm-action", "v1.7.2", "sha_old")
-	cache.Set("microsoft/apm-action", "v1.9.1", "sha_new")
-	cache.Set("actions/checkout", "v4", "sha_checkout")
-
-	if len(cache.Entries) != 3 {
-		t.Fatalf("Expected 3 entries before pruning, got %d", len(cache.Entries))
-	}
-
-	// Only v1.9.1 and checkout are referenced by compiled workflows.
-	referenced := map[string]struct{}{
-		"microsoft/apm-action@v1.9.1": {},
-		"actions/checkout@v4":         {},
-	}
-	pruned := cache.PruneOrphanedEntries(referenced)
-
-	if pruned != 1 {
-		t.Errorf("Expected 1 pruned entry, got %d", pruned)
-	}
-	if len(cache.Entries) != 2 {
-		t.Errorf("Expected 2 entries after pruning, got %d", len(cache.Entries))
-	}
-	if _, exists := cache.Entries["microsoft/apm-action@v1.7.2"]; exists {
-		t.Error("Expected orphaned entry microsoft/apm-action@v1.7.2 to be removed")
-	}
-	if _, exists := cache.Entries["microsoft/apm-action@v1.9.1"]; !exists {
-		t.Error("Expected referenced entry microsoft/apm-action@v1.9.1 to remain")
-	}
-	if _, exists := cache.Entries["actions/checkout@v4"]; !exists {
-		t.Error("Expected referenced entry actions/checkout@v4 to remain")
-	}
-}
-
-// TestPruneOrphanedEntries_EmptyReferenced verifies that passing an empty
-// referenced set is a no-op (safe guard: an empty set most likely means no
-// compilation happened, not that all entries are orphaned).
-func TestPruneOrphanedEntries_EmptyReferenced(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-
-	cache.Set("actions/checkout", "v4", "sha1")
-	cache.Set("actions/setup-node", "v4", "sha2")
-
-	pruned := cache.PruneOrphanedEntries(map[string]struct{}{})
-
-	if pruned != 0 {
-		t.Errorf("Expected 0 pruned entries (empty referenced set is a no-op), got %d", pruned)
-	}
-	if len(cache.Entries) != 2 {
-		t.Errorf("Expected 2 entries (unchanged), got %d", len(cache.Entries))
-	}
-}
-
-// TestPruneOrphanedEntries_NoneOrphaned verifies that no entries are removed
-// when all cached entries are referenced.
-func TestPruneOrphanedEntries_NoneOrphaned(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-
-	cache.Set("actions/checkout", "v4", "sha1")
-	cache.Set("actions/setup-node", "v4", "sha2")
-
-	referenced := map[string]struct{}{
-		"actions/checkout@v4":   {},
-		"actions/setup-node@v4": {},
-	}
-	pruned := cache.PruneOrphanedEntries(referenced)
-
-	if pruned != 0 {
-		t.Errorf("Expected 0 pruned entries, got %d", pruned)
-	}
-	if len(cache.Entries) != 2 {
-		t.Errorf("Expected 2 entries (unchanged), got %d", len(cache.Entries))
-	}
-}
-
-// TestPruneOrphanedEntries_AllOrphaned verifies that all entries are removed
-// when none are referenced (but referenced set is non-empty).
-func TestPruneOrphanedEntries_AllOrphaned(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-
-	// Use actions that are NOT runtime-managed or compiler-generated
-	cache.Set("microsoft/apm-action", "v1.7.2", "sha1")
-	cache.Set("cli/gh-extension-precompile", "v2.1.0", "sha2")
-
-	// Referenced set is non-empty but contains neither of the cached entries.
-	referenced := map[string]struct{}{
-		"some/other-action@v1": {},
-	}
-	pruned := cache.PruneOrphanedEntries(referenced)
-
-	// Both entries should be pruned (neither is compiler-generated or runtime-managed)
-	if pruned != 2 {
-		t.Errorf("Expected 2 pruned entries, got %d", pruned)
-	}
-	if len(cache.Entries) != 0 {
-		t.Errorf("Expected 0 entries after pruning all orphans, got %d", len(cache.Entries))
-	}
-}
-
-// TestPruneOrphanedEntries_PreservesCompilerGenerated verifies that compiler-generated
-// actions are never pruned, even when not in the referenced set.
-func TestPruneOrphanedEntries_PreservesCompilerGenerated(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-
-	// Add compiler-generated actions, runtime-managed actions, and a regular action
-	cache.Set("actions/cache/save", "v4", "sha_cache_save")
-	cache.Set("actions/checkout", "v4", "sha_checkout")
-	cache.Set("github/codeql-action/upload-sarif", "v4", "sha_codeql")
-	cache.Set("actions/setup-node", "v6", "sha_node")     // runtime-managed
-	cache.Set("actions/setup-python", "v5", "sha_python") // runtime-managed
-	cache.Set("ruby/setup-ruby", "v1", "sha_ruby")        // runtime-managed
-	cache.Set("microsoft/apm-action", "v1.7.2", "sha_old")
-
-	if len(cache.Entries) != 7 {
-		t.Fatalf("Expected 7 entries before pruning, got %d", len(cache.Entries))
-	}
-
-	// Only reference microsoft/apm-action, but not the compiler-generated or runtime-managed ones
-	referenced := map[string]struct{}{
-		"microsoft/apm-action@v1.7.2": {},
-	}
-	pruned := cache.PruneOrphanedEntries(referenced)
-
-	// Should not prune compiler-generated or runtime-managed actions
-	if pruned != 0 {
-		t.Errorf("Expected 0 pruned entries (compiler-generated and runtime-managed actions preserved), got %d", pruned)
-	}
-	if len(cache.Entries) != 7 {
-		t.Errorf("Expected 7 entries after pruning (all preserved), got %d", len(cache.Entries))
-	}
-
-	// Verify compiler-generated actions are preserved
-	if _, exists := cache.Entries["actions/cache/save@v4"]; !exists {
-		t.Error("Expected compiler-generated actions/cache/save@v4 to be preserved")
-	}
-	if _, exists := cache.Entries["actions/checkout@v4"]; !exists {
-		t.Error("Expected compiler-generated actions/checkout@v4 to be preserved")
-	}
-	if _, exists := cache.Entries["github/codeql-action/upload-sarif@v4"]; !exists {
-		t.Error("Expected compiler-generated github/codeql-action/upload-sarif@v4 to be preserved")
-	}
-
-	// Verify runtime-managed actions are preserved
-	if _, exists := cache.Entries["actions/setup-node@v6"]; !exists {
-		t.Error("Expected runtime-managed actions/setup-node@v6 to be preserved")
-	}
-	if _, exists := cache.Entries["actions/setup-python@v5"]; !exists {
-		t.Error("Expected runtime-managed actions/setup-python@v5 to be preserved")
-	}
-	if _, exists := cache.Entries["ruby/setup-ruby@v1"]; !exists {
-		t.Error("Expected runtime-managed ruby/setup-ruby@v1 to be preserved")
-	}
-}
-
 // TestActionCache_Set_EmptySHARejected verifies that calling Set with an empty SHA
 // is a no-op: the entry must not be stored in the cache, preventing an invalid
 // (SHA-less) pin from being persisted to actions-lock.json.
@@ -1193,7 +1003,7 @@ func TestActionCache_Set_EmptySHARejected(t *testing.T) {
 
 func TestActionCache_SettersNoOpOnEmptySHAEntry(t *testing.T) {
 	cache := NewActionCache(t.TempDir())
-	key := formatActionCacheKey("owner/action", "v9")
+	key := actionpins.FormatCacheKey("owner/action", "v9")
 	cache.Entries[key] = ActionCacheEntry{
 		Repo:    "owner/action",
 		Version: "v9",
@@ -1201,7 +1011,7 @@ func TestActionCache_SettersNoOpOnEmptySHAEntry(t *testing.T) {
 	cache.dirty = false
 
 	cache.SetReleasedAt("owner/action", "v9", time.Now())
-	cache.SetInputs("owner/action", "v9", map[string]*ActionYAMLInput{
+	cache.SetInputs("owner/action", "v9", map[string]*actionpins.ActionYAMLInput{
 		"input": {Description: "desc"},
 	})
 	cache.SetActionDescription("owner/action", "v9", "description")
@@ -1224,7 +1034,7 @@ func TestActionCache_SettersNoOpOnEmptySHAEntry(t *testing.T) {
 func TestActionCache_SetInputsNilNoOp(t *testing.T) {
 	cache := NewActionCache(t.TempDir())
 	cache.Set("owner/action", "v1", "sha1234567890123456789012345678901234567890")
-	cache.SetInputs("owner/action", "v1", map[string]*ActionYAMLInput{
+	cache.SetInputs("owner/action", "v1", map[string]*actionpins.ActionYAMLInput{
 		"existing": {Description: "existing"},
 	})
 	cache.dirty = false
@@ -1253,7 +1063,7 @@ func TestActionCache_FindNewestEntryForRepo(t *testing.T) {
 	check := func(repo, wantVersion, wantSHA string) {
 		t.Helper()
 		key, entry, found := cache.FindNewestEntryForRepo(repo)
-		if !found || entry.Version != wantVersion || entry.SHA != wantSHA || key != formatActionCacheKey(repo, wantVersion) {
+		if !found || entry.Version != wantVersion || entry.SHA != wantSHA || key != actionpins.FormatCacheKey(repo, wantVersion) {
 			t.Fatalf("FindNewestEntryForRepo(%q) = %q, %+v, %v; want %s@%s (%s)", repo, key, entry, found, repo, wantVersion, wantSHA)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/goccy/go-yaml"
 )
 
@@ -174,7 +175,7 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 // expandCustomJobSandboxedRunSteps rewrites sandboxed run steps in a custom
 // job's pre-steps and steps. It returns a shallow copy of configMap so the
 // frontmatter job definition is left untouched.
-func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData, cache *ActionCache) (map[string]any, bool, error) {
+func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData, cache *actioncache.ActionCache) (map[string]any, bool, error) {
 	if setupSteps, ok := configMap["setup-steps"].([]any); ok {
 		for i, raw := range setupSteps {
 			step, isMap := raw.(map[string]any)

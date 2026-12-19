@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/spf13/cobra"
 )
 
@@ -618,7 +619,7 @@ func (o *compileCmdOptions) resolveGhAwRef(ctx context.Context) error {
 	if o.ghAwRef == "" {
 		return nil
 	}
-	resolvedRef, resolveErr := workflow.ResolveGhAwRef(ctx, o.ghAwRef)
+	resolvedRef, resolveErr := actioncache.ResolveGhAwRef(ctx, o.ghAwRef)
 	if resolveErr != nil {
 		return fmt.Errorf("--gh-aw-ref: %w", resolveErr)
 	}

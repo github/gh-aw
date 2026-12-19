@@ -22,6 +22,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var sandboxAgentImagesLog = logger.New("workflow:sandbox_agent_images")
@@ -63,12 +64,12 @@ var awfImageRoles = []string{
 var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[a-f0-9]{64}$`)
 
 // getSandboxAgentImagesWithCache returns the configured sandbox.agent.images manifest, or nil.
-func getSandboxAgentImagesWithCache(input engineInput, cache *ActionCache) map[string]string {
+func getSandboxAgentImagesWithCache(input engineInput, cache *actioncache.ActionCache) map[string]string {
 	workflowData := engineSettings(input)
 	return getSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
-func getSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSidecar bool, cache *ActionCache) map[string]string {
+func getSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSidecar bool, cache *actioncache.ActionCache) map[string]string {
 	agentConfig := getAgentConfig(workflowData)
 	if (agentConfig == nil || len(agentConfig.Images) == 0) && !routerSidecar {
 		return nil
@@ -88,7 +89,7 @@ func getSandboxAgentImagesForSidecarWithCache(workflowData *EngineRun, routerSid
 	return images
 }
 
-func modelRoutingDefaultImagesWithCache(workflowData *EngineRun, configuredImages map[string]string, cache *ActionCache) (map[string]string, []string) {
+func modelRoutingDefaultImagesWithCache(workflowData *EngineRun, configuredImages map[string]string, cache *actioncache.ActionCache) (map[string]string, []string) {
 	images := make(map[string]string)
 	var missing []string
 	imageTag := getAWFImageTag(getFirewallConfig(workflowData))
@@ -135,7 +136,7 @@ func requiredAWFImageRoles(workflowData *EngineRun) []string {
 	return requiredAWFImageRolesWithCache(workflowData, nil)
 }
 
-func requiredAWFImageRolesWithCache(input engineInput, cache *ActionCache) []string {
+func requiredAWFImageRolesWithCache(input engineInput, cache *actioncache.ActionCache) []string {
 	workflowData := engineSettings(input)
 	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache))
 }
@@ -258,11 +259,11 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 	return validateSandboxAgentImagesWithCache(workflowData, nil)
 }
 
-func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *ActionCache) error {
+func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *actioncache.ActionCache) error {
 	return validateSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
-func validateSandboxAgentImagesForSidecarWithCache(input engineInput, routerSidecar bool, cache *ActionCache) error {
+func validateSandboxAgentImagesForSidecarWithCache(input engineInput, routerSidecar bool, cache *actioncache.ActionCache) error {
 	workflowData := engineSettings(input)
 	images := getSandboxAgentImagesForSidecarWithCache(workflowData, routerSidecar, cache)
 	if images == nil {

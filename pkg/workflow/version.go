@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var versionLog = logger.New("workflow:version")
@@ -40,7 +41,7 @@ func checkCompilerVersion(constraint string, version *string) error {
 			return fmt.Errorf("invalid compiler version range %q. Expected comparisons such as %q: %w", constraint, ">=1.2.0 <2.0.0", ErrCompilerVersion)
 		}
 		rest = rest[len(parts[0]):]
-		if version != nil && !MatchesVersionComparison(current, parts[1], parts[2]) {
+		if version != nil && !actioncache.MatchesVersionComparison(current, parts[1], parts[2]) {
 			matches = false
 		}
 	}

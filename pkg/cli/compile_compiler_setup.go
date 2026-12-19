@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
 
 var compileCompilerSetupLog = logger.New("cli:compile_compiler_setup")
@@ -83,7 +84,7 @@ func createAndConfigureCompiler(config CompileConfig, count int) *workflow.Compi
 		o.TrialLogicalRepoSlug = config.TrialLogicalRepoSlug
 	}
 	if config.Validate {
-		o.ActionAdvisoryChecker = workflow.NewActionAdvisoryChecker(nil)
+		o.ActionAdvisoryChecker = actioncache.NewActionAdvisoryChecker(nil)
 	}
 	if config.activeModels != nil || config.DryRun {
 		o.ConfiguredModelValidator = func(data *workflow.WorkflowData) []string {

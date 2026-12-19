@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+
 	"errors"
 	"fmt"
 	"maps"
@@ -75,7 +77,7 @@ type deferredWorkflowOutput struct {
 	beforeLint                   []func(*Compiler) error
 	finishLint                   func(*Compiler) error
 	postLint                     *postLintReport
-	actionUsage                  ActionPinUsage
+	actionUsage                  actioncache.ActionPinUsage
 	reads                        workflowReadRecorder
 	includes                     workflowReadRecorder
 }

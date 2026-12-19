@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -52,7 +53,7 @@ func copilotEngineHarness(engineID string, data *WorkflowData) string {
 
 // buildAwInfoModelConfigWithCache returns the JSON model configuration and the budget value
 // (a literal or a GitHub Actions expression) for the aw_info step.
-func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (string, string) {
+func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.ActionCache) (string, string) {
 	config := awInfoModelConfig{}
 	if isModelRoutingEnabled(data) {
 		routing := data.Engine.ModelRouting

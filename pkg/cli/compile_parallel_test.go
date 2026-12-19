@@ -19,6 +19,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,7 +140,7 @@ func TestCompileParallelReplay(t *testing.T) {
 		options := workflow.CompilerOptions{
 			Validate: true, Lint: true, BatchMode: true, Quiet: true,
 			ActionMode: compileActionMode(config.ActionMode, config.ActionTag),
-			ActionAdvisoryChecker: workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+			ActionAdvisoryChecker: actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 				return nil, errors.New("offline")
 			}),
 		}
@@ -282,7 +283,7 @@ esac
 		require.NoError(t, err)
 		_, err = stage.finishDirectory(t.Context(), root, filepath.Dir(files[0]), files, nil, nil, nil)
 		require.NoError(t, err)
-		cache := workflow.NewActionCache(root)
+		cache := actioncache.NewActionCache(root)
 		require.NoError(t, cache.Load())
 		assert.Equal(t, latest, cache.Entries["example/update@v1"].SHA)
 		assert.Equal(t, pinned, cache.Entries["example/tool@v1"].SHA)

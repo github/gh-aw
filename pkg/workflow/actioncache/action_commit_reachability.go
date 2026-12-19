@@ -1,4 +1,4 @@
-package workflow
+package actioncache
 
 import (
 	"context"
@@ -16,8 +16,6 @@ import (
 
 var commitReachabilityLog = logger.New("workflow:action_commit_reachability")
 
-var commitReachabilityAPI ghAPIFunc = defaultGHAPI
-
 const (
 	commitReachabilityCallTimeout = 30 * time.Second
 )
@@ -33,7 +31,7 @@ func defaultGHAPI(ctx context.Context, path, jq string) (string, error) {
 		args = append(args, "-H", "Accept: application/json")
 	}
 	commitReachabilityLog.Printf("gh api %s", path)
-	cmd := ExecGHContext(callCtx, args...)
+	cmd := ghcli.ExecGHContext(callCtx, args...)
 	ghcli.ForceGitHubComGHEnvContext(callCtx, cmd)
 	output, err := cmd.Output()
 	if err != nil {
@@ -83,7 +81,7 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 		}
 		api := r.ghAPI
 		if api == nil {
-			api = commitReachabilityAPI
+			api = defaultGHAPI
 		}
 		res, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
 		commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], res, unavailable)
