@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var githubAppPermissionsLog = logger.New("workflow:github_app_permissions_validation")
@@ -45,7 +46,7 @@ func validateGitHubAppOnlyPermissions(workflowData *WorkflowData, permissions *P
 	// "all: read" would cause Get() to return a value for every scope, incorrectly
 	// requiring a GitHub App even when no App-only scopes were explicitly declared.
 	var appOnlyScopes []PermissionScope
-	for _, scope := range GetAllGitHubAppOnlyScopes() {
+	for _, scope := range tokenperms.GitHubAppOnlyScopes() {
 		if _, exists := permissions.GetExplicit(scope); exists {
 			appOnlyScopes = append(appOnlyScopes, scope)
 		}

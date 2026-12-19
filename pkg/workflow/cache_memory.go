@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // generateCacheMemorySteps generates cache setup steps (directory creation, restore, and git init) for the cache-memory configuration.
@@ -574,7 +575,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 	// Set up permissions for the cache update job.
 	// actions: write is required only when this job actually emits cache-save steps.
 	// Without it, cache saves fail with "cache write denied: token has no writable scopes".
-	perms := NewPermissionsEmpty()
+	perms := permissions.NewEmpty()
 	if hasCacheSaveStep {
 		perms.Set(PermissionActions, PermissionWrite)
 	}

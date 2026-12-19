@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const gatewayProvenanceJobName = "gateway_provenance"
@@ -50,7 +51,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    NewPermissionsContentsRead(),
+		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
 		Steps:          steps,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},

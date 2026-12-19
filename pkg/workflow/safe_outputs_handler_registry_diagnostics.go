@@ -1,6 +1,10 @@
 package workflow
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
 
 func implicitMissingReport(_ *SafeOutputsConfig) *IssueReportingConfig {
 	create := "true"
@@ -102,7 +106,7 @@ var reportIncompleteHandler = staticSafeOutput[ReportIncompleteConfig]{
 		if staged || (c.CreateIssue != nil && strings.EqualFold(strings.TrimSpace(*c.CreateIssue), "false")) {
 			return nil
 		}
-		return NewPermissionsIssuesWrite()
+		return permissions.NewIssuesWrite()
 	},
 	build: func(_ *SafeOutputsConfig, c *ReportIncompleteConfig) map[string]any {
 		return newHandlerConfigBuilder().

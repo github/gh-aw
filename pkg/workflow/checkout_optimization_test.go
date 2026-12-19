@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -248,7 +249,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
+				Permissions: tokenperms.NewParser(tt.permissions).ToPermissions(),
 				Steps:       tt.customSteps,
 			}
 

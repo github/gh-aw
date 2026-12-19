@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package permissions
 
 import (
 	"strings"
@@ -112,7 +112,7 @@ func TestPermissionsEnumValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 
 			// Check if parser recognized it as a valid shorthand
 			isShorthand := parser.isShorthand
@@ -212,7 +212,7 @@ func TestPermissionsLevelEnumValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 
 			// Check if the scope was parsed
 			actualLevel, exists := parser.parsedPerms[tt.scope]
@@ -288,7 +288,7 @@ func TestPermissionsEdgeCases(t *testing.T) {
 				}
 			}()
 
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 
 			// Just verify it doesn't panic and returns something sensible
 			if parser == nil {
@@ -334,7 +334,7 @@ func TestPermissionsAllKeyValidation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 
 			if tt.expectValid {
 				// For valid cases, check that parser processed them correctly
@@ -377,7 +377,7 @@ func TestPermissionsScopeEnumValidation(t *testing.T) {
 	for _, scope := range validScopes {
 		t.Run("valid scope: "+scope, func(t *testing.T) {
 			permissions := "permissions:\n  " + scope + ": read"
-			parser := NewPermissionsParser(permissions)
+			parser := NewParser(permissions)
 
 			if len(parser.parsedPerms) == 0 {
 				t.Errorf("Valid scope %q should be parsed", scope)
@@ -403,7 +403,7 @@ func TestPermissionsInvalidScopeHandling(t *testing.T) {
 	for _, scope := range invalidScopes {
 		t.Run("invalid scope: "+scope, func(t *testing.T) {
 			permissions := "permissions:\n  " + scope + ": read"
-			parser := NewPermissionsParser(permissions)
+			parser := NewParser(permissions)
 
 			// Invalid scopes might still be parsed by YAML parser
 			// but they won't be recognized as valid GitHub Actions permissions
@@ -454,7 +454,7 @@ func TestPermissionCombinations(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 
 			if tt.expectValid {
 				if len(parser.parsedPerms) == 0 && !parser.isShorthand {
@@ -504,7 +504,7 @@ func TestPermissionsWhitespaceHandling(t *testing.T) {
 				}
 			}()
 
-			parser := NewPermissionsParser(tt.permissions)
+			parser := NewParser(tt.permissions)
 			if parser == nil {
 				t.Errorf("Parser should not be nil for %q", tt.name)
 			}

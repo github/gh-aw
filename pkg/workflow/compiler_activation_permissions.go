@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // compiler_activation_permissions contains activation permission calculation and app-token minting gates.
@@ -56,7 +57,7 @@ func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection st
 }
 
 func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permissions {
-	appPerms := NewPermissions()
+	appPerms := permissions.New()
 	addActivationAppInteractionPermissions(appPerms, ctx)
 	addActivationAppLabelAndGuardrailPermissions(appPerms, ctx)
 	addActivationAppInferredPermissions(appPerms, ctx)
@@ -104,7 +105,7 @@ func addActivationAppLabelAndGuardrailPermissions(appPerms *Permissions, ctx *ac
 
 func addActivationAppInferredPermissions(appPerms *Permissions, ctx *activationJobBuildContext) {
 	for scope, level := range ctx.activationInferredPerms {
-		if IsGitHubAppOnlyScope(scope) {
+		if permissions.IsGitHubAppOnlyScope(scope) {
 			appPerms.Set(scope, level)
 		}
 	}
@@ -121,7 +122,7 @@ func (c *compilation) buildActivationPermissions(ctx *activationJobBuildContext)
 		return nil, err
 	}
 	compilerActivationJobLog.Printf("Computed activation job permissions across %d scope(s)", len(permsMap))
-	return NewPermissionsFromMap(permsMap), nil
+	return permissions.NewFromMap(permsMap), nil
 }
 
 func (c *compilation) buildActivationBasePermissions(ctx *activationJobBuildContext) map[PermissionScope]PermissionLevel {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var dangerousPermissionsLog = logger.New("workflow:dangerous_permissions_validation")
@@ -57,7 +58,7 @@ func findWritePermissions(permissions *Permissions) []PermissionScope {
 	var writePerms []PermissionScope
 
 	// Check all permission scopes
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range tokenperms.TokenScopes() {
 		// Skip id-token as it's safe and used for OIDC authentication
 		if scope == PermissionIdToken {
 			continue

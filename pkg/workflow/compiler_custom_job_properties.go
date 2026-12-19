@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *compilerInputs) extractCustomJobProperties(job *Job, jobName string, configMap map[string]any) error {
@@ -33,8 +34,8 @@ func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string
 		}
 	}
 
-	if permissions, hasPermissions := configMap["permissions"]; hasPermissions {
-		job.Permissions = NewPermissionsParserFromValue(permissions).ToPermissions()
+	if rawPermissions, hasPermissions := configMap["permissions"]; hasPermissions {
+		job.Permissions = permissions.NewParserFromValue(rawPermissions).ToPermissions()
 	}
 
 	if strategy, hasStrategy := configMap["strategy"]; hasStrategy {

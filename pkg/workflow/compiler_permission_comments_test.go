@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -94,7 +95,7 @@ jobs:
 
 func TestGeneratedPermissionScopeComments(t *testing.T) {
 	for _, level := range []PermissionLevel{PermissionRead, PermissionWrite, PermissionNone} {
-		for _, scope := range append(GetAllPermissionScopes(), PermissionCopilotRequests) {
+		for _, scope := range append(permissions.TokenScopes(), PermissionCopilotRequests) {
 			if scope == PermissionMetadata || scope == PermissionIdToken && level == PermissionRead {
 				continue
 			}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var addCommentLog = logger.New("workflow:add_comment")
@@ -131,7 +132,7 @@ func buildAddCommentPermissions(config *AddCommentsConfig) *Permissions {
 	if config != nil && config.Discussions != nil && *config.Discussions {
 		permMap[PermissionDiscussions] = PermissionWrite
 	}
-	return NewPermissionsFromMap(permMap)
+	return permissions.NewFromMap(permMap)
 }
 
 // addCommentHasKnownIssueTarget recognizes issue-only comments without assuming that

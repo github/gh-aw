@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var githubAppRequirementsLog = logger.New("workflow:github_app_requirements")
@@ -50,7 +51,7 @@ func GitHubAppManifestPermissionKey(scope PermissionScope) (string, bool) {
 // declared, matching validateGitHubAppOnlyPermissions. Scopes with no GitHub App
 // manifest equivalent, and scopes at "none", are omitted.
 func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs *SafeOutputsConfig) map[string]string {
-	permissions := NewPermissionsParserFromValue(frontmatterPermissions).ToPermissions()
+	permissions := tokenperms.NewParserFromValue(frontmatterPermissions).ToPermissions()
 	// Merge() treats an explicit permissions map (even an empty one) as authoritative
 	// and clears any read-all/write-all shorthand on the receiver, so only merge when
 	// the safe-outputs config actually contributes permission scopes.
@@ -70,13 +71,13 @@ func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs
 		result[key] = string(level)
 	}
 
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range tokenperms.TokenScopes() {
 		level, ok := permissions.Get(scope)
 		addManifestPermission(scope, level, ok)
 	}
 	// GitHub App-only scopes must not be derived from read-all/write-all/"all: read"
 	// shorthand: only an explicit declaration in frontmatter grants them.
-	for _, scope := range GetAllGitHubAppOnlyScopes() {
+	for _, scope := range tokenperms.GitHubAppOnlyScopes() {
 		level, ok := permissions.GetExplicit(scope)
 		addManifestPermission(scope, level, ok)
 	}

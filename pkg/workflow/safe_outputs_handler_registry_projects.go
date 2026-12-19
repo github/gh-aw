@@ -1,12 +1,16 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 var createProjectHandler = staticSafeOutput[CreateProjectsConfig]{
 	key: "create-project", fieldName: "CreateProjects",
 	field:           func(cfg *SafeOutputsConfig) **CreateProjectsConfig { return &cfg.CreateProjects },
 	base:            (*CreateProjectsConfig).SafeOutputBase,
 	parse:           (*Compiler).parseCreateProjectsConfig,
 	managerOptional: true,
-	permissions:     fixedPermissions[CreateProjectsConfig](NewPermissionsOrganizationProjWriteIssuesRead),
+	permissions:     fixedPermissions[CreateProjectsConfig](permissions.NewOrganizationProjWriteIssuesRead),
 	build: func(_ *SafeOutputsConfig, c *CreateProjectsConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -30,7 +34,7 @@ var updateProjectHandler = staticSafeOutput[UpdateProjectConfig]{
 	base:            (*UpdateProjectConfig).SafeOutputBase,
 	parse:           (*Compiler).parseUpdateProjectConfig,
 	managerOptional: true,
-	permissions:     fixedPermissions[UpdateProjectConfig](NewPermissionsOrganizationProjWriteIssuesRead),
+	permissions:     fixedPermissions[UpdateProjectConfig](permissions.NewOrganizationProjWriteIssuesRead),
 	constraints:     updateProjectConstraints,
 	repoTarget: func(c *UpdateProjectConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
@@ -58,7 +62,7 @@ var createProjectStatusUpdateHandler = staticSafeOutput[CreateProjectStatusUpdat
 	field:       func(cfg *SafeOutputsConfig) **CreateProjectStatusUpdateConfig { return &cfg.CreateProjectStatusUpdates },
 	base:        (*CreateProjectStatusUpdateConfig).SafeOutputBase,
 	parse:       (*Compiler).parseCreateProjectStatusUpdateConfig,
-	permissions: fixedPermissions[CreateProjectStatusUpdateConfig](NewPermissionsOrganizationProjWrite, PermissionOrganizationProj),
+	permissions: fixedPermissions[CreateProjectStatusUpdateConfig](permissions.NewOrganizationProjWrite, PermissionOrganizationProj),
 	constraints: createProjectStatusUpdateConstraints,
 	build: func(_ *SafeOutputsConfig, c *CreateProjectStatusUpdateConfig) map[string]any {
 		return newHandlerConfigBuilder().
