@@ -81,6 +81,12 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// Compute the resolved token for checkout/upload in this job.
 	// We cannot pass tokens through job outputs (GitHub Actions masks secret references).
 	// We must either compute the static token directly or mint a fresh GitHub App token.
+	safeOutputs := data.SafeOutputs
+	scanning := safeOutputs.CreateCodeScanningAlerts
+	staticToken := stdcmp.Or(scanning.GitHubToken, safeOutputs.GitHubToken)
+	scanningApp := stdcmp.Or(scanning.GitHubApp, safeOutputs.GitHubApp)
+	uploadFallsBackToRestoreToken := staticToken == "" && (scanningApp == nil || scanningApp.ShouldIgnoreMissingKey())
+
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 
 	var restoreToken string
@@ -90,7 +96,10 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// in this job — activation/safe_outputs app tokens have expired by this point.
 	defaultOverride := checkoutMgr.GetDefaultCheckoutOverride()
 	if defaultOverride != nil && defaultOverride.githubApp != nil {
-		permissions := NewPermissionsContentsReadSecurityEventsWrite()
+		permissions := NewPermissionsContentsRead()
+		if uploadFallsBackToRestoreToken {
+			permissions = NewPermissionsContentsReadSecurityEventsWrite()
+		}
 		for _, step := range c.buildGitHubAppTokenMintStep(defaultOverride.githubApp, permissions, "") {
 			tokenMintSteps = append(tokenMintSteps,
 				strings.ReplaceAll(step, "id: safe-outputs-app-token", "id: checkout-restore-app-token"))
@@ -108,18 +117,16 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// actions:read for upload-sarif workflow run lookup in private repos.
 	permissions := NewPermissionsContentsReadSecurityEventsWriteActionsRead()
 
-	safeOutputs := data.SafeOutputs
-	scanning := safeOutputs.CreateCodeScanningAlerts
 	uploadToken := restoreToken
-	if staticToken := stdcmp.Or(scanning.GitHubToken, safeOutputs.GitHubToken); staticToken != "" {
+	if staticToken != "" {
 		uploadToken = resolveSafeOutputGitHubToken(staticToken)
-	} else if app := stdcmp.Or(scanning.GitHubApp, safeOutputs.GitHubApp); app != nil {
+	} else if scanningApp != nil {
 		const stepID = "upload-sarif-app-token"
 		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepWithMeta(
-			app, permissions, "", "", "Generate GitHub App token for SARIF upload", stepID,
+			scanningApp, permissions, "", "", "Generate GitHub App token for SARIF upload", stepID,
 		)...)
-		uploadToken = resolveHandlerGitHubTokenWithStepID(app, stepID, restoreToken)
-		if app.ShouldIgnoreMissingKey() {
+		uploadToken = resolveHandlerGitHubTokenWithStepID(scanningApp, stepID, restoreToken)
+		if scanningApp.ShouldIgnoreMissingKey() {
 			uploadToken = combineTokenExpressions(uploadToken, restoreToken)
 		}
 	}

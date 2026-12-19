@@ -2441,7 +2441,13 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 
 func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
 	const checkoutToken = "${{ secrets.READ_ONLY_CHECKOUT_TOKEN }}"
+	const checkoutApp = `checkout:
+  github-app:
+    client-id: ${{ vars.CHECKOUT_APP_ID }}
+    private-key: ${{ secrets.CHECKOUT_APP_KEY }}
+`
 	const appToken = "${{ steps.upload-sarif-app-token.outputs.token }}"
+	const restoreAppToken = "${{ steps.checkout-restore-app-token.outputs.token }}"
 	const sharedApp = `  github-app:
     client-id: ${{ vars.SHARED_APP_ID }}
     private-key: ${{ secrets.SHARED_APP_KEY }}
@@ -2455,24 +2461,31 @@ func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
 	const scanningToken = `    github-token: ${{ secrets.SCANNING_UPLOAD_TOKEN }}
 `
 	for _, tt := range []struct {
-		name, sharedConfig, scanningConfig, wantToken, wantApp string
+		name, checkoutConfig, sharedConfig, scanningConfig, wantCheckoutToken, wantToken, wantCheckoutApp, wantApp string
+		wantRestoreSecurityEventsPermission                                                                        bool
 	}{
-		{"handler App overrides shared App", sharedApp, scanningApp, appToken, "SCANNING"},
-		{"inherits shared App", sharedApp, "", appToken, "SHARED"},
-		{"optional App falls back to checkout token", sharedApp + "    ignore-if-missing: true\n", "", "${{ steps.upload-sarif-app-token.outputs.token || secrets.READ_ONLY_CHECKOUT_TOKEN }}", "SHARED"},
-		{"handler token overrides shared token and App", sharedToken + sharedApp, scanningToken, "${{ secrets.SCANNING_UPLOAD_TOKEN }}", ""},
-		{"shared token overrides handler App", sharedToken, scanningApp, "${{ secrets.SHARED_UPLOAD_TOKEN }}", ""},
-		{"uses checkout token without output credentials", "", "", checkoutToken, ""},
+		{"handler App overrides shared App", "", sharedApp, scanningApp, checkoutToken, appToken, "", "SCANNING", false},
+		{"inherits shared App", "", sharedApp, "", checkoutToken, appToken, "", "SHARED", false},
+		{"optional App falls back to checkout token", "", sharedApp + "    ignore-if-missing: true\n", "", checkoutToken, "${{ steps.upload-sarif-app-token.outputs.token || secrets.READ_ONLY_CHECKOUT_TOKEN }}", "", "SHARED", false},
+		{"handler token overrides shared token and App", "", sharedToken + sharedApp, scanningToken, checkoutToken, "${{ secrets.SCANNING_UPLOAD_TOKEN }}", "", "", false},
+		{"shared token overrides handler App", "", sharedToken, scanningApp, checkoutToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "", "", false},
+		{"uses checkout token without output credentials", "", "", "", checkoutToken, checkoutToken, "", "", false},
+		{"separate checkout and scanning Apps use distinct tokens and permissions", checkoutApp, "", scanningApp, restoreAppToken, appToken, "CHECKOUT", "SCANNING", false},
+		{"explicit token overrides scanning App with checkout App", checkoutApp, sharedToken, scanningApp, restoreAppToken, "${{ secrets.SHARED_UPLOAD_TOKEN }}", "CHECKOUT", "", false},
+		{"optional scanning App falls back to checkout App", checkoutApp, "", scanningApp + "      ignore-if-missing: true\n", restoreAppToken, "${{ steps.upload-sarif-app-token.outputs.token || steps.checkout-restore-app-token.outputs.token }}", "CHECKOUT", "SCANNING", true},
+		{"checkout App remains upload fallback", checkoutApp, "", "", restoreAppToken, restoreAppToken, "CHECKOUT", "", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			checkoutConfig := tt.checkoutConfig
+			if checkoutConfig == "" {
+				checkoutConfig = "checkout:\n  github-token: " + checkoutToken + "\n"
+			}
 			workflowPath := filepath.Join(t.TempDir(), "scan.md")
 			source := `---
 on: workflow_dispatch
 permissions:
   contents: read
-checkout:
-  github-token: ` + checkoutToken + `
-safe-outputs:
+` + checkoutConfig + `safe-outputs:
 ` + tt.sharedConfig + `  create-code-scanning-alert:
 ` + tt.scanningConfig + `---
 
@@ -2494,28 +2507,44 @@ Report code scanning findings.
 			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
 			job, ok := workflow.Jobs[string(constants.UploadCodeScanningJobName)]
 			require.True(t, ok, "expected dedicated SARIF upload job")
-			var checkout, upload, mint map[string]string
+			var checkout, upload map[string]string
+			mints := make(map[string]map[string]string)
 			for _, step := range job.Steps {
 				switch {
 				case strings.HasPrefix(step.Uses, "actions/checkout@"):
 					checkout = step.With
 				case strings.HasPrefix(step.Uses, "github/codeql-action/upload-sarif@"):
-					require.Equal(t, tt.wantApp != "", mint != nil, "mint step must precede upload when needed")
 					upload = step.With
 				case strings.HasPrefix(step.Uses, "actions/create-github-app-token@"):
-					assert.Equal(t, "upload-sarif-app-token", step.ID)
-					mint = step.With
+					mints[step.ID] = step.With
 				}
 			}
-			assert.Equal(t, checkoutToken, checkout["token"])
+			assert.Equal(t, tt.wantCheckoutToken, checkout["token"])
 			assert.Equal(t, tt.wantToken, upload["token"])
-			if tt.wantApp == "" {
-				assert.Nil(t, mint, "explicit tokens and checkout fallback must not require an App mint")
+			if tt.wantCheckoutApp == "" {
+				assert.NotContains(t, mints, "checkout-restore-app-token")
 			} else {
-				assert.Equal(t, "${{ vars."+tt.wantApp+"_APP_ID }}", mint["client-id"])
-				assert.Equal(t, "${{ secrets."+tt.wantApp+"_APP_KEY }}", mint["private-key"])
-				assert.Equal(t, "write", mint["permission-security-events"])
-				assert.Equal(t, "read", mint["permission-actions"])
+				restoreMint := mints["checkout-restore-app-token"]
+				require.NotNil(t, restoreMint, "checkout App must have a distinct restore-token mint")
+				assert.Equal(t, "${{ vars."+tt.wantCheckoutApp+"_APP_ID }}", restoreMint["client-id"])
+				assert.Equal(t, "${{ secrets."+tt.wantCheckoutApp+"_APP_KEY }}", restoreMint["private-key"])
+				assert.Equal(t, "read", restoreMint["permission-contents"])
+				if tt.wantRestoreSecurityEventsPermission {
+					assert.Equal(t, "write", restoreMint["permission-security-events"])
+				} else {
+					assert.NotContains(t, restoreMint, "permission-security-events")
+				}
+				assert.NotContains(t, restoreMint, "permission-actions")
+			}
+			if tt.wantApp == "" {
+				assert.NotContains(t, mints, "upload-sarif-app-token", "explicit tokens and checkout fallback must not require an upload App mint")
+			} else {
+				uploadMint := mints["upload-sarif-app-token"]
+				require.NotNil(t, uploadMint, "scanning App must have a distinct upload-token mint")
+				assert.Equal(t, "${{ vars."+tt.wantApp+"_APP_ID }}", uploadMint["client-id"])
+				assert.Equal(t, "${{ secrets."+tt.wantApp+"_APP_KEY }}", uploadMint["private-key"])
+				assert.Equal(t, "write", uploadMint["permission-security-events"])
+				assert.Equal(t, "read", uploadMint["permission-actions"])
 			}
 		})
 	}
