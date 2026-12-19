@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -142,7 +143,7 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	require.Equal(t, "write", source.Permissions["copilot-requests"])
 	data := &WorkflowData{
 		Engine:      &source.Engine,
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: detection},
 		Network:     NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}

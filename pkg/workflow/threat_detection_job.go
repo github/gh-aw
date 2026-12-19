@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	yamlparser "github.com/goccy/go-yaml"
 )
 
@@ -251,7 +252,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
 	}
 	copilotRequestsEnabled := engineEnabled && data.Permissions.HasCopilotRequestsWrite() && !brokeredInference
-	perms := NewPermissionsContentsRead()
+	perms := permissions.NewContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}

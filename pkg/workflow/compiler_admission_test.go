@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -588,7 +589,7 @@ func TestAdmissionRepositoryReusableCallerPermissions(t *testing.T) {
 			if !strings.HasPrefix(uses, "./.github/workflows/") || !strings.HasSuffix(uses, ".lock.yml") {
 				continue
 			}
-			perms := NewPermissionsParserFromValue(job["permissions"]).ToPermissions()
+			perms := permissions.NewParserFromValue(job["permissions"]).ToPermissions()
 			level, exists := perms.Get(PermissionIdToken)
 			assert.True(t, exists, "%s/%s must permit the callee's admission OIDC", file, name)
 			assert.Equal(t, PermissionWrite, level, "%s/%s", file, name)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,10 +83,10 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	required := NewPermissions()
+	required := permissions.New()
 	for _, job := range lockJobs(t, locks["windows"]) {
 		if permissions, ok := job["permissions"]; ok {
-			required.Merge(NewPermissionsParserFromValue(permissions).ToPermissions())
+			required.Merge(permissions.NewParserFromValue(permissions).ToPermissions())
 		}
 	}
 	require.NotEmpty(t, required.RenderToYAML(), "the Windows callee must declare job permissions")
@@ -96,12 +97,12 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 	require.Equal(t, "./.github/workflows/windows.lock.yml", probe["uses"])
 	require.Equal(t, []string{"activation"}, parseNeedsField(probe["needs"]))
 	require.Equal(t, "inherit", probe["secrets"])
-	require.Equal(t, required.RenderToYAML(), NewPermissionsParserFromValue(probe["permissions"]).ToPermissions().RenderToYAML(),
+	require.Equal(t, required.RenderToYAML(), permissions.NewParserFromValue(probe["permissions"]).ToPermissions().RenderToYAML(),
 		"the reusable caller must grant exactly the union of the callee's job permissions")
 
 	agent, exists := grower["agent"]
 	require.True(t, exists)
-	agentPermissions := NewPermissionsParserFromValue(agent["permissions"]).ToPermissions()
+	agentPermissions := permissions.NewParserFromValue(agent["permissions"]).ToPermissions()
 	require.Equal(t, map[PermissionScope]PermissionLevel{
 		PermissionActions:         PermissionRead,
 		PermissionContents:        PermissionRead,

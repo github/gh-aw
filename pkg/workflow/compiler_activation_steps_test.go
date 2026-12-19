@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -151,7 +152,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 
 	t.Run("omits COPILOT_GITHUB_TOKEN when copilot-requests write permission is set", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
+			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
 		compiler.addActivationOAuthTokenCheckStep(ctx)
@@ -199,7 +200,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(&WorkflowData{Permissions: permissions.NewContentsRead()}, false, "", "test.lock.yml")
 		ctx.inputs = compiler.builderInputs()
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
@@ -234,7 +235,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds checkout and save-base steps", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: NewPermissionsContentsRead()})
+		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: permissions.NewContentsRead()})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 

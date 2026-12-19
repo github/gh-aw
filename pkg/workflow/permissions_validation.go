@@ -7,38 +7,15 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/typeutil"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
-
-var allPermissionScopeNames = sync.OnceValue(func() []string {
-	ghTokenScopes := GetAllPermissionScopes()
-	appOnlyScopes := GetAllGitHubAppOnlyScopes()
-	// +1 for copilot-requests which is not in GetAllPermissionScopes
-	all := make([]string, 0, typeutil.SafeAllocationCapacity(len(ghTokenScopes), len(appOnlyScopes), 1))
-	for _, scope := range ghTokenScopes {
-		all = append(all, string(scope))
-	}
-	for _, scope := range appOnlyScopes {
-		all = append(all, string(scope))
-	}
-	// copilot-requests is valid even though not in GetAllPermissionScopes
-	all = append(all, string(PermissionCopilotRequests))
-	return all
-})
-
-// getAllPermissionScopeNames returns all valid permission scope names for fuzzy matching.
-// The values are computed once and cached across calls.
-func getAllPermissionScopeNames() []string {
-	return slices.Clone(allPermissionScopeNames())
-}
 
 // validPermissionMetaKeys is the set of meta-keys accepted in permissions shorthand contexts.
 // Defined once at package level to avoid per-call map allocation.
@@ -337,7 +314,7 @@ func (c *Compiler) ValidateIncludedPermissions(topPermissionsYAML string, import
 		importedMaps = append(importedMaps, importedPermsMap)
 	}
 
-	return validateRequiredPermissionMaps(NewPermissionsParser(topPermissionsYAML).ToPermissions(), importedMaps)
+	return validateRequiredPermissionMaps(tokenperms.NewParser(topPermissionsYAML).ToPermissions(), importedMaps)
 }
 
 func validateRequiredPermissionMaps(topPerms *Permissions, importedMaps []map[string]any) error {
@@ -398,7 +375,7 @@ func validateRequiredPermissionMaps(topPerms *Permissions, importedMaps []map[st
 			for scope := range missingPermissions {
 				scopes = append(scopes, scope)
 			}
-			SortPermissionScopes(scopes)
+			tokenperms.SortScopes(scopes)
 			for _, scope := range scopes {
 				level := missingPermissions[scope]
 				fmt.Fprintf(&errorMsg, "  - %s: %s\n", scope, level)
@@ -413,7 +390,7 @@ func validateRequiredPermissionMaps(topPerms *Permissions, importedMaps []map[st
 			for scope := range insufficientPermissions {
 				scopes = append(scopes, scope)
 			}
-			SortPermissionScopes(scopes)
+			tokenperms.SortScopes(scopes)
 			for _, scope := range scopes {
 				info := insufficientPermissions[scope]
 				fmt.Fprintf(&errorMsg, "  - %s: has %s, requires %s\n", scope, info.current, info.required)
@@ -435,7 +412,7 @@ func validateRequiredPermissionMaps(topPerms *Permissions, importedMaps []map[st
 		for scope := range allRequired {
 			scopes = append(scopes, scope)
 		}
-		SortPermissionScopes(scopes)
+		tokenperms.SortScopes(scopes)
 		for _, scope := range scopes {
 			level := allRequired[scope]
 			fmt.Fprintf(&errorMsg, "  %s: %s\n", scope, level)
@@ -489,17 +466,17 @@ func validatePermissionScopeNames[K ~string, V any](permsMap map[K]V) error {
 		if setutil.Contains(validPermissionMetaKeys, scopeKey) {
 			continue
 		}
-		if _, ok := validPermissionScopes[scopeKey]; ok {
+		if tokenperms.IsValidScope(scopeKey) {
 			continue
 		}
 
 		// Unknown scope key — retrieve all valid scopes lazily (only on the error path)
-		allScopes := getAllPermissionScopeNames()
+		allScopes := tokenperms.ScopeNames()
 
 		// Check for a case-only difference first (e.g. "Contents" → "contents")
 		lowerScopeKey := strings.ToLower(scopeKey)
 		if lowerScopeKey != scopeKey {
-			if _, ok := validPermissionScopes[lowerScopeKey]; ok {
+			if tokenperms.IsValidScope(lowerScopeKey) {
 				return fmt.Errorf(
 					"unknown permission scope %q.\n\nDid you mean: %s?\n\nValid permission scopes include: %s\n\nSee: %s",
 					scopeKey,

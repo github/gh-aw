@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var publishAssetsLog = logger.New("workflow:publish_assets")
@@ -230,7 +231,7 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 		MainJobName:   mainJobName,
 		CustomEnvVars: customEnvVars,
 		Script:        getUploadAssetsScript(),
-		Permissions:   NewPermissionsContentsWrite(),
+		Permissions:   permissions.NewContentsWrite(),
 		Outputs:       outputs,
 		Condition:     jobCondition,
 		PreSteps:      preSteps,

@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // Reusable-workflow jobs cannot contain steps. A separate job obtains a fresh
@@ -12,7 +13,7 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 		return nil, nil
 	}
 	cfg := data.SafeOutputs.CallWorkflow
-	permissions := NewPermissionsContentsRead()
+	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionActions, PermissionRead)
 	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), cfg.Staged) {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)

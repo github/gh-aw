@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -430,7 +431,7 @@ func InferGitHubAppTokenPermissionsFromShellScripts(scripts []string) (map[strin
 	if !matched || len(inferred) == 0 {
 		return nil, false
 	}
-	fields := convertPermissionsToAppTokenFields(NewPermissionsFromMap(inferred))
+	fields := convertPermissionsToAppTokenFields(permissions.NewFromMap(inferred))
 	for scope := range inferred {
 		if scope == PermissionScope("secrets") || scope == PermissionScope("variables") {
 			fields["permission-"+string(scope)] = "read"

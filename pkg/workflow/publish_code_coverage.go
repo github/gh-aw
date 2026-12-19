@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")
@@ -131,7 +132,7 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 	if data.SafeOutputs == nil || data.SafeOutputs.UploadCodeCoverage == nil {
 		return nil, errors.New("safe-outputs.upload-code-coverage configuration is required")
 	}
-	permissions := NewPermissionsContentsReadCodeQualityWritePRRead()
+	permissions := tokenperms.NewContentsReadCodeQualityWritePRRead()
 	if data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil &&
 		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)

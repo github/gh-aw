@@ -1,5 +1,9 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
 	key: "create-issue", fieldName: "CreateIssues",
 	field:       func(cfg *SafeOutputsConfig) **CreateIssuesConfig { return &cfg.CreateIssues },
@@ -12,7 +16,7 @@ var createIssueHandler = staticSafeOutput[CreateIssuesConfig]{
 	repoTarget: func(c *CreateIssuesConfig) *SafeOutputTargetConfig {
 		return &SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: fixedPermissions[CreateIssuesConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	permissions: fixedPermissions[CreateIssuesConfig](permissions.NewIssuesWrite, PermissionIssues),
 	build: func(cfg *SafeOutputsConfig, c *CreateIssuesConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -61,7 +65,7 @@ var createIssueArtifactHandler = staticSafeOutput[CreateIssueArtifactConfig]{
 	beforeMax:   func(c *CreateIssueArtifactConfig) error { return c.ArtifactSizeParseError },
 	constraints: createIssueArtifactConstraints,
 	repoTarget:  (*CreateIssueArtifactConfig).RepoTarget,
-	permissions: fixedPermissions[CreateIssueArtifactConfig](NewPermissionsIssuesWrite),
+	permissions: fixedPermissions[CreateIssueArtifactConfig](permissions.NewIssuesWrite),
 	build: func(_ *SafeOutputsConfig, c *CreateIssueArtifactConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -83,7 +87,7 @@ var closeIssueHandler = staticSafeOutput[CloseIssuesConfig]{
 	parse:       (*Compiler).parseCloseIssuesConfig,
 	constraints: closeIssueConstraints,
 	repoTarget:  (*CloseIssuesConfig).RepoTarget,
-	permissions: fixedPermissions[CloseIssuesConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	permissions: fixedPermissions[CloseIssuesConfig](permissions.NewIssuesWrite, PermissionIssues),
 	build: func(_ *SafeOutputsConfig, c *CloseIssuesConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -114,7 +118,7 @@ var updateIssueHandler = staticSafeOutput[UpdateIssuesConfig]{
 		if staged {
 			return stagedFilterReads(len(c.RequiredLabels) > 0 || c.RequiredTitlePrefix != "")
 		}
-		return NewPermissionsIssuesWrite()
+		return permissions.NewIssuesWrite()
 	},
 	build: func(cfg *SafeOutputsConfig, c *UpdateIssuesConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
@@ -152,7 +156,7 @@ var linkSubIssueHandler = staticSafeOutput[LinkSubIssueConfig]{
 	parse:       (*Compiler).parseLinkSubIssueConfig,
 	constraints: linkSubIssueConstraints,
 	repoTarget:  (*LinkSubIssueConfig).RepoTarget,
-	permissions: fixedPermissions[LinkSubIssueConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	permissions: fixedPermissions[LinkSubIssueConfig](permissions.NewIssuesWrite, PermissionIssues),
 	build: func(_ *SafeOutputsConfig, c *LinkSubIssueConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -176,7 +180,7 @@ var setIssueStatusHandler = staticSafeOutput[SetIssueStatusConfig]{
 	parse:       (*Compiler).parseSetIssueStatusConfig,
 	constraints: setIssueStatusConstraints,
 	repoTarget:  (*SetIssueStatusConfig).RepoTarget,
-	permissions: fixedPermissions[SetIssueStatusConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	permissions: fixedPermissions[SetIssueStatusConfig](permissions.NewIssuesWrite, PermissionIssues),
 	build: func(cfg *SafeOutputsConfig, c *SetIssueStatusConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -203,7 +207,7 @@ var setIssueTypeHandler = staticSafeOutput[SetIssueTypeConfig]{
 	base:        (*SetIssueTypeConfig).SafeOutputBase,
 	parse:       (*Compiler).parseSetIssueTypeConfig,
 	repoTarget:  (*SetIssueTypeConfig).RepoTarget,
-	permissions: filteredPermissions(NewPermissionsIssuesWrite, (*SetIssueTypeConfig).HasIssueFilters),
+	permissions: filteredPermissions(permissions.NewIssuesWrite, (*SetIssueTypeConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *SetIssueTypeConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -227,7 +231,7 @@ var setIssueFieldHandler = staticSafeOutput[SetIssueFieldConfig]{
 	parse:       (*Compiler).parseSetIssueFieldConfig,
 	constraints: setIssueFieldConstraints,
 	repoTarget:  (*SetIssueFieldConfig).RepoTarget,
-	permissions: filteredPermissions(NewPermissionsIssuesWrite, (*SetIssueFieldConfig).HasIssueFilters),
+	permissions: filteredPermissions(permissions.NewIssuesWrite, (*SetIssueFieldConfig).HasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *SetIssueFieldConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -311,7 +315,7 @@ var replaceLabelHandler = staticSafeOutput[ReplaceLabelConfig]{
 	managerOptional: true,
 	constraints:     replaceLabelConstraints,
 	repoTarget:      (*ReplaceLabelConfig).RepoTarget,
-	permissions:     fixedPermissions[ReplaceLabelConfig](NewPermissionsIssuesWritePRWrite, PermissionIssues),
+	permissions:     fixedPermissions[ReplaceLabelConfig](permissions.NewIssuesWritePRWrite, PermissionIssues),
 	build: func(_ *SafeOutputsConfig, c *ReplaceLabelConfig) map[string]any {
 		transitions := make([]map[string]string, 0, len(c.AllowedTransitions))
 		for _, t := range c.AllowedTransitions {
@@ -343,7 +347,7 @@ var assignMilestoneHandler = staticSafeOutput[AssignMilestoneConfig]{
 	outputs:         map[string]string{"assign_milestone_milestone_assigned": "milestone_assigned"},
 	constraints:     assignMilestoneConstraints,
 	repoTarget:      (*AssignMilestoneConfig).RepoTarget,
-	permissions:     fixedPermissions[AssignMilestoneConfig](NewPermissionsIssuesWrite, PermissionIssues),
+	permissions:     fixedPermissions[AssignMilestoneConfig](permissions.NewIssuesWrite, PermissionIssues),
 	build: func(_ *SafeOutputsConfig, c *AssignMilestoneConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
@@ -53,7 +54,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			headApp,
-			NewPermissionsContentsWritePRWrite(),
+			permissions.NewContentsWritePRWrite(),
 			headRepoNameFromSlug(headRepoSlug),
 			headRepoSlug,
 			"Generate GitHub App head token",
@@ -66,7 +67,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 		reviewTokenSteps := c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			pr.Review.GitHubApp,
-			NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionPullRequests: PermissionWrite}),
+			permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionPullRequests: PermissionWrite}),
 			repoName,
 			repoSlug,
 			"Generate GitHub App caution review token",

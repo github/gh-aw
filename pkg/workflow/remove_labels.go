@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var removeLabelsLog = logger.New("workflow:remove_labels")
@@ -38,7 +39,7 @@ func buildRemoveLabelsPermissions(config *RemoveLabelsConfig) *Permissions {
 	if config == nil || config.PullRequests == nil || *config.PullRequests {
 		permMap[PermissionPullRequests] = PermissionWrite
 	}
-	return NewPermissionsFromMap(permMap)
+	return permissions.NewFromMap(permMap)
 }
 
 func validateRemoveLabelsPermissions(config *SafeOutputsConfig) error {

@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var skipConditionsLog = logger.New("workflow:skip_conditions")
@@ -112,7 +113,7 @@ func applySkipConditionsPreActivationPermissions(data *WorkflowData, perms *Perm
 		return perms
 	}
 	if perms == nil {
-		perms = NewPermissions()
+		perms = permissions.New()
 	}
 	perms.Set(PermissionIssues, PermissionRead)
 	perms.Set(PermissionPullRequests, PermissionRead)

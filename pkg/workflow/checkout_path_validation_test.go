@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -162,7 +163,7 @@ func minimalWorkflowData() *WorkflowData {
 		DisplayName: "Test Workflow",
 		Prompt:      PromptConfig{MarkdownContent: "Test content."},
 		Triggers:    TriggerSummary{YAML: "push:"},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -259,11 +260,11 @@ func TestValidateSteeringIssue(t *testing.T) {
 
 func TestValidateSteeringIssuePermissions(t *testing.T) {
 	data := steeringTestData()
-	require.ErrorContains(t, validateSteeringIssuePermissions(data, NewPermissionsContentsRead()), "requires issues: read")
-	require.NoError(t, validateSteeringIssuePermissions(data, NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+	require.ErrorContains(t, validateSteeringIssuePermissions(data, permissions.NewContentsRead()), "requires issues: read")
+	require.NoError(t, validateSteeringIssuePermissions(data, permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues: PermissionRead,
 	})))
-	require.NoError(t, validateSteeringIssuePermissions(data, NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+	require.NoError(t, validateSteeringIssuePermissions(data, permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionIssues: PermissionWrite,
 	})))
 }

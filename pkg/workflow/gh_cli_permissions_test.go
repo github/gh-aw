@@ -519,57 +519,6 @@ func TestInferPermissionsFromShellScripts_GhAPIRepoEnvironments(t *testing.T) {
 		"gh api /repos/.../environments should require environments: read (GitHub App-only)")
 }
 
-// --- mergeInferred ---
-
-// TestMergeInferredPermissions_AddsNewScope verifies that a new inferred scope
-// is added when the existing permissions block does not include it.
-func TestMergeInferredPermissions_AddsNewScope(t *testing.T) {
-	existing := NewPermissionsContentsRead()
-	inferred := map[PermissionScope]PermissionLevel{
-		PermissionPullRequests: PermissionRead,
-	}
-	existing.MergeInferred(inferred)
-	result := existing.RenderToYAML()
-	assert.Contains(t, result, "pull-requests: read")
-	assert.Contains(t, result, "contents: read")
-}
-
-// TestMergeInferredPermissions_DoesNotOverride verifies that an explicitly
-// declared scope is never overridden by inferred values.
-func TestMergeInferredPermissions_DoesNotOverride(t *testing.T) {
-	existing := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionPullRequests: PermissionRead})
-	inferred := map[PermissionScope]PermissionLevel{
-		PermissionPullRequests: PermissionWrite,
-	}
-	existing.MergeInferred(inferred)
-	result := existing.RenderToYAML()
-	assert.Contains(t, result, "pull-requests: read")
-	assert.NotContains(t, result, "pull-requests: write")
-}
-
-// TestMergeInferredPermissions_EmptyInputUnchanged verifies that an empty
-// permissions block stays omitted (no implicit block is created).
-func TestMergeInferredPermissions_EmptyInputUnchanged(t *testing.T) {
-	inferred := map[PermissionScope]PermissionLevel{
-		PermissionPullRequests: PermissionRead,
-	}
-	existing := NewPermissions()
-	existing.MergeInferred(inferred)
-	assert.Empty(t, existing.RenderToYAML())
-}
-
-// TestMergeInferredPermissions_SkipsAppOnlyScopes verifies that GitHub
-// App-only scopes are not added to the job-level permissions block.
-func TestMergeInferredPermissions_SkipsAppOnlyScopes(t *testing.T) {
-	existing := NewPermissionsContentsRead()
-	inferred := map[PermissionScope]PermissionLevel{
-		PermissionCodespaces: PermissionRead, // GitHub App-only
-	}
-	existing.MergeInferred(inferred)
-	result := existing.RenderToYAML()
-	assert.NotContains(t, result, "codespaces")
-}
-
 // --- Agent job integration tests ---
 
 // TestAgentJobPreStepsWriteCommandErrors verifies that when an agent job pre-step

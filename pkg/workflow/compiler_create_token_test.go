@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,7 +23,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 				t.Run(permissions, func(t *testing.T) {
 					compiler := newJobBuilderCompiler()
 
-					job := &Job{Name: jobName, Permissions: NewPermissionsParser(permissions).ToPermissions(), Steps: []string{
+					job := &Job{Name: jobName, Permissions: tokenperms.NewParser(permissions).ToPermissions(), Steps: []string{
 						"      - run: echo before\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 						"      - id: 'create-token'\n        uses: actions/create-github-app-token@v2\n",
 						"      - name: Start MCP Gateway\n        id: start-mcp-gateway\n        run: echo after\n",
@@ -99,7 +100,7 @@ func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "plain", Permissions: NewPermissionsEmpty(), Steps: []string{`      - run: |
+	job := &Job{Name: "plain", Permissions: tokenperms.NewEmpty(), Steps: []string{`      - run: |
           id: create-token
           env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -170,8 +171,8 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 		job  *Job
 	}{
 		{name: "safe outputs", data: &WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &none}}, job: &Job{Name: "agent"}},
-		{name: "workflow permissions", data: &WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}, job: &Job{Name: "agent"}},
-		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}},
+		{name: "workflow permissions", data: &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}, job: &Job{Name: "agent"}},
+		{name: "job permissions", data: &WorkflowData{}, job: &Job{Name: "agent", Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionNone})}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()

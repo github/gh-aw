@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var permissionsValidationLog = logger.New("workflow:permissions_validation")
@@ -99,7 +100,7 @@ func collectRequiredPermissions(toolsets []string, readOnly bool) map[Permission
 		for _, scope := range perms.ReadPermissions {
 			// Skip GitHub App-only permission scopes; these cannot be set via GITHUB_TOKEN
 			// and are validated separately in validateGitHubAppOnlyPermissions.
-			if IsGitHubAppOnlyScope(scope) {
+			if permissions.IsGitHubAppOnlyScope(scope) {
 				if permissionsValidationLog.Enabled() {
 					permissionsValidationLog.Printf("Skipping GitHub App-only scope %s for toolset %s", scope, toolset)
 				}

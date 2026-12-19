@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -312,7 +313,7 @@ func TestGetJobsDependingOnAgent(t *testing.T) {
 // TestBuildMainJobOutputs tests that the output map contains expected keys under various config.
 func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
-		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Permissions: NewPermissionsContentsRead()}
+		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Permissions: permissions.NewContentsRead()}
 		c := NewCompiler()
 		outputs := c.buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
@@ -491,7 +492,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("inferred grants are local to the job", func(t *testing.T) {
 		data := &WorkflowData{
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			PreSteps:    "pre-steps:\n- run: gh issue list",
 		}
 		perms, err := NewCompiler().buildMainJobPermissions(data)
@@ -506,7 +507,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("no scripts returns initial filtered permissions unchanged", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 		}
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
@@ -518,7 +519,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		// Use a pre-step containing a gh write command to trigger the guard.
 		// extractRunScriptsFromSectionYAML expects the YAML wrapped in the section key.
 		data := &WorkflowData{
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",
 		}
 		_, err := c.buildMainJobPermissions(data)
@@ -530,7 +531,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("explicit empty permissions block skips inference", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: NewPermissionsEmpty(),
+			Permissions: permissions.NewEmpty(),
 			PreSteps:    "pre-steps:\n- name: read step\n  run: gh issue list",
 		}
 		perms, err := c.buildMainJobPermissions(data)
@@ -545,7 +546,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
-		data.Permissions = NewPermissionsContentsRead()
+		data.Permissions = permissions.NewContentsRead()
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
@@ -557,7 +558,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
-		data.Permissions = NewPermissionsEmpty()
+		data.Permissions = permissions.NewEmpty()
 		_, err = c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 	})
@@ -568,7 +569,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
-		data.Permissions = NewPermissionsContentsRead()
+		data.Permissions = permissions.NewContentsRead()
 		data.Graders.Graders["loops"].Enabled = &disabled
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)

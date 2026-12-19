@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
@@ -456,9 +457,9 @@ func computeRequestContinuationRoutePermissions(safeOutputs *SafeOutputsConfig, 
 	}
 	switch config.Route {
 	case RequestContinuationRouteIssue:
-		return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
+		return permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
 	case RequestContinuationRouteDispatch:
-		return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionWrite})
+		return permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionWrite})
 	default:
 		return nil
 	}
