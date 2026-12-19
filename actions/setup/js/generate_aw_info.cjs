@@ -227,9 +227,8 @@ async function main(core, ctx, githubClient) {
   if (signature && /^sha256:[0-9a-f]{64}$/.test(signature)) {
     awInfo.split_signature = signature;
     const format = process.env.GH_AW_SPLIT_FORMAT_VERSION;
-    const version = process.env.GH_AW_SPLIT_CALLEE_VERSION || cliVersion;
     if (format && /^[1-9]\d{0,8}$/.test(format)) awInfo.split_format_version = Number(format);
-    if (version && /^[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,199}$/.test(version)) awInfo.split_callee_version = version;
+    if (cliVersion && /^[a-zA-Z0-9][a-zA-Z0-9_.:+-]{0,199}$/.test(cliVersion)) awInfo.split_callee_version = cliVersion;
   }
 
   // Include deployment_state when triggered by a deployment_status event.

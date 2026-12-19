@@ -336,6 +336,42 @@ func TestCommentMemoryLedgerTokenSource(t *testing.T) {
 	}
 }
 
+func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
+	ledger, err := testDecodeLedger(map[string]any{"storage": "comment-memory"})
+	require.NoError(t, err)
+	data := &WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{
+		Comment: &memory.CommentConfig{
+			TargetRepoSlug: "octo/private",
+			GitHubApp: &GitHubAppConfig{
+				AppID:              "${{ vars.MEMORY_CLIENT_ID }}",
+				WorkloadFederation: true,
+			},
+		},
+		Ledger: ledger,
+	}}}
+	compiler := newJobBuilderCompiler()
+
+	agentMint := strings.Join(compiler.buildCommentMemoryAppTokenMintStep(data, "agent", commentMemoryAgentAppTokenStepID), "")
+	require.Contains(t, agentMint, "id: "+commentMemoryAgentAppTokenStepID)
+	require.Contains(t, agentMint, "owner: octo")
+	require.Contains(t, agentMint, "repositories: private")
+	require.Contains(t, commentMemoryGitHubToken(data, commentMemoryAgentAppTokenStepID), "steps."+commentMemoryAgentAppTokenStepID+".outputs.token")
+
+	job, err := compiler.buildPushLedgerChangesJob(data, false)
+	require.NoError(t, err)
+	persistenceSteps := strings.Join(job.Steps, "")
+	require.Contains(t, persistenceSteps, "id: "+commentMemoryLedgerAppTokenStepID)
+	require.Contains(t, persistenceSteps, "owner: octo")
+	require.Contains(t, persistenceSteps, "repositories: private")
+	require.Contains(t, persistenceSteps, "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryLedgerAppTokenStepID+".outputs.token }}")
+	require.Contains(t, persistenceSteps, `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
+
+	var projection strings.Builder
+	require.NoError(t, compiler.generateLedgerProjectionStep(&projection, data))
+	require.Contains(t, projection.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ steps."+commentMemoryAgentAppTokenStepID+".outputs.token }}")
+	require.Contains(t, projection.String(), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
+}
+
 func TestCommentMemoryConfigWrittenOncePerJob(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

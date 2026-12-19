@@ -41,7 +41,7 @@ The user requested support for guard policies in the MCP gateway configuration, 
 
 ### 1. Type Hierarchy
 
-```
+```text
 GitHubToolConfig (GitHub-specific)
   ├── Repos: GitHubReposScope (string or []any)
   └── MinIntegrity: GitHubIntegrityLevel (enum)
@@ -305,7 +305,7 @@ Workflow frontmatter is parsed into `GitHubToolConfig`, validated in `pkg/workfl
 
 The implementation returns error messages that identify the invalid field, the invalid value, and the expected format:
 
-```
+```text
 invalid guard policy: repository pattern 'Owner/Repo' must be lowercase
 
 invalid guard policy: repository pattern 'owner/re*po' has wildcard in the middle.

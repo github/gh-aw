@@ -598,6 +598,16 @@ func lifecycleStaged(runtime *runtime) bool {
 	return runtime.Getenv("GH_AW_SAFE_OUTPUTS_STAGED") == "true" || runtime.Getenv("GH_AW_CLAIM_ADAPTER_STAGED") == "true"
 }
 
+func reportFinishOutcome(runtime *runtime, outcome string) error {
+	if err := runtime.SetOutput("work_queue_outcome", outcome); err != nil {
+		return err
+	}
+	if outcome == "failed" {
+		runtime.Warning("Work queue Claim did not complete; the queue transaction may have succeeded but the worker result is failed. Check safe-output staging and the Claim outcome.")
+	}
+	return nil
+}
+
 // runFinishStep is `work-queue step finish`.
 func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) error {
 	event, err := runtime.Event()
@@ -678,7 +688,7 @@ func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) er
 	if published.Committed && prepared != nil {
 		results = continuationResults(published.State, prepared.continuations)
 	}
-	if err := runtime.SetOutput("work_queue_outcome", outcome); err != nil {
+	if err := reportFinishOutcome(runtime, outcome); err != nil {
 		return err
 	}
 	progress := "nothing to finish"
@@ -708,7 +718,7 @@ func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) er
 		return err
 	}
 	if policy != nil {
-		client, err := runtime.GitHub(tokenQueue)
+		client, err := runtime.GitHub(tokenProjector)
 		if err != nil {
 			runtime.Warning("Work queue Issue projection failed: " + err.Error())
 		} else {
