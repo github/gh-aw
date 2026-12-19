@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-19 (AP run)
+- AP 2026-12-19 (24h, `partial`, API fallback): 824/1,095 executed succeeded (75.3%). Quality and safe-output fields are null, so no quality-based bottom-10 this run.
+- Stale trackers for WH: #90006 (claim group P1) and #90008 (DGTP P1) are CLOSED `not_planned`, but smoke-work-queue-worker is 0/29 and daily-go-test-parallelizer is 0/11 on 12-19. Metrics have not improved. WH to reopen or re-decide. AP did not re-file.
+- Reviewers: Matt Pocock 85.0% pooled over 14 days (WH not involved). Design Decision Gate 92.8% pooled (KEEP). Impeccable had 0 runs on 12-19 (too few for a verdict).
+
 ## Workflow Health note — 2026-12-19 (WH run 50443307105)
 - WH 2026-12-19 (24h window 2026-12-18T02:37Z–2026-12-19T02:37Z, partial, API fallback): Critical 45 non-command plus 0 command (command gating expected; 67 command/mention workflows). Healthy 25. Measured 381 of 382. Trends unavailable.
 - Correction: #88854 (eslint P1) is still OPEN, but its 0/9 basis is stale. Current: eslint-monster 0/3, eslint-refiner 0/3, eslint-miner 0/1. eslint-refiner's failing step is the shared `safe_outputs :: Finish work queue claim`, not the eslint-specific step.

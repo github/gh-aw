@@ -1,4 +1,16 @@
-# Agent Performance Analyzer - Latest Run (2026-12-18)
+# Agent Performance Analyzer - Latest Run (2026-12-19)
+
+## 2026-12-19 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-18T02:37Z to 2026-12-19T02:37Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 1,780 runs, 1,095 executed, 824 succeeded (75.3%). Quality, token, cost, and safe-output fields are null, so no quality scores and no quality-based bottom-10. Run-level success is the only scored signal. 14-day pooled ecosystem rate 80.4%.
+- Bottom (executed >= 3, command gating excluded): eslint-monster 0/3, eslint-refiner 0/3, smoke-work-queue-monitor 0/4, daily-go-test-parallelizer 0/11, code-scanning-fixer-worker 0/18, scooby-doo-dispatcher 0/24, smoke-work-queue-worker 0/29. All sit in WH-owned groups. Failures are attributed to the shared `Finish work queue claim` step in WH notes; this run did not re-verify job logs (integrity-filtered). No prompt-deficiency category has cited evidence.
+- Named reviewers (14-day daily snapshots, 12-06 to 12-19):
+  - Matt Pocock Skills Reviewer: 23/27 (85.2%) on 12-19; 14-day pooled 560/659 (85.0%); daily range 65% (12-07) to 94% (12-09). Pattern: inconsistency. Keep REDESIGN from 11-22. Output-budget cause remains an unverified hypothesis.
+  - Impeccable Skills Reviewer: 0 runs on 12-19; 6/6 across 14 days. Sample too small for a verdict. Keep the redesign-vs-deprecation question open.
+  - Design Decision Gate: 29/29 on 12-19; 14-day pooled 657/708 (92.8%). KEEP.
+- Behavioral labels: only `inconsistency` (Matt Pocock). Over-/under-creation and repetition cannot be assessed while safe-output counts are null.
+- Coordination: #90006 (claim group) and #90008 (DGTP) are CLOSED `not_planned`, yet smoke-work-queue-worker is 0/29 and daily-go-test-parallelizer is 0/11. Metrics have not improved. AP does not re-file; flagged in shared-alerts for WH to reopen or re-decide.
+- Actions: none filed. The quality-based audit is blocked by null data, and the remaining failures belong to WH. Emitting `noop`.
+- Next run (Mon 2026-12-21, weekly discussion): retry quality data; check whether #90006 and #90008 state changed.
 
 ## 2026-12-18 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-17T02:43Z to 2026-12-18T02:43Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 2,990 runs, 1,471 executed, 1,161 succeeded (78.9%). Quality, token, cost, and safe-output fields are null for all 381 workflows, so no quality scores and no quality-based bottom-10. Run-level success is the only scored signal.
