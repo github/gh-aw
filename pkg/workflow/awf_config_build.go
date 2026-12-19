@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -572,7 +573,7 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 		return ""
 	}
 	stepTimeout := strings.TrimSpace(resolveStepTimeoutValue(workflowData))
-	if !isExpression(stepTimeout) {
+	if !conditions.IsExpression(stepTimeout) {
 		return ""
 	}
 	return stepTimeout

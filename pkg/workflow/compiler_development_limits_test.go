@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
@@ -57,7 +58,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 			if tc.expression != "" {
 				assert.Equal(t, tc.expression, env[awfMaxAICreditsVarName])
 				assert.Equal(t, tc.expression, result.Budgets.MaxAICredits.Expression)
-			} else if isExpression(tc.daily) && tc.explicit {
+			} else if conditions.IsExpression(tc.daily) && tc.explicit {
 				assert.Equal(t, tc.daily, env[awfMaxAICreditsVarName])
 				assert.Equal(t, tc.daily, result.Budgets.MaxAICredits.Expression)
 			}

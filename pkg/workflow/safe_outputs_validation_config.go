@@ -154,6 +154,7 @@ var ValidationConfig = map[string]TypeValidationConfig{
 			"draft":          {Type: "boolean"},
 			"repo":           {Type: "string", MaxLength: 256}, // Optional: target repository in format "owner/repo"
 			"temporary_id":   {Type: "string", Pattern: "^#?aw_[A-Za-z0-9_]{3,12}$"},
+			"artifacts":      {Type: "array"},
 		},
 	},
 	"add_labels": {

@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")
@@ -202,7 +203,7 @@ func validateStringEnumField(configData map[string]any, fieldName string, allowe
 		return
 	}
 	// GitHub Actions expressions are validated at runtime by the handler.
-	if containsExpression(strVal) {
+	if conditions.ContainsExpression(strVal) {
 		if debugLog != nil {
 			debugLog.Printf("%s value is a GitHub Actions expression, skipping compile-time enum validation", fieldName)
 		}

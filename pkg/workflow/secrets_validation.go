@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var secretsValidationLog = logger.New("workflow:secrets_validation")
@@ -11,7 +12,7 @@ var secretsValidationLog = logger.New("workflow:secrets_validation")
 // secretsExpressionPattern matches GitHub Actions secrets expressions for jobs.secrets validation.
 // Pattern matches: ${{ secrets.NAME }} or ${{ secrets.NAME1 || secrets.NAME2 }}
 // This is the same pattern used in the github_token schema definition ($defs/github_token).
-var secretsExpressionPattern = credentialExpressionPattern(false, false, false)
+var secretsExpressionPattern = conditions.CredentialExpressionPattern(false, false, false)
 
 // validateSecretsExpression validates that a value is a proper GitHub Actions secrets expression.
 // Returns an error if the value is not in the format: ${{ secrets.NAME }} or ${{ secrets.NAME || secrets.NAME2 }}

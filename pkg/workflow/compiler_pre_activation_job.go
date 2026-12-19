@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -196,13 +197,13 @@ func (c *compilerInputs) injectPreActivationOnSteps(data *WorkflowData, steps, c
 	return c.appendActivationHooksPreActivationSteps(data, steps)
 }
 
-func buildPreActivationActivatedConditions(data *WorkflowData, needsPermissionCheck bool) []ConditionNode {
+func buildPreActivationActivatedConditions(data *WorkflowData, needsPermissionCheck bool) []cond.ConditionNode {
 	conditions := buildPreActivationMembershipAndTimeConditions(data, needsPermissionCheck)
 	conditions = appendPreActivationCondition(conditions, data.Triggers.IssueStatusFilter != nil, "check_issue_status", "status_match")
 	return append(conditions, buildPreActivationSkipAndCommandConditions(data)...)
 }
 
-func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPermissionCheck bool) []ConditionNode {
+func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPermissionCheck bool) []cond.ConditionNode {
 	conditions := appendPreActivationCondition(nil, needsPermissionCheck && len(data.Connectors.WebhookSubscriptions) == 0, constants.CheckMembershipStepID, constants.IsTeamMemberOutput)
 	if len(data.Connectors.WebhookSubscriptions) > 0 {
 		conditions = append(conditions, BuildComparison(
@@ -217,12 +218,12 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 	return appendPreActivationCondition(conditions, usesPreActivationWorkQueueBackoff(data), constants.CheckWorkQueueBackoffStepID, constants.WorkQueueBackoffOkOutput)
 }
 
-func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []ConditionNode {
+func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []cond.ConditionNode {
 	conditions := appendSkipConditionsActivatedConditions(nil, data)
 	return appendPreActivationCondition(conditions, data.Triggers.Commands.Slash.Enabled(), constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput)
 }
 
-func appendPreActivationCondition(conditions []ConditionNode, enabled bool, stepID constants.StepID, outputName string) []ConditionNode {
+func appendPreActivationCondition(conditions []cond.ConditionNode, enabled bool, stepID constants.StepID, outputName string) []cond.ConditionNode {
 	if !enabled {
 		return conditions
 	}
@@ -233,18 +234,18 @@ func appendPreActivationCondition(conditions []ConditionNode, enabled bool, step
 	))
 }
 
-func buildPreActivationActivatedExpression(data *WorkflowData, conditions []ConditionNode) (string, error) {
+func buildPreActivationActivatedExpression(data *WorkflowData, conditions []cond.ConditionNode) (string, error) {
 	activatedNode, err := buildPreActivationActivatedNode(data, conditions)
 	if err != nil {
 		return "", err
 	}
-	if literal, ok := activatedNode.(*StringLiteralNode); ok {
+	if literal, ok := activatedNode.(*cond.StringLiteralNode); ok {
 		return fmt.Sprintf("%q", literal.Value), nil
 	}
 	return fmt.Sprintf("${{ %s }}", activatedNode.Render()), nil
 }
 
-func buildPreActivationActivatedNode(data *WorkflowData, conditions []ConditionNode) (ConditionNode, error) {
+func buildPreActivationActivatedNode(data *WorkflowData, conditions []cond.ConditionNode) (cond.ConditionNode, error) {
 	// Build the final expression.
 	if len(conditions) == 0 {
 		// Pre-activation was created solely for on.steps injection.
@@ -261,7 +262,7 @@ func buildPreActivationActivatedNode(data *WorkflowData, conditions []ConditionN
 		}
 		return nil, errors.New("developer error: pre-activation job created without activation checks or custom steps")
 	}
-	var activatedNode ConditionNode
+	var activatedNode cond.ConditionNode
 	for i, condition := range conditions {
 		if i == 0 {
 			activatedNode = condition
@@ -354,8 +355,8 @@ func combinePreActivationIfCondition(guard, jobIfCondition string) string {
 		return guard
 	}
 	return RenderCondition(BuildAnd(
-		&ExpressionNode{Expression: guard},
-		&ExpressionNode{Expression: jobIfCondition},
+		&cond.ExpressionNode{Expression: guard},
+		&cond.ExpressionNode{Expression: jobIfCondition},
 	))
 }
 
@@ -371,7 +372,7 @@ func combinePreActivationIfCondition(guard, jobIfCondition string) string {
 func buildLabelNamesCondition(labelNames []string) string {
 	// Pass through events without a label payload.
 	// github.event.label is null for workflow_dispatch, push, schedule, etc.
-	noLabelEvent := ConditionNode(BuildEquals(
+	noLabelEvent := cond.ConditionNode(BuildEquals(
 		BuildPropertyAccess("github.event.label"),
 		BuildNullLiteral(),
 	))

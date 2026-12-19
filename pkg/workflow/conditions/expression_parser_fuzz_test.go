@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package conditions
 
 import (
 	"strings"
@@ -134,7 +134,7 @@ func FuzzExpressionParser(f *testing.F) {
 		// and random strings to test the parser
 
 		// This should never panic, even on malformed input
-		err := validateExpressionSafety(content)
+		err := ValidateExpressionSafety(content)
 
 		// We don't assert on the error value here because we want to
 		// find cases where the function panics or behaves unexpectedly.
@@ -153,7 +153,7 @@ func FuzzExpressionParser(f *testing.F) {
 		if err != nil {
 			// The error should be non-empty
 			if err.Error() == "" {
-				t.Errorf("validateExpressionSafety returned error with empty message")
+				t.Errorf("ValidateExpressionSafety returned error with empty message")
 			}
 		}
 	})

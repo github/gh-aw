@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // preprocessBoolFieldAsString converts the value of a boolean config field
@@ -34,7 +35,7 @@ func preprocessBoolFieldAsString(configData map[string]any, fieldName string, de
 				debugLog.Printf("Converted %s bool to string before unmarshaling", fieldName)
 			}
 		case string:
-			if !isExpression(v) {
+			if !conditions.IsExpression(v) {
 				return fmt.Errorf("field %q must be a boolean or a GitHub Actions expression (e.g. '${{ inputs.flag }}'), got string %q", fieldName, v)
 			}
 		}
@@ -79,7 +80,7 @@ func preprocessIntFieldAsString(configData map[string]any, fieldName string, deb
 				debugLog.Printf("Converted %s uint64 to string before unmarshaling", fieldName)
 			}
 		case string:
-			if !isExpression(v) {
+			if !conditions.IsExpression(v) {
 				return fmt.Errorf("field %q must be an integer or a GitHub Actions expression (e.g. '${{ inputs.max }}'), got string %q", fieldName, v)
 			}
 		}
@@ -104,7 +105,7 @@ func preprocessStringArrayFieldAsTemplatable(configData map[string]any, fieldNam
 	}
 	if val, exists := configData[fieldName]; exists {
 		if s, ok := val.(string); ok {
-			if !isExpression(s) {
+			if !conditions.IsExpression(s) {
 				var exampleExpr string
 				if strings.Contains(fieldName, "-") {
 					exampleExpr = fmt.Sprintf("${{ inputs['%s'] }}", fieldName)

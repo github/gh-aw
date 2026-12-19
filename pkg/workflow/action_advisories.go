@@ -596,6 +596,26 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 	return "", "imprecise version comment and no precise " + CacheFileName + " entry"
 }
 
+// extractSHAFromPinnedRef parses the SHA from a pinned action reference string.
+// The format produced by formatActionReference is "repo@sha # version".
+// Returns the SHA string, or empty string if it cannot be parsed.
+func extractSHAFromPinnedRef(pinned string) string {
+	// Find the @ separator between repo and sha
+	_, afterAt, found := strings.Cut(pinned, "@")
+	if !found {
+		return ""
+	}
+	// Strip the "# version" comment
+	if commentIdx := strings.Index(afterAt, " #"); commentIdx >= 0 {
+		afterAt = strings.TrimSpace(afterAt[:commentIdx])
+	}
+	// Validate it looks like a full SHA (40 hex chars)
+	if gitutil.IsValidFullSHA(afterAt) {
+		return afterAt
+	}
+	return ""
+}
+
 func isPreciseAdvisoryVersion(version string) bool {
 	if version == "" {
 		return false
@@ -720,6 +740,23 @@ func advisoryRangeContainsDetailed(versionRange, version string) (matched, suppo
 		}
 	}
 	return true, true
+}
+
+func matchesVersionComparison(version, operator, bound string) bool {
+	comparison := semverutil.Compare(version, bound)
+	switch operator {
+	case ">=":
+		return comparison >= 0
+	case "<=":
+		return comparison <= 0
+	case ">":
+		return comparison > 0
+	case "<":
+		return comparison < 0
+	case "=", "":
+		return comparison == 0
+	}
+	return false
 }
 
 func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {

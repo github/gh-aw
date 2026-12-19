@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/importinpututil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var stepTypesLog = logger.New("workflow:step_types")
@@ -160,7 +161,7 @@ func parseStepContinueOnError(val any) *TemplatableBool {
 		templatableValue := TemplatableBool(strconv.FormatBool(value))
 		return &templatableValue
 	case string:
-		if value == "true" || value == "false" || isExpression(value) {
+		if value == "true" || value == "false" || conditions.IsExpression(value) {
 			templatableValue := TemplatableBool(value)
 			return &templatableValue
 		}

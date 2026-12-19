@@ -50,23 +50,6 @@ func checkCompilerVersion(constraint string, version *string) error {
 	return nil
 }
 
-func matchesVersionComparison(version, operator, bound string) bool {
-	comparison := semverutil.Compare(version, bound)
-	switch operator {
-	case ">=":
-		return comparison >= 0
-	case "<=":
-		return comparison <= 0
-	case ">":
-		return comparison > 0
-	case "<":
-		return comparison < 0
-	case "=", "":
-		return comparison == 0
-	}
-	return false
-}
-
 type compilerBuild struct {
 	version string
 	release bool

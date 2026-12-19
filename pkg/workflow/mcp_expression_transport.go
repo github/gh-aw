@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const mcpExpressionEnvPrefix = "GH_AW_MCP_EXPR_"
@@ -45,7 +46,7 @@ func replaceMCPExpressions(value string, preserveLegacy bool) (string, map[strin
 		normalized := normalizeMCPShellReferences(legacy)
 		// A gateway reference cannot share a transported value: the runtime
 		// rejects references left after substitution to prevent second-pass expansion.
-		if !ExpressionPattern.MatchString(legacy) &&
+		if !conditions.ExpressionPattern.MatchString(legacy) &&
 			!strings.Contains(normalized, `\${GH_AW_MCP_ENV_`) &&
 			!strings.Contains(normalized, `\${`+mcpExpressionEnvPrefix) {
 			maps.Copy(bindings, ExtractSecretsFromValue(value))
@@ -53,7 +54,7 @@ func replaceMCPExpressions(value string, preserveLegacy bool) (string, map[strin
 			return legacy, bindings
 		}
 	}
-	return ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
 		if _, ok := actionslanguageservice.WrappedExpression(full); !ok {
 			return full
 		}

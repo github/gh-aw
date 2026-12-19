@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
-	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var actionPinsLog = logger.New("workflow:action_pins")
@@ -25,7 +24,7 @@ const exactPinMappingMarker = "__gh_aw_exact_pin__"
 
 // Type aliases — callers within pkg/workflow use these names directly.
 
-type ActionYAMLInput = model.ActionYAMLInput
+type ActionYAMLInput = actionpins.ActionYAMLInput
 
 // ActionPin is the pinned GitHub Action type from pkg/actionpins.
 type ActionPin = actionpins.ActionPin
@@ -52,6 +51,26 @@ func formatActionReference(repo, sha, version string) string {
 // formatActionCacheKey generates a cache key for action resolution.
 func formatActionCacheKey(repo, version string) string {
 	return actionpins.FormatCacheKey(repo, version)
+}
+
+// PruneOrphanedEntries removes unreferenced pins except for compiler-generated
+// actions. An empty reference set skips pruning.
+func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) int {
+	// Core steps, coverage and CodeQL uploads, and runtime setup can be
+	// generated without a corresponding action reference in the markdown.
+	prefixes := []string{
+		"actions/cache/",
+		"actions/checkout",
+		"actions/github-script",
+		"actions/upload-code-coverage",
+		"github/codeql-action/upload-sarif",
+	}
+	for _, runtime := range knownRuntimes {
+		if runtime.ActionRepo != "" {
+			prefixes = append(prefixes, runtime.ActionRepo)
+		}
+	}
+	return c.pruneOrphanedEntries(referencedKeys, prefixes)
 }
 
 // extractActionRepo extracts the action repository from a uses string.

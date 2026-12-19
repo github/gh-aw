@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -378,7 +379,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		if jobConfig.If != "" {
 			// If user provided a custom condition, combine it with the base condition
 			userConditionStr := c.extractExpressionFromIfString(jobConfig.If)
-			userCondition := &ExpressionNode{Expression: userConditionStr}
+			userCondition := &cond.ExpressionNode{Expression: userConditionStr}
 			job.If = RenderCondition(BuildAnd(baseCondition, userCondition))
 		} else {
 			job.If = RenderCondition(baseCondition)
@@ -469,7 +470,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 					if condition != "" {
 						stepCondition := condition
 						if typedStep.If != "" {
-							stepCondition += " && (" + stripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
+							stepCondition += " && (" + cond.StripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
 						}
 						typedStep.If = stepCondition
 					}
@@ -529,7 +530,7 @@ func safeJobUnstagedCondition(global, local *TemplatableBool) string {
 			return "false"
 		}
 		if isTemplatableStagedExpression(staged) {
-			conditions = append(conditions, "format('{0}', "+stripExpressionWrapper(string(*staged))+") != 'true'")
+			conditions = append(conditions, "format('{0}', "+cond.StripExpressionWrapper(string(*staged))+") != 'true'")
 		}
 	}
 	return strings.Join(conditions, " && ")

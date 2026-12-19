@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,7 @@ func findGitHubEventRunExpressions(lockContent []byte) ([]string, error) {
 
 	var violations []string
 	for _, runContent := range extractRunBlocks(workflow) {
-		for _, expression := range InlineExpressionPattern.FindAllString(runContent, -1) {
+		for _, expression := range conditions.InlineExpressionPattern.FindAllString(runContent, -1) {
 			if strings.Contains(expression, "github.event.") {
 				violations = append(violations, expression)
 			}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -98,7 +99,7 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					_, redaction := find("Redact secrets in detection logs")
 					skippedGuard := map[string]string{"steps.detection_guard.outputs.run_detection": ""}
 					for _, step := range []map[string]any{redaction, skipped, conclusion} {
-						condition, err := ParseExpression(step["if"].(string))
+						condition, err := conditions.ParseExpression(step["if"].(string))
 						require.NoError(t, err)
 						require.False(t, evaluateDetectionRedactionGate(t, condition, skippedGuard), "%s must skip when detection_guard emits no output", step["name"])
 					}

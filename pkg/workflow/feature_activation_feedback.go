@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -127,7 +128,7 @@ func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissio
 	}
 }
 
-func withReactionCleanupCondition(data *WorkflowData, condition ConditionNode) ConditionNode {
+func withReactionCleanupCondition(data *WorkflowData, condition conditions.ConditionNode) conditions.ConditionNode {
 	if !reactionCleanupEnabled(data) {
 		return condition
 	}

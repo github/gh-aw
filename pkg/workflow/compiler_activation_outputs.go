@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -131,12 +132,12 @@ func (c *compilerInputs) configureActivationNeedsAndCondition(ctx *activationJob
 			BuildStringLiteral("true"),
 		)
 		if data.If != "" && c.referencesCustomJobOutputs(data.If, data.Jobs) && len(customJobsBeforeActivation) > 0 {
-			unwrappedIf := stripExpressionWrapper(data.If)
-			ifExpr := &ExpressionNode{Expression: unwrappedIf}
+			unwrappedIf := conditions.StripExpressionWrapper(data.If)
+			ifExpr := &conditions.ExpressionNode{Expression: unwrappedIf}
 			ctx.activationCondition = RenderCondition(BuildAnd(activatedExpr, ifExpr))
 		} else if data.If != "" && !c.referencesCustomJobOutputs(data.If, data.Jobs) {
-			unwrappedIf := stripExpressionWrapper(data.If)
-			ifExpr := &ExpressionNode{Expression: unwrappedIf}
+			unwrappedIf := conditions.StripExpressionWrapper(data.If)
+			ifExpr := &conditions.ExpressionNode{Expression: unwrappedIf}
 			ctx.activationCondition = RenderCondition(BuildAnd(activatedExpr, ifExpr))
 		} else {
 			ctx.activationCondition = RenderCondition(activatedExpr)
@@ -291,7 +292,7 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 const workQueueAssignmentSettledOutput = "work_queue_assignment_settled"
 
 // workQueueAssignmentOpenCondition gates worker jobs that must not run for a settled assignment.
-func workQueueAssignmentOpenCondition() ConditionNode {
+func workQueueAssignmentOpenCondition() conditions.ConditionNode {
 	return BuildNotEquals(BuildPropertyAccess("needs."+string(constants.ActivationJobName)+".outputs."+workQueueAssignmentSettledOutput), BuildStringLiteral("true"))
 }
 

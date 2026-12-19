@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/importinpututil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var expressionExtractionLog = logger.New("workflow:expression_extraction")
@@ -132,7 +133,7 @@ func transformActivationOutputs(source string) string {
 	})
 }
 
-var experimentNameRegex = contextAccessPattern("experiments", 1, 1, false)
+var experimentNameRegex = conditions.ContextAccessPattern("experiments", 1, 1, false)
 
 func ExperimentEnvVarName(experimentName string) string {
 	return "GH_AW_EXPERIMENTS_" + normalizeJobNameForEnvVar(experimentName)
@@ -186,7 +187,7 @@ func transformExperimentsExpression(source string) string {
 		operand = expression.Child(0)
 	}
 	path, ok := actionslanguageservice.Reference(operand)
-	if !ok || len(path) != 2 || path[0] != "experiments" || !namedAccessPath(path) {
+	if !ok || len(path) != 2 || path[0] != "experiments" || !conditions.NamedAccessPath(path) {
 		return source
 	}
 	return actionslanguageservice.RewriteReferences(normalized, func(path []string) (string, bool) {
@@ -230,7 +231,7 @@ var simpleIdentifierRegex = actionslanguageservice.Pattern{Whole: true, Unwrappe
 		return nil
 	}
 	for _, part := range path {
-		if !secretIdentifier(part) {
+		if !conditions.SecretIdentifier(part) {
 			return nil
 		}
 	}
@@ -288,7 +289,7 @@ func (e *ExpressionExtractor) generateEnvVarName(content string) string {
 }
 
 func (e *ExpressionExtractor) ReplaceExpressionsWithEnvVars(markdown string) string {
-	return ExpressionPattern.ReplaceAllStringFunc(markdown, func(original string) string {
+	return conditions.ExpressionPattern.ReplaceAllStringFunc(markdown, func(original string) string {
 		if mapping, ok := e.mappings[original]; ok {
 			return "__" + mapping.EnvVar + "__"
 		}
@@ -327,8 +328,8 @@ func SubstituteImportInputs(content string, importInputs map[string]any) string 
 			return match
 		}
 	}
-	result := AWInputsExpressionPattern.ReplaceAllStringFunc(content, substitute(AWInputsExpressionPattern))
-	return AWImportInputsExpressionPattern.ReplaceAllStringFunc(result, substitute(AWImportInputsExpressionPattern))
+	result := conditions.AWInputsExpressionPattern.ReplaceAllStringFunc(content, substitute(conditions.AWInputsExpressionPattern))
+	return conditions.AWImportInputsExpressionPattern.ReplaceAllStringFunc(result, substitute(conditions.AWImportInputsExpressionPattern))
 }
 
 func marshalImportInputValue(value any) string {

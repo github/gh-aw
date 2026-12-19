@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -58,7 +59,7 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 		return nil
 	}
 	mode := config.Mode
-	if hasExpressionMarker(mode) {
+	if conditions.HasExpressionMarker(mode) {
 		return NewValidationError(
 			"tools.playwright.mode",
 			mode,

@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsRuntimeLog = logger.New("workflow:safe_outputs_runtime")
@@ -60,7 +61,7 @@ func usesPatchesAndCheckouts(safeOutputs *SafeOutputsConfig) bool {
 // or push_to_pull_request_branch output will actually be processed, so the condition is the
 // OR of whichever of those two safe outputs are configured. Callers should only invoke this
 // when at least one of the two is configured (the default branch assumes push_to_pull_request_branch).
-func buildPRCheckoutCondition(safeOutputs *SafeOutputsConfig) ConditionNode {
+func buildPRCheckoutCondition(safeOutputs *SafeOutputsConfig) conditions.ConditionNode {
 	switch {
 	case safeOutputs.CreatePullRequests != nil && safeOutputs.PushToPullRequestBranch != nil:
 		return BuildOr(

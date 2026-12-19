@@ -57,6 +57,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -345,7 +346,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		} else if blockedUsers, ok := configMap["blocked-users"].([]string); ok {
 			config.BlockedUsers = blockedUsers
 		} else if blockedUsersStr, ok := configMap["blocked-users"].(string); ok {
-			if hasExpressionMarker(blockedUsersStr) {
+			if conditions.HasExpressionMarker(blockedUsersStr) {
 				config.BlockedUsersExpr = blockedUsersStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
@@ -362,7 +363,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		} else if approvalLabels, ok := configMap["approval-labels"].([]string); ok {
 			config.ApprovalLabels = approvalLabels
 		} else if approvalLabelsStr, ok := configMap["approval-labels"].(string); ok {
-			if hasExpressionMarker(approvalLabelsStr) {
+			if conditions.HasExpressionMarker(approvalLabelsStr) {
 				config.ApprovalLabelsExpr = approvalLabelsStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
@@ -379,7 +380,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		} else if trustedUsers, ok := configMap["trusted-users"].([]string); ok {
 			config.TrustedUsers = trustedUsers
 		} else if trustedUsersStr, ok := configMap["trusted-users"].(string); ok {
-			if hasExpressionMarker(trustedUsersStr) {
+			if conditions.HasExpressionMarker(trustedUsersStr) {
 				config.TrustedUsersExpr = trustedUsersStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
@@ -608,7 +609,7 @@ func parseTemplatableInt32Tool(val any) *TemplatableInt32 {
 	case float64:
 		s = strconv.Itoa(int(v))
 	case string:
-		if !isExpression(v) {
+		if !conditions.IsExpression(v) {
 			return nil // reject non-expression strings
 		}
 		s = v

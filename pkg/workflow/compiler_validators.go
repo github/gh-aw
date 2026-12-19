@@ -14,8 +14,18 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
 )
+
+// Preserve compiler diagnostics for structured errors, leaving parser errors intact.
+func wrapConditionValidationError(err error) error {
+	var e *conditions.ValidationError
+	if errors.As(err, &e) {
+		return NewValidationError(e.Field, e.Value, e.Reason, e.Suggestion)
+	}
+	return err
+}
 
 // validateExpressions checks expression safety and runtime-import file references
 // embedded in the workflow's markdown content. It is the first validator called in
@@ -23,7 +33,7 @@ import (
 func (c *compilerInputs) validateExpressions(workflowData *WorkflowData, markdownPath string) error {
 	// Both checks need the original values, before any dry-run filtering.
 	env := parseEnvYAMLSection(workflowData.Env.YAML)
-	if err := validateTopLevelEnvExpressions(env); err != nil {
+	if err := wrapConditionValidationError(conditions.ValidateTopLevelEnvExpressions(env)); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -44,7 +54,7 @@ func (c *compilerInputs) validateExpressions(workflowData *WorkflowData, markdow
 	if !c.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
-	if err := validateExpressionSafety(markdownForAllowlist); err != nil {
+	if err := wrapConditionValidationError(conditions.ValidateExpressionSafety(markdownForAllowlist)); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
@@ -267,7 +277,8 @@ func (c *compilerInputs) validateToolConfiguration(engines engineBinding, workfl
 		if cfg.CreateIssueArtifact != nil {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-issue-artifact requires threat detection with an AI engine enabled", nil)
 		}
-		if cfg.CreatePullRequestArtifact != nil {
+		if cfg.CreatePullRequestArtifact != nil ||
+			(cfg.CreatePullRequests != nil && cfg.CreatePullRequests.EffectiveMaxArtifacts() > 0) {
 			return formatCompilerError(markdownPath, "error", "safe-outputs.create-pull-request-artifact requires threat detection with an AI engine enabled", nil)
 		}
 	}

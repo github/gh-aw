@@ -14,7 +14,7 @@
 //   - pip_validation.go: Python package validation
 //   - npm_validation.go: NPM package validation
 //   - docker_validation.go: Docker image validation
-//   - expression_safety_validation.go: GitHub Actions expression security
+//   - conditions: GitHub Actions expression syntax and security
 //   - engine_validation.go: AI engine configuration validation
 //   - mcp_config_validation.go: MCP server configuration validation
 //   - template_validation.go: Template structure validation

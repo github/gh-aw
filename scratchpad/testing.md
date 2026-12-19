@@ -226,19 +226,19 @@ Fuzz tests use Go's built-in fuzzing support to test functions with randomly gen
 **Running Fuzz Tests:**
 ```bash
 # Run expression parser fuzz test for 10 seconds
-go test -fuzz=FuzzExpressionParser -fuzztime=10s ./pkg/workflow/
+go test -fuzz=FuzzExpressionParser -fuzztime=10s ./pkg/workflow/conditions/
 
 # Run for extended duration (1 minute)
-go test -fuzz=FuzzExpressionParser -fuzztime=1m ./pkg/workflow/
+go test -fuzz=FuzzExpressionParser -fuzztime=1m ./pkg/workflow/conditions/
 
 # Run seed corpus only (no fuzzing)
-go test -run FuzzExpressionParser ./pkg/workflow/
+go test -run FuzzExpressionParser ./pkg/workflow/conditions/
 ```
 
 **Available Fuzz Tests:**
 - **FuzzParseFrontmatter** (`pkg/parser/frontmatter_fuzz_test.go`): Tests YAML frontmatter parsing for edge cases and malformed input
 - **FuzzScheduleParser** (`pkg/parser/schedule_parser_fuzz_test.go`): Tests cron schedule parsing for edge cases
-- **FuzzExpressionParser** (`pkg/workflow/expression_parser_fuzz_test.go`): Tests GitHub expression validation against injection attacks
+- **FuzzExpressionParser** (`pkg/workflow/conditions/expression_parser_fuzz_test.go`): Tests GitHub expression validation against injection attacks
   - 59 seed cases covering allowed expressions, malicious injections, and edge cases
   - Validates security controls against secret injection, script tags, command injection
   - Ensures parser handles malformed input without panic
@@ -263,7 +263,7 @@ go test -run FuzzExpressionParser ./pkg/workflow/
 Fuzz tests can be run in CI with time limits:
 ```yaml
 - name: Fuzz test expression parser
-  run: go test -fuzz=FuzzExpressionParser -fuzztime=30s ./pkg/workflow/
+  run: go test -fuzz=FuzzExpressionParser -fuzztime=30s ./pkg/workflow/conditions/
 ```
 
 ### 3. Security Regression Tests (`*_security_regression_test.go`)

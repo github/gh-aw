@@ -3,6 +3,7 @@ package workflow
 import (
 	"strings"
 
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workqueue"
@@ -52,7 +53,7 @@ func (c *compilerInputs) workQueueProjectorToken(data *WorkflowData, job string)
 	}
 	token := workQueueProjectorAppToken
 	if data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey() {
-		fallback := stripExpressionWrapper(resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
+		fallback := cond.StripExpressionWrapper(resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 		token = "${{ steps.work-queue-projector-token.outcome == 'skipped' && (" + fallback + ") || steps.work-queue-projector-token.outputs.token }}"
 	}
 	return token

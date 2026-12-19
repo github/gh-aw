@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
@@ -539,8 +540,8 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	if err != nil {
 		return fmt.Errorf("failed to merge env from imports: %w", err)
 	}
-	if err := validateTopLevelEnvExpressions(mergedEnvMap); err != nil {
-		return err
+	if err := conditions.ValidateTopLevelEnvExpressions(mergedEnvMap); err != nil {
+		return wrapConditionValidationError(err)
 	}
 	if frontmatterDeclaresImports(frontmatter) {
 		if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {

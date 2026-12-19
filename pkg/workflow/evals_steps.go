@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
@@ -22,7 +23,7 @@ const (
 func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
 	judge := c.adaptiveRoutingActive(data)
-	var workflowEvalsCondition ConditionNode
+	var workflowEvalsCondition conditions.ConditionNode
 	if judge {
 		workflowEvalsCondition = evalsAgentSucceeded()
 	}
@@ -246,11 +247,11 @@ func (c *compilerInputs) resolveEvalsExecutionModel(data *WorkflowData) string {
 
 func appendEvalsModelEnvLines(steps []string, model string) []string {
 	value := fmt.Sprintf("%q", model)
-	if containsExpression(model) {
+	if conditions.ContainsExpression(model) {
 		value = model
 	}
 	steps = append(steps, fmt.Sprintf("          GH_AW_EVALS_MODEL: %s\n", value))
-	if containsExpression(model) {
+	if conditions.ContainsExpression(model) {
 		steps = append(steps, fmt.Sprintf("          %s: %s\n", constants.EnvVarModelFallback, buildEvalsModelFallbackExpression()))
 	}
 	return steps

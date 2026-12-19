@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
@@ -68,7 +69,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				for i, step := range parsed.Steps {
 					positions[step.Name] = i
 					if step.ID == "redact_detection_logs" || step.ID == "redact_detection_artifacts" {
-						node, err := ParseExpression(step.If)
+						node, err := conditions.ParseExpression(step.If)
 						require.NoError(t, err)
 						assert.True(t, evaluateDetectionRedactionGate(t, node, outcomes))
 						outcomes["steps.detection_guard.outputs.run_detection"] = "false"
@@ -93,7 +94,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 						assert.Contains(t, strings.Split(step.With["path"].(string), "\n"), "/tmp/gh-aw/threat-detection/detection_harness_retry.json")
 						assert.Equal(t, "ignore", step.With["if-no-files-found"])
 					}
-					node, err := ParseExpression(step.If)
+					node, err := conditions.ParseExpression(step.If)
 					require.NoError(t, err)
 					skipUpload := step.Name == "Upload skipped detection execution evidence"
 					assert.Equal(t, !skipUpload, evaluateDetectionRedactionGate(t, node, outcomes), step.Name)
@@ -149,12 +150,12 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	}
 }
 
-func evaluateDetectionRedactionGate(t *testing.T, node ConditionNode, outcomes map[string]string) bool {
+func evaluateDetectionRedactionGate(t *testing.T, node conditions.ConditionNode, outcomes map[string]string) bool {
 	t.Helper()
 	switch node := node.(type) {
-	case *OrNode:
+	case *conditions.OrNode:
 		return evaluateDetectionRedactionGate(t, node.Left, outcomes) || evaluateDetectionRedactionGate(t, node.Right, outcomes)
-	case *AndNode:
+	case *conditions.AndNode:
 		return evaluateDetectionRedactionGate(t, node.Left, outcomes) && evaluateDetectionRedactionGate(t, node.Right, outcomes)
 	default:
 		return evaluateRedactionUploadGate(t, node, outcomes)

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func connectorMap(parent map[string]any, key string) map[string]any {
@@ -120,7 +121,7 @@ func (c *Compiler) expandConnectorSafeOutputs(frontmatter map[string]any, alias 
 		env[name] = connectorSecretExpression(config, secret)
 		if liveCondition != "" {
 			env[name] = "${{ " + liveCondition + " && (" +
-				stripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
+				conditions.StripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
 		}
 	}
 	encoded, err := config.SafeOutputs.EncodeJSON()
@@ -208,7 +209,7 @@ func (c *Compiler) attachConnectorInputSchemas(data *WorkflowData) error {
 			if !enabled {
 				delete(data.SafeOutputs.Env, name)
 			} else if live != "" {
-				data.SafeOutputs.Env[name] = "${{ " + live + " && (" + stripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
+				data.SafeOutputs.Env[name] = "${{ " + live + " && (" + conditions.StripExpressionWrapper(connectorSecretExpression(config, secret)) + ") || '' }}"
 			}
 		}
 	}

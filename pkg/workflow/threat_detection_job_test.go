@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	runnerfeature "github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -462,7 +463,7 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 	}
 	evaluate := func(condition string, outcomes map[string]string) bool {
 		t.Helper()
-		parsed, err := ParseExpression(condition)
+		parsed, err := conditions.ParseExpression(condition)
 		require.NoError(t, err)
 		return evaluateRedactionUploadGate(t, parsed, outcomes)
 	}

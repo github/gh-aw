@@ -22,6 +22,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const (
@@ -63,7 +64,7 @@ func isModelRoutingDynamic(input engineInput) bool {
 // to a router value at run time. Ineligible workflows keep today's behavior, in
 // which a router value from an expression stops the run before the agent starts.
 func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
-	if ctx == nil || ctx.workflowData == nil || !containsExpression(ctx.workflowData.Model) {
+	if ctx == nil || ctx.workflowData == nil || !conditions.ContainsExpression(ctx.workflowData.Model) {
 		return
 	}
 	data := ctx.workflowData

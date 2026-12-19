@@ -807,6 +807,8 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	assert.NotRegexp(t, `AWF_ENCLAVE_MCP_CAPABILITY=[0-9a-f]{64}`, generated)
 	gatewayCommand := strings.Index(generated, `export MCP_GATEWAY_DOCKER_COMMAND=`)
 	require.Greater(t, gatewayCommand, -1)
+	commandLine, _, _ := strings.Cut(generated[gatewayCommand:], "\n")
+	assert.Contains(t, commandLine, `-e GH_AW_MCP_DEFERRED_SERVERS `)
 	for _, name := range optionalPRHeadEnvVars {
 		emptyDefault := `export ` + name + `="${` + name + `:-}"`
 		assert.Contains(t, generated, emptyDefault)
@@ -824,6 +826,21 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	excluded := ComputeAWFExcludeEnvVarNames(data, nil)
 	assert.Contains(t, excluded, enclaveMCPCapabilityEnv)
 	assert.Contains(t, excluded, enclaveMCPGatewayIdentityEnv)
+}
+
+func TestGenerateGatewayWithoutEnclavesDoesNotForwardDeferredServers(t *testing.T) {
+	data := enclaveWorkflowData(false, false, 0, 0)
+	data.Tools = NewTools(map[string]any{"github": map[string]any{}})
+	ensureDefaultMCPGatewayConfig(data)
+	var output strings.Builder
+	require.NoError(t, generateMCPGatewaySetup(
+		&output, data.Tools.ToMap(), []string{"github"}, NewCopilotEngine(), data, false, nil,
+	))
+	generated := output.String()
+	gatewayCommand := strings.Index(generated, `export MCP_GATEWAY_DOCKER_COMMAND=`)
+	require.Greater(t, gatewayCommand, -1)
+	commandLine, _, _ := strings.Cut(generated[gatewayCommand:], "\n")
+	assert.NotContains(t, commandLine, `GH_AW_MCP_DEFERRED_SERVERS`)
 }
 
 func TestCompileServerEnclave(t *testing.T) {

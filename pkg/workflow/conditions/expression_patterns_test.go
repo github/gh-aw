@@ -2,7 +2,7 @@
 
 // This file provides tests for expression pattern matching.
 
-package workflow
+package conditions
 
 import (
 	"testing"
@@ -489,7 +489,7 @@ func TestExpressionHelpers(t *testing.T) {
 		{
 			name:  "empty expression body",
 			input: "${{}}",
-			// isExpression is a strict wrapper check, while containsExpression
+			// IsExpression is a strict wrapper check, while ContainsExpression
 			// requires a non-empty expression body between markers.
 			wantHasMarker:     true,
 			wantContainsExpr:  false,
@@ -513,9 +513,9 @@ func TestExpressionHelpers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.wantHasMarker, hasExpressionMarker(tt.input), "hasExpressionMarker result mismatch")
-			assert.Equal(t, tt.wantContainsExpr, containsExpression(tt.input), "containsExpression result mismatch")
-			assert.Equal(t, tt.wantWholeExprOnly, isExpression(tt.input), "isExpression result mismatch")
+			assert.Equal(t, tt.wantHasMarker, HasExpressionMarker(tt.input), "HasExpressionMarker result mismatch")
+			assert.Equal(t, tt.wantContainsExpr, ContainsExpression(tt.input), "ContainsExpression result mismatch")
+			assert.Equal(t, tt.wantWholeExprOnly, IsExpression(tt.input), "IsExpression result mismatch")
 		})
 	}
 }

@@ -1,4 +1,5 @@
-package workflow
+// Package conditions builds, simplifies and validates GitHub Actions expressions.
+package conditions
 
 import (
 	"strings"

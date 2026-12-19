@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var modelRouterValueLog = logger.New("workflow:model_router_value")
@@ -94,7 +95,7 @@ func validRouterModelValues() string {
 // namespace (`router` or `router/...`, in any case, with or without parameters).
 // Expressions are resolved at run time and are never reserved at compile time.
 func isReservedRouterModelName(model string) bool {
-	if containsExpression(model) {
+	if conditions.ContainsExpression(model) {
 		return false
 	}
 	base, _, _ := strings.Cut(strings.TrimSpace(model), "?")

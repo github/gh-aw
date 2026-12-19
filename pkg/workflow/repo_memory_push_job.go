@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -232,9 +233,9 @@ func (c *compilerInputs) buildPushRepoMemoryJobCondition(threatDetectionEnabled 
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 		BuildStringLiteral("skipped"),
 	)
-	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
+	notCancelled := &conditions.NotNode{Child: BuildFunctionCall("cancelled")}
 	jobNeeds := []string{string(constants.AgentJobName), string(constants.ActivationJobName)}
-	var jobCondition ConditionNode
+	var jobCondition conditions.ConditionNode
 	if threatDetectionEnabled {
 		jobCondition = BuildAnd(BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), buildDetectionPassedCondition()), agentCompleted)
 		jobNeeds = append(jobNeeds, string(constants.DetectionJobName))

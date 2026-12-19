@@ -17,6 +17,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { classifySafeOutputResult, computeSafeOutputsStatus, pickOutcomeField } = require("./safe_outputs_status.cjs");
 const ERROR_CODES = require("./error_codes.cjs");
 const { redactStepSummaryContent } = require("./redact_secrets.cjs");
+const { projectPullRequestArtifactResults } = require("./safe_output_execution.cjs");
 
 /**
  * Error codes that may be rendered verbatim in a step summary.
@@ -286,6 +287,16 @@ function formatDisplayType(type) {
     .join(" ");
 }
 
+/** @param {any} value */
+function escapeArtifactSummaryText(value) {
+  return String(value ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/([`*_[\]()])/g, "\\$1")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, " ");
+}
+
 /**
  * Generate a step summary for a single safe-output message
  * @param {Object} options - Summary generation options
@@ -417,6 +428,19 @@ function generateSafeOutputSummary(options) {
       summary += "> ⚠️ Merge decision audit persistence failed; the operation outcome is unchanged.\n\n";
     } else if (result.audit_recorded) {
       summary += "Decision evidence is recorded in `merge-pull-request-decisions.jsonl` in the safe-outputs-items artifact.\n\n";
+    }
+  }
+
+  if (type === "create_pull_request" && Array.isArray(result?.artifacts)) {
+    const artifacts = projectPullRequestArtifactResults(result.artifacts);
+    if (artifacts.length) {
+      summary += "### Pull Request Artifacts\n\n";
+      for (const [index, artifact] of artifacts.entries()) {
+        const name = escapeArtifactSummaryText(artifact.name || `Artifact ${index + 1}`);
+        const target = artifact.url ? `[${name}](${artifact.url})` : `\`${name.replace(/`/g, "\\`")}\``;
+        summary += artifact.success ? `- ✅ ${target} published\n` : `- ❌ ${target}: ${escapeArtifactSummaryText(artifact.error || "not published")}\n`;
+      }
+      summary += "\n";
     }
   }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsBuilderLog = logger.New("workflow:safe_outputs_builder")
@@ -62,7 +63,7 @@ func (e templatableJSONExpression) MarshalJSON() ([]byte, error) {
 // Callers must only pass expressions that satisfy isExpression (i.e. the whole string is
 // wrapped in a well-formed "${{ ... }}"); AddTemplatableJSONSlice enforces this.
 func wrapExpressionWithToJSON(expr string) string {
-	inner := stripExpressionWrapper(expr)
+	inner := conditions.StripExpressionWrapper(expr)
 	expression, ok := actionslanguageservice.WrappedExpression(expr)
 	if ok && expression.Kind == "call" && strings.EqualFold(expression.Token.Text, "toJSON") {
 		return expr
@@ -99,7 +100,7 @@ func (b *handlerConfigBuilder) AddTemplatableString(key string, value string) *h
 	if value == "" {
 		return b
 	}
-	if isExpression(value) {
+	if conditions.IsExpression(value) {
 		b.config[key] = newTemplatableJSONExpression(wrapExpressionWithToJSON(value))
 		return b
 	}
@@ -141,7 +142,7 @@ func (b *handlerConfigBuilder) AddTemplatableStringSlice(key string, value []str
 	// preprocessing – store as a string so GitHub Actions evaluates it at runtime.
 	if len(value) == 1 {
 		for _, expression := range value {
-			if isExpression(expression) {
+			if conditions.IsExpression(expression) {
 				b.config[key] = expression
 				return b
 			}
@@ -163,7 +164,7 @@ func (b *handlerConfigBuilder) AddTemplatableJSONSlice(key string, value []strin
 	}
 	if len(value) == 1 {
 		for _, expression := range value {
-			if isExpression(expression) {
+			if conditions.IsExpression(expression) {
 				b.config[key] = newTemplatableJSONExpression(wrapExpressionWithToJSON(expression))
 				return b
 			}
@@ -201,7 +202,7 @@ func sanitizeAgentSafeOutputsConfig(config map[string]any, unresolvableJobs []st
 		return
 	}
 	referencesUnresolvableJob := func(expr string) bool {
-		for _, path := range interpolationReferences(expr) {
+		for _, path := range conditions.InterpolationReferences(expr) {
 			if len(path) < 3 {
 				continue
 			}
@@ -228,10 +229,10 @@ func sanitizeAgentSafeOutputsConfig(config map[string]any, unresolvableJobs []st
 		case templatableJSONExpression:
 			return referencesUnresolvableJob(v.expr)
 		case string:
-			return isExpression(v) && referencesUnresolvableJob(v)
+			return conditions.IsExpression(v) && referencesUnresolvableJob(v)
 		case []string:
 			return slices.ContainsFunc(v, func(item string) bool {
-				return isExpression(item) && referencesUnresolvableJob(item)
+				return conditions.IsExpression(item) && referencesUnresolvableJob(item)
 			})
 		case []any:
 			return slices.ContainsFunc(v, func(item any) bool {
@@ -239,7 +240,7 @@ func sanitizeAgentSafeOutputsConfig(config map[string]any, unresolvableJobs []st
 				case templatableJSONExpression:
 					return referencesUnresolvableJob(item.expr)
 				case string:
-					return isExpression(item) && referencesUnresolvableJob(item)
+					return conditions.IsExpression(item) && referencesUnresolvableJob(item)
 				default:
 					return false
 				}

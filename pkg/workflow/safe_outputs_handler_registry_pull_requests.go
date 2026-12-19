@@ -2,7 +2,22 @@ package workflow
 
 import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
+
+func buildCreatePullRequestArtifactPolicyConfig(c *CreatePullRequestArtifactConfig) map[string]any {
+	if c == nil {
+		c = defaultCreatePullRequestArtifactConfig()
+	}
+	return newHandlerConfigBuilder().
+		AddDefault("max_size", c.MaxSize).
+		AddDefault("max_attachments", c.MaxAttachments).
+		AddDefault("max_attachments_size", c.MaxAttachmentsSize).
+		AddStringSlice("allowed_extensions", c.AllowedExtensions).
+		AddStringSlice("allowed_types", c.AllowedTypes).
+		Build()
+}
 
 var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifactConfig]{
 	key: "create-pull-request-artifact", fieldName: "CreatePullRequestArtifact",
@@ -202,7 +217,7 @@ var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "merge-pull-request", c.GitHubToken)).
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
-		if isExpression(c.ProtectedFilesPolicy) {
+		if conditions.IsExpression(c.ProtectedFilesPolicy) {
 			handler["protected_files_policy"] = newTemplatableJSONExpression(wrapExpressionWithToJSON(c.ProtectedFilesPolicy))
 		}
 		if len(c.RequiredCheckApps) > 0 {
@@ -412,7 +427,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 	maxPatchSize := createPullRequestMaxPatchSize(cfg, c)
 	maxPatchFiles := createPullRequestMaxPatchFiles(cfg, c)
 	protectedFilesPolicy := createPullRequestProtectedFilesPolicy(c)
-	return newHandlerConfigBuilder().
+	builder := newHandlerConfigBuilder().
 		AddTemplatableInt("max", c.Max).
 		AddIfTrue("require_temporary_id", c.RequireTemporaryID).
 		AddIfNotEmpty("branch_prefix", c.BranchPrefix).
@@ -435,6 +450,7 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableStringSlice("allowed_branches", c.AllowedBranches).
 		AddDefault("max_patch_size", maxPatchSize).
 		AddDefault("max_patch_files", maxPatchFiles).
+		AddDefault("max_artifacts", c.EffectiveMaxArtifacts()).
 		AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-pull-request", c.GitHubToken)).
 		AddTemplatableBool("footer", getEffectiveFooterForTemplatable(c.Footer, cfg.Footer)).
 		AddBoolPtr("normalize_closing_keywords", c.NormalizeClosingKeywords).
@@ -458,6 +474,10 @@ func newCreatePullRequestHandlerConfigBuilder(cfg *SafeOutputsConfig, c *CreateP
 		AddTemplatableBool("close_older_pull_requests", c.Enabled).
 		AddIfNotEmpty("close_older_key", c.Key).
 		AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged))
+	if c.EffectiveMaxArtifacts() > 0 {
+		builder.AddDefault("artifact_policy", buildCreatePullRequestArtifactPolicyConfig(cfg.CreatePullRequestArtifact))
+	}
+	return builder
 }
 
 func normaliseProtectedFilesPolicy(policy string) string {

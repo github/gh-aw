@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // getSafeOutputsHeadApp returns the first non-nil HeadGitHubApp config from
@@ -93,9 +94,9 @@ func messagesContainPreActivationRef(cfg *SafeOutputMessagesConfig) bool {
 // buildSafeOutputsJobCondition constructs the "if" expression for the safe_outputs job.
 // The job runs when the agent job completed (not skipped) and, when threat detection is enabled,
 // when the detection job passed.
-func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled bool) ConditionNode {
+func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled bool) conditions.ConditionNode {
 	agentNotSkipped := BuildAnd(
-		&NotNode{Child: BuildFunctionCall("cancelled")},
+		&conditions.NotNode{Child: BuildFunctionCall("cancelled")},
 		BuildNotEquals(
 			BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 			BuildStringLiteral("skipped"),

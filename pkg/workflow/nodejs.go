@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var nodejsLog = logger.New("workflow:nodejs")
@@ -368,7 +369,7 @@ func GenerateMicroVMNpmCLIInstallStep(packageName, version, stepName, commandNam
 
 	var installCommand string
 	var installStep GitHubActionStep
-	if ExpressionPattern.MatchString(version) {
+	if conditions.ExpressionPattern.MatchString(version) {
 		installCommand = fmt.Sprintf(`npm install %s--prefix "${RUNNER_TEMP}/gh-aw/engine-cli" %s@"${ENGINE_VERSION}"`, ignoreScriptsFlag, packageName)
 		installStep = GitHubActionStep{
 			"      - name: " + stepName,
@@ -388,9 +389,9 @@ func GenerateMicroVMNpmCLIInstallStep(packageName, version, stepName, commandNam
 		"          "+installCommand,
 		fmt.Sprintf(`          ln -sf "../node_modules/.bin/%s" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/%s"`, commandName, commandName),
 	)
-	if ExpressionPattern.MatchString(version) || cooldownEnabled {
+	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled {
 		installStep = append(installStep, "        env:")
-		if ExpressionPattern.MatchString(version) {
+		if conditions.ExpressionPattern.MatchString(version) {
 			installStep = append(installStep, "          ENGINE_VERSION: "+version)
 		}
 		if cooldownEnabled {
@@ -439,7 +440,7 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 	}
 
 	var installCmd string
-	if ExpressionPattern.MatchString(version) {
+	if conditions.ExpressionPattern.MatchString(version) {
 		// Version is a GitHub Actions expression (e.g. ${{ inputs.engine-version }}).
 		// Pass it via an env var instead of direct shell interpolation to prevent injection:
 		// if the expression evaluates to a malicious string, it would otherwise be
@@ -453,12 +454,12 @@ func GenerateNpmInstallStepsWithScope(packageName, version, stepName, cacheKeyPr
 		"      - name: " + stepName,
 		"        run: " + installCmd,
 	}
-	if ExpressionPattern.MatchString(version) || cooldownEnabled || ignoreScriptsEnv {
+	if conditions.ExpressionPattern.MatchString(version) || cooldownEnabled || ignoreScriptsEnv {
 		installStep = append(installStep, "        env:")
 		if ignoreScriptsEnv {
 			installStep = append(installStep, "          NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
 		}
-		if ExpressionPattern.MatchString(version) {
+		if conditions.ExpressionPattern.MatchString(version) {
 			installStep = append(installStep, "          ENGINE_VERSION: "+version)
 		}
 		if cooldownEnabled {

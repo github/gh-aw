@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeOutputsDataSchemaLog = logger.New("workflow:safe_outputs_data_schema")
@@ -91,7 +92,7 @@ func resolveSafeOutputsDataSchema(config *SafeOutputsConfig) (bool, map[string]a
 		return true, normalized, "", nil
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if containsExpression(trimmed) {
+		if conditions.ContainsExpression(trimmed) {
 			safeOutputsDataSchemaLog.Printf("safe-outputs.data resolved to a GitHub Actions expression: %s", trimmed)
 			return true, nil, trimmed, nil
 		}

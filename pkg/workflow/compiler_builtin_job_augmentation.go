@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -422,17 +423,17 @@ func (c *compilerInputs) guardIfAgainstStatusFuncBypass(userCondition string, co
 	// failure() as single ExpressionNode literals, so AST-based containsStatusFunc cannot be used
 	// here. A substring check is sufficient since GitHub Actions has a fixed, well-known set of
 	// status functions and user-defined functions are not supported in the expression language.
-	bare := stripExpressionWrapper(userCondition)
+	bare := conditions.StripExpressionWrapper(userCondition)
 	if !ifExpressionContainsStatusFunc(bare) {
 		return userCondition
 	}
 
 	// Build explicit success guards for each compiler-owned prerequisite.
 	compilerJobsLog.Printf("Status function detected in user if condition; adding explicit success guards for compiler needs: %v", compilerNeeds)
-	combined := ConditionNode(&ExpressionNode{Expression: bare})
+	combined := conditions.ConditionNode(&conditions.ExpressionNode{Expression: bare})
 	for _, need := range compilerNeeds {
 		expression := fmt.Sprintf("needs.%s.result == 'success'", need)
-		guard := &ExpressionNode{Expression: expression}
+		guard := &conditions.ExpressionNode{Expression: expression}
 		combined = BuildAnd(combined, guard)
 	}
 	return RenderCondition(combined)
