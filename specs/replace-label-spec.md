@@ -280,7 +280,7 @@ A conforming implementation MUST execute the following pipeline for each `replac
 
 **RL-008**: The implementation MUST validate each incoming message against the schema defined in §4.2 before any other processing.
 
-**RL-009**: Schema validation MUST be performed by the common gh-aw safe-output validation pipeline (defined in `pkg/workflow/safe_outputs_validation_config.go`) using the `replace_label` entry with `DefaultMax: 5` and the field map:
+**RL-009**: Schema validation MUST be performed by the common gh-aw safe-output validation pipeline (defined in `pkg/workflow/safeoutputs/validation.go`) using the `replace_label` entry with `DefaultMax: 5` and the field map:
 
 | Field | Required | Type | Max Length | Notes |
 |-------|----------|------|------------|-------|

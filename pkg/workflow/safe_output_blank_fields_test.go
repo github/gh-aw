@@ -9,13 +9,14 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestSafeOutputBlankOptionalFieldConformance(t *testing.T) {
 	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for safe-output conformance tests")
 	}
-	config, err := GetValidationConfigJSONWithDataSchema(nil, nil, false, nil)
+	config, err := safeoutputs.GetValidationConfigJSONWithDataSchema(nil, nil, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

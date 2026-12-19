@@ -1,12 +1,13 @@
 //go:build !integration
 
-package workflow
+package triggers
 
 import (
+	"slices"
 	"testing"
 )
 
-func TestParseTriggerShorthand(t *testing.T) {
+func TestParseShorthand(t *testing.T) {
 	tests := []struct {
 		name        string
 		input       string
@@ -265,46 +266,46 @@ func TestParseTriggerShorthand(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ir, err := ParseTriggerShorthand(tt.input)
+			ir, err := ParseShorthand(tt.input)
 
 			if tt.wantErr {
 				if err == nil {
-					t.Errorf("ParseTriggerShorthand() expected error but got none")
+					t.Errorf("ParseShorthand() expected error but got none")
 				}
 				return
 			}
 
 			if err != nil {
-				t.Errorf("ParseTriggerShorthand() unexpected error = %v", err)
+				t.Errorf("ParseShorthand() unexpected error = %v", err)
 				return
 			}
 
 			if tt.wantNil {
 				if ir != nil {
-					t.Errorf("ParseTriggerShorthand() expected nil but got IR with event %s", ir.Event)
+					t.Errorf("ParseShorthand() expected nil but got IR with event %s", ir.Event)
 				}
 				return
 			}
 
 			if ir == nil {
-				t.Errorf("ParseTriggerShorthand() returned nil when IR was expected")
+				t.Errorf("ParseShorthand() returned nil when IR was expected")
 				return
 			}
 
 			if ir.Event != tt.wantEvent {
-				t.Errorf("ParseTriggerShorthand() event = %v, want %v", ir.Event, tt.wantEvent)
+				t.Errorf("ParseShorthand() event = %v, want %v", ir.Event, tt.wantEvent)
 			}
 
-			if !slicesEqual(ir.Types, tt.wantTypes) {
-				t.Errorf("ParseTriggerShorthand() types = %v, want %v", ir.Types, tt.wantTypes)
+			if !slices.Equal(ir.Types, tt.wantTypes) {
+				t.Errorf("ParseShorthand() types = %v, want %v", ir.Types, tt.wantTypes)
 			}
 
 			if !mapsEqual(ir.Filters, tt.wantFilters) {
-				t.Errorf("ParseTriggerShorthand() filters = %v, want %v", ir.Filters, tt.wantFilters)
+				t.Errorf("ParseShorthand() filters = %v, want %v", ir.Filters, tt.wantFilters)
 			}
 
-			if !slicesEqual(ir.Conditions, tt.wantConds) {
-				t.Errorf("ParseTriggerShorthand() conditions = %v, want %v", ir.Conditions, tt.wantConds)
+			if !slices.Equal(ir.Conditions, tt.wantConds) {
+				t.Errorf("ParseShorthand() conditions = %v, want %v", ir.Conditions, tt.wantConds)
 			}
 		})
 	}
@@ -313,12 +314,12 @@ func TestParseTriggerShorthand(t *testing.T) {
 func TestTriggerIRToYAMLMap(t *testing.T) {
 	tests := []struct {
 		name string
-		ir   *TriggerIR
+		ir   *Shorthand
 		want map[string]any
 	}{
 		{
 			name: "simple event",
-			ir: &TriggerIR{
+			ir: &Shorthand{
 				Event: "push",
 			},
 			want: map[string]any{
@@ -327,7 +328,7 @@ func TestTriggerIRToYAMLMap(t *testing.T) {
 		},
 		{
 			name: "event with types",
-			ir: &TriggerIR{
+			ir: &Shorthand{
 				Event: "issues",
 				Types: []string{"opened", "edited"},
 			},
@@ -339,7 +340,7 @@ func TestTriggerIRToYAMLMap(t *testing.T) {
 		},
 		{
 			name: "event with filters",
-			ir: &TriggerIR{
+			ir: &Shorthand{
 				Event: "push",
 				Filters: map[string]any{
 					"branches": []string{"main"},
@@ -353,7 +354,7 @@ func TestTriggerIRToYAMLMap(t *testing.T) {
 		},
 		{
 			name: "event with additional events",
-			ir: &TriggerIR{
+			ir: &Shorthand{
 				Event: "push",
 				AdditionalEvents: map[string]any{
 					"workflow_dispatch": nil,
@@ -371,7 +372,7 @@ func TestTriggerIRToYAMLMap(t *testing.T) {
 			got := tt.ir.ToYAMLMap()
 
 			if !mapsEqual(got, tt.want) {
-				t.Errorf("TriggerIR.ToYAMLMap() = %v, want %v", got, tt.want)
+				t.Errorf("Shorthand.ToYAMLMap() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -417,22 +418,22 @@ func TestParseSourceControlTriggers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ir, err := ParseTriggerShorthand(tt.input)
+			ir, err := ParseShorthand(tt.input)
 
 			if tt.wantErr {
 				if err == nil {
-					t.Errorf("ParseTriggerShorthand() expected error but got none")
+					t.Errorf("ParseShorthand() expected error but got none")
 				}
 				return
 			}
 
 			if err != nil {
-				t.Errorf("ParseTriggerShorthand() unexpected error = %v", err)
+				t.Errorf("ParseShorthand() unexpected error = %v", err)
 				return
 			}
 
 			if ir == nil {
-				t.Errorf("ParseTriggerShorthand() returned nil")
+				t.Errorf("ParseShorthand() returned nil")
 				return
 			}
 
@@ -440,7 +441,7 @@ func TestParseSourceControlTriggers(t *testing.T) {
 				t.Errorf("Event = %v, want %v", ir.Event, tt.wantEvent)
 			}
 
-			if !slicesEqual(ir.Types, tt.wantTypes) {
+			if !slices.Equal(ir.Types, tt.wantTypes) {
 				t.Errorf("Types = %v, want %v", ir.Types, tt.wantTypes)
 			}
 		})
@@ -493,22 +494,22 @@ func TestParseIssueDiscussionTriggers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ir, err := ParseTriggerShorthand(tt.input)
+			ir, err := ParseShorthand(tt.input)
 
 			if tt.wantErr {
 				if err == nil {
-					t.Errorf("ParseTriggerShorthand() expected error but got none")
+					t.Errorf("ParseShorthand() expected error but got none")
 				}
 				return
 			}
 
 			if err != nil {
-				t.Errorf("ParseTriggerShorthand() unexpected error = %v", err)
+				t.Errorf("ParseShorthand() unexpected error = %v", err)
 				return
 			}
 
 			if ir == nil {
-				t.Errorf("ParseTriggerShorthand() returned nil")
+				t.Errorf("ParseShorthand() returned nil")
 				return
 			}
 
@@ -516,7 +517,7 @@ func TestParseIssueDiscussionTriggers(t *testing.T) {
 				t.Errorf("Event = %v, want %v", ir.Event, tt.wantEvent)
 			}
 
-			if !slicesEqual(ir.Types, tt.wantTypes) {
+			if !slices.Equal(ir.Types, tt.wantTypes) {
 				t.Errorf("Types = %v, want %v", ir.Types, tt.wantTypes)
 			}
 		})
@@ -557,7 +558,7 @@ func mapsEqual(a, b map[string]any) bool {
 		// Handle slice values
 		if aSlice, ok := aVal.([]string); ok {
 			if bSlice, ok := bVal.([]string); ok {
-				if !slicesEqual(aSlice, bSlice) {
+				if !slices.Equal(aSlice, bSlice) {
 					return false
 				}
 				continue

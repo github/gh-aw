@@ -111,7 +111,7 @@ type actionPinServices struct {
 	warnings                             map[string]bool
 	emitWarning                          func(key, line string)
 	recordGeneratedRef                   func(string)
-	recordResolutionFailure              func(GHAWManifestResolutionFailure)
+	recordResolutionFailure              func(pinFailure)
 	recordDockerImages                   func([]string, []GHAWManifestContainer)
 	compiledVersion                      string
 	build                                *compilerBuild
@@ -147,11 +147,7 @@ func runPinContext(d *EngineRun, pins actionPinServices) *actionpins.PinContext 
 	}
 	if pins.recordResolutionFailure != nil {
 		pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
-			pins.recordResolutionFailure(GHAWManifestResolutionFailure{
-				Repo:      f.Repo,
-				Ref:       f.Ref,
-				ErrorType: string(f.ErrorType),
-			})
+			pins.recordResolutionFailure(pinFailure{ResolutionFailure: f})
 		}
 	}
 	pinCtx.PrefixMappings = d.ActionPinPrefixes()
@@ -470,9 +466,7 @@ func resolveActionPinWithPins(actionRepo, version string, input engineInput, gen
 	if pinCtx != nil {
 		if generated && pins.recordResolutionFailure != nil {
 			pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
-				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
-					Repo: f.Repo, Ref: f.Ref, ErrorType: string(f.ErrorType), compilerGenerated: true,
-				})
+				pins.recordResolutionFailure(pinFailure{ResolutionFailure: f, generated: true})
 			}
 		}
 		if _, mapped := data.ActionPinMappings()[actionpins.FormatCacheKey(actionRepo, version)]; mapped {
@@ -716,10 +710,8 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 // Source steps are pinned once, so their failures must travel with the parsed workflow.
 func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
-	pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
-		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, actionpins.ResolutionFailure{
-			Repo: f.Repo, Ref: f.Ref, ErrorType: actionpins.ResolutionErrorType(f.ErrorType),
-		})
+	pins.recordResolutionFailure = func(f pinFailure) {
+		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, f.ResolutionFailure)
 	}
 	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }

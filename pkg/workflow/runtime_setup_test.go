@@ -556,11 +556,11 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			if tt.nilData {
 				data = nil
 			}
-			var failures []GHAWManifestResolutionFailure
+			var failures []pinFailure
 			pins := actionPinServices{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
-				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {
+				recordResolutionFailure: func(f pinFailure) {
 					failures = append(failures, f)
 				},
 			}

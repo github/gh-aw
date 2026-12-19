@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var schedulePreprocessingLog = logger.New("workflow:schedule_preprocessing")
@@ -135,50 +136,16 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 			return scheduleAnnotations{}, c.createMissingScheduleColonError(markdownPath, content)
 		}
 
-		// Check if it's a slash command shorthand (starts with /)
-		commandName, isSlashCommand, err := parseSlashCommandShorthand(onStr)
+		special, err := triggers.ExpandSpecialShorthand(onStr)
 		if err != nil {
 			return scheduleAnnotations{}, err
 		}
-		if isSlashCommand {
-			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to slash_command + workflow_dispatch", onStr)
-
-			// Create the expanded format
-			onMap := expandSlashCommandShorthand(commandName)
-			frontmatter["on"] = onMap
-
+		if special != nil {
+			frontmatter["on"] = special
 			return schedules, nil
 		}
 
-		// Check if it's a label-command shorthand (starts with "label-command ")
-		if labelName, ok := strings.CutPrefix(onStr, "label-command "); ok {
-			labelName = strings.TrimSpace(labelName)
-			if labelName == "" {
-				return scheduleAnnotations{}, errors.New("label-command shorthand requires a label name after 'label-command'")
-			}
-			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to label_command + workflow_dispatch", onStr)
-			onMap := expandLabelCommandShorthand(labelName)
-			frontmatter["on"] = onMap
-			return schedules, nil
-		}
-
-		// Check if it's a label trigger shorthand (labeled label1 label2...)
-		entityType, labelNames, isLabelTrigger, err := parseLabelTriggerShorthand(onStr)
-		if err != nil {
-			return scheduleAnnotations{}, err
-		}
-		if isLabelTrigger {
-			schedulePreprocessingLog.Printf("Converting shorthand 'on: %s' to %s labeled + workflow_dispatch", onStr, entityType)
-
-			// Create the expanded format
-			onMap := expandLabelTriggerShorthand(entityType, labelNames)
-			frontmatter["on"] = onMap
-
-			return schedules, nil
-		}
-
-		// Try the new unified trigger parser for other trigger shorthands
-		triggerIR, err := ParseTriggerShorthand(onStr)
+		triggerIR, err := triggers.ParseShorthand(onStr)
 		if err != nil {
 			// Wrap the error with source location information
 			return scheduleAnnotations{}, c.createTriggerParseError(markdownPath, content, onStr, err)

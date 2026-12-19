@@ -35,6 +35,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -387,30 +388,30 @@ func TestFormalReplaceLabelP2_FieldMaxLength(t *testing.T) {
 }
 
 func TestFormalReplaceLabelP3_DefaultMaxFive(t *testing.T) {
-	cfg, ok := ValidationConfig["replace_label"]
+	cfg, ok := safeoutputs.ValidationConfig["replace_label"]
 	require.True(t, ok)
 	assert.Equal(t, 5, cfg.DefaultMax)
 }
 
 func TestFormalReplaceLabelP3_ValidationConfigFields(t *testing.T) {
-	cfg, ok := ValidationConfig["replace_label"]
+	cfg, ok := safeoutputs.ValidationConfig["replace_label"]
 	require.True(t, ok)
 
-	assert.Equal(t, FieldValidation{Required: true, Type: "string", Sanitize: true, MaxLength: 128}, cfg.Fields["label_to_remove"])
-	assert.Equal(t, FieldValidation{Required: true, Type: "string", Sanitize: true, MaxLength: 128}, cfg.Fields["label_to_add"])
+	assert.Equal(t, safeoutputs.FieldValidation{Required: true, Type: "string", Sanitize: true, MaxLength: 128}, cfg.Fields["label_to_remove"])
+	assert.Equal(t, safeoutputs.FieldValidation{Required: true, Type: "string", Sanitize: true, MaxLength: 128}, cfg.Fields["label_to_add"])
 	assert.True(t, cfg.Fields["item_number"].IssueNumberOrTemporaryID)
 	assert.Equal(t, "string", cfg.Fields["repo"].Type)
 	assert.Equal(t, 256, cfg.Fields["repo"].MaxLength)
 }
 
 func TestFormalReplaceLabelRL009_CommonValidationConfig(t *testing.T) {
-	configJSON, err := GetValidationConfigJSONWithDataSchema([]string{"replace_label"}, nil, false, nil)
+	configJSON, err := safeoutputs.GetValidationConfigJSONWithDataSchema([]string{"replace_label"}, nil, false, nil)
 	require.NoError(t, err)
 
-	var config map[string]TypeValidationConfig
+	var config map[string]safeoutputs.TypeValidationConfig
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
 	require.Contains(t, config, "replace_label")
-	assert.Equal(t, ValidationConfig["replace_label"], config["replace_label"])
+	assert.Equal(t, safeoutputs.ValidationConfig["replace_label"], config["replace_label"])
 }
 
 func TestFormalReplaceLabelRL011_MaxExpressionPreservedForRuntime(t *testing.T) {
@@ -550,7 +551,7 @@ func TestFormalReplaceLabelEdge_HardErrorOutcome(t *testing.T) {
 }
 
 func TestFormalReplaceLabelEdge_ItemNumberAliasFields(t *testing.T) {
-	cfg, ok := ValidationConfig["replace_label"]
+	cfg, ok := safeoutputs.ValidationConfig["replace_label"]
 	require.True(t, ok)
 	itemNumberField := cfg.Fields["item_number"]
 	assert.True(t, itemNumberField.IssueNumberOrTemporaryID)
@@ -585,7 +586,7 @@ func TestFormalBlocklistOrdering(t *testing.T) {
 }
 
 func TestFormalSchemaRequiredFields(t *testing.T) {
-	cfg := ValidationConfig["replace_label"]
+	cfg := safeoutputs.ValidationConfig["replace_label"]
 	assert.True(t, cfg.Fields["label_to_remove"].Required)
 	assert.True(t, cfg.Fields["label_to_add"].Required)
 	assert.False(t, formalRequiredNonEmptyLabel(""))
@@ -599,7 +600,7 @@ func TestFormalRepoMaxLength(t *testing.T) {
 }
 
 func TestFormalCountGate(t *testing.T) {
-	cfg := ValidationConfig["replace_label"]
+	cfg := safeoutputs.ValidationConfig["replace_label"]
 	require.Equal(t, 5, cfg.DefaultMax)
 	assert.Less(t, 4, cfg.DefaultMax)
 	assert.GreaterOrEqual(t, 5, cfg.DefaultMax)

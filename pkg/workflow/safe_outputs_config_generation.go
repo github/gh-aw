@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // ========================================
@@ -147,7 +148,7 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 				handlerCfg["protected_dot_folder_excludes"] = dotFolderExcludes
 			}
 		}
-		if data.SafeOutputs != nil && data.SafeOutputs.DataEnabled && isDataSchemaEnabledType(handlerName) {
+		if data.SafeOutputs != nil && data.SafeOutputs.DataEnabled && safeoutputs.SupportsDataSchema(handlerName) {
 			handlerCfg["data_enabled"] = true
 			if data.SafeOutputs.NormalizedDataSchema != nil {
 				handlerCfg["data_schema"] = data.SafeOutputs.NormalizedDataSchema

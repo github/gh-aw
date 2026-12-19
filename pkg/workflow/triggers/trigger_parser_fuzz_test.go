@@ -1,20 +1,20 @@
 //go:build !integration
 
-package workflow
+package triggers
 
 import (
 	"strings"
 	"testing"
 )
 
-// FuzzParseTriggerShorthand is a fuzz test for the ParseTriggerShorthand function.
+// FuzzParseTriggerShorthand exercises ParseShorthand.
 // It validates that the parser handles arbitrary input gracefully without panicking,
 // and that it produces consistent, valid output for recognized trigger patterns.
 //
 // The fuzzer validates that:
 // 1. The parser never panics on any input
 // 2. Error handling is consistent (error implies nil result)
-// 3. Valid triggers produce well-formed TriggerIR structures
+// 3. Valid triggers produce well-formed Shorthand structures
 // 4. Event types are from the expected set of GitHub Actions events
 // 5. Filter structures are valid when present
 // 6. Additional events are properly formatted
@@ -197,23 +197,23 @@ func FuzzParseTriggerShorthand(f *testing.F) {
 	// Run the fuzzer
 	f.Fuzz(func(t *testing.T, input string) {
 		// The parser should never panic regardless of input
-		ir, err := ParseTriggerShorthand(input)
+		ir, err := ParseShorthand(input)
 
 		// Validate output consistency
 		if err != nil {
 			// On error, IR should be nil
 			if ir != nil {
-				t.Errorf("ParseTriggerShorthand returned non-nil IR with error for input: %q, error: %v", input, err)
+				t.Errorf("ParseShorthand returned non-nil IR with error for input: %q, error: %v", input, err)
 			}
 
 			// Error message should not be empty
 			if err.Error() == "" {
-				t.Errorf("ParseTriggerShorthand returned error with empty message for input: %q", input)
+				t.Errorf("ParseShorthand returned error with empty message for input: %q", input)
 			}
 
 			// Error should not be generic
 			if err.Error() == "error" {
-				t.Errorf("ParseTriggerShorthand returned generic 'error' message for input: %q", input)
+				t.Errorf("ParseShorthand returned generic 'error' message for input: %q", input)
 			}
 		}
 
@@ -224,7 +224,7 @@ func FuzzParseTriggerShorthand(f *testing.F) {
 
 		// For empty input, should return an error
 		if strings.TrimSpace(input) == "" && err == nil && ir != nil {
-			t.Errorf("ParseTriggerShorthand should error on empty input, but returned IR: %v", ir)
+			t.Errorf("ParseShorthand should error on empty input, but returned IR: %v", ir)
 		}
 
 		// Validate that recognized patterns produce IR
@@ -265,7 +265,7 @@ func FuzzTriggerIRToYAMLMap(f *testing.F) {
 		}
 
 		// Create IR
-		ir := &TriggerIR{
+		ir := &Shorthand{
 			Event: event,
 			Types: types,
 			Filters: map[string]any{
@@ -299,8 +299,8 @@ func FuzzTriggerIRToYAMLMap(f *testing.F) {
 	})
 }
 
-// validateTriggerIR validates that a TriggerIR structure is well-formed
-func validateTriggerIR(t *testing.T, ir *TriggerIR, input string) {
+// validateTriggerIR validates that a Shorthand structure is well-formed
+func validateTriggerIR(t *testing.T, ir *Shorthand, input string) {
 	// Event should be from the expected set of GitHub Actions events
 	validEvents := map[string]bool{
 		"push":                true,
@@ -318,13 +318,13 @@ func validateTriggerIR(t *testing.T, ir *TriggerIR, input string) {
 	}
 
 	if !validEvents[ir.Event] {
-		t.Errorf("TriggerIR has unexpected event type %q for input: %q", ir.Event, input)
+		t.Errorf("Shorthand has unexpected event type %q for input: %q", ir.Event, input)
 	}
 
 	// Types should not contain empty strings
 	for i, typ := range ir.Types {
 		if typ == "" {
-			t.Errorf("TriggerIR.Types[%d] is empty for input: %q", i, input)
+			t.Errorf("Shorthand.Types[%d] is empty for input: %q", i, input)
 		}
 	}
 
@@ -332,10 +332,10 @@ func validateTriggerIR(t *testing.T, ir *TriggerIR, input string) {
 	if ir.Filters != nil {
 		for key, value := range ir.Filters {
 			if key == "" {
-				t.Errorf("TriggerIR.Filters has empty key for input: %q", input)
+				t.Errorf("Shorthand.Filters has empty key for input: %q", input)
 			}
 			if value == nil {
-				t.Errorf("TriggerIR.Filters[%q] is nil for input: %q", key, input)
+				t.Errorf("Shorthand.Filters[%q] is nil for input: %q", key, input)
 			}
 		}
 	}
@@ -343,7 +343,7 @@ func validateTriggerIR(t *testing.T, ir *TriggerIR, input string) {
 	// Conditions should not contain empty strings
 	for i, cond := range ir.Conditions {
 		if cond == "" {
-			t.Errorf("TriggerIR.Conditions[%d] is empty for input: %q", i, input)
+			t.Errorf("Shorthand.Conditions[%d] is empty for input: %q", i, input)
 		}
 	}
 
@@ -351,14 +351,14 @@ func validateTriggerIR(t *testing.T, ir *TriggerIR, input string) {
 	if ir.AdditionalEvents != nil {
 		for key := range ir.AdditionalEvents {
 			if key == "" {
-				t.Errorf("TriggerIR.AdditionalEvents has empty key for input: %q", input)
+				t.Errorf("Shorthand.AdditionalEvents has empty key for input: %q", input)
 			}
 		}
 	}
 
 	// Validate that if Event is empty, AdditionalEvents should have something
 	if ir.Event == "" && len(ir.AdditionalEvents) == 0 {
-		t.Errorf("TriggerIR has empty Event but no AdditionalEvents for input: %q", input)
+		t.Errorf("Shorthand has empty Event but no AdditionalEvents for input: %q", input)
 	}
 }
 

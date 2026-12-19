@@ -357,12 +357,12 @@ PY
 # Exercise the recent conformance checks against isolated regressions.
 (
     fixture="$FIXTURE_ROOT/recent"
-    mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow" "$fixture/pkg/parser/schemas"
+    mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow/safeoutputs" "$fixture/pkg/parser/schemas"
 
     for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs pr_review_snapshot.cjs pr_review_buffer.cjs comment_memory.cjs comment_memory_helpers.cjs setup_comment_memory_files.cjs; do
         cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
     done
-    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safe_outputs_validation_config.go create_pr_review_comment.go submit_pr_review.go compiler_builtin_job_augmentation.go; do
+    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safeoutputs/validation.go create_pr_review_comment.go submit_pr_review.go compiler_builtin_job_augmentation.go; do
         cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
     done
     cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"
@@ -431,6 +431,7 @@ PY
     grep -q '^HIGH: TYPE-024:' "$OUTPUT"
     rm "$fixture/actions/setup/js/explicit_opt_out.cjs"
     assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
+    assert_regression check_project_status_update_default_max pkg/workflow/safeoutputs/validation.go $'"create_project_status_update": {\n\t\tDefaultMax: 1,' $'"create_project_status_update": {\n\t\tDefaultMax: 10,' 'MEDIUM: TYPE-025: Runtime validation config'
     assert_regression check_project_status_update_default_max actions/setup/js/create_project_status_update.cjs 'config.max || 1;' 'config.max || 10;' 'MEDIUM: TYPE-025:'
     failure=actions/setup/js/handle_agent_failure.cjs
     assert_regression check_missing_terminal_suppression "$failure" 'agentConclusion === "success" &&' 'agentConclusion === "success" ||' 'CRITICAL: EXEC-003:'

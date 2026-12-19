@@ -189,15 +189,19 @@ func (c *compilation) compilerGeneratedActionRefs(data *WorkflowData, rendered *
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range pins.allActionResolutionFailures(data) {
-		if failure.compilerGenerated {
-			continue
-		}
+	removeFailure := func(repo, ref string) {
 		for reference := range generated {
-			if extractActionRepo(reference) == failure.Repo &&
-				extractActionVersion(reference) == failure.Ref {
+			if extractActionRepo(reference) == repo && extractActionVersion(reference) == ref {
 				delete(generated, reference)
 			}
+		}
+	}
+	for _, failure := range data.Document.UnresolvedActions {
+		removeFailure(failure.Repo, failure.Ref)
+	}
+	for _, failure := range pins.actionResolutionFailures {
+		if !failure.generated {
+			removeFailure(failure.Repo, failure.Ref)
 		}
 	}
 	for _, value := range data.Jobs {

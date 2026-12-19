@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -1059,15 +1060,16 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 	t.Parallel()
 	const reference = "github/gh-aw-actions/setup@v0.93.5"
 	for _, tc := range []struct {
-		name    string
-		failure GHAWManifestResolutionFailure
-		jobs    map[string]any
-		want    bool
+		name      string
+		failure   actionpins.ResolutionFailure
+		generated bool
+		jobs      map[string]any
+		want      bool
 	}{
-		{name: "authored matching failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}},
-		{name: "sibling action failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/create-issue", Ref: "v0.93.5"}, want: true},
-		{name: "different version failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v1"}, want: true},
-		{name: "generated matching failure", failure: GHAWManifestResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5", compilerGenerated: true}, want: true},
+		{name: "authored matching failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}},
+		{name: "sibling action failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/create-issue", Ref: "v0.93.5"}, want: true},
+		{name: "different version failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v1"}, want: true},
+		{name: "generated matching failure", failure: actionpins.ResolutionFailure{Repo: "github/gh-aw-actions/setup", Ref: "v0.93.5"}, generated: true, want: true},
 		{name: "job env is not an action", jobs: map[string]any{"custom": map[string]any{"env": map[string]any{"uses": reference}}}, want: true},
 		{name: "step env and inputs are not actions", jobs: map[string]any{"custom": map[string]any{"steps": []any{map[string]any{
 			"env": map[string]any{"uses": reference}, "with": map[string]any{"uses": reference},
@@ -1082,13 +1084,37 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 			compiler.compileState.pins = pins
 			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				pins.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: tc.failure, generated: tc.generated})
 			}
 			_, got := compiler.compilerGeneratedActionRefs(data, nil)[reference]
 			require.Equal(t, tc.want, got)
 			require.Contains(t, pins.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
+}
+
+func TestCompilerLintPinFailureRetry(t *testing.T) {
+	t.Parallel()
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	data := &WorkflowData{}
+	first := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	discarded := first.pinServices()
+	retry := c.testBuild(t, data, c.inputsFor("workflow.md"))
+	failure := actionpins.ResolutionFailure{Repo: "example/setup", Ref: "v1", ErrorType: actionpins.ResolutionErrorTypePinNotFound}
+	const reference = "example/setup@v1"
+	for _, pins := range []actionPinServices{discarded, retry.pinServices()} {
+		pins.recordGeneratedRef(reference)
+		pins.recordResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
+	}
+	discarded.recordResolutionFailure(pinFailure{ResolutionFailure: failure})
+	require.NotContains(t, first.compilerGeneratedActionRefs(data, nil), reference)
+	require.Contains(t, retry.compilerGeneratedActionRefs(data, nil), reference)
+	require.Len(t, first.buildCompileResult(data).ActionResolutionFailures, 2)
+	require.Len(t, retry.buildCompileResult(data).ActionResolutionFailures, 1)
+
+	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{failure}
+	require.NotContains(t, retry.compilerGeneratedActionRefs(data, nil), reference, "an authored source failure takes precedence over the fallback")
 }
 
 func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
