@@ -633,6 +633,32 @@ describe("create_pull_request - auto-merge configuration", () => {
   });
 
   it.each([
+    ["dynamic wildcard", "checkout-app-read", "safe-output-app-read", "shared-publisher-fixture"],
+    ["dynamic singleton optional mint", "checkout-app-read", "", "shared-publisher-fixture"],
+    ["dynamic singleton optional mint", "checkout-app-read", "scoped-write", "scoped-write"],
+  ])("uses compiled runtime checkout credentials for %s", async (compiled, readToken, safeOutputToken, expected) => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput, {
+      compiled,
+      outputs: {
+        "steps.checkout-app-token-1.outputs.token": readToken,
+        "steps.checkout-safe-output-app-token-1.outputs.token": safeOutputToken,
+      },
+    });
+    global.exec.getExecOutput = fixture.getExecOutput;
+    vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, signed_commits: false });
+      expect(await handler({ title: "Test PR", body: "Test body" }, {})).toMatchObject({ success: true });
+      fixture.verify(expect, expected);
+    } finally {
+      fixture.cleanup();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([
     ["empty head settings", {}, {}, "publisher"],
     ["configured destination head", { "head-repo": "test-owner/test-repo" }, {}, "checkout"],
     ["configured head token", { "head-github-token": "head-fixture" }, {}, "checkout"],

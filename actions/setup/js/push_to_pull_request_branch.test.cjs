@@ -1845,6 +1845,34 @@ new file mode 100644
     });
 
     it.each([
+      ["dynamic wildcard", "checkout-app-read", "safe-output-app-read", "shared-publisher-fixture"],
+      ["dynamic singleton optional mint", "checkout-app-read", "", "shared-publisher-fixture"],
+      ["dynamic singleton optional mint", "checkout-app-read", "scoped-write", "scoped-write"],
+    ])("uses compiled runtime checkout credentials for %s", async (compiled, readToken, safeOutputToken, expected) => {
+      const branch = "runtime-checkout-unsigned-update";
+      createPatchFile(branch);
+      mockGitForPrimaryPush();
+      const fixture = runtimeCheckoutFixture(vi, mockExec.getExecOutput, {
+        compiled,
+        outputs: {
+          "steps.checkout-app-token-1.outputs.token": readToken,
+          "steps.checkout-safe-output-app-token-1.outputs.token": safeOutputToken,
+        },
+      });
+      mockExec.getExecOutput = fixture.getExecOutput;
+      vi.stubEnv("GH_AW_PR_API_TOKEN", "shared-publisher-fixture");
+      try {
+        const module = await loadModule();
+        const handler = await module.main({ signed_commits: false });
+        expect(await handler({ branch }, {})).toMatchObject({ success: true });
+        fixture.verify(expect, expected);
+      } finally {
+        fixture.cleanup();
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it.each([
       ["empty head settings", {}, {}, "publisher"],
       ["configured destination head", { "head-repo": "test-owner/test-repo" }, {}, "checkout"],
       ["configured head token", { "head-github-token": "head-fixture" }, {}, "checkout"],

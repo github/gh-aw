@@ -3352,9 +3352,10 @@ For `create_pull_request` and `push_to_pull_request_branch` with
 `signed-commits: false`, a push from a manifest-identified runtime checkout
 to the authorized same-repository PR destination MUST use the PR API
 credential, including any per-handler override, unless an explicit checkout
-credential is in use or a destination-scoped checkout write credential was
+`github-token` is in use or a destination-scoped checkout write credential was
 successfully minted. In those cases, the handler MUST retain the checkout
-credential. A skipped optional mint MUST NOT be treated as a successful mint.
+credential. An ordinary checkout App mint MUST NOT be treated as a write grant,
+and a skipped optional mint MUST NOT be treated as a successful mint.
 Otherwise, the handler MUST verify the
 selected checkout path and its effective fetch and push origin URLs before
 using the credential. A missing PR API credential MUST fail closed. The credential

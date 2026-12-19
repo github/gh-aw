@@ -218,7 +218,7 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 				fmt.Fprintf(&sb, "          GH_AW_DYNAMIC_PUSH_MINTED_%d: ${{ steps.checkout-safe-output-app-token-%d.outputs.token != '' }}\n", checkoutIndex, checkoutIndex)
 			}
 			if cm.keepCredentialsForPush && entry.key.multi {
-				if condition := explicitCheckoutCredentialCondition(entry, checkoutIndex, cm.unsignedPushRepositories[checkoutIndex] == ""); condition != "" {
+				if condition := explicitCheckoutCredentialCondition(entry, checkoutIndex, true); condition != "" {
 					fmt.Fprintf(&sb, "          GH_AW_DYNAMIC_EXPLICIT_%d: %s\n", checkoutIndex, condition)
 				}
 				if entry.lfs {
@@ -273,26 +273,25 @@ type checkoutManifestEntry struct {
 	lfs                bool
 }
 
-func explicitCheckoutCredentialCondition(entry *resolvedCheckout, index int, includeSafeOutputApp bool) string {
-	var terms []string
-	if includeSafeOutputApp && entry.safeOutputApp != nil {
-		terms = append(terms, fmt.Sprintf("steps.checkout-safe-output-app-token-%d.outputs.token != ''", index))
-	}
-	if entry.githubApp != nil {
-		terms = append(terms, fmt.Sprintf("steps.checkout-app-token-%d.outputs.token != ''", index))
-	}
-	if entry.token != "" {
-		token := strings.TrimSpace(entry.token)
-		if actionslanguageservice.IsWholeExpression(token) {
-			terms = append(terms, "("+strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(token, "${{"), "}}"))+") != ''")
-		} else {
-			return `"true"`
-		}
-	}
-	if len(terms) == 0 {
+func explicitCheckoutCredentialCondition(entry *resolvedCheckout, index int, dynamic bool) string {
+	if entry.token == "" {
 		return ""
 	}
-	return "${{ " + strings.Join(terms, " || ") + " }}"
+	var terms []string
+	if dynamic && entry.safeOutputApp != nil {
+		terms = append(terms, fmt.Sprintf("steps.checkout-safe-output-app-token-%d.outputs.token == ''", index))
+	}
+	if entry.githubApp != nil {
+		terms = append(terms, fmt.Sprintf("steps.checkout-app-token-%d.outputs.token == ''", index))
+	}
+	token := strings.TrimSpace(entry.token)
+	if actionslanguageservice.IsWholeExpression(token) {
+		terms = append(terms, "("+strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(token, "${{"), "}}"))+") != ''")
+	}
+	if len(terms) == 0 {
+		return `"true"`
+	}
+	return "${{ " + strings.Join(terms, " && ") + " }}"
 }
 
 func (cm *CheckoutManager) checkoutManifestEntries() ([]checkoutManifestEntry, []string) {

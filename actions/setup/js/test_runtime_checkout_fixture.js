@@ -9,7 +9,20 @@ export function runtimeCheckoutFixture(vi, fallback, metadata = {}) {
   const remote = path.join(root, "remote.git");
   const globalConfig = path.join(root, "gitconfig");
   const origin = "https://github.com/test-owner/test-repo.git";
-  const header = "Authorization: basic checkout-read-fixture";
+  const compiled = metadata.compiled && require("./testdata/runtime_checkout_compiled_env.json")[metadata.compiled];
+  const outputs = metadata.outputs || {};
+  function evaluate(value) {
+    if (!value.startsWith("${{")) return value;
+    const expression = value.slice(3, -2).trim();
+    const output = term => {
+      if (!Object.hasOwn(outputs, term)) throw new Error(`Unknown compiled checkout expression: ${term}`);
+      return outputs[term];
+    };
+    if (expression.endsWith(" != ''")) return String(Boolean(output(expression.slice(0, -6))));
+    return expression.split(" || ").map(output).find(Boolean) || "";
+  }
+  const checkoutToken = compiled ? evaluate(compiled.GH_AW_DYNAMIC_TOKEN) : "";
+  const header = compiled ? `Authorization: basic ${Buffer.from(`x-access-token:${checkoutToken}`).toString("base64")}` : "Authorization: basic checkout-read-fixture";
   const originalCwd = process.cwd();
   fs.mkdirSync(checkout);
   fs.writeFileSync(globalConfig, "");
@@ -26,16 +39,21 @@ export function runtimeCheckoutFixture(vi, fallback, metadata = {}) {
   git("config", "--local", "http.https://github.com/.extraheader", header);
   const manifestPath = path.join(root, "manifest.json");
   const entry = { repository: "test-owner/test-repo", path: ".", default_branch: "main", runtime_selected: true };
-  if (metadata.skipped_mint) {
+  if (metadata.skipped_mint || compiled) {
     const planDir = path.join(root, "gh-aw", "dynamic-checkouts");
     fs.mkdirSync(planDir, { recursive: true });
-    fs.writeFileSync(path.join(planDir, "0.json"), JSON.stringify([entry]));
+    const index = compiled ? compiled.GH_AW_DYNAMIC_CHECKOUT_INDEXES : "0";
+    fs.writeFileSync(path.join(planDir, `${index}.json`), JSON.stringify([{ repository: entry.repository, path: entry.path }]));
     const values = {
       RUNNER_TEMP: root,
       GH_AW_CHECKOUT_MANIFEST_COUNT: "0",
-      GH_AW_DYNAMIC_CHECKOUT_INDEXES: "0",
-      GH_AW_DYNAMIC_PUSH_REPO_0: entry.repository,
-      GH_AW_DYNAMIC_PUSH_MINTED_0: "false",
+      ...(compiled
+        ? Object.fromEntries(
+            Object.entries(compiled)
+              .filter(([key]) => key !== "GH_AW_DYNAMIC_TOKEN")
+              .map(([key, value]) => [key, evaluate(value)])
+          )
+        : { GH_AW_DYNAMIC_CHECKOUT_INDEXES: "0", GH_AW_DYNAMIC_PUSH_REPO_0: entry.repository, GH_AW_DYNAMIC_PUSH_MINTED_0: "false" }),
     };
     const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
     try {

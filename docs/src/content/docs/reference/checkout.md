@@ -509,7 +509,8 @@ including on failure. App tokens retain the action's end-of-job revocation.
 
 A `multi: true` checkout or an expression in `checkout.repository` can also
 receive an unsigned push. The handler retains an explicitly configured checkout
-credential or a successfully minted destination-scoped checkout write token.
+`github-token` when in use, or a successfully minted destination-scoped checkout
+write token. Ordinary checkout App mints do not establish a write grant.
 Otherwise, it uses its PR API credential, which must have Contents write access
 to the destination. An optional checkout App mint that is skipped does not count
 as a minted token. The handler verifies the checkout's
