@@ -3813,6 +3813,7 @@ echo "Running SEC-014: Fail-Closed Safe-Output Invocation Authorization..."
 check_safe_output_invocation_authorization() {
     local spec="docs/src/content/docs/specs/safe-outputs-specification.md"
     local compiler="pkg/workflow/safe_outputs_authorization.go"
+    local parser="pkg/workflow/safeoutputs/base.go"
     local client="actions/setup/js/safe_output_authorization.cjs"
     local gate="actions/setup/js/safe_output_authorization_gate.cjs"
     local correlation="actions/setup/js/service_correlation.cjs"
@@ -3825,7 +3826,7 @@ check_safe_output_invocation_authorization() {
         log_high "SEC-014: Specification is missing the safe-output invocation authorization section"
         failed=1
     fi
-    for f in "$compiler" "$client" "$gate" "$correlation"; do
+    for f in "$compiler" "$parser" "$client" "$gate" "$correlation"; do
         if [ ! -f "$f" ]; then
             log_critical "SEC-014: Safe-output authorization implementation file missing: $f"
             failed=1
@@ -3841,7 +3842,7 @@ check_safe_output_invocation_authorization() {
     fi
 
     # Compiler: HTTPS-only endpoint without credentials/query/fragment, conflicts fail compilation, builtin exemption
-    if ! grep -qF 'u.Scheme != "https"' "$compiler" || ! grep -qF 'u.User != nil' "$compiler" || ! grep -qF 'u.Fragment != ""' "$compiler"; then
+    if ! grep -qF 'u.Scheme != "https"' "$parser" || ! grep -qF 'u.User != nil' "$parser" || ! grep -qF 'u.Fragment != ""' "$parser"; then
         log_critical "SEC-014: Compiler does not reject non-HTTPS authorization endpoints or endpoints with credentials/fragments"
         failed=1
     fi
