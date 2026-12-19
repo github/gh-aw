@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/triggers"
+
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,13 +39,13 @@ func TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow(t *testing.T
 	defaultRoles := []string{"admin", "maintainer", "write"}
 
 	baseline := map[string]any{"on": map[string]any{"workflow_dispatch": nil}}
-	data := &WorkflowData{Triggers: summarizeTriggers(baseline)}
+	data := &WorkflowData{Triggers: triggers.Summarize(baseline)}
 	data.Triggers.TriggerAccess.Roles = defaultRoles
 	require.False(t, compiler.needsRoleCheck(data), "dispatch-only workflow should not need a role check")
 
 	for _, value := range []string{"base", "current"} {
 		frontmatter := map[string]any{"on": map[string]any{"workflow_dispatch": nil, "activation-context": value}}
-		data.Triggers = summarizeTriggers(frontmatter)
+		data.Triggers = triggers.Summarize(frontmatter)
 		data.Triggers.TriggerAccess.Roles = defaultRoles
 		assert.False(t, compiler.needsRoleCheck(data), "activation-context: %s should not add a role check", value)
 	}

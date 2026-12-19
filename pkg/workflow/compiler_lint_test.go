@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
 
@@ -250,7 +251,7 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{
 				Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
-				Triggers: summarizeTriggers(map[string]any{"on": tt.validatedOn}),
+				Triggers: triggers.Summarize(map[string]any{"on": tt.validatedOn}),
 				Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 			}
 			compiler := NewCompiler(WithLint(true))
@@ -272,7 +273,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		Document: WorkflowDocument{Source: model.NewSourceDocument(document)},
-		Triggers: summarizeTriggers(document.Frontmatter),
+		Triggers: triggers.Summarize(document.Frontmatter),
 		Checkout: checkout.Resolved{ExplicitlyDisabled: true},
 	}
 	compiler := NewCompiler(WithLint(true))
@@ -293,7 +294,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
 	data.Document.Source = model.NewSourceDocument(document)
-	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.Triggers = triggers.Summarize(document.Frontmatter)
 	build = compiler.standaloneSteps()
 	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, build.lintCompiledWorkflow(data, content, "test.md"))
@@ -302,7 +303,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
 	data.Document.Source = model.NewSourceDocument(document)
-	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.Triggers = triggers.Summarize(document.Frontmatter)
 	data.WorkflowPolicy.StrictDisabled = true
 	build = compiler.standaloneSteps()
 	require.NoError(t, build.validatePullRequestTargetTrigger(data, "test.md"))

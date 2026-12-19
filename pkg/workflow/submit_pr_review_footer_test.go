@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/triggers"
+
 	"encoding/json"
 	"strings"
 	"testing"
@@ -654,7 +656,7 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 
 func TestHeadSHAExpressionForTrigger(t *testing.T) {
 	headSHAExpressionForTrigger := func(on any) string {
-		return summarizeTriggers(map[string]any{"on": on}).HeadSHAExpression
+		return triggers.Summarize(map[string]any{"on": on}).HeadSHAExpression
 	}
 	t.Run("workflow_run takes precedence and list triggers do not supply a head SHA", func(t *testing.T) {
 		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", headSHAExpressionForTrigger(map[string]any{"workflow_run": nil, "pull_request": nil}))
@@ -719,7 +721,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			DisplayName: "Test",
-			Triggers: summarizeTriggers(map[string]any{
+			Triggers: triggers.Summarize(map[string]any{
 				"on": map[string]any{
 					"workflow_run": map[string]any{"workflows": []any{"CI"}},
 				},
@@ -733,7 +735,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			DisplayName: "Test",
-			Triggers: summarizeTriggers(map[string]any{
+			Triggers: triggers.Summarize(map[string]any{
 				"on": map[string]any{
 					"pull_request": map[string]any{"types": []any{"opened"}},
 				},
@@ -747,7 +749,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			DisplayName: "Test",
-			Triggers: summarizeTriggers(map[string]any{
+			Triggers: triggers.Summarize(map[string]any{
 				"on": map[string]any{
 					"issues": map[string]any{"types": []any{"opened"}},
 				},

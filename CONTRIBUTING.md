@@ -435,7 +435,14 @@ This structure is useful context when writing your agentic plan, so the core tea
 └── Makefile             # Build automation (agent uses this)
 ```
 
-### Workflow trigger shorthand
+### Workflow triggers
+
+Use `triggers.Summarize` on frontmatter for facts about what the author
+declared, such as required inputs and fork settings. Use the compiler's
+effective events for generated jobs: a command can add webhook events that
+the author did not list. For just the `on` names, `triggers.RawNames` preserves
+list order, while `triggers.Names` sorts for forecasts. Both include gh-aw
+options in mappings.
 
 Keep shorthand rules in `pkg/workflow/triggers` so the editor and compiler can
 share and test them without importing the compiler. `ParseShorthand` returns

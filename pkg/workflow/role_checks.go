@@ -4,43 +4,11 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var roleLog = logger.New("workflow:role_checks")
-
-// parseOptionalStringSliceField parses string-list fields that accept either
-// a single string or an array. Empty strings are filtered out.
-func parseOptionalStringSliceField(value any, fieldName string) []string {
-	if singleValue, ok := value.(string); ok {
-		if singleValue == "" {
-			return nil
-		}
-		roleLog.Printf("Extracted single %s: %s", fieldName, singleValue)
-		return []string{singleValue}
-	}
-
-	values := parseStringSliceAny(value, roleLog)
-	if len(values) == 0 {
-		roleLog.Printf("No valid %s found or unsupported type: %T", fieldName, value)
-		return nil
-	}
-
-	result := make([]string, 0, len(values))
-	for _, item := range values {
-		if item != "" {
-			result = append(result, item)
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-
-	roleLog.Printf("Extracted %d %s: %v", len(result), fieldName, result)
-	return result
-}
 
 // needsRoleCheck determines if the workflow needs permission checks with full context
 func (c *compilerInputs) needsRoleCheck(data *WorkflowData) bool {
@@ -83,29 +51,6 @@ func (c *compilerInputs) hasSafeEventsOnly(data *WorkflowData) bool {
 	}
 
 	return data.Triggers.SafeEventsOnly && (!slices.Contains(data.Triggers.Names, "workflow_dispatch") || slices.Contains(data.Triggers.TriggerAccess.Roles, "write"))
-}
-
-func hasOnlySafeOnMapEvents(onMap map[string]any) bool {
-	hasEvent := false
-	for eventName := range onMap {
-		if isRoleCheckConfigKey(eventName) {
-			continue
-		}
-		if !slices.Contains(constants.SafeWorkflowEvents, eventName) {
-			return false
-		}
-		hasEvent = true
-	}
-	return hasEvent
-}
-
-func isRoleCheckConfigKey(key string) bool {
-	switch key {
-	case "activation-context", "allow-bot-authored-trigger-comment", "bots", "command", "cooldown", "labels", "reaction", "roles", "stop-after":
-		return true
-	default:
-		return false
-	}
 }
 
 // buildWorkflowRunRepoSafetyCondition generates the if condition to ensure workflow_run is from same repo and not a fork.

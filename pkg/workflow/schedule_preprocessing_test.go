@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/require"
 )
 
@@ -1683,7 +1684,7 @@ func TestLabelTriggerShorthandPreprocessing(t *testing.T) {
 			}
 
 			// Full pipeline: HasDispatchItemNumber must return true
-			got := summarizeTriggers(frontmatter).HasDispatchItemNumber
+			got := triggers.Summarize(frontmatter).HasDispatchItemNumber
 			if got != tt.wantItemNumber {
 				t.Errorf("HasDispatchItemNumber = %v, want %v", got, tt.wantItemNumber)
 			}
@@ -1730,7 +1731,7 @@ func TestLabelTriggerShorthandPreprocessingErrors(t *testing.T) {
 			t.Error("expected workflow_dispatch in 'on' map")
 		}
 		// HasDispatchItemNumber must be false — no item_number input was added
-		if summarizeTriggers(frontmatter).HasDispatchItemNumber {
+		if triggers.Summarize(frontmatter).HasDispatchItemNumber {
 			t.Error("HasDispatchItemNumber should be false: workflow_dispatch has no item_number inputs")
 		}
 	})
