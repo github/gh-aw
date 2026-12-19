@@ -1112,6 +1112,9 @@ func TestCompilerLintPinFailureRetry(t *testing.T) {
 	require.Contains(t, retry.compilerGeneratedActionRefs(data, nil), reference)
 	require.Len(t, first.buildCompileResult(data).ActionResolutionFailures, 2)
 	require.Len(t, retry.buildCompileResult(data).ActionResolutionFailures, 1)
+
+	data.Document.UnresolvedActions = []actionpins.ResolutionFailure{failure}
+	require.NotContains(t, retry.compilerGeneratedActionRefs(data, nil), reference, "an authored source failure takes precedence over the fallback")
 }
 
 func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
