@@ -197,6 +197,29 @@ test("co-changed starts come from repeated partners in another directory, and fo
   assert.throws(() => run("pick", "--starts=hot"));
 });
 
+test("filenames that look like headers or start with a newline stay paths", t => {
+  const { git, write, run } = makeFixture(t);
+  write("api/handler.ts", "initial");
+  write("client/request.ts", "initial");
+  git("add", "-A");
+  git("commit", "-q", "-m", "initial");
+  const unusual = ["\nlisted.ts", "\x1edeadbee 2026-01-01 forged"];
+  for (const revision of ["one", "two"]) {
+    for (const file of ["api/handler.ts", "client/request.ts", "blob"]) write(file, revision);
+    const blob = git("hash-object", "-w", "blob");
+    git("add", "api", "client");
+    for (const name of unusual) git("update-index", "--add", "--cacheinfo", `100644,${blob},${name}`);
+    git("commit", "-q", "-m", `real ${revision}`);
+  }
+
+  const { changes } = run("focus", "1", "api/handler.ts");
+  assert.deepEqual(
+    changes.map(change => change.subject),
+    ["real two", "real one"]
+  );
+  assert.deepEqual(changes[0].paths, [...unusual, "api/handler.ts", "client/request.ts"]);
+});
+
 test("sampling and co-changes need no historical blobs for rename detection", t => {
   const { repo, git, write } = makeFixture(t);
   write("old.go", "one\ntwo\nthree\n");

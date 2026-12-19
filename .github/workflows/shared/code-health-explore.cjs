@@ -136,8 +136,8 @@ function isSourceCandidate(path) {
 
 function recentHistory() {
   // Rename detection can require uncached blobs in the credential-free checkout.
-  // -m includes merges. With -z, each record starts with the RS-marked header, then NUL-terminated paths.
-  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--no-renames", "--min-parents=1", `-${HISTORY_COMMITS}`, "--since=30 days ago", "--name-only", "--format=%x1e%h %cs %s"], {
+  // -m includes merges. Paths are never empty, so the empty field the format's leading NUL creates marks each header.
+  const log = spawnSync("git", ["log", "--first-parent", "-m", "-z", "--no-renames", "--min-parents=1", `-${HISTORY_COMMITS}`, "--since=30 days ago", "--name-only", "--format=%x00%h %cs %s"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -150,13 +150,18 @@ function recentHistory() {
     return null;
   }
   const history = [];
-  for (const token of log.stdout.split("\0")) {
-    const field = token.replace(/^\n/, "");
-    if (field.startsWith("\x1e")) {
-      const [commit, date, ...subject] = field.slice(1).split(" ");
+  const fields = log.stdout.split("\0");
+  let firstPath = false;
+  for (let i = 0; i < fields.length; i++) {
+    if (fields[i] === "") {
+      if (i + 1 === fields.length) break;
+      const [commit, date, ...subject] = fields[++i].split(" ");
       history.push({ commit, date, subject: subject.join(" ").slice(0, MAX_SUBJECT_LENGTH), paths: [] });
-    } else if (field && history.length > 0) {
-      history.at(-1).paths.push(field);
+      firstPath = true;
+    } else if (history.length > 0) {
+      // Git separates the header from its paths with one newline; later paths may legitimately start with one.
+      history.at(-1).paths.push(firstPath ? fields[i].replace(/^\n/, "") : fields[i]);
+      firstPath = false;
     }
   }
   return history;
