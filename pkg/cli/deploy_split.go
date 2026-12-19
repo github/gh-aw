@@ -260,7 +260,7 @@ func (d *splitDeployment) prBody(target, branch, reason string) string {
 	if gitutil.IsValidFullSHA(ref) {
 		revision = link(fmt.Sprintf("%.12s", ref), d.repo+"/commit/"+ref)
 	}
-	return fmt.Sprintf("## Summary\n\nDeploy %s to %s. This caller handles triggers and calls the reusable workflow in %s.\n\n"+
+	return fmt.Sprintf("Deploy %s to %s. This caller handles triggers and calls the reusable workflow in %s.\n\n"+
 		"- **Reusable workflow:** %s\n- **Markdown source:** %s\n- **Revision:** %s\n- **Reason:** %s\n\n%s",
 		link(d.path, slug+"/blob/"+branch+"/"+d.path), link(slug, slug), link(d.repo, d.repo),
 		link(lock, base+lock), link(file, base+file), revision,
