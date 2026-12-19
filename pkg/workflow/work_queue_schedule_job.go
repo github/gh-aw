@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var workQueueScheduleJobLog = logger.New("workflow:work_queue_schedule_job")
@@ -76,7 +77,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
 	permissions.Set(PermissionActions, PermissionRead)

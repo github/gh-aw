@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,9 +64,9 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "SetIssueStatus", descriptor.StructField)
 	assert.NotNil(t, descriptor.NewConfig())
-	assert.Equal(t, NewPermissionsIssuesWrite(), descriptor.PermissionBuilder(outputs))
+	assert.Equal(t, permissions.NewIssuesWrite(), descriptor.PermissionBuilder(outputs))
 	config.Staged = templatableBoolPtr("true")
-	stagedPermissions := NewPermissions()
+	stagedPermissions := permissions.New()
 	stagedPermissions.Set(PermissionIssues, PermissionRead)
 	assert.Equal(t, stagedPermissions, descriptor.PermissionBuilder(outputs))
 	config.Staged = nil

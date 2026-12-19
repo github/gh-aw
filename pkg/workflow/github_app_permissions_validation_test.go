@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
@@ -187,7 +188,7 @@ func TestValidateGitHubAppOnlyPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Permissions: NewPermissionsParser(tt.permissions).ToPermissions(),
+				Permissions: tokenperms.NewParser(tt.permissions).ToPermissions(),
 				Tools:       tt.parsedTools,
 				SafeOutputs: tt.safeOutputs,
 				Triggers:    TriggerSummary{ActivationCredentials: activationcredentials.Config{GitHubApp: tt.activationApp}},
@@ -242,191 +243,6 @@ func TestValidateMentionGitHubAppPermissionsReadOnly(t *testing.T) {
 	}
 }
 
-func TestIsGitHubAppOnlyScope(t *testing.T) {
-	tests := []struct {
-		scope    PermissionScope
-		expected bool
-	}{
-		// GitHub Actions scopes - should NOT be GitHub App-only
-		{PermissionActions, false},
-		{PermissionChecks, false},
-		{PermissionContents, false},
-		{PermissionDeployments, false},
-		{PermissionIssues, false},
-		{PermissionPackages, false},
-		{PermissionPages, false},
-		{PermissionPullRequests, false},
-		{PermissionSecurityEvents, false},
-		{PermissionStatuses, false},
-		{PermissionDiscussions, false},
-		{PermissionVulnerabilityAlerts, false},
-		// organization-projects is a GitHub App-only scope (not in GitHub Actions GITHUB_TOKEN)
-		{PermissionOrganizationProj, true},
-		// GitHub App-only scopes - should return true
-		{PermissionAdministration, true},
-		{PermissionMembers, true},
-		{PermissionOrganizationAdministration, true},
-		{PermissionEnvironments, true},
-		{PermissionGitSigning, true},
-		{PermissionTeamDiscussions, true},
-		{PermissionWorkflows, true},
-		{PermissionRepositoryHooks, true},
-		{PermissionOrganizationHooks, true},
-		{PermissionOrganizationMembers, true},
-		{PermissionOrganizationPackages, true},
-		{PermissionOrganizationSelfHostedRunners, true},
-		{PermissionSingleFile, true},
-		{PermissionCodespaces, true},
-		{PermissionEmailAddresses, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(string(tt.scope), func(t *testing.T) {
-			result := IsGitHubAppOnlyScope(tt.scope)
-			if result != tt.expected {
-				t.Errorf("IsGitHubAppOnlyScope(%q) = %v, want %v", tt.scope, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestGetAllGitHubAppOnlyScopes(t *testing.T) {
-	scopes := GetAllGitHubAppOnlyScopes()
-	if len(scopes) == 0 {
-		t.Error("GetAllGitHubAppOnlyScopes should return at least one scope")
-	}
-
-	// Verify some key scopes are included
-	keyScopes := []PermissionScope{
-		PermissionAdministration,
-		PermissionMembers,
-		PermissionOrganizationAdministration,
-		PermissionEnvironments,
-		PermissionWorkflows,
-		PermissionOrganizationPackages,
-	}
-
-	scopeSet := make(map[PermissionScope]bool)
-	for _, s := range scopes {
-		scopeSet[s] = true
-	}
-
-	for _, expected := range keyScopes {
-		if !scopeSet[expected] {
-			t.Errorf("Expected scope %q to be in GetAllGitHubAppOnlyScopes()", expected)
-		}
-	}
-
-	// Verify that GitHub Actions scopes are NOT included
-	actionScopes := []PermissionScope{
-		PermissionContents,
-		PermissionIssues,
-		PermissionPullRequests,
-		PermissionChecks,
-		PermissionIdToken,
-	}
-	for _, notExpected := range actionScopes {
-		if scopeSet[notExpected] {
-			t.Errorf("Expected scope %q to NOT be in GetAllGitHubAppOnlyScopes()", notExpected)
-		}
-	}
-}
-
-func TestConvertStringToPermissionScope_RoundTrip(t *testing.T) {
-	allScopes := append(GetAllPermissionScopes(), GetAllGitHubAppOnlyScopes()...)
-	for _, scope := range allScopes {
-		key := string(scope)
-		got := convertStringToPermissionScope(key)
-		if got != scope {
-			t.Errorf("convertStringToPermissionScope(%q) = %q, want %q", key, got, scope)
-		}
-	}
-}
-
-func TestGitHubAppOnlyPermissionsRenderToYAML(t *testing.T) {
-	tests := []struct {
-		name          string
-		permissions   *Permissions
-		expectEmpty   bool
-		shouldContain []string
-		shouldSkip    []string
-	}{
-		{
-			name: "members permission is skipped in GitHub Actions YAML",
-			permissions: func() *Permissions {
-				p := NewPermissions()
-				p.Set(PermissionMembers, PermissionRead)
-				return p
-			}(),
-			shouldSkip: []string{"members: read"},
-		},
-		{
-			name: "administration permission is skipped in GitHub Actions YAML",
-			permissions: func() *Permissions {
-				p := NewPermissions()
-				p.Set(PermissionAdministration, PermissionRead)
-				return p
-			}(),
-			shouldSkip: []string{"administration: read"},
-		},
-		{
-			name: "only App-only scopes returns empty string (not bare 'permissions:')",
-			permissions: func() *Permissions {
-				p := NewPermissions()
-				p.Set(PermissionMembers, PermissionRead)
-				p.Set(PermissionAdministration, PermissionRead)
-				return p
-			}(),
-			expectEmpty: true,
-			shouldSkip:  []string{"members: read", "administration: read", "permissions:"},
-		},
-		{
-			name: "contents permission IS included in GitHub Actions YAML",
-			permissions: func() *Permissions {
-				p := NewPermissions()
-				p.Set(PermissionContents, PermissionRead)
-				return p
-			}(),
-			shouldContain: []string{"contents: read"},
-		},
-		{
-			name: "mixed permissions - only Actions scopes rendered",
-			permissions: func() *Permissions {
-				p := NewPermissions()
-				p.Set(PermissionContents, PermissionRead)
-				p.Set(PermissionIssues, PermissionRead)
-				p.Set(PermissionMembers, PermissionRead)
-				p.Set(PermissionAdministration, PermissionRead)
-				return p
-			}(),
-			shouldContain: []string{"contents: read", "issues: read"},
-			shouldSkip:    []string{"members: read", "administration: read"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			yaml := tt.permissions.RenderToYAML()
-
-			if tt.expectEmpty && yaml != "" {
-				t.Errorf("Expected empty YAML output but got:\n%s", yaml)
-			}
-
-			for _, expected := range tt.shouldContain {
-				if !strings.Contains(yaml, expected) {
-					t.Errorf("Expected YAML to contain %q, but got:\n%s", expected, yaml)
-				}
-			}
-
-			for _, notExpected := range tt.shouldSkip {
-				if strings.Contains(yaml, notExpected) {
-					t.Errorf("Expected YAML to NOT contain %q, but got:\n%s", notExpected, yaml)
-				}
-			}
-		})
-	}
-}
-
 func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -437,7 +253,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "members permission maps to permission-members",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionMembers, PermissionRead)
 				return p
 			}(),
@@ -448,7 +264,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "administration permission maps to permission-administration",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionAdministration, PermissionRead)
 				return p
 			}(),
@@ -459,7 +275,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "workflows permission maps to permission-workflows",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionWorkflows, PermissionWrite)
 				return p
 			}(),
@@ -470,7 +286,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "vulnerability-alerts maps correctly",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionVulnerabilityAlerts, PermissionRead)
 				return p
 			}(),
@@ -481,7 +297,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "secret-scanning-alerts maps correctly",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionSecretScanningAlerts, PermissionRead)
 				return p
 			}(),
@@ -492,7 +308,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "secret-scanning-alerts none is omitted",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionSecretScanningAlerts, PermissionNone)
 				return p
 			}(),
@@ -503,7 +319,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "discussions permission IS mapped (actions/create-github-app-token reads all INPUT_PERMISSION-* env vars)",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionDiscussions, PermissionWrite)
 				return p
 			}(),
@@ -514,7 +330,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "models permission is NOT mapped (no GitHub App equivalent)",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionModels, PermissionRead)
 				return p
 			}(),
@@ -523,7 +339,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "id-token permission is NOT mapped (not applicable to GitHub Apps)",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionIdToken, PermissionWrite)
 				return p
 			}(),
@@ -532,7 +348,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		{
 			name: "organization-packages permission maps correctly",
 			permissions: func() *Permissions {
-				p := NewPermissions()
+				p := tokenperms.New()
 				p.Set(PermissionOrganizationPackages, PermissionRead)
 				return p
 			}(),
@@ -542,7 +358,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		},
 		{
 			name:        "read-all shorthand does NOT produce App-only permission fields",
-			permissions: NewPermissionsReadAll(),
+			permissions: tokenperms.NewReadAll(),
 			// App-only scopes must not appear when using shorthand
 			absentFields: []string{
 				"permission-members",
@@ -553,7 +369,7 @@ func TestConvertPermissionsToAppTokenFields_GitHubAppOnly(t *testing.T) {
 		},
 		{
 			name:        "write-all shorthand does NOT produce App-only permission fields",
-			permissions: NewPermissionsWriteAll(),
+			permissions: tokenperms.NewWriteAll(),
 			absentFields: []string{
 				"permission-members",
 				"permission-administration",

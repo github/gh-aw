@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,10 +199,10 @@ func TestFormalStrictMode_WritePermissionsRejected(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			perms := NewPermissions()
+			perms := permissions.New()
 			perms.Set(tc.scope, PermissionWrite)
 
-			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})

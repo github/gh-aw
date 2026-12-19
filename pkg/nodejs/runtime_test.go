@@ -426,6 +426,117 @@ func TestMissingAndMalformedExecutable(t *testing.T) {
 	}
 }
 
+func TestRelativeExecutablePath(t *testing.T) {
+	nodePath, err := nodejs.Executable()
+	if err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	dir, err := os.MkdirTemp(".", "nodejs-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	link := filepath.Join(dir, "node")
+	if err := os.Symlink(nodePath, link); err != nil {
+		if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+			t.Skipf("cannot create node symlink: %v", err)
+		}
+		t.Fatal(err)
+	}
+
+	rt := newTestRuntime(t, nodejs.Options{Executable: "." + string(filepath.Separator) + link})
+	if _, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{}); err != nil {
+		t.Fatalf("call with relative executable: %v", err)
+	}
+}
+
+func TestRelativeTempDir(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("TMPDIR is not used for temporary files on this platform")
+	}
+	requireNode(t)
+	relativeTemp, err := os.MkdirTemp(".", "nodejs-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(relativeTemp) })
+	tempDir, err := filepath.Abs(relativeTemp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", relativeTemp)
+
+	rt := newTestRuntime(t, nodejs.Options{})
+	reply, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{})
+	if err != nil {
+		t.Fatalf("call with relative TMPDIR: %v", err)
+	}
+	tempDir, err = filepath.EvalSymlinks(tempDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging, err := filepath.EvalSymlinks(reply.CWD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(staging) != tempDir {
+		t.Fatalf("staging directory %q is not directly under %q", staging, tempDir)
+	}
+}
+
+func TestSymlinkSensitiveLaunchPaths(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("symlink-sensitive TMPDIR test requires Unix")
+	}
+	nodePath, err := nodejs.Executable()
+	if err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if err := os.MkdirAll(filepath.Join(target, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(target, "tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(target, "bin"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(nodePath, filepath.Join(target, "node")); err != nil {
+		t.Fatal(err)
+	}
+	prefix := filepath.Join(root, "link") + string(filepath.Separator) + ".." + string(filepath.Separator)
+	tempDir, err := filepath.EvalSymlinks(filepath.Join(target, "tmp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name       string
+		executable string
+		temp       string
+	}{
+		{"executable", prefix + "node", tempDir},
+		{"temp", nodePath, prefix + "tmp"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TMPDIR", tt.temp)
+			rt := newTestRuntime(t, nodejs.Options{Executable: tt.executable})
+			reply, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{})
+			if err != nil {
+				t.Fatalf("call with symlink-sensitive path: %v", err)
+			}
+			staging, err := filepath.EvalSymlinks(reply.CWD)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filepath.Dir(staging) != tempDir {
+				t.Fatalf("staging directory %q is not directly under %q", staging, tempDir)
+			}
+		})
+	}
+}
+
 func TestCloseUnblocksWhenHostStopsReadingStdin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell stub test is Unix-specific")

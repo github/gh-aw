@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // compiler_activation_daily_aic contains daily AIC guardrail token and step builders.
@@ -54,18 +55,18 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.
-	basePerms := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+	basePerms := permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 		PermissionActions: PermissionRead,
 	})
 	permissionFields := convertPermissionsToAppTokenFields(basePerms)
 	for key, val := range app.Permissions {
-		scope := convertStringToPermissionScope(key)
+		scope := permissions.ParseScope(key)
 		if scope == "" {
 			safeOutputsAppLog.Printf("Skipping unknown permission scope %q in max-daily-ai-credits github-app.permissions", key)
 			continue
 		}
 		level := strings.ToLower(strings.TrimSpace(val))
-		tempPerms := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
+		tempPerms := permissions.NewFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
 		maps.Copy(permissionFields, convertPermissionsToAppTokenFields(tempPerms))
 	}
 	for _, key := range sliceutil.SortedKeys(permissionFields) {

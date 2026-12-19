@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1392,7 +1393,7 @@ func TestResolveSafeOutputCheckoutTokenExpression(t *testing.T) {
 
 func TestGenerateSafeOutputCheckoutAppTokenSteps(t *testing.T) {
 	compiler := NewCompiler()
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 
 	cm := NewCheckoutManager([]*CheckoutConfig{
 		{

@@ -66,6 +66,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // CloseEntityType represents the type of entity being closed
@@ -220,7 +221,7 @@ var closeEntityRegistry = []closeEntityDefinition{
 		OutputURLKey:     "issue_url",
 		EventNumberPath1: "github.event.issue.number",
 		EventNumberPath2: "github.event.comment.issue.number",
-		PermissionsFunc:  NewPermissionsContentsReadIssuesWrite,
+		PermissionsFunc:  permissions.NewContentsReadIssuesWrite,
 		Logger:           logCloseIssue,
 	},
 	{
@@ -233,7 +234,7 @@ var closeEntityRegistry = []closeEntityDefinition{
 		OutputURLKey:     "pull_request_url",
 		EventNumberPath1: "github.event.pull_request.number",
 		EventNumberPath2: "github.event.comment.pull_request.number",
-		PermissionsFunc:  NewPermissionsContentsReadPRWrite,
+		PermissionsFunc:  permissions.NewContentsReadPRWrite,
 		Logger:           logClosePullRequest,
 	},
 	{
@@ -246,7 +247,7 @@ var closeEntityRegistry = []closeEntityDefinition{
 		OutputURLKey:     "discussion_url",
 		EventNumberPath1: "github.event.discussion.number",
 		EventNumberPath2: "github.event.comment.discussion.number",
-		PermissionsFunc:  NewPermissionsContentsReadDiscussionsWrite,
+		PermissionsFunc:  permissions.NewContentsReadDiscussionsWrite,
 		Logger:           logCloseDiscussion,
 	},
 }

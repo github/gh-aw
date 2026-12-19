@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,7 +52,7 @@ func TestAppTokenRepositoryAdvisoriesOverride(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app := &GitHubAppConfig{Permissions: map[string]string{"repository-advisories": tt.override}}
-			assert.Equal(t, tt.want, appTokenPermissionFields(app, NewPermissionsFromMap(tt.inferred)))
+			assert.Equal(t, tt.want, appTokenPermissionFields(app, tokenperms.NewFromMap(tt.inferred)))
 		})
 	}
 }
@@ -66,7 +67,7 @@ func TestAppTokenRepositoryAdvisoriesInputContract(t *testing.T) {
 				AppID: "test-client", PrivateKey: "test-key",
 				Permissions: map[string]string{"repository-advisories": string(level)},
 			}
-			permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionRepositoryAdvisories: PermissionWrite,
 				PermissionContents:             PermissionRead,
 			})

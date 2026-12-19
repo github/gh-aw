@@ -1,6 +1,10 @@
 package workflow
 
-import "fmt"
+import (
+	"fmt"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+)
 
 const steeringIssueAppTokenStepID = "steering-issue-app-token"
 
@@ -48,7 +52,7 @@ func (c *compilation) addActivationSteeringIssueStep(ctx *activationJobBuildCont
 		return
 	}
 
-	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite})
 	tokenSteps, token := c.buildSteeringIssueTokenSteps(
 		ctx.data,
 		"activation",
@@ -106,7 +110,7 @@ func (c *compilation) buildConclusionSteeringIssueTokenSteps(data *WorkflowData)
 	app := steeringIssueApp(data)
 	stepID := "safe-outputs-app-token"
 	stepName := ""
-	return c.buildSteeringIssueTokenSteps(data, "conclusion", app, NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
+	return c.buildSteeringIssueTokenSteps(data, "conclusion", app, tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionWrite}), stepName, stepID)
 }
 
 func (c *compilation) buildConclusionSteeringIssueStep(data *WorkflowData, mainJobName, token string) []string {

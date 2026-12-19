@@ -24,6 +24,12 @@ Use this reference for gh-aw code organization patterns, file structure guidelin
 
 The codebase follows clear patterns for organizing code by functionality rather than type. This section provides guidance on maintaining code quality and structure.
 
+Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors and scope lookups. It uses `pkg/workflow/model` for permission values and their set operations and must not import `pkg/workflow`. Keep validation, engine checks, toolset data and generated permission comments in the compiler.
+
+For shared utilities, follow [Helper File Conventions](#helper-file-conventions). For string handling or platform-specific code, check [String Sanitization vs Normalization](#string-sanitization-vs-normalization) or [WASM Build-Variant Pattern](#wasm-build-variant-pattern) before editing.
+
+<!-- instruction-prefix-end -->
+
 #### Prefer Many Small Files Over Large Ones
 
 Organize code into focused files of 100-500 lines rather than creating large monolithic files.
@@ -90,7 +96,7 @@ Tests live alongside implementation files:
 |----------|-------|----------|---------|
 | Small files | 50-200 | Utilities, simple features | `args.go` (65 lines) |
 | Medium files | 200-500 | Most feature implementations | `create_issue.go` (160 lines) |
-| Large files | 500-800 | Complex features | `permissions.go` (905 lines) |
+| Large files | 500-800 | Complex features | `model/permissions.go` |
 | Very large files | 800+ | Core infrastructure only | `compiler.go` (1596 lines) |
 
 ### Decision Tree: Creating New Files

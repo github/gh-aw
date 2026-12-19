@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +49,7 @@ func TestResolveActivationHooksPinsActionSteps(t *testing.T) {
 	assert.True(t, hooks.RestoreMemory)
 	assert.Equal(t, []string{"prepare"}, hooks.Needs)
 
-	perms := activationHooksPermissions(hooks.Permissions)
+	perms := permissions.FromActivationHooks(hooks.Permissions)
 	require.NotNil(t, perms)
 	level, ok := perms.Get(PermissionIssues)
 	assert.True(t, ok)
@@ -78,32 +78,6 @@ func TestResolveActivationHooksRejectsSandboxedRunSteps(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorContains(t, err, "on.steps[0]")
 	require.ErrorContains(t, err, "not supported in 'on.steps'")
-}
-
-func TestActivationHooksPermissionsConversion(t *testing.T) {
-	assert.Nil(t, activationHooksPermissions(nil))
-
-	empty := activationHooksPermissions(&activationhooks.Permissions{ExplicitEmpty: true})
-	require.NotNil(t, empty)
-	assert.Contains(t, empty.RenderToYAML(), "permissions: {}")
-
-	readAll := activationHooksPermissions(&activationhooks.Permissions{Shorthand: "read-all"})
-	require.NotNil(t, readAll)
-	level, ok := readAll.Get(PermissionIssues)
-	assert.True(t, ok)
-	assert.Equal(t, PermissionRead, level)
-
-	allReadOverride := activationHooksPermissions(&activationhooks.Permissions{
-		All:    "read",
-		Scopes: map[string]string{"issues": "write"},
-	})
-	require.NotNil(t, allReadOverride)
-	level, ok = allReadOverride.Get(PermissionIssues)
-	assert.True(t, ok)
-	assert.Equal(t, PermissionWrite, level)
-	prLevel, ok := allReadOverride.Get(PermissionPullRequests)
-	assert.True(t, ok)
-	assert.Equal(t, PermissionRead, prLevel)
 }
 
 func TestParseWorkflowFile_OnStepsUnversionedActionErrorUnwrapped(t *testing.T) {
