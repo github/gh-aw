@@ -12,3 +12,15 @@ the workflow compiler. They serve different consumers:
   into the declaration.
 
 The compiler still owns import precedence, grants, image pinning and rendering.
+
+## Expression handling
+
+Run `ExpressionDiagnostics` on authored fields before transforming the connection.
+It uses the same replacements as gateway preparation. Headers and environment
+values can keep named references, while certificate paths recognize only the
+workspace and runner temporary directory. Shell computations stay literal.
+
+`ExpressionBindings` maps runner variable names to Actions expressions, not
+their values. The compiler writes the bindings and renders the configuration.
+At startup, runner references are substituted after JSON parsing. Escaped
+gateway references stay deferred and cannot share a value with runner bindings.

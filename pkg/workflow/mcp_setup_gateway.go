@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 const mcpGatewayCustomEnvNamesVar = "GH_AW_MCP_GATEWAY_CUSTOM_ENV_NAMES"
@@ -155,7 +156,7 @@ func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpE
 		if isReservedMCPGatewayEnvVar(envVarName) {
 			continue
 		}
-		if strings.HasPrefix(envVarName, mcpExpressionEnvPrefix) {
+		if strings.HasPrefix(envVarName, mcpconfig.ExpressionEnvPrefix) {
 			writeYAMLEnv(yaml, "          ", envVarName, mcpEnvVars[envVarName])
 		} else {
 			fmt.Fprintf(yaml, "          %s: %s\n", envVarName, mcpEnvVars[envVarName])
@@ -682,7 +683,7 @@ func buildMCPGatewayAllowedMountRoots(tools map[string]any, gatewayConfig *sandb
 	for _, mount := range collectMCPServerConfiguredMounts(tools) {
 		// Reuse the config's step environment bindings rather than interpolating
 		// authored Actions expressions into the allowlist export's shell source.
-		mount, _ = replaceMCPExpressions(mount, false)
+		mount, _ = mcpconfig.ReplaceExpressions(mount, false)
 		addMount(mount)
 	}
 
@@ -723,7 +724,7 @@ func escapeMCPMountRootsShell(roots string) string {
 	escape := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`")
 	var result strings.Builder
 	remaining := roots
-	for _, reference := range mcpShellReferencePattern.FindAllString(roots, -1) {
+	for _, reference := range mcpconfig.ShellReferences(roots) {
 		literal, rest, _ := strings.Cut(remaining, reference)
 		result.WriteString(escape.Replace(normalizeMCPHeredocEscapes(literal)))
 		if strings.HasPrefix(reference, `\$`) {

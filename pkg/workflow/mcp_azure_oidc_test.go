@@ -80,7 +80,7 @@ Search the configured gateway.
 				"${{ vars.AZURE_CLIENT_ID }}",
 				"${{ vars.AZURE_AI_GATEWAY_SCOPE }}",
 			} {
-				placeholder, env := replaceMCPExpressions(expression, false)
+				placeholder, env := mcpconfig.ReplaceExpressions(expression, false)
 				require.Contains(t, run, placeholder)
 				for name, value := range env {
 					require.Equal(t, value, bindings[name])
@@ -140,7 +140,7 @@ func TestMCPAzureOIDCExpressionRoundTrip(t *testing.T) {
 	command.Stdin = strings.NewReader(string(rendered))
 	command.Env = os.Environ()
 	tenant := "tenant\"\\\n$(printf unsafe)`printf unsafe`"
-	for name := range collectMCPConfigExpressionBindings(config) {
+	for name := range mcpconfig.ExpressionBindings(config) {
 		command.Env = append(command.Env, name+"="+tenant)
 	}
 	resolved, err := command.Output()

@@ -23,6 +23,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var mcpValidationLog = logger.New("workflow:mcp_config_validation")
@@ -125,7 +126,7 @@ func validateCustomMCPConfigWithWarnings(toolName string, config map[string]any)
 		mcpValidationLog.Printf("JSON schema validation failed for tool %s: %v", toolName, err)
 		return nil, fmt.Errorf("tool '%s' has invalid MCP configuration: %w", toolName, err)
 	}
-	return mcpConfigExpressionDiagnostics(toolName, config)
+	return mcpconfig.ExpressionDiagnostics("mcp-servers."+toolName, config)
 }
 
 func builtinMCPExpressionDiagnostics(toolName string, toolConfig any) ([]string, error) {
@@ -133,7 +134,7 @@ func builtinMCPExpressionDiagnostics(toolName string, toolConfig any) ([]string,
 	if !ok {
 		return nil, nil
 	}
-	return mcpConfigExpressionDiagnosticsAtPath("tools."+toolName, map[string]any{
+	return mcpconfig.ExpressionDiagnostics("tools."+toolName, map[string]any{
 		"mounts":         config["mounts"],
 		"args":           config["args"],
 		"entrypointArgs": config["entrypointArgs"],
