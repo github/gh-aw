@@ -295,6 +295,27 @@ func TestBuildSafeOutputsSectionsCustomTools(t *testing.T) {
 	}
 }
 
+func TestSafeOutputToolConsumers(t *testing.T) {
+	t.Parallel()
+	cfg := &SafeOutputsConfig{
+		DispatchWorkflow: &DispatchWorkflowConfig{
+			BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("2")},
+			Workflows:            []string{"first-run", "second-run"},
+		},
+		NoOp: &NoOpConfig{},
+	}
+	data := &WorkflowData{SafeOutputs: cfg}
+	assert.Equal(t, map[string]struct{}{"noop": {}}, computeEnabledToolNames(data))
+	assert.ElementsMatch(t, []string{"dispatch_workflow", "first_run", "second_run", "noop"}, collectSafeOutputsManifestTools(data, false))
+	assert.Equal(t, []string{"noop"}, collectSafeOutputsManifestTools(data, true))
+	tools, shared := systemToolBudgets(cfg, nil)
+	assert.Contains(t, tools, "first-run")
+	assert.Contains(t, tools, "second-run")
+	assert.NotContains(t, tools, "dispatch_workflow")
+	assert.Equal(t, map[string]any{"tools": []string{"first-run", "second-run"}, "max": 2}, shared["dispatch_workflow"])
+	assert.Equal(t, []string{"first-run", "second-run"}, cfg.DispatchWorkflow.Workflows)
+}
+
 func TestBuildSafeOutputsSectionsWorkflowBudgetsAreShared(t *testing.T) {
 	dispatchMax := "2"
 	callMax := "3"

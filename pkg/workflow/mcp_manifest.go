@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
@@ -152,7 +151,7 @@ func collectGenericMCPManifestTools(toolConfig map[string]any) []string {
 }
 
 func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
-	tools := computeEnabledToolNames(&WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Ledger: ledgerConfig}}})
+	tools := ledgerToolNames(ledgerConfig)
 	if ledgerConfig.Enabled() {
 		for _, ledger := range ledgerConfig.Ledgers {
 			switch ledger.Type {
@@ -179,10 +178,8 @@ func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []s
 		return tools
 	}
 
-	for fieldName, toolName := range safeOutputFieldMapping {
-		if hasSafeOutputFieldSet(safeOutputs, fieldName) {
-			tools = append(tools, toolName)
-		}
+	for name := range configuredTools(safeOutputs) {
+		tools = append(tools, name)
 	}
 	tools = append(tools, normalizedMapKeys(safeOutputs.Jobs)...)
 	tools = append(tools, normalizedMapKeys(safeOutputs.Scripts)...)

@@ -48,11 +48,3 @@ func (c *Compiler) mergeSafeJobsFromIncludedConfigs(topSafeJobs map[string]*Safe
 
 	return result, nil
 }
-
-// needsGitCommands checks if safe outputs configuration requires Git commands
-func needsGitCommands(safeOutputs *SafeOutputsConfig) bool {
-	if safeOutputs == nil {
-		return false
-	}
-	return safeOutputs.CreatePullRequests != nil || safeOutputs.PushToPullRequestBranch != nil
-}

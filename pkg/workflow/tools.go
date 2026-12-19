@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
@@ -410,14 +411,14 @@ func applyToolsDefaults(t *ToolsConfig, outputs *SafeOutputsConfig, sandbox bool
 		return
 	}
 	t.DefaultsApplied = true
-	steering := isSteeringIssueEnabled(&WorkflowData{SafeOutputs: outputs})
+	steering := safeoutputs.SteeringEnabled(outputs)
 	if t.GitHub == nil && (!t.IsDisabled("github") || steering) {
 		t.GitHub = &GitHubToolConfig{ReadOnly: true}
 	}
 	if steering {
 		t.GitHub.EnsureIssueRead()
 	}
-	git := needsGitCommands(outputs)
+	git := safeoutputs.NeedsGitCommands(outputs)
 	if (sandbox || git) && t.Edit == nil && !t.IsDisabled("edit") {
 		t.Edit = &EditToolConfig{ExplicitTrue: sandbox}
 	}

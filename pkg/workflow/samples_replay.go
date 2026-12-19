@@ -101,17 +101,10 @@ func collectSampleEntries(config *SafeOutputsConfig) []SampleEntry {
 		return nil
 	}
 
-	fieldNames := getSortedSafeOutputFieldNames()
-
 	var entries []SampleEntry
-	for _, fieldName := range fieldNames {
-		toolName := safeOutputFieldMapping[fieldName]
-		base := extractBaseSafeOutputConfig(config, fieldName)
-		if base == nil || len(base.Samples) == 0 {
-			continue
-		}
+	for toolName, samples := range sampleTools(config) {
 		sidecarKeys := sampleSidecarFields[toolName]
-		for _, sample := range base.Samples {
+		for _, sample := range samples {
 			if dynamicEntry, ok := buildDynamicWorkflowSampleEntry(toolName, sample); ok {
 				entries = append(entries, dynamicEntry)
 				continue

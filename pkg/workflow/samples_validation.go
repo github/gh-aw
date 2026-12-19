@@ -184,17 +184,9 @@ func validateSafeOutputsSamples(config *SafeOutputsConfig) error {
 		return nil
 	}
 
-	fieldNames := getSortedSafeOutputFieldNames()
-	samplesValidationLog.Printf("Validating safe-outputs samples across %d candidate fields", len(fieldNames))
-
-	for _, fieldName := range fieldNames {
-		toolName := safeOutputFieldMapping[fieldName]
-		base := extractBaseSafeOutputConfig(config, fieldName)
-		if base == nil || len(base.Samples) == 0 {
-			continue
-		}
-		samplesValidationLog.Printf("Validating %d sample(s) for field %q (tool %q)", len(base.Samples), fieldName, toolName)
-		if err := validateSamplesForTool(toolName, base.Samples); err != nil {
+	for toolName, samples := range sampleTools(config) {
+		samplesValidationLog.Printf("Validating %d sample(s) for tool %q", len(samples), toolName)
+		if err := validateSamplesForTool(toolName, samples); err != nil {
 			return err
 		}
 	}

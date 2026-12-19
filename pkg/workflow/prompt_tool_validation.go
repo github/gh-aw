@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/stringutil"
 )
 
 var promptToolImperative = regexp.MustCompile(`(?i)^(?:please\s+|you must\s+|must\s+)?(use|call|run)\s+(?:the\s+)?(?:tool\s+)?(.+)$`)
@@ -100,15 +99,8 @@ func promptKnownTools() map[string]promptToolRequirement {
 	for name := range gitHubTools {
 		knownTools[name] = promptToolRequirement{server: "github", tool: name}
 	}
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" {
-			continue
-		}
-		requirement := promptToolRequirement{server: "safeoutputs", tool: handler.ToolName}
-		knownTools[handler.ToolName] = requirement
-		for _, alias := range handler.Aliases {
-			knownTools[stringutil.NormalizeSafeOutputIdentifier(alias)] = requirement
-		}
+	for name, canonical := range knownSafeOutputTools {
+		knownTools[name] = promptToolRequirement{server: "safeoutputs", tool: canonical}
 	}
 	return knownTools
 }
