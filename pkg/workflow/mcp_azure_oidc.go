@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
@@ -21,7 +22,7 @@ func validateHTTPMCPAzureOIDCGateway(data *WorkflowData) error {
 		if hasMCP, mcpType := hasMCPConfig(tool); !hasMCP || mcpType != "http" {
 			continue
 		}
-		config, err := getMCPConfig(tool, name)
+		config, err := mcpconfig.DecodeConnection(tool, name)
 		if err != nil {
 			return err
 		}

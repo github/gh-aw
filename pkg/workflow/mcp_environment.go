@@ -55,6 +55,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var mcpEnvironmentLog = logger.New("workflow:mcp_environment")
@@ -242,7 +243,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 			}
 
 			// Get MCP config and check if it's an HTTP type
-			mcpConfig, err := getMCPConfig(toolConfig, toolName)
+			mcpConfig, err := mcpconfig.DecodeConnection(toolConfig, toolName)
 			if err != nil {
 				mcpEnvironmentLog.Printf("Failed to parse MCP config for tool %s: %v", toolName, err)
 				continue
@@ -305,7 +306,7 @@ func hasGitHubOIDCAuthInTools(tools map[string]any) bool {
 			continue
 		}
 
-		mcpConfig, err := getMCPConfig(toolConfig, toolName)
+		mcpConfig, err := mcpconfig.DecodeConnection(toolConfig, toolName)
 		if err != nil {
 			continue
 		}
