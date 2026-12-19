@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-18",
+  "last_updated": "2026-12-19",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/serena.md",
+      "created": "2026-12-19",
+      "status": "pending",
+      "issue": "Filed in 2026-12-19 issue (so_rQu7M99DSJiV), Task 1. Tool table lines 104-108 lists tools absent from .github/aw/serena-tool.md (supersedes the 2026-11-26 entry); add activate_project required-first note. Confirm against pinned Serena version. Docs-only change"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-12-19",
+      "status": "pending",
+      "issue": "Filed in 2026-12-19 issue (so_rQu7M99DSJiV), Task 2. Line 383 run --dry-run example comment vs flag help line 1036; line 380 auto-merge-prs comment. Run make fmt. Same as 2026-12-12 main.go entry"
+    },
+    {
+      "file": ".github/workflows/skillet.md",
+      "created": "2026-12-19",
+      "status": "pending",
+      "issue": "Not tasked. Lines 141/143: run-started ellipsis, run-failure has no next step. Recompile after editing (derived lock)"
+    },
     {
       "file": "docs/src/content/docs/reference/footers.md",
       "created": "2026-12-18",

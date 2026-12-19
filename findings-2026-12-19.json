@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-19",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/serena.md",
+      "docs/src/content/docs/patterns/orchestrator-ops.md"
+    ],
+    "cli": ["gh aw run (help output)"],
+    "messages": [
+      ".github/workflows/smoke-agent-all-none.md",
+      ".github/workflows/skillet.md"
+    ],
+    "validation": ["pkg/workflow/template_injection_validation_benchmark_test.go (benchmark test, no user-facing text; not rated)"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "orchestrator-ops.md: explicit call-workflow vs dispatch-workflow selection rule (line 216)",
+    "smoke-agent-all-none.md: run-failure names the policy under test and ends with a next step",
+    "gh aw run help: 11 examples; --ref text explains default-branch requirement"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/serena.md",
+      "priority": "high",
+      "issue": "Tool table lines 104-108 lists tools absent from .github/aw/serena-tool.md; activate_project (required first) missing. Verified against serena-tool.md lines 36-59"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "priority": "high",
+      "issue": "Line 383 run --dry-run example comment says no runs triggered but flag help (line 1036) says prep can compile/enable/push; line 380 auto-merge-prs comment ambiguous"
+    }
+  ],
+  "other_observations": [
+    "skillet.md lines 141/143: run-started ellipsis; run-failure has no next step (medium, recompile after edit)",
+    "serena.md line 137 Best Practices one dense paragraph",
+    "Issue filed this run: so_rQu7M99DSJiV (create_issue permitted via safeoutputs JSON mode)",
+    "Previous runs' unfiled tasks (footers.md, safe_outputs_needs_validation.go, etc.) remain pending and could be filed in later runs"
+  ],
+  "issue_filed": "so_rQu7M99DSJiV"
+}
