@@ -3,11 +3,16 @@ package workqueue
 import (
 	"encoding/json"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
+
+var lifecycleLog = logger.New("workqueue:lifecycle")
 
 // applyOperation applies one validated operation; a Checkpoint has no apply
 // step because it can only be the sole first line of the log.
 func (state *Projection) applyOperation(kind string, operation Operation, commit QueueCommit, ordinal, index int) error {
+	lifecycleLog.Printf("Applying operation: kind=%s ordinal=%d index=%d", kind, ordinal, index)
 	if apply := operationKinds[kind].apply; apply != nil {
 		return apply(state, operation, commit, ordinal, index)
 	}
@@ -20,8 +25,10 @@ func applyWork(state *Projection, operation Operation, commit QueueCommit, ordin
 		return err
 	}
 	if _, exists := state.Works[work.WorkID]; exists {
+		lifecycleLog.Printf("Work already admitted, skipping: work_id=%s", work.WorkID)
 		return nil
 	}
+	lifecycleLog.Printf("Admitting work: work_id=%s", work.WorkID)
 	record := &WorkState{WorkDefinition: work, State: "available", Position: Position{Commit: ordinal, Operation: index}, AdmittedAt: commit.At}
 	state.Works[work.WorkID] = record
 	state.WorkCreators[work.WorkID] = commit.Actor
@@ -67,6 +74,7 @@ func boundToActor(dispatch *DispatchState, actor Actor) bool {
 }
 
 func (state *Projection) cancelClaim(claim *ClaimState, reason string, commit QueueCommit) {
+	lifecycleLog.Printf("Cancelling claim: claim_id=%s work_id=%s reason=%s", claim.ClaimID, claim.WorkID, reason)
 	work := state.Works[claim.WorkID]
 	claim.State = "cancelled"
 	claim.TerminalCommitID = commit.ID

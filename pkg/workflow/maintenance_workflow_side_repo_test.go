@@ -366,6 +366,35 @@ func TestEffectiveSideRepoToken(t *testing.T) {
 	})
 }
 
+func TestSideRepoMaintenanceFederatedMintPermissions(t *testing.T) {
+	app := &GitHubAppConfig{
+		AppID:              "${{ vars.APP_CLIENT_ID }}",
+		WorkloadFederation: true,
+	}
+	renderCtx := sideRepoMaintenanceRenderContext{
+		repoSlug:           "org/repo",
+		runsOnValue:        "ubuntu-latest",
+		formattedRunsOn:    "ubuntu-latest",
+		mintStepYAML:       sideRepoAppTokenMintStepYAML(app, "org/repo"),
+		workloadFederation: true,
+		setupActionRef:     "github/gh-aw/actions/setup@sha",
+	}
+	for _, build := range []func(sideRepoMaintenanceRenderContext) string{
+		buildCloseExpiredEntitiesJob,
+		buildApplySafeOutputsJob,
+		buildCreateLabelsJob,
+		buildActivityReportJob,
+	} {
+		generated := build(renderCtx)
+		if !strings.Contains(generated, "id-token: write") {
+			t.Errorf("federated mint job %s is missing id-token permission", generated)
+		}
+		if !strings.Contains(generated, "id: "+sideRepoAppTokenStepID) {
+			t.Errorf("federated mint job %s is missing the App token step", generated)
+		}
+	}
+}
+
 func TestSanitizeRepoForFilename(t *testing.T) {
 	tests := []struct {
 		input    string

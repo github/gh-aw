@@ -172,6 +172,51 @@ func TestUpdateActions_SafeOutputsInputsPreserved(t *testing.T) {
 		t.Errorf("safe-outputs action inputs missing 'foo' key; got %v", safeEntry.Inputs)
 	}
 }
+
+func TestUpdateActions_PreservesKeyBasedAppTokenPin(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "test-*")
+	const oldSHA = "oldappsha1234567890123456789012345678901"
+	deps := newActionUpdateDepsWithLatestRelease(func(_ context.Context, repo, currentVersion string, allowMajor, verbose bool) (string, string, error) {
+		if repo == keyBasedAppTokenActionRepo {
+			return "v3.5.0", "newappsha12345678901234567890123456789012", nil
+		}
+		return currentVersion, "", nil
+	})
+	cache := workflow.NewActionCache(tmpDir)
+	cache.Set(keyBasedAppTokenActionRepo, keyBasedAppTokenActionVersion, oldSHA)
+	if err := cache.Save(); err != nil {
+		t.Fatalf("failed to save initial cache: %v", err)
+	}
+
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Errorf("failed to restore working directory: %v", err)
+		}
+	})
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateActions(context.Background(), deps, false, false, false, 0); err != nil {
+		t.Fatalf("UpdateActions() error = %v", err)
+	}
+
+	saved := workflow.NewActionCache(tmpDir)
+	if err := saved.Load(); err != nil {
+		t.Fatalf("failed to reload cache: %v", err)
+	}
+	entry, ok := saved.Entries[keyBasedAppTokenActionRepo+"@"+keyBasedAppTokenActionVersion]
+	if !ok {
+		t.Fatal("required key-based App token action pin was removed")
+	}
+	if entry.Version != keyBasedAppTokenActionVersion || entry.SHA != oldSHA {
+		t.Fatalf("required key-based pin changed: version=%s sha=%s", entry.Version, entry.SHA)
+	}
+}
+
 func TestUpdateActions_GhAwNativeActionCappedAtCLIVersion(t *testing.T) {
 	// Set the running CLI version to v0.68.3
 	origVersion := GetVersion()

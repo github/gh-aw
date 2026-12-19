@@ -298,6 +298,7 @@ Use a fixed declared path, not an agent-supplied one. Binary files need [path-ba
 | `output` | string | No | Success message returned to the agent |
 | `needs` | string or array | No | Jobs that must complete first (see [Job Ordering](#job-ordering-needs)) |
 | `permissions` | object | No | GitHub token permissions for the job |
+| `github-app` | object | No | Mint a job-local installation token for `GH_TOKEN` in custom steps. The token requests the job's repository permissions (default `contents: read`). With `ignore-if-missing: true`, `GH_TOKEN` falls back to the standard safe-output token. Explicit job and step `GH_TOKEN` values take precedence. Use `client-id` with a private key or [workload federation](/gh-aw/reference/auth/#workload-federation). |
 | `env` | object | No | Environment variables for all steps |
 | `if` | string | No | Conditional execution expression |
 | `timeout-minutes` | number | No | Maximum job duration (GitHub Actions default: 360) |

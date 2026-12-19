@@ -2,17 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
-	"github.com/github/gh-aw/pkg/workflow/feature/network"
-	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/spf13/cobra"
 )
 
@@ -66,9 +63,12 @@ func NewDomainsCommand() *cobra.Command {
 When no workflow is specified, lists all workflows with a summary of their allowed
 and blocked domain counts.
 
-When a workflow ID or file is specified, lists all effective allowed and blocked
-domains for that workflow, including domains expanded from named domain sets
+When a workflow ID or file is specified, lists the main agent firewall's allowed
+and blocked domains, including domains expanded from named domain sets
 (e.g., "node", "python", "github", "copilot").
+These are static firewall rules, not a guarantee that the firewall is enabled.
+Caller-supplied network_allowed inputs may add runtime domains; threat detection
+uses a separate firewall policy.
 
 The workflow argument can be:
 - A workflow ID (basename without .md extension, e.g., "weekly-research")
@@ -104,6 +104,10 @@ func RunListDomains(jsonOutput bool) error {
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage(err.Error()))
 		return nil
 	}
+	mdFiles, err = filterMarkdownFilesWithFrontmatter(mdFiles)
+	if err != nil {
+		return fmt.Errorf("filter workflow files: %w", err)
+	}
 
 	if len(mdFiles) == 0 {
 		if jsonOutput {
@@ -118,10 +122,13 @@ func RunListDomains(jsonOutput bool) error {
 
 	for _, file := range mdFiles {
 		name := extractWorkflowNameFromPath(file)
-		engineID, network, tools, runtimes := extractWorkflowDomainConfig(file)
-
-		allowedDomains := computeAllowedDomains(constants.EngineName(engineID), network, tools, runtimes)
-		blockedDomains := workflow.GetBlockedDomains(network)
+		engineID, allowedDomains, blockedDomains, err := extractWorkflowDomainConfig(file)
+		if err != nil {
+			if errors.As(err, new(*workflow.SharedWorkflowError)) || errors.As(err, new(*workflow.RedirectOnlyWorkflowError)) {
+				continue
+			}
+			return fmt.Errorf("resolve domains for %s: %w", file, err)
+		}
 
 		summaries = append(summaries, WorkflowDomainsSummary{
 			Workflow: name,
@@ -132,6 +139,9 @@ func RunListDomains(jsonOutput bool) error {
 	}
 
 	if jsonOutput {
+		if summaries == nil {
+			summaries = []WorkflowDomainsSummary{}
+		}
 		jsonBytes, err := marshalIndentJSONOrWrap(summaries, "domain summaries")
 		if err != nil {
 			return err
@@ -159,11 +169,11 @@ func RunWorkflowDomains(workflowArg string, jsonOutput bool) error {
 		return err
 	}
 
-	engineID, network, tools, runtimes := extractWorkflowDomainConfig(workflowPath)
+	engineID, allowedDomains, blockedDomains, err := extractWorkflowDomainConfig(workflowPath)
+	if err != nil {
+		return fmt.Errorf("resolve domains for %s: %w", workflowPath, err)
+	}
 	name := extractWorkflowNameFromPath(workflowPath)
-
-	allowedDomains := computeAllowedDomains(constants.EngineName(engineID), network, tools, runtimes)
-	blockedDomains := workflow.GetBlockedDomains(network)
 
 	if jsonOutput {
 		detail := WorkflowDomainsDetail{
@@ -184,7 +194,7 @@ func RunWorkflowDomains(workflowArg string, jsonOutput bool) error {
 
 	// Console output: show domain items grouped by allowed/blocked
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
-		fmt.Sprintf("Network domains for %s (engine: %s)", name, engineID),
+		fmt.Sprintf("Agent firewall domains for %s (engine: %s)", name, engineID),
 	))
 
 	items := buildDomainItems(allowedDomains, blockedDomains)
@@ -213,65 +223,16 @@ func RunWorkflowDomains(workflowArg string, jsonOutput bool) error {
 	return nil
 }
 
-// extractWorkflowDomainConfig reads a workflow file and returns its engine ID,
-// network permissions, tools, and runtimes configuration.
-func extractWorkflowDomainConfig(filePath string) (engineID string, netCfg *network.Config, tools map[string]any, entries map[string]runtimes.Entry) {
-	content, err := os.ReadFile(filePath)
+// extractWorkflowDomainConfig resolves the workflow and its main agent firewall rules.
+func extractWorkflowDomainConfig(filePath string) (string, []string, []string, error) {
+	compiler := workflow.NewCompiler()
+	compiler.SetWorkflowIdentifier(filePath)
+	data, err := compiler.ParseWorkflowFile(filePath)
 	if err != nil {
-		domainsCommandLog.Printf("Failed to read workflow file %s: %v", filePath, err)
-		return "copilot", nil, nil, nil
+		return "", nil, nil, err
 	}
-
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
-	if err != nil || result.Frontmatter == nil {
-		domainsCommandLog.Printf("Failed to parse frontmatter from %s: %v", filePath, err)
-		return "copilot", nil, nil, nil
-	}
-
-	// Reuse the existing engine ID extraction helper which handles both string and object formats
-	engineID = extractEngineIDFromFrontmatter(result.Frontmatter)
-
-	// Decode network directly through the network slice decoder.
-	decodedNetwork, err := network.Decode(result.Frontmatter[network.FieldName])
-	if err != nil {
-		domainsCommandLog.Printf("Failed to decode network config from %s: %v", filePath, err)
-		return engineID, nil, nil, nil
-	}
-	if decodedNetwork.ExplicitlyDefined {
-		netCfg = &decodedNetwork
-	}
-
-	config, err := runtimes.Decode(result.Frontmatter[runtimes.FieldName])
-	if err != nil {
-		domainsCommandLog.Printf("Failed to decode runtimes from %s: %v", filePath, err)
-		return engineID, nil, nil, nil
-	}
-
-	// Extract tools map from raw frontmatter (tools is kept as map[string]any)
-	var toolsMap map[string]any
-	if toolsRaw, ok := result.Frontmatter["tools"]; ok {
-		toolsMap, _ = toolsRaw.(map[string]any)
-	}
-
-	return engineID, netCfg, toolsMap, config.Entries
-}
-
-// computeAllowedDomains returns the effective allowed domains for an engine + network config.
-// It mirrors the logic used during workflow compilation.
-func computeAllowedDomains(engine constants.EngineName, netCfg *network.Config, tools map[string]any, entries map[string]runtimes.Entry) []string {
-	combined := workflow.GetAllowedDomainsForEngine(engine, netCfg, tools, entries)
-	if combined == "" {
-		return []string{}
-	}
-	// GetAllowedDomainsForEngine returns a comma-separated string; split it
-	parts := strings.Split(combined, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	return result
+	allowed, blocked, err := compiler.AgentFirewallDomains(data)
+	return workflow.ResolveEngineID(data), allowed, blocked, err
 }
 
 // buildDomainItems creates a list of DomainItem from allowed and blocked domain slices

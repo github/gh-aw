@@ -353,7 +353,12 @@ type GitHubToolConfig struct {
 }
 
 func githubAppMap(app *GitHubAppConfig) map[string]any {
-	result := map[string]any{"client-id": app.AppID, "private-key": app.PrivateKey}
+	result := map[string]any{"client-id": app.AppID}
+	if app.WorkloadFederation {
+		result["workload-federation"] = true
+	} else {
+		result["private-key"] = app.PrivateKey
+	}
 	if app.IgnoreIfMissing {
 		result["ignore-if-missing"] = true
 	}
