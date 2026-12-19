@@ -303,10 +303,11 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 	dispatch := state.Dispatches[dispatchID]
 	claim := state.OpenClaim(dispatch)
 	const finishToken = "finish-job"
+	const projectorToken = "projector-job"
 	step := scenarioStep{
 		Entry: "finish", Args: []string{"--require-assignment"}, Event: assignmentEvent(dispatchID),
 		Env: workerStepEnv(dispatch.Run.RunID, "finish", issueScenarioEnv(map[string]string{
-			"GH_AW_WORK_QUEUE_TOKEN": finishToken, "GH_AW_WORKFLOW_ID": "worker",
+			"GH_AW_WORK_QUEUE_TOKEN": finishToken, "GH_AW_WORK_QUEUE_PROJECTOR_TOKEN": projectorToken, "GH_AW_WORKFLOW_ID": "worker",
 			"GITHUB_JOB": "safe_outputs", "GITHUB_WORKFLOW": "Queue worker",
 		})),
 		Files: scenarioPromptFiles(t, map[string]string{"finish.finish.jsonl": finishIntentLine(claim.Handle, "completed")}),
@@ -319,7 +320,7 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 			fake.scope = "issues"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.Contains(r.URL.Path, "/issues") && r.Method != http.MethodGet &&
-					(!allowed || r.Header.Get("Authorization") != "token "+finishToken) {
+					(!allowed || r.Header.Get("Authorization") != "token "+projectorToken) {
 					http.Error(w, `{"message":"Issues write permission required"}`, http.StatusForbidden)
 					return
 				}

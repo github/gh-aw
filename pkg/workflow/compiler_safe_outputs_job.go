@@ -31,6 +31,12 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	consolidatedSafeOutputsJobLog.Print("Building consolidated safe outputs job with file mode")
 
 	permissions, threatDetectionEnabled := safeOutputsJobPermissions(data)
+	if c.workQueueProjectsIssues(data) && workQueueRequiresAssignment(data) &&
+		!usesTokenBrokerSafeOutputs(data) &&
+		(data.SafeOutputs.GitHubApp == nil || data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey()) {
+		// Without a mandatory App token, the projector can fall back to GITHUB_TOKEN.
+		permissions.Set(PermissionIssues, PermissionWrite)
+	}
 
 	// Compute artifact prefix once; it is referenced in all three phases.
 	agentArtifactPrefix := artifactPrefixExprForDownstreamJob(data)
@@ -91,10 +97,6 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 			permissions.Set(PermissionCodeQuality, PermissionWrite)
 		}
 		permissions.Set(PermissionContents, PermissionWrite)
-		// The worker finish step projects its result with this job's token.
-		if workQueueRequiresAssignment(data) && workQueueIssuesConfig(data) != nil {
-			permissions.Set(PermissionIssues, PermissionWrite)
-		}
 	}
 	return permissions, IsDetectionJobEnabled(data.SafeOutputs)
 }
@@ -119,6 +121,9 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if !isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
+	}
+	if c.workQueueProjectsIssues(data) {
+		job.Steps = append(job.Steps, c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {

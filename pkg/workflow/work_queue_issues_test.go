@@ -134,10 +134,19 @@ func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
 
 func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 	dir := t.TempDir()
-	file := filepath.Join(dir, "worker.md")
-	compile := func(issues string, trial bool) map[string]any {
+	workflowsDir := filepath.Join(dir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	file := filepath.Join(workflowsDir, "worker.md")
+	compile := func(t *testing.T, issues string, trial bool, dispatcher bool, extra string) map[string]any {
+		t.Helper()
 		// Disable implicit issue-writing outputs so only the queue can grant Issues write.
-		source := "---\non: workflow_dispatch\nengine: claude\ntracker-id: queue-worker\ntools:\n  work-queue:\n    worker: true\nsafe-outputs:\n  noop:\n  create-issue: false\n  report-incomplete: false\n---\nProcess Claims.\n"
+		queue := "  work-queue:\n    worker: true\n"
+		if dispatcher {
+			queue = "  work-queue: true\n"
+			extra += "  dispatch-workflow:\n    workflows: [queue-target]\n"
+			require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "queue-target.md"), []byte("---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\nWork.\n"), 0o600))
+		}
+		source := "---\non: workflow_dispatch\nengine: claude\ntracker-id: queue-worker\ntools:\n" + queue + "safe-outputs:\n  noop:\n  create-issue: false\n  report-incomplete: false\n" + extra + "---\nProcess Claims.\n"
 		require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0o755))
 		config := "{}"
@@ -150,14 +159,14 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 		compiler.approve = true
 		compiler.trialMode = trial
 		require.NoError(t, compiler.CompileWorkflow(file))
-		data, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
+		data, err := os.ReadFile(filepath.Join(workflowsDir, "worker.lock.yml"))
 		require.NoError(t, err)
 		var compiled map[string]any
 		require.NoError(t, yaml.Unmarshal(data, &compiled))
 		return compiled
 	}
-	baseline := compile("", false)
-	enabled := compile(`{"label":"cookie","title_prefix":"[cookie queue]"}`, false)
+	baseline := compile(t, "", false, false, "")
+	enabled := compile(t, `{"label":"cookie","title_prefix":"[cookie queue]"}`, false, false, "")
 	baseJobs := baseline["jobs"].(map[string]any)
 	jobs := enabled["jobs"].(map[string]any)
 	require.Len(t, jobs, len(baseJobs))
@@ -225,12 +234,77 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(termination["env"].(map[string]any)["GH_AW_WORK_QUEUE_POLICY"].(string)), &policy))
 	require.Equal(t, map[string]any{"label": "cookie", "title_prefix": "[cookie queue]", "orphaned_after_days": float64(30)}, policy.Issues)
-	trial := compile("true", true)
+	trial := compile(t, "true", true, false, "")
 	for _, name := range []string{"activation", "conclusion"} {
 		for _, value := range trial["jobs"].(map[string]any)[name].(map[string]any)["steps"].([]any) {
 			step := value.(map[string]any)
 			if step["id"] == "work_queue_snapshot" || step["id"] == "worker_termination" {
 				require.Equal(t, "true", step["env"].(map[string]any)["GH_AW_SAFE_OUTPUTS_STAGED"])
+			}
+			testCases := []struct {
+				name        string
+				trial       bool
+				dispatcher  bool
+				extra       string
+				wantIssues  bool
+				projector   string
+				wantAppStep bool
+			}{
+				{name: "dispatcher", dispatcher: true, projector: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
+				{name: "trial", trial: true},
+				{name: "staged", extra: "  staged: true\n"},
+				{name: "dynamic-staged", extra: "  staged: ${{ inputs.preview }}\n", wantIssues: true, projector: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
+				{name: "custom-token", extra: "  github-token: ${{ secrets.QUEUE_PAT }}\n", wantIssues: true, projector: "${{ secrets.QUEUE_PAT }}"},
+				{name: "app", extra: "  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n", projector: workQueueProjectorAppToken, wantAppStep: true},
+				{name: "staged-app", extra: "  staged: true\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n"},
+				{name: "app-other-output", extra: "  add-comment:\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n", wantIssues: true, projector: workQueueProjectorAppToken, wantAppStep: true},
+				{name: "optional-app", extra: "  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    ignore-if-missing: true\n", wantIssues: true, projector: "${{ steps.work-queue-projector-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", wantAppStep: true},
+			}
+			for _, tc := range testCases {
+				t.Run(tc.name, func(t *testing.T) {
+					compiled := compile(t, "true", tc.trial, tc.dispatcher, tc.extra)
+					safe := compiled["jobs"].(map[string]any)["safe_outputs"].(map[string]any)
+					permissions := safe["permissions"].(map[string]any)
+					if tc.wantIssues {
+						require.Equal(t, "write", permissions["issues"])
+					} else {
+						require.NotContains(t, permissions, "issues")
+					}
+					controls, finish, app := -1, -1, -1
+					for i, value := range safe["steps"].([]any) {
+						step := value.(map[string]any)
+						switch step["id"] {
+						case "work-queue-projector-token":
+							app = i
+							require.Equal(t, "write", step["with"].(map[string]any)["permission-issues"])
+						case "work_queue_controls", "work_queue_finish":
+							if step["id"] == "work_queue_controls" {
+								controls = i
+							} else {
+								finish = i
+								require.Equal(t, "${{ github.token }}", step["env"].(map[string]any)["GH_AW_WORK_QUEUE_TOKEN"])
+							}
+							env := step["env"].(map[string]any)
+							if tc.projector == "" {
+								require.NotContains(t, env, "GH_AW_WORK_QUEUE_PROJECTOR_TOKEN")
+							} else {
+								require.Equal(t, tc.projector, env["GH_AW_WORK_QUEUE_PROJECTOR_TOKEN"])
+							}
+						}
+					}
+					require.GreaterOrEqual(t, controls, 0)
+					if tc.dispatcher {
+						require.Equal(t, -1, finish)
+					} else {
+						require.Greater(t, finish, controls)
+					}
+					if tc.wantAppStep {
+						require.GreaterOrEqual(t, app, 0)
+						require.Less(t, app, controls)
+					} else {
+						require.Equal(t, -1, app)
+					}
+				})
 			}
 		}
 	}

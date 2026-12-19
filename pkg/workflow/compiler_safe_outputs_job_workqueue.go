@@ -67,6 +67,9 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 		"        id: work_queue_finish\n",
 	}
 	env := workQueueStepEnv(workQueueCLIDefaultToken, c.workQueuePolicyEnvironment(data))
+	if c.workQueueProjectsIssues(data) {
+		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
+	}
 	env = append(env,
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
 		"          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n",
@@ -114,6 +117,9 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 		"        id: work_queue_controls\n",
 	}
 	env := workQueueStepEnv(resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true), c.workQueuePolicyEnvironment(data))
+	if c.workQueueProjectsIssues(data) {
+		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
+	}
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {
@@ -134,6 +140,11 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 		flags = append(flags, "--require-assignment")
 	}
 	return append(steps, workQueueStepRun("controls", flags...)...), nil
+}
+
+func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {
+	return isWorkQueueParticipant(data) && workQueueIssuesConfig(data) != nil &&
+		!c.trialMode && (data.SafeOutputs == nil || !templatableBoolIsTrue(data.SafeOutputs.Staged))
 }
 
 func workQueueControlWorkflows(data *WorkflowData) []string {

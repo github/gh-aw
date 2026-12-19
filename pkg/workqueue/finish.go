@@ -708,7 +708,7 @@ func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) er
 		return err
 	}
 	if policy != nil {
-		client, err := runtime.GitHub(tokenQueue)
+		client, err := runtime.GitHub(tokenProjector)
 		if err != nil {
 			runtime.Warning("Work queue Issue projection failed: " + err.Error())
 		} else {
