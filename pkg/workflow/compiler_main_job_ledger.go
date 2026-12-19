@@ -26,7 +26,7 @@ func (c *compilation) generateLedgerProjectionStep(yaml *strings.Builder, data *
 	if _, err := fmt.Fprintf(yaml, "          GH_AW_LEDGER_CONFIG_BASE64: %s\n", ledgerConfig); err != nil {
 		return err
 	}
-	for _, line := range ledgerCommentMemoryCredentialEnv(data) {
+	for _, line := range ledgerCommentMemoryCredentialEnv(data, commentMemoryAgentAppTokenStepID) {
 		yaml.WriteString(line)
 	}
 	yaml.WriteString("        with:\n")

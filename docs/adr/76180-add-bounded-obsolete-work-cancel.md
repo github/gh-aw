@@ -19,7 +19,7 @@ reject cancellation when ownership or deployment state changes before publicatio
 
 Implement `gh aw work cancel-work --obsolete` in Go, sharing the queue's
 `obsoleteWork` predicate through
-[`ObsoleteWorkIDs`](../../pkg/workqueue/deployment.go), rather than invoking a
+`ObsoleteWorkIDs`, rather than invoking a
 JavaScript selector or publisher. Select only available, unclaimed, unpinned Work
 with barrier `none` whose admission contract differs from an available approved
 active deployment. Exclude elapsed Work using the later of selection time and

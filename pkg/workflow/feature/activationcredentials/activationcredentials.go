@@ -52,8 +52,7 @@ func decodeOnMap(onMap map[string]any) (Config, error) {
 // Precedence matches existing compiler behavior independently for each field:
 //   - GitHubToken: main workflow wins when non-empty, else first import with a
 //     non-empty token.
-//   - GitHubApp: main workflow wins when set, else first import whose app has
-//     both client-id/app-id and private-key populated.
+//   - GitHubApp: main workflow wins when set, else first import with complete credentials.
 func Resolve(main Config, imports []Config) Config {
 	resolved := Config{
 		GitHubToken: main.GitHubToken,

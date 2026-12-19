@@ -132,6 +132,17 @@ func TestActionResolverConcurrentMisses(t *testing.T) {
 	})
 }
 
+func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
+	cache := NewActionCache(t.TempDir())
+	cache.Set(appTokenAction, "v3.4.0", strings.Repeat("a", 40))
+	cache.Set(appTokenAction, "v3.5.0", strings.Repeat("b", 40))
+	resolver := NewActionResolver(cache)
+	resolver.MarkCompilerGeneratedActionsAsUsed()
+	if pruned := cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys()); pruned != 0 {
+		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
+	}
+}
+
 func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 	const repo, sha = "owner/action", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	cache := NewActionCache(t.TempDir())

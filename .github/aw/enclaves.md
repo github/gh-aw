@@ -12,7 +12,7 @@ Use these instructions when a workflow needs bounded, auditable access to a priv
 - Each entry is either a **script enclave** (`script:` + `repos:`) registering `enclave_run_script`, or an **agent enclave** (`agent:` + static `repos:` or dynamic `dynamic:`) registering `enclave_run_agent`.
 - Omit `enclaves:` entirely to disable the feature — this is the default.
 - This is a preview feature gated on `github/gh-aw-firewall#6992`; an older pinned AWF version will not provide the enclave server.
-- Before using `dynamic:`, the deprecated `agent.github.cli: issues-read-v1` profile, or string fields in `enclave_run_agent` response schemas, read the matching sections after the prefix marker below.
+- Before using `dynamic:`, `agent.tools.github`, the deprecated `agent.github.cli: issues-read-v1` profile, or string fields in `enclave_run_agent` response schemas, read the matching sections after the prefix marker below.
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ enclaves:
 
 ## Docker enclave credential staging and diagnostics
 
-- The default AWF release is `v0.29.31`. Compilation installs and probes an authenticated, same-release, runner-UID-scoped Docker enclave storage helper. Only helper provisioning is privileged; AWF stays rootless with network isolation and `noexec` writable invocation storage.
+- The default AWF release is `v0.30.0`. Compilation installs and probes an authenticated, same-release, runner-UID-scoped Docker enclave storage helper. Only helper provisioning is privileged; AWF stays rootless with network isolation and `noexec` writable invocation storage.
 - Set `sandbox.agent.host-github-token` to stage private host-side repository content for Docker enclaves, e.g. `host-github-token: ${{ secrets.GH_AW_GITHUB_TOKEN }}`. Requires `enclaves` and AWF `v0.29.5` or newer. Compilation rejects a missing staging credential and binds it only as host `GH_TOKEN`, excluded from the primary agent environment. This is separate from the enclave's own GitHub-tool credential and is never persisted through `GITHUB_ENV`. Grant only the repository read access needed for staging.
 - Set `sandbox.agent.enclave-debug-public: true` only for static, public-only Docker enclaves using official release images; default is `false`. Confidential, private, mixed, dynamic, custom-image, and unsupported-runtime configurations cannot opt in; AWF verifies visibility before capture. Public artifacts have a one-day retention ceiling; redaction does not cover private content.
 
@@ -62,13 +62,17 @@ GitHub-hosted Ubuntu x86_64 KVM runners are supported. Self-hosted enclaves requ
 
 For a two-VM HTTP server on AWF `v0.29.29` or newer, set `sandbox.agent.runtime` and `server.runtime` to `cloud-hypervisor`; use a digest-pinned Linux/amd64 image, MCPG `v0.5.20` or newer, and `enclave_http_request`. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture.
 
-[Browser enclave guidance](../../docs/src/content/docs/experimental/enclaves.md#pair-a-browser-with-the-server).
+To add a headless browser, set `enclaves[].server.browser` (needs a pinned AWF `v0.29.33` or newer and MCPG `v0.5.20` or newer). It registers `enclave_browser_run`, `enclave_browser_open`, `enclave_browser_action` and `enclave_browser_close`. See [browser enclave guidance](../../docs/src/content/docs/experimental/enclaves.md#pair-a-browser-with-the-server).
 
 ### Legacy GitHub-hosted Docker primary with VM repository enclaves (AWF `v0.28.47`–`v0.29.28`)
 
 Set entry-level `runtime: cloud-hypervisor` on every enclave; omitted or `docker` runtimes cannot mix with VM entries. The compiler stages release-attested artifacts without changing the Docker primary's mounts or TTY.
 
 Do not combine this preview with `dynamic`, enclave `image` overrides, Docker host path prefixes, `runner.topology: arc-dind`, or primary `sandbox.agent.runtime` values `sbx`, `nvx`, or `cloud-hypervisor`. Agent entries also require `agent.model`, the API proxy with a configured route for their fixed engine/profile, and no Docker-in-Docker. Only the default `agent.engine: copilot` is implemented; the emitted `COPILOT_GITHUB_TOKEN` or `COPILOT_PROVIDER_API_KEY` configures its route, not a target hostname or pricing overlay alone. Static `agent.github` and `agent.tools.github` access is unsupported in the VM preview until a scoped executor bearer handoff is available. Existing disclosure limits and MCP tools remain unchanged.
+
+See also: [agent-runtime-instructions.md](agent-runtime-instructions.md) for `sandbox.agent` fields, and [network.md](network.md) for network isolation defaults.
+
+<!-- instruction-prefix-end -->
 
 ## Agent GitHub tool configuration
 
@@ -97,10 +101,6 @@ enclaves:
 - Unsupported tools and out-of-scope repositories fail closed at compile time.
 - GraphQL, search, writes, and all other GitHub tools remain denied.
 - Minimum versions are AWF `v0.28.9` and mcpg `v0.4.15`; trusted repositories additionally require AWF `v0.28.14`.
-
-See also: [agent-runtime-instructions.md](agent-runtime-instructions.md) for `sandbox.agent` fields, and [network.md](network.md) for network isolation defaults.
-
-<!-- instruction-prefix-end -->
 
 ## Dynamic agent repository policies
 

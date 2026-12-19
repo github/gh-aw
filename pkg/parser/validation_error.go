@@ -1,10 +1,6 @@
 package parser
 
-import (
-	"fmt"
-
-	"github.com/github/gh-aw/pkg/validationerror"
-)
+import "github.com/github/gh-aw/pkg/validationerror"
 
 // ValidationError represents an input validation error in parser package checks.
 // It embeds validationerror.Payload so callers can uniformly detect structured
@@ -15,18 +11,10 @@ type ValidationError struct {
 
 // Error implements the error interface.
 func (e *ValidationError) Error() string {
-	header := fmt.Sprintf("Validation failed for field '%s'", e.Field)
-	return validationerror.Format(header, e.Payload, false)
+	return validationerror.FormatFieldError(e.Payload, false)
 }
 
 // NewValidationError creates a new parser validation error with context.
 func NewValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{
-		Payload: validationerror.Payload{
-			Field:      field,
-			Value:      value,
-			Reason:     reason,
-			Suggestion: suggestion,
-		},
-	}
+	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
 }

@@ -16,6 +16,9 @@ func TestSafeOutputCredentialsPolicy(t *testing.T) {
 	}{
 		{"minted token in env", pre + "    - run: gh api /user\n      env:\n        GH_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}\n", []string{"safe-outputs.steps[0].env"}, Error, []string{"CTR-035"}},
 		{"minted token bracket in with", pre + "    - uses: local/action\n      with:\n        token: \"${{ steps['create-issue-app-token'].outputs.token }}\"\n", []string{"safe-outputs.steps[0].with"}, Error, []string{"CTR-035"}},
+		{"projector token dot", pre + "    - run: echo ${{ steps.work-queue-projector-token.outputs.token }}\n", []string{"safe-outputs.steps[0].run"}, Error, []string{"CTR-035"}},
+		{"projector token bracket", pre + "    - run: echo ${{ steps['work-queue-projector-token']['outputs']['token'] }}\n", []string{"safe-outputs.steps[0].run"}, Error, []string{"CTR-035"}},
+		{"projector status allowed", pre + "    - if: steps.work-queue-projector-token.outcome == 'failure'\n      run: echo ${{ steps['work-queue-projector-token']['conclusion'] }}\n", nil, "", nil},
 		{"own token step allowed", pre + "    - id: mine-app-token-v2\n      uses: actions/create-github-app-token@v2\n    - run: echo ok\n      env:\n        T: ${{ steps.mine-app-token-v2.outputs.token }}\n", nil, "", nil},
 		{"own bracket token step allowed", pre + "    - id: mine-app-token-release\n      uses: actions/create-github-app-token@v2\n    - run: echo ok\n      env:\n        T: ${{ steps['mine-app-token-release'].outputs.token }}\n", nil, "", nil},
 		{"compiler indexed token", pre + "    - run: echo ${{ steps.checkout-safe-output-app-token-0.outputs.token }}\n", []string{"safe-outputs.steps[0].run"}, Error, []string{"CTR-035"}},

@@ -59,6 +59,7 @@ type Job struct {
 	HasWorkflowRunSafetyChecks bool // If true, the job's if condition includes workflow_run safety checks
 	PermissionsComment         string
 	Permissions                *Permissions
+	AuthoredPermissions        *Permissions
 	permissionLayout           permissionLayout
 	CacheMode                  string
 	TimeoutMinutes             int

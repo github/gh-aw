@@ -209,6 +209,18 @@ func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubAct
 	}
 }
 
+func (e *GeminiEngine) allowedDomains(data *EngineRun) string {
+	allowed, ok := data.CachedAllowedDomains()
+	if !ok {
+		allowed = GetAllowedDomainsForEngine(constants.GeminiEngine, new(data.Network()), data.EngineVisibleTools(), data.Runtimes().Merged)
+	}
+	allowed = mergeAPITargetDomains(allowed, extractAPITargetHost(data, "GEMINI_API_BASE_URL"))
+	if data.EngineConfig() != nil && data.EngineConfig().APITarget != "" {
+		allowed = mergeAPITargetDomains(allowed, data.EngineConfig().APITarget)
+	}
+	return allowed
+}
+
 // GetExecutionSteps returns the GitHub Actions steps for executing Gemini
 func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
@@ -273,19 +285,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	if firewallEnabled {
 		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.
-		allowedDomains, ok := workflowData.CachedAllowedDomains()
-		if !ok {
-			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
-				new(workflowData.Network()),
-				workflowData.EngineVisibleTools(),
-				workflowData.Runtimes().Merged,
-			)
-		}
-		allowedDomains = mergeAPITargetDomains(allowedDomains, extractAPITargetHost(workflowData, "GEMINI_API_BASE_URL"))
-		// Add GHES/custom API target domains to the firewall allow-list when engine.api-target is set
-		if workflowData.EngineConfig() != nil && workflowData.EngineConfig().APITarget != "" {
-			allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig().APITarget)
-		}
+		allowedDomains := e.allowedDomains(workflowData)
 
 		npmPathSetup := GetNpmBinPathSetup()
 		geminiCommandWithPath := fmt.Sprintf("%s && %s", npmPathSetup, geminiCommand)

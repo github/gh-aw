@@ -17,7 +17,8 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
 		needs = append(needs, string(constants.DetectionJobName))
 	}
-	steps := append([]string{}, c.generateCheckoutActionsFolder(data)...)
+	steps := c.buildCommentMemoryAppTokenMintStep(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
+	steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 	steps = append(steps, c.generateSetupStepForJob("push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")...)
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
@@ -44,7 +45,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME: %s\n", ledgerTransactionsArtifactName),
 		fmt.Sprintf("          GH_AW_LEDGER_CONFIG_BASE64: %s\n", ledgerConfig),
 	)
-	steps = append(steps, ledgerCommentMemoryCredentialEnv(data)...)
+	steps = append(steps, ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)...)
 	steps = append(steps, c.ledgerPersistenceStagedEnv(data)...)
 	steps = append(steps, "        with:\n")
 	steps = append(steps,
@@ -66,14 +67,13 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	}, nil
 }
 
-func ledgerCommentMemoryCredentialEnv(data *WorkflowData) []string {
+func ledgerCommentMemoryCredentialEnv(data *WorkflowData, stepID string) []string {
 	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		return nil
 	}
-	token := data.EffectiveTools().Memory.Comment.GitHubToken
 	return []string{
-		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN: %s\n", resolveSafeOutputGitHubToken(token)),
-		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: %s\n", safeOutputGitHubTokenSourceForToken(token)),
+		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN: %s\n", commentMemoryGitHubToken(data, stepID)),
+		fmt.Sprintf("          GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: %s\n", commentMemoryGitHubTokenSource(data, stepID)),
 	}
 }
 

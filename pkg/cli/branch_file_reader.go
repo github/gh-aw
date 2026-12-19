@@ -48,9 +48,11 @@ func readRemoteRepoBranchFileContext(ctx context.Context, repoOverride, branchNa
 		return nil, err
 	}
 	cmd := workflow.ExecGHContext(ctx, args...)
-	out, err := cmd.CombinedOutput()
+	// Decode stdout only: gh warnings on stderr must not corrupt the base64 payload.
+	stdout, stderr, err := runCommandSeparateStreams(cmd)
+	out := stdout
 	if err != nil {
-		if errorutil.IsNotFoundOutput(string(out)) {
+		if errorutil.IsNotFoundOutput(string(combineDiagnostics(stdout, stderr))) {
 			branchFileReaderLog.Printf("Remote file not found: path=%s, branch=%s", filePath, branchName)
 			return nil, os.ErrNotExist
 		}

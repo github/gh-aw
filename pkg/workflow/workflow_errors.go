@@ -51,8 +51,7 @@ type WorkflowValidationError struct {
 
 // Error implements the error interface
 func (e *WorkflowValidationError) Error() string {
-	header := fmt.Sprintf("Validation failed for field '%s'", e.Field)
-	return validationerror.Format(header, e.Payload, true)
+	return validationerror.FormatFieldError(e.Payload, true)
 }
 
 // NewValidationError creates a new validation error with context
