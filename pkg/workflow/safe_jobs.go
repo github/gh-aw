@@ -352,6 +352,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 				job.Permissions.Set(PermissionScope(perm), PermissionLevel(level))
 			}
 		}
+		if job.Permissions != nil {
+			job.AuthoredPermissions = job.Permissions.Clone()
+		}
 
 		// Set if condition - combine safe output type check with user-provided condition
 		// Custom safe jobs should only run if the agent output contains the job name (tool call)
@@ -414,6 +417,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			if jobConfig.GitHubToken != "" {
 				return nil, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
 			}
+			if job.Permissions == nil && jobConfig.RawPermissions == nil && data.Permissions != nil {
+				job.Permissions = data.Permissions.Clone()
+			}
 			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(normalizedJobName, jobConfig.GitHubApp,
 				job.Permissions, "", "", "Generate GitHub App token for safe job", "safe-job-app-token", condition)...)
 		}
@@ -429,7 +435,11 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 				"GH_AW_AGENT_OUTPUT": SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String(),
 			}
 			if mintApp {
-				setupEnvVars["GH_TOKEN"] = resolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
+				token := resolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
+				if jobConfig.GitHubApp.ShouldIgnoreMissingKey() {
+					token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(jobConfig.GitHubToken))
+				}
+				setupEnvVars["GH_TOKEN"] = token
 			}
 			if threatDetectionEnabled {
 				setupEnvVars["GH_AW_DETECTION_CONCLUSION"] = fmt.Sprintf("${{ needs.%s.outputs.detection_conclusion }}", constants.DetectionJobName)

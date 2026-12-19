@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -34,8 +35,14 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
 		minted := false
 		for _, step := range root.Content {
 			if isFederatedAppTokenMint(step, federatedRef) {
-				if !allowsAppTokenOIDC(job, data, job.Name == "safe_outputs") {
-					return fmt.Errorf("github-app.workload-federation requires id-token: write in job %q; remove the conflicting id-token: none", job.Name)
+				if err := validateFederatedAppTokenMint(job, data); err != nil {
+					return err
+				}
+				if !allowsFederatedAppTokenOIDC(job, data) {
+					return fmt.Errorf("github-app.workload-federation requires id-token: write in job %q; remove conflicting permission restrictions", job.Name)
+				}
+				if job.Permissions == nil && data != nil && data.Permissions != nil {
+					job.Permissions = data.Permissions.Clone()
 				}
 				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}
@@ -92,7 +99,41 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 	return allowsAppTokenOIDC(job, data, true)
 }
 
+func allowsFederatedAppTokenOIDC(job *Job, data *WorkflowData) bool {
+	if job == nil {
+		return false
+	}
+	authoredPermissions := job.AuthoredPermissions
+	if authoredPermissions == nil {
+		authoredPermissions = job.Permissions
+	}
+	if authoredPermissions != nil && authoredPermissions.Shorthand == "read-all" {
+		return false
+	}
+	if level, exists := authoredPermissions.GetExplicit(PermissionIdToken); exists && level != PermissionWrite {
+		return false
+	}
+	return allowsAppTokenOIDC(job, data, true)
+}
+
+func validateFederatedAppTokenMint(job *Job, data *WorkflowData) error {
+	if job == nil || job.Name != string(constants.AgentJobName) || data == nil {
+		return nil
+	}
+	firewallConfig := getFirewallConfig(data)
+	if !isFirewallEnabled(data) || !awfSupportsExcludeEnv(firewallConfig) {
+		return fmt.Errorf(
+			"github-app.workload-federation in the agent job requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version",
+			constants.AWFExcludeEnvMinVersion,
+		)
+	}
+	return nil
+}
+
 func allowsAppTokenOIDC(job *Job, data *WorkflowData, checkSafeOutputs bool) bool {
+	if job == nil {
+		return false
+	}
 	if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
