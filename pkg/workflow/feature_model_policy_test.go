@@ -5,6 +5,8 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
@@ -150,12 +152,95 @@ sandbox:
 			require.Equal(t, anySlice(tc.wantAllowed), proxy["allowedModels"])
 			require.Equal(t, anySlice(tc.wantBlocked), proxy["disallowedModels"])
 
-			permits := func(model string) bool {
-				return modelPolicyRulesCover(tc.wantAllowed, model) && !modelPolicyRulesCover(tc.wantBlocked, model)
+			assert.False(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/gpt-5.4-mini"))
+			assert.False(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/claude-sonnet-5"))
+			assert.Equal(t, tc.wantOtherGPT, awfTestPolicyPermits(proxy, "copilot", "github-copilot/gpt-5.4"))
+		})
+	}
+}
+
+// Mirrors the pinned AWF model-policy guard's star and provider matching for
+// these literal model fixtures (which do not need catalogue identity aliases).
+func awfTestPolicyPermits(proxy map[string]any, provider, model string) bool {
+	aliases := []string{provider}
+	if provider == "copilot" {
+		aliases = []string{"copilot", "github-copilot", "github"}
+	} else if provider == "gemini" {
+		aliases = []string{"gemini", "google"}
+	}
+	native := model
+	for _, alias := range aliases {
+		if strings.HasPrefix(strings.ToLower(native), alias+"/") {
+			native = native[len(alias)+1:]
+			break
+		}
+	}
+	matches := func(key string) bool {
+		rules, _ := proxy[key].([]any)
+		for _, raw := range rules {
+			rule := raw.(string)
+			pattern := "(?i)^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
+			names := []string{native}
+			if strings.Contains(rule, "/") {
+				names = nil
+				for _, alias := range aliases {
+					names = append(names, alias+"/"+native)
+				}
 			}
-			assert.False(t, permits("github-copilot/gpt-5.4-mini"))
-			assert.False(t, permits("github-copilot/claude-sonnet-5"))
-			assert.Equal(t, tc.wantOtherGPT, permits("github-copilot/gpt-5.4"))
+			for _, name := range names {
+				if matched, _ := regexp.MatchString(pattern, name); matched {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return !matches("disallowedModels") && (proxy["allowedModels"] == nil || matches("allowedModels"))
+}
+
+func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) {
+	tests := []struct {
+		name, allowed, envAllowed, blocked, envBlocked, provider, model string
+		importBlock                                                     bool
+		want                                                            bool
+	}{
+		{name: "family narrowed to exact", allowed: "gpt-*", envAllowed: "gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4", want: true},
+		{name: "family remains narrowed", allowed: "gpt-*", envAllowed: "gpt-5.4", provider: "copilot", model: "gpt-5.6", want: false},
+		{name: "case insensitive", allowed: "GPT-5", envAllowed: "gpt-5", provider: "copilot", model: "gpt-5", want: true},
+		{name: "provider aliases", allowed: "copilot/GPT-*", envAllowed: "github/gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4", want: true},
+		{name: "gemini provider aliases", allowed: "google/gemini-*", envAllowed: "gemini/gemini-2.5", provider: "gemini", model: "google/gemini-2.5", want: true},
+		{name: "provider narrows bare rule", allowed: "gpt-*", envAllowed: "openai/gpt-5.4", provider: "openai", model: "openai/gpt-5.4", want: true},
+		{name: "provider does not widen", allowed: "gpt-*", envAllowed: "openai/gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "disjoint namespaced model", allowed: "gpt-*", envAllowed: "claude-*", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "partial block permits other", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4", want: true},
+		{name: "partial block rejects", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4-mini"},
+		{name: "unsupported block fails closed", allowed: "gpt-*", blocked: "gpt-5.?*", provider: "copilot", model: "gpt-5.4"},
+		{name: "unsupported imported block fails closed", allowed: "gpt-*", blocked: "gpt-5.?*", importBlock: true, provider: "copilot", model: "gpt-5.4"},
+		{name: "unsupported environment block fails closed", allowed: "gpt-*", envBlocked: "gpt-5.?*", provider: "copilot", model: "gpt-5.4"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(compilerenv.PolicyModelsAllowed, tc.envAllowed)
+			t.Setenv(compilerenv.PolicyModelsBlocked, tc.envBlocked)
+			dir := t.TempDir()
+			policy := "models:\n  allowed: ['" + tc.allowed + "']\n"
+			if tc.blocked != "" {
+				if tc.importBlock {
+					require.NoError(t, os.WriteFile(filepath.Join(dir, "block.md"), []byte("---\nmodels:\n  blocked: ['"+tc.blocked+"']\n---\n"), 0o600))
+					policy = "imports: [block.md]\n" + policy
+				} else {
+					policy += "  blocked: ['" + tc.blocked + "']\n"
+				}
+			}
+			source := "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel-routing: false\nnetwork:\n  allowed: [defaults]\nsandbox:\n  agent:\n    id: awf\n" + policy + "---\nReport a finding.\n"
+			workflowPath := filepath.Join(dir, "workflow.md")
+			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+			require.NoError(t, err)
+			proxy := agentAWFConfigFromLock(t, lock)["apiProxy"].(map[string]any)
+			require.NotContains(t, proxy, "routing")
+			assert.Equal(t, tc.want, awfTestPolicyPermits(proxy, tc.provider, tc.model))
 		})
 	}
 }

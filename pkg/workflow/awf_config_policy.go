@@ -52,6 +52,14 @@ func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
 	if hasBlockedOverride {
 		blocked = unionModelPolicyRules(blocked, envBlocked)
 	}
+	for _, rule := range blocked {
+		if strings.ContainsAny(rule, "?[\\") || containsExpression(rule) {
+			// AWF supports only * globs; an unchecked block must not be lost.
+			awfConfigPolicyLog.Print("Unsupported model block pattern; denying all models")
+			blocked = unionModelPolicyRules(blocked, []string{"*"})
+			break
+		}
+	}
 	if hasAllowedOverride && len(envAllowed) > 0 && len(allowed) == 0 {
 		// An empty intersection denies all models, but AWF treats no allow rules as unrestricted.
 		blocked = unionModelPolicyRules(blocked, []string{"*"})
@@ -82,17 +90,64 @@ func intersectModelPolicyRules(local, override []string) []string {
 	if len(local) == 0 {
 		return append([]string(nil), override...)
 	}
-	localSet := make(map[string]struct{}, len(local))
-	for _, model := range local {
-		localSet[model] = struct{}{}
-	}
-	result := make([]string, 0, len(override))
-	for _, model := range override {
-		if _, ok := localSet[model]; ok {
-			result = append(result, model)
+	var result []string
+	for _, envRule := range override {
+		for _, localRule := range local {
+			if rule, ok := intersectModelPolicyRule(localRule, envRule); ok {
+				result = appendUnique(result, rule)
+			}
 		}
 	}
 	return result
+}
+
+// intersectModelPolicyRule emits only intersections representable by one AWF rule.
+// Unknown or partially overlapping patterns are conservatively omitted.
+func intersectModelPolicyRule(a, b string) (string, bool) {
+	if a == b {
+		return b, true
+	}
+	if containsExpression(a) || containsExpression(b) {
+		return "", false
+	}
+	if strings.EqualFold(a, b) {
+		return b, true
+	}
+	ap, am := splitModelPolicyRule(a)
+	bp, bm := splitModelPolicyRule(b)
+	provider := ap
+	if provider == "" {
+		provider = bp
+	} else if bp != "" {
+		canonical := func(p string) string {
+			p = strings.ToLower(p)
+			if slices.Contains(copilotModelPolicyProviders, p) {
+				return "github-copilot"
+			}
+			if p == "google" {
+				return "gemini"
+			}
+			return p
+		}
+		if strings.ContainsAny(ap+bp, "*?[\\") || canonical(ap) != canonical(bp) {
+			return "", false
+		}
+	}
+	var model string
+	switch {
+	case strings.EqualFold(am, bm):
+		model = bm
+	case !strings.ContainsAny(am+bm, "?[\\") && modelPatternCovers(am, bm):
+		model = bm
+	case !strings.ContainsAny(am+bm, "?[\\") && modelPatternCovers(bm, am):
+		model = am
+	default:
+		return "", false
+	}
+	if provider != "" {
+		return qualifiedModelID(provider, model), true
+	}
+	return model, true
 }
 
 func unionModelPolicyRules(local, override []string) []string {

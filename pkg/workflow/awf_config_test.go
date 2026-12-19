@@ -3110,6 +3110,25 @@ func TestIntersectModelPolicyRules_OverlapOnly(t *testing.T) {
 	assert.Equal(t, []string{"gpt-5"}, got)
 }
 
+func TestIntersectModelPolicyRules_Patterns(t *testing.T) {
+	tests := []struct {
+		name, local, override string
+		want                  []string
+	}{
+		{name: "family and exact", local: "gpt-*", override: "GPT-5.4", want: []string{"GPT-5.4"}},
+		{name: "exact and family", local: "gpt-5.4", override: "GPT-*", want: []string{"gpt-5.4"}},
+		{name: "qualified and bare", local: "copilot/gpt-*", override: "gpt-5.4", want: []string{"copilot/gpt-5.4"}},
+		{name: "provider mismatch", local: "openai/gpt-*", override: "copilot/gpt-5.4"},
+		{name: "partially overlapping globs", local: "gpt-*mini", override: "gpt-5*"},
+		{name: "different expressions", local: "${{ format('A') }}", override: "${{ format('a') }}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, intersectModelPolicyRules([]string{tt.local}, []string{tt.override}))
+		})
+	}
+}
+
 func TestUnionModelPolicyRules(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -372,11 +372,13 @@ The keys `providers`, `default-ai-credits-pricing`, `allowed`, and `blocked` are
 
 The reserved `allowed` and `blocked` keys define model-policy constraints passed to AWF. Policy resolution MUST preserve the restrictions represented by both lists.
 
-When an environment policy supplies `models.allowed`, the effective allowed rules MUST be the intersection of the workflow and environment allowed rules. When an environment policy supplies `models.blocked`, the effective blocked rules MUST be the union of the workflow and environment blocked rules. An omitted or empty environment override MUST NOT remove the corresponding workflow restriction.
+When an environment policy supplies `models.allowed`, the effective allowed rules MUST NOT permit models outside either the workflow or environment allowed rules. The implementation MUST preserve representable intersections, including a model family narrowed to an exact model, case-only differences, and equivalent Copilot and Gemini provider qualifiers. AWF matches `*` case-insensitively and evaluates unqualified rules against native model names. If a partial intersection cannot be represented safely as an AWF rule, the implementation MAY conservatively omit it. When an environment policy supplies `models.blocked`, the effective blocked rules MUST be the union of the workflow and environment blocked rules. An omitted or empty environment override MUST NOT remove the corresponding workflow restriction.
 
 Implementations MUST retain overlapping allowed and blocked rules for AWF policy evaluation. They MAY remove an allowed rule that is an exact duplicate of a blocked rule only when at least one other allowed rule remains. Implementations MUST NOT remove the final allowed rule solely because it exactly duplicates a blocked rule; the resulting policy MUST remain restrictive.
 
 If an explicit non-empty allowed override produces an empty effective allowed intersection, the implementation MUST encode an explicit wildcard block (`*`) in the effective blocked rules. This prevents an empty AWF allowlist from being interpreted as unrestricted access.
+
+AWF supports `*` but not the compiler's `?`, character-class, or escape glob syntax. If a blocked rule uses unsupported syntax or a runtime expression whose value cannot be checked, the implementation MUST fail closed, including for imported and environment rules.
 
 These rules concern exact policy entries. Implementations MUST NOT treat glob overlap as exact duplication or remove an allowed rule merely because a blocked glob may overlap it. AWF remains responsible for evaluating overlapping patterns and applying block precedence.
 
