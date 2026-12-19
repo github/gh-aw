@@ -607,6 +607,10 @@ test-pageindex-workflow:
 	uv pip check --python "$$tmp_dir/venv/bin/python"; \
 	"$$tmp_dir/venv/bin/python" scripts/test_pageindex_workflow.py
 
+.PHONY: test-deploy-split
+test-deploy-split:
+	bash scripts/test-deploy-split.sh
+
 .PHONY: test-scripts
 test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-pageindex-workflow
 	@echo "Running script tests..."
@@ -1652,6 +1656,7 @@ help:
 	@echo "  test-impacted-go - Run impacted Go unit tests for current branch changes"
 	@echo "  test-impacted    - Run impacted JavaScript and Go unit tests for current branch changes"
 	@echo "  test-scripts     - Run Bash script tests (check-stale-lock-files, check-workflow-drift)"
+	@echo "  test-deploy-split - Use a split-capable ./gh-aw to open or reuse a daily health caller PR in githubnext/gh-aw-test"
 	@echo "  check-npm-1es    - Verify locked npm package tarballs are available in the 1ES feed"
 	@echo "  test-all         - Run all tests (Go, JavaScript, wasm golden, shell scripts, and guidance contracts)"
 	@echo "  test-guidance    - Run agentic-workflows documentation contract tests"
