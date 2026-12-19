@@ -583,7 +583,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			workflowData: &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
 			expected: []string{
 				"--allow-tool", "work-queue(work_queue_claim_finish)",
-				"--allow-tool", "work-queue(work_queue_dispatch_next)",
 				"--allow-tool", "work-queue(work_queue_read)",
 				"--allow-tool", "work-queue(work_queue_submit)",
 			},

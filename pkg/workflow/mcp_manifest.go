@@ -20,7 +20,11 @@ func workQueueMCPToolNamesForRole(role string, submitDisabled bool) []string {
 		return append(tools, "work_queue_claim_finish")
 	}
 	if role != "observer" {
-		tools = append(tools, "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish")
+		tools = append(tools, "work_queue_submit")
+		if role != "worker" {
+			tools = append(tools, "work_queue_dispatch_next")
+		}
+		tools = append(tools, "work_queue_claim_finish")
 	}
 	if role == "dispatcher" {
 		tools = append(tools, "work_queue_idle")

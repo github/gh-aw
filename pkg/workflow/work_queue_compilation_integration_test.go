@@ -764,7 +764,7 @@ tools:
 			require.Equal(t, 1, counts["shell(work-queue:*)"])
 			expectedTools := []string{"work_queue_read", "work_queue_claim_finish"}
 			if entry.allowSubmit {
-				expectedTools = append(expectedTools, "work_queue_submit", "work_queue_dispatch_next")
+				expectedTools = append(expectedTools, "work_queue_submit")
 			}
 			for value := range counts {
 				require.NotContains(t, []string{"shell", "work-queue", "work-queue(*)"}, value)

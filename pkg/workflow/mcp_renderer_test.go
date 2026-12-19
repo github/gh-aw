@@ -505,7 +505,11 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	}{
 		{
 			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
-			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_read", "work_queue_submit"},
+			wantTools: []string{"work_queue_claim_finish", "work_queue_read", "work_queue_submit"},
+		},
+		{
+			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "allow-submit": false})}},
+			wantTools: []string{"work_queue_claim_finish", "work_queue_read"},
 		},
 		{
 			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
