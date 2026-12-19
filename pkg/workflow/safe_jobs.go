@@ -119,6 +119,10 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 			}
 		}
 
+		if app, ok := jobConfig["github-app"].(map[string]any); ok {
+			safeJob.GitHubApp = parseAppConfig(app)
+		}
+
 		// Parse github-token
 		if token, exists := jobConfig["github-token"]; exists {
 			if tokenStr, ok := token.(string); ok {
@@ -340,6 +344,14 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			runsOn = "runs-on: " + defaultRunsOn
 		}
 		job.RunsOn = runsOn
+		if jobConfig.RawPermissions != nil {
+			job.Permissions = permissions.NewParserFromValue(jobConfig.RawPermissions).ToPermissions()
+		} else if len(jobConfig.Permissions) > 0 {
+			job.Permissions = permissions.New()
+			for perm, level := range jobConfig.Permissions {
+				job.Permissions.Set(PermissionScope(perm), PermissionLevel(level))
+			}
+		}
 
 		// Set if condition - combine safe output type check with user-provided condition
 		// Custom safe jobs should only run if the agent output contains the job name (tool call)
@@ -389,6 +401,22 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			steps = append(steps, c.buildSafeOutputsSetupSteps(in.engines, data)...)
 		}
 		authorStepOffset := len(steps)
+		condition := safeJobUnstagedCondition(data.SafeOutputs.Staged, jobConfig.Staged)
+		mintApp := jobConfig.GitHubApp != nil && condition != "false" && len(jobConfig.Steps) > 0
+		if authorizationRequired {
+			gate := fmt.Sprintf("steps.authorize_%s.outputs.authorized == 'true'", normalizedJobName)
+			if condition != "" {
+				gate = condition + " && (" + gate + ")"
+			}
+			condition = gate
+		}
+		if mintApp {
+			if jobConfig.GitHubToken != "" {
+				return nil, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
+			}
+			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(normalizedJobName, jobConfig.GitHubApp,
+				job.Permissions, "", "", "Generate GitHub App token for safe job", "safe-job-app-token", condition)...)
+		}
 
 		// the download artifacts always creates a folder, then unpacks in that folder
 
@@ -399,6 +427,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			// resolved by the runner without requiring a $GITHUB_OUTPUT write.
 			setupEnvVars := map[string]string{
 				"GH_AW_AGENT_OUTPUT": SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String(),
+			}
+			if mintApp {
+				setupEnvVars["GH_TOKEN"] = resolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
 			}
 			if threatDetectionEnabled {
 				setupEnvVars["GH_AW_DETECTION_CONCLUSION"] = fmt.Sprintf("${{ needs.%s.outputs.detection_conclusion }}", constants.DetectionJobName)
@@ -425,18 +456,12 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 						}
 					}
 					typedStep.Env["GH_AW_JOB_CHECK_RUN_ID"] = "${{ job.check_run_id }}"
-					if authorizationRequired {
-						gateCondition := fmt.Sprintf("steps.authorize_%s.outputs.authorized == 'true'", normalizedJobName)
+					if condition != "" {
+						stepCondition := condition
 						if typedStep.If != "" {
-							gateCondition += " && (" + stripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
+							stepCondition += " && (" + stripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
 						}
-						typedStep.If = gateCondition
-					}
-					if condition := safeJobUnstagedCondition(data.SafeOutputs.Staged, jobConfig.Staged); condition != "" {
-						if typedStep.If != "" {
-							condition += " && (" + stripExpressionWrapper(c.extractExpressionFromIfString(typedStep.If)) + ")"
-						}
-						typedStep.If = condition
+						typedStep.If = stepCondition
 					}
 
 					// Apply action pinning using type-safe version
@@ -467,16 +492,6 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		}
 		job.Steps = steps
 
-		// Set permissions if specified
-		if jobConfig.RawPermissions != nil {
-			job.Permissions = permissions.NewParserFromValue(jobConfig.RawPermissions).ToPermissions()
-		} else if len(jobConfig.Permissions) > 0 {
-			perms := permissions.New()
-			for perm, level := range jobConfig.Permissions {
-				perms.Set(PermissionScope(perm), PermissionLevel(level))
-			}
-			job.Permissions = perms
-		}
 		if authorizationRequired && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
 			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
 				return nil, fmt.Errorf("safe-output job %q authorization requires id-token: write; remove the conflicting permission restriction", normalizedJobName)

@@ -46,6 +46,31 @@ func TestGitHubAppWorkloadFederation(t *testing.T) {
 	t.Fatal("missing federated token mint")
 }
 
+func TestGitHubAppWorkloadFederationCommentMemory(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
+  comment-memory:
+    target: 42
+    github-app:
+      client-id: ${{ vars.MEMORY_CLIENT_ID }}
+      workload-federation: true
+safe-outputs:
+  noop:
+`)
+	job := jobs["safe_outputs"]
+	require.NotNil(t, job)
+	assert.Equal(t, "write", job["permissions"].(map[string]any)["id-token"])
+	for _, raw := range job["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == "comment-memory-app-token" {
+			with := step["with"].(map[string]any)
+			assert.NotContains(t, with, "private-key")
+			assert.Equal(t, "write", with["permission-issues"])
+			return
+		}
+	}
+	t.Fatal("missing comment-memory token mint")
+}
+
 func TestGitHubAppWorkloadFederationMixedCredentials(t *testing.T) {
 	jobs := compileContinueOnErrorTestWorkflow(t, `tools:
   github:

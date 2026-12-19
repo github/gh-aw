@@ -6110,6 +6110,7 @@
             {
               "type": "object",
               "description": "Configuration for persisting memory in a managed issue/PR comment. Memory is materialized to files for agent editing and synchronized back after execution.",
+              "not": { "required": ["github-app", "github-token"] },
               "properties": {
                 "max": {
                   "description": "Maximum number of comment_memory updates to process (default: 1). Supports integer or GitHub Actions expression.",
@@ -6154,6 +6155,10 @@
                 "github-token": {
                   "$ref": "#/$defs/github_token_same_job",
                   "description": "GitHub token to use for comment-memory operations. Overrides global github-token if specified."
+                },
+                "github-app": {
+                  "$ref": "#/$defs/github_app",
+                  "description": "Mint an installation token for managed comment writes instead of using github-token."
                 },
                 "staged": {
                   "$ref": "#/$defs/templatable_boolean",
@@ -13087,6 +13092,7 @@
             "^[a-zA-Z_][a-zA-Z0-9_-]*$": {
               "type": "object",
               "description": "Custom safe-output job configuration. The job name will be normalized to use underscores instead of dashes.",
+              "not": { "required": ["github-app", "github-token"] },
               "properties": {
                 "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
                 "staged": { "$ref": "#/$defs/templatable_boolean" },

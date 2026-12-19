@@ -14,7 +14,8 @@ var log = logger.New("workflow:githubapp")
 
 // Config holds configuration for GitHub App-based token minting.
 type Config struct {
-	WorkloadFederation bool `json:"workload-federation,omitempty" yaml:"workload-federation,omitempty"`
+	WorkloadFederation bool   `json:"workload-federation,omitempty" yaml:"workload-federation,omitempty"`
+	Audience           string `json:"audience,omitempty" yaml:"audience,omitempty"` // Only for direct OTLP OIDC, not installation tokens.
 	// AppID holds the canonical "client-id" value. The deprecated "app-id" key is
 	// accepted on input and normalized to "client-id" on output.
 	AppID           string            `json:"client-id,omitempty" yaml:"client-id,omitempty"`                 // GitHub App client ID (or legacy app ID) (e.g., "${{ vars.APP_ID }}")
@@ -43,6 +44,7 @@ func Parse(appMap map[string]any) *Config {
 	}
 
 	appConfig.WorkloadFederation, _ = appMap["workload-federation"].(bool)
+	appConfig.Audience, _ = appMap["audience"].(string)
 	if privateKey, exists := appMap["private-key"]; exists {
 		if privateKeyStr, ok := privateKey.(string); ok {
 			appConfig.PrivateKey = privateKeyStr

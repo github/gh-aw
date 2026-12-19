@@ -33,6 +33,7 @@ type SafeJobConfig struct {
 	// Additional safe-job specific properties
 	Inputs      map[string]*InputDefinition `yaml:"inputs,omitempty"`
 	GitHubToken string                      `yaml:"github-token,omitempty"`
+	GitHubApp   *GitHubAppConfig            `yaml:"github-app,omitempty" json:"github-app,omitempty"`
 	Output      string                      `yaml:"output,omitempty"`
 	Max         int                         `yaml:"max,omitempty"` // Maximum number of times this output type may be emitted per run (default: 1)
 	// Artifacts declares additional agent-job filesystem paths (files, directories, or globs

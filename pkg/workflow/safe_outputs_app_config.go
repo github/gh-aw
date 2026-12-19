@@ -358,15 +358,7 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = appendAppTokenInputs(steps, app)
-
-	// Add owner - default to the derived checkout owner when available, otherwise current repository owner.
-	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
-
-	steps = appendGitHubAppTokenRepositoryInput(steps, app, fallbackRepoExpr)
-
-	// Always add github-api-url from environment variable
-	steps = append(steps, "          github-api-url: ${{ github.api_url }}\n")
+	steps = appendAppTokenInputs(steps, app, owner, fallbackRepoExpr)
 
 	permissionFields := appTokenPermissionFields(app, permissions)
 	keys := sliceutil.SortedKeys(permissionFields)
@@ -566,7 +558,7 @@ const privateKeyAppTokenVersion = "v3.4.0"
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.
 var privateKeyAppTokenPin, privateKeyAppTokenPinErr = actionpins.ResolveActionPin(appTokenAction, privateKeyAppTokenVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})
 
-func appendAppTokenInputs(steps []string, app *GitHubAppConfig) []string {
+func appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
 	pin := privateKeyAppTokenPin
 	if app.WorkloadFederation {
 		pin = getActionPin(appTokenAction)
@@ -577,7 +569,13 @@ func appendAppTokenInputs(steps []string, app *GitHubAppConfig) []string {
 	if !app.WorkloadFederation {
 		steps = append(steps, fmt.Sprintf("          private-key: %s\n", app.PrivateKey))
 	}
-	return append(steps, "          skip-token-revoke: false\n")
+	steps = append(steps, "          skip-token-revoke: false\n")
+	if owner == "" {
+		owner = "${{ github.repository_owner }}"
+	}
+	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
+	steps = appendGitHubAppTokenRepositoryInput(steps, app, fallbackRepoExpr)
+	return append(steps, "          github-api-url: ${{ github.api_url }}\n")
 }
 
 // buildActivationAppTokenMintStep generates the step to mint a GitHub App installation access token
@@ -595,36 +593,7 @@ func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, p
 			steps = append(steps, fmt.Sprintf("        if: %s\n", guard.Condition))
 		}
 	}
-	steps = appendAppTokenInputs(steps, app)
-
-	// Add owner - default to current repository owner if not specified
-	owner := app.Owner
-	if owner == "" {
-		owner = "${{ github.repository_owner }}"
-	}
-	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
-
-	// Add repositories - behavior depends on configuration:
-	// - If repositories is ["*"], omit the field to allow org-wide access
-	// - If repositories is a single value, use inline format
-	// - If repositories has multiple values, use block scalar format (newline-separated)
-	// - If repositories is empty/not specified, default to the current repository
-	if len(app.Repositories) == 1 && app.Repositories[0] == "*" {
-		// Org-wide access: omit repositories field entirely
-		safeOutputsAppLog.Print("Using org-wide GitHub App token for activation (repositories: *)")
-	} else if len(app.Repositories) == 1 {
-		steps = append(steps, fmt.Sprintf("          repositories: %s\n", app.Repositories[0]))
-	} else if len(app.Repositories) > 1 {
-		steps = append(steps, "          repositories: |-\n")
-		for _, repo := range app.Repositories {
-			steps = append(steps, fmt.Sprintf("            %s\n", repo))
-		}
-	} else {
-		steps = append(steps, "          repositories: ${{ github.event.repository.name }}\n")
-	}
-
-	// Always add github-api-url from environment variable
-	steps = append(steps, "          github-api-url: ${{ github.api_url }}\n")
+	steps = appendAppTokenInputs(steps, app, app.Owner, "")
 
 	// Add permission-* fields automatically computed from job permissions
 	if permissions != nil {

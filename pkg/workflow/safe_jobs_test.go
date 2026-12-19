@@ -13,6 +13,55 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSafeJobGitHubAppCompilation(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  jobs:
+    publish:
+      github-app:
+        client-id: ${{ vars.PUBLISH_CLIENT_ID }}
+        workload-federation: true
+      permissions:
+        issues: write
+      steps:
+        - run: gh issue list
+        - run: gh issue list
+          env:
+            GH_TOKEN: ${{ github.token }}
+    preview:
+      staged: true
+      github-app:
+        client-id: ${{ vars.PREVIEW_CLIENT_ID }}
+        workload-federation: true
+      steps:
+        - run: gh issue list
+`)
+	job := jobs["publish"]
+	require.Equal(t, "write", job["permissions"].(map[string]any)["id-token"])
+	var tokens []string
+	minted := false
+	for _, raw := range job["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == "safe-job-app-token" {
+			with := step["with"].(map[string]any)
+			require.Equal(t, "${{ vars.PUBLISH_CLIENT_ID }}", with["client-id"])
+			require.NotContains(t, with, "private-key")
+			require.Equal(t, "write", with["permission-issues"])
+			minted = true
+		}
+		if step["run"] == "gh issue list" {
+			require.True(t, minted)
+			tokens = append(tokens, step["env"].(map[string]any)["GH_TOKEN"].(string))
+		}
+	}
+	require.Equal(t, []string{"${{ steps.safe-job-app-token.outputs.token }}", "${{ github.token }}"}, tokens)
+	require.Contains(t, jobs, "preview")
+	previewPermissions, _ := jobs["preview"]["permissions"].(map[string]any)
+	require.NotEqual(t, "write", previewPermissions["id-token"])
+	for _, raw := range jobs["preview"]["steps"].([]any) {
+		require.NotEqual(t, "safe-job-app-token", raw.(map[string]any)["id"])
+	}
+}
+
 func TestParseSafeJobsConfig(t *testing.T) {
 	c := NewCompiler()
 

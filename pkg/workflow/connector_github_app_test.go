@@ -39,6 +39,20 @@ func connectorAppSource(t *testing.T) string {
 	return string(content)
 }
 
+func TestConnectorGitHubAppWorkloadFederation(t *testing.T) {
+	c, root := awConnectorCompiler(t)
+	source := strings.ReplaceAll(connectorAppSource(t), "private-key: ${{ secrets.CONNECTOR_APP_KEY }}", "workload-federation: true")
+	require.Contains(t, source, "workload-federation: true")
+	data, err := c.ParseWorkflowString(awConnectorHeader+source+"tools:\n  tracker: [get-issue]\n---\nReview.\n", root+"/proof.md")
+	require.NoError(t, err)
+	output, err := c.CompileToYAML(data, root+"/proof.md")
+	require.NoError(t, err)
+	require.Contains(t, output, "Mint connector GitHub App token tracker/reader")
+	require.NotContains(t, output, "Mint connector GitHub App token tracker/writer")
+	require.NotContains(t, output, "private-key:")
+	require.Contains(t, output, "permission-issues: read")
+}
+
 func TestConnectorGitHubAppPhaseTokens(t *testing.T) {
 	for _, test := range []struct {
 		name, selection string

@@ -40,14 +40,7 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	} else {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	}
-	steps = appendAppTokenInputs(steps, app)
-	owner := app.Owner
-	if owner == "" {
-		owner = "${{ github.repository_owner }}"
-	}
-	steps = append(steps, fmt.Sprintf("          owner: %s\n", owner))
-	steps = appendDailyAICAppRepositories(steps, app.Repositories)
-	steps = append(steps, "          github-api-url: ${{ github.api_url }}\n")
+	steps = appendAppTokenInputs(steps, app, app.Owner, "")
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.
@@ -67,24 +60,6 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	}
 	for _, key := range sliceutil.SortedKeys(permissionFields) {
 		steps = append(steps, fmt.Sprintf("          %s: %s\n", key, permissionFields[key]))
-	}
-	return steps
-}
-
-func appendDailyAICAppRepositories(steps []string, repositories []string) []string {
-	if len(repositories) == 1 {
-		for _, repository := range repositories {
-			if repository != "*" {
-				steps = append(steps, fmt.Sprintf("          repositories: %s\n", repository))
-			}
-		}
-	} else if len(repositories) > 1 {
-		steps = append(steps, "          repositories: |-\n")
-		for _, repo := range repositories {
-			steps = append(steps, fmt.Sprintf("            %s\n", repo))
-		}
-	} else {
-		steps = append(steps, "          repositories: ${{ github.event.repository.name }}\n")
 	}
 	return steps
 }
