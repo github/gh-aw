@@ -8,7 +8,7 @@
 
 ## Dependencies
 
-Internal dependencies are `pkg/constants`, `pkg/logger`, `pkg/stringutil`, `pkg/workflow/actions`, and `pkg/workflow/aw`.
+Internal dependencies are `pkg/constants`, `pkg/logger`, `pkg/nodejs`, `pkg/stringutil`, `pkg/workflow/actions`, and `pkg/workflow/aw`.
 
 ## Public API
 
