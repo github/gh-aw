@@ -4,6 +4,7 @@ import * as path from "path";
 import * as os from "os";
 import { execFileSync } from "child_process";
 import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
+import { runtimeCheckoutFixture } from "./test_runtime_checkout_fixture.js";
 
 useExecutionProvenanceFixture();
 
@@ -1821,11 +1822,12 @@ new file mode 100644
       });
     }
 
-    it.each([false, true])("passes the PR API credential to unsigned runtime checkout delivery (handler override: %s)", async override => {
+    it.each([false, true])("uses the PR API credential for unsigned runtime checkout delivery (handler override: %s)", async override => {
       const branch = "runtime-checkout-unsigned-update";
       createPatchFile(branch);
       mockGitForPrimaryPush();
-      const pushSignedSpy = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
+      const fixture = runtimeCheckoutFixture(vi, mockExec.getExecOutput);
+      mockExec.getExecOutput = fixture.getExecOutput;
       const previousGetOctokit = global.getOctokit;
       global.getOctokit = vi.fn().mockReturnValue(mockGithub);
       vi.stubEnv("GITHUB_TOKEN", "shared-checkout-fixture");
@@ -1834,14 +1836,9 @@ new file mode 100644
         const module = await loadModule();
         const handler = await module.main({ signed_commits: false, ...(override && { "github-token": "handler-publisher-fixture" }) });
         expect(await handler({ branch }, {})).toMatchObject({ success: true });
-        expect(pushSignedSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            signedCommits: false,
-            runtimeCheckoutPush: { repository: process.env.GITHUB_REPOSITORY, token: override ? "handler-publisher-fixture" : "shared-publisher-fixture" },
-          })
-        );
+        fixture.verify(expect, override ? "handler-publisher-fixture" : "shared-publisher-fixture");
       } finally {
-        pushSignedSpy.mockRestore();
+        fixture.cleanup();
         global.getOctokit = previousGetOctokit;
         vi.unstubAllEnvs();
       }

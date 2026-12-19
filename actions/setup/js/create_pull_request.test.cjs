@@ -7,6 +7,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test_execution_provenance.js";
+import { runtimeCheckoutFixture } from "./test_runtime_checkout_fixture.js";
 
 useExecutionProvenanceFixture();
 
@@ -611,7 +612,10 @@ describe("create_pull_request - auto-merge configuration", () => {
     }
   });
 
-  it.each([false, true])("passes the PR API credential to unsigned runtime checkout delivery (handler override: %s)", async override => {
+  it.each([false, true])("uses the PR API credential for unsigned runtime checkout delivery (handler override: %s)", async override => {
+    vi.mocked(require("./push_signed_commits.cjs").pushSignedCommits).mockRestore();
+    const fixture = runtimeCheckoutFixture(vi, global.exec.getExecOutput);
+    global.exec.getExecOutput = fixture.getExecOutput;
     const { main } = require("./create_pull_request.cjs");
     const previousGetOctokit = global.getOctokit;
     global.getOctokit = vi.fn().mockReturnValue(global.github);
@@ -620,13 +624,9 @@ describe("create_pull_request - auto-merge configuration", () => {
     try {
       const handler = await main({ allow_empty: true, signed_commits: false, ...(override && { "github-token": "handler-publisher-fixture" }) });
       expect(await handler({ title: "Test PR", body: "Test body" }, {})).toMatchObject({ success: true });
-      expect(require("./push_signed_commits.cjs").pushSignedCommits).toHaveBeenCalledWith(
-        expect.objectContaining({
-          signedCommits: false,
-          runtimeCheckoutPush: { repository: "test-owner/test-repo", token: override ? "handler-publisher-fixture" : "shared-publisher-fixture" },
-        })
-      );
+      fixture.verify(expect, override ? "handler-publisher-fixture" : "shared-publisher-fixture");
     } finally {
+      fixture.cleanup();
       global.getOctokit = previousGetOctokit;
       vi.unstubAllEnvs();
     }
