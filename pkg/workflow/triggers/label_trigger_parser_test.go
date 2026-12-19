@@ -1,8 +1,9 @@
 //go:build !integration
 
-package workflow
+package triggers
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -246,7 +247,7 @@ func TestParseLabelTriggerShorthand(t *testing.T) {
 				t.Errorf("parseLabelTriggerShorthand() entityType = %v, want %v", entityType, tt.wantEntityType)
 			}
 
-			if !slicesEqual(labelNames, tt.wantLabelNames) {
+			if !slices.Equal(labelNames, tt.wantLabelNames) {
 				t.Errorf("parseLabelTriggerShorthand() labelNames = %v, want %v", labelNames, tt.wantLabelNames)
 			}
 		})
@@ -390,7 +391,7 @@ func TestExpandLabelTriggerShorthand(t *testing.T) {
 					names = append(names, s)
 				}
 			}
-			if !slicesEqual(names, tt.labelNames) {
+			if !slices.Equal(names, tt.labelNames) {
 				t.Errorf("expandLabelTriggerShorthand() names = %v, want %v", names, tt.labelNames)
 			}
 
@@ -462,17 +463,4 @@ func TestGetItemTypeName(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Helper function to compare string slices
-func slicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

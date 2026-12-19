@@ -613,13 +613,7 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 
 ### Trigger Parsing
 
-| Type | Kind | Description |
-|------|------|-------------|
-| `TriggerIR` | struct | Intermediate representation of a workflow trigger |
-
-| Function | Signature | Description |
-|----------|-----------|-------------|
-| `ParseTriggerShorthand` | `func(string) (*TriggerIR, error)` | Parses a trigger shorthand string |
+The [triggers package](./triggers) parses shorthand and returns event maps and condition fragments. The compiler applies them before rendering YAML.
 
 ### AWF Command Building
 
@@ -1653,7 +1647,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `tools_types.go` | `(*ToolsConfig).ToMap` | `func (*ToolsConfig).ToMap() map[string]any` | ToMap converts the ToolsConfig back to a map[string]any for backward compatibility. |
 | `tools_types.go` | `(GitHubAllowedTools).ToStringSlice` | `func (GitHubAllowedTools).ToStringSlice() []string` | ToStringSlice converts GitHubAllowedTools to []string |
 | `tools_types.go` | `(GitHubToolsets).ToStringSlice` | `func (GitHubToolsets).ToStringSlice() []string` | ToStringSlice converts GitHubToolsets to []string |
-| `trigger_parser.go` | `(*TriggerIR).ToYAMLMap` | `func (*TriggerIR).ToYAMLMap() map[string]any` | ToYAMLMap converts a TriggerIR to a map structure suitable for YAML generation |
 | `universal_llm_consumer_engine.go` | `(*UniversalLLMConsumerEngine).ApplyUniversalProviderEnv` | `func (*UniversalLLMConsumerEngine).ApplyUniversalProviderEnv(env map[string]string, workflowData *WorkflowData, firewallEnabled bool)` | Populates provider environment variables and, when enabled, the API gateway URL variables. |
 | `universal_llm_consumer_engine.go` | `(*UniversalLLMConsumerEngine).BuildCLIEngineExecutionSteps` | `func (*UniversalLLMConsumerEngine).BuildCLIEngineExecutionSteps( workflowData *WorkflowData, logFile string, cfg UniversalCLIEngineExecutionConfig, ) []GitHubActionStep` | BuildCLIEngineExecutionSteps generates the GitHub Actions execution steps for a universal CLI engine (e. |
 | `universal_llm_consumer_engine.go` | `(*UniversalLLMConsumerEngine).GetUniversalRequiredSecretNames` | `func (*UniversalLLMConsumerEngine).GetUniversalRequiredSecretNames(workflowData *WorkflowData) []string` | Returns the backend's required secrets plus API-key, MCP, GitHub, and HTTP-header secrets used by the workflow. |

@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package triggers
 
 import (
 	"strings"
