@@ -70,7 +70,7 @@ func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) i
 			prefixes = append(prefixes, runtime.ActionRepo)
 		}
 	}
-	return c.pruneOrphanedEntries(referencedKeys, prefixes)
+	return c.PruneExceptPrefixes(referencedKeys, prefixes)
 }
 
 // extractActionRepo extracts the action repository from a uses string.
@@ -122,10 +122,7 @@ func (p actionPinServices) effectiveCache() *ActionCache {
 	if p.cache != nil {
 		return p.cache
 	}
-	if p.resolver != nil {
-		return p.resolver.cache
-	}
-	return nil
+	return p.resolver.Cache()
 }
 
 func runPinContext(d *EngineRun, pins actionPinServices) *actionpins.PinContext {
@@ -225,7 +222,7 @@ func (c *compilerInputs) getActionPin(repo string) string {
 					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
 						repo, entry.Version, latestEmbedded.Version)
 					if resolver != nil {
-						resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
+						resolver.MarkCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 					}
 					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 				}
@@ -238,7 +235,7 @@ func (c *compilerInputs) getActionPin(repo string) string {
 			}
 			// Mark this cache key as used so it won't be pruned as orphaned
 			if resolver != nil {
-				resolver.markCacheKeyForContext(c.currentInputs().ctx, cacheKey)
+				resolver.MarkCacheKeyForContext(c.currentInputs().ctx, cacheKey)
 			}
 			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
 		}
@@ -519,33 +516,12 @@ func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinSe
 	return resolveCachedActionPin(repo, pinCtx, pins.effectiveCache())
 }
 
-// The implicit version selected below is resolved a second time by actionpins.
-// Keep that lookup on the same snapshot, including the embedded version fallback.
-type frozenPinResolver struct {
-	pins     map[string]ActionCacheEntry
-	resolver *ActionResolver
-}
-
-func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
-	key := formatActionCacheKey(repo, version)
-	r.resolver.markCacheKeyForContext(ctx, key)
-	if entry, ok := r.pins[key]; ok {
-		return entry.SHA, nil
-	}
-	if sha, ok := lookupEmbeddedActionPin(repo, version); ok {
-		return sha, nil
-	}
-	return "", fmt.Errorf("no pre-batch pin for %s", key)
-}
-
 func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *ActionCache) string {
 	if pinCtx != nil && pinCtx.Resolver != nil && cache != nil {
-		if pins := cache.frozenPinView(); pins != nil {
-			if resolver, ok := pinCtx.Resolver.(*ActionResolver); ok {
-				frozen := *pinCtx
-				frozen.Resolver = frozenPinResolver{pins: pins, resolver: resolver}
-				pinCtx = &frozen
-			}
+		if resolver, ok := cache.FrozenPinResolver(pinCtx.Resolver); ok {
+			frozen := *pinCtx
+			frozen.Resolver = resolver
+			pinCtx = &frozen
 		}
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)

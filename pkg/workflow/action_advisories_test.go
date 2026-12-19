@@ -284,10 +284,13 @@ jobs:
 		compiler.actionAdvisories = NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return nil, errors.New("offline")
 		})
+		_, err := compiler.actionAdvisories.LookupIndex(t.Context(), nil, "steps:\n  - uses: example/lint@v1.2.3\n")
+		require.ErrorContains(t, err, "example/lint: offline")
 		output := testutil.CaptureStderr(t, func() {
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
 		})
 		assert.Contains(t, output, "Skipped GitHub Security Advisory checks")
+		assert.Contains(t, output, "tj-actions/changed-files: offline")
 	})
 	t.Run("disabled without checker", func(t *testing.T) {
 		require.NoError(t, newJobBuilderCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))

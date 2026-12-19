@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 
-	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
@@ -14,7 +13,7 @@ import (
 // its request, including the cancellation signal used by remote imports.
 func (c *Compiler) SetContext(ctx context.Context) {
 	if c.worker != nil {
-		ctx = context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, &c.worker.actionUsage)
+		ctx = WithActionPinUsage(ctx, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
 	if c.importCache != nil && !c.importRequestBound {
@@ -167,16 +166,12 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*ActionCache, *Ac
 			c.actionCacheCleared = true
 		}
 
-		c.actionResolver = NewActionResolver(c.actionCache)
-		host := c.defaultGHHost
-		c.actionResolver.lookup = func(ctx context.Context, repo, version string) (string, error) {
-			return resolveFromGitHub(ghcli.WithHost(ctx, host), repo, version)
-		}
+		c.actionResolver = NewActionResolverForHost(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
-		c.actionCache.clearEntries()
+		c.actionCache.ClearEntries()
 		if c.actionResolver != nil {
 			c.actionResolver.ResetResolutionMemo()
 		}

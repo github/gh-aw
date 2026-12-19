@@ -31,6 +31,12 @@ const (
 	reachGet  = "/repos/octo/action/commits/" + reachSHA
 )
 
+func disableCommitReachabilityNetwork() {
+	commitReachabilityAPI = func(context.Context, string, string) (string, error) {
+		return "", errors.New("commit reachability network disabled in unit tests")
+	}
+}
+
 type stubGHAPI struct {
 	responses map[string]string
 	errors    map[string]error

@@ -170,7 +170,7 @@ func (c *compilation) fetchAndParseActionYAML(actionName string, config *SafeOut
 	// priority resolution paths.
 	inputsFromFrontmatter := config.Inputs != nil
 
-	var actionYAML *actionYAMLFile
+	var actionYAML *ActionYAMLFile
 	var resolvedRef string
 
 	if ref.IsLocal {
@@ -198,7 +198,7 @@ func (c *compilation) fetchAndParseActionYAML(actionName string, config *SafeOut
 			config.ExactPinMapping = exactMapped
 			// Extract the pinned SHA from the reference (format: "repo@sha # tag")
 			// and use it to fetch action.yml so the schema matches the exact pinned version.
-			if sha := extractSHAFromPinnedRef(pinned); sha != "" {
+			if sha := ExtractSHAFromPinnedRef(pinned); sha != "" {
 				fetchRef = sha
 			} else {
 				fetchRef = ref.Ref
@@ -214,7 +214,7 @@ func (c *compilation) fetchAndParseActionYAML(actionName string, config *SafeOut
 	return nil
 }
 
-func (c *compilerInputs) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *actionYAMLFile {
+func (c *compilerInputs) readConfiguredLocalActionYAML(actionName string, ref *actionRef, markdownPath string) *ActionYAMLFile {
 	actionYAML, err := c.readLocalActionYAML(ref.LocalPath, markdownPath)
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to read local action.yml for %q at %s: %v", actionName, ref.LocalPath, err)
@@ -233,7 +233,7 @@ func (c *compilerInputs) mappedActionMetadataRef(ref *actionRef, data *WorkflowD
 		if c.ghesArtifactCompat {
 			if pin, ok := actionpins.ResolveGHESActionPin(ref.Repo); ok {
 				override := *ref
-				override.Ref = extractSHAFromPinnedRef(pin)
+				override.Ref = ExtractSHAFromPinnedRef(pin)
 				return &override, false, nil
 			}
 		}
@@ -246,7 +246,7 @@ func (c *compilerInputs) mappedActionMetadataRef(ref *actionRef, data *WorkflowD
 	return metadataRef, true, nil
 }
 
-func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string, inputsFromFrontmatter bool, actionYAML *actionYAMLFile) {
+func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string, inputsFromFrontmatter bool, actionYAML *ActionYAMLFile) {
 	config.ResolvedRef = resolvedRef
 	if !inputsFromFrontmatter && config.Inputs == nil && actionYAML != nil {
 		config.Inputs = actionYAML.Inputs
@@ -254,7 +254,7 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 	}
 }
 
-func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
+func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *ActionYAMLFile {
 	actionPath := metadataRef.Repo
 	metadataVersion := metadataRef.Ref
 	if metadataRef.Subdir != "" {
@@ -266,7 +266,7 @@ func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, con
 	}
 	key := formatActionCacheKey(actionPath, metadataVersion)
 	if c != nil && c.actionCache != nil {
-		if entry, ok := c.actionCache.getEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
+		if entry, ok := c.actionCache.GetEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
 			safeOutputActionsLog.Printf("Using cached metadata for %q (%s)", actionName, key)
 			config.Inputs = entry.Inputs
 			config.ActionDescription = entry.ActionDescription
@@ -274,7 +274,7 @@ func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, con
 	}
 	if config.Inputs != nil {
 		if c != nil && c.actionResolver != nil {
-			c.actionResolver.markCacheKeyForContext(c.currentInputs().ctx, key)
+			c.actionResolver.MarkCacheKeyForContext(c.currentInputs().ctx, key)
 		}
 		return nil
 	}
@@ -284,8 +284,8 @@ func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, con
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
-		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
-			c.actionResolver.markCacheKeyForContext(c.currentInputs().ctx, key)
+		if c.actionCache.SetActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
+			c.actionResolver.MarkCacheKeyForContext(c.currentInputs().ctx, key)
 		}
 	}
 	return actionYAML
@@ -293,7 +293,7 @@ func (c *compilerInputs) fetchActionYAMLFromCacheOrRemote(actionName string, con
 
 // fetchRemoteActionYAML fetches and parses action.yml from a GitHub repository.
 // It tries both action.yml and action.yaml filenames.
-func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*actionYAMLFile, error) {
+func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*ActionYAMLFile, error) {
 	for _, filename := range []string{"action.yml", "action.yaml"} {
 		var contentPath string
 		if subdir != "" {
@@ -347,7 +347,7 @@ func fetchRemoteActionYAML(parent context.Context, repo, subdir, ref string) (*a
 }
 
 // readLocalActionYAML reads and parses a local action.yml file.
-func (c *compilerInputs) readLocalActionYAML(localPath, markdownPath string) (*actionYAMLFile, error) {
+func (c *compilerInputs) readLocalActionYAML(localPath, markdownPath string) (*ActionYAMLFile, error) {
 	baseDir := filepath.Dir(markdownPath)
 
 	// Strip leading "./" from the local path
@@ -368,8 +368,8 @@ func (c *compilerInputs) readLocalActionYAML(localPath, markdownPath string) (*a
 }
 
 // parseActionYAMLContent parses raw action.yml YAML content.
-func parseActionYAMLContent(content []byte) (*actionYAMLFile, error) {
-	var parsed actionYAMLFile
+func parseActionYAMLContent(content []byte) (*ActionYAMLFile, error) {
+	var parsed ActionYAMLFile
 	if err := yaml.Unmarshal(content, &parsed); err != nil {
 		return nil, fmt.Errorf("failed to parse action YAML: %w", err)
 	}

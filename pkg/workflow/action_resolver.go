@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
@@ -51,6 +52,31 @@ func NewActionResolver(cache *ActionCache) *ActionResolver {
 	}
 }
 
+// NewActionResolverForHost binds upstream pin lookups to the request's default
+// host, including an explicitly empty default for public GitHub.
+func NewActionResolverForHost(cache *ActionCache, host string) *ActionResolver {
+	r := NewActionResolver(cache)
+	r.lookup = func(ctx context.Context, repo, version string) (string, error) {
+		return resolveFromGitHub(ghcli.WithHost(ctx, host), repo, version)
+	}
+	return r
+}
+
+// NewOfflineActionResolver limits resolution to cached and embedded pins.
+func NewOfflineActionResolver(cache *ActionCache) *ActionResolver {
+	r := NewActionResolver(cache)
+	r.offline = true
+	return r
+}
+
+// Cache returns the resolver's shared cache.
+func (r *ActionResolver) Cache() *ActionCache {
+	if r == nil {
+		return nil
+	}
+	return r.cache
+}
+
 // GetUsedCacheKeys returns the set of cache keys (in "repo@version" format) that
 // were successfully resolved from the cache or written to the cache during this run.
 // These represent the action pins actually referenced by the compiled workflows.
@@ -71,14 +97,22 @@ func (r *ActionResolver) MarkCacheKeyAsUsed(cacheKey string) {
 
 type actionUsageKey struct{}
 
-type actionUsage struct {
+// ActionPinUsage records pins for one attempt until the parent accepts it.
+// The zero value is ready to use.
+type ActionPinUsage struct {
 	mu   sync.Mutex
 	keys map[string]struct{}
 }
 
-func (r *ActionResolver) markCacheKeyForContext(ctx context.Context, key string) {
+// WithActionPinUsage directs usage from this request into the attempt.
+func WithActionPinUsage(ctx context.Context, used *ActionPinUsage) context.Context {
+	return context.WithValue(ctxutil.OrBackground(ctx), actionUsageKey{}, used)
+}
+
+// MarkCacheKeyForContext records a key for the attempt, or immediately for a serial request.
+func (r *ActionResolver) MarkCacheKeyForContext(ctx context.Context, key string) {
 	if ctx != nil {
-		if used, ok := ctx.Value(actionUsageKey{}).(*actionUsage); ok {
+		if used, _ := ctx.Value(actionUsageKey{}).(*ActionPinUsage); used != nil {
 			used.mu.Lock()
 			defer used.mu.Unlock()
 			if used.keys == nil {
@@ -91,7 +125,8 @@ func (r *ActionResolver) markCacheKeyForContext(ctx context.Context, key string)
 	r.MarkCacheKeyAsUsed(key)
 }
 
-func (r *ActionResolver) mergeActionUsage(used *actionUsage) {
+// MergeActionUsage accepts the pins used by a completed attempt.
+func (r *ActionResolver) MergeActionUsage(used *ActionPinUsage) {
 	used.mu.Lock()
 	defer used.mu.Unlock()
 	if len(used.keys) != 0 {
@@ -173,12 +208,44 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 	}
 }
 
+// FrozenPinResolver keeps the second lookup of an implicitly selected version
+// on the batch snapshot, including the embedded fallback.
+func (c *ActionCache) FrozenPinResolver(resolver actionpins.SHAResolver) (actionpins.SHAResolver, bool) {
+	r, ok := resolver.(*ActionResolver)
+	if !ok || r == nil {
+		return nil, false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.frozenPins == nil {
+		return nil, false
+	}
+	return frozenPinResolver{pins: c.frozenPins, resolver: r}, true
+}
+
+type frozenPinResolver struct {
+	pins     map[string]ActionCacheEntry
+	resolver *ActionResolver
+}
+
+func (r frozenPinResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
+	key := formatActionCacheKey(repo, version)
+	r.resolver.MarkCacheKeyForContext(ctx, key)
+	if entry, ok := r.pins[key]; ok {
+		return entry.SHA, nil
+	}
+	if sha, ok := lookupEmbeddedActionPin(repo, version); ok {
+		return sha, nil
+	}
+	return "", fmt.Errorf("no pre-batch pin for %s", key)
+}
+
 // ResolveSHA resolves a given action@version once per run. Concurrent callers
 // sharing a resolver must share the batch's cancellation lifetime.
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	cacheKey := formatActionCacheKey(repo, version)
 	// All callers mark usage, even when resolution itself is coalesced.
-	r.markCacheKeyForContext(ctx, cacheKey)
+	r.MarkCacheKeyForContext(ctx, cacheKey)
 	// Check both successful and failed resolutions inside the flight so a late
 	// caller cannot repeat a lookup that just finished.
 	result, err, _ := r.inflight.Do(cacheKey, func() (any, error) {

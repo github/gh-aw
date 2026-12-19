@@ -86,8 +86,8 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
 	var cache *ActionCache
-	if shared, ok := resolver.(*ActionResolver); ok && shared != nil {
-		cache = shared.cache
+	if shared, ok := resolver.(*ActionResolver); ok {
+		cache = shared.Cache()
 	}
 	pinContext := &actionpins.PinContext{Ctx: ctx, Resolver: resolver}
 

@@ -9,6 +9,10 @@ import (
 	"testing"
 )
 
+func (r *ActionResolver) setLookupForTest(lookup func(context.Context, string, string) (string, error)) {
+	r.lookup = lookup
+}
+
 // TestResolveGhAwRefFullSHAShortCircuit verifies that a full SHA is returned
 // unchanged without querying the GitHub API.
 func TestResolveGhAwRefFullSHAShortCircuit(t *testing.T) {

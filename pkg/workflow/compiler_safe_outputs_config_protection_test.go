@@ -36,7 +36,7 @@ Update documentation.
 `)
 			parent := NewFileCompiler(CompilerOptions{Approve: true, Quiet: true})
 			parent.gitRoot = root
-			parent.GetSharedActionResolver().offline = true
+			parent.actionResolver = NewOfflineActionResolver(parent.GetSharedActionCache())
 			parent.PrepareWorkerBatch()
 			defer parent.FinishWorkerBatch()
 			writeAWJSON(t, root, `{"protected_files":{"exclude":["changed.md"]}}`)
