@@ -691,7 +691,7 @@ async function main(config = {}) {
           core.info(`Attempting to close older discussions for ${qualifiedItemRepo}#${discussion.number} using ${searchKey}`);
           try {
             const closedDiscussions = await closeOlderDiscussionsFunc(
-              github,
+              githubClient,
               repoParts.owner,
               repoParts.repo,
               workflowId,

@@ -105,6 +105,7 @@ describe("create_issue", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     // Restore environment by mutating process.env in place
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
@@ -113,6 +114,31 @@ describe("create_issue", () => {
     }
     Object.assign(process.env, originalEnv);
     vi.clearAllMocks();
+  });
+
+  it.each([true, false])("creates and closes older issues with the same client (handler token: %s)", async useHandlerToken => {
+    const target = useHandlerToken ? { owner: "other-owner", repo: "other-repo" } : mockContext.repo;
+    const slug = `${target.owner}/${target.repo}`;
+    const oldIssue = { number: 99, html_url: `https://github.com/${slug}/issues/99`, body: "<!-- gh-aw-close-key: report -->" };
+    const { create, createComment } = mockGithub.rest.issues;
+    create.mockResolvedValue({ data: { number: 123, html_url: `https://github.com/${slug}/issues/123` } });
+    const search = mockGithub.rest.search.issuesAndPullRequests.mockResolvedValue({ data: { items: [oldIssue] } });
+    const update = (mockGithub.rest.issues.update = vi.fn().mockResolvedValue({ data: oldIssue }));
+    const denied = vi.fn().mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
+    if (useHandlerToken) {
+      vi.stubGlobal("getOctokit", vi.fn().mockReturnValue(mockGithub));
+      global.github = { rest: { issues: { create: denied, createComment: denied, update: denied }, search: { issuesAndPullRequests: denied } } };
+    }
+
+    const handler = await main({ close_older_issues: true, close_older_key: "report", ...(useHandlerToken && { "github-token": "handler-token", "target-repo": slug }) });
+    const result = await handler({ title: "New report", body: "Report body" });
+
+    expect(result).toMatchObject({ success: true, number: 123 });
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target));
+    expect(search).toHaveBeenCalledExactlyOnceWith({ q: expect.stringContaining(`repo:${slug} is:issue is:open "gh-aw-close-key: report"`), per_page: 50 });
+    expect(createComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...target, issue_number: 99 }));
+    expect(update).toHaveBeenCalledExactlyOnceWith({ ...target, issue_number: 99, state: "closed", state_reason: "not_planned" });
+    expect(denied).not.toHaveBeenCalled();
   });
 
   describe("initial native planning status", () => {

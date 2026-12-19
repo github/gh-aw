@@ -111,6 +111,7 @@ beforeEach(() => {
   vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockResolvedValue("a".repeat(40));
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   cleanupCanonicalTransports();
 });
@@ -3760,6 +3761,45 @@ describe("create_pull_request - wildcard target-repo", () => {
         repo: "any-repo",
       })
     );
+  });
+
+  it.each([true, false])("creates and closes older pull requests with the same client (handler token: %s)", async useHandlerToken => {
+    const target = useHandlerToken ? { owner: "any-org", repo: "any-repo" } : global.context.repo;
+    const slug = `${target.owner}/${target.repo}`;
+    const { create } = global.github.rest.pulls;
+    const oldPR = { number: 12, html_url: `https://github.com/${slug}/pull/12`, body: "<!-- gh-aw-close-key: report -->", pull_request: {} };
+    const search = vi.fn().mockResolvedValue({ data: { items: [oldPR] } });
+    const createComment = vi.fn().mockResolvedValue({ data: { id: 1 } });
+    const update = vi.fn().mockResolvedValue({ data: oldPR });
+    const allowedClient = {
+      ...global.github,
+      rest: {
+        ...global.github.rest,
+        pulls: { ...global.github.rest.pulls, update },
+        issues: { ...global.github.rest.issues, createComment },
+        search: { issuesAndPullRequests: search },
+      },
+    };
+    const denied = vi.fn().mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
+    if (useHandlerToken) {
+      vi.stubGlobal("getOctokit", vi.fn().mockReturnValue(allowedClient));
+      global.github.rest.pulls = { create: denied, update: denied };
+      global.github.rest.issues = { createComment: denied };
+      global.github.rest.search = { issuesAndPullRequests: denied };
+    } else {
+      global.github = allowedClient;
+    }
+
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ "target-repo": "*", allow_empty: true, close_older_pull_requests: true, close_older_key: "report", ...(useHandlerToken && { "github-token": "handler-token" }) });
+    const result = await handler({ title: "New report", body: "Report body", repo: slug }, {});
+
+    expect(result).toMatchObject({ success: true, number: 99 });
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target));
+    expect(search).toHaveBeenCalledExactlyOnceWith({ q: expect.stringContaining(`repo:${slug} is:pr is:open "gh-aw-close-key: report"`), per_page: 50 });
+    expect(createComment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...target, issue_number: 12 }));
+    expect(update).toHaveBeenCalledExactlyOnceWith({ ...target, pull_number: 12, state: "closed" });
+    expect(denied).not.toHaveBeenCalled();
   });
 
   it('should reject invalid repo slug when target-repo is "*"', async () => {

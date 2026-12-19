@@ -141,6 +141,7 @@ describe("create_discussion with labels", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     // Restore environment by mutating process.env in place
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
@@ -151,6 +152,48 @@ describe("create_discussion with labels", () => {
 
     // Clear mocks
     vi.clearAllMocks();
+  });
+
+  it.each([true, false])("creates and closes older discussions with the same client (handler token: %s)", async useHandlerToken => {
+    const slug = useHandlerToken ? "other-owner/other-repo" : "test-owner/test-repo";
+    const oldDiscussion = {
+      id: "D_old",
+      number: 12,
+      url: `https://github.com/${slug}/discussions/12`,
+      body: "<!-- gh-aw-close-key: report -->",
+      category: { id: "DIC_test456" },
+      closed: false,
+    };
+    const graphql = mockGithub.graphql;
+    const createGraphql = graphql.getMockImplementation();
+    graphql.mockImplementation(async (query, variables) => {
+      if (query.includes("type: DISCUSSION")) return { search: { nodes: [oldDiscussion] } };
+      if (query.includes("addDiscussionComment")) return { addDiscussionComment: { comment: { id: "DC_old" } } };
+      if (query.includes("closeDiscussion")) return { closeDiscussion: { discussion: { ...oldDiscussion, closed: true } } };
+      return createGraphql(query, variables);
+    });
+    const denied = vi.fn().mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
+    if (useHandlerToken) {
+      vi.stubGlobal("getOctokit", vi.fn().mockReturnValue(mockGithub));
+      global.github = { graphql: denied };
+    }
+
+    const handler = await createDiscussionMain({
+      category: "general",
+      close_older_discussions: true,
+      close_older_key: "report",
+      ...(useHandlerToken && { "github-token": "handler-token", "target-repo": slug }),
+    });
+    const result = await handler({ title: "New report", body: "Report body" }, {});
+
+    expect(result).toMatchObject({ success: true, number: 42 });
+    const [owner, repo] = slug.split("/");
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("discussionCategories"), { owner, repo });
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("createDiscussion"), expect.objectContaining({ repositoryId: "R_test123", title: "New report" }));
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("type: DISCUSSION"), { searchTerms: expect.stringContaining(`repo:${slug} is:open "gh-aw-close-key: report"`), first: 50 });
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("addDiscussionComment"), { dId: "D_old", body: expect.any(String) });
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("closeDiscussion"), { dId: "D_old" });
+    expect(denied).not.toHaveBeenCalled();
   });
 
   it.each([
