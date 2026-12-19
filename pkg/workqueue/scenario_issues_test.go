@@ -313,14 +313,22 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 		Files: scenarioPromptFiles(t, map[string]string{"finish.finish.jsonl": finishIntentLine(claim.Handle, "completed")}),
 	}
 	ledger := issueScenarioLedger(t, log)
-	for _, allowed := range []bool{true, false} {
-		t.Run(fmt.Sprintf("issues-write=%t", allowed), func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		allowed     bool
+		mintFailure bool
+	}{
+		{name: "issues-write=true", allowed: true},
+		{name: "issues-write=false"},
+		{name: "projector-mint-failure", mintFailure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			issue := issueScenarioRecord(10, "Tracked task", "Task description", "open", []string{"wq"}, false)
 			fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, map[string]any{"issues": map[string]any{"10": issue}}), ledger)
 			fake.scope = "issues"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.Contains(r.URL.Path, "/issues") && r.Method != http.MethodGet &&
-					(!allowed || r.Header.Get("Authorization") != "token "+projectorToken) {
+					(!tc.allowed || r.Header.Get("Authorization") != "token "+projectorToken) {
 					http.Error(w, `{"message":"Issues write permission required"}`, http.StatusForbidden)
 					return
 				}
@@ -343,6 +351,10 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 			prepareScenarioStep(t, step, dir)
 			var warnings bytes.Buffer
 			env := scenarioEnv(t, scenario{Policy: issueScenarioPolicy()}, step, dir)
+			if tc.mintFailure {
+				env["GH_AW_WORK_QUEUE_PROJECTOR_TOKEN"] = ""
+				env["GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED"] = "true"
+			}
 			uuids := scenarioUUIDs()
 			rt := &runtime{
 				Env: env, Out: &warnings, Err: io.Discard,
@@ -360,7 +372,13 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 			defer fake.mu.Unlock()
 			updated := fake.object("issues")["10"].(map[string]any)
 			comments, _ := fake.object("comments")["10"].([]any)
-			if !allowed {
+			if tc.mintFailure {
+				require.Contains(t, warnings.String(), "::warning::Work queue Issue projection failed: repository_unavailable: Work queue Issue projection requires a projector token")
+				require.Equal(t, "open", updated["state"])
+				require.Empty(t, comments)
+				return
+			}
+			if !tc.allowed {
 				require.Contains(t, warnings.String(), "::warning::Work queue Issue projection failed for Work "+work.WorkID)
 				require.Contains(t, warnings.String(), "Issues write permission required")
 				require.Equal(t, "open", updated["state"])

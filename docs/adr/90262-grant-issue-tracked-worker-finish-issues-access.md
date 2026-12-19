@@ -14,7 +14,7 @@ When work-queue issue mode is enabled (`work_queue.issues: true`), a finished cl
 
 ### Decision
 
-Controls and finish use the same projector credential, separate from finish's queue credential (`github.token`). When configured, a GitHub App supplies a projector token with Issues write. Otherwise the safe-output token is used, falling back to `GITHUB_TOKEN`. For workers with issue tracking, the compiler grants the `safe_outputs` job `issues: write` when that fallback is possible. Statically staged and trial runs do not need this grant.
+Controls and finish use the same projector credential, separate from finish's queue credential (`github.token`). When configured, a GitHub App supplies a projector token scoped to the workflow repository with Issues write. A failed projector mint warns and skips projection without switching identities or blocking queue completion. An optional App falls back only when its credentials are absent. Otherwise the safe-output token is used, falling back to `GITHUB_TOKEN`. For workers with issue tracking, the compiler grants the `safe_outputs` job `issues: write` when that fallback is possible. Statically staged and trial runs do not need this grant.
 
 - Workers without issue tracking gain no Issues permission.
 - The agent job's permissions are unchanged.

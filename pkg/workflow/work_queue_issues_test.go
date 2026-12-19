@@ -22,6 +22,9 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	minted := document["steps"].([]any)[0].(map[string]any)
 	require.Equal(t, "write", minted["with"].(map[string]any)["permission-issues"])
 	require.Equal(t, "always()", minted["if"])
+	require.Equal(t, true, minted["continue-on-error"])
+	require.Equal(t, "${{ github.repository_owner }}", minted["with"].(map[string]any)["owner"])
+	require.Equal(t, "${{ github.event.repository.name }}", minted["with"].(map[string]any)["repositories"])
 	result := strings.Join(steps, "")
 	require.Contains(t, result, "id: work-queue-projector-token")
 	require.Contains(t, result, "permission-contents: write")
@@ -260,7 +263,8 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 		{name: "app", extra: "  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n", projector: workQueueProjectorAppToken, wantAppStep: true},
 		{name: "staged-app", extra: "  staged: true\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n"},
 		{name: "app-other-output", extra: "  add-comment:\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n", wantIssues: true, projector: workQueueProjectorAppToken, wantAppStep: true},
-		{name: "optional-app", extra: "  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    ignore-if-missing: true\n", wantIssues: true, projector: "${{ steps.work-queue-projector-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}", wantAppStep: true},
+		{name: "optional-app", extra: "  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    ignore-if-missing: true\n", wantIssues: true, projector: "${{ steps.work-queue-projector-token.outcome == 'skipped' && (secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN) || steps.work-queue-projector-token.outputs.token }}", wantAppStep: true},
+		{name: "cross-repository-app", extra: "  add-comment:\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    owner: elsewhere\n    repositories: [other]\n", wantIssues: true, projector: workQueueProjectorAppToken, wantAppStep: true},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -273,12 +277,23 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 				require.NotContains(t, permissions, "issues")
 			}
 			controls, finish, app := -1, -1, -1
+			sharedApp := false
 			for i, value := range safe["steps"].([]any) {
 				step := value.(map[string]any)
 				switch step["id"] {
 				case "work-queue-projector-token":
 					app = i
 					require.Equal(t, "write", step["with"].(map[string]any)["permission-issues"])
+					require.Equal(t, true, step["continue-on-error"])
+					require.Equal(t, "${{ github.repository_owner }}", step["with"].(map[string]any)["owner"])
+					require.Equal(t, "${{ github.event.repository.name }}", step["with"].(map[string]any)["repositories"])
+				case "safe-outputs-app-token":
+					if tc.name == "cross-repository-app" {
+						sharedApp = true
+						require.Equal(t, "elsewhere", step["with"].(map[string]any)["owner"])
+						require.Equal(t, "other", step["with"].(map[string]any)["repositories"])
+						require.NotContains(t, step, "continue-on-error")
+					}
 				case "work_queue_controls", "work_queue_finish":
 					if step["id"] == "work_queue_controls" {
 						controls = i
@@ -292,7 +307,13 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 					} else {
 						require.Equal(t, tc.projector, env["GH_AW_WORK_QUEUE_PROJECTOR_TOKEN"])
 					}
+					if tc.wantAppStep {
+						require.Equal(t, "true", env["GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED"])
+					}
 				}
+			}
+			if tc.name == "cross-repository-app" {
+				require.True(t, sharedApp)
 			}
 			require.GreaterOrEqual(t, controls, 0)
 			if tc.dispatcher {

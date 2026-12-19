@@ -69,6 +69,9 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 	env := workQueueStepEnv(workQueueCLIDefaultToken, c.workQueuePolicyEnvironment(data))
 	if c.workQueueProjectsIssues(data) {
 		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
+		if workQueueProjectorTokenRequired(data) {
+			env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
+		}
 	}
 	env = append(env,
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
@@ -119,6 +122,9 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	env := workQueueStepEnv(resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true), c.workQueuePolicyEnvironment(data))
 	if c.workQueueProjectsIssues(data) {
 		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
+		if workQueueProjectorTokenRequired(data) {
+			env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
+		}
 	}
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
 	var staged *TemplatableBool
