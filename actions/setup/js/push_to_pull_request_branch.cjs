@@ -28,7 +28,7 @@ const { checkFileProtection, checkFileProtectionPostApply } = require("./manifes
 const { ERR_SYSTEM, POLICY_FILE_PROTECTION_DENIED_REASON_CODE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { buildProtectedFileBlocks, getPromptPath } = require("./messages_core.cjs");
-const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
+const { pushWithRuntimeCheckoutToken, withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const gitHelpers = require("./git_helpers.cjs");
 const { ensureFullHistoryForBundle, importLocalBundle, offlineGitOptions, linearizeRangeAsCommit, ensureSafeDirectoryTrust } = gitHelpers;
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
@@ -1076,6 +1076,11 @@ async function main(config = {}) {
     const pushRemoteUrl = pushRepo.toLowerCase() === itemRepo.toLowerCase() ? "" : `${(process.env.GITHUB_SERVER_URL || "https://github.com").replace(/\/+$/, "")}/${pushRepo}.git`;
     const pullRequestHeadRepoParams = pushRemoteUrl ? { head_repo: pushRepo } : {};
     const branchRemoteName = pushRemoteUrl || "origin";
+    const runtimeCheckoutPush = !signedCommits && !configuredHeadRepo && !headGitHubToken ? { repository: itemRepo, token: config["github-token"] || process.env.GH_AW_PR_API_TOKEN || "" } : undefined;
+    const pushAuxiliaryBranch = (/** @type {string[]} */ args, /** @type {import("@actions/exec").ExecOptions} */ options) =>
+      runtimeCheckoutPush
+        ? pushWithRuntimeCheckoutToken(runtimeCheckoutPush.repository, runtimeCheckoutPush.token, args, options)
+        : withGitHubHostToken(pushRemoteUrl ? headGitHubToken : "", () => exec.getExecOutput("git", args, options), options.cwd);
 
     // SECURITY: Sanitize branch name to prevent shell injection (CWE-78)
     // Branch names from GitHub API must be normalized before use in git commands
@@ -1678,16 +1683,11 @@ async function main(config = {}) {
           // For fork-backed PRs, push to the head repo remote instead of origin.
           const reviewPushRemote = pushRemoteUrl || "origin";
           await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: reviewPushRemote, branch: reviewBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
-          const reviewPushOutput = await withGitHubHostToken(
-            pushRemoteUrl ? headGitHubToken : "",
-            async () =>
-              exec.getExecOutput("git", ["push", reviewPushRemote, reviewBranchName], {
-                env: { ...process.env, ...gitAuthEnv },
-                ...baseGitOpts,
-                ignoreReturnCode: true,
-              }),
-            baseGitOpts.cwd
-          );
+          const reviewPushOutput = await pushAuxiliaryBranch(["push", reviewPushRemote, reviewBranchName], {
+            env: { ...process.env, ...gitAuthEnv },
+            ...baseGitOpts,
+            ignoreReturnCode: true,
+          });
           if (reviewPushOutput.exitCode !== 0) {
             const reviewPushStderr = (reviewPushOutput.stderr || "").trim();
             // GitHub rejects pushes to branches containing .github/workflows/** changes
@@ -1835,6 +1835,7 @@ async function main(config = {}) {
             gitAuthEnv,
             pushRemoteUrl,
             pushToken: headGitHubToken,
+            runtimeCheckoutPush,
             signedCommits,
             allowGitPushFallback,
             requireExistingBranch: true,
@@ -1921,16 +1922,11 @@ async function main(config = {}) {
             // For fork-backed PRs, push to the head repo remote instead of origin.
             const fallbackPushRemote = pushRemoteUrl || "origin";
             await require("./work_queue_client.cjs").assertGitPushAuthorized({ remote: fallbackPushRemote, branch: fallbackBranchName, cwd: baseGitOpts.cwd, gitAuthEnv });
-            const fallbackPushOutput = await withGitHubHostToken(
-              pushRemoteUrl ? headGitHubToken : "",
-              async () =>
-                exec.getExecOutput("git", ["push", fallbackPushRemote, fallbackBranchName], {
-                  env: { ...process.env, ...gitAuthEnv },
-                  ...baseGitOpts,
-                  ignoreReturnCode: true,
-                }),
-              baseGitOpts.cwd
-            );
+            const fallbackPushOutput = await pushAuxiliaryBranch(["push", fallbackPushRemote, fallbackBranchName], {
+              env: { ...process.env, ...gitAuthEnv },
+              ...baseGitOpts,
+              ignoreReturnCode: true,
+            });
             if (fallbackPushOutput.exitCode !== 0) {
               const fallbackPushStderr = (fallbackPushOutput.stderr || "").trim();
               if (isWorkflowsScopeRejection(fallbackPushStderr)) {

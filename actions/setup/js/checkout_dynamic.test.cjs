@@ -428,8 +428,36 @@ describe("runtime repository checkout", () => {
     expect(entries).toHaveLength(2);
     const runGH = vi.fn();
     const result = buildCheckoutManifest(entries, { runnerTemp, workspace, runGH });
-    expect(result.manifest["org/b"]).toEqual({ repository: "org/b", path: "targets/org/b", default_branch: "main" });
+    expect(result.manifest["org/b"]).toEqual({
+      repository: "org/b",
+      path: "targets/org/b",
+      default_branch: "main",
+      runtime_selected: true,
+    });
     expect(runGH).not.toHaveBeenCalled();
+  });
+
+  it("marks only the runtime repository with a compiler-selected push grant", async () => {
+    await prepare(runtime);
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_INDEXES", "0");
+    vi.stubEnv("GH_AW_CHECKOUT_MANIFEST_COUNT", "0");
+    vi.stubEnv("GH_AW_DYNAMIC_PUSH_REPO_0", "ORG/A");
+    vi.stubEnv("GH_AW_DYNAMIC_PUSH_MINTED_0", "true");
+    const entries = readManifestEntriesFromEnv();
+    const result = buildCheckoutManifest(entries, { runnerTemp, workspace, runGH: vi.fn() });
+    expect(result.manifest["org/a"]).toMatchObject({ runtime_selected: true, scoped_push_credential: true });
+    expect(result.manifest["org/b"]).toMatchObject({ runtime_selected: true });
+    expect(result.manifest["org/b"]).not.toHaveProperty("scoped_push_credential");
+  });
+
+  it("does not mark a skipped optional mint as a scoped credential", async () => {
+    await prepare(runtime);
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_INDEXES", "0");
+    vi.stubEnv("GH_AW_CHECKOUT_MANIFEST_COUNT", "0");
+    vi.stubEnv("GH_AW_DYNAMIC_PUSH_REPO_0", "org/a");
+    vi.stubEnv("GH_AW_DYNAMIC_PUSH_MINTED_0", "false");
+    const result = buildCheckoutManifest(readManifestEntriesFromEnv(), { runnerTemp, workspace, runGH: vi.fn() });
+    expect(result.manifest["org/a"]).not.toHaveProperty("scoped_push_credential");
   });
 
   it("rejects a missing runtime checkout plan instead of writing an incomplete manifest", () => {
