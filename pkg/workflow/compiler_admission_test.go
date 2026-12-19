@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -53,9 +55,9 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				output, err := run.compileToYAML(workflowForCompile(data))
 				require.NoError(t, err)
 				var header strings.Builder
-				inventory := run.compileState.headerInventory(data, GHAWMarkdownMetadata{})
+				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
 				require.NoError(t, compiler.generateManifestHeader(&header, data, inventory))
-				manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+				manifest, err := lockmanifest.Extract(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
 				assert.Equal(t, enabled, manifest.Admission)
@@ -65,7 +67,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.NoError(t, json.Unmarshal([]byte(manifestJSON), &manifestFields))
 				assert.Equal(t, strconv.FormatBool(enabled), string(manifestFields["admission"]))
 				assert.Contains(t, manifestFields, "admission", "disabled admission must be recorded explicitly")
-				roundtrip, err := ExtractGHAWManifestFromLockFile("# gh-aw-manifest: " + manifestJSON + "\n")
+				roundtrip, err := lockmanifest.Extract("# gh-aw-manifest: " + manifestJSON + "\n")
 				require.NoError(t, err)
 				assert.Equal(t, manifest, roundtrip)
 				emitted := lockJobs(t, output)

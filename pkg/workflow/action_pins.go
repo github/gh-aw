@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -160,7 +162,7 @@ type actionPinServices struct {
 	emitWarning                          func(key, line string)
 	recordGeneratedRef                   func(string)
 	recordResolutionFailure              func(pinFailure)
-	recordDockerImages                   func([]string, []GHAWManifestContainer)
+	recordDockerImages                   func([]string, []lockmanifest.Container)
 	compiledVersion                      string
 	build                                *compilerBuild
 	allowedDomains                       *string

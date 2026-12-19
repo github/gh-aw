@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -191,7 +193,7 @@ func assertGatewayDispatchIntegrationLock(t *testing.T, name string, lock []byte
 		assert.Equal(t, "read", permissions["security-events"])
 		assert.Equal(t, "read", permissions["vulnerability-alerts"])
 	}
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.Contains(t, manifest.Secrets, "GH_AW_GATEWAY_APP_ID")

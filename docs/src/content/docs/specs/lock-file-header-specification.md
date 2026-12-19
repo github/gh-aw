@@ -164,7 +164,7 @@ The comments are neither signatures nor authorization grants. A digest used for 
 
 - [Workflow structure](/gh-aw/reference/workflow-structure/#lock-file-header)
 - [Safe Update Specification](/gh-aw/specs/safe-update-specification/)
-- Compiler and reader sources: `pkg/workflow/compiler_yaml_header.go`, `pkg/workflow/lock_schema.go`, `pkg/workflow/safe_update_manifest.go`, and `actions/setup/js/lock_file_headers.cjs`.
+- Compiler and reader sources: `pkg/workflow/compiler_yaml_header.go`, `pkg/workflow/lock_schema.go`, `pkg/workflow/lockmanifest/manifest.go`, and `actions/setup/js/lock_file_headers.cjs`.
 
 ## Change Log
 

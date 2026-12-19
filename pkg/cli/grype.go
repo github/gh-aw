@@ -33,12 +33,13 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/scanfindings"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var grypeLog = logger.New("cli:grype")
@@ -120,13 +121,13 @@ var grypeScanResultCache = &grypeCache{
 // the gh-aw-manifest embedded in each lock file's comment header.
 // Images are deduplicated using the pinned image reference (image@digest) as the key
 // when available, falling back to the bare image tag.
-func collectContainerImagesFromLockFiles(lockFiles []string) []workflow.GHAWManifestContainer {
+func collectContainerImagesFromLockFiles(lockFiles []string) []lockmanifest.Container {
 	if len(lockFiles) == 0 {
 		return nil
 	}
 
 	seen := make(map[string]struct{})
-	var images []workflow.GHAWManifestContainer
+	var images []lockmanifest.Container
 
 	for _, lockFile := range lockFiles {
 		// #nosec G304 -- lockFile is a path produced by the compiler from trusted markdown
@@ -137,7 +138,7 @@ func collectContainerImagesFromLockFiles(lockFiles []string) []workflow.GHAWMani
 			continue
 		}
 
-		manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(content))
+		manifest, err := lockmanifest.Extract(string(content))
 		if err != nil {
 			grypeLog.Printf("Skipping %s: failed to extract manifest: %v", lockFile, err)
 			continue
@@ -232,13 +233,13 @@ func runGrypeOnLockFiles(lockFiles []string, verbose bool, strict bool) error {
 	return nil
 }
 
-func grypePlanImageScans(images []workflow.GHAWManifestContainer) {
+func grypePlanImageScans(images []lockmanifest.Container) {
 	for _, img := range images {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Grype scan planned for "+grypeImageReference(img)))
 	}
 }
 
-func grypeImageReference(img workflow.GHAWManifestContainer) string {
+func grypeImageReference(img lockmanifest.Container) string {
 	if img.PinnedImage != "" {
 		return img.PinnedImage
 	}

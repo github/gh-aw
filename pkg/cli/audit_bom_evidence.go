@@ -12,8 +12,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/bom"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var auditBOMIdentifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+/@:-]{0,199}$`)
@@ -269,7 +270,7 @@ func observedAuditBOMEntries(event unifiedDetectionEvent, data map[string]any) [
 }
 
 func declaredManifestAgBOMEntries(lock []byte) ([]bom.Entry, error) {
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	if err != nil || manifest == nil {
 		return nil, err
 	}

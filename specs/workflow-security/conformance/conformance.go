@@ -11,14 +11,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"go.yaml.in/yaml/v3"
 )
 
 type document struct {
-	Permissions map[string]string                     `yaml:"permissions"`
-	Jobs        map[string]job                        `yaml:"jobs"`
-	Policy      *workflow.GHAWManifestDetectionPolicy `yaml:"-"`
+	Permissions map[string]string             `yaml:"permissions"`
+	Jobs        map[string]job                `yaml:"jobs"`
+	Policy      *lockmanifest.DetectionPolicy `yaml:"-"`
 }
 
 type job struct {
@@ -39,12 +40,12 @@ type step struct {
 }
 
 type report struct {
-	Profile     string                                `json:"profile"`
-	Lock        string                                `json:"lock"`
-	Conforms    bool                                  `json:"conforms"`
-	Obligations []string                              `json:"obligations"`
-	Violations  []string                              `json:"violations"`
-	Detection   *workflow.GHAWManifestDetectionPolicy `json:"detection_policy"`
+	Profile     string                        `json:"profile"`
+	Lock        string                        `json:"lock"`
+	Conforms    bool                          `json:"conforms"`
+	Obligations []string                      `json:"obligations"`
+	Violations  []string                      `json:"violations"`
+	Detection   *lockmanifest.DetectionPolicy `json:"detection_policy"`
 }
 
 var pinnedAction = regexp.MustCompile(`^[^@]+@[0-9a-f]{40}$`)
@@ -160,7 +161,7 @@ func Run() error {
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return fmt.Errorf("parse compiled YAML: %w", err)
 	}
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(data))
+	manifest, err := lockmanifest.Extract(string(data))
 	if err != nil {
 		return err
 	}

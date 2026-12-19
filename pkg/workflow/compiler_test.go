@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
@@ -345,7 +347,7 @@ Caching baseline manifest data should not change behavior.
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
 
 	compiler := NewCompiler(WithNoEmit(true))
-	manifestCache := map[string]*GHAWManifest{}
+	manifestCache := map[string]*lockmanifest.Manifest{}
 	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))
@@ -378,7 +380,7 @@ Safe update disabled should skip baseline resolution and caching.
 	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
 
 	compiler := NewCompiler(WithNoEmit(true))
-	manifestCache := map[string]*GHAWManifest{}
+	manifestCache := map[string]*lockmanifest.Manifest{}
 	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))
@@ -415,7 +417,7 @@ jobs:
 	require.NoError(t, os.WriteFile(lockFile, []byte(legacyLockContent), 0644))
 
 	compiler := NewCompiler(WithNoEmit(true))
-	manifestCache := map[string]*GHAWManifest{}
+	manifestCache := map[string]*lockmanifest.Manifest{}
 	compiler.priorManifests = manifestCache
 
 	require.NoError(t, compiler.CompileWorkflow(testFile))

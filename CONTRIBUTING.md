@@ -242,6 +242,27 @@ fmt.Println(console.FormatInfoMessage("Processing workflow..."))
 fmt.Fprintln(os.Stderr, console.FormatErrorMessage(err.Error()))
 ```
 
+#### Lock-file inventory
+
+Use `pkg/workflow/lockmanifest` to read or write the version 1
+`gh-aw-manifest` comment. Keeping normalization, metadata references and JSON
+encoding together lets audit and conformance checks read the inventory without
+loading the compiler.
+
+The compiler collects inventory before adding headers, even when header output
+is disabled. It passes the existing metadata header and Markdown records to
+`Manifest.Header` and assembles the document. Safe update chooses the baseline
+and applies approval policy: a missing manifest in an older lock skips comparison,
+while an explicitly empty baseline treats every secret and action as new.
+
+**Go migration:** This is a source-breaking package move, not a lock-file or
+CLI change. Import `github.com/github/gh-aw/pkg/workflow/lockmanifest` and
+replace `workflow.GHAWManifest`, `workflow.NewGHAWManifest` and
+`workflow.ExtractGHAWManifestFromLockFile` with `lockmanifest.Manifest`,
+`lockmanifest.New` and `lockmanifest.Extract`. Record types drop the
+`GHAWManifest` prefix (for example, `lockmanifest.Action`). Pass Markdown
+records to `Manifest.Header` instead of attaching the catalog to the manifest.
+
 #### Action pinning and lint
 
 Use the parsed source and the current build's pin evidence for lint. The lock

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -130,7 +132,7 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			steps := strings.Join(run.buildDetectionJobSteps(data, activationResult{hasActivation: true}), "")
 			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
 			assert.Contains(t, run.compileState.pins.dockerImages, agent)
-			assert.Contains(t, run.compileState.pins.dockerImagePins, GHAWManifestContainer{Image: agent})
+			assert.Contains(t, run.compileState.pins.dockerImagePins, lockmanifest.Container{Image: agent})
 		})
 	}
 }
