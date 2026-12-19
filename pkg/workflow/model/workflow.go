@@ -141,6 +141,9 @@ type PromptConfig struct {
 	PromptMarkdown       string // expanded main body preserving inline definitions for embedding
 	MarkdownContent      string
 	InlinedImports       bool
+	// InlinedImportsForced is set when split compilation enabled InlinedImports
+	// that the source does not declare; source hashes must use the declared value.
+	InlinedImportsForced bool
 }
 
 // Workflow holds resolved workflow settings. Programmatic callers providing

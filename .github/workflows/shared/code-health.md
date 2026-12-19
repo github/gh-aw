@@ -9,6 +9,9 @@ import-schema:
   cooldown_days:
     type: string
     default: "30"
+  starts:
+    type: string
+    default: random
 on:
   skip-if-match:
     # Count findings directly, not unrelated code-health work or indexed title matches.
@@ -58,7 +61,7 @@ Run one focused, read-only review of `${{ github.repository }}` at the checked-o
 If a manual `target` input is set (`${{ github.event.inputs.target }}`), start there instead of sampling. For a directory, select a tracked source file within it. Otherwise draw 2 unchecked source files:
 
 ```bash
-node .github/workflows/shared/code-health-explore.cjs pick --cooldown-days=${{ github.aw.import-inputs.cooldown_days }}
+node .github/workflows/shared/code-health-explore.cjs pick --cooldown-days=${{ github.aw.import-inputs.cooldown_days }} --starts=${{ github.aw.import-inputs.starts }}
 ```
 
 If sampling returns an empty `picked` list, call `noop` ("all eligible files reviewed within cooldown") and stop. Treat each file as a **starting point** and trace outward through callers, dependencies, shared types, tests, and cross-language consumers.

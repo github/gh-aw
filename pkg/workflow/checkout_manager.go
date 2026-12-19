@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var checkoutManagerLog = logger.New("workflow:checkout_manager")
@@ -410,7 +411,7 @@ func (c *compilerInputs) resolveCheckoutAppTokenPermissions(data *WorkflowData) 
 		return perms
 	}
 
-	adjusted := NewPermissions()
+	adjusted := permissions.New()
 	adjusted.Merge(perms)
 	adjusted.Set(PermissionContents, PermissionRead)
 	return adjusted

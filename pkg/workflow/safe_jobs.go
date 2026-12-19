@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
@@ -468,9 +469,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 
 		// Set permissions if specified
 		if jobConfig.RawPermissions != nil {
-			job.Permissions = NewPermissionsParserFromValue(jobConfig.RawPermissions).ToPermissions()
+			job.Permissions = permissions.NewParserFromValue(jobConfig.RawPermissions).ToPermissions()
 		} else if len(jobConfig.Permissions) > 0 {
-			perms := NewPermissions()
+			perms := permissions.New()
 			for perm, level := range jobConfig.Permissions {
 				perms.Set(PermissionScope(perm), PermissionLevel(level))
 			}

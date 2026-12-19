@@ -3,6 +3,8 @@ package workflow
 import (
 	"fmt"
 	"strings"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func repoMemoryGitHubApp(memory RepoMemoryEntry, level PermissionLevel) *GitHubAppConfig {
@@ -85,7 +87,7 @@ func (c *compilation) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, le
 		app.Repositories = nil
 		conditions = append(conditions, repoMemoryAppTargetCondition(memory, level))
 	}
-	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: level})
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: level})
 	mint := c.buildGitHubAppTokenMintStepForJob(jobName, &app, permissions, repository, memory.TargetRepo,
 		"Generate repo-memory GitHub App token ("+memory.ID+")", repoMemoryAppTokenStepID(memory, level), conditions...)
 	return append(steps, mint...)

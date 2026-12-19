@@ -4,11 +4,12 @@ import (
 	"strings"
 
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 func workQueueProjectorPermissions() *Permissions {
-	permissions := NewPermissions()
+	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	permissions.Set(PermissionIssues, PermissionWrite)
 	permissions.Set(PermissionActions, PermissionRead)

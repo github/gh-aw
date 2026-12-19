@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var jobLog = logger.New("workflow:jobs")
@@ -130,7 +131,7 @@ func (job *Job) ensurePermissions() *Permissions {
 	// defaults. An empty block contributes no grants to an additive merge.
 	job.permissionLayout = standardPermissions
 	if job.Permissions == nil || job.Permissions.IsExplicitEmpty() {
-		job.Permissions = NewPermissions()
+		job.Permissions = tokenperms.New()
 	} else if job.Permissions.HasAll {
 		job.Permissions = job.Permissions.ForJob()
 	}

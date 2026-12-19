@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/stringutil"
+import (
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
 
 // A binding keeps the concrete field and its decoder paired.
 type safeOutputBinding struct {
@@ -148,7 +151,7 @@ func stagedReads(scopes ...PermissionScope) *Permissions {
 	if len(scopes) == 0 {
 		return nil
 	}
-	p := NewPermissions()
+	p := permissions.New()
 	for _, scope := range scopes {
 		p.Set(scope, PermissionRead)
 	}
@@ -188,7 +191,7 @@ var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 	},
 	base:        (*MarkPullRequestAsReadyForReviewConfig).SafeOutputBase,
 	parse:       (*Compiler).parseMarkPullRequestAsReadyForReviewConfig,
-	permissions: filteredPermissions(NewPermissionsPRWrite, (*MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, PermissionPullRequests),
+	permissions: filteredPermissions(permissions.NewPRWrite, (*MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, PermissionPullRequests),
 	constraints: markPullRequestAsReadyForReviewConstraints,
 	repoTarget:  (*MarkPullRequestAsReadyForReviewConfig).RepoTarget,
 	build: func(_ *SafeOutputsConfig, c *MarkPullRequestAsReadyForReviewConfig) map[string]any {
@@ -219,7 +222,7 @@ var approveRunHandler = staticSafeOutput[ApproveWorkflowRunConfig]{
 		if c.Comment {
 			pullRequestsLevel = PermissionWrite
 		}
-		return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+		return permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionActions:      PermissionWrite,
 			PermissionPullRequests: pullRequestsLevel,
 		})

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var evalsJobLog = logger.New("workflow:evals_job")
@@ -126,7 +127,7 @@ func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) []string {
 }
 
 func (c *compilerInputs) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
-	perms := NewPermissionsContentsRead()
+	perms := tokenperms.NewContentsRead()
 	if input.APIKey() == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}
@@ -198,7 +199,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		Name:        pushEvalsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          RenderCondition(jobCondition),
-		Permissions: NewPermissionsContentsWrite(),
+		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
 		Steps:       steps,
 	}

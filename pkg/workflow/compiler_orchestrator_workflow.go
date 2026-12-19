@@ -40,11 +40,12 @@ type workflowBuildContext struct {
 
 // ParseWorkflowFile resolves a workflow and its imports without building jobs.
 func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error) {
-	return c.parseFile(c.inputsFor(markdownPath))
+	return c.parseFile(c.diskInputsFor(markdownPath))
 }
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 	resolver := c.workflowResolver(file)
+	resolver.split = c.split || file.inheritedSplit
 	defer c.acceptResolution(resolver)
 
 	data, err := c.parseWorkflowFile(resolver)
@@ -183,6 +184,9 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	prompt, err := decodePromptConfig(frontmatter["inlined-imports"])
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
+	}
+	if c.split && !prompt.InlinedImports {
+		prompt.InlinedImports, prompt.InlinedImportsForced = true, true
 	}
 	metadata, err := resolveWorkflowMetadata(frontmatter["metadata"], imports)
 	if err != nil {

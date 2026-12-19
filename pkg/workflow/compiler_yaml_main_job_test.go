@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1100,7 +1101,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &EngineConfig{ID: tc.id, Version: tc.declared}
-			data := &WorkflowData{Engine: cfg, Permissions: NewPermissionsContentsRead()}
+			data := &WorkflowData{Engine: cfg, Permissions: permissions.NewContentsRead()}
 			job, installed, err := newJobBuilderCompiler().buildMainJob(data, activationResult{})
 			require.NoError(t, err)
 			require.Equal(t, tc.want, installed.Engine.Version)
@@ -1206,7 +1207,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.ErrorContains(t, err, "drivers")
 	require.Empty(t, cfg.Version)
 
-	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}
+	plain := &WorkflowData{Engine: &EngineConfig{ID: "claude"}, Permissions: permissions.NewContentsRead()}
 	job, _, err := c.buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
 	want, _, err := newJobBuilderCompiler().buildMainJob(plain, activationResult{})

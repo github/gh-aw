@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,13 +53,13 @@ func TestPermissionConstantsMatchSchemaEnum(t *testing.T) {
 	appPermProps := loadPermissionsSchemaDefProperties(t, "github_app_permissions")
 
 	// GITHUB_TOKEN-supported scopes (plus the special-cased copilot-requests scope,
-	// which is intentionally excluded from GetAllPermissionScopes() but must still be
+	// which is intentionally excluded from permissions.TokenScopes() but must still be
 	// recognized) must appear under github_actions_permissions.
-	tokenScopes := append([]PermissionScope{}, GetAllPermissionScopes()...)
+	tokenScopes := append([]PermissionScope{}, permissions.TokenScopes()...)
 	tokenScopes = append(tokenScopes, PermissionCopilotRequests)
 	for _, scope := range tokenScopes {
 		if _, ok := actionsPermProps[string(scope)]; !ok {
-			t.Errorf("permission scope %q from GetAllPermissionScopes()/PermissionCopilotRequests is missing from "+
+			t.Errorf("permission scope %q from permissions.TokenScopes()/PermissionCopilotRequests is missing from "+
 				"$defs.github_actions_permissions.properties in pkg/parser/schemas/main_workflow_schema.json", scope)
 		}
 	}
@@ -71,7 +72,7 @@ func TestPermissionConstantsMatchSchemaEnum(t *testing.T) {
 		PermissionOrganizationCustomRepositoryRoles,
 	} {
 		if _, ok := actionsPermProps[string(scope)]; !ok {
-			t.Errorf("permission scope %q from GetAllGitHubAppOnlyScopes() is missing from "+
+			t.Errorf("permission scope %q from permissions.GitHubAppOnlyScopes() is missing from "+
 				"$defs.github_actions_permissions.properties in pkg/parser/schemas/main_workflow_schema.json", scope)
 		}
 	}
@@ -79,11 +80,11 @@ func TestPermissionConstantsMatchSchemaEnum(t *testing.T) {
 	// GitHub App-only scopes must appear under either github_actions_permissions
 	// (e.g. organization-projects, which is grouped there for historical reasons) or
 	// github_app_permissions.
-	for _, scope := range GetAllGitHubAppOnlyScopes() {
+	for _, scope := range permissions.GitHubAppOnlyScopes() {
 		_, inActionsPerms := actionsPermProps[string(scope)]
 		_, inAppPerms := appPermProps[string(scope)]
 		if !inActionsPerms && !inAppPerms {
-			t.Errorf("GitHub App-only permission scope %q from GetAllGitHubAppOnlyScopes() is missing from both "+
+			t.Errorf("GitHub App-only permission scope %q from permissions.GitHubAppOnlyScopes() is missing from both "+
 				"$defs.github_actions_permissions.properties and $defs.github_app_permissions.properties in "+
 				"pkg/parser/schemas/main_workflow_schema.json", scope)
 		}
@@ -99,10 +100,10 @@ func TestPermissionsSchemaEnumMatchesConstants(t *testing.T) {
 	appPermProps := loadPermissionsSchemaDefProperties(t, "github_app_permissions")
 
 	known := make(map[string]struct{})
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		known[string(scope)] = struct{}{}
 	}
-	for _, scope := range GetAllGitHubAppOnlyScopes() {
+	for _, scope := range permissions.GitHubAppOnlyScopes() {
 		known[string(scope)] = struct{}{}
 	}
 	known[string(PermissionCopilotRequests)] = struct{}{}

@@ -96,6 +96,8 @@ type compilerInputs struct {
 	repoConfigLoaded       bool                     // True once repo config has been loaded (success or failure)
 	skipHeader             bool                     // If true, skip ASCII art header in generated YAML (for Wasm/editor mode)
 	noLogo                 bool                     // If true, omit only the ASCII logo from generated headers
+	split                  bool                     // Emit the central reusable workflow and caller contract
+	splitSet               bool                     // Explicit mode overrides the existing lock
 	inlinePrompt           bool                     // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
 	priorManifests         map[string]*GHAWManifest // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
 	requireDocker          bool                     // If true, fail validation when Docker is not available instead of silently skipping
@@ -117,6 +119,7 @@ type compilerInputs struct {
 // combined parse and compile shares this value, not the parser's working state.
 type fileInputs struct {
 	path           string
+	inheritedSplit bool
 	identifier     string
 	repositorySlug string
 	ctx            context.Context

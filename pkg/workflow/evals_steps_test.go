@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,7 +55,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	data.Observability.Endpoints = []observability.ResolvedEndpoint{{URL: "https://telemetry.example.com"}}
 	data.Observability.WorkloadIdentity = &observability.WorkloadIdentity{Provider: "azure", Audience: "agent-only"}
 	data.Environment = "production"
-	data.Permissions = NewPermissionsIssuesWrite()
+	data.Permissions = tokenperms.NewIssuesWrite()
 
 	run := NewMainEngineRun(data)
 	visibleTools := run.EngineVisibleTools()
@@ -213,7 +214,7 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 
 func TestEvalsDecisionsPermissions(t *testing.T) {
 	data := evalsTestData()
-	data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite})
+	data.Permissions = tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite})
 	compiler := newJobBuilderCompiler()
 	decisionsData := compiler.buildEvalsDecisionData(data)
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)

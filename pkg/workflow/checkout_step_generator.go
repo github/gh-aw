@@ -5,6 +5,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // wikiRepository returns the effective repository string for a wiki checkout.
@@ -111,7 +113,7 @@ func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilatio
 			app.Owner = owner
 			app.Repositories = []string{name}
 			app.Permissions = nil
-			tokenPermissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionWrite})
+			tokenPermissions = tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionWrite})
 			if cm.unsignedPushWorkflows[checkoutIndex] {
 				tokenPermissions.Set(PermissionWorkflows, PermissionWrite)
 			}

@@ -521,3 +521,22 @@ func TestResolveSetupActionReferenceActionModeWithResolver(t *testing.T) {
 		}
 	})
 }
+
+type recordingSHAResolver struct{ calls int }
+
+func (r *recordingSHAResolver) ResolveSHA(context.Context, string, string) (string, error) {
+	r.calls++
+	return "", errors.New("unexpected resolution")
+}
+
+func TestResolveSetupActionReferenceFullSHATagSkipsResolver(t *testing.T) {
+	const sha = "d07a5b1faab1b49fe2a841f847c519f03a53eb71"
+	resolver := &recordingSHAResolver{}
+	ref := ResolveSetupActionReference(context.Background(), ActionModeAction, "v1.0.0", sha, resolver)
+	if want := "github/gh-aw-actions/setup@" + sha + " # " + sha; ref != want {
+		t.Errorf("expected %q, got %q", want, ref)
+	}
+	if resolver.calls != 0 {
+		t.Errorf("a full-SHA tag must not be resolved (and cached as an identity pin), got %d calls", resolver.calls)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +45,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
@@ -563,7 +564,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 	t.Run("includes guidance when PR comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
 			Triggers:    TriggerSummary{YAML: "issue_comment"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
 			},
@@ -587,7 +588,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 	t.Run("includes guidance when pull_request_review_comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
 			Triggers:    TriggerSummary{YAML: "pull_request_review_comment"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
 			},
@@ -610,7 +611,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 	t.Run("does not include guidance when push-to-pr-branch is not configured", func(t *testing.T) {
 		data := &WorkflowData{
 			Triggers:    TriggerSummary{YAML: "issue_comment"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 
@@ -625,7 +626,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 	t.Run("does not include guidance when SafeOutputs is nil", func(t *testing.T) {
 		data := &WorkflowData{
 			Triggers:    TriggerSummary{YAML: "issue_comment"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			SafeOutputs: nil,
 		}
 
@@ -755,7 +756,7 @@ func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
 		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
@@ -785,7 +786,7 @@ func TestCollectPromptSections_NoTrialLogicalRepoKeepsHostRepo(t *testing.T) {
 		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 

@@ -114,6 +114,12 @@ func compileAllFilesInDirectory(
 	if err != nil {
 		return nil, err
 	}
+	if len(mdFiles) == 0 {
+		if config.Purge && !config.NoEmit {
+			runPurgeOperations(workflowsDir, &purgeTrackingData{}, config.Verbose)
+		}
+		return nil, outputResults(stats, validationResults, config)
+	}
 	compiler := createAndConfigureCompiler(config, len(mdFiles))
 	compiler.SetContext(ctx)
 	if err := prepareDryRunScannerBaseline(ctx, &config, mdFiles, workflowsDir, compiler); err != nil {
@@ -177,7 +183,7 @@ func findDirectoryWorkflows(workflowDir string, verbose bool) (string, string, [
 		return "", "", nil, fmt.Errorf("failed to filter markdown files: %w", err)
 	}
 
-	if len(mdFiles) == 0 {
+	if len(mdFiles) == 0 && !onlySplitCallers(workflowsDir, nil) {
 		return "", "", nil, fmt.Errorf("no workflow markdown files found in %s (workflow files must start with a frontmatter opener on the first line)", workflowsDir)
 	}
 	return gitRoot, workflowsDir, mdFiles, nil

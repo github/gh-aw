@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/stringutil"
 )
@@ -144,7 +145,7 @@ func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) strin
 	var c Compiler
 	lines := c.buildGitHubAppTokenMintStepWithMeta(
 		app,
-		NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+		permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionActions:      PermissionRead,
 			PermissionContents:     PermissionWrite,
 			PermissionDiscussions:  PermissionWrite,
