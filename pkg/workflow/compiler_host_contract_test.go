@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,30 @@ engine:
       step-name: Execute Harness Engine
 ---
 `
+
+func TestCompilerPublicHostSurvivesCLIDefaultChange(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh requires a POSIX shell")
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("GH_HOST", "")
+	t.Setenv("GITHUB_SERVER_URL", "https://github.com")
+	t.Setenv("GH_TOKEN", "public-token")
+	t.Setenv(GitHubComTokenEnvVar, "")
+	defer SetDefaultGHHost(getDefaultGHHost())
+	SetDefaultGHHost("")
+	c := NewCompiler(WithDefaultGHHost(""))
+	resolver := c.GetSharedActionResolver()
+	SetDefaultGHHost("later.example.com")
+
+	require.Contains(t, ExecGH("auth", "status").Environ(), "GH_HOST=later.example.com")
+	require.NotContains(t, ExecGHContext(c.requestContext(), "auth", "status").Environ(), "GH_HOST=later.example.com")
+	// A lookup that inherits the enterprise default would discard the public token.
+	fakeGHBin(t, `test "$GH_HOST" = github.com && test "$GH_TOKEN" = public-token && printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tcommit\n'`)
+	sha, err := resolver.ResolveSHA(t.Context(), "octo/action", "v1")
+	require.NoError(t, err)
+	require.Equal(t, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sha)
+}
 
 func TestCompilerHostServices(t *testing.T) {
 	t.Chdir(t.TempDir())
