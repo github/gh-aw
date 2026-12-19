@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestCollectRequiredPermissions(t *testing.T) {
@@ -141,7 +143,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 	}{
 		{
 			name:               "No GitHub tool configured",
-			permissions:        NewPermissions(),
+			permissions:        tokenperms.New(),
 			githubToolConfig:   nil,
 			expectMissing:      map[PermissionScope]PermissionLevel{},
 			expectMissingCount: 0,
@@ -149,7 +151,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name:        "Default toolsets with no permissions",
-			permissions: NewPermissions(),
+			permissions: tokenperms.New(),
 			githubToolConfig: &GitHubToolConfig{
 				Toolset: GitHubToolsets{"default"},
 			},
@@ -158,7 +160,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name: "Default toolsets with all required permissions",
-			permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionContents:     PermissionRead,
 				PermissionIssues:       PermissionRead,
 				PermissionPullRequests: PermissionRead,
@@ -172,7 +174,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name: "Default toolsets with no permissions (missing read)",
-			permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionContents: PermissionRead,
 			}),
 			githubToolConfig: &GitHubToolConfig{
@@ -184,7 +186,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name: "Read-only mode with read permissions",
-			permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionContents:     PermissionRead,
 				PermissionIssues:       PermissionRead,
 				PermissionPullRequests: PermissionRead,
@@ -198,7 +200,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name: "Specific toolsets with partial permissions",
-			permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionContents: PermissionRead,
 			}),
 			githubToolConfig: &GitHubToolConfig{
@@ -210,7 +212,7 @@ func TestValidatePermissions_MissingPermissions(t *testing.T) {
 		},
 		{
 			name: "Actions toolset with read permission",
-			permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
+			permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 				PermissionActions: PermissionRead,
 			}),
 			githubToolConfig: &GitHubToolConfig{
@@ -400,7 +402,7 @@ func TestValidatePermissions_ComplexScenarios(t *testing.T) {
 	}{
 		{
 			name:        "Shorthand read-all with default toolsets (sufficient in read-only mode)",
-			permissions: NewPermissionsReadAll(),
+			permissions: tokenperms.NewReadAll(),
 			githubToolConfig: &GitHubToolConfig{
 				Toolset:  GitHubToolsets{"default"},
 				ReadOnly: false,
@@ -409,7 +411,7 @@ func TestValidatePermissions_ComplexScenarios(t *testing.T) {
 		},
 		{
 			name:        "All: read with discussions toolset (sufficient in read-only mode)",
-			permissions: NewPermissionsAllRead(),
+			permissions: tokenperms.NewAllRead(),
 			githubToolConfig: &GitHubToolConfig{
 				Toolset:  GitHubToolsets{"discussions"},
 				ReadOnly: false,

@@ -14,6 +14,7 @@ import (
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -103,7 +104,7 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		wantFull    bool
 		wantRepoRef bool
 	}{
-		{name: "default snapshot", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead()}, wantFull: true},
+		{name: "default snapshot", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: permissions.NewContentsRead()}, wantFull: true},
 		{name: "no snapshot", data: &WorkflowData{
 			DisplayName: "test",
 			Checkout:    checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}},
@@ -112,19 +113,19 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		{name: "checkout disabled", data: &WorkflowData{
 			DisplayName: "test",
 			Engine:      &EngineConfig{ID: "claude"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			Checkout:    checkoutslice.Resolved{Disabled: true},
 		}},
-		{name: "pull request target", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{HasPullRequestTarget: true}}},
-		{name: "no contents permission", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
+		{name: "pull request target", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: permissions.NewContentsRead(), Triggers: TriggerSummary{HasPullRequestTarget: true}}},
+		{name: "no contents permission", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
 		{name: "different root repository", data: &WorkflowData{
 			DisplayName: "test",
 			Engine:      &EngineConfig{ID: "claude"},
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 			Checkout:    checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}},
 		}},
 		{name: "reusable workflow", data: &WorkflowData{DisplayName: "test", Engine: &EngineConfig{ID: "claude"}, Triggers: TriggerSummary{YAML: `"on":
-  workflow_call:`}, Permissions: NewPermissionsContentsRead()}, wantFull: true, wantRepoRef: true},
+  workflow_call:`}, Permissions: permissions.NewContentsRead()}, wantFull: true, wantRepoRef: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			job, _, err := newJobBuilderCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")

@@ -310,6 +310,79 @@ func writeTestAwInfo(t *testing.T, runDir string, payload map[string]any) {
 	}
 }
 
+func TestSplitRunProvenanceFromRunArtifacts(t *testing.T) {
+	t.Parallel()
+	expected := &SplitRunProvenance{
+		Caller:    "org/app/.github/workflows/daily.lock.yml@refs/heads/main",
+		Callee:    "org/platform/.github/workflows/daily.lock.yml@refs/heads/stable",
+		CalleeSHA: strings.Repeat("a", 40), CalleeVersion: "v1.2.3",
+		Signature: "sha256:" + strings.Repeat("c", 64), FormatVersion: 1,
+	}
+	for _, tc := range []struct {
+		name    string
+		agent   bool
+		runner  bool
+		session bool
+		want    *SplitRunProvenance
+	}{
+		{name: "aw_info.json", runner: true, want: expected},
+		{name: "aw_session.jsonl", session: true, want: expected},
+		{name: "agent only", agent: true},
+		{name: "agent and runner", agent: true, runner: true, want: expected},
+		{name: "agent and session", agent: true, session: true, want: expected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.agent {
+				writeTestAwInfo(t, filepath.Join(dir, "agent"), map[string]any{
+					"engine_id": "copilot", "caller_workflow_ref": "agent-caller", "workflow_ref": "agent-callee",
+					"workflow_sha": strings.Repeat("f", 40), "split_signature": "sha256:" + strings.Repeat("f", 64),
+					"split_format_version": 2, "split_callee_version": "agent-version",
+				})
+			}
+			if tc.session {
+				event, err := json.Marshal(map[string]any{
+					"type": "workflow.info", "provenance": map[string]string{"component": "workflow", "phase": "activation", "path": "aw_info.json"},
+					"data": map[string]any{
+						"engineId": "copilot", "callerWorkflowRef": expected.Caller, "workflowRef": expected.Callee,
+						"workflowSha": expected.CalleeSHA, "splitSignature": expected.Signature,
+						"splitFormatVersion": 1, "splitCalleeVersion": expected.CalleeVersion,
+					},
+				})
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "aw_session.jsonl"), event, 0o600))
+			}
+			if tc.runner {
+				writeTestAwInfo(t, dir, map[string]any{
+					"engine_id": "copilot", "caller_workflow_ref": expected.Caller, "workflow_ref": expected.Callee,
+					"workflow_sha": expected.CalleeSHA, "split_signature": expected.Signature,
+					"split_format_version": 1, "split_callee_version": expected.CalleeVersion,
+				})
+			}
+			if tc.want == nil {
+				info := loadAwInfoForEngineConfig(dir)
+				require.NotNil(t, info)
+				assert.Empty(t, info.CallerWorkflowRef)
+				assert.Empty(t, info.WorkflowRef)
+				assert.Empty(t, info.WorkflowSHA)
+				assert.Empty(t, info.SplitSignature)
+				assert.Empty(t, info.SplitFormatVersion)
+				assert.Empty(t, info.SplitCalleeVersion)
+			}
+			data := buildLogsData([]ProcessedRun{{Run: WorkflowRun{DatabaseID: 200, LogsPath: dir}}}, dir, nil)
+			require.Len(t, data.Runs, 1)
+			assert.Equal(t, tc.want, data.Runs[0].Split)
+			config := extractEngineConfigWithInferredEngine(dir, "")
+			require.NotNil(t, config)
+			assert.Equal(t, tc.want, config.Split)
+		})
+	}
+	info := &AwInfo{WorkflowRef: expected.Callee, SHA: strings.Repeat("b", 40)}
+	assert.Nil(t, info.splitProvenance())
+	info.SplitSignature = expected.Signature
+	assert.Empty(t, info.splitProvenance().CalleeSHA, "never substitute the run head for the callee's revision")
+}
+
 func TestBuildLogsDataPreservesCanonicalContextFromAwInfo(t *testing.T) {
 	t.Parallel()
 

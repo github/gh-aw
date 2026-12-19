@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var compilerUnlockJobLog = logger.New("workflow:compiler_unlock_job")
@@ -88,7 +89,7 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 	}
 
 	// Determine permissions - need contents: read for dev mode checkout, issues: write for unlocking
-	permissions := NewPermissionsIssuesWrite()
+	permissions := tokenperms.NewIssuesWrite()
 	if (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0 {
 		permissions.Set(PermissionContents, PermissionRead)
 	}

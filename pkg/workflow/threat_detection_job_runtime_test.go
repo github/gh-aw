@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -961,7 +962,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 		withPermissions := &WorkflowData{
 			Engine:      &EngineConfig{ID: ResolveEngineID(baseData)},
 			SafeOutputs: baseData.SafeOutputs,
-			Permissions: NewPermissionsContentsRead(),
+			Permissions: permissions.NewContentsRead(),
 		}
 
 		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(compiler.engineBinding, baseData), "")

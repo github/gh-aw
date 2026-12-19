@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
@@ -238,7 +239,7 @@ func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetect
 		BuildStringLiteral("success"),
 	)
 	condition := RenderCondition(BuildAnd(BuildAnd(BuildFunctionCall("always"), buildDetectionAcceptedCondition()), agentSucceeded))
-	perms := NewPermissionsEmpty()
+	perms := permissions.NewEmpty()
 	perms.Set(PermissionContents, PermissionRead)
 	perms.Set(PermissionIdToken, PermissionWrite)
 	perms.Set(PermissionDrives, PermissionWrite)

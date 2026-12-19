@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *Compiler) resolveCheckout(
@@ -30,7 +31,7 @@ func (c *Compiler) resolveCheckout(
 	}
 
 	resolved := checkout.Resolve(mainCfg, importedCfgs, checkout.Options{
-		ContentsIsNone:        checkoutSkipDefaultFromPermissions(frontmatter["permissions"]),
+		ContentsIsNone:        permissions.NewParserFromValue(frontmatter["permissions"]).ContentsIsNone(),
 		PullRequestTargetOnly: workflowData.Triggers.PullRequestTargetOnly(),
 	})
 

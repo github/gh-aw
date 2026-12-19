@@ -354,7 +354,21 @@ Installs Copilot skills in the activation job before the agent runs.
 Supported entry formats:
 
 - String form with shared authentication: `skills/name` or `.github/skills/name` for local development, `owner/repo@<ref>`, or `owner/repo/skill/path@<ref>`
-- Object form with per-skill authentication: `skill` (required), plus optional `github-token` or `github-app`
+- Object form: `skill` (required), optional `enabled`, and optional `github-token` or `github-app`
+
+`enabled` defaults to `true`. Use a boolean or a single expression comparing a declared experiment with a single-quoted variant. Comparisons are case-sensitive and support `==`, `!=`, `!`, `&&`, `||`, and parentheses.
+
+```aw wrap
+experiments:
+  review: [control, treatment]
+skills:
+  - skill: skills/review
+    enabled: ${{ experiments.review == 'treatment' }}
+```
+
+Activation resolves conditions after assignment and before installation. Missing assignments or evaluation errors fail activation. Disabled declarations do not stage skills for eager or on-demand loading. This does not revoke independent copies provided by other sources.
+
+In the unified session, join `experiment.assignment` with `agbom.skills` for the same run. Each declaration records `enabled`, installed `names`, observed `loaded` names, and `loadStatus`: `disabled`, `loaded`, `not_loaded` (complete skill-aware trace), or `unknown` (insufficient evidence). Installation alone does not count as a load.
 
 `github-token` and `github-app` are mutually exclusive for each object entry. `github-token` must be an expression such as `${{ secrets.NAME }}` or `${{ needs.auth.outputs.token }}`.
 

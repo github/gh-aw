@@ -7,12 +7,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const commandFailureStatusJob = "command_failure_status"
 
 func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
-	perms := NewPermissions()
+	perms := permissions.New()
 	addEvent := func(event string) {
 		switch event {
 		case "discussion", "discussion_comment":
@@ -105,7 +106,7 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 		return err
 	}
 	perms := commandFailureStatusPermissions(data)
-	jobPerms := NewPermissions()
+	jobPerms := permissions.New()
 	jobPerms.Set(PermissionContents, PermissionRead)
 	if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)

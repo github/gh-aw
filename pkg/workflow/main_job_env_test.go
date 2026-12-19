@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -72,7 +73,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 			data := &WorkflowData{
 				Engine:      &EngineConfig{ID: "claude"},
 				RunsOn:      "ubuntu-latest",
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: permissions.NewContentsRead(),
 			}
 
 			// Parse safe-outputs configuration
@@ -131,7 +132,7 @@ func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
 		Engine:      &EngineConfig{ID: "claude"},
 		DisplayName: "UTC env test",
 		RunsOn:      "ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 	}
 
 	job, _, err := compiler.buildMainJob(data, activationResult{})

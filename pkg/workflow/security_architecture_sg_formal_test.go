@@ -47,6 +47,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,14 +100,14 @@ func TestFormalSG01_InputSanitizationInvariant(t *testing.T) {
 // validateDangerousPermissions must reject every write-capable scope on the
 // agent job (id-token and metadata are excluded per their special semantics).
 func TestFormalSG02_AgentJobHasNoWritePermissions(t *testing.T) {
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		if scope == PermissionIdToken || scope == PermissionMetadata {
 			continue
 		}
 		t.Run(string(scope), func(t *testing.T) {
-			perms := NewPermissions()
+			perms := permissions.New()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 			require.Error(t, err,
 				"SG-02: agent job scope %s:write must be rejected by validateDangerousPermissions", scope)
 			require.ErrorContains(t, err, "write permissions",
@@ -160,27 +161,27 @@ func TestFormalSG03_NetworkAllowlistEnforcement(t *testing.T) {
 //
 // Invariant (F*):
 //
-//	val SG04 : NewPermissions () = {} ∧
+//	val SG04 : permissions.New () = {} ∧
 //	  validateDangerousPermissions (all-read) = Ok
 //
 // A freshly-created Permissions object must not contain any write grants, and
 // an all-read configuration must pass validation.
 func TestFormalSG04_LeastPrivilegeBasePermissions(t *testing.T) {
 	// Default (empty) permissions must not contain any write grants.
-	perms := NewPermissions()
-	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+	perms := permissions.New()
+	err := validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 	require.NoError(t, err,
 		"SG-04: default empty permissions must contain no write grants (least-privilege baseline)")
 
 	// An all-read permission set must also be accepted.
-	readAll := NewPermissions()
-	for _, scope := range GetAllPermissionScopes() {
+	readAll := permissions.New()
+	for _, scope := range permissions.TokenScopes() {
 		if scope == PermissionIdToken {
 			continue // id-token is write-or-absent, never read
 		}
 		readAll.Set(scope, PermissionRead)
 	}
-	err = validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, readAll)
+	err = validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, readAll)
 	require.NoError(t, err,
 		"SG-04: an all-read permission set must be accepted for the agent job")
 }
@@ -407,9 +408,9 @@ Basic conformance: verify output isolation (safe_outputs job).
 		constants.SafeOutputsJobName)
 
 	// Control 3: Permission management — write grants rejected.
-	perms := NewPermissions()
+	perms := permissions.New()
 	perms.Set(PermissionContents, PermissionWrite)
-	err = validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
+	err = validateDangerousPermissions(&WorkflowData{Permissions: permissions.NewEmpty()}, perms)
 	require.Error(t, err,
 		"BasicConformance[3]: permission management control must reject write grants")
 
@@ -571,7 +572,7 @@ func TestFormalStaged_HandlerRequiresNoWritePerms(t *testing.T) {
 	}
 	perms := ComputePermissionsForSafeOutputs(stagedConfig)
 	require.NotNil(t, perms)
-	for _, scope := range GetAllPermissionScopes() {
+	for _, scope := range permissions.TokenScopes() {
 		val, exists := perms.Get(scope)
 		if exists {
 			assert.NotEqual(t, PermissionWrite, val,

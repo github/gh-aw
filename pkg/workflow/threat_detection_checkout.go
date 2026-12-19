@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func needsDetectionCheckoutState(data *WorkflowData) bool {
@@ -77,7 +79,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 			if entry.detectionApp != nil {
 				// An independent detector credential starts with read-only contents
 				// access, not the agent's potentially broader API permissions.
-				permissions = NewPermissionsContentsRead()
+				permissions = tokenperms.NewContentsRead()
 				app := entry.githubApp.Clone()
 				if len(app.Repositories) == 0 {
 					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)

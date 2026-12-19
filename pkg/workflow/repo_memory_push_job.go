@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // pushRepoMemoryTimeoutMinutes bounds the retry loop (about two minutes of
@@ -29,7 +30,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 	hasEvals := data.Evals.HasEvals()
 	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
 
-	permissions := NewPermissionsContentsRead()
+	permissions := tokenperms.NewContentsRead()
 	environment := ""
 	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
@@ -40,7 +41,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 			steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName)...)
 		}
 		if app == nil || app.IgnoreIfMissing {
-			permissions = NewPermissionsContentsWrite()
+			permissions = tokenperms.NewContentsWrite()
 		}
 		steps = append(steps, c.buildSinglePushRepoMemoryStep(data, memory, setupActionRef != "", hasConsolidatedSafeOutputsJob))
 	}

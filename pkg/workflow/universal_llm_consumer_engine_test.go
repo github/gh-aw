@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +54,7 @@ func TestUniversalLLMConsumerEngine_CopilotCredentialIsolation(t *testing.T) {
 				expectedToken := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 				expectedSecrets := []string{"COPILOT_GITHUB_TOKEN"}
 				if useCopilotRequests {
-					data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
+					data.Permissions = permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 					expectedToken = "${{ github.token }}"
 					expectedSecrets = []string{}
 				}

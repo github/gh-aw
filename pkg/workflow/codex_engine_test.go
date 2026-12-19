@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -242,7 +243,7 @@ func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 		DisplayName: "test-workflow",
 		Model:       "copilot/auto",
 		Engine:      &EngineConfig{ID: "codex"},
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		SafeOutputs: &SafeOutputsConfig{},
 		Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},

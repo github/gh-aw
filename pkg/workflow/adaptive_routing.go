@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
 
@@ -135,7 +136,7 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 			if permMap, ok := rawPerms.(map[string]any); ok && len(permMap) == 0 {
 				return "jobs.agent.permissions: {} denies contents: read and actions: read required by adaptive routing"
 			}
-			if reason := checkPerms(NewPermissionsParserFromValue(rawPerms).ToPermissions(), "jobs.agent.permissions"); reason != "" {
+			if reason := checkPerms(tokenperms.NewParserFromValue(rawPerms).ToPermissions(), "jobs.agent.permissions"); reason != "" {
 				return reason
 			}
 		}
@@ -445,7 +446,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	if _, exists := jobs.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
-	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
+	permissions := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
 	jobCond := BuildAnd(BuildFunctionCall("always"), agentRan)
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {

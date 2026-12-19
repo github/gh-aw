@@ -1524,6 +1524,33 @@ Org mode (`--org`) deploys workflows across every repository in an organization 
 
 The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
+##### Split deployment
+
+Use `compile --split` in the source repository to build a reusable lock with inlined imports. Split compilation generates its own `workflow_call` entry point, so it rejects workflows that already declare `workflow_call`, even alongside other triggers. Review and publish the Markdown and lock together before deploying callers. Use a release build with remote setup actions.
+
+```bash wrap
+gh aw compile --split triage
+# After publishing the central lock on the protected stable branch:
+gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
+gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
+```
+
+Recompiling a central workflow preserves split mode while its reusable lock exists. To restore ordinary triggers, run `gh aw compile --split=false triage`. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
+
+Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.
+
+`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock and preserves the central workflow's display name. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+
+If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
+
+Rerunning the command skips unchanged callers, including comment-only changes. Before opening a PR, the CLI checks open deployment PRs targeting the same branch. It uses an XML comment in the PR description to locate candidates and verifies the caller at each PR's head commit. Keep the marker when editing the description so retries can find the PR.
+
+Protect mutable refs: advancing one changes the code that receives consumer permissions and secrets. Promote reviewed commits, keep a rollback SHA, and publish breaking contracts on a separate channel. Redeploy callers when their triggers or contract change. Pinning a SHA instead requires a consumer PR to change implementations.
+
+The CLI needs source read and target workflow and PR write access. Deployment stops if it cannot read the source visibility or, for nonpublic sources, the sharing level or target visibility. Check any unverified Actions policies before merging; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
+
+From the gh-aw source checkout, `make deploy-split-workflow-health SPLIT_HEALTH_REF=<published-commit-sha>` opens a PR in `githubnext/gh-aw-test` for the daily health check. The target receives only the scheduled caller; the prompt and jobs stay in the reusable workflow in `github/gh-aw`. The target does not merge the PR or dispatch the workflow.
+
 #### `upgrade`
 
 Refresh repository setup and apply codemods to all workflows.

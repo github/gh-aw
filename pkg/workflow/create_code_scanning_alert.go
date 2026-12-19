@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")
@@ -96,9 +97,9 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// in this job — activation/safe_outputs app tokens have expired by this point.
 	defaultOverride := checkoutMgr.GetDefaultCheckoutOverride()
 	if defaultOverride != nil && defaultOverride.githubApp != nil {
-		permissions := NewPermissionsContentsRead()
+		permissions := tokenperms.NewContentsRead()
 		if uploadFallsBackToRestoreToken {
-			permissions = NewPermissionsContentsReadSecurityEventsWrite()
+			permissions = tokenperms.NewContentsReadSecurityEventsWrite()
 		}
 		for _, step := range c.buildGitHubAppTokenMintStep(defaultOverride.githubApp, permissions, "") {
 			tokenMintSteps = append(tokenMintSteps,
@@ -115,7 +116,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 
 	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
 	// actions:read for upload-sarif workflow run lookup in private repos.
-	permissions := NewPermissionsContentsReadSecurityEventsWriteActionsRead()
+	permissions := tokenperms.NewContentsReadSecurityEventsWriteActionsRead()
 
 	uploadToken := restoreToken
 	if staticToken != "" {
@@ -139,6 +140,8 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)
 
+	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
+	// actions:read for upload-sarif workflow run lookup in private repos
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),
 		If:             jobCondition,

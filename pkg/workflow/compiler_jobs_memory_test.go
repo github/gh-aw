@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,7 +67,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
@@ -184,7 +185,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 		DisplayName: "Test Workflow",
 		Engine:      &EngineConfig{ID: "copilot"},
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 		Document:    WorkflowDocument{FrontmatterHash: strings.Repeat("a", 64), BodyHash: strings.Repeat("b", 64)},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{

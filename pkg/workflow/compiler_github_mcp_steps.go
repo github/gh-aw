@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStepPair {
@@ -229,7 +230,7 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) 
 	if len(app.Permissions) > 0 {
 		githubConfigLog.Printf("Applying %d extra permissions from github-app.permissions", len(app.Permissions))
 		for key, val := range app.Permissions {
-			scope := convertStringToPermissionScope(key)
+			scope := tokenperms.ParseScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
 				c.emitDiagnostic(console.FormatWarningMessage(msg))

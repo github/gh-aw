@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const gatewayAdmissionJobName = "gateway_admission"
@@ -54,7 +55,7 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	permissions := NewPermissionsContentsRead()
+	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
 	return jobs.AddJob(&Job{
 		Name:           gatewayAdmissionJobName,

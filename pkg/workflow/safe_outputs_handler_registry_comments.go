@@ -1,5 +1,9 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+)
+
 var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
 	key: "add-comment", fieldName: "AddComments",
 	field:       func(cfg *SafeOutputsConfig) **AddCommentsConfig { return &cfg.AddComments },
@@ -53,9 +57,9 @@ var hideCommentHandler = staticSafeOutput[HideCommentConfig]{
 			return stagedReads(PermissionIssues, PermissionPullRequests)
 		}
 		if c.Discussions != nil && *c.Discussions {
-			return NewPermissionsIssuesWriteDiscussionsWrite()
+			return permissions.NewIssuesWriteDiscussionsWrite()
 		}
-		return NewPermissionsIssuesWrite()
+		return permissions.NewIssuesWrite()
 	},
 	build: func(_ *SafeOutputsConfig, c *HideCommentConfig) map[string]any {
 		return newHandlerConfigBuilder().

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
@@ -280,11 +281,11 @@ func (c *compilation) buildGitHubAppTokenMintStepForRepository(jobName string, a
 
 func appTokenPermissionFields(app *GitHubAppConfig, permissions *Permissions) map[string]string {
 	if permissions == nil {
-		permissions = NewPermissionsContentsRead()
+		permissions = tokenperms.NewContentsRead()
 	}
 	permissionFields := convertPermissionsToAppTokenFields(permissions)
 	for key, val := range app.Permissions {
-		scope := convertStringToPermissionScope(key)
+		scope := tokenperms.ParseScope(key)
 		if scope == "" {
 			safeOutputsAppLog.Printf("Skipping unknown permission scope %q in github-app.permissions", key)
 			continue
@@ -296,7 +297,7 @@ func appTokenPermissionFields(app *GitHubAppConfig, permissions *Permissions) ma
 			delete(permissionFields, "permission-repository-advisories")
 			continue
 		}
-		tempPerms := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
+		tempPerms := tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{scope: PermissionLevel(level)})
 		maps.Copy(permissionFields, convertPermissionsToAppTokenFields(tempPerms))
 	}
 	if len(permissionFields) == 0 {

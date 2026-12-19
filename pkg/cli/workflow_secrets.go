@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var workflowSecretsLog = logger.New("cli:workflow_secrets")
@@ -83,7 +84,7 @@ func getSecretRequirementsForWorkflow(workflowFile string) []SecretRequirement {
 		workflowSecretsLog.Printf("Adding %d auth definition secret(s) for workflow %s", len(authReqs), workflowFile)
 		reqs = append(reqs, authReqs...)
 	}
-	if workflow.HasCopilotRequestsWriteFromFrontmatter(frontmatter) {
+	if permissions.HasCopilotRequestsWriteFromFrontmatter(frontmatter) {
 		if opt := constants.GetEngineOption(engine); opt != nil && opt.SecretName == "COPILOT_GITHUB_TOKEN" {
 			reqs = filterOutSecretRequirement(reqs, "COPILOT_GITHUB_TOKEN")
 		}

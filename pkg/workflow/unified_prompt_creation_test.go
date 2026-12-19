@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -764,7 +765,7 @@ func TestGenerateUnifiedPromptCreationStep_PRContextConditional(t *testing.T) {
 	data := &WorkflowData{
 		Tools:       NewTools(map[string]any{}),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)
@@ -815,7 +816,7 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: permissions.NewContentsRead(),
 	}
 	data.Tools.Memory = memory.Config{Cache: &CacheMemoryConfig{
 		Caches: []CacheMemoryEntry{{ID: "default"}},

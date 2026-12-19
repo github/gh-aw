@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -152,7 +153,7 @@ func TestBuildCallWorkflowPermissionsComment_NilInputs(t *testing.T) {
 	assert.Empty(t, buildCallWorkflowPermissionsComment("worker", nil), "Nil import should not emit a comment")
 	assert.Empty(t, buildCallWorkflowPermissionsComment("worker", &callWorkflowPermissionImport{}), "Nil permissions should not emit a comment")
 	assert.Empty(t, buildCallWorkflowPermissionsComment("worker", &callWorkflowPermissionImport{
-		permissions: NewPermissions(),
+		permissions: permissions.New(),
 		sourceKind:  workflowSourceKindLock,
 	}), "Empty permissions should not emit a comment")
 }
@@ -199,7 +200,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller declares its own envelope; the caller already covers all of the worker's
 		// needs so the effective permissions equal the caller's declared permissions.
-		Permissions: NewPermissionsContentsWriteIssuesWritePRWrite(),
+		Permissions: permissions.NewContentsWriteIssuesWritePRWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: new("1")},
@@ -261,7 +262,7 @@ permissions:
 
 	workflowData := &WorkflowData{
 		// Caller and worker declare the same permissions, so the effective permissions equal this.
-		Permissions: NewPermissionsContentsReadIssuesWrite(),
+		Permissions: permissions.NewContentsReadIssuesWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -326,7 +327,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller declares only contents: read and pull-requests: read — insufficient for
 		// the worker which needs issues: write and pull-requests: write.
-		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionPullRequests: PermissionRead}),
+		Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionPullRequests: PermissionRead}),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -399,7 +400,7 @@ jobs:
 func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	job := &Job{Name: "call-worker", Uses: "./.github/workflows/worker.yml"}
-	data := &WorkflowData{Permissions: NewPermissionsEmpty()}
+	data := &WorkflowData{Permissions: permissions.NewEmpty()}
 	require.NoError(t, compiler.addCallWorkflowPermissions(job, data, "worker", ""))
 	require.NoError(t, compiler.jobManager.AddJob(job))
 
@@ -442,7 +443,7 @@ jobs:
 	workflowData := &WorkflowData{
 		// Caller's declared permissions — caller already covers the worker's needs so the
 		// effective permissions equal the caller's declared permissions.
-		Permissions: NewPermissionsContentsWriteIssuesWritePRWrite(),
+		Permissions: permissions.NewContentsWriteIssuesWritePRWrite(),
 		SafeOutputs: &SafeOutputsConfig{
 			CallWorkflow: &CallWorkflowConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},

@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -424,7 +425,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -434,7 +435,7 @@ func TestValidatePermissions(t *testing.T) {
 			workflowData: &WorkflowData{
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				Engine: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -451,7 +452,7 @@ func TestValidatePermissions(t *testing.T) {
 			workflowData: &WorkflowData{
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Engine: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -468,7 +469,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				Observability: observability.Resolved{
 					State:     observability.StateConfigured,
 					GitHubApp: &observability.GitHubAppAuth{},
@@ -484,7 +485,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Observability: observability.Resolved{
 					State:     observability.StateConfigured,
 					GitHubApp: &observability.GitHubAppAuth{},
@@ -499,7 +500,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -520,7 +521,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -541,7 +542,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -568,7 +569,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -594,7 +595,7 @@ func TestValidatePermissions(t *testing.T) {
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: "# Test"},
 				Engine:      &EngineConfig{ID: "copilot"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				Observability: observability.Resolved{
 					State: observability.StateConfigured,
 					GitHubApp: &observability.GitHubAppAuth{
@@ -677,7 +678,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
 				}),
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead}),
 			},
 			permissions: "permissions:\n  actions: read\n",
 			shouldError: false,
@@ -690,7 +691,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
 			compiler := NewCompiler()
-			parsedPermissions := NewPermissionsParser(tt.permissions).ToPermissions()
+			parsedPermissions := tokenperms.NewParser(tt.permissions).ToPermissions()
 
 			err := compiler.validateToolConfiguration(compiler.engineBinding, tt.workflowData, markdownPath, parsedPermissions)
 			if tt.shouldError {
@@ -706,7 +707,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 }
 
 func TestValidatePermissions_RejectsProgrammaticScopeTypo(t *testing.T) {
-	data := &WorkflowData{Permissions: NewPermissionsContentsRead()}
+	data := &WorkflowData{Permissions: tokenperms.NewContentsRead()}
 	data.Permissions.Set(PermissionScope("contnts"), PermissionRead)
 
 	_, err := newJobBuilderCompiler().validatePermissions(data, filepath.Join(t.TempDir(), "test.md"))
@@ -720,7 +721,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: tokenperms.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 		},
@@ -751,7 +752,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 
 func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: tokenperms.NewContentsRead(),
 		Engine:      &EngineConfig{ID: "copilot"},
 	}
 	compiler := NewFileCompiler(CompilerOptions{BatchMode: true, Quiet: true})
@@ -770,7 +771,7 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
 		DisplayName: "Test",
-		Permissions: NewPermissionsContentsRead(),
+		Permissions: tokenperms.NewContentsRead(),
 		Engine: &EngineConfig{
 			ID: "copilot",
 		},
@@ -794,7 +795,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 			name: "Pi without Copilot authentication",
 			data: &WorkflowData{
 				Engine:      &EngineConfig{ID: "pi"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -804,7 +805,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 			name: "does not warn with copilot requests permission",
 			data: &WorkflowData{
 				Engine:      &EngineConfig{ID: "pi"},
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
+				Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -819,7 +820,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 						"COPILOT_GITHUB_TOKEN": "${{ secrets.DETECTION_COPILOT_TOKEN }}",
 					},
 				},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -829,7 +830,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 			name: "does not warn with explicit detection Copilot token",
 			data: &WorkflowData{
 				Engine:      &EngineConfig{ID: "pi"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -848,7 +849,7 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 				Engine: &EngineConfig{
 					ID: "pi",
 				},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -866,14 +867,14 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 			name: "does not warn when threat detection is disabled",
 			data: &WorkflowData{
 				Engine:      &EngineConfig{ID: "pi"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 			},
 		},
 		{
 			name: "does not warn for a non-Copilot detection override",
 			data: &WorkflowData{
 				Engine:      &EngineConfig{ID: "pi"},
-				Permissions: NewPermissionsContentsRead(),
+				Permissions: tokenperms.NewContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{ID: "codex"},
@@ -908,7 +909,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 		{
 			name:     "nil workflow data",
 			data:     nil,
-			perms:    NewPermissions(),
+			perms:    tokenperms.New(),
 			expected: false,
 		},
 		{
@@ -916,7 +917,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 			data: &WorkflowData{
 				Engine: &EngineConfig{ID: "claude"},
 			},
-			perms:    NewPermissions(),
+			perms:    tokenperms.New(),
 			expected: false,
 		},
 		{
@@ -924,7 +925,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 			data: &WorkflowData{
 				Engine: &EngineConfig{ID: "copilot"},
 			},
-			perms:    NewPermissionsContentsRead(),
+			perms:    tokenperms.NewContentsRead(),
 			expected: true,
 		},
 		{
@@ -933,7 +934,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 				Engine: &EngineConfig{ID: "copilot"},
 			},
 			perms: func() *Permissions {
-				p := NewPermissionsContentsRead()
+				p := tokenperms.NewContentsRead()
 				p.Set(PermissionCopilotRequests, PermissionWrite)
 				return p
 			}(),
@@ -945,7 +946,7 @@ func TestShouldEmitCopilotRequestsEnableTip(t *testing.T) {
 				Engine: &EngineConfig{ID: "copilot"},
 			},
 			perms: func() *Permissions {
-				p := NewPermissionsContentsRead()
+				p := tokenperms.NewContentsRead()
 				p.Set(PermissionCopilotRequests, PermissionNone)
 				return p
 			}(),

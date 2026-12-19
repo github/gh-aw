@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const (
@@ -183,7 +184,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
 		If:              "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'",
-		Permissions:     NewPermissionsContentsRead(),
+		Permissions:     permissions.NewContentsRead(),
 		Env:             env,
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,

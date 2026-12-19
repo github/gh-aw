@@ -1232,6 +1232,9 @@ describe("essential unified session payloads", () => {
       data: {
         workflow_ref: workflowRef,
         workflow_sha: workflowSha,
+        split_signature: `sha256:${"d".repeat(64)}`,
+        split_format_version: 1,
+        split_callee_version: "v1.2.3",
         sha: "c".repeat(40),
         caller_workflow_ref: "org/caller/.github/workflows/main.yml@refs/heads/main",
         execution_environment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1", RUNNER_NAME: "private-name", token: "private-token" },
@@ -1240,6 +1243,9 @@ describe("essential unified session payloads", () => {
     expect(metadata.data).toEqual({
       workflowRef,
       workflowSha,
+      splitSignature: `sha256:${"d".repeat(64)}`,
+      splitFormatVersion: 1,
+      splitCalleeVersion: "v1.2.3",
       sha: "c".repeat(40),
       callerWorkflowRef: "org/caller/.github/workflows/main.yml@refs/heads/main",
       executionEnvironment: { os: "Linux", architecture: "ARM64", imageOS: "ubuntu24", imageVersion: "20261201.1" },
@@ -1247,6 +1253,11 @@ describe("essential unified session payloads", () => {
     expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
     const validate = createSessionValidator("unified").event;
     expect(validate({ ...metadata, provenance: { component: "workflow", phase: "activation", path: "aw_info.json", index: 0 } }), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it("omits split metadata without a valid contract signature", () => {
+    const data = { split_signature: "unresolved", split_format_version: 1, split_callee_version: "unknown" };
+    expect(normalizeUnifiedSessionEvent({ type: "workflow.info", data }).data).toEqual({});
   });
 
   it.each([undefined, "", "a".repeat(39), "A".repeat(40), "a".repeat(40) + "\n", "unresolved", {}, null])("omits malformed or absent workflow SHA %s", workflowSha => {
