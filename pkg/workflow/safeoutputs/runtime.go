@@ -1,12 +1,13 @@
 package safeoutputs
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"slices"
-	"strings"
 )
 
 // ProtectedFiles combines the compiler's engine manifests and checkout exclusions.
@@ -15,7 +16,10 @@ type ProtectedFiles struct {
 }
 
 func (p ProtectedFiles) handler(source map[string]any) map[string]any {
-	handlerCfg := aw.CloneYAMLValue(source).(map[string]any)
+	handlerCfg := make(map[string]any, len(source))
+	for key, value := range source {
+		handlerCfg[key] = aw.CloneYAMLValue(value)
+	}
 	excludeFiles, _ := handlerCfg["_protected_files_exclude"].([]string)
 	delete(handlerCfg, "_protected_files_exclude")
 	if _, hasProtectedFiles := handlerCfg["protected_files"]; hasProtectedFiles {
