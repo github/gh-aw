@@ -85,8 +85,8 @@ func TestWindowsGrowerProbePermissions(t *testing.T) {
 
 	required := permissions.New()
 	for _, job := range lockJobs(t, locks["windows"]) {
-		if permissions, ok := job["permissions"]; ok {
-			required.Merge(permissions.NewParserFromValue(permissions).ToPermissions())
+		if rawPermissions, ok := job["permissions"]; ok {
+			required.Merge(permissions.NewParserFromValue(rawPermissions).ToPermissions())
 		}
 	}
 	require.NotEmpty(t, required.RenderToYAML(), "the Windows callee must declare job permissions")
