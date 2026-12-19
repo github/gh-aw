@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"os/exec"
@@ -124,26 +125,58 @@ func (s *gitLedgerStore) close() {
 func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
+	for attempt := 0; ; attempt++ {
+		// Repeat only the same transport operation, including the original push lease.
+		output, err, transient := s.gitAttempt(ctx, network, input, args...)
+		if !transient || attempt >= 3 {
+			return output, err
+		}
+		delay := (250 * time.Millisecond) << attempt
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(delay + rand.N(delay)): //nolint:gosec // Non-cryptographic retry jitter.
+		}
+	}
+}
+
+func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []byte, args ...string) ([]byte, error, bool) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	output := &limitedOutput{limit: gitOutputBytes, cancel: cancel}
+	diagnostic := &limitedOutput{limit: 1024 * 1024, cancel: cancel}
 	base := []string{"-c", "credential.helper=", "-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
 		"-c", "fetch.fsckObjects=true", "--git-dir", s.dir}
 	command := exec.CommandContext(ctx, "git", append(base, args...)...)
 	command.Env = s.baseEnv
+	command.Stderr = io.Discard
 	if network {
 		command.Env = s.networkEnv
+		command.Stderr = diagnostic
 	}
 	command.Stdin = bytes.NewReader(input)
-	command.Stdout, command.Stderr = output, io.Discard
+	command.Stdout = output
 	command.WaitDelay = time.Second
-	if err := command.Run(); err != nil || output.exceeded {
+	if err := command.Run(); err != nil || output.exceeded || diagnostic.exceeded {
 		status := "transport"
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 && ctx.Err() == nil && !output.exceeded {
 			status = strconv.Itoa(exitErr.ExitCode())
 		}
-		return nil, queueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
+		retry := network && status == "128" && !permanentGitFailure(diagnostic.buffer.String())
+		return nil, queueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status), retry
 	}
-	return output.buffer.Bytes(), nil
+	return output.buffer.Bytes(), nil, false
+}
+
+func permanentGitFailure(stderr string) bool {
+	message := strings.ToLower(stderr)
+	for _, marker := range []string{"authentication failed", "permission denied", "repository not found", "could not read username", "returned error: 401", "returned error: 403", "returned error: 404", "access denied", "write access to repository not granted"} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // advertise refreshes the default branch and every advertised branch head.

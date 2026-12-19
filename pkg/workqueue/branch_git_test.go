@@ -15,6 +15,45 @@ import (
 // Git transport tests run the real Git plumbing against a local bare repository
 // reached through Branch.remoteURL.
 
+func TestBranchGitTransportRetries(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(`#!/bin/sh
+echo "$@" >> "$calls"
+if [ "$mode" = recover ] && [ "$(wc -l < "$calls")" -gt 1 ]; then
+  echo success
+  exit 0
+fi
+echo partial
+echo "private diagnostic: $mode" >&2
+exit 128
+`), 0o700))
+	for _, tc := range []struct {
+		command, mode string
+		attempts      int
+	}{
+		{"ls-remote", "recover", 2}, {"fetch", "recover", 2}, {"push", "recover", 2},
+		{"ls-remote", "connection reset", 4}, {"fetch", "Authentication failed", 1}, {"init", "local", 1},
+	} {
+		t.Run(tc.command+"/"+tc.mode, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			env := append(os.Environ(), "calls="+calls, "mode="+tc.mode)
+			store := gitLedgerStore{dir: dir, networkEnv: env, baseEnv: env}
+			output, err := store.git(t.Context(), tc.command != "init", nil, tc.command)
+			if tc.mode == "recover" {
+				require.NoError(t, err)
+				require.Equal(t, "success\n", string(output))
+			} else {
+				require.ErrorContains(t, err, "failed (128)")
+				require.NotContains(t, err.Error(), "private diagnostic")
+			}
+			log, err := os.ReadFile(calls)
+			require.NoError(t, err)
+			require.Equal(t, tc.attempts, strings.Count(string(log), "\n"))
+		})
+	}
+}
+
 func gitTestRun(t *testing.T, dir string, input string, args ...string) string {
 	t.Helper()
 	if dir != "" {
