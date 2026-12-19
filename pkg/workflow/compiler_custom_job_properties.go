@@ -34,8 +34,8 @@ func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string
 		}
 	}
 
-	if permissions, hasPermissions := configMap["permissions"]; hasPermissions {
-		job.Permissions = permissions.NewParserFromValue(permissions).ToPermissions()
+	if rawPermissions, hasPermissions := configMap["permissions"]; hasPermissions {
+		job.Permissions = permissions.NewParserFromValue(rawPermissions).ToPermissions()
 	}
 
 	if strategy, hasStrategy := configMap["strategy"]; hasStrategy {
