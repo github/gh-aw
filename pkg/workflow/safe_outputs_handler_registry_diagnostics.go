@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func implicitMissingReport(_ *SafeOutputsConfig) *IssueReportingConfig {
@@ -19,7 +20,7 @@ var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 	parse:           (*safeOutputDecoder).parseRequestContinuationConfig,
 	builtin:         true,
 	managerOptional: true,
-	beforeMax:       validateRequestContinuationMax,
+	beforeMax:       safeoutputs.ValidateRequestContinuationMax,
 	build: func(_ *SafeOutputsConfig, c *RequestContinuationConfig) map[string]any {
 		builder := newHandlerConfigBuilder().AddTemplatableInt("max", c.Max)
 		if c.Route == "" {
@@ -38,6 +39,7 @@ var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 
 var reportMissingToolHandler = staticSafeOutput[MissingToolConfig]{
 	key: "report-missing-tool", fieldName: "MissingTool",
+	issueField:  "create-issue",
 	aliases:     []string{"missing-tool"},
 	field:       func(cfg *SafeOutputsConfig) **MissingToolConfig { return &cfg.MissingTool },
 	base:        (*MissingToolConfig).SafeOutputBase,
@@ -56,12 +58,13 @@ var reportMissingToolHandler = staticSafeOutput[MissingToolConfig]{
 
 var reportMissingDataHandler = staticSafeOutput[MissingDataConfig]{
 	key: "report-missing-data", fieldName: "MissingData",
-	aliases:  []string{"missing-data"},
-	field:    func(cfg *SafeOutputsConfig) **MissingDataConfig { return &cfg.MissingData },
-	base:     (*MissingDataConfig).SafeOutputBase,
-	parse:    (*safeOutputDecoder).parseMissingDataConfig,
-	builtin:  true,
-	implicit: implicitMissingReport,
+	issueField: "create-issue",
+	aliases:    []string{"missing-data"},
+	field:      func(cfg *SafeOutputsConfig) **MissingDataConfig { return &cfg.MissingData },
+	base:       (*MissingDataConfig).SafeOutputBase,
+	parse:      (*safeOutputDecoder).parseMissingDataConfig,
+	builtin:    true,
+	implicit:   implicitMissingReport,
 	build: func(_ *SafeOutputsConfig, c *MissingDataConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -73,6 +76,7 @@ var reportMissingDataHandler = staticSafeOutput[MissingDataConfig]{
 
 var noopHandler = staticSafeOutput[NoOpConfig]{
 	key: "noop", fieldName: "NoOp",
+	issueField:      "report-as-issue",
 	field:           func(cfg *SafeOutputsConfig) **NoOpConfig { return &cfg.NoOp },
 	base:            (*NoOpConfig).SafeOutputBase,
 	parse:           (*safeOutputDecoder).parseNoOpConfig,
@@ -94,6 +98,7 @@ var noopHandler = staticSafeOutput[NoOpConfig]{
 
 var reportIncompleteHandler = staticSafeOutput[ReportIncompleteConfig]{
 	key: "report-incomplete", fieldName: "ReportIncomplete",
+	issueField:      "create-issue",
 	field:           func(cfg *SafeOutputsConfig) **ReportIncompleteConfig { return &cfg.ReportIncomplete },
 	base:            (*ReportIncompleteConfig).SafeOutputBase,
 	parse:           (*safeOutputDecoder).parseReportIncompleteConfig,

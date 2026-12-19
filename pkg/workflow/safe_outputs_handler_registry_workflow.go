@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func advisoryWritePermissions() *Permissions {
@@ -133,7 +134,7 @@ var dispatchRepositoryHandler = staticSafeOutput[DispatchRepositoryConfig]{
 	managerOptional: true,
 	runtimeOnly:     true,
 	authorization:   func(c *DispatchRepositoryConfig) **SafeOutputAuthorization { return &c.Authorization },
-	beforeMax:       validateDispatchRepositoryMax,
+	beforeMax:       safeoutputs.ValidateDispatchRepositoryMax,
 	build: func(_ *SafeOutputsConfig, c *DispatchRepositoryConfig) map[string]any {
 		if len(c.Tools) == 0 {
 			return nil

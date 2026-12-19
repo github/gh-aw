@@ -8,10 +8,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var importsLog = logger.New("workflow:imports")
@@ -132,22 +132,6 @@ func ExtractImportedSafeOutputs(frontmatters []parser.ImportedFrontmatter) []str
 	return configs
 }
 
-type safeOutputMergePresence = model.SafeOutputMergePresence
-
-func captureSafeOutputMergePresence(config map[string]any) safeOutputMergePresence {
-	if config == nil {
-		return safeOutputMergePresence{}
-	}
-	presence := safeOutputMergePresence{Keys: make(map[string]struct{}, len(config))}
-	for key := range config {
-		presence.Keys[key] = struct{}{}
-	}
-	pr, _ := config["create-pull-request"].(map[string]any)
-	_, presence.PRExpires = pr["expires"]
-	_, presence.PRDraft = pr["draft"]
-	return presence
-}
-
 // MergeSafeOutputs merges imported configurations. Authored keys captured at
 // extraction distinguish explicit settings from auto-defaults. A raw map can
 // supply those keys for callers constructing the top-level config directly.
@@ -167,34 +151,24 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 		return nil, fmt.Errorf("failed to get safe output type keys: %w", err)
 	}
 
-	var authored safeOutputMergePresence
+	var authored model.SafeOutputMergePresence
 	if topRawSafeOutputs != nil {
-		authored = captureSafeOutputMergePresence(normalizeMissingReportKeys(topRawSafeOutputs))
+		authored = safeoutputs.Authored(safeoutputs.NormalizeMissingReportKeys(topRawSafeOutputs))
 	} else if topSafeOutputs != nil {
 		authored = topSafeOutputs.Authored
 	}
 
 	// Configs constructed directly without authored metadata retain the legacy typed fallback.
-	topDefinedTypes := make(map[string]struct {
-	})
+	topDefinedTypes := make(map[string]struct{})
 	if topSafeOutputs != nil {
 		for _, key := range typeKeys {
-			if authored.Keys != nil {
-				if _, exists := authored.Keys[key]; exists {
-					topDefinedTypes[key] = struct {
-					}{}
-				}
-			} else if hasSafeOutputType(topSafeOutputs, key) {
-				topDefinedTypes[key] = struct {
-				}{}
+			_, chosen := authored.Keys[key]
+			if chosen || (authored.Keys == nil && hasSafeOutputType(topSafeOutputs, key)) {
+				topDefinedTypes[key] = struct{}{}
 			}
 		}
 	}
-	importsLog.Printf("Top-level safe-outputs defines %d types", len(topDefinedTypes))
-
-	// Track types defined in imported configs for conflict detection
-	importedDefinedTypes := make(map[string]struct {
-	})
+	importedDefinedTypes := make(map[string]struct{})
 	importedCreatePullRequestDefaults := make(map[string]any)
 	mainPRFields := map[string]bool{"expires": authored.PRExpires, "draft": authored.PRDraft}
 
@@ -233,48 +207,24 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			return nil, err
 		}
 		importedAuthorizationConfigs = append(importedAuthorizationConfigs, importedConfig)
-		config = normalizeMissingReportKeys(config)
+		config = safeoutputs.NormalizeMissingReportKeys(config)
 
-		// Check for conflicts and remove types already defined in top-level config
-		// Main workflow definitions take precedence over imports (override behavior).
-		// Exception: protected-files.exclude is always extracted before deletion so that
-		// exclude lists from imported configs are merged as a set into the result.
-		for _, key := range typeKeys {
-			if _, exists := config[key]; exists {
-				if setutil.Contains(topDefinedTypes, key) {
-					if key == "create-pull-request" {
-						if importedConfig, ok := config[key].(map[string]any); ok {
-							for _, field := range []string{"expires", "draft"} {
-								if mainPRFields[field] {
-									continue
-								}
-								if value, defined := importedConfig[field]; defined {
-									if _, captured := importedCreatePullRequestDefaults[field]; !captured {
-										importedCreatePullRequestDefaults[field] = value
-									}
-								}
-							}
-						}
-					}
-					// Main workflow overrides imported definition — extract protected-files
-					// exclude lists before removing the type entry.
-					if handlerCfg, ok := config[key].(map[string]any); ok {
-						if pf, ok := handlerCfg["protected-files"].(map[string]any); ok {
-							if excludeFiles := parseStringSliceAny(pf["exclude"], importsLog); len(excludeFiles) > 0 {
-								accumulatedExclude[key] = sliceutil.MergeUnique(accumulatedExclude[key], excludeFiles...)
-								importsLog.Printf("Saved protected-files exclude from overridden import %s: %v", key, excludeFiles)
-							}
-						}
-					}
-					importsLog.Printf("Main workflow overrides imported safe-output: %s", key)
-					delete(config, key)
-					continue
-				}
-				if setutil.Contains(importedDefinedTypes, key) {
-					return nil, fmt.Errorf("safe-outputs conflict: '%s' is defined in multiple imported workflows. Each safe-output type can only be defined once", key)
-				}
-				importedDefinedTypes[key] = struct {
-				}{}
+		shadowed, err := safeoutputs.SelectImport(config, typeKeys, topDefinedTypes, importedDefinedTypes)
+		if err != nil {
+			return nil, err
+		}
+		pr, _ := shadowed["create-pull-request"].(map[string]any)
+		for field, explicit := range mainPRFields {
+			_, captured := importedCreatePullRequestDefaults[field]
+			if value, supplied := pr[field]; supplied && !explicit && !captured {
+				importedCreatePullRequestDefaults[field] = value
+			}
+		}
+		for key, value := range shadowed {
+			handler, _ := value.(map[string]any)
+			protected, _ := handler["protected-files"].(map[string]any)
+			if files := parseStringSliceAny(protected["exclude"], importsLog); len(files) > 0 {
+				accumulatedExclude[key] = sliceutil.MergeUnique(accumulatedExclude[key], files...)
 			}
 		}
 		if _, exists := authored.Keys["steer"]; exists {
@@ -353,36 +303,9 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 		result.ReportIncomplete.CreateIssue = &recomputed
 	}
 
-	// Apply protected-files exclude lists accumulated from type-conflicting imports.
-	// These are merged as a set so that importing a base workflow can add to exclusions
-	// without completely replacing the main workflow's handler configuration.
-	if len(accumulatedExclude) > 0 {
-		if result.CreatePullRequests != nil {
-			if excludeFiles, ok := accumulatedExclude["create-pull-request"]; ok && len(excludeFiles) > 0 {
-				result.CreatePullRequests.ProtectedFilesExclude = sliceutil.MergeUnique(
-					result.CreatePullRequests.ProtectedFilesExclude,
-					excludeFiles...,
-				)
-				importsLog.Printf("Merged %d accumulated protected-files exclude(s) into create-pull-request", len(excludeFiles))
-			}
-		}
-		if result.PushToPullRequestBranch != nil {
-			if excludeFiles, ok := accumulatedExclude["push-to-pull-request-branch"]; ok && len(excludeFiles) > 0 {
-				result.PushToPullRequestBranch.ProtectedFilesExclude = sliceutil.MergeUnique(
-					result.PushToPullRequestBranch.ProtectedFilesExclude,
-					excludeFiles...,
-				)
-				importsLog.Printf("Merged %d accumulated protected-files exclude(s) into push-to-pull-request-branch", len(excludeFiles))
-			}
-		}
-		if result.MergePullRequest != nil {
-			if excludeFiles, ok := accumulatedExclude["merge-pull-request"]; ok && len(excludeFiles) > 0 {
-				result.MergePullRequest.ProtectedFilesExclude = sliceutil.MergeUnique(
-					result.MergePullRequest.ProtectedFilesExclude,
-					excludeFiles...,
-				)
-				importsLog.Printf("Merged %d accumulated protected-files exclude(s) into merge-pull-request", len(excludeFiles))
-			}
+	for key, files := range accumulatedExclude {
+		if handler, ok := getSafeOutputHandlerByKey(key); ok && handler.typed.mergeExclusions != nil {
+			handler.typed.mergeExclusions(result, files)
 		}
 	}
 
@@ -407,37 +330,24 @@ func hasSafeOutputType(config *SafeOutputsConfig, key string) bool {
 	return handler.typed.enabled(config)
 }
 
-func mergeAutoDefaultedSafeOutput[T any](result **T, imported *T, config map[string]any, explicitSafeOutputs map[string]struct{}, key string) {
-	_, hasImported := config[key]
-	_, hasExplicit := explicitSafeOutputs[key]
-	if hasImported || (*result == nil && !hasExplicit && imported != nil) {
-		*result = imported
-	}
-}
-
-// preserveImportedSystemHandlers keeps mandatory system handlers enabled while
-// honoring false as a request to disable their issue-producing side effects.
-func preserveImportedSystemHandlers(config map[string]any) map[string]any {
-	config = maps.Clone(config)
-	for key, field := range map[string]string{
-		"report-missing-tool": "create-issue",
-		"report-missing-data": "create-issue",
-		"noop":                "report-as-issue",
-		"report-incomplete":   "create-issue",
-	} {
-		if disabled, ok := config[key].(bool); ok && !disabled {
-			config[key] = map[string]any{field: false}
+// Mandatory handlers interpret an imported false as disabling only issue creation.
+func preserveImportedSystemHandlers(config map[string]any) {
+	for key, value := range config {
+		if enabled, ok := value.(bool); !ok || enabled {
+			continue
+		}
+		if handler, ok := getSafeOutputHandlerByKey(key); ok && handler.typed.issueField != "" {
+			config[key] = map[string]any{handler.typed.issueField: false}
 		}
 	}
-	return config
 }
 
 // mergeSafeOutputConfig merges a single imported config map into the result SafeOutputsConfig
 //
 //nolint:largefunc // Existing meta-field merge flow remains centralized for consistent import semantics.
 func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, explicitSafeOutputs map[string]struct{}, c *Compiler) (*SafeOutputsConfig, error) {
-	config = normalizeMissingReportKeys(config)
-	config = preserveImportedSystemHandlers(config)
+	config = safeoutputs.NormalizeMissingReportKeys(config)
+	preserveImportedSystemHandlers(config)
 	importsLog.Printf("Merging imported safe-output config: key_count=%d", len(config))
 	// Create a frontmatter-like structure for extractSafeOutputsConfig
 	frontmatter := map[string]any{
@@ -457,52 +367,9 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 		result.CreateIssuesDisabled = true
 	}
 
-	// Merge each safe output type (only set if nil in result).
-	// Types with custom merge semantics are handled below.
-	specialMergeFields := map[string]struct {
-	}{
-		"CreatePullRequests":      {},
-		"PushToPullRequestBranch": {},
-		"MissingTool":             {},
-		"MissingData":             {},
-		"NoOp":                    {},
-		"ReportIncomplete":        {},
-	}
 	for _, handler := range safeOutputHandlers {
-		if setutil.Contains(specialMergeFields, handler.StructField) {
-			continue
-		}
-		handler.typed.merge(result, importedConfig)
+		handler.typed.merge(result, importedConfig, explicitSafeOutputs)
 	}
-
-	if result.CreatePullRequests == nil && importedConfig.CreatePullRequests != nil {
-		result.CreatePullRequests = importedConfig.CreatePullRequests
-	} else if result.CreatePullRequests != nil && importedConfig.CreatePullRequests != nil {
-		// Merge protected-files exclude lists as a set so that imports can extend exclusions
-		// without replacing the top-level configuration entirely.
-		result.CreatePullRequests.ProtectedFilesExclude = sliceutil.MergeUnique(
-			result.CreatePullRequests.ProtectedFilesExclude,
-			importedConfig.CreatePullRequests.ProtectedFilesExclude...,
-		)
-	}
-	if result.PushToPullRequestBranch == nil && importedConfig.PushToPullRequestBranch != nil {
-		result.PushToPullRequestBranch = importedConfig.PushToPullRequestBranch
-	} else if result.PushToPullRequestBranch != nil && importedConfig.PushToPullRequestBranch != nil {
-		// Merge protected-files exclude lists as a set so that imports can extend exclusions
-		// without replacing the top-level configuration entirely.
-		result.PushToPullRequestBranch.ProtectedFilesExclude = sliceutil.MergeUnique(
-			result.PushToPullRequestBranch.ProtectedFilesExclude,
-			importedConfig.PushToPullRequestBranch.ProtectedFilesExclude...,
-		)
-	}
-	// System handlers are mandatory. Imported `false` values are normalized to enabled
-	// handlers with issue creation disabled before extraction. Use the raw key's presence
-	// to let an explicit import replace an auto-default without allowing later imports to
-	// replace it with implicit defaults.
-	mergeAutoDefaultedSafeOutput(&result.MissingTool, importedConfig.MissingTool, config, explicitSafeOutputs, "report-missing-tool")
-	mergeAutoDefaultedSafeOutput(&result.MissingData, importedConfig.MissingData, config, explicitSafeOutputs, "report-missing-data")
-	mergeAutoDefaultedSafeOutput(&result.NoOp, importedConfig.NoOp, config, explicitSafeOutputs, "noop")
-	mergeAutoDefaultedSafeOutput(&result.ReportIncomplete, importedConfig.ReportIncomplete, config, explicitSafeOutputs, "report-incomplete")
 	// ThreatDetection is also auto-defaulted by extractSafeOutputsConfig; apply the same
 	// pattern — the import's explicit threat-detection key takes precedence over the result's
 	// auto-default empty struct (which is not user-authored). If the main workflow explicitly
