@@ -77,7 +77,7 @@ jobs:
     steps:
       - uses: owner/action@v1.0.0
 `
-	lint := func(advisories ...GitHubActionAdvisory) error {
+	lint := func(advisories ...actioncache.GitHubActionAdvisory) error {
 		compiler := newJobBuilderCompiler(WithLint(true))
 		compiler.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 			return advisories, nil
