@@ -161,6 +161,8 @@ sandbox:
 func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) {
 	tests := []struct {
 		name, allowed, envAllowed, blocked, envBlocked, provider, model string
+		workflowSibling                                                 string
+		wantAllowed                                                     []any
 		importBlock                                                     bool
 		want                                                            bool
 	}{
@@ -173,6 +175,12 @@ func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) 
 		{name: "provider does not widen", allowed: "gpt-*", envAllowed: "openai/gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4"},
 		{name: "provider glob does not widen", allowed: "gpt-*", envAllowed: "*/gpt-5.4", provider: "copilot", model: "openai/gpt-5.4"},
 		{name: "disjoint namespaced model", allowed: "gpt-*", envAllowed: "claude-*", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "empty environment provider denies", allowed: "gpt-*", envAllowed: "/gpt-5.4", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "empty workflow provider denies", allowed: "/gpt-5.4", envAllowed: "gpt-*", provider: "copilot", model: "github-copilot/gpt-5.4"},
+		{name: "empty environment provider with sibling denies", allowed: "gpt-*", workflowSibling: "claude-*", envAllowed: "/gpt-5.4,claude-sonnet-5", provider: "copilot", model: "github-copilot/gpt-5.4", wantAllowed: []any{"claude-sonnet-5"}},
+		{name: "empty environment provider with sibling permits", allowed: "gpt-*", workflowSibling: "claude-*", envAllowed: "/gpt-5.4,claude-sonnet-5", provider: "copilot", model: "github-copilot/claude-sonnet-5", want: true, wantAllowed: []any{"claude-sonnet-5"}},
+		{name: "empty workflow provider with sibling denies", allowed: "/gpt-5.4", workflowSibling: "claude-*", envAllowed: "gpt-*,claude-sonnet-5", provider: "copilot", model: "github-copilot/gpt-5.4", wantAllowed: []any{"claude-sonnet-5"}},
+		{name: "empty workflow provider with sibling permits", allowed: "/gpt-5.4", workflowSibling: "claude-*", envAllowed: "gpt-*,claude-sonnet-5", provider: "copilot", model: "github-copilot/claude-sonnet-5", want: true, wantAllowed: []any{"claude-sonnet-5"}},
 		{name: "partial block permits other", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4", want: true},
 		{name: "partial block rejects", allowed: "gpt-*", envAllowed: "gpt-*", blocked: "gpt-5.4-mini", provider: "copilot", model: "gpt-5.4-mini"},
 		{name: "unsupported block fails closed", allowed: "gpt-*", blocked: "gpt-5.?*", provider: "copilot", model: "gpt-5.4"},
@@ -184,7 +192,11 @@ func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) 
 			t.Setenv(compilerenv.PolicyModelsAllowed, tc.envAllowed)
 			t.Setenv(compilerenv.PolicyModelsBlocked, tc.envBlocked)
 			dir := t.TempDir()
-			policy := "models:\n  allowed: ['" + tc.allowed + "']\n"
+			policy := "models:\n  allowed: ['" + tc.allowed + "'"
+			if tc.workflowSibling != "" {
+				policy += ", '" + tc.workflowSibling + "'"
+			}
+			policy += "]\n"
 			if tc.blocked != "" {
 				if tc.importBlock {
 					require.NoError(t, os.WriteFile(filepath.Join(dir, "block.md"), []byte("---\nmodels:\n  blocked: ['"+tc.blocked+"']\n---\n"), 0o600))
@@ -202,6 +214,9 @@ func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) 
 			proxy := agentAWFConfigFromLock(t, lock)["apiProxy"].(map[string]any)
 			require.NotContains(t, proxy, "routing")
 			assert.Equal(t, tc.want, awfTestPolicyPermits(proxy, tc.provider, tc.model))
+			if tc.wantAllowed != nil {
+				assert.Equal(t, tc.wantAllowed, proxy["allowedModels"])
+			}
 			if strings.Contains(tc.blocked+tc.envBlocked, "?") {
 				assert.Contains(t, proxy["disallowedModels"], "gpt-5.?*")
 				assert.Contains(t, proxy["disallowedModels"], "*")

@@ -104,6 +104,9 @@ func intersectModelPolicyRules(local, override []string) []string {
 // intersectModelPolicyRule emits only intersections representable by one AWF rule.
 // Unknown or partially overlapping patterns are conservatively omitted.
 func intersectModelPolicyRule(a, b string) (string, bool) {
+	if strings.HasPrefix(a, "/") || strings.HasPrefix(b, "/") {
+		return "", false
+	}
 	if a == b {
 		return b, true
 	}
