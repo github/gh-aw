@@ -1299,6 +1299,9 @@ jobs:
         # --allow-tool github
         # --allow-tool safeoutputs
         # --allow-tool work-queue(work_queue_claim_finish)
+        # --allow-tool work-queue(work_queue_dispatch_next)
+        # --allow-tool work-queue(work_queue_read)
+        # --allow-tool work-queue(work_queue_submit)
         timeout-minutes: 92
         run: |
           set -o pipefail
@@ -1391,8 +1394,8 @@ jobs:
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
           GH_AW_COPILOT_SDK_DRIVER: 1
-          GH_AW_COPILOT_SDK_SERVER_ARGS: '["--headless","--no-auto-update","--port","3002","--add-dir","/tmp/gh-aw/","--log-level","all","--log-dir","/tmp/gh-aw/sandbox/agent/logs/","--disable-builtin-mcps","--no-ask-user","--allow-tool","github","--allow-tool","safeoutputs","--allow-tool","work-queue(work_queue_claim_finish)","--deny-tool","workflow"]'
-          GH_AW_COPILOT_SDK_TOOL_CONFIG: '{"version":1,"capabilities":{"bash":false,"edit":false,"webFetch":false,"webSearch":false,"dynamicWorkflows":false,"mcp":true,"cliProxy":false},"permissions":{"allowedTools":["github","read","safeoutputs","work-queue(work_queue_claim_finish)"]},"explicitlyDisabledTools":["bash","cli-proxy","edit"]}'
+          GH_AW_COPILOT_SDK_SERVER_ARGS: '["--headless","--no-auto-update","--port","3002","--add-dir","/tmp/gh-aw/","--log-level","all","--log-dir","/tmp/gh-aw/sandbox/agent/logs/","--disable-builtin-mcps","--no-ask-user","--allow-tool","github","--allow-tool","safeoutputs","--allow-tool","work-queue(work_queue_claim_finish)","--allow-tool","work-queue(work_queue_dispatch_next)","--allow-tool","work-queue(work_queue_read)","--allow-tool","work-queue(work_queue_submit)","--deny-tool","workflow"]'
+          GH_AW_COPILOT_SDK_TOOL_CONFIG: '{"version":1,"capabilities":{"bash":false,"edit":false,"webFetch":false,"webSearch":false,"dynamicWorkflows":false,"mcp":true,"cliProxy":false},"permissions":{"allowedTools":["github","read","safeoutputs","work-queue(work_queue_claim_finish)","work-queue(work_queue_dispatch_next)","work-queue(work_queue_read)","work-queue(work_queue_submit)"]},"explicitlyDisabledTools":["bash","cli-proxy","edit"]}'
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_MAX_TOOL_DENIALS: 5

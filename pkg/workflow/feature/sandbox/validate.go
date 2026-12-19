@@ -61,19 +61,11 @@ type ValidationError struct {
 }
 
 func (e *ValidationError) Error() string {
-	header := fmt.Sprintf("Validation failed for field '%s'", e.Field)
-	return validationerror.Format(header, e.Payload, true)
+	return validationerror.FormatFieldError(e.Payload, true)
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{
-		Payload: validationerror.Payload{
-			Field:      field,
-			Value:      value,
-			Reason:     reason,
-			Suggestion: suggestion,
-		},
-	}
+	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
 }
 
 // ConfigError represents a sandbox configuration error (for example deprecated
