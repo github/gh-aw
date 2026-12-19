@@ -1543,6 +1543,8 @@ Protect mutable refs: advancing one changes the code that receives consumer perm
 
 The CLI needs source read and target workflow and PR write access. Check Actions sharing and target policies separately; a PAT cannot override them. Configure the forwarded secrets in each consumer. See the [split specification](https://github.com/github/gh-aw/blob/main/specs/split-compilation.md) for supported configurations and compatibility diagnostics.
 
+From the gh-aw source checkout, `make deploy-split-workflow-health SPLIT_HEALTH_REF=<published-commit-sha>` opens a PR in `githubnext/gh-aw-test` for the daily health check. The target receives only the scheduled caller; the prompt and jobs stay in the reusable workflow in `github/gh-aw`. The target does not merge the PR or dispatch the workflow.
+
 #### `upgrade`
 
 Refresh repository setup and apply codemods to all workflows.

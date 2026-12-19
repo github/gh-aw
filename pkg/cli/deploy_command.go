@@ -34,7 +34,7 @@ By default, the command clones the target repository, updates existing workflows
 
 With --split, specify owner/repo/.github/workflows/name.md@ref. Deploy only a caller for the published reusable lock, without copying Markdown or recompiling target workflows. Compatible callers need no pull request. Use --split-events to select a subset of the published events for these targets.
 
-The --create-pull-request flag and its hidden --pr alias are optional except with --auto-merge, which requires one of them.`,
+The --create-pull-request flag and its hidden --pr alias do not control PR creation; one is required with --auto-merge.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/ci-doctor --repo owner/repo
   ` + string(constants.CLIExtensionPrefix) + ` deploy --split owner/central/.github/workflows/triage.md@v1 --repo owner/app --split-events issues
   ` + string(constants.CLIExtensionPrefix) + ` deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
