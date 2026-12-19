@@ -992,6 +992,15 @@ export interface WorkflowInfoData {
   workflowCallId?: JsonValue;
   /** GITHUB_WORKFLOW_REF; identifies the top-level caller in reusable workflows. */
   callerWorkflowRef?: JsonValue;
+  /**
+   * Split contract signature recorded by the executing reusable workflow.
+   * @pattern ^sha256:[0-9a-f]{64}$
+   */
+  splitSignature?: string;
+  /** @minimum 1 */
+  splitFormatVersion?: number;
+  /** Compiler version of the executing callee, not the caller or local CLI. */
+  splitCalleeVersion?: string;
   repository?: JsonValue;
   runId?: JsonValue;
   runAttempt?: JsonValue;

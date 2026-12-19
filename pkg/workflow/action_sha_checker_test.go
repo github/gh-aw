@@ -156,6 +156,21 @@ func TestCheckActionSHAUpdates(t *testing.T) {
 	}
 }
 
+func TestCheckActionSHAUpdatesSkipsFullSHAVersion(t *testing.T) {
+	const sha = "d07a5b1faab1b49fe2a841f847c519f03a53eb71"
+	cache := NewActionCache(testutil.TempDir(t, "test-*"))
+	actions := []ActionUsage{{Repo: "github/gh-aw-actions/setup", SHA: sha, Version: sha}}
+
+	checks := CheckActionSHAUpdates(context.Background(), actions, NewActionResolver(cache))
+
+	if len(checks) != 0 {
+		t.Errorf("expected an immutable SHA version to be skipped, got %d checks", len(checks))
+	}
+	if len(cache.Entries) != 0 {
+		t.Errorf("expected no identity pin to be cached, got %v", cache.Entries)
+	}
+}
+
 func TestExtractActionsFromLockFileNoActions(t *testing.T) {
 	// Create a temporary lock file with no actions
 	tmpDir := testutil.TempDir(t, "test-*")
