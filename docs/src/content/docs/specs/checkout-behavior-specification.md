@@ -322,7 +322,7 @@ or LFS.
 The safe-outputs checkout manifest MUST identify entries from `multi: true`
 and entries whose `repository` is an expression. For unsigned same-repository
 PR branch pushes from those entries, the handler MUST follow the
-[runtime checkout credential requirements](./safe-outputs-specification.md#unsigned-pushes-from-runtime-checkouts).
+[runtime checkout credential requirements](/gh-aw/specs/safe-outputs-specification/#unsigned-pushes-from-runtime-checkouts).
 
 ### 4.4 Credential Lifecycle Boundary
 

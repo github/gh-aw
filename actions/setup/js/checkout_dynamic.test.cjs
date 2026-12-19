@@ -428,7 +428,12 @@ describe("runtime repository checkout", () => {
     expect(entries).toHaveLength(2);
     const runGH = vi.fn();
     const result = buildCheckoutManifest(entries, { runnerTemp, workspace, runGH });
-    expect(result.manifest["org/b"]).toEqual({ repository: "org/b", path: "targets/org/b", default_branch: "main" });
+    expect(result.manifest["org/b"]).toEqual({
+      repository: "org/b",
+      path: "targets/org/b",
+      default_branch: "main",
+      runtime_selected: true,
+    });
     expect(runGH).not.toHaveBeenCalled();
   });
 
