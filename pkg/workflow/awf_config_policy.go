@@ -4,12 +4,12 @@
 package workflow
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")
@@ -52,11 +52,24 @@ func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
 	if hasBlockedOverride {
 		blocked = unionModelPolicyRules(blocked, envBlocked)
 	}
-	blockedSet := make(map[string]struct{}, len(blocked))
-	for _, model := range blocked {
-		blockedSet[model] = struct{}{}
+	if hasAllowedOverride && len(envAllowed) > 0 && len(allowed) == 0 {
+		// An empty intersection denies all models, but AWF treats no allow rules as unrestricted.
+		blocked = unionModelPolicyRules(blocked, []string{"*"})
 	}
-	allowed = modelpolicy.FilterAllowedConflicts(allowed, blockedSet)
+	if len(allowed) > 0 && len(blocked) > 0 {
+		// Only identical rules are redundant. Let AWF evaluate glob overlaps and
+		// keep the original restriction if removing duplicates would erase it.
+		blockedSet := make(map[string]struct{}, len(blocked))
+		for _, rule := range blocked {
+			blockedSet[rule] = struct{}{}
+		}
+		filtered := slices.DeleteFunc(slices.Clone(allowed), func(rule string) bool {
+			return setutil.Contains(blockedSet, rule)
+		})
+		if len(filtered) > 0 {
+			allowed = filtered
+		}
+	}
 	awfConfigPolicyLog.Printf("Resolved model policy: allowed=%d, blocked=%d", len(allowed), len(blocked))
 	return allowed, blocked
 }

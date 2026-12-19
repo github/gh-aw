@@ -3065,7 +3065,7 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvBlockedUnionOnly(t *testing.T) {
 	assert.Contains(t, jsonStr, `"disallowedModels":["frontmatter-blocked","claude-opus"]`)
 }
 
-func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testing.T) {
+func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedEmptyIntersectionDeniesAll(t *testing.T) {
 	t.Setenv(compilerenv.PolicyModelsAllowed, "gemini-pro")
 	t.Setenv(compilerenv.PolicyModelsBlocked, "")
 
@@ -3092,7 +3092,7 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testi
 	require.True(t, ok)
 	_, hasAllowedModels := apiProxy["allowedModels"]
 	assert.False(t, hasAllowedModels)
-	assert.Contains(t, jsonStr, `"disallowedModels":["frontmatter-blocked"]`)
+	assert.Equal(t, []any{"frontmatter-blocked", "*"}, apiProxy["disallowedModels"])
 }
 
 func TestIntersectModelPolicyRules_EmptyOverrideKeepsLocal(t *testing.T) {

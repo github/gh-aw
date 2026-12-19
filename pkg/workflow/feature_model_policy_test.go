@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,8 +75,7 @@ models:
 
 	mp := data.ModelPolicy
 	assert.Equal(t, []string{"copilot/gpt-5.6*"}, mp.Aliases["team"], "first import alias should win")
-	// copilot/gpt-5* conflicts with blocked copilot/gpt-5-pro, so only copilot/claude-sonnet* remains.
-	assert.Equal(t, []string{"copilot/claude-sonnet*"}, mp.Allowed)
+	assert.Equal(t, []string{"copilot/claude-sonnet*", "copilot/gpt-5*"}, mp.Allowed)
 	assert.Equal(t, []string{"copilot/gpt-5-pro"}, mp.Blocked)
 	require.NotNil(t, mp.DefaultPricing)
 	assert.InDelta(t, 2.0, mp.DefaultPricing.Input, 1e-9)
@@ -88,6 +88,76 @@ models:
 		{Path: "shared/second.md", ModelDeclared: true, Model: "gpt-5.4", RouterDisabled: true},
 		{Path: "@builtin:engines/copilot.md", ModelDeclared: false, Model: "", RouterDisabled: false},
 	}, mp.ImportFacts)
+}
+
+func TestModelPolicySlice_CompiledUnroutedFirewallPolicy(t *testing.T) {
+	t.Setenv(compilerenv.PolicyModelsAllowed, "")
+	t.Setenv(compilerenv.PolicyModelsBlocked, "")
+
+	for _, tc := range []struct {
+		name         string
+		allowRule    string
+		blockRule    string
+		imported     bool
+		wantAllowed  []string
+		wantBlocked  []string
+		wantOtherGPT bool
+	}{
+		{
+			name: "partial overlap", allowRule: "gpt-*", blockRule: "gpt-5.4-mini",
+			wantAllowed: []string{"gpt-*"}, wantBlocked: []string{"gpt-5.4-mini"}, wantOtherGPT: true,
+		},
+		{
+			name: "fully blocked exact allowlist", allowRule: "gpt-5.4-mini", blockRule: "gpt-5.4-mini",
+			wantAllowed: []string{"gpt-5.4-mini"}, wantBlocked: []string{"gpt-5.4-mini"},
+		},
+		{
+			name: "fully blocked glob allowlist", allowRule: "gpt-*", blockRule: "gpt-*",
+			wantAllowed: []string{"gpt-*"}, wantBlocked: []string{"gpt-*"},
+		},
+		{
+			name: "merged imports", allowRule: "gpt-*", blockRule: "gpt-5.4-mini", imported: true,
+			wantAllowed: []string{"gpt-*", "gpt-5.6-sol"}, wantBlocked: []string{"gpt-5-pro", "gpt-5.4-mini"}, wantOtherGPT: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			policy := "models:\n  allowed: ['" + tc.allowRule + "']\n  blocked: ['" + tc.blockRule + "']\n"
+			if tc.imported {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "allow.md"), []byte("---\nmodels:\n  allowed: ['"+tc.allowRule+"']\n---\n"), 0o600))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "block.md"), []byte("---\nmodels:\n  blocked: ['"+tc.blockRule+"']\n---\n"), 0o600))
+				policy = "imports: [allow.md, block.md]\nmodels:\n  allowed: [gpt-5.6-sol]\n  blocked: [gpt-5-pro]\n"
+			}
+			workflowPath := filepath.Join(dir, "workflow.md")
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+model-routing: false
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    id: awf
+` + policy + "---\nReport a finding.\n"
+			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+			require.NoError(t, err)
+			proxy := agentAWFConfigFromLock(t, lock)["apiProxy"].(map[string]any)
+			require.NotContains(t, proxy, "routing")
+			require.Equal(t, anySlice(tc.wantAllowed), proxy["allowedModels"])
+			require.Equal(t, anySlice(tc.wantBlocked), proxy["disallowedModels"])
+
+			permits := func(model string) bool {
+				return modelPolicyRulesCover(tc.wantAllowed, model) && !modelPolicyRulesCover(tc.wantBlocked, model)
+			}
+			assert.False(t, permits("github-copilot/gpt-5.4-mini"))
+			assert.False(t, permits("github-copilot/claude-sonnet-5"))
+			assert.Equal(t, tc.wantOtherGPT, permits("github-copilot/gpt-5.4"))
+		})
+	}
 }
 
 func TestModelPolicySlice_ReportsMalformedImportWarning(t *testing.T) {
