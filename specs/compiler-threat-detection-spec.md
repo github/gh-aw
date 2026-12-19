@@ -1270,6 +1270,37 @@ These local tests do not establish protection against every concurrent
 filesystem mutation or prove that partial-write failures can always be
 rolled back.
 
+### 7.24 Experimental Pull Request Artifact Publication
+
+The compiler MUST reject `safe-outputs.create-pull-request-artifact` and
+`safe-outputs.create-pull-request.max-artifacts` greater than zero without
+runnable AI threat detection. Enabling the standalone output MUST emit the
+experimental feature warning. Either form MUST require usable structured
+agent output in bundled detection. A zero or omitted `max-artifacts` does not
+independently enable inline artifacts or their detection requirement.
+
+The detector MUST inspect every standalone PR artifact and every inline
+`create_pull_request` artifact as untrusted data, including materialized
+content and attachments, without executing markup, fetching links, or
+uploading data. The complete serialized agent output MUST fit the 64 KiB
+detector-context budget. Missing, unreadable, malformed, or oversized evidence
+MUST NOT yield a clean verdict, including in warn mode; partial evidence MUST
+NOT authorize publication. The compiler MUST NOT export the file contents as
+an Actions agent job output.
+
+Publication MUST require a successful detection conclusion, the workflow
+repository on GitHub.com, and a confirmed PR head. Inline artifact failure
+MUST NOT undo or fail a successfully created pull request. The publisher's
+live-head checks and the safe-output specification's staging, authorization,
+and artifact validation requirements remain independent gates.
+
+**Conformance evidence**: `TestCreatePullRequestInlineArtifactsCompilation`
+and `TestCreatePullRequestArtifactHostDetection` cover opt-in, AI, and
+evidence configuration; `actions/setup/js/detect_threats.test.cjs` and
+`actions/setup/js/threat_assessment.test.cjs` cover required evidence.
+`actions/setup/js/create_pull_request.test.cjs` covers guarded head
+confirmation and isolated artifact failures.
+
 ## 8. Compliance Testing
 
 Each active rule MUST have at least one deterministic test that covers its primary trigger and stable diagnostic. Rule additions MUST add tests in the same change set; deprecated-rule tests become `[DEPRECATED]`.

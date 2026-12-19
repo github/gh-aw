@@ -11233,6 +11233,13 @@ safe-outputs:
     # (optional)
     max-patch-files: 1
 
+    # Maximum number of pull request artifacts the agent can publish on each created
+    # pull request through the create_pull_request artifacts field (default: 3). Set
+    # to 0 to disable pull request artifacts. Artifacts are published on GitHub.com
+    # only, in the workflow repository, after threat detection succeeds.
+    # (optional)
+    max-artifacts: 1
+
     # Controls whether AI-generated footer is added to the pull request. When false,
     # the visible footer content is omitted but XML markers (workflow-id, tracker-id,
     # metadata) are still included for searchability. Defaults to true.

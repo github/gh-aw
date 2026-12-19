@@ -6,7 +6,7 @@ import { createServer, processReadBuffer, registerTool } from "./mcp_server_core
 import { createHandlers } from "./safe_outputs_handlers.cjs";
 import { createAppendFunction } from "./safe_outputs_append.cjs";
 import { attachHandlers } from "./safe_outputs_tools_loader.cjs";
-import { resolvePullRequestArtifactFiles } from "./pull_request_artifact_files.cjs";
+import { resolvePullRequestArtifactFiles, resolveCreatePullRequestArtifacts } from "./pull_request_artifact_files.cjs";
 import { simulateLinuxDescriptors } from "./test_linux_descriptors.mjs";
 
 const type = "create_pull_request_artifact";
@@ -39,6 +39,54 @@ describe("PR artifact MCP inputs", () => {
       content: "![🌐](figure.png)",
       attachments: [{ name: "figure.png", data: png.toString("base64") }],
     });
+  });
+
+  it("snapshots create_pull_request artifacts within max-artifacts", () => {
+    fs.writeFileSync(local("report.md"), "![Shot](shot.png)");
+    fs.writeFileSync(local("shot.png"), png);
+    const artifacts = [
+      { name: "Report", file: "report.md", attachments: ["shot.png"] },
+      { name: "Notes", artifact_type: "embedded_html", content: "<p>ok</p>" },
+    ];
+    expect(resolveCreatePullRequestArtifacts(artifacts, { max_artifacts: 2 }, root)).toEqual([
+      { name: "Report", content: "![Shot](shot.png)", attachments: [{ name: "shot.png", data: png.toString("base64") }] },
+      { name: "Notes", artifact_type: "embedded_html", content: "<p>ok</p>" },
+    ]);
+  });
+
+  it("enforces max-artifacts and the create_pull_request artifact shape", () => {
+    const artifacts = [
+      { name: "A", content: "x" },
+      { name: "B", artifact_type: "embedded_html", content: "<p>ok</p>" },
+    ];
+    expect(() => resolveCreatePullRequestArtifacts(artifacts, {}, root)).toThrow("disabled by max-artifacts");
+    expect(resolveCreatePullRequestArtifacts(artifacts, { max_artifacts: 2 }, root)).toEqual(artifacts);
+    expect(() => resolveCreatePullRequestArtifacts(artifacts, { max_artifacts: 0 }, root)).toThrow("disabled by max-artifacts");
+    expect(() => resolveCreatePullRequestArtifacts(artifacts, { max_artifacts: 1 }, root)).toThrow("max-artifacts limit of 1");
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "A", content: "x", pull_request_number: 3 }], { max_artifacts: 2 }, root)).toThrow("accepts only");
+    expect(() =>
+      resolveCreatePullRequestArtifacts(
+        [
+          { name: "A", content: "x" },
+          { name: "A", content: "y" },
+        ],
+        { max_artifacts: 2 },
+        root
+      )
+    ).toThrow("distinct");
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "A", artifact_type: "plan", content: "x" }], { max_artifacts: 2 }, root)).toThrow("not allowed");
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "A", content: "x", attachments: ["a.png"] }], { max_artifacts: 2 }, root)).toThrow("artifacts[0]:");
+  });
+
+  it("applies the standalone artifact policy to inline reports", () => {
+    const config = {
+      max_artifacts: 2,
+      artifact_policy: { allowed_types: ["generic"], allowed_extensions: [".md"], max_size: 4, max_attachments: 0 },
+    };
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", artifact_type: "embedded_html", content: "x" }], config, root)).toThrow("not allowed");
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", content: "12345" }], config, root)).toThrow("4 bytes");
+    fs.writeFileSync(local("report.txt"), "x");
+    expect(() => resolveCreatePullRequestArtifacts([{ name: "Report", file: "report.txt" }], config, root)).toThrow("allowed-extensions");
   });
 
   it("accepts uppercase PNG extensions while applying the PNG policy", () => {

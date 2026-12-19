@@ -131,12 +131,31 @@ function projectPullRequestArtifact(source) {
 }
 
 /**
+ * @param {any} source
+ * @returns {Array<{name?: string, success: boolean, url?: string, number?: number, error?: string}>}
+ */
+function projectPullRequestArtifactResults(source) {
+  if (!Array.isArray(source)) return [];
+  return source.slice(0, 5).flatMap(entry => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const result = { success: entry.success === true };
+    if (typeof entry.name === "string" && entry.name.length <= 462 && !/[\u0000-\u001f\u007f]/.test(entry.name)) result.name = entry.name;
+    const url = canonicalSafeOutputUrl(entry.url);
+    if (url) result.url = url;
+    if (Number.isSafeInteger(entry.number) && entry.number > 0) result.number = entry.number;
+    if (typeof entry.error === "string" && entry.error.length <= 256 && !/[\u0000-\u001f\u007f]/.test(entry.error)) result.error = entry.error;
+    return [result];
+  });
+}
+
+/**
  * Project safe-output execution evidence through one allowlist.
  * @param {any} source
  * @param {boolean} [includeRevision]
+ * @param {boolean} [includeArtifactResults]
  * @returns {Record<string, any>}
  */
-function projectSafeOutputData(source, includeRevision = false) {
+function projectSafeOutputData(source, includeRevision = false, includeArtifactResults = false) {
   const data = {};
   if (!source || typeof source !== "object" || Array.isArray(source)) return data;
   for (const key of ["type", "repo", "provider", "identifier", "errorCode"]) {
@@ -170,6 +189,10 @@ function projectSafeOutputData(source, includeRevision = false) {
   if (authorization) data.authorization = authorization;
   const url = canonicalSafeOutputUrl(source.url);
   if (url) data.url = url;
+  if (includeArtifactResults) {
+    const artifacts = projectPullRequestArtifactResults(source.artifacts);
+    if (artifacts.length) data.artifacts = artifacts;
+  }
   return data;
 }
 
@@ -192,18 +215,23 @@ function buildSafeOutputExecutions(results, staged = false) {
       return {
         timestamp: new Date().toISOString(),
         ...(artifact ? { artifact } : {}),
-        ...projectSafeOutputData({
-          type: record.type,
-          messageIndex: record.messageIndex,
-          output_id: record.output_id,
-          errorCode: record.errorCode,
-          status: isStaged && status === "success" ? "staged" : status,
-          staged: isStaged,
-          operation_outcome: pickOutcomeField(item, "operation_outcome"),
-          execution_trace: pickOutcomeField(item, "execution_trace"),
-          authorization: record.authorization,
-          url,
-        }),
+        ...projectSafeOutputData(
+          {
+            type: record.type,
+            messageIndex: record.messageIndex,
+            output_id: record.output_id,
+            errorCode: record.errorCode,
+            status: isStaged && status === "success" ? "staged" : status,
+            staged: isStaged,
+            operation_outcome: pickOutcomeField(item, "operation_outcome"),
+            execution_trace: pickOutcomeField(item, "execution_trace"),
+            authorization: record.authorization,
+            url,
+            artifacts: record.type === "create_pull_request" ? result?.artifacts : undefined,
+          },
+          false,
+          true
+        ),
       };
     });
   });
@@ -246,6 +274,7 @@ module.exports = {
   canonicalSafeOutputUrl,
   projectSafeOutputData,
   projectPullRequestArtifact,
+  projectPullRequestArtifactResults,
   buildSafeOutputExecutions,
   finalizeBufferedReviewExecutions,
   withSafeOutputInvocation,

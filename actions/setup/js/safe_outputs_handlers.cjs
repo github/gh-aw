@@ -34,7 +34,7 @@ const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
-const { resolvePullRequestArtifactFiles } = require("./pull_request_artifact_files.cjs");
+const { resolvePullRequestArtifactFiles, resolveCreatePullRequestArtifacts } = require("./pull_request_artifact_files.cjs");
 const { isAllowedArtifactType } = require("./pull_request_artifact_limits.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
@@ -950,6 +950,14 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     enforcePerTypeMax("create_pull_request");
     if (config.create_pull_request?.require_temporary_id === true && !entry.temporary_id) {
       return buildIntentErrorResponse(buildMissingTemporaryIdError("create_pull_request", "create-pull-request"));
+    }
+    if (entry.artifacts !== undefined) {
+      try {
+        entry.artifacts = resolveCreatePullRequestArtifacts(entry.artifacts, config.create_pull_request || {});
+      } catch (error) {
+        return buildIntentErrorResponse(getErrorMessage(error));
+      }
+      if (entry.artifacts.length === 0) delete entry.artifacts;
     }
 
     // Resolve target repo configuration and validate the target repo early
