@@ -103,4 +103,21 @@ for policy in '' sometimes; do
   fi
   [[ ! -s "$DOCKER_LOG" ]]
 done
-echo "Local-only Docker image tests passed"
+probe="busybox:latest@sha256:$a"
+mirror="mirror.gcr.io/library/$probe"
+for image in "$probe" "$mirror"; do
+  : > "$DOCKER_LOG"
+  GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" "$image" > "$WORKDIR/output" 2>&1
+  grep -Fxq "pull --quiet $mirror" "$DOCKER_LOG"
+  grep -Fxq "tag $mirror busybox:latest" "$DOCKER_LOG"
+  [[ $(grep -c '^pull ' "$DOCKER_LOG") == 1 ]]
+done
+if MOCK_TAG_FAIL=1 GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" "$probe" > "$WORKDIR/output" 2>&1; then
+  echo "Expected probe alias failure" >&2
+  exit 1
+fi
+: > "$DOCKER_LOG"
+printf 'mirror.gcr.io/library/busybox@sha256:%s\n' "$a" > "$MOCK_DIGESTS"
+GH_AW_DOCKER_IMAGE_PULL_POLICY=never bash "$SCRIPT_DIR/download_docker_images.sh" "$mirror" > "$WORKDIR/output" 2>&1
+grep -Fxq "tag $mirror busybox:latest" "$DOCKER_LOG"
+echo "Local-only and mirrored Docker image tests passed"

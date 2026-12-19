@@ -91,6 +91,9 @@ case "${GH_AW_DOCKER_IMAGE_PULL_POLICY-always}" in
         echo "Local-only image tagging failed: $image" >&2
         exit 1
       fi
+      if [[ "${aliases[$index]}" == mirror.gcr.io/library/busybox:latest ]]; then
+        timeout 30s docker tag "$image" busybox:latest
+      fi
       index=$((index + 1))
     done
     echo "All local images validated and tagged successfully"
@@ -107,6 +110,10 @@ docker_pull_with_retry() {
   local image="$1"
   local max_attempts=3
   local wait_time=5
+  # Keep the compiled digest but avoid Docker Hub's anonymous pull quota.
+  if [[ "$image" == busybox:latest@sha256:* ]]; then
+    image="mirror.gcr.io/library/$image"
+  fi
   
   for attempt in $(seq 1 $max_attempts); do
     echo "Attempt $attempt of $max_attempts: Pulling $image..."
@@ -120,6 +127,10 @@ docker_pull_with_retry() {
       # resolve the image locally under --pull-never/--skip-pull semantics.
       local tag_ref="$image"
       local base_ref="$image"
+      # AWF's dind-probe uses --pull=never busybox:latest, even for mirrored pins.
+      if [[ "$image" == mirror.gcr.io/library/busybox:latest@sha256:* ]]; then
+        docker tag "$image" busybox:latest || return 1
+      fi
       if [[ "$image" == *"@sha256:"* ]]; then
         base_ref="${image%%@sha256:*}"
         tag_ref="$base_ref"
