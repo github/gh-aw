@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +75,7 @@ func TestFirstParseSharesValidatorActionCache(t *testing.T) {
 	var cache *ActionCache
 	c.configuredModelValidator = func(*WorkflowData) []string {
 		cache = c.GetSharedActionCache()
-		c.GetSharedActionResolver().offline = true
+		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 		require.True(t, cache.Set("example/check", "v1", sha))
 		return nil
 	}
@@ -198,6 +199,26 @@ Test content
 	if sha != "shared-sha-123" {
 		t.Errorf("Expected SHA 'shared-sha-123', got '%s'", sha)
 	}
+}
+
+func TestCompilerForceRefreshResolvesAgain(t *testing.T) {
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	resolver := c.GetSharedActionResolver()
+	upstream := strings.Repeat("a", 40)
+	resolver.setLookupForTest(func(context.Context, string, string) (string, error) {
+		return upstream, nil
+	})
+	resolve := func() string {
+		t.Helper()
+		sha, err := c.GetSharedActionResolver().ResolveSHA(t.Context(), "example/check", "v1")
+		require.NoError(t, err)
+		return sha
+	}
+	require.Equal(t, upstream, resolve())
+	c.forceRefreshActionPins = true
+	upstream = strings.Repeat("b", 40)
+	require.Equal(t, upstream, resolve())
 }
 
 func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {

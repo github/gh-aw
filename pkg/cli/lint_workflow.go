@@ -43,6 +43,7 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 		return err
 	}
 	primeWorkflowLintAdvisories(ctx, files, configuration.Advisories)
+	advisoryWarningShown := false
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
 			failures = append(failures, err)
@@ -56,7 +57,13 @@ func runWorkflowLint(ctx context.Context, files []string, runner *workflowlint.R
 			continue
 		}
 		if configuration.Advisories != nil {
-			input.ActionAdvisories = workflowLintAdvisories(ctx, file, configuration.Advisories, actionCaches)
+			index, err := workflowLintAdvisories(ctx, file, configuration.Advisories, actionCaches)
+			input.ActionAdvisories = index
+			if err != nil && !advisoryWarningShown {
+				advisoryWarningShown = true
+				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
+					". "+workflow.ActionAdvisoryUnavailableHint+"."))
+			}
 		}
 		current, err := runner.Run(ctx, input)
 		if err != nil {
@@ -111,19 +118,14 @@ func primeWorkflowLintAdvisories(ctx context.Context, files []string, checker *w
 	checker.Prefetch(ctx, contents...)
 }
 
-// workflowLintAdvisories resolves the file's action references. Lookup
-// failures only warn so that offline or unauthenticated lint still completes.
-func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker, caches map[string]*workflow.ActionCache) map[string][]workflowlint.ActionAdvisory {
+// Lint reports its own warning without consuming the compiler's warning.
+func workflowLintAdvisories(ctx context.Context, file string, checker *workflow.ActionAdvisoryChecker, caches map[string]*workflow.ActionCache) (map[string][]workflowlint.ActionAdvisory, error) {
 	content, err := os.ReadFile(file)
 	if err != nil {
-		return nil
+		lintCommandLog.Printf("Skipping advisory lookup for unreadable workflow %s: %v", file, err)
+		return nil, nil
 	}
-	index, err := checker.Index(ctx, workflowLintActionCache(file, caches), string(content))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(file+": skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
-			". "+workflow.ActionAdvisoryUnavailableHint+"."))
-	}
-	return index
+	return checker.LookupIndex(ctx, workflowLintActionCache(file, caches), string(content))
 }
 
 // workflowLintActionCache loads the actions-lock.json of the repository that

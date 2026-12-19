@@ -608,7 +608,7 @@ func TestNodeSetupSteps_RepositoryRedirect(t *testing.T) {
 	writeAWJSON(t, c.gitRoot, `{"action_pins":{"actions/setup-node@v7":"mirror/setup-node@v7.2.0"}}`)
 	c.configureGHESCompatibility()
 	require.True(t, c.GetSharedActionCache().Set("mirror/setup-node", "v7.2.0", sha))
-	c.GetSharedActionResolver().offline = true
+	c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 	data := &WorkflowData{}
 	data.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "actions/setup-node", ActionVersion: "v7"}}
 	requirements := map[string]*RuntimeRequirement{"node": {Runtime: findRuntimeByID("node"), Version: "22"}}

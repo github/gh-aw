@@ -46,14 +46,14 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, name := range []string{"title", "body"} {
 		wg.Go(func() {
-			metadata := &actionYAMLFile{
+			metadata := &ActionYAMLFile{
 				Inputs:      map[string]*ActionYAMLInput{name: {Required: true}},
 				Description: name,
 			}
 			for range 100 {
-				cache.setActionMetadata(repo, "v1", sha, metadata)
+				cache.SetActionMetadata(repo, "v1", sha, metadata)
 				cache.SetContainerPin("image", name, "image@"+name)
-				entry, ok := cache.getEntry(repo + "@v1")
+				entry, ok := cache.GetEntry(repo + "@v1")
 				if !ok || entry.SHA != sha || entry.Inputs[entry.ActionDescription] == nil {
 					t.Errorf("inconsistent action metadata: %+v", entry)
 					return
@@ -75,8 +75,8 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 	}
 	wg.Wait()
 	cache.Set(repo, "v1", "new-sha")
-	cache.setActionMetadata(repo, "v1", sha, &actionYAMLFile{Description: "stale"})
-	if entry, _ := cache.getEntry(repo + "@v1"); entry.SHA != "new-sha" || entry.ActionDescription != "" || entry.Inputs != nil {
+	cache.SetActionMetadata(repo, "v1", sha, &ActionYAMLFile{Description: "stale"})
+	if entry, _ := cache.GetEntry(repo + "@v1"); entry.SHA != "new-sha" || entry.ActionDescription != "" || entry.Inputs != nil {
 		t.Fatalf("late metadata replaced a newer pin: %+v", entry)
 	}
 }
@@ -97,7 +97,7 @@ func TestActionCacheFrozenGeneratedPin(t *testing.T) {
 		cache.FreezePinView()
 		cache.Set(repo, version, newSHA)
 		pin := compiler.getCachedActionPin(repo, &WorkflowData{})
-		if extractSHAFromPinnedRef(pin) != oldSHA {
+		if ExtractSHAFromPinnedRef(pin) != oldSHA {
 			t.Errorf("generated pin for %s used live SHA: %s", version, pin)
 		}
 		if _, used := compiler.actionResolver.GetUsedCacheKeys()[formatActionCacheKey(repo, version)]; !used {

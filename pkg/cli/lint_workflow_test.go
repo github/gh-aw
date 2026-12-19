@@ -671,9 +671,31 @@ func TestWorkflowLintAdvisoriesUsesRepositoryActionCache(t *testing.T) {
 		return advisories, err
 	})
 	caches := make(map[string]*workflow.ActionCache)
-	index := workflowLintAdvisories(context.Background(), file, checker, caches)
+	index, err := workflowLintAdvisories(context.Background(), file, checker, caches)
+	require.NoError(t, err)
 	require.Len(t, index["tj-actions/changed-files@"+sha], 1, "uncommented SHA resolves through the repository's actions-lock.json")
 	assert.Len(t, caches, 1, "the repository cache is loaded once and memoized")
+}
+
+func TestWorkflowLintAdvisoriesPreservesCompilerWarning(t *testing.T) {
+	checker := workflow.NewActionAdvisoryChecker(func(context.Context, string) ([]workflow.GitHubActionAdvisory, error) {
+		return nil, errors.New("offline")
+	})
+	runner, err := workflowlint.New(workflowlint.KnownVulnerableActionsRule())
+	require.NoError(t, err)
+	dir := t.TempDir()
+	files := []string{filepath.Join(dir, "first.yml"), filepath.Join(dir, "second.yml")}
+	for _, file := range files {
+		require.NoError(t, os.WriteFile(file, []byte("on: push\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/lint@v1.2.3\n"), 0o600))
+	}
+	warnings := testutil.CaptureStderr(t, func() {
+		var output bytes.Buffer
+		require.NoError(t, runWorkflowLint(t.Context(), files, runner, &output, false, workflowLintOptions{Advisories: checker}))
+	})
+	require.Equal(t, 1, strings.Count(warnings, "skipped GitHub Security Advisory checks"))
+	require.Contains(t, warnings, "first.yml")
+	_, err = checker.Index(t.Context(), nil, "steps:\n  - uses: example/compile@v1.2.3\n")
+	require.ErrorContains(t, err, "example/compile: offline")
 }
 
 func TestWorkflowLintActionCacheFindsRepositoryRootForCustomPath(t *testing.T) {

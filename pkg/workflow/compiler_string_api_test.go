@@ -1145,8 +1145,7 @@ strict: false
 	compiler.quiet = true
 	compiler.gitRoot = tmpDir
 	compiler.actionCache = NewActionCache(tmpDir)
-	compiler.actionResolver = NewActionResolver(compiler.actionCache)
-	compiler.actionResolver.offline = true
+	compiler.actionResolver = NewOfflineActionResolver(compiler.actionCache)
 
 	// Parse both workflows before compiling either.
 	unpinnedData, err := compiler.ParseWorkflowFile(unpinnedPath)
@@ -1204,8 +1203,7 @@ safe-outputs:
 	compiler.quiet = true
 	compiler.gitRoot = dir
 	compiler.actionCache = NewActionCache(dir)
-	compiler.actionResolver = NewActionResolver(compiler.actionCache)
-	compiler.actionResolver.offline = true
+	compiler.actionResolver = NewOfflineActionResolver(compiler.actionCache)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Len(t, data.Document.UnresolvedActions, 1)

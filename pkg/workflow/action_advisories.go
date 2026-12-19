@@ -204,13 +204,12 @@ func isActionAdvisoryConnectivityError(err error) bool {
 // error reports the first lookup failure of the checker's lifetime; later
 // references are skipped and the index contains every successful lookup.
 func (c *ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
-	index, err := c.index(ctx, cache, contents...)
-	return index, c.reportOnce(err)
+	index, err := c.LookupIndex(ctx, cache, contents...)
+	return index, c.AcceptWarning(err)
 }
 
-// A speculative lookup can stop further network requests, but only an
-// accepted result or a direct caller may consume the warning.
-func (c *ActionAdvisoryChecker) reportOnce(err error) error {
+// AcceptWarning returns the first accepted lookup error, suppressing repeats.
+func (c *ActionAdvisoryChecker) AcceptWarning(err error) error {
 	if err == nil {
 		return nil
 	}
@@ -223,7 +222,9 @@ func (c *ActionAdvisoryChecker) reportOnce(err error) error {
 	return err
 }
 
-func (c *ActionAdvisoryChecker) index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
+// LookupIndex is like Index but leaves the warning for the first accepted
+// result. A failed speculative lookup still stops further network requests.
+func (c *ActionAdvisoryChecker) LookupIndex(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error) {
 	if c == nil {
 		return nil, nil
 	}
@@ -567,7 +568,7 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 			precise = append(precise, entry)
 		} else if strings.EqualFold(entry.Version, ref) {
 			// GHES metadata is keyed by commit; the built-in pin verifies its version.
-			if pin, ok := actionpins.ResolveGHESActionPin(strings.ToLower(baseRepo)); ok && strings.EqualFold(extractSHAFromPinnedRef(pin), ref) {
+			if pin, ok := actionpins.ResolveGHESActionPin(strings.ToLower(baseRepo)); ok && strings.EqualFold(ExtractSHAFromPinnedRef(pin), ref) {
 				_, entry.Version, _ = strings.Cut(pin, " # ")
 				precise = append(precise, entry)
 			}
@@ -596,10 +597,10 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 	return "", "imprecise version comment and no precise " + CacheFileName + " entry"
 }
 
-// extractSHAFromPinnedRef parses the SHA from a pinned action reference string.
+// ExtractSHAFromPinnedRef parses the SHA from a pinned action reference string.
 // The format produced by formatActionReference is "repo@sha # version".
 // Returns the SHA string, or empty string if it cannot be parsed.
-func extractSHAFromPinnedRef(pinned string) string {
+func ExtractSHAFromPinnedRef(pinned string) string {
 	// Find the @ separator between repo and sha
 	_, afterAt, found := strings.Cut(pinned, "@")
 	if !found {
@@ -735,14 +736,15 @@ func advisoryRangeContainsDetailed(versionRange, version string) (matched, suppo
 			actionAdvisoryLog.Printf("Imprecise equality advisory range bound %q", bound)
 			return false, false
 		}
-		if !matchesVersionComparison(version, operator, bound) {
+		if !MatchesVersionComparison(version, operator, bound) {
 			return false, true
 		}
 	}
 	return true, true
 }
 
-func matchesVersionComparison(version, operator, bound string) bool {
+// MatchesVersionComparison checks a single semantic version constraint.
+func MatchesVersionComparison(version, operator, bound string) bool {
 	comparison := semverutil.Compare(version, bound)
 	switch operator {
 	case ">=":
