@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -90,6 +91,48 @@ func scenarioPromptFiles(t testing.TB, files map[string]string) map[string]strin
 
 func finishIntentLine(handle, outcome string) string {
 	return `{"claim_handle":"` + handle + `","outcome":"` + outcome + `","version":6}` + "\n"
+}
+
+func TestFinishWorkerOutcomeReporting(t *testing.T) {
+	for _, tc := range []struct {
+		outcome string
+		warning bool
+	}{
+		{outcome: "completed"},
+		{outcome: "failed", warning: true},
+	} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			var output bytes.Buffer
+			runtime := &runtime{Env: map[string]string{}, Out: &output}
+			require.NoError(t, reportFinishOutcome(runtime, tc.outcome))
+			require.Equal(t, tc.outcome, runtime.Outputs["work_queue_outcome"])
+			if tc.warning {
+				require.Contains(t, output.String(), "::warning::Work queue Claim did not complete")
+			} else {
+				require.Empty(t, output.String())
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		scenario string
+		step     int
+		outcome  string
+	}{
+		{"S7", 2, "completed"}, // completion with an effect
+		{"S7", 5, "completed"}, // idempotent finish
+		{"S8", 0, "failed"},    // no finish intent or staged output
+		{"S8", 1, "failed"},    // invalid finish intent
+		{"S8", 2, "failed"},    // explicit failure
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tc.scenario, tc.step), func(t *testing.T) {
+			reports := runGoScenario(t, scenarios[tc.scenario](t))
+			var report scenarioReport
+			require.NoError(t, json.Unmarshal([]byte(reports[tc.step]), &report))
+			require.Zero(t, report.Exit)
+			require.Equal(t, tc.outcome, report.Outputs["work_queue_outcome"])
+		})
+	}
 }
 
 // lifecycleWorks submits n Work keyed w0…, dispatches them, and launches and

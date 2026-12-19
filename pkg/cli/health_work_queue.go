@@ -109,6 +109,10 @@ func collectHealthWorkQueue(collection *HealthCollection) {
 	}
 	report.Stats = stats
 	report.Status = "observed"
+	if failed := stats.ClaimCancellationReasons["worker_failed"]; failed > 0 {
+		report.Warnings = append(report.Warnings, fmt.Sprintf("work-queue recorded %d failed worker Claim(s); counts reflect ledger history, not the sampled Actions runs", failed))
+		report.Status = "attention_required"
+	}
 	if exhausted := stats.WorkCancellationReasons["attempts_exhausted"]; exhausted > 0 {
 		report.Warnings = append(report.Warnings, fmt.Sprintf("work-queue cancelled %d Work after exhausting worker attempts", exhausted))
 		report.Status = "attention_required"

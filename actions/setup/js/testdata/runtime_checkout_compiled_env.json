@@ -1,0 +1,12 @@
+{
+  "dynamic wildcard": {
+    "GH_AW_DYNAMIC_CHECKOUT_INDEXES": "1",
+    "GH_AW_DYNAMIC_TOKEN": "${{ steps.checkout-safe-output-app-token-1.outputs.token }}"
+  },
+  "dynamic singleton optional mint": {
+    "GH_AW_DYNAMIC_CHECKOUT_INDEXES": "1",
+    "GH_AW_DYNAMIC_PUSH_REPO_1": "test-owner/test-repo",
+    "GH_AW_DYNAMIC_PUSH_MINTED_1": "${{ steps.checkout-safe-output-app-token-1.outputs.token != '' }}",
+    "GH_AW_DYNAMIC_TOKEN": "${{ steps.checkout-safe-output-app-token-1.outputs.token || steps.checkout-app-token-1.outputs.token }}"
+  }
+}

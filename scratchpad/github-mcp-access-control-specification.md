@@ -1882,7 +1882,7 @@ Guard policies are only evaluated when lockdown is not active.
 
 #### 9.5.3 Rationale
 
-Lockdown is an emergency or security stop that MUST NOT be weakened by other configuration. Guard policies narrow access within an otherwise-open tool session; they do not grant access that lockdown has revoked. This design ensures that `lockdown: true` can always be relied upon as a simple, unconditional safety switch without hidden interactions.
+Lockdown is an emergency or security stop that MUST NOT be weakened by other configuration. Guard policies narrow access within an otherwise-open tool session; they do not grant access that lockdown has revoked. This design ensures that `lockdown: true` can always be relied upon as an unconditional safety switch without hidden interactions.
 
 See also: [guard-policies-specification.md §Resolved Decisions](guard-policies-specification.md#resolved-decisions), decision record for question #3.
 

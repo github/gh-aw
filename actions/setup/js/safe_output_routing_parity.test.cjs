@@ -188,6 +188,36 @@ describe("disabled safe-output behavioral parity", () => {
 
 describe("real immutable Claim routing", () => {
   it.each([
+    ["noop", { type: "noop", message: "Nothing to do" }],
+    ["pull request", { type: "create_pull_request", title: "Changes", body: "Body" }],
+  ])("stages a scoped %s when the backend is available", (_, entry) => {
+    activate(1, () => []);
+    const outputFile = path.join(root, "successful-stage.jsonl");
+    fs.rmSync(outputFile, { force: true });
+    createAppendFunction(outputFile)(entry);
+    expect(JSON.parse(fs.readFileSync(outputFile, "utf8"))).toMatchObject({ ...entry, claim_handle: "h1" });
+  });
+
+  it("suppresses an empty failed Claim when neither the requested output nor its fallback could be staged", async () => {
+    activate(1, () => []);
+    const outputFile = path.join(root, "missing-directory", "outputs.jsonl");
+    const append = createAppendFunction(outputFile);
+    for (const entry of [
+      { type: "create_pull_request", title: "Changes", body: "Body" },
+      { type: "report_incomplete", reason: "Could not stage the pull request" },
+    ]) {
+      expect(() => append(entry)).toThrow();
+    }
+    expect(fs.existsSync(outputFile)).toBe(false);
+    const authorize = vi.fn(request => ({ claim_handle: request.claim_handle, authorized: false, suppressed: true, state: "failed" }));
+    const result = await manager.main({ authorize });
+    expect(result.settlements).toEqual([{ claim_handle: "h1", success: true, suppressed: true, state: "failed" }]);
+    expect(global.core.info).toHaveBeenCalledWith("Claim h1: 0 scoped output(s) suppressed (failed)");
+    expect(global.getOctokit).not.toHaveBeenCalled();
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["detection did not run", {}, true],
     ["detection passed", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "success" }, true],
     ["detection warned", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "warning" }, false],
