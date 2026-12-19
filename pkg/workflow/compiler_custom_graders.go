@@ -30,7 +30,7 @@ func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
 	steps := c.checkoutActionsFolder(input.ActionTag(), false)
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: input.SetupRef(), destination: SetupActionDestination,
-		env: setupWorkflowEnv(input.WorkflowName(), ""),
+		env: setupWorkflowEnv(input.WorkflowName(), "", c.split),
 	})...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    input.ArtifactPrefix() + constants.UsageArtifactName.String(),

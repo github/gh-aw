@@ -129,13 +129,17 @@ func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	return step.String()
 }
 
-func setupWorkflowEnv(name, workflowID string) []string {
+func setupWorkflowEnv(name, workflowID string, split bool) []string {
 	if workflowID == "" {
 		workflowID = "unknown"
 	}
+	ref := fmt.Sprintf("${{ github.repository }}/.github/workflows/%s.lock.yml@${{ github.ref }}", workflowID)
+	if split {
+		ref = "${{ job.workflow_ref }}"
+	}
 	return []string{
 		fmt.Sprintf("          GH_AW_SETUP_WORKFLOW_NAME: %q\n", name),
-		fmt.Sprintf("          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/%s.lock.yml@${{ github.ref }}\n", workflowID),
+		"          GH_AW_CURRENT_WORKFLOW_REF: " + ref + "\n",
 	}
 }
 
@@ -150,7 +154,7 @@ func (c *compilation) generateSetupStepForJob(jobName string, data *WorkflowData
 func (c *compilation) generateBoundSetupStep(engines engineBinding, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
 	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	setup := setupStep{
-		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data),
+		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data, c.split),
 		traceID: traceID, parentSpanID: parentSpanID,
 		enableArtifactClient: enableArtifactClient, artifactClientCondition: strings.TrimSpace(artifactClientCondition),
 	}
@@ -237,11 +241,11 @@ func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 	return append(setupLines, setup.env...)
 }
 
-func (c engineBinding) setupJobEnv(data *WorkflowData) []string {
+func (c engineBinding) setupJobEnv(data *WorkflowData, split bool) []string {
 	if data == nil {
 		return nil
 	}
-	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID)
+	setupLines := setupWorkflowEnv(data.DisplayName, data.WorkflowID, split)
 	if v := getVersionForSetup(data, c.engineRegistry); v != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_VERSION: %q\n", v))
 	}
