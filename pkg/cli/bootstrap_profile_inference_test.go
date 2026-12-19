@@ -178,6 +178,39 @@ func TestInferBootstrapGitHubAppRequirements_SingleWorkflow(t *testing.T) {
 	}
 }
 
+func TestInferBootstrapGitHubAppRequirements_CodeScanningStaged(t *testing.T) {
+	tests := []struct {
+		name        string
+		permissions string
+		outputs     string
+		want        map[string]string
+	}{
+		{"active", "  contents: read\n", "  create-code-scanning-alert:\n", map[string]string{"contents": "read", "actions": "read", "security_events": "write"}},
+		{"handler staged", "  contents: read\n", "  create-code-scanning-alert:\n    staged: true\n", map[string]string{"contents": "read"}},
+		{"globally staged", "  contents: read\n", "  staged: true\n  create-code-scanning-alert:\n", map[string]string{"contents": "read"}},
+		{"handler expression", "  contents: read\n", "  create-code-scanning-alert:\n    staged: ${{ inputs.preview }}\n", map[string]string{"contents": "read", "actions": "read", "security_events": "write"}},
+		{"global expression", "  contents: read\n", "  staged: ${{ inputs.preview }}\n  create-code-scanning-alert:\n", map[string]string{"contents": "read", "actions": "read", "security_events": "write"}},
+		{"explicit grants", "  contents: read\n  actions: write\n  security-events: read\n", "  create-code-scanning-alert:\n    staged: true\n", map[string]string{"contents": "read", "actions": "write", "security_events": "read"}},
+		{"other handler", "  contents: read\n", "  staged: true\n  create-code-scanning-alert:\n  create-issue:\n", map[string]string{"contents": "read", "issues": "write"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "scanning.md")
+			content := "---\non: workflow_dispatch\npermissions:\n" + tt.permissions + "safe-outputs:\n" + tt.outputs + "---\n\n# Scanning\n"
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			permissions, _, err := inferBootstrapGitHubAppRequirements(context.Background(), []string{path})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(permissions, tt.want) {
+				t.Fatalf("inferred permissions = %v, want %v", permissions, tt.want)
+			}
+		})
+	}
+}
+
 func TestInferBootstrapGitHubAppRequirements_WebhookPermissionsReachManifest(t *testing.T) {
 	tests := []struct {
 		name            string

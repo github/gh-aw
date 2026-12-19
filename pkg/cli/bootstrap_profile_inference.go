@@ -83,7 +83,17 @@ func bootstrapSafeOutputsConfigFromFrontmatter(frontmatter map[string]any) *work
 	for key := range safeOutputsRaw {
 		keys = append(keys, key)
 	}
-	return workflow.SafeOutputsConfigFromKeys(keys)
+	config := workflow.SafeOutputsConfigFromKeys(keys)
+	if config.CreateCodeScanningAlerts != nil {
+		globalStaged, _ := safeOutputsRaw["staged"].(bool)
+		scanning, _ := safeOutputsRaw["create-code-scanning-alert"].(map[string]any)
+		handlerStaged, _ := scanning["staged"].(bool)
+		if globalStaged || handlerStaged {
+			staged := workflow.TemplatableBool("true")
+			config.CreateCodeScanningAlerts.Staged = &staged
+		}
+	}
+	return config
 }
 
 // bootstrapPermissionLevelRank ranks permission levels so higher-privilege scopes are
