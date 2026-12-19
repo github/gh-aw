@@ -1,3 +1,5 @@
+//go:build !integration
+
 package workqueue
 
 import (
@@ -36,9 +38,9 @@ func TestDispatcherTickDispatchesBlockerFirst(t *testing.T) {
 	sc := scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(16, 4), Steps: []scenarioStep{dispatchTick(200000, 1, 2)}, scope: "control"}
 	_, states := blockedByReports(t, sc)
 	claims := states[0].Claims
-	require.Len(t, claims, 1)
+	require.Len(t, claims, 1, "the tick claims exactly one Work")
 	for _, claim := range claims {
-		require.Equal(t, c.WorkID, claim.WorkID)
+		require.Equal(t, c.WorkID, claim.WorkID, "the blocker c takes its dependent b's turn ahead of a")
 	}
 }
 
@@ -51,14 +53,14 @@ func TestControlsSubmitBlockedBy(t *testing.T) {
 	_, states := blockedByReports(t, sc)
 	state := states[0]
 	sub := state.Works[NodeID("graph", hashBytes([]byte(`{"task":"sub"}`)))]
-	require.NotNil(t, sub)
+	require.NotNil(t, sub, "the staged node joins the blocker's graph with the payload digest as node key")
 	require.Equal(t, "graph", sub.GraphID)
 	require.Equal(t, "default", sub.Pool)
 	require.Equal(t, []Dependency{{Kind: "work", WorkID: existing.WorkID}}, sub.DependsOn)
 	require.Equal(t, "available", sub.State)
 	eligible := state.EligibleWork("default")
-	require.Len(t, eligible, 1)
-	require.Equal(t, existing.WorkID, eligible[0].WorkID)
+	require.Len(t, eligible, 1, "only the blocker is eligible")
+	require.Equal(t, existing.WorkID, eligible[0].WorkID, "only the blocker is eligible")
 }
 
 func TestInheritBlockerPlacement(t *testing.T) {
@@ -88,7 +90,7 @@ func TestInheritBlockerPlacement(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.expected, inheritBlockerPlacement(state, tc.input))
+			require.Equal(t, tc.expected, inheritBlockerPlacement(state, tc.input), "case %q", tc.name)
 		})
 	}
 }
@@ -133,34 +135,34 @@ func TestIssueProjectionBlockedBy(t *testing.T) {
 		}}
 		reports, states := blockedByReports(t, sc)
 		final := states[len(states)-1]
-		require.NotNil(t, final.Works[blocker.WorkID].Tracker)
-		require.NotNil(t, final.Works[blocked.WorkID].Tracker)
+		require.NotNil(t, final.Works[blocker.WorkID].Tracker, "the blocker has a task Issue after step 2")
+		require.NotNil(t, final.Works[blocked.WorkID].Tracker, "the blocked Work has a task Issue after step 2")
 		return reports, final
 	}
 	requireCreatedBody := func(t *testing.T, report scenarioReport, text string) {
 		t.Helper()
 		writes := cardWrites(report)
-		require.NotEmpty(t, writes)
-		require.Equal(t, "/repos/owner/repo/issues", writes[0].Route)
-		require.Contains(t, body(writes[0]), text)
+		require.NotEmpty(t, writes, "step 1 writes the blocked card")
+		require.Equal(t, "/repos/owner/repo/issues", writes[0].Route, "step 1 creates the blocked card")
+		require.Contains(t, body(writes[0]), text, "created blocked card body")
 	}
 
 	t.Run("dependency API", func(t *testing.T) {
 		reports, state := run(t, map[string]any{"blocked_by": map[string]any{}})
 		blockerTracker, blockedTracker := state.Works[blocker.WorkID].Tracker, state.Works[blocked.WorkID].Tracker
 		writes := dependencyWrites(reports[0])
-		require.Len(t, writes, 1)
-		require.Equal(t, "/repos/owner/repo/issues/"+blockedTracker.Number+dependencies, writes[0].Route)
+		require.Len(t, writes, 1, "step 1 dependency writes: %v", writes)
+		require.Equal(t, "/repos/owner/repo/issues/"+blockedTracker.Number+dependencies, writes[0].Route, "step 1 marks the blocked card")
 		params, _ := writes[0].Params.(map[string]any)
-		require.Equal(t, blockerTracker.ResourceID, fmt.Sprint(params["issue_id"]))
-		require.Empty(t, dependencyWrites(reports[1]))
+		require.Equal(t, blockerTracker.ResourceID, fmt.Sprint(params["issue_id"]), "step 1 links the blocker card's Issue ID")
+		require.Empty(t, dependencyWrites(reports[1]), "step 2 finds the link already present")
 		requireCreatedBody(t, reports[0], "### Blocked by\n\n- #"+blockerTracker.Number+" · pending")
 	})
 
 	t.Run("no dependency API", func(t *testing.T) {
 		reports, state := run(t, map[string]any{})
-		require.Empty(t, dependencyWrites(reports[0]))
-		require.Empty(t, dependencyWrites(reports[1]))
+		require.Empty(t, dependencyWrites(reports[0]), "step 1 without dependency summaries")
+		require.Empty(t, dependencyWrites(reports[1]), "step 2 without dependency summaries")
 		requireCreatedBody(t, reports[0], "### Blocked by\n\n- #"+state.Works[blocker.WorkID].Tracker.Number+" · pending")
 	})
 
@@ -169,10 +171,10 @@ func TestIssueProjectionBlockedBy(t *testing.T) {
 			map[string]any{"method": "POST", "route": "/repos/owner/repo/issues", "status": 502, "times": 2},
 		}})
 		blockerNumber, blockedNumber := state.Works[blocker.WorkID].Tracker.Number, state.Works[blocked.WorkID].Tracker.Number
-		require.Empty(t, dependencyWrites(reports[0]))
+		require.Empty(t, dependencyWrites(reports[0]), "step 1: the blocker has no card yet")
 		writes := dependencyWrites(reports[1])
-		require.Len(t, writes, 1)
-		require.Equal(t, "/repos/owner/repo/issues/"+blockedNumber+dependencies, writes[0].Route)
+		require.Len(t, writes, 1, "step 2 dependency writes: %v", writes)
+		require.Equal(t, "/repos/owner/repo/issues/"+blockedNumber+dependencies, writes[0].Route, "step 2 marks the blocked card")
 		requireCreatedBody(t, reports[0], "- task `"+blocker.WorkID[:8]+"` · pending")
 		rewritten := false
 		for _, write := range cardWrites(reports[1]) {
