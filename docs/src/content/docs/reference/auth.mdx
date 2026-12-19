@@ -697,7 +697,9 @@ When you configure `github-app:` for safe outputs, tokens are minted with permis
 
 For workflows that need different permission sets for different safe outputs, configure a handler-specific override under the output type itself. A handler-level `github-app` mints a dedicated installation token for that handler only, while outputs without an override continue to inherit the top-level `safe-outputs.github-app` fallback.
 
-For `create-code-scanning-alert`, the separate SARIF upload job uses an explicit `github-token` on the output first, then one on `safe-outputs`. If neither is set, it mints a fresh token for the output's GitHub App or, if none is set, the shared safe-outputs App. The App token is used for the upload, not for restoring the checkout.
+The separate SARIF upload job checks `create-code-scanning-alert` first. It uses the output's `github-app` or, if no App is configured there, its `github-token`. Only when neither is set does it check `safe-outputs.github-app` and then `safe-outputs.github-token`. For example, a shared token does not override a dedicated scanning App.
+
+The upload job mints a fresh token for the selected App. Missing App credentials fail the job unless the App sets `ignore-if-missing: true`. In that case, the upload uses the first configured `github-token` (output, then shared) or, if neither is set, the standard non-App token chain. It does not fall back to the checkout credential when an App is missing.
 
 The SARIF upload App token requests `security-events: write` and `actions: read`. The separate checkout restore App token requests only `contents: read` unless no separate upload credential is configured, in which case it also requests `security-events: write` so it can remain the upload fallback.
 
