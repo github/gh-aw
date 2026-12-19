@@ -533,6 +533,7 @@ Comment on the supplied issue.
 			}
 		})
 	}
+
 }
 
 // TestBuildConsolidatedSafeOutputsJob tests the main job builder function
@@ -1113,6 +1114,81 @@ jobs:
 	assert.Contains(t, uploadNeedValues, "secrets_fetcher", "SARIF upload should directly depend on custom credential supplier jobs")
 	assert.Contains(t, string(lockContent), "id: upload-sarif-app-token", "SARIF upload should mint the inherited shared App")
 	assert.Contains(t, string(lockContent), "needs.secrets_fetcher.outputs.app_id", "SARIF upload mint should retain custom needs output references")
+	condition, ok := uploadJob["if"].(string)
+	require.True(t, ok)
+	require.Contains(t, condition, "!cancelled()")
+	condition = strings.ReplaceAll(condition, "!cancelled()", "needs.test.cancelled != 'true'")
+	for _, tt := range []struct {
+		name, supplier, cancelled, activation, safeOutputs, sarif string
+		want                                                      bool
+	}{
+		{"skipped supplier", "skipped", "false", "success", "success", "results.sarif", true},
+		{"failed supplier", "failure", "false", "success", "success", "results.sarif", true},
+		{"cancelled", "skipped", "true", "success", "success", "results.sarif", false},
+		{"activation failed", "skipped", "false", "failure", "success", "results.sarif", false},
+		{"activation skipped", "skipped", "false", "skipped", "success", "results.sarif", false},
+		{"safe outputs failed", "skipped", "false", "success", "failure", "results.sarif", false},
+		{"safe outputs skipped", "skipped", "false", "success", "skipped", "results.sarif", false},
+		{"empty SARIF", "skipped", "false", "success", "success", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, evaluateTestCondition(t, condition, map[string]string{
+				"needs.test.cancelled":                  tt.cancelled,
+				"needs.activation.result":               tt.activation,
+				"needs.safe_outputs.result":             tt.safeOutputs,
+				"needs.safe_outputs.outputs.sarif_file": tt.sarif,
+				"needs.secrets_fetcher.result":          tt.supplier,
+			}))
+		})
+	}
+
+	requiredSteps := uploadJob["steps"].([]any)
+	foundRequiredMint, foundRequiredUpload := false, false
+	for _, value := range requiredSteps {
+		step := value.(map[string]any)
+		if step["id"] == "upload-sarif-app-token" {
+			foundRequiredMint = true
+			assert.NotContains(t, step, "if")
+		}
+		if uses, ok := step["uses"].(string); ok && strings.HasPrefix(uses, "github/codeql-action/upload-sarif@") {
+			foundRequiredUpload = true
+			assert.Equal(t, "${{ steps.upload-sarif-app-token.outputs.token }}", step["with"].(map[string]any)["token"])
+		}
+	}
+	assert.True(t, foundRequiredMint)
+	assert.True(t, foundRequiredUpload)
+
+	optionalContent := strings.Replace(workflowContent,
+		"  github-app:\n", "  github-token: ${{ secrets.UPLOAD_TOKEN }}\n  github-app:\n    ignore-if-missing: true\n", 1)
+	optionalContent = strings.Replace(optionalContent, "  secrets_fetcher:\n    runs-on:", "  secrets_fetcher:\n    if: 'false'\n    runs-on:", 1)
+	require.NoError(t, os.WriteFile(workflowPath, []byte(optionalContent), 0644))
+	require.NoError(t, compiler.CompileWorkflow(workflowPath))
+	optionalLock, err := os.ReadFile(lockPath)
+	require.NoError(t, err)
+	var optionalWorkflow map[string]any
+	require.NoError(t, yaml.Unmarshal(optionalLock, &optionalWorkflow))
+	optionalJobs := optionalWorkflow["jobs"].(map[string]any)
+	optionalUpload := optionalJobs[string(constants.UploadCodeScanningJobName)].(map[string]any)
+	optionalSteps := optionalUpload["steps"].([]any)
+	foundMint, foundUpload := false, false
+	for _, value := range optionalSteps {
+		step := value.(map[string]any)
+		if step["id"] == "upload-sarif-app-token" {
+			foundMint = true
+			assert.Contains(t, step["if"], "needs.secrets_fetcher.outputs.app_id")
+			assert.Contains(t, step["if"], "needs.secrets_fetcher.outputs.app_private_key")
+		}
+		if uses, ok := step["uses"].(string); ok && strings.HasPrefix(uses, "github/codeql-action/upload-sarif@") {
+			foundUpload = true
+			token := step["with"].(map[string]any)["token"].(string)
+			assert.Equal(t, "${{ steps.upload-sarif-app-token.outputs.token || secrets.UPLOAD_TOKEN }}", token)
+			assert.Equal(t, "fallback-token", evaluateTestTemplate(t, token, map[string]string{
+				"secrets.UPLOAD_TOKEN": "fallback-token",
+			}))
+		}
+	}
+	assert.True(t, foundMint)
+	assert.True(t, foundUpload)
 }
 
 func TestCompileSafeOutputsTimeoutMinutesFromFrontmatter(t *testing.T) {
@@ -2519,6 +2595,7 @@ Report code scanning findings.
 			require.NoError(t, err)
 			var workflow struct {
 				Jobs map[string]struct {
+					If    string `yaml:"if"`
 					Steps []struct {
 						ID   string            `yaml:"id"`
 						Uses string            `yaml:"uses"`
@@ -2529,6 +2606,7 @@ Report code scanning findings.
 			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
 			job, ok := workflow.Jobs[string(constants.UploadCodeScanningJobName)]
 			require.True(t, ok, "expected dedicated SARIF upload job")
+			assert.Equal(t, "needs.safe_outputs.outputs.sarif_file != ''", job.If)
 			var checkout, upload map[string]string
 			mints := make(map[string]map[string]string)
 			for _, step := range job.Steps {

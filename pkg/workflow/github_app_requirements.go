@@ -52,11 +52,21 @@ func GitHubAppManifestPermissionKey(scope PermissionScope) (string, bool) {
 // manifest equivalent, and scopes at "none", are omitted.
 func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs *SafeOutputsConfig) map[string]string {
 	permissions := tokenperms.NewParserFromValue(frontmatterPermissions).ToPermissions()
+	scanningUpload := safeOutputs != nil && safeOutputs.CreateCodeScanningAlerts != nil &&
+		!isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreateCodeScanningAlerts.Staged)
+	if scanningUpload && permissions.Shorthand != "" {
+		if level, ok := permissions.Get(PermissionActions); ok {
+			permissions.Set(PermissionActions, level)
+		}
+	}
 	// Merge() treats an explicit permissions map (even an empty one) as authoritative
 	// and clears any read-all/write-all shorthand on the receiver, so only merge when
 	// the safe-outputs config actually contributes permission scopes.
 	if safeOutputsPermissions := ComputePermissionsForSafeOutputs(safeOutputs); len(safeOutputsPermissions.Permissions) > 0 {
 		permissions.Merge(safeOutputsPermissions)
+	}
+	if scanningUpload {
+		permissions.Merge(tokenperms.NewSecurityEventsWriteActionsRead())
 	}
 
 	result := make(map[string]string)

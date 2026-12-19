@@ -161,6 +161,10 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 			}
 		}
 	}
+	if len(needs) > 2 {
+		jobCondition = fmt.Sprintf("(!cancelled()) && needs.%s.result == 'success' && needs.%s.result == 'success' && %s",
+			constants.ActivationJobName, constants.SafeOutputsJobName, jobCondition)
+	}
 
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),
