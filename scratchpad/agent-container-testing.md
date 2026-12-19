@@ -84,7 +84,7 @@ A successful run produces a summary table:
 
 If a tool is missing from the container:
 
-```
+```text
 | jq | ❌ | not found |
 ```
 
@@ -99,7 +99,7 @@ If a tool is missing from the container:
 
 If a tool version is incompatible:
 
-```
+```text
 | node | ⚠️ | 16.x (expected 20.x) |
 ```
 
@@ -111,7 +111,7 @@ If a tool version is incompatible:
 
 If a tool exists but isn't executable:
 
-```
+```text
 | curl | ❌ | permission denied |
 ```
 

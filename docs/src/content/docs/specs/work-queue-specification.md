@@ -330,7 +330,7 @@ After safe outputs are processed, the worker publishes one `finish` commit for i
 - `completed` with an accepted continuation request: that `Completion` immediately followed by its successor `Work` ([section 8.2](#82-continuation-successors)); if the successor cannot be admitted the finish fails and never falls back to a bare `Completion`;
 - otherwise: `ClaimCancellation{reason:"worker_failed"}` plus the attempts rule. When threat detection passed or was not required, and the run's Claim-scoped outputs include a `noop`, `report_incomplete`, `report_missing_tool`, or `report_missing_data` item, the operation carries the text of the last such item (`noop.message`, otherwise `reason`) as `message`, with whitespace runs collapsed to one space and the text shortened to fit `CANCELLATION_MESSAGE_BYTES`. When that last item has no text, the operation carries no `message`.
 
-The step output `work_queue_outcome` is `completed` when the Dispatch's Claim is completed, else `failed`. Effects are applied before the commit; if the job stops in between, the Claim is later released and the next attempt MAY repeat the effects (at-least-once).
+The step output `work_queue_outcome` is `completed` when the Dispatch's Claim is completed, else `failed`. A failed outcome emits an Actions warning but a successful finish transaction does not itself fail the job. A missing output is not a completed outcome. Effects are applied before the commit; if the job stops in between, the Claim is later released and the next attempt MAY repeat the effects (at-least-once).
 
 ### 12.5 Termination
 

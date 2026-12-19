@@ -17,7 +17,6 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 	if behavior == nil || behavior.Durable == nil {
 		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
 	}
-	durable := behavior.Durable
 	engine, durable, err := e.durableExecutionEngine(data)
 	if err != nil {
 		return nil, err
