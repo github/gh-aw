@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -78,28 +77,11 @@ func incompleteConclusion(config *IssueReportingConfig, metadata []string) concl
 }
 
 func (c *safeOutputDecoder) parseMissingDataConfig(outputMap map[string]any) *MissingDataConfig {
-	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-data", "[missing data]", false, true, missingDataLog)
+	return c.parseIssueReportingConfig(safeoutputs.NormalizeMissingReportKeys(outputMap), "report-missing-data", "[missing data]", false, true, missingDataLog)
 }
 
 func (c *safeOutputDecoder) parseMissingToolConfig(outputMap map[string]any) *MissingToolConfig {
-	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-tool", "[missing tool]", false, true, missingToolLog)
-}
-
-func normalizeMissingReportKeys(outputMap map[string]any) map[string]any {
-	if outputMap == nil {
-		return nil
-	}
-	normalized := maps.Clone(outputMap)
-	for _, kind := range []string{"tool", "data"} {
-		legacy, canonical := "missing-"+kind, "report-missing-"+kind
-		if value, exists := normalized[legacy]; exists {
-			if _, canonicalExists := normalized[canonical]; !canonicalExists {
-				normalized[canonical] = value
-			}
-			delete(normalized, legacy)
-		}
-	}
-	return normalized
+	return c.parseIssueReportingConfig(safeoutputs.NormalizeMissingReportKeys(outputMap), "report-missing-tool", "[missing tool]", false, true, missingToolLog)
 }
 
 // parseReportIncompleteConfig handles report_incomplete configuration.

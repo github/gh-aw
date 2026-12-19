@@ -44,6 +44,7 @@ var createPullRequestArtifactHandler = staticSafeOutput[CreatePullRequestArtifac
 
 var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 	key: "create-pull-request", fieldName: "CreatePullRequests",
+	exclusions:  func(c *CreatePullRequestsConfig) *[]string { return &c.ProtectedFilesExclude },
 	field:       func(cfg *SafeOutputsConfig) **CreatePullRequestsConfig { return &cfg.CreatePullRequests },
 	base:        (*CreatePullRequestsConfig).SafeOutputBase,
 	parse:       (*safeOutputDecoder).parseCreatePullRequestsConfig,
@@ -71,6 +72,7 @@ var createPullRequestHandler = staticSafeOutput[CreatePullRequestsConfig]{
 
 var pushToPullRequestBranchHandler = staticSafeOutput[PushToPullRequestBranchConfig]{
 	key: "push-to-pull-request-branch", fieldName: "PushToPullRequestBranch",
+	exclusions:  func(c *PushToPullRequestBranchConfig) *[]string { return &c.ProtectedFilesExclude },
 	field:       func(cfg *SafeOutputsConfig) **PushToPullRequestBranchConfig { return &cfg.PushToPullRequestBranch },
 	base:        (*PushToPullRequestBranchConfig).SafeOutputBase,
 	parse:       (*safeOutputDecoder).parsePushToPullRequestBranchConfig,
@@ -183,9 +185,10 @@ var updatePullRequestHandler = staticSafeOutput[UpdatePullRequestsConfig]{
 
 var mergePullRequestHandler = staticSafeOutput[MergePullRequestConfig]{
 	key: "merge-pull-request", fieldName: "MergePullRequest",
-	field: func(cfg *SafeOutputsConfig) **MergePullRequestConfig { return &cfg.MergePullRequest },
-	base:  (*MergePullRequestConfig).SafeOutputBase,
-	parse: (*safeOutputDecoder).parseMergePullRequestConfig,
+	exclusions: func(c *MergePullRequestConfig) *[]string { return &c.ProtectedFilesExclude },
+	field:      func(cfg *SafeOutputsConfig) **MergePullRequestConfig { return &cfg.MergePullRequest },
+	base:       (*MergePullRequestConfig).SafeOutputBase,
+	parse:      (*safeOutputDecoder).parseMergePullRequestConfig,
 	// Merge decisions are consumed by the runtime, not advertised to the agent.
 	runtimeOnly: true,
 	repoTarget:  (*MergePullRequestConfig).RepoTarget,

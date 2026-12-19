@@ -8,6 +8,8 @@
 
 Register built-in parsers as methods of `safeOutputDecoder`. Use `safeoutputs.ParseBase` for shared options. To report a configuration notice, append a `safeOutputNotice` with the unformatted message to the decoder's `notices`. Set `verboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
 
+Import discovery ends when the compiler or doctor supplies ordered settings to `MergeSafeOutputs`. Capture authored keys after normalizing aliases but before applying defaults. An explicit main choice (including `false`) wins; an explicit import can replace an implicit default, but two unshadowed imports cannot supply the same handler. Preserve authorization and protected-file exclusions even when discarding an imported implementation. Register implicit handlers' issue fields in the catalog so imported `false` disables issue creation, not reporting. The catalog also determines which limit rule runs and the first error reported.
+
 The `workflow` package is the compilation core of `gh-aw`. It transforms parsed markdown frontmatter (from `pkg/parser`) and markdown body text into complete GitHub Actions `.lock.yml` files. Compilation covers the full lifecycle: frontmatter parsing into strongly-typed configuration structs, multi-pass validation (schema, permissions, security, strict mode), engine-specific step generation (Copilot, Claude, Codex, Gemini, custom), safe-output job construction, and final YAML serialization.
 
 The package is organized around three major subsystems:
