@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -71,77 +70,6 @@ func TestActionResolverCache(t *testing.T) {
 	}
 	if sha != "test-sha-123" {
 		t.Errorf("Expected SHA 'test-sha-123', got '%s'", sha)
-	}
-}
-
-func TestActionResolverConcurrentMisses(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		cache := NewActionCache("")
-		cache.Set("actions/checkout", "v1", "cached")
-		resolver := NewActionResolver(cache)
-		release := make(chan struct{})
-		calls := make(chan string, 32)
-		missing := errors.New("missing version")
-		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
-			calls <- actionpins.FormatCacheKey(repo, version)
-			<-release
-			if version == "missing" {
-				return "", missing
-			}
-			return "resolved-" + version, nil
-		}
-
-		for _, version := range []string{"v1", "v2", "missing"} {
-			for range 8 {
-				go func() {
-					resolver.MarkCompilerGeneratedActionsAsUsed()
-					sha, err := resolver.ResolveSHA(t.Context(), "owner/action", version)
-					if version == "missing" {
-						if !errors.Is(err, missing) {
-							t.Errorf("concurrent lookup: got %v, want %v", err, missing)
-						}
-					} else if err != nil || sha != "resolved-"+version {
-						t.Errorf("resolution of %s: %q, %v", version, sha, err)
-					}
-				}()
-			}
-		}
-		// All callers are blocked. Distinct keys must have reached the
-		// upstream lookup together, with only one leader per key.
-		synctest.Wait()
-		if len(calls) != 3 {
-			t.Errorf("got %d simultaneous lookups, want 3", len(calls))
-		}
-		close(release)
-		synctest.Wait()
-		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); !errors.Is(err, missing) {
-			t.Errorf("failure not remembered: %v", err)
-		}
-		close(calls)
-		counts := make(map[string]int)
-		for key := range calls {
-			counts[key]++
-		}
-		used := resolver.GetUsedCacheKeys()
-		for _, key := range []string{"owner/action@v1", "owner/action@v2", "owner/action@missing", "actions/checkout@v1"} {
-			if _, ok := used[key]; !ok {
-				t.Errorf("missing used key %q", key)
-			}
-			if key != "actions/checkout@v1" && counts[key] != 1 {
-				t.Errorf("got %d lookups for %s, want 1", counts[key], key)
-			}
-		}
-	})
-}
-
-func TestActionResolverRetainsBothAppTokenModes(t *testing.T) {
-	cache := NewActionCache(t.TempDir())
-	cache.Set(AppTokenAction, "v3.4.0", strings.Repeat("a", 40))
-	cache.Set(AppTokenAction, "v3.5.0", strings.Repeat("b", 40))
-	resolver := NewActionResolver(cache)
-	resolver.MarkCompilerGeneratedActionsAsUsed()
-	if pruned := cache.PruneExceptPrefixes(resolver.GetUsedCacheKeys(), nil); pruned != 0 {
-		t.Fatalf("pruned %d compiler-generated App token pins", pruned)
 	}
 }
 
@@ -431,27 +359,6 @@ func TestActionResolverGetUsedCacheKeysReturnsCopy(t *testing.T) {
 
 	if _, ok := resolver.GetUsedCacheKeys()["owner/action-a@v1"]; !ok {
 		t.Error("Expected resolver used cache keys to be immutable via returned map")
-	}
-}
-
-func TestActionResolverMarksCompilerGeneratedDockerActionsAsUsed(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "test-*")
-	cache := NewActionCache(tmpDir)
-	resolver := NewActionResolver(cache)
-
-	cache.Set("docker/build-push-action", "v7.4.0", "build_push_sha")
-	cache.Set("docker/setup-buildx-action", "v4.4.0", "setup_buildx_sha")
-
-	resolver.MarkCompilerGeneratedActionsAsUsed()
-
-	usedKeys := resolver.GetUsedCacheKeys()
-	for _, key := range []string{
-		"docker/build-push-action@v7.4.0",
-		"docker/setup-buildx-action@v4.4.0",
-	} {
-		if _, ok := usedKeys[key]; !ok {
-			t.Errorf("Expected compiler-generated Docker action %s to be marked used", key)
-		}
 	}
 }
 

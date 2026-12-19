@@ -1,9 +1,6 @@
 package actioncache
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // SetLookupForTesting replaces upstream resolution before the resolver is shared.
 func (r *ActionResolver) SetLookupForTesting(lookup func(context.Context, string, string) (string, error)) {
@@ -18,11 +15,4 @@ func (r *ActionResolver) MarkFailedForTesting(key string, err error) {
 // SetReachabilityForTesting replaces commit queries before the resolver is shared.
 func (r *ActionResolver) SetReachabilityForTesting(api func(context.Context, string, string) (string, error)) {
 	r.ghAPI = api
-}
-
-// DisableCommitReachabilityForTesting keeps unit tests offline. Call only at test startup.
-func DisableCommitReachabilityForTesting() {
-	commitReachabilityAPI = func(context.Context, string, string) (string, error) {
-		return "", errors.New("commit reachability network disabled in unit tests")
-	}
 }

@@ -903,7 +903,7 @@ func (r postLintReport) publish(c *compilerInputs) {
 
 	// Hardcoded generator actions aren't necessarily resolved from Markdown.
 	if resolver := c.GetSharedActionResolver(); resolver != nil {
-		resolver.MarkCompilerGeneratedActionsAsUsed()
+		markCompilerGeneratedActionsAsUsed(resolver)
 	}
 }
 

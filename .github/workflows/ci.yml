@@ -239,7 +239,7 @@ jobs:
       matrix:
         include:
         - shard: core
-          packages: ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workqueue
+          packages: ./pkg/agentdrain ./pkg/cli ./pkg/console ./pkg/parser ./pkg/workqueue ./pkg/workflow/actioncache
         - shard: workflow-a-d
           packages: ./pkg/workflow
           run: '^Test[A-D]'

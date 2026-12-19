@@ -139,6 +139,8 @@ func (c *compilerInputs) AddSafeUpdateWarning(warning string) {
 	report.safeUpdateWarnings = append(report.safeUpdateWarnings, warning)
 }
 
+var newCompilerActionResolver = actioncache.NewActionResolverForHost
+
 // ensureSharedActionCacheAndResolver lazily initializes (on first call) and returns the
 // compiler's shared ActionCache and ActionResolver pair. The resolver always wraps the
 // returned cache, so both values are initialized and returned together to keep that
@@ -167,7 +169,7 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*actioncache.Acti
 			c.actionCacheCleared = true
 		}
 
-		c.actionResolver = actioncache.NewActionResolverForHost(c.actionCache, c.defaultGHHost)
+		c.actionResolver = newCompilerActionResolver(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
 		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once

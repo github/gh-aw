@@ -16,8 +16,6 @@ import (
 
 var commitReachabilityLog = logger.New("workflow:action_commit_reachability")
 
-var commitReachabilityAPI ghAPIFunc = defaultGHAPI
-
 const (
 	commitReachabilityCallTimeout = 30 * time.Second
 )
@@ -83,7 +81,7 @@ func (r *ActionResolver) CommitReachability(ctx context.Context, action, sha str
 		}
 		api := r.ghAPI
 		if api == nil {
-			api = commitReachabilityAPI
+			api = defaultGHAPI
 		}
 		res, unavailable := verifyCommitReachability(ctx, api, baseRepo, sha)
 		commitReachabilityLog.Printf("Commit reachability for %s@%s: result=%d, unavailable=%t", baseRepo, sha[:8], res, unavailable)

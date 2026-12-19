@@ -19,6 +19,7 @@ import (
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 const (
@@ -249,14 +250,16 @@ func TestCommitReachabilityReset(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
-	DisableCommitReachabilityForTesting()
-	m.Run()
+	goleak.VerifyTestMain(m)
 }
 
-func TestCommitReachabilityDefaultOffline(t *testing.T) {
+func TestCommitReachabilityUnavailable(t *testing.T) {
 	resolver := NewActionResolver(nil)
+	resolver.ghAPI = func(context.Context, string, string) (string, error) {
+		return "", errors.New("offline")
+	}
 	assert.Equal(t, workflowlint.CommitReachabilityUnknown, resolver.CommitReachability(context.Background(), reachRepo, reachSHA))
-	assert.True(t, resolver.reachabilityUnavailable, "TestMain must prevent live requests by default")
+	assert.True(t, resolver.reachabilityUnavailable)
 }
 
 func TestCommitReachabilityResetDiscardsInflightResult(t *testing.T) {
