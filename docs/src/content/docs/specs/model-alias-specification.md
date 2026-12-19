@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.19.0\
+**Version**: 1.20.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-12\
+**Publication Date**: 2026-12-19\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -367,6 +367,18 @@ Each list entry is either:
 Any of the above MAY carry URL-style parameters.
 
 The keys `providers`, `default-ai-credits-pricing`, `allowed`, and `blocked` are reserved: they keep their own meaning under `models:` and are never alias names. Every other key is an alias name subject to V-MAF-005.
+
+#### 7.1.1 Model Policy Constraints
+
+The reserved `allowed` and `blocked` keys define model-policy constraints passed to AWF. Policy resolution MUST preserve the restrictions represented by both lists.
+
+When an environment policy supplies `models.allowed`, the effective allowed rules MUST be the intersection of the workflow and environment allowed rules. When an environment policy supplies `models.blocked`, the effective blocked rules MUST be the union of the workflow and environment blocked rules. An omitted or empty environment override MUST NOT remove the corresponding workflow restriction.
+
+Implementations MUST retain overlapping allowed and blocked rules for AWF policy evaluation. They MAY remove an allowed rule that is an exact duplicate of a blocked rule only when at least one other allowed rule remains. Implementations MUST NOT remove the final allowed rule solely because it exactly duplicates a blocked rule; the resulting policy MUST remain restrictive.
+
+If an explicit non-empty allowed override produces an empty effective allowed intersection, the implementation MUST encode an explicit wildcard block (`*`) in the effective blocked rules. This prevents an empty AWF allowlist from being interpreted as unrestricted access.
+
+These rules concern exact policy entries. Implementations MUST NOT treat glob overlap as exact duplication or remove an allowed rule merely because a blocked glob may overlap it. AWF remains responsible for evaluating overlapping patterns and applying block precedence.
 
 ### 7.2 Example
 
@@ -782,7 +794,14 @@ At compile time, an implementation SHOULD:
 - **T-MAF-032**: Main workflow always wins over imported workflow for the same key
 - **T-MAF-033**: Key defined only in builtins and absent from all imports and frontmatter is preserved in merged map
 
-#### 12.1.4 Validation Tests
+#### 12.1.4 Model Policy Tests
+
+- **T-MAF-034**: Preserve overlapping allowed and blocked rules when their patterns overlap but are not exact duplicates; AWF receives both lists.
+- **T-MAF-035**: Remove an exact duplicate allowed rule when another allowed rule remains.
+- **T-MAF-036**: Preserve a fully blocked allowlist when removing an exact duplicate would leave no allowed rule.
+- **T-MAF-037**: When a non-empty environment allowlist intersects the workflow allowlist to produce no entries, emit `*` in the blocked rules and do not emit an unrestricted empty allowlist.
+
+#### 12.1.5 Validation Tests
 
 - **T-MAF-040**: Circular alias `a: [b]`, `b: [a]` is detected and reported as a compile-time error; compilation is aborted
 - **T-MAF-041**: Longer cycle `a: [b]`, `b: [c]`, `c: [a]` is detected; error message names all three aliases
@@ -815,6 +834,10 @@ At compile time, an implementation SHOULD:
 | Date-suffix tiebreaker | T-MAF-027 | 2 | Required |
 | Wildcards skip models that are not automatically selectable | T-MAF-050 | 2 | Required |
 | Main workflow wins merge | T-MAF-030 | 2 | Required |
+| Overlapping policy rules preserve AWF block precedence | T-MAF-034 | 2 | Required |
+| Exact duplicate removal preserves another allowed rule | T-MAF-035 | 2 | Required |
+| Fully blocked allowlist remains restrictive | T-MAF-036 | 2 | Required |
+| Empty allowed intersection emits wildcard block | T-MAF-037 | 2 | Required |
 | Compile-time circular alias detection | T-MAF-040, 041 | 3 | Required |
 | Runtime circular alias guard | T-MAF-042 | 3 | Required |
 | Unrecognized param warning | T-MAF-043 | 3 | Recommended |
@@ -888,6 +911,7 @@ This section maps normative sections of this specification to the implementation
 | §8.6 Loop Detection | Compile-time DFS cycle detection (§8.6.1) and runtime visited-set guard (§8.6.2) | `pkg/workflow/model_alias_validation.go` (`detectCircularModelAliases`, `dfsCycleCheck`) |
 | §9 Builtin Aliases | Builtin alias map definition and embed | `pkg/workflow/model_aliases.go` (builtin alias initialization) |
 | §10 Merge Precedence | Three-layer merge algorithm (builtins → imports → main) | `pkg/workflow/model_aliases.go` (`mergeImportedModelAliases`), `pkg/workflow/model_aliases_import_test.go` |
+| §7.1.1 Model Policy Constraints | Allowed intersection, blocked union, overlap preservation, and restrictive empty-intersection handling | `pkg/workflow/feature/modelpolicy/modelpolicy.go`, `pkg/workflow/awf_config_policy.go`, `pkg/workflow/feature_model_policy_test.go`, `pkg/workflow/awf_config_test.go` |
 
 ### §11 Validation Rules
 
@@ -1075,6 +1099,11 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.20.0 (Draft)
+
+- **Added**: §7.1.1 defines AWF model-policy resolution for allowed intersections, blocked unions, overlapping rules, exact-duplicate handling, fully blocked allowlists, and wildcard blocking for empty allowed intersections.
+- **Added**: Conformance tests T-MAF-034 through T-MAF-037 cover restrictive policy preservation and AWF block precedence.
 
 ### Version 1.19.0 (Draft)
 
