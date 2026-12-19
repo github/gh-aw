@@ -1,6 +1,6 @@
 # Validate custom MCP servers in the configuration package
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-19
 - **PR:** [#90631](https://github.com/github/gh-aw/pull/90631)
@@ -8,7 +8,7 @@
 
 ## Context
 
-Custom MCP server declarations under `tools:` were checked inside the workflow compiler (`pkg/workflow`). The checks covered reserved server names, unknown properties, connection requirements (`url`, `command`, `container`), mount syntax, and JSON schema validation. Testing these rules required importing the compiler, even when a test examined a single server declaration.
+Custom MCP server declarations under `mcp-servers:` were checked inside the workflow compiler (`pkg/workflow`). The checks covered reserved server names, unknown properties, connection requirements (`url`, `command`, `container`), mount syntax, and JSON schema validation. Testing these rules required importing the compiler, even when a test examined a single server declaration.
 
 Forces:
 
@@ -44,4 +44,6 @@ Positive:
 Negative:
 
 - The compiler needs an adapter (`wrapMCPValidationError`) to translate `mcpconfig` errors, and `mcpconfig` gains a public API that must stay stable.
-- Compiler-level tests for these checks were moved. Wiring regressions in the compile path now depend on the remaining integration tests (not verified in this draft).
+- Package tests cannot verify the compiler's call order or warning counts. Keep compiler tests for those behaviors.
+
+*Reviewed by the PR author.*
