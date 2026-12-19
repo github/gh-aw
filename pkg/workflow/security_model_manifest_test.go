@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +34,7 @@ func TestSecurityModelDetectionPolicyManifest(t *testing.T) {
 				SafeOutputs: tc.config,
 			}, "hash", "body", headerInventory{}, nil)
 			require.NoError(t, err)
-			manifest, err := ExtractGHAWManifestFromLockFile(header.String())
+			manifest, err := lockmanifest.Extract(header.String())
 			require.NoError(t, err)
 			require.NotNil(t, manifest)
 			require.NotNil(t, manifest.ThreatDetection)

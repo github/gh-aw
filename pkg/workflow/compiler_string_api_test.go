@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
@@ -1052,8 +1054,8 @@ Check runtime setup.
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	compiler.quiet = true
 	compiler.gitRoot = tmpDir
-	compiler.priorManifests = map[string]*GHAWManifest{
-		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	compiler.priorManifests = map[string]*lockmanifest.Manifest{
+		filepath.Clean(lockPath): {Version: lockmanifest.Version},
 	}
 
 	data, err := compiler.ParseWorkflowFile(workflowPath)
@@ -1073,7 +1075,7 @@ Check runtime setup.
 	assert.True(t, hasPython, "CompileResult.RuntimeRequirements should include detected python runtime")
 
 	// Safe update must detect the newly introduced computed secret selector via CompileResult.
-	expectedSelectorHash := normalizeDynamicSecretReferences([]string{"${{ secrets[inputs.secret_name] }}"})[0]
+	expectedSelectorHash := lockmanifest.NormalizeDynamicSecretReferences([]string{"${{ secrets[inputs.secret_name] }}"})[0]
 	warnings := compiler.BatchReport().SafeUpdateWarnings
 	require.NotEmpty(t, warnings, "safe update should warn on newly introduced computed secret selector")
 	assert.Contains(t, strings.Join(warnings, "\n"), expectedSelectorHash)
@@ -1088,8 +1090,8 @@ Check runtime setup.
 	dryRunCompiler.quiet = true
 	dryRunCompiler.dryRun = true
 	dryRunCompiler.gitRoot = tmpDir
-	dryRunCompiler.priorManifests = map[string]*GHAWManifest{
-		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	dryRunCompiler.priorManifests = map[string]*lockmanifest.Manifest{
+		filepath.Clean(lockPath): {Version: lockmanifest.Version},
 	}
 
 	dryRunResult, err := dryRunCompiler.CompileWorkflowDataWithResult(data, workflowPath)
@@ -1107,8 +1109,8 @@ Check runtime setup.
 	dryRunValidatedCompiler.quiet = true
 	dryRunValidatedCompiler.dryRun = true
 	dryRunValidatedCompiler.gitRoot = tmpDir
-	dryRunValidatedCompiler.priorManifests = map[string]*GHAWManifest{
-		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	dryRunValidatedCompiler.priorManifests = map[string]*lockmanifest.Manifest{
+		filepath.Clean(lockPath): {Version: lockmanifest.Version},
 	}
 	dryRunValidatedResult, err := dryRunValidatedCompiler.CompileWorkflowDataWithResult(data, workflowPath)
 	require.NoError(t, err)
@@ -1220,16 +1222,16 @@ safe-outputs:
 		require.NoError(t, err)
 		lock, err := os.ReadFile(filepath.Join(dir, "safe-action.lock.yml"))
 		require.NoError(t, err)
-		manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+		manifest, err := lockmanifest.Extract(string(lock))
 		require.NoError(t, err)
 		require.NotNil(t, manifest)
-		var failures []GHAWManifestResolutionFailure
+		var failures []lockmanifest.ResolutionFailure
 		for _, failure := range result.ActionResolutionFailures {
 			if strings.HasPrefix(failure.Repo, "unknown-org/") {
 				failures = append(failures, failure)
 			}
 		}
-		assert.Equal(t, []GHAWManifestResolutionFailure{
+		assert.Equal(t, []lockmanifest.ResolutionFailure{
 			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
 			{Repo: "unknown-org/source-action", Ref: "v2", ErrorType: "dynamic_resolution_failed"},
 			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},

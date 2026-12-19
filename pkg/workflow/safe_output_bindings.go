@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 type safeOutputDecoder struct {
@@ -26,7 +28,9 @@ type safeOutputBinding struct {
 	outputs         map[string]string
 	promptFile      string
 	set             func(*SafeOutputsConfig, any) bool
-	merge           func(*SafeOutputsConfig, *SafeOutputsConfig)
+	merge           func(*SafeOutputsConfig, *SafeOutputsConfig, map[string]struct{})
+	issueField      string
+	mergeExclusions func(*SafeOutputsConfig, []string)
 	build           handlerBuilder
 	constraints     toolConstraintBuilder
 	repoTarget      repoTargetAccessor
@@ -41,6 +45,8 @@ type staticSafeOutput[T any] struct {
 	base            func(*T) *BaseSafeOutputConfig
 	authorization   func(*T) **SafeOutputAuthorization
 	parse           func(*safeOutputDecoder, map[string]any) *T
+	issueField      string
+	exclusions      func(*T) *[]string
 	implicit        func(*SafeOutputsConfig) *T
 	beforeMax       func(*T) error
 	managerOptional bool
@@ -56,6 +62,7 @@ type staticSafeOutput[T any] struct {
 func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 	toolName := stringutil.NormalizeSafeOutputIdentifier(s.key)
 	binding := &safeOutputBinding{
+		issueField:      s.issueField,
 		managerOptional: s.managerOptional,
 		runtimeOnly:     s.runtimeOnly,
 		outputs:         s.outputs,
@@ -100,7 +107,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			if s.base == nil {
 				return nil
 			}
-			return checkMaxField(toolName, s.base(v).Max)
+			return safeoutputs.CheckMaxField(toolName, s.base(v).Max)
 		},
 		set: func(cfg *SafeOutputsConfig, value any) bool {
 			v, ok := value.(*T)
@@ -110,9 +117,21 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			*s.field(cfg) = v
 			return true
 		},
-		merge: func(dst, src *SafeOutputsConfig) {
-			if dst != nil && src != nil && *s.field(dst) == nil {
-				*s.field(dst) = *s.field(src)
+		merge: func(dst, src *SafeOutputsConfig, explicit map[string]struct{}) {
+			current, incoming := s.field(dst), *s.field(src)
+			if s.implicit != nil {
+				_, supplied := src.Authored.Keys[s.key]
+				_, chosen := explicit[s.key]
+				if supplied || (*current == nil && !chosen) {
+					*current = incoming
+				}
+				return
+			}
+			if *current == nil {
+				*current = incoming
+			} else if s.exclusions != nil && incoming != nil {
+				files := s.exclusions(*current)
+				*files = sliceutil.MergeUnique(*files, *s.exclusions(incoming)...)
 			}
 		},
 		build: func(cfg *SafeOutputsConfig) map[string]any {
@@ -122,6 +141,14 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			}
 			return s.build(cfg, v)
 		},
+	}
+	if s.exclusions != nil {
+		binding.mergeExclusions = func(cfg *SafeOutputsConfig, imported []string) {
+			if v := *s.field(cfg); v != nil {
+				files := s.exclusions(v)
+				*files = sliceutil.MergeUnique(*files, imported...)
+			}
+		}
 	}
 	if s.constraints != nil {
 		binding.constraints = func(cfg *SafeOutputsConfig) []string {

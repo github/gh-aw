@@ -5,6 +5,8 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/stretchr/testify/assert"
 )
 
@@ -29,7 +31,7 @@ func TestCompilerOptionsAppliedByNewCompiler(t *testing.T) {
 }
 
 func TestCompilerSnapshotsOptionsAndBatchReport(t *testing.T) {
-	prior := map[string]*GHAWManifest{"a.lock.yml": nil}
+	prior := map[string]*lockmanifest.Manifest{"a.lock.yml": nil}
 	c := NewFileCompiler(CompilerOptions{PriorManifests: prior, BatchMode: true})
 	delete(prior, "a.lock.yml")
 	assert.Contains(t, c.priorManifests, "a.lock.yml")

@@ -1,4 +1,4 @@
-package workflow
+package lockmanifest
 
 import (
 	"encoding/hex"
@@ -10,9 +10,22 @@ import (
 	"strings"
 )
 
+type MarkdownMetadataRecord struct {
+	SHA256     string            `json:"sha256"`
+	Kind       string            `json:"kind"`
+	Value      json.RawMessage   `json:"value"`
+	References map[string]string `json:"references,omitempty"`
+	Error      string            `json:"error,omitempty"`
+}
+
+type MarkdownMetadata struct {
+	Version int                      `json:"version"`
+	Records []MarkdownMetadataRecord `json:"records"`
+}
+
 // Catalog values retain only information absent from the two existing headers.
 // References use JSON pointers so authored field names cannot collide with them.
-func deduplicateMarkdownMetadata(header string, manifest *GHAWManifest) error {
+func deduplicateMarkdownMetadata(header string, manifest *Manifest, records []MarkdownMetadataRecord) error {
 	index := map[string]string{}
 	for line := range strings.SplitSeq(header, "\n") {
 		if source, found := strings.CutPrefix(line, "# gh-aw-metadata: "); found {
@@ -31,6 +44,9 @@ func deduplicateMarkdownMetadata(header string, manifest *GHAWManifest) error {
 			indexMarkdownMetadataValues(index, value, "/metadata")
 		}
 	}
+	if records == nil {
+		return nil
+	}
 	encoded, err := json.Marshal(manifest)
 	if err != nil {
 		return err
@@ -44,7 +60,7 @@ func deduplicateMarkdownMetadata(header string, manifest *GHAWManifest) error {
 		delete(value, key)
 	}
 	indexMarkdownMetadataValues(index, value, "/manifest")
-	for i, record := range manifest.MarkdownMetadata.Records {
+	for i, record := range records {
 		if record.Error != "" {
 			continue
 		}
@@ -58,20 +74,20 @@ func deduplicateMarkdownMetadata(header string, manifest *GHAWManifest) error {
 		if err != nil {
 			return err
 		}
-		manifest.MarkdownMetadata.Records[i] = record
+		records[i] = record
 	}
-	return populateManifestMetadata(manifest)
+	return populateManifestMetadata(manifest, records)
 }
 
-func populateManifestMetadata(manifest *GHAWManifest) error {
-	hashes, err := abbreviatedMetadataHashes(manifest.MarkdownMetadata.Records)
+func populateManifestMetadata(manifest *Manifest, records []MarkdownMetadataRecord) error {
+	hashes, err := abbreviatedMetadataHashes(records)
 	if err != nil {
 		return err
 	}
 	manifest.AgentMetadata = map[string]json.RawMessage{}
 	manifest.MetadataRefs = map[string]map[string]string{}
 	manifest.MetadataErrors = map[string]string{}
-	for _, record := range manifest.MarkdownMetadata.Records {
+	for _, record := range records {
 		if record.Kind != "artifact" {
 			return fmt.Errorf("invalid Markdown metadata kind: %q", record.Kind)
 		}
@@ -98,7 +114,7 @@ func populateManifestMetadata(manifest *GHAWManifest) error {
 
 const metadataHashPrefixLength = 20
 
-func abbreviatedMetadataHashes(records []GHAWMarkdownMetadataRecord) (map[string]string, error) {
+func abbreviatedMetadataHashes(records []MarkdownMetadataRecord) (map[string]string, error) {
 	hashes := map[string]string{}
 	for _, record := range records {
 		digest, err := hex.DecodeString(record.SHA256)
@@ -188,4 +204,18 @@ func deduplicateMarkdownMetadataValue(value any, pointer string, index, referenc
 		}
 	}
 	return value
+}
+
+// Header returns the manifest comment without changing the activation catalog.
+// A nil catalog preserves extracted metadata; an empty catalog clears it.
+func (m Manifest) Header(header string, records []MarkdownMetadataRecord) (string, error) {
+	if err := deduplicateMarkdownMetadata(header, &m, slices.Clone(records)); err != nil {
+		return "", fmt.Errorf("cannot deduplicate Markdown metadata: %w", err)
+	}
+	encoded, err := m.ToJSON()
+	if err != nil {
+		return "", err
+	}
+	// Header JSON is data, not an Actions expression-bearing YAML value.
+	return "# gh-aw-manifest: " + strings.ReplaceAll(encoded, "${{", `\u0024{{`) + "\n", nil
 }

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/stretchr/testify/require"
 )
@@ -88,11 +90,11 @@ jobs:
 	require.Equal(t, []string{mapped}, refs)
 	require.Contains(t, content, "#   - "+mapped)
 	require.Contains(t, content, "uses: "+mapped)
-	manifest, err := ExtractGHAWManifestFromLockFile(content)
+	manifest, err := lockmanifest.Extract(content)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	require.Contains(t, manifest.Redirect, "secrets.HEADER_ONLY")
-	require.Equal(t, parseActionRefs(refs), manifest.Actions)
+	require.Equal(t, lockmanifest.ParseActionRefs(refs), manifest.Actions)
 }
 
 func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
@@ -106,32 +108,32 @@ func TestHeaderInventorySurvivesBuildCleanup(t *testing.T) {
 	run.compileState.dynamicSecretReferences = []string{selector, "${{ secrets[inputs.other] }}"}
 	run.compileState.features.admission = true
 	pins := run.compileState.pins
-	image := GHAWManifestContainer{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
+	image := lockmanifest.Container{Image: "example/tool:v1", Digest: "sha256:" + strings.Repeat("a", 64)}
 	image.PinnedImage = image.Image + "@" + image.Digest
-	pins.recordDockerImages([]string{image.Image}, []GHAWManifestContainer{image})
+	pins.recordDockerImages([]string{image.Image}, []lockmanifest.Container{image})
 	failure := actionpins.ResolutionFailure{Repo: "example/build", Ref: "v2", ErrorType: actionpins.ResolutionErrorTypePinNotFound}
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure, generated: true})
 	pins.recordActionResolutionFailure(pinFailure{ResolutionFailure: failure})
 	doc := yamlFinalization{
 		header:    run.headerInputs(data),
 		data:      data,
-		inventory: run.compileState.headerInventory(data, GHAWMarkdownMetadata{}),
+		inventory: run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{}),
 		content:   "env:\n  FIRST: " + selector + "\n  SECOND: ${{ secrets[vars.name] }}\n",
 	}
 
 	require.NoError(t, doc.collectSecretsAndAssembleTriggers())
 	require.NoError(t, doc.prependHeader())
 	require.Contains(t, doc.content, "# Container images used:\n#   - "+image.Image)
-	manifest, err := ExtractGHAWManifestFromLockFile(doc.content)
+	manifest, err := lockmanifest.Extract(doc.content)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	require.True(t, manifest.Admission)
-	require.Equal(t, []GHAWManifestContainer{image}, manifest.Containers)
-	require.Equal(t, []GHAWManifestResolutionFailure{
+	require.Equal(t, []lockmanifest.Container{image}, manifest.Containers)
+	require.Equal(t, []lockmanifest.ResolutionFailure{
 		{Repo: "example/build", Ref: "v2", ErrorType: "pin_not_found"},
 		{Repo: "example/source", Ref: "v1", ErrorType: "pin_not_found"},
 	}, manifest.ResolutionFailures)
 	expected := []string{selector, "${{ secrets[inputs.other] }}", "${{ secrets[vars.name] }}"}
 	require.Equal(t, expected, doc.inventory.dynamicSecretReferences)
-	require.Equal(t, normalizeDynamicSecretReferences(expected), manifest.DynamicSecretReferences)
+	require.Equal(t, lockmanifest.NormalizeDynamicSecretReferences(expected), manifest.DynamicSecretReferences)
 }

@@ -11,8 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -147,7 +148,7 @@ func TestPRCodeQualityReviewerWorkflowSafeOutputConsistency(t *testing.T) {
 		}
 	}
 
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	var manifestTools []string

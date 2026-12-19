@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
@@ -119,7 +121,7 @@ Inspect the batch in aw_context.webhook.deliveries and unique aw_context.items.
 	assert.Equal(t, []string{"cao-gateway"}, result.workflowData.Triggers.TriggerAccess.Bots)
 	lock, err := os.ReadFile(filepath.Join(dir, "webhook-test.lock.yml"))
 	require.NoError(t, err)
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.Equal(t, result.validationResult.WebhookSubscriptions, manifest.WebhookSubscriptions)
@@ -158,7 +160,7 @@ Notifications: ${{ toJSON(gateway.events) }}
 	assert.Contains(t, string(output), `"remove_label":true`)
 	lock, err := os.ReadFile(filepath.Join(dir, "gateway-commands.lock.yml"))
 	require.NoError(t, err)
-	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+	manifest, err := lockmanifest.Extract(string(lock))
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
 	assert.Equal(t, result.validationResult.WebhookSubscriptions, manifest.WebhookSubscriptions)
@@ -291,7 +293,7 @@ func TestCompileSecurityAlertRepositories(t *testing.T) {
 			}
 			lock, err := os.ReadFile(filepath.Join(root, "security-repos.lock.yml"))
 			require.NoError(t, err)
-			manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))
+			manifest, err := lockmanifest.Extract(string(lock))
 			require.NoError(t, err)
 			assert.Equal(t, subscriptions, manifest.WebhookSubscriptions)
 			assert.Contains(t, string(lock), `"repos":["bar/baz","foo/*"]`)

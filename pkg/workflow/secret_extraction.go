@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var secretLog = logger.New("workflow:secret_extraction")
@@ -17,43 +18,18 @@ type SecretExpression struct {
 	FullExpr string
 }
 
-func visitValueExpressions(value string, visit func(string, *actionslanguageservice.Expression)) {
-	spans, err := actionslanguageservice.ExtractExpressions(value)
-	if err != nil {
-		secretLog.Printf("Cannot scan complete expression value: %v", err)
-	}
-	for _, span := range spans {
-		expression, err := actionslanguageservice.ParseSyntax(span.Content)
-		if err != nil || expression == nil {
-			secretLog.Printf("Cannot inspect expression %q: %v", span.Content, err)
-			continue
-		}
-		visit(value[span.Start:span.End], expression)
-	}
-}
-
 func ExtractSecretName(value string) string {
 	var name string
-	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
-		if path, ok := leadingValueReference(expression); ok && len(path) == 2 && path[0] == "secrets" && conditions.SecretIdentifier(path[1]) && name == "" {
+	conditions.VisitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
+		if path, ok := conditions.LeadingValueReference(expression); ok && len(path) == 2 && path[0] == "secrets" && conditions.SecretIdentifier(path[1]) && name == "" {
 			name = path[1]
 		}
 	})
 	return name
 }
 
-// ExtractSecretsFromValue finds actual named references, including those in
-// function arguments and fallbacks, but not reference-like string literals.
 func ExtractSecretsFromValue(value string) map[string]string {
-	secrets := make(map[string]string)
-	visitValueExpressions(value, func(full string, expression *actionslanguageservice.Expression) {
-		for _, path := range actionslanguageservice.References(expression) {
-			if len(path) >= 2 && strings.EqualFold(path[0], "secrets") && conditions.SecretIdentifier(path[1]) {
-				secrets[path[1]] = full
-			}
-		}
-	})
-	return secrets
+	return conditions.ExtractSecretsFromValue(value)
 }
 
 func ExtractDynamicSecretReferencesFromValue(value string) []string {
@@ -94,7 +70,7 @@ func ExtractSecretsFromMap(values map[string]string) map[string]string {
 // values that must be excluded from the agent container, just like secrets.
 func ContainsJobOutputExpr(value string) bool {
 	found := false
-	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
+	conditions.VisitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
 		for _, path := range actionslanguageservice.References(expression) {
 			if conditions.ReferenceHasPrefix(path, []string{"needs"}) &&
 				(len(path) < 3 || !strings.EqualFold(path[2], "result")) {
@@ -106,25 +82,8 @@ func ContainsJobOutputExpr(value string) bool {
 	return found
 }
 
-func leadingValueReference(expression *actionslanguageservice.Expression) ([]string, bool) {
-	for expression.Kind == "logical" || expression.Kind == "binary" || expression.Kind == "group" {
-		expression = expression.Child(0)
-	}
-	return actionslanguageservice.Reference(expression)
-}
-
 func ExtractEnvExpressionsFromValue(value string) map[string]string {
-	result := make(map[string]string)
-	visitValueExpressions(value, func(full string, expression *actionslanguageservice.Expression) {
-		path, ok := leadingValueReference(expression)
-		if ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
-			existing, exists := result[path[1]]
-			if !exists || (!strings.Contains(existing, "||") && strings.Contains(full, "||")) {
-				result[path[1]] = full
-			}
-		}
-	})
-	return result
+	return conditions.ExtractEnvExpressionsFromValue(value)
 }
 
 func ExtractEnvExpressionsFromMap(values map[string]string) map[string]string {
@@ -141,30 +100,7 @@ func ExtractEnvExpressionsFromMap(values map[string]string) map[string]string {
 }
 
 func ReplaceSecretsWithShellEnvVars(value string, secrets map[string]string) string {
-	return replaceSecretsWithPrefixedEnvVars(value, secrets, "${")
-}
-
-func replaceSecretsWithPrefixedEnvVars(value string, secrets map[string]string, prefix string) string {
-	// Shared fallback expressions can name multiple secrets. Sort so the selected
-	// environment variable is deterministic.
-	for _, name := range sliceutil.SortedKeys(secrets) {
-		value = strings.ReplaceAll(value, secrets[name], prefix+name+"}")
-	}
-	return value
-}
-
-func replaceEnvExpressionsWithPrefixedEnvVars(value string, prefix string) string {
-	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
-		expression, ok := actionslanguageservice.WrappedExpression(full)
-		if !ok {
-			return full
-		}
-		path, ok := leadingValueReference(expression)
-		if ok && len(path) == 2 && path[0] == "env" && conditions.SecretIdentifier(path[1]) {
-			return prefix + path[1] + "}"
-		}
-		return full
-	})
+	return conditions.ReplaceSecretsWithPrefix(value, secrets, "${")
 }
 
 var gitHubContextExprPattern = conditions.ContextAccessPattern("github", 1, 10, true)
@@ -212,16 +148,5 @@ func formatInputNameAsEnvVar(inputName string) string {
 }
 
 func ReplaceTemplateExpressionsWithEnvVars(value string) string {
-	secrets := ExtractSecretsFromValue(value)
-	value = replaceSecretsWithPrefixedEnvVars(value, secrets, "\\${")
-	value = replaceEnvExpressionsWithPrefixedEnvVars(value, "\\${")
-	return conditions.ExpressionPattern.ReplaceAllStringFunc(value, func(full string) string {
-		expression, ok := actionslanguageservice.WrappedExpression(full)
-		if ok {
-			if path, ok := actionslanguageservice.Reference(expression); ok && len(path) == 2 && path[0] == "github" && path[1] == "workspace" {
-				return "\\${GITHUB_WORKSPACE}"
-			}
-		}
-		return full
-	})
+	return mcpconfig.ReplaceTemplateExpressionsWithEnvVars(value)
 }

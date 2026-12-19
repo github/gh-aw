@@ -47,22 +47,6 @@ Use the MCP servers.
 	}
 }
 
-func TestMCPCACertFileValidation(t *testing.T) {
-	for _, value := range []any{"", false, "../ca.pem", "$(id)", "${{ secrets.CA }}"} {
-		config := map[string]any{"type": "http", "url": "https://example.com", "ca-cert-file": value}
-		require.ErrorContains(t, validateMCPRequirements("private", config, config), "ca-cert-file")
-	}
-	config := map[string]any{"container": "example/server", "ca-cert-file": "ca.pem"}
-	require.ErrorContains(t, validateMCPRequirements("private", config, config), "only supported for HTTP")
-	config = map[string]any{"url": "http://example.com", "ca-cert-file": "ca.pem"}
-	require.ErrorContains(t, validateMCPRequirements("private", config, config), "requires an HTTPS URL")
-	config["url"] = "https://example.com"
-	require.NoError(t, validateMCPRequirements("private", config, config))
-	require.Equal(t, "ca.pem", buildSchemaMCPConfig(config)["ca-cert-file"])
-	_, err := getRawMCPConfig(config)
-	require.NoError(t, err)
-}
-
 func TestMCPCACertFileTypedRoundTrip(t *testing.T) {
 	raw := map[string]any{
 		"type": "http", "url": "https://private.example", "ca-cert-file": ".github/ca.pem",

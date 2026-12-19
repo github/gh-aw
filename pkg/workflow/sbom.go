@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/bom"
 	"go.yaml.in/yaml/v3"
 )
@@ -82,7 +84,7 @@ func collectSBOM(lock []byte, name string) (bom.Input, error) {
 	} else {
 		input.Missing = append(input.Missing, "compiler and engine lock metadata are not available")
 	}
-	manifest, err := ExtractGHAWManifestFromLockFile(text)
+	manifest, err := lockmanifest.Extract(text)
 	if err != nil {
 		return input, err
 	}
@@ -133,7 +135,7 @@ func mergeSBOMEntries(entries []bom.Entry) []bom.Entry {
 	return merged
 }
 
-func collectSBOMManifest(input *bom.Input, manifest *GHAWManifest) error {
+func collectSBOMManifest(input *bom.Input, manifest *lockmanifest.Manifest) error {
 	for _, action := range manifest.Actions {
 		entry := sbomReference(action.Repo+"@"+action.SHA, "action", "application")
 		if action.Version != "" {

@@ -73,10 +73,10 @@ func TestNativeSecretReferenceExtraction(t *testing.T) {
 	require.True(t, ContainsJobOutputExpr("${{ format('}}{0}', needs['auth']['outputs']['token']) }}"))
 	require.True(t, ContainsJobOutputExpr("${{ needs[inputs.job].outputs.token }}"))
 	require.NotContains(t,
-		replaceEnvExpressionsWithPrefixedEnvVars("${{ env['HOST'] || '}}' }}", "${"),
+		conditions.ReplaceEnvExpressionsWithPrefix("${{ env['HOST'] || '}}' }}", "${"),
 		"{{")
 	unsafeName := "${{ env['A[$(command)]'] }}"
 	require.Empty(t, ExtractEnvExpressionsFromValue(unsafeName))
-	require.Equal(t, unsafeName, replaceEnvExpressionsWithPrefixedEnvVars(unsafeName, "${"),
+	require.Equal(t, unsafeName, conditions.ReplaceEnvExpressionsWithPrefix(unsafeName, "${"),
 		"property names cannot become shell parameter syntax")
 }

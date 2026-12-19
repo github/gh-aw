@@ -1,4 +1,4 @@
-package workflow
+package lockmanifest
 
 import (
 	"encoding/json"
@@ -8,18 +8,52 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestHeaderRewritesExtractedMetadata(t *testing.T) {
+	const header = `# gh-aw-manifest: {"version":1,"secrets":[],"actions":[],"mcp_servers":[],"admission":false,"agent_metadata":{"abc":{"name":"reader"}},"metadata_refs":{"artifact:abc":{"/engine":"/metadata/agent_id"}},"metadata_errors":{"artifact:def":"invalid source"}}`
+	m, err := Extract(header)
+	require.NoError(t, err)
+	require.NotNil(t, m)
+	line, err := m.Header("", nil)
+	require.NoError(t, err)
+	require.Equal(t, header+"\n", line)
+
+	line, err = m.Header("", []MarkdownMetadataRecord{})
+	require.NoError(t, err)
+	cleared, err := Extract(line)
+	require.NoError(t, err)
+	require.NotNil(t, cleared)
+	require.Empty(t, cleared.AgentMetadata)
+	require.Empty(t, cleared.MetadataRefs)
+	require.Empty(t, cleared.MetadataErrors)
+}
+
+func TestHeaderPreservesCatalogAndEscapesExpressions(t *testing.T) {
+	m := New(nil, nil, nil, nil, "", nil, nil, false, false)
+	m.MCPServers = []MCPServer{}
+	const source = `{"engine":"copilot","value":"${{ inputs.name }}"}`
+	records := []MarkdownMetadataRecord{{
+		Kind: "artifact", SHA256: strings.Repeat("a", 64), Value: json.RawMessage(source),
+	}}
+	line, err := m.Header(`# gh-aw-metadata: {"agent_id":"copilot"}`, records)
+	require.NoError(t, err)
+	require.Equal(t, `# gh-aw-manifest: {"version":1,"secrets":[],"actions":[],"mcp_servers":[],"admission":false,"agent_metadata":{"aaaaaaaaaaaaaaaaaaaa":{"value":"\u0024{{ inputs.name }}"}},"metadata_refs":{"artifact:aaaaaaaaaaaaaaaaaaaa":{"/engine":"/metadata/agent_id"}}}`+"\n", line)
+	require.JSONEq(t, source, string(records[0].Value))
+	require.Nil(t, records[0].References)
+}
+
 func TestCompilerMarkdownMetadataOmitsEmptyProjections(t *testing.T) {
 	agentSHA := strings.Repeat("a", 64)
 	referenceSHA, errorSHA := strings.Repeat("c", 64), strings.Repeat("d", 64)
-	manifest := &GHAWManifest{MarkdownMetadata: &GHAWMarkdownMetadata{
+	manifest := &Manifest{}
+	metadata := &MarkdownMetadata{
 		Version: 2,
-		Records: []GHAWMarkdownMetadataRecord{
+		Records: []MarkdownMetadataRecord{
 			{Kind: "artifact", SHA256: agentSHA, Value: json.RawMessage(`{}`)},
 			{Kind: "artifact", SHA256: referenceSHA, Value: json.RawMessage(`null`), References: map[string]string{"": "/metadata/agent"}},
 			{Kind: "artifact", SHA256: errorSHA, Value: json.RawMessage(`null`), Error: "invalid source"},
 		},
-	}}
-	require.NoError(t, populateManifestMetadata(manifest))
+	}
+	require.NoError(t, populateManifestMetadata(manifest, metadata.Records))
 	require.Empty(t, manifest.AgentMetadata)
 	require.NotContains(t, manifest.AgentMetadata, agentSHA)
 	require.NotContains(t, manifest.AgentMetadata, referenceSHA[:20])
@@ -34,7 +68,7 @@ func TestCompilerMarkdownMetadataOmitsEmptyProjections(t *testing.T) {
 	require.NotContains(t, encoded, `"empty":true`)
 	require.NotContains(t, encoded, `"`+referenceSHA[:20]+`":null`)
 	require.NotContains(t, encoded, `"`+errorSHA[:20]+`":null`)
-	require.Len(t, manifest.MarkdownMetadata.Records, 3)
+	require.Len(t, metadata.Records, 3)
 }
 
 func TestCompilerMarkdownMetadataRejectsInvalidEmptyApprovals(t *testing.T) {
@@ -42,17 +76,18 @@ func TestCompilerMarkdownMetadataRejectsInvalidEmptyApprovals(t *testing.T) {
 		{"artifact", "invalid"}, {"artifact", strings.Repeat("A", 64)},
 		{"artifact", strings.Repeat("a", 62)}, {"unknown", strings.Repeat("a", 64)},
 	} {
-		manifest := &GHAWManifest{MarkdownMetadata: &GHAWMarkdownMetadata{
-			Version: 2, Records: []GHAWMarkdownMetadataRecord{{Kind: source.kind, SHA256: source.sha, Value: json.RawMessage(`{}`)}},
-		}}
-		require.ErrorContains(t, populateManifestMetadata(manifest), "invalid Markdown metadata")
+		manifest := &Manifest{}
+		metadata := &MarkdownMetadata{
+			Version: 2, Records: []MarkdownMetadataRecord{{Kind: source.kind, SHA256: source.sha, Value: json.RawMessage(`{}`)}},
+		}
+		require.ErrorContains(t, populateManifestMetadata(manifest, metadata.Records), "invalid Markdown metadata")
 	}
 }
 
 func TestCompilerMarkdownMetadataExtendsCollidingHashPrefixes(t *testing.T) {
 	prefix := strings.Repeat("a", 20)
 	first, second := prefix+"b"+strings.Repeat("c", 43), prefix+"c"+strings.Repeat("b", 43)
-	hashes, err := abbreviatedMetadataHashes([]GHAWMarkdownMetadataRecord{
+	hashes, err := abbreviatedMetadataHashes([]MarkdownMetadataRecord{
 		{SHA256: first}, {SHA256: second}, {SHA256: strings.Repeat("d", 64)},
 	})
 	require.NoError(t, err)
@@ -62,17 +97,17 @@ func TestCompilerMarkdownMetadataExtendsCollidingHashPrefixes(t *testing.T) {
 }
 
 func TestCompilerMarkdownMetadataReusesHeaderFields(t *testing.T) {
-	manifest := NewGHAWManifest(nil, nil, nil, nil, "", []string{"local/reader"}, nil, false, false)
-	manifest.MarkdownMetadata = &GHAWMarkdownMetadata{
+	manifest := New(nil, nil, nil, nil, "", []string{"local/reader"}, nil, false, false)
+	metadata := &MarkdownMetadata{
 		Version: 2,
-		Records: []GHAWMarkdownMetadataRecord{{
+		Records: []MarkdownMetadataRecord{{
 			SHA256: strings.Repeat("a", 64), Kind: "artifact",
 			Value: json.RawMessage(`{"engine":{"id":"copilot","model":"primary"},"skills":["local/reader"],"rate":0.25,"description":"Unique description"}`),
 		}},
 	}
 	header := `# gh-aw-metadata: {"agent_id":"copilot","agent_model":"primary"}` + "\n"
-	require.NoError(t, deduplicateMarkdownMetadata(header, manifest))
-	record := manifest.MarkdownMetadata.Records[0]
+	require.NoError(t, deduplicateMarkdownMetadata(header, manifest, metadata.Records))
+	record := metadata.Records[0]
 	require.JSONEq(t, `{"engine":{},"rate":0.25,"description":"Unique description"}`, string(record.Value))
 	require.Equal(t, map[string]string{
 		"/engine/id":    "/metadata/agent_id",

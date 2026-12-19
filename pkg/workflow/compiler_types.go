@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 var logTypes = logger.New("workflow:compiler_types")
@@ -101,7 +102,7 @@ type compilerInputs struct {
 	split                  bool                               // Emit the central reusable workflow and caller contract
 	splitSet               bool                               // Explicit mode overrides the existing lock
 	inlinePrompt           bool                               // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
-	priorManifests         map[string]*GHAWManifest           // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
+	priorManifests         map[string]*lockmanifest.Manifest  // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
 	requireDocker          bool                               // If true, fail validation when Docker is not available instead of silently skipping
 	requireSelfHosted      bool                               // If true, validate that every generated job selects a self-hosted runner
 	ghesCompatFromCLI      bool                               // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
@@ -161,7 +162,7 @@ type CompileResult struct {
 	LockFileChanged          bool `json:"-"` // Actual write, independent of subsequent CLI validation.
 	WorkQueue                workqueueslice.Bound
 	DynamicSecretReferences  []string
-	ActionResolutionFailures []GHAWManifestResolutionFailure
+	ActionResolutionFailures []lockmanifest.ResolutionFailure
 	CompiledVersion          string
 	RuntimeRequirements      []RuntimeRequirement
 	FrontmatterHash          string
@@ -195,7 +196,7 @@ type pinEvidence struct {
 	generatedActionRefs      map[string]struct{}
 	actionResolutionFailures []pinFailure
 	dockerImages             []string
-	dockerImagePins          []GHAWManifestContainer
+	dockerImagePins          []lockmanifest.Container
 }
 
 // Standalone lint calls have no generated inventory.

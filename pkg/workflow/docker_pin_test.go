@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
@@ -202,7 +204,7 @@ func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
 	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	assert.Contains(t, images, isolatedLSPImage)
-	assert.Contains(t, imagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, lockmanifest.Container{
 		Image:       "node:24-bookworm-slim",
 		PinnedImage: isolatedLSPImage,
 	})
@@ -251,10 +253,10 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	assert.NotContains(t, images, mappedSquid, "project mapping must not replace an authoritative AWF manifest role")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/squid:0.28.4", "default squid image should not be collected when overridden")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/agent:0.28.4", "default agent image should not be collected when overridden")
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAgent})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedAlpine})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedSquid})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedAgent})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedAPIProxy})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: mappedAlpine})
 }
 
 func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *testing.T) {
@@ -287,8 +289,8 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 
 	assert.Contains(t, images, pinnedSquid, "AWF must predownload its authoritative manifest reference")
 	assert.Contains(t, images, mappedMCP, "the colliding non-AWF container must still use its project mapping")
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedMCP})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedSquid})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: mappedMCP})
 }
 
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
@@ -366,7 +368,7 @@ func TestCollectDockerImages_SafeOutputsAddsGhAwNodeImage(t *testing.T) {
 	assert.Contains(t, images, pinnedGhAwNodeImage,
 		"safe-outputs should add the gh-aw-node container image to the Docker pull list")
 	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
-	assert.Contains(t, imagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, lockmanifest.Container{
 		Image:       constants.DefaultGhAwNodeImage,
 		Digest:      ghAwNodePin.Digest,
 		PinnedImage: ghAwNodePin.PinnedImage,
@@ -388,13 +390,13 @@ func TestMergeDockerImages(t *testing.T) {
 	assert.Equal(t, []string{"image-a", "image-b", "image-c"}, result, "deduplicated merge")
 }
 
-// TestMergeDockerImagePins verifies deduplication when merging two GHAWManifestContainer slices.
+// TestMergeDockerImagePins verifies deduplication when merging two lockmanifest.Container slices.
 func TestMergeDockerImagePins(t *testing.T) {
-	existing := []GHAWManifestContainer{
+	existing := []lockmanifest.Container{
 		{Image: "image-a", Digest: "sha256:aaa"},
 		{Image: "image-b"},
 	}
-	newPins := []GHAWManifestContainer{
+	newPins := []lockmanifest.Container{
 		{Image: "image-b", Digest: "sha256:bbb"}, // duplicate — should not replace existing
 		{Image: "image-c", Digest: "sha256:ccc"},
 	}
