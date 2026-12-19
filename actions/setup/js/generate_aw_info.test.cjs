@@ -258,7 +258,8 @@ describe("generate_aw_info.cjs", () => {
     const signature = `sha256:${"c".repeat(64)}`;
     vi.stubEnv("GH_AW_SPLIT_SIGNATURE", signature);
     vi.stubEnv("GH_AW_SPLIT_FORMAT_VERSION", "1");
-    vi.stubEnv("GH_AW_SPLIT_CALLEE_VERSION", "v2.0.0");
+    vi.stubEnv("GH_AW_SPLIT_CALLEE_VERSION", "v1.9.9");
+    vi.stubEnv("GH_AW_INFO_CLI_VERSION", "v2.0.0");
     vi.stubEnv("GITHUB_WORKFLOW_SHA", "b".repeat(40));
     await main(mockCore, mockContext);
     expect(JSON.parse(fs.readFileSync(awInfoPath, "utf8"))).toMatchObject({
@@ -267,6 +268,23 @@ describe("generate_aw_info.cjs", () => {
       split_callee_version: "v2.0.0",
       workflow_sha: "a".repeat(40),
     });
+  });
+
+  it("ignores the legacy split callee version when the CLI version is absent", async () => {
+    const signature = `sha256:${"c".repeat(64)}`;
+    vi.stubEnv("GH_AW_SPLIT_SIGNATURE", signature);
+    vi.stubEnv("GH_AW_SPLIT_FORMAT_VERSION", "1");
+    vi.stubEnv("GH_AW_SPLIT_CALLEE_VERSION", "v1.9.9");
+    delete process.env.GH_AW_INFO_CLI_VERSION;
+
+    await main(mockCore, mockContext);
+
+    const info = JSON.parse(fs.readFileSync(awInfoPath, "utf8"));
+    expect(info).toMatchObject({
+      split_signature: signature,
+      split_format_version: 1,
+    });
+    expect(info).not.toHaveProperty("split_callee_version");
   });
 
   it("records the executing reusable workflow separately from its caller in the same run", async () => {
