@@ -9,7 +9,7 @@
 // This file contains validation details used by entry points in
 // mcp_config_validation.go.
 
-package workflow
+package mcpconfig
 
 import (
 	"fmt"
@@ -26,7 +26,7 @@ var mcpPropertyValidationLog = logger.New("workflow:mcp_property_validation")
 func validateStringProperty(toolName, propertyName string, value any, exists bool) error {
 	field := fmt.Sprintf("mcp-servers.%s.%s", toolName, propertyName)
 	if !exists {
-		return NewValidationError(
+		return newValidationError(
 			field,
 			"",
 			fmt.Sprintf("missing required property '%s'; expected this field in MCP configuration", propertyName),
@@ -34,7 +34,7 @@ func validateStringProperty(toolName, propertyName string, value any, exists boo
 		)
 	}
 	if _, ok := value.(string); !ok {
-		return NewValidationError(
+		return newValidationError(
 			field,
 			fmt.Sprintf("%v", value),
 			fmt.Sprintf("'%s' must be a string, got %T", propertyName, value),
@@ -45,11 +45,11 @@ func validateStringProperty(toolName, propertyName string, value any, exists boo
 }
 
 // validateMCPRequirements validates the specific requirements for MCP configuration
-func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConfig map[string]any) error {
+func validateMCPRequirements(toolName string, toolConfig map[string]any) error {
 	mcpPropertyValidationLog.Printf("Validating MCP requirements for tool: %s", toolName)
 
 	// Validate 'type' property - allow inference from other fields
-	mcpType, hasType := mcpConfig["type"]
+	mcpType, hasType := toolConfig["type"]
 	var typeStr string
 
 	if hasType {
@@ -57,7 +57,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 		var ok bool
 		typeStr, ok = mcpType.(string)
 		if !ok {
-			return NewValidationError(
+			return newValidationError(
 				fmt.Sprintf("mcp-servers.%s.type", toolName),
 				fmt.Sprintf("%v", mcpType),
 				fmt.Sprintf("'type' must be a string, got %T. Valid types per MCP Gateway Specification: stdio, http. Note: 'local' is accepted for backward compatibility and treated as 'stdio'", mcpType),
@@ -67,9 +67,9 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 		mcpPropertyValidationLog.Printf("Tool %s: explicit MCP type=%s", toolName, typeStr)
 	} else {
 		// Infer type from presence of fields
-		typeStr = inferMCPType(mcpConfig)
+		typeStr = inferMCPType(toolConfig)
 		if typeStr == "" {
-			return NewValidationError(
+			return newValidationError(
 				"mcp-servers."+toolName,
 				"",
 				"unable to determine MCP type: expected 'type' or one of 'url', 'command', 'container'",
@@ -89,7 +89,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 
 	// Validate type is one of the supported types
 	if !parser.IsMCPType(typeStr) {
-		return NewValidationError(
+		return newValidationError(
 			fmt.Sprintf("mcp-servers.%s.type", toolName),
 			typeStr,
 			"'type' must be one of: stdio, http. Note: 'local' is accepted for backward compatibility and treated as 'stdio'",
@@ -104,11 +104,11 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 	switch typeStr {
 	case "http":
 		// HTTP type requires 'url' property
-		url, hasURL := mcpConfig["url"]
+		url, hasURL := toolConfig["url"]
 
 		// HTTP type cannot use container field
-		if _, hasContainer := mcpConfig["container"]; hasContainer {
-			return NewValidationError(
+		if _, hasContainer := toolConfig["container"]; hasContainer {
+			return newValidationError(
 				fmt.Sprintf("mcp-servers.%s.container", toolName),
 				"container",
 				"HTTP MCP configuration cannot use 'container'; expected URL-based HTTP configuration",
@@ -118,7 +118,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 
 		// HTTP type cannot use mounts field (MCP Gateway v0.1.5+)
 		if _, hasMounts := toolConfig["mounts"]; hasMounts {
-			return NewValidationError(
+			return newValidationError(
 				fmt.Sprintf("mcp-servers.%s.mounts", toolName),
 				"mounts",
 				"expected HTTP MCP configuration without mounts",
@@ -130,7 +130,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 		if authRaw, hasAuth := toolConfig["auth"]; hasAuth {
 			authMap, ok := authRaw.(map[string]any)
 			if !ok {
-				return NewValidationError(
+				return newValidationError(
 					fmt.Sprintf("mcp-servers.%s.auth", toolName),
 					fmt.Sprintf("%v", authRaw),
 					"expected 'auth' to be an object",
@@ -139,7 +139,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 			}
 			authType, hasAuthType := authMap["type"]
 			if !hasAuthType {
-				return NewValidationError(
+				return newValidationError(
 					fmt.Sprintf("mcp-servers.%s.auth.type", toolName),
 					"",
 					"'auth.type' is required for HTTP auth configuration",
@@ -148,7 +148,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 			}
 			authTypeStr, ok := authType.(string)
 			if !ok || authTypeStr == "" {
-				return NewValidationError(
+				return newValidationError(
 					fmt.Sprintf("mcp-servers.%s.auth.type", toolName),
 					fmt.Sprintf("%v", authType),
 					"'auth.type' must be a non-empty string",
@@ -156,7 +156,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 				)
 			}
 			if authTypeStr != "github-oidc" {
-				return NewValidationError(
+				return newValidationError(
 					fmt.Sprintf("mcp-servers.%s.auth.type", toolName),
 					authTypeStr,
 					fmt.Sprintf("'auth.type' value %q is not supported; expected 'github-oidc'", authTypeStr),
@@ -173,7 +173,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 	case "stdio":
 		// stdio type does not support auth (auth is only valid for HTTP servers)
 		if _, hasAuth := toolConfig["auth"]; hasAuth {
-			return NewValidationError(
+			return newValidationError(
 				fmt.Sprintf("mcp-servers.%s.auth", toolName),
 				"auth",
 				"'auth' is only supported for HTTP servers (type: 'http')",
@@ -182,11 +182,11 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 		}
 
 		// stdio type requires either 'command' or 'container' property (but not both)
-		command, hasCommand := mcpConfig["command"]
-		container, hasContainer := mcpConfig["container"]
+		command, hasCommand := toolConfig["command"]
+		container, hasContainer := toolConfig["container"]
 
 		if hasCommand && hasContainer {
-			return NewValidationError(
+			return newValidationError(
 				"mcp-servers."+toolName,
 				"command + container",
 				"cannot specify both 'container' and 'command'; expected exactly one of them for stdio MCP servers",
@@ -203,7 +203,7 @@ func validateMCPRequirements(toolName string, mcpConfig map[string]any, toolConf
 				return err
 			}
 		} else {
-			return NewValidationError(
+			return newValidationError(
 				"mcp-servers."+toolName,
 				"",
 				"must specify either 'command' or 'container' for stdio MCP servers",
@@ -266,18 +266,6 @@ func buildSchemaMCPConfig(toolConfig map[string]any) map[string]any {
 			result[field] = value
 		}
 	}
-	// If 'type' is not present, infer it from other fields so the schema's
-	// if/then conditions do not fire vacuously and reject valid inferred-type configs.
-	//
-	// Why this is necessary: the JSON Schema draft-07 `properties` keyword is
-	// vacuously satisfied when the checked property is absent. This means the
-	// `if {"properties": {"type": {"enum": ["stdio"]}}}` condition evaluates to
-	// true even when 'type' is not in the config, causing the stdio `then` clause
-	// (requiring command/container) to apply unexpectedly for HTTP-only configs.
-	// Injecting the inferred type before schema validation ensures the correct
-	// if/then branch fires. When inference is not possible (empty string returned),
-	// the map is left without a 'type'; the schema's anyOf constraint will then
-	// report a clear "missing required property" error on its own.
 	if _, hasType := result["type"]; !hasType {
 		if inferred := inferMCPType(result); inferred != "" {
 			result["type"] = inferred

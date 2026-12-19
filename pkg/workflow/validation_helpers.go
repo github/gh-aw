@@ -7,7 +7,6 @@
 // # Available Helper Functions
 //
 //   - validateIntRange() - Validates that an integer value is within a specified range
-//   - validateMountStringFormat() - Parses and validates a "source:dest:mode" mount string
 //   - containsTrigger() - Reports whether an 'on:' section includes a named trigger
 //
 // # Design Rationale
@@ -25,7 +24,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -79,102 +77,6 @@ func validateIntRange(value, min, max int, fieldName string) error {
 		return fmt.Errorf("%s must be between %d and %d, got %d. Expected an integer in this inclusive range. Example:\n%s",
 			fieldName, min, max, value, nestedYAMLExample(fieldName, min))
 	}
-	return nil
-}
-
-// validateMountStringFormat parses a mount string and validates its basic format.
-// Expected format: "source:destination:mode" where mode is "ro" or "rw".
-// Returns (source, dest, mode, nil) on success, or ("", "", "", error) on failure.
-// The error message describes which aspect of the format is invalid.
-// Callers are responsible for wrapping the error with context-appropriate error types.
-func validateMountStringFormat(mount string) (source, dest, mode string, err error) {
-	parts := strings.Split(mount, ":")
-	if len(parts) != 3 {
-		validationHelpersLog.Printf("Invalid mount format: %q (expected 3 colon-separated parts, got %d)", mount, len(parts))
-		return "", "", "", errors.New("must follow 'source:destination:mode' format with exactly 3 colon-separated parts. Expected three colon-separated values: source, destination, and mode. Example: /host/path:/container/path:ro")
-	}
-	mode = parts[2]
-	if mode != "ro" && mode != "rw" {
-		validationHelpersLog.Printf("Invalid mount mode: %q in %q (must be 'ro' or 'rw')", mode, mount)
-		return parts[0], parts[1], parts[2], fmt.Errorf("mode must be 'ro' or 'rw', got %q. Expected one of: ro, rw. Example: /host/path:/container/path:ro", mode)
-	}
-	validationHelpersLog.Printf("Valid mount: source=%s, dest=%s, mode=%s", parts[0], parts[1], mode)
-	return parts[0], parts[1], parts[2], nil
-}
-
-// mountValidationKind classifies the result of parsing and validating a mount entry.
-// Callers use it to translate shared parsing results into context-specific errors
-// without re-implementing format, mode, and empty-path branching.
-type mountValidationKind int
-
-const (
-	// mountValidationOK indicates the mount parsed successfully and both paths are non-empty.
-	mountValidationOK mountValidationKind = iota
-	// mountValidationFormatError indicates the mount did not have exactly three colon-separated parts.
-	mountValidationFormatError
-	// mountValidationModeError indicates the mount mode was present but not one of "ro" or "rw".
-	mountValidationModeError
-	// mountValidationEmptySource indicates the mount source path was empty after successful parsing.
-	mountValidationEmptySource
-	// mountValidationEmptyDestination indicates the mount destination path was empty after successful parsing.
-	mountValidationEmptyDestination
-)
-
-// mountParts contains the parsed components of a mount string.
-// Fields may still be populated when validation fails after parsing, such as for
-// invalid modes or empty source/destination paths.
-type mountParts struct {
-	source string
-	dest   string
-	mode   string
-}
-
-// parseMountEntry parses a mount string and classifies the validation result.
-// It returns the parsed parts together with a mountValidationKind so callers can
-// map the shared result to their own error constructors. On format errors the
-// returned parts are empty; on mode and empty-path errors any successfully parsed
-// fields are preserved in mountParts.
-func parseMountEntry(mount string) (mountParts, mountValidationKind) {
-	source, dest, mode, err := validateMountStringFormat(mount)
-	if err != nil {
-		if source == "" && dest == "" && mode == "" {
-			return mountParts{}, mountValidationFormatError
-		}
-		return mountParts{source: source, dest: dest, mode: mode}, mountValidationModeError
-	}
-	if source == "" {
-		return mountParts{source: source, dest: dest, mode: mode}, mountValidationEmptySource
-	}
-	if dest == "" {
-		return mountParts{source: source, dest: dest, mode: mode}, mountValidationEmptyDestination
-	}
-	return mountParts{source: source, dest: dest, mode: mode}, mountValidationOK
-}
-
-// validateMountEntries applies shared mount parsing and classification across
-// callers while allowing each caller to preserve its own logging and error
-// construction. onValid may be nil. onInvalid must be non-nil and must return
-// a non-nil error for all non-OK mountValidationKind values.
-func validateMountEntries(mounts []string, onValid func(int, mountParts), onInvalid func(int, string, mountParts, mountValidationKind) error) error {
-	if onInvalid == nil {
-		return errors.New("internal error: onInvalid callback must not be nil. Expected a callback that returns an error for each invalid mount entry. Example: provide an onInvalid callback that returns an error for non-OK mount kinds")
-	}
-
-	for i, mount := range mounts {
-		parts, kind := parseMountEntry(mount)
-		if kind == mountValidationOK {
-			if onValid != nil {
-				onValid(i, parts)
-			}
-			continue
-		}
-		err := onInvalid(i, mount, parts, kind)
-		if err == nil {
-			return fmt.Errorf("internal error: onInvalid callback returned nil for mount kind %d. Expected a non-nil error for invalid mount kinds. Example: return an error like \"safe-outputs.mounts[0] has an invalid entry\" when kind is invalid", kind)
-		}
-		return err
-	}
-
 	return nil
 }
 

@@ -11,7 +11,18 @@ the workflow compiler. They serve different consumers:
   container entrypoint with the original arguments. Never write this result back
   into the declaration.
 
-The compiler still owns import precedence, grants, image pinning and rendering.
+## Validation
+
+Use `ValidateServerNames` on merged keys before extracting tool timeouts.
+Call `ValidateServer` on each custom server's authored settings, not the
+normalized connection. It checks properties and connection requirements
+(including mounts) before schema validation, then returns expression warnings.
+This keeps a misplaced HTTP mount from becoming a generic schema error.
+
+The compiler owns import precedence, built-in tool checks, counted warnings,
+network policy, engine and gateway compatibility, grants, image pinning and
+rendering. Built-ins only pass their argument and mount fields to expression
+diagnostics.
 
 ## Expression handling
 

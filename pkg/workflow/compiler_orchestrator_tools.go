@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 )
 
 var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
@@ -250,8 +251,8 @@ func (c *Compiler) resolveToolsConfiguration(
 	if hasLSPMCP {
 		tools[lsp.FieldName] = lspMCP
 	}
-	if err := validateMCPServerNames(tools); err != nil {
-		return nil, err
+	if err := mcpconfig.ValidateServerNames(tools); err != nil {
+		return nil, wrapMCPValidationError(err)
 	}
 	githubToolExplicit := hasExplicitGitHubTool(tools, topTools)
 	toolsTimeout, toolsStartupTimeout, err := c.extractToolTimeouts(tools)
