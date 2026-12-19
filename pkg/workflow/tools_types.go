@@ -33,19 +33,6 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	return model.MCPServerConfigToMap(config)
 }
 
-func decodeMCPServerInventory(servers map[string]any) map[string]*MCPServerConfig {
-	inventory := make(map[string]*MCPServerConfig, len(servers))
-	for name, value := range servers {
-		if config, ok := value.(map[string]any); ok {
-			parsed := parseMCPServerConfig(config)
-			inventory[name] = &parsed
-		} else {
-			inventory[name] = nil
-		}
-	}
-	return inventory
-}
-
 type (
 	GitHubToolName     = model.GitHubToolName
 	GitHubAllowedTools = model.GitHubAllowedTools

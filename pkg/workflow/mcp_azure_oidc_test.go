@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +101,7 @@ func TestMCPAzureOIDCAuthRendering(t *testing.T) {
 	typed, err := ParseToolsConfig(map[string]any{"azure": tool})
 	require.NoError(t, err)
 	roundTrip := mcpServerConfigToMap(typed.Custom["azure"])
-	config, err := getMCPConfig(roundTrip, "azure")
+	config, err := mcpconfig.DecodeConnection(roundTrip, "azure")
 	require.NoError(t, err)
 	require.Equal(t, "tenant", config.Auth.AzureTenantID)
 
@@ -127,7 +128,7 @@ func TestMCPAzureOIDCExpressionRoundTrip(t *testing.T) {
 			"azure-scope": "https://example.com/\"$(printf unsafe)`printf unsafe`",
 		},
 	}
-	config, err := getMCPConfig(tool, "azure")
+	config, err := mcpconfig.DecodeConnection(tool, "azure")
 	require.NoError(t, err)
 	var output strings.Builder
 	require.NoError(t, renderSharedMCPConfig(&output, "azure", tool, MCPConfigRenderer{Format: "json"}))
