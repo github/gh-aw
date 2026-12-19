@@ -25,17 +25,28 @@ on:
         description: Release identifier
         type: string
         required: true
+      dispatch_ref:
+        description: Worker data
+        type: string
+        required: true
+      DISPATCH_REF_2:
+        description: More worker data
+        type: string
 ---
 Process the release.
 `), 0644))
 	require.NoError(t, NewCompiler().CompileWorkflow(worker))
 
+	legacy := filepath.Join(dir, "legacy.md")
+	require.NoError(t, os.WriteFile(legacy, []byte("---\non:\n  workflow_dispatch:\n    inputs:\n      message:\n        type: string\n---\nProcess the message.\n"), 0644))
+	require.NoError(t, NewCompiler().CompileWorkflow(legacy))
+
 	for _, tc := range []struct {
 		name     string
 		dispatch string
 	}{
-		{"implicit allowlist", "dispatch-workflow: [worker]"},
-		{"allowlisted override", "dispatch-workflow:\n    workflows: [worker]\n    allowed-refs: [main, branches/*]"},
+		{"implicit allowlist", "dispatch-workflow: [worker, legacy]"},
+		{"allowlisted override", "dispatch-workflow:\n    workflows: [worker, legacy]\n    allowed-refs: [main, branches/*]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			caller := filepath.Join(dir, "caller.md")

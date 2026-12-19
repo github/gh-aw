@@ -517,17 +517,31 @@ func TestGenerateDispatchWorkflowToolWithAllowedRefs(t *testing.T) {
 func TestGenerateDispatchWorkflowToolRefAliasCollision(t *testing.T) {
 	tool := generateDispatchWorkflowTool("worker", map[string]any{
 		"ref":            map[string]any{"type": "boolean", "required": true},
-		"dispatch-ref":   map[string]any{"type": "number", "required": true},
-		"dispatch-ref-2": map[string]any{"type": "string"},
+		"dispatch_ref":   map[string]any{"type": "number", "required": true},
+		"DISPATCH_REF_2": map[string]any{"type": "string"},
 	}, []string{"main"}, false)
 
 	assert.Equal(t, "dispatch-ref-3", tool["_dispatch_ref_parameter"])
 	schema := tool["inputSchema"].(map[string]any)
-	assert.Equal(t, []string{"dispatch-ref", "ref"}, schema["required"])
+	assert.Equal(t, []string{"dispatch_ref", "ref"}, schema["required"])
 	properties := schema["properties"].(map[string]any)
 	assert.Equal(t, "boolean", properties["ref"].(map[string]any)["type"])
-	assert.Equal(t, "number", properties["dispatch-ref"].(map[string]any)["type"])
+	assert.Equal(t, "number", properties["dispatch_ref"].(map[string]any)["type"])
+	assert.Equal(t, "string", properties["DISPATCH_REF_2"].(map[string]any)["type"])
 	assert.Equal(t, "string", properties["dispatch-ref-3"].(map[string]any)["type"])
+}
+
+func TestGenerateDispatchWorkflowToolNormalizedRefInput(t *testing.T) {
+	tool := generateDispatchWorkflowTool("worker", map[string]any{
+		"REF": map[string]any{"type": "boolean", "required": true},
+	}, []string{"main"}, false)
+
+	assert.Equal(t, "dispatch-ref", tool["_dispatch_ref_parameter"])
+	schema := tool["inputSchema"].(map[string]any)
+	assert.Equal(t, []string{"REF"}, schema["required"])
+	properties := schema["properties"].(map[string]any)
+	assert.Equal(t, "boolean", properties["REF"].(map[string]any)["type"])
+	assert.Equal(t, "string", properties["dispatch-ref"].(map[string]any)["type"])
 }
 
 // TestGenerateDispatchWorkflowToolNoRefWithoutAllowedRefs tests that no 'ref' property

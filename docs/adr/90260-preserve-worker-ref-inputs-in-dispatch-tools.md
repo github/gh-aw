@@ -8,18 +8,18 @@
 
 ### Context
 
-Each dispatch-workflow tool exposes the target worker's `workflow_dispatch` inputs as tool arguments. When `allowed-refs` is configured, the tool also accepts a branch or tag override.
+Each dispatch-workflow tool exposes the target worker's `workflow_dispatch` inputs as tool arguments. The tool also accepts a branch or tag override subject to `allowed-refs`, which defaults to the repository's default branch when omitted.
 
-Before this change, the override was named `ref`, and the tool loader consumed every `ref` argument as the dispatch override. A worker that declares its own `ref` input therefore never received that value in `inputs.ref`. Without `allowed-refs`, a nonempty value was sent as a top-level ref and rejected. Issue #90246 reports this behavior, and this PR closes it.
+Before this change, the override was named `ref`, and the tool loader consumed every `ref` argument as the dispatch override. A worker that declares its own `ref` input therefore never received that value in `inputs.ref`. A value not matching the explicit or implicit allowlist was rejected as a dispatch ref. Issue #90246 reports this behavior, and this PR closes it.
 
 A flat argument object cannot carry two different meanings for the name `ref`: worker data and the dispatch branch selector.
 
 ### Decision
 
 - When a worker declares an input named `ref`, the generated tool treats `ref` as worker data and forwards it as `inputs.ref`.
-- When `allowed-refs` is configured, the dispatch branch override uses `dispatch-ref`. If the worker already declares `dispatch-ref`, the override uses the first unused numbered name (`dispatch-ref-2`, `dispatch-ref-3`, and so on). The override is still validated against the existing allowlist.
-- When `allowed-refs` is not configured and the worker declares `ref`, the tool exposes no override parameter.
-- Workers without a `ref` input keep the existing `ref` override and calling convention.
+- The same separation applies to other spellings that normalize to `ref`, such as `REF`. The dispatch branch override then uses `dispatch-ref`. If that name collides with a worker input after MCP normalization (lowercase, with hyphens converted to underscores), the override uses the first noncolliding numbered name (`dispatch-ref-2`, `dispatch-ref-3`, and so on). The override is still validated against the explicit or implicit allowlist.
+- If the effective allowlist is empty, the tool exposes no override parameter for a worker that declares `ref`.
+- Workers without an input that normalizes to `ref` keep the existing `ref` override and calling convention.
 
 The generator records the chosen override argument name in `_dispatch_ref_parameter`. The loader reads that name, maps the argument to the top-level dispatch `ref`, and removes it from the workflow inputs.
 
@@ -43,5 +43,5 @@ The generator records the chosen override argument name in `_dispatch_ref_parame
 
 ### Verification Evidence
 
-- `TestDispatchWorkflowRefInputContract` compiles a worker with a required `ref` input and checks the dispatch request for the default and allowlisted-override cases.
-- `TestGenerateDispatchWorkflowToolRefAliasCollision` checks alias selection when `ref` and `dispatch-ref` are already declared.
+- `TestDispatchWorkflowRefInputContract` passes compiled tools through MCP normalization, the loader, and the dispatch handler for default, allowed, and disallowed refs, including a legacy caller.
+- `TestGenerateDispatchWorkflowToolRefAliasCollision` checks normalized alias selection, including numbered names.

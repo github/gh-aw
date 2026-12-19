@@ -224,12 +224,17 @@ func generateDispatchWorkflowTool(workflowName string, workflowInputs map[string
 		})
 	}
 
+	normalizedProperties := make(map[string]bool, len(properties))
+	for name := range properties {
+		normalizedProperties[strings.ToLower(strings.ReplaceAll(name, "-", "_"))] = true
+	}
+
 	refParameter := "ref"
-	if _, hasRefInput := properties["ref"]; hasRefInput {
+	if normalizedProperties["ref"] {
 		refParameter = ""
 		if len(allowedRefs) > 0 {
 			refParameter = "dispatch-ref"
-			for suffix := 2; properties[refParameter] != nil; suffix++ {
+			for suffix := 2; normalizedProperties[strings.ToLower(strings.ReplaceAll(refParameter, "-", "_"))]; suffix++ {
 				refParameter = fmt.Sprintf("dispatch-ref-%d", suffix)
 			}
 		}
