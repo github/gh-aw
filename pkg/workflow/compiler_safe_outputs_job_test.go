@@ -2218,7 +2218,6 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 		expectTokenInSteps     string // expected token expression in upload job steps
 		expectAppTokenMintStep bool   // expect a GitHub App token minting step in upload job
 		safeOutputsGitHubToken string
-		safeOutputsGitHubApp   *GitHubAppConfig
 	}{
 		{
 			name: "default config creates separate upload job with static token computed directly",
@@ -2246,15 +2245,6 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 			expectUploadJob:        true,
 			expectTokenInSteps:     "${{ secrets.SO_TOKEN }}",
 			safeOutputsGitHubToken: "${{ secrets.SO_TOKEN }}",
-		},
-		{
-			name: "safe-outputs GitHub App does not leak step token into upload job",
-			config: &CreateCodeScanningAlertsConfig{
-				BaseSafeOutputConfig: BaseSafeOutputConfig{},
-			},
-			expectUploadJob:      true,
-			expectTokenInSteps:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputsGitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
 		},
 		{
 			name: "checkout with github-app mints a fresh app token in the upload job",
@@ -2306,7 +2296,6 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					CreateCodeScanningAlerts: tt.config,
 					GitHubToken:              tt.safeOutputsGitHubToken,
-					GitHubApp:                tt.safeOutputsGitHubApp,
 				},
 				Checkout: checkoutslice.Resolved{Entries: tt.checkoutConfigs},
 			}
@@ -2445,6 +2434,88 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					"staged mode: safe_outputs must not export sarif_file")
 				assert.NotContains(t, safeOutputsJob.Outputs, "checkout_token",
 					"staged mode: safe_outputs must not export checkout_token")
+			}
+		})
+	}
+}
+
+func TestCreateCodeScanningAlertUploadJobCompiledCredentials(t *testing.T) {
+	const checkoutToken = "${{ secrets.READ_ONLY_CHECKOUT_TOKEN }}"
+	const appToken = "${{ steps.upload-sarif-app-token.outputs.token }}"
+	const sharedApp = `  github-app:
+    client-id: ${{ vars.SHARED_APP_ID }}
+    private-key: ${{ secrets.SHARED_APP_KEY }}
+`
+	const scanningApp = `    github-app:
+      client-id: ${{ vars.SCANNING_APP_ID }}
+      private-key: ${{ secrets.SCANNING_APP_KEY }}
+`
+	const sharedToken = `  github-token: ${{ secrets.SHARED_UPLOAD_TOKEN }}
+`
+	const scanningToken = `    github-token: ${{ secrets.SCANNING_UPLOAD_TOKEN }}
+`
+	for _, tt := range []struct {
+		name, sharedConfig, scanningConfig, wantToken, wantApp string
+	}{
+		{"handler App overrides shared App", sharedApp, scanningApp, appToken, "SCANNING"},
+		{"inherits shared App", sharedApp, "", appToken, "SHARED"},
+		{"optional App falls back to checkout token", sharedApp + "    ignore-if-missing: true\n", "", "${{ steps.upload-sarif-app-token.outputs.token || secrets.READ_ONLY_CHECKOUT_TOKEN }}", "SHARED"},
+		{"handler token overrides shared token and App", sharedToken + sharedApp, scanningToken, "${{ secrets.SCANNING_UPLOAD_TOKEN }}", ""},
+		{"shared token overrides handler App", sharedToken, scanningApp, "${{ secrets.SHARED_UPLOAD_TOKEN }}", ""},
+		{"uses checkout token without output credentials", "", "", checkoutToken, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			workflowPath := filepath.Join(t.TempDir(), "scan.md")
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+checkout:
+  github-token: ` + checkoutToken + `
+safe-outputs:
+` + tt.sharedConfig + `  create-code-scanning-alert:
+` + tt.scanningConfig + `---
+
+Report code scanning findings.
+`
+			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			compiled, err := os.ReadFile(filepath.Join(filepath.Dir(workflowPath), "scan.lock.yml"))
+			require.NoError(t, err)
+			var workflow struct {
+				Jobs map[string]struct {
+					Steps []struct {
+						ID   string            `yaml:"id"`
+						Uses string            `yaml:"uses"`
+						With map[string]string `yaml:"with"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
+			job, ok := workflow.Jobs[string(constants.UploadCodeScanningJobName)]
+			require.True(t, ok, "expected dedicated SARIF upload job")
+			var checkout, upload, mint map[string]string
+			for _, step := range job.Steps {
+				switch {
+				case strings.HasPrefix(step.Uses, "actions/checkout@"):
+					checkout = step.With
+				case strings.HasPrefix(step.Uses, "github/codeql-action/upload-sarif@"):
+					require.Equal(t, tt.wantApp != "", mint != nil, "mint step must precede upload when needed")
+					upload = step.With
+				case strings.HasPrefix(step.Uses, "actions/create-github-app-token@"):
+					assert.Equal(t, "upload-sarif-app-token", step.ID)
+					mint = step.With
+				}
+			}
+			assert.Equal(t, checkoutToken, checkout["token"])
+			assert.Equal(t, tt.wantToken, upload["token"])
+			if tt.wantApp == "" {
+				assert.Nil(t, mint, "explicit tokens and checkout fallback must not require an App mint")
+			} else {
+				assert.Equal(t, "${{ vars."+tt.wantApp+"_APP_ID }}", mint["client-id"])
+				assert.Equal(t, "${{ secrets."+tt.wantApp+"_APP_KEY }}", mint["private-key"])
+				assert.Equal(t, "write", mint["permission-security-events"])
+				assert.Equal(t, "read", mint["permission-actions"])
 			}
 		})
 	}

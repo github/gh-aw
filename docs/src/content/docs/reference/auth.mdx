@@ -675,6 +675,8 @@ When you configure `github-app:` for safe outputs, tokens are minted with permis
 
 For workflows that need different permission sets for different safe outputs, configure a handler-specific override under the output type itself. A handler-level `github-app` mints a dedicated installation token for that handler only, while outputs without an override continue to inherit the top-level `safe-outputs.github-app` fallback.
 
+For `create-code-scanning-alert`, the separate SARIF upload job uses an explicit `github-token` on the output first, then one on `safe-outputs`. If neither is set, it mints a fresh token for the output's GitHub App or, if none is set, the shared safe-outputs App. The App token is used for the upload, not for restoring the checkout.
+
 ```yaml wrap
 safe-outputs:
   github-app:

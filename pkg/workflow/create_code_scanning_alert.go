@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	stdcmp "cmp"
 	"fmt"
 	"path"
 	"strings"
@@ -103,17 +104,33 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 		restoreToken = resolveStaticCheckoutToken(data.SafeOutputs, checkoutMgr)
 	}
 
-	uploadSteps := c.buildCodeScanningUploadSteps(data, restoreToken)
+	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
+	// actions:read for upload-sarif workflow run lookup in private repos.
+	permissions := NewPermissionsContentsReadSecurityEventsWriteActionsRead()
+
+	safeOutputs := data.SafeOutputs
+	scanning := safeOutputs.CreateCodeScanningAlerts
+	uploadToken := restoreToken
+	if staticToken := stdcmp.Or(scanning.GitHubToken, safeOutputs.GitHubToken); staticToken != "" {
+		uploadToken = resolveSafeOutputGitHubToken(staticToken)
+	} else if app := stdcmp.Or(scanning.GitHubApp, safeOutputs.GitHubApp); app != nil {
+		const stepID = "upload-sarif-app-token"
+		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepWithMeta(
+			app, permissions, "", "", "Generate GitHub App token for SARIF upload", stepID,
+		)...)
+		uploadToken = resolveHandlerGitHubTokenWithStepID(app, stepID, restoreToken)
+		if app.ShouldIgnoreMissingKey() {
+			uploadToken = combineTokenExpressions(uploadToken, restoreToken)
+		}
+	}
+
+	uploadSteps := c.buildCodeScanningUploadSteps(data, restoreToken, uploadToken)
 	steps := make([]string, 0, typeutil.SafeAllocationCapacity(len(tokenMintSteps), len(uploadSteps)))
 	steps = append(steps, tokenMintSteps...)
 	steps = append(steps, uploadSteps...)
 
 	// The job only runs when the safe_outputs job exported a non-empty SARIF file path.
 	jobCondition := fmt.Sprintf("needs.%s.outputs.sarif_file != ''", constants.SafeOutputsJobName)
-
-	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
-	// actions:read for upload-sarif workflow run lookup in private repos
-	permissions := NewPermissionsContentsReadSecurityEventsWriteActionsRead()
 
 	job := &Job{
 		Name:           string(constants.UploadCodeScanningJobName),
@@ -132,7 +149,7 @@ func (c *compilerInputs) buildCodeScanningUploadJob(data *WorkflowData) (*Job, e
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD
 // to match the scanned commit, then downloads the SARIF artifact because this job has a fresh workspace.
-func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken string) []string {
+func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken, uploadToken string) []string {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
 		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
@@ -155,8 +172,7 @@ func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restor
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getActionPin("github/codeql-action/upload-sarif")))
 	steps = append(steps, "        with:\n")
 	// NOTE: github/codeql-action/upload-sarif uses 'token' as the input name, not 'github-token'
-	// Pass restoreToken as the fallback so GitHub App-minted tokens flow through consistently.
-	c.addUploadSARIFToken(&steps, data, data.SafeOutputs.CreateCodeScanningAlerts.GitHubToken, restoreToken)
+	steps = append(steps, fmt.Sprintf("          token: %s\n", uploadToken))
 	// sarif_file now references the locally-downloaded artifact, not the path from safe_outputs
 	steps = append(steps, fmt.Sprintf("          sarif_file: %s\n", localSarifPath))
 	// ref and sha pin the upload to the exact triggering commit regardless of local git state
@@ -165,46 +181,4 @@ func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restor
 	steps = append(steps, "          wait-for-processing: true\n")
 
 	return steps
-}
-
-// addUploadSARIFToken adds the 'token' input for github/codeql-action/upload-sarif.
-// This action uses 'token' as the input name (not 'github-token' like other GitHub Actions).
-// This runs inside the upload_code_scanning_sarif job (a separate job from safe_outputs), so
-// the token must be computed directly in this job from static secret references or a freshly
-// minted GitHub App token.
-//
-// Token precedence:
-//  1. Per-config github-token (configToken)
-//  2. Safe-outputs level github-token
-//  3. fallbackToken (either resolveStaticCheckoutToken result or a minted app token)
-func (c *compilerInputs) addUploadSARIFToken(steps *[]string, data *WorkflowData, configToken string, fallbackToken string) {
-	var safeOutputsToken string
-	if data.SafeOutputs != nil {
-		safeOutputsToken = data.SafeOutputs.GitHubToken
-	}
-
-	// Choose the first non-empty per-config or safe-outputs-level static PAT.
-	// GitHub App tokens are NOT used here because they are minted and revoked in safe_outputs;
-	// they are unavailable in this separate downstream job.
-	resolvedCustomToken := configToken
-	if resolvedCustomToken == "" {
-		resolvedCustomToken = safeOutputsToken
-	}
-
-	if resolvedCustomToken != "" {
-		resolvedToken := resolveSafeOutputGitHubToken(resolvedCustomToken)
-		tokenSource := "per-config github-token"
-		if configToken == "" {
-			tokenSource = "safe-outputs github-token"
-		}
-		createCodeScanningAlertLog.Printf("Using token for SARIF upload from source: %s (upload-sarif uses 'token' not 'github-token')", tokenSource)
-		*steps = append(*steps, fmt.Sprintf("          token: %s\n", resolvedToken))
-		return
-	}
-
-	// No per-config or safe-outputs token — use the fallback token (static secret reference
-	// or minted GitHub App token) computed by the caller. This avoids the GitHub Actions
-	// behaviour of masking secret references when they are passed through job outputs.
-	createCodeScanningAlertLog.Printf("Using fallback token for SARIF upload token")
-	*steps = append(*steps, fmt.Sprintf("          token: %s\n", fallbackToken))
 }
