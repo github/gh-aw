@@ -193,8 +193,8 @@ func workflowHasWorkQueueClaimInput(fileResult *findWorkflowFileResult, workflow
 // generateDispatchWorkflowTool generates an MCP tool definition for a specific workflow.
 // The tool will be named after the workflow (normalized to underscores) and accept
 // the workflow's defined workflow_dispatch inputs as parameters.
-// When allowedRefs is non-empty, a 'ref' parameter is added to let the agent
-// specify which branch/tag/SHA to dispatch to, validated against the configured globs.
+// When allowedRefs is non-empty, a separate parameter lets the agent specify
+// which branch/tag/SHA to dispatch to, validated against the configured globs.
 func generateDispatchWorkflowTool(workflowName string, workflowInputs map[string]any, allowedRefs []string, workQueueEnabled bool) map[string]any {
 	safeOutputsDispatchWorkflowLog.Printf("Generating dispatch-workflow tool: workflow=%s, inputs=%d, allowedRefs=%d", workflowName, len(workflowInputs), len(allowedRefs))
 
@@ -224,20 +224,30 @@ func generateDispatchWorkflowTool(workflowName string, workflowInputs map[string
 		})
 	}
 
-	// When allowed-refs is configured, inject a 'ref' property so the agent can
-	// specify the target branch/tag/SHA. The runtime handler validates the value
-	// against the configured glob patterns before dispatching.
+	refParameter := "ref"
+	if _, hasRefInput := properties["ref"]; hasRefInput {
+		refParameter = ""
+		if len(allowedRefs) > 0 {
+			refParameter = "dispatch-ref"
+			for suffix := 2; properties[refParameter] != nil; suffix++ {
+				refParameter = fmt.Sprintf("dispatch-ref-%d", suffix)
+			}
+		}
+		// An empty parameter means there is no override; absent metadata keeps the legacy "ref" override.
+		tool["_dispatch_ref_parameter"] = refParameter
+	}
+
 	if len(allowedRefs) > 0 {
 		allowedRefsDesc := strings.Join(allowedRefs, ", ")
 
 		refDesc := fmt.Sprintf("The git ref (branch, tag, or SHA) to dispatch the workflow on. Must match one of the configured allowed ref patterns: %s. If omitted, the ref is resolved from the triggering context, including the pull request head for pull request comments.", allowedRefsDesc)
-		properties["ref"] = map[string]any{
+		properties[refParameter] = map[string]any{
 			"type":        "string",
 			"description": refDesc,
 		}
 
 		if desc, ok := tool["description"].(string); ok {
-			tool["description"] = desc + fmt.Sprintf(" Use the 'ref' parameter to target a specific branch or tag (allowed patterns: %s).", allowedRefsDesc)
+			tool["description"] = desc + fmt.Sprintf(" Use the '%s' parameter to target a specific branch or tag (allowed patterns: %s).", refParameter, allowedRefsDesc)
 		}
 	}
 

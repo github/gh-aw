@@ -3,11 +3,66 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDispatchWorkflowRefInputContract(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), constants.GetWorkflowDir())
+	require.NoError(t, os.MkdirAll(dir, 0755))
+	worker := filepath.Join(dir, "worker.md")
+	require.NoError(t, os.WriteFile(worker, []byte(`---
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release identifier
+        type: string
+        required: true
+---
+Process the release.
+`), 0644))
+	require.NoError(t, NewCompiler().CompileWorkflow(worker))
+
+	for _, tc := range []struct {
+		name     string
+		dispatch string
+	}{
+		{"implicit allowlist", "dispatch-workflow: [worker]"},
+		{"allowlisted override", "dispatch-workflow:\n    workflows: [worker]\n    allowed-refs: [main, branches/*]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := filepath.Join(dir, "caller.md")
+			require.NoError(t, os.WriteFile(caller, []byte("---\non: workflow_dispatch\nsafe-outputs:\n  "+tc.dispatch+"\n---\nDispatch the worker.\n"), 0644))
+			require.NoError(t, NewCompiler().CompileWorkflow(caller))
+			lock, err := os.ReadFile(filepath.Join(dir, "caller.lock.yml"))
+			require.NoError(t, err)
+			jobs := lockJobs(t, string(lock))
+			handlerConfig := stepEnv(t, jobs["safe_outputs"], "process_safe_outputs")["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"].(string)
+			// Resolve the default branch expression as GitHub Actions would.
+			handlerConfig = strings.ReplaceAll(handlerConfig, defaultDispatchWorkflowAllowedRef, "refs/heads/main")
+			var toolsMeta string
+			for _, step := range jobs["agent"]["steps"].([]any) {
+				if env, ok := step.(map[string]any)["env"].(map[string]any); ok {
+					if toolsMeta, ok = env["GH_AW_TOOLS_META_JSON"].(string); ok {
+						break
+					}
+				}
+			}
+			require.NotEmpty(t, toolsMeta)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "dispatch_workflow_ref_input_contract.cjs"), tc.name)
+			cmd.Env = []string{"GH_AW_TOOLS_META_JSON=" + toolsMeta, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG=" + handlerConfig}
+			output, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+		})
+	}
+}
 
 func TestSafeOutputsHandlerConfigContract(t *testing.T) {
 	compiled := compileWorkflowAndReadLock(t, `---

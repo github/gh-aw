@@ -1803,6 +1803,14 @@ When an agent needs to dispatch CI against a branch it just created, it can supp
 
 The repository default branch is allowed when `allowed-refs` is omitted. The ref is normalized before matching: bare branch names are expanded to `refs/heads/<name>`, `tags/…` to `refs/tags/…`, and full `refs/…` values are used as-is. Dispatches with a `message.ref` that does not match any configured pattern are rejected at runtime.
 
+In the generated tool, `ref` selects the dispatch branch or tag unless the target workflow declares an input named `ref`. In that case, `ref` is worker data, and `dispatch-ref` selects the branch or tag. For example, if `allowed-refs` includes `feature/*`:
+
+```json
+{ "ref": "release-42", "dispatch-ref": "feature/my-branch" }
+```
+
+If the worker also declares `dispatch-ref`, use the first unused name shown in the tool schema (`dispatch-ref-2`, `dispatch-ref-3`, etc.). In the raw `dispatch_workflow` output payload, the worker value goes in `inputs.ref` and the override remains at the top level as `ref`.
+
 Ref resolution priority:
 1. `message.ref` (highest — per-call override, restricted by configured or implicit `allowed-refs`)
 2. `target-ref` from configuration

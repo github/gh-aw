@@ -223,8 +223,11 @@ function attachHandlers(tools, handlers, logger) {
     if (hasValidWorkflowMetadataName(tool._workflow_name)) {
       // Create a custom handler that wraps args in inputs and adds workflow_name
       const workflowName = tool._workflow_name.trim();
+      const refParameter = tool._dispatch_ref_parameter ?? "ref";
       tool.handler = args => {
-        const { ref, "depends-on": dependency, ...inputs } = args ?? {};
+        const { "depends-on": dependency, ...inputs } = args ?? {};
+        const ref = refParameter ? inputs[refParameter] : undefined;
+        if (refParameter) delete inputs[refParameter];
         // Wrap workflow inputs in inputs and pass dispatch ref as top-level field
         return handlers.defaultHandler("dispatch_workflow")({
           ...(ref && { ref }),
