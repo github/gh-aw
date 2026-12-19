@@ -37,6 +37,31 @@ func TestSpec_Constants_MaxValueLength(t *testing.T) {
 	assert.Equal(t, 100, validationerror.MaxValueLength, "MaxValueLength")
 }
 
+func TestSpec_PublicAPI_NewPayload(t *testing.T) {
+	got := validationerror.NewPayload("engine", "unknown", "unsupported engine", "Use a supported engine.")
+	assert.Equal(t, validationerror.Payload{
+		Field:      "engine",
+		Value:      "unknown",
+		Reason:     "unsupported engine",
+		Suggestion: "Use a supported engine.",
+	}, got)
+}
+
+func TestSpec_PublicAPI_FormatFieldError(t *testing.T) {
+	value := strings.Repeat("x", validationerror.MaxValueLength+1)
+	payload := validationerror.NewPayload("engine", value, "unsupported engine", "Use a supported engine.")
+	for _, truncate := range []bool{false, true} {
+		wantValue := value
+		if truncate {
+			wantValue = strings.Repeat("x", validationerror.MaxValueLength-3) + "..."
+		}
+		want := fmt.Sprintf("Validation failed for field 'engine'\n\nValue: %s\nReason: unsupported engine\nSuggestion: Use a supported engine.", wantValue)
+		assert.Equal(t, want, validationerror.FormatFieldError(payload, truncate))
+	}
+	assert.Equal(t, "Validation failed for field ''\nReason: missing value",
+		validationerror.FormatFieldError(validationerror.NewPayload("", "", "missing value", ""), false))
+}
+
 // TestSpec_PublicAPI_Format validates the documented message shape, optional
 // sections, and value truncation.
 func TestSpec_PublicAPI_Format(t *testing.T) {
