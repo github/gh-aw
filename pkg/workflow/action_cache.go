@@ -27,6 +27,13 @@ const (
 	CacheFileName = "actions-lock.json"
 )
 
+// actionYAMLFile is the parsed structure of a GitHub Action's action.yml.
+type actionYAMLFile struct {
+	Name        string                      `yaml:"name"`
+	Description string                      `yaml:"description"`
+	Inputs      map[string]*ActionYAMLInput `yaml:"inputs"`
+}
+
 // ActionCacheEntry represents a cached action pin resolution.
 type ActionCacheEntry struct {
 	Repo              string                      `json:"repo"`
@@ -150,56 +157,24 @@ func (c *ActionCache) DeleteContainerPin(image string) {
 	}
 }
 
-// PruneOrphanedEntries removes action cache entries whose keys are not present
-// in referencedKeys. It returns the number of entries that were removed.
-// This is used to keep actions-lock.json a faithful reflection of what the
-// compiled workflows actually reference — entries for old action versions that
-// are no longer used by any workflow are removed.
-func (c *ActionCache) PruneOrphanedEntries(referencedKeys map[string]struct{}) int {
+func (c *ActionCache) pruneOrphanedEntries(referencedKeys map[string]struct{}, protectedPrefixes []string) int {
 	if len(referencedKeys) == 0 {
 		return 0
-	}
-
-	// Compiler-generated actions that should never be pruned.
-	// These are embedded in Go code rather than markdown workflows and include:
-	// - Core workflow actions (cache, checkout, github-script)
-	// - Runtime setup actions (from runtime_definitions.go)
-	// - Security scanning actions (CodeQL)
-	// - Safe-output publishing actions (code coverage upload)
-	compilerGeneratedRepos := []string{
-		"actions/cache/",
-		"actions/checkout",
-		"actions/github-script",
-		"actions/upload-code-coverage",
-		"github/codeql-action/upload-sarif",
-	}
-
-	// Add all runtime-managed actions from runtime_definitions.go
-	for _, runtime := range knownRuntimes {
-		if runtime.ActionRepo != "" {
-			compilerGeneratedRepos = append(compilerGeneratedRepos, runtime.ActionRepo)
-		}
-	}
-
-	isCompilerGenerated := func(cacheKey string) bool {
-		for _, repo := range compilerGeneratedRepos {
-			if strings.HasPrefix(cacheKey, repo) {
-				return true
-			}
-		}
-		return false
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	pruned := 0
 	for key := range c.Entries {
-		if _, referenced := referencedKeys[key]; !referenced && !isCompilerGenerated(key) {
-			delete(c.Entries, key)
-			c.dirty = true
-			pruned++
-			actionCacheLog.Printf("Pruned orphaned action cache entry: %s", key)
+		if _, referenced := referencedKeys[key]; referenced || slices.ContainsFunc(protectedPrefixes, func(prefix string) bool {
+			return strings.HasPrefix(key, prefix)
+		}) {
+			continue
 		}
+		delete(c.Entries, key)
+		c.dirty = true
+		pruned++
+		actionCacheLog.Printf("Pruned orphaned action cache entry: %s", key)
 	}
 	if pruned > 0 {
 		actionCacheLog.Printf("Pruned %d orphaned action cache entries, %d entries remaining", pruned, len(c.Entries))
