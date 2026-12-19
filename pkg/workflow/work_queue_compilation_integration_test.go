@@ -710,16 +710,15 @@ func TestWorkQueueSmokeVerification(t *testing.T) {
 	}
 }
 
-func TestCopilotWorkQueueWorkerFinishTransports(t *testing.T) {
+func TestCopilotWorkQueueWorkerToolTransports(t *testing.T) {
 	memory, err := json.Marshal(workQueueMemoryFixture())
 	require.NoError(t, err)
-	const finish = "work-queue(work_queue_claim_finish)"
 	allowTool := regexp.MustCompile(`--allow-tool (?:'([^']*)'|(\S+))`)
 	for _, entry := range []struct {
-		cliProxy bool
-		native   bool
-	}{{false, true}, {true, false}} {
-		t.Run(fmt.Sprintf("cli-proxy=%t", entry.cliProxy), func(t *testing.T) {
+		cliProxy    bool
+		allowSubmit bool
+	}{{false, false}, {false, true}, {true, false}, {true, true}} {
+		t.Run(fmt.Sprintf("cli-proxy=%t/allow-submit=%t", entry.cliProxy, entry.allowSubmit), func(t *testing.T) {
 			lock := compileWorkflowAndReadLock(t, fmt.Sprintf(`---
 on: workflow_dispatch
 engine: copilot
@@ -732,8 +731,9 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    allow-submit: %t
     memory: %s
----`, entry.cliProxy, memory))
+---`, entry.cliProxy, entry.allowSubmit, memory))
 			var compiled struct {
 				Jobs map[string]struct {
 					Steps []struct {
@@ -762,10 +762,14 @@ tools:
 			}
 			require.Equal(t, 1, counts["shell(echo)"])
 			require.Equal(t, 1, counts["shell(work-queue:*)"])
+			expectedTools := []string{"work_queue_read", "work_queue_claim_finish"}
+			if entry.allowSubmit {
+				expectedTools = append(expectedTools, "work_queue_submit", "work_queue_dispatch_next")
+			}
 			for value := range counts {
 				require.NotContains(t, []string{"shell", "work-queue", "work-queue(*)"}, value)
 				if strings.HasPrefix(value, "work-queue(") {
-					require.Equal(t, finish, value, "only the native finish tool may be granted")
+					require.Contains(t, expectedTools, strings.TrimSuffix(strings.TrimPrefix(value, "work-queue("), ")"))
 				}
 			}
 			excluded := false
@@ -775,11 +779,15 @@ tools:
 				require.NoError(t, json.Unmarshal([]byte(list), &servers))
 				excluded = slices.Contains(servers, "work-queue")
 			}
-			if entry.native {
-				require.Equal(t, 1, counts[finish])
+			if !entry.cliProxy {
+				for _, tool := range expectedTools {
+					require.Equal(t, 1, counts["work-queue("+tool+")"])
+				}
 				require.False(t, excluded)
 			} else {
-				require.Zero(t, counts[finish])
+				for _, tool := range expectedTools {
+					require.Zero(t, counts["work-queue("+tool+")"])
+				}
 				require.True(t, excluded)
 			}
 		})

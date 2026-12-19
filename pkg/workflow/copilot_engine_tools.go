@@ -238,12 +238,13 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 			continue
 		}
 
-		// The work-queue server is built in. A declared worker may stage its one
-		// Claim outcome natively unless cli-proxy removes the native server; the
-		// grant authorizes neither an assignment nor publication.
+		// Grant only the tools advertised to a native worker; cli-proxy removes
+		// the native server. These grants authorize neither assignment nor publication.
 		if toolName == "work-queue" {
 			if isWorkQueueWorker(workflowData) && !slices.Contains(getMCPCLIExcludeFromAgentConfig(workflowData), toolName) {
-				args = append(args, "--allow-tool", "work-queue(work_queue_claim_finish)")
+				for _, tool := range workQueueMCPToolNamesForRole("worker", workflowData.WorkQueue().Config.DisableSubmit) {
+					args = append(args, "--allow-tool", fmt.Sprintf("work-queue(%s)", tool))
+				}
 			}
 			continue
 		}
