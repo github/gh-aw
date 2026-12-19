@@ -26,6 +26,10 @@ imports:
   - uses: shared/code-health.md
     with:
       check: Architecture
+      starts: co-changed
+# The sampler reads up to 500 recent commits; a shallower checkout silently shortens its window.
+checkout:
+  fetch-depth: 500
 safe-outputs:
   report-failure-as-issue: false
   report-failed-jobs: false
@@ -43,15 +47,17 @@ safe-outputs:
 
 ## Find one responsibility
 
-Map each start to a responsibility, owner, consumers and parallel implementations. Prefer shared dependencies, repeated decisions or cross-phase handoffs over isolated utilities. If there are two starts, compare them. Follow the strongest lead without stopping at the first bug or forcing unrelated samples together.
-
-For the chosen starting file, run this command once (also for manual reviews):
+The first sampled file is random. The second, when one is available, repeatedly changed with a file in another directory. Before choosing a lead, run this once for each starting file (also for a manual target):
 
 ```bash
 node .github/workflows/shared/code-health-explore.cjs focus ${{ github.run_number }} '<repo-relative-path>'
 ```
 
-Use `startingLens` for the first investigation, **not** as a quota or a five-pass checklist. Follow evidence into another lens if it better explains the cost. `changedTogether` suggests up to three source files edited alongside this one at least twice in recent non-bulk changes. Verify their relationship: co-edits alone prove nothing. With no history, use current callers and tests.
+`changedTogether` lists up to three source files that changed with this one in at least two recent non-bulk commits, other directories first. `changes` lists the two most recent of those commits for each partner, with their ID, date, subject and touched paths. Co-edits are leads, not proof: read the current code to see why each change had to touch each place. Without history, use current callers and tests.
+
+Map each start to a responsibility, owner, consumers and parallel implementations. Prefer responsibilities that cross owners or phases over isolated utilities, and prefer the start with stronger evidence. Follow the strongest lead without stopping at the first bug or forcing unrelated samples together.
+
+Use `startingLens` to frame the first investigation, **not** as a quota or a five-pass checklist. Follow evidence into another lens if it better explains the cost.
 
 | Starting lens | Follow this relationship |
 |---|---|
@@ -61,16 +67,24 @@ Use `startingLens` for the first investigation, **not** as a quota or a five-pas
 | State ownership | Trace one value from creation through writers, readers, retries and reuse. Who must know a hidden ordering or reset rule? |
 | Abstraction | Compare independent implementations of one decision, or callers forced through one interface despite distinct needs. Which rules must evolve together and which must not? |
 
+## Show the cost
+
+Cite one of these by commit ID or by test or caller name:
+
+- **A past change:** a commit that had to edit code outside the responsibility's owner, plus a second commit or later fix that paid the same cost.
+- **A current dependency:** a named test, caller or reuse site that must construct, import or mock something it never uses.
+
+Several copies of a rule, a future change that would require several edits, or one current bug are not enough on their own. Report a current bug only if a cost you can cite remains after fixing it.
+
+For example, "two recent format changes each also had to edit three clients that rebuild the same storage key" is evidence. "Five handlers repeat the same check, so a future rule change would need five edits" is not.
+
 ## Try to disprove the finding
 
-Require **all three** before proposing a change:
+1. **Challenge it.** Name the tests, parity checks or deliberate separations that already contain the cost, and explain why the cost remains. Check compatibility constraints and existing solutions.
+2. **Replay it.** Replay the cited change or test under one small proposed design. Which edits or dependencies disappear, which differences must remain, and what check keeps future changes local? Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
 
-1. **Ordinary task.** Use a supported case, past change or current task to show the extra work an ordinary change, test or reuse would still require. Reject costs that depend on a hypothetical redesign.
-2. **Unnecessary cost.** Similarity alone is not evidence. For parallel paths, show who still uses each and what ordinary change forces edits to both. Otherwise show a concrete obstacle, such as a local test requiring an unrelated service. Cite callers, code and tests. Check for deliberate differences, compatibility constraints and existing solutions.
-3. **Lasting improvement.** After any bug fix, what burden remains? Identify the right owner, one possible small improvement, the work it removes and a check that future edits stay local. Before suggesting shared logic, show one case where the paths differ and how to preserve that difference.
-
-One bad key is a bug. If each format migration forces edits in three independent clients, lookup by identity could keep key construction in storage and retries local. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
+If the only benefit is fewer copies, do not file. Reject cosmetic cleanup, size alone, speculative frameworks and similar code serving different policies.
 
 ## Publish at most one verified finding
 
-Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the ordinary task as the before/after scenario. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
+Follow the shared protocol. Name the demonstrated flaw (not necessarily the starting lens) in the title. Use the cited change or test as the before/after scenario, and list the commit IDs or test names under **Scope & evidence**. Report one root cause. For `noop`, name the starting lens if used and why the evidence fell short.
