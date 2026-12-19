@@ -270,22 +270,6 @@ func getProtectedPathPrefixes(extra ...string) []string {
 	return sliceutil.MergeUnique([]string(nil), nonDot...)
 }
 
-// getDotFolderExcludes returns the subset of excludeFiles that are top-level
-// dot-folder path prefixes (i.e. start with "." and end with "/").
-// These are used at compile time to tell the runtime handler which specific
-// dot-folders have been opted out of the general top-level-dot-folder protection.
-func getDotFolderExcludes(excludeFiles []string) []string {
-	var result []string
-	for _, f := range excludeFiles {
-		// Must start with ".", end with "/", and have at least one char between
-		// them (e.g. ".agents/" is valid; "./" is not).
-		if len(f) > 2 && f[0] == '.' && f[len(f)-1] == '/' {
-			result = append(result, f)
-		}
-	}
-	return result
-}
-
 // findRuntimeByID finds a runtime configuration by its ID
 func findRuntimeByID(id string) *Runtime {
 	runtimeDefLog.Printf("Finding runtime by ID: %s", id)

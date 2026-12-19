@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -322,7 +323,7 @@ func TestSanitizeAgentSafeOutputsConfigNoOp(t *testing.T) {
 		},
 	}
 
-	sanitizeAgentSafeOutputsConfig(config, nil)
+	safeoutputs.SanitizeAgentConfig(config, nil)
 
 	assert.Equal(t, []string{"${{ needs.prepare.outputs.comment_ids }}"},
 		config["add_comment"].(map[string]any)["allowed_comment_ids"])
@@ -335,7 +336,7 @@ func TestSanitizeAgentSafeOutputsConfigStringExpression(t *testing.T) {
 		},
 	}
 
-	sanitizeAgentSafeOutputsConfig(config, []string{"approval_allowlist"})
+	safeoutputs.SanitizeAgentConfig(config, []string{"approval_allowlist"})
 
 	assert.Empty(t, config["safe_output"].(map[string]any)["data_schema"])
 }

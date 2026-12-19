@@ -3,8 +3,8 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // SafeOutputStepConfig holds configuration for building a single safe output step
@@ -25,7 +25,6 @@ type SafeOutputStepConfig struct {
 	ContinueOnError            bool                     // Whether to continue the job even if this step fails (continue-on-error: true)
 }
 
-//nolint:largefunc // Existing handler configuration assembly remains centralized and sequential.
 func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBinding, steps *[]string, data *WorkflowData) {
 	if data.SafeOutputs == nil {
 		safeOutputsConfigLog.Print("No safe-outputs configuration, skipping handler manager config")
@@ -47,8 +46,9 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	// These are merged with the global runtime-derived lists so that engine-specific
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
 	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
-	fullManifestFiles := getAllManifestFiles(extraManifestFiles...)
-	fullPathPrefixes := getProtectedPathPrefixes(extraPathPrefixes...)
+	protection := safeoutputs.ProtectedFiles{
+		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.protectedFileExclusions(),
+	}
 
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the
 	// dispatch_workflow handler config so dispatch targets the host repo, not the caller's.
@@ -71,40 +71,9 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 		// 1. It returns a non-nil config (explicitly enabled, even if empty)
 		// 2. For auto-enabled handlers, include even with empty config
 		if handlerConfig != nil {
-			if safeOutputs.BodyFooter != "" {
-				handlerBodyFooter, isString := handlerConfig["body_footer"].(string)
-				if !isString {
-					handlerBodyFooter = ""
-				}
-				handlerConfig["body_footer"] = appendBodyFooters(handlerBodyFooter, safeOutputs.BodyFooter)
-			}
+			handlerConfig = protection.TrustedHandler(handlerConfig, safeOutputs.BodyFooter)
 			injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
 			injectCheckoutMapping(handlerName, handlerConfig, data)
-			// Augment protected-files protection with engine-specific files for handlers that use it.
-			if _, hasProtected := handlerConfig["protected_files"]; hasProtected {
-				// Extract per-handler exclusions set by the handler builder (sentinel key).
-				// These are compile-time overrides and must not be forwarded to the runtime.
-				excludeFiles := ParseStringArrayFromConfig(handlerConfig, "_protected_files_exclude", nil)
-				delete(handlerConfig, "_protected_files_exclude")
-
-				excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-				excludePaths = append(excludePaths, c.protectedFileExclusions()...)
-				handlerConfig["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
-				if len(excludePaths) > 0 {
-					handlerConfig["protected_files_path_exclude"] = excludePaths
-				}
-				filteredPrefixes := sliceutil.Exclude(fullPathPrefixes, excludeNames...)
-				if len(filteredPrefixes) > 0 {
-					handlerConfig["protected_path_prefixes"] = filteredPrefixes
-				} else {
-					delete(handlerConfig, "protected_path_prefixes")
-				}
-				// Compute which top-level dot-folder prefixes are excluded so the runtime
-				// dot-folder check can skip them.
-				if dotFolderExcludes := getDotFolderExcludes(excludeNames); len(dotFolderExcludes) > 0 {
-					handlerConfig["protected_dot_folder_excludes"] = dotFolderExcludes
-				}
-			}
 			safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
 			config[handlerName] = handlerConfig
 		}

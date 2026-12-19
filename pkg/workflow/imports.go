@@ -435,7 +435,7 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 	if result.Footer == nil && importedConfig.Footer != nil {
 		result.Footer = importedConfig.Footer
 	}
-	result.BodyFooter = appendBodyFooters(result.BodyFooter, importedConfig.BodyFooter)
+	result.BodyFooter = safeoutputs.AppendBodyFooters(result.BodyFooter, importedConfig.BodyFooter)
 	if len(result.AllowGitHubReferences) == 0 && len(importedConfig.AllowGitHubReferences) > 0 {
 		result.AllowGitHubReferences = importedConfig.AllowGitHubReferences
 	}
@@ -476,16 +476,6 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 
 	importsLog.Print("Safe-output config merge completed")
 	return result, nil
-}
-
-func appendBodyFooters(bodyFooters ...string) string {
-	var nonEmpty []string
-	for _, bodyFooter := range bodyFooters {
-		if bodyFooter != "" {
-			nonEmpty = append(nonEmpty, bodyFooter)
-		}
-	}
-	return strings.Join(nonEmpty, "\n\n")
 }
 
 // mergeMessagesConfig merges two SafeOutputMessagesConfig structs at the field level.
