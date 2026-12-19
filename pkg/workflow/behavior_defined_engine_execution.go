@@ -271,6 +271,14 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 }
 
 func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
+	domains, err := e.resolveAllowedDomains(workflowData)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", workflowData.Model(), err))
+	}
+	return domains
+}
+
+func (e *BehaviorDefinedEngine) resolveAllowedDomains(workflowData *EngineRun) (string, error) {
 	engineName := constants.EngineName(e.GetID())
 	behavior := e.behavior()
 	if behavior != nil && behavior.Network != nil {
@@ -286,15 +294,15 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *EngineRun) string {
 			var err error
 			defaults, err = resolveEngineNetworkDomains(behavior.Network, model)
 			if err != nil {
-				panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
+				return "", err
 			}
 		}
-		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
+		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged), nil
 	}
 	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig() != nil {
-		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model(), new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
+		return GetAllowedDomainsForEngineWithModel(engineName, workflowData.Model(), new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
 	}
-	return mergeDomainsWithNetworkToolsAndRuntimes(nil, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged)
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, new(workflowData.Network()), workflowData.EngineVisibleTools(), workflowData.Runtimes().Merged), nil
 }
 
 func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {
