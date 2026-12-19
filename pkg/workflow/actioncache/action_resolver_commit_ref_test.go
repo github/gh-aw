@@ -1,14 +1,14 @@
 package actioncache
 
 import (
-	"github.com/github/gh-aw/pkg/testutil"
-
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 // TestResolveGhAwRefFullSHAShortCircuit verifies that a full SHA is returned
@@ -50,7 +50,7 @@ func TestResolveCommitRefSHASuccess(t *testing.T) {
 	const want = "abcdef0123456789abcdef0123456789abcdef01"
 	// The fake gh prints the SHA on stdout and noisy text on stderr; only
 	// stdout must end up in the returned SHA.
-	testutil.FakeGHBin(t, `echo '`+want+`'
+	testutil.FakeGHBin(t, os.Getenv("PATH"), `echo '`+want+`'
 echo 'stderr noise' >&2
 exit 0
 `)
@@ -66,7 +66,7 @@ exit 0
 // TestResolveCommitRefSHANonzeroExit verifies that a nonzero exit from gh is
 // surfaced as a plain error and not misreported as notFullCommitSHAError.
 func TestResolveCommitRefSHANonzeroExit(t *testing.T) {
-	testutil.FakeGHBin(t, `echo 'something went wrong' >&2
+	testutil.FakeGHBin(t, os.Getenv("PATH"), `echo 'something went wrong' >&2
 exit 1
 `)
 	sha, err := resolveCommitRefSHA(context.Background(), "owner/repo", "bad-ref")
@@ -83,7 +83,7 @@ exit 1
 // (not a 40-char hex SHA) is classified as notFullCommitSHAError so callers
 // can emit an "unexpected response" diagnostic.
 func TestResolveCommitRefSHAMalformedOutput(t *testing.T) {
-	testutil.FakeGHBin(t, `echo 'not-a-sha'
+	testutil.FakeGHBin(t, os.Getenv("PATH"), `echo 'not-a-sha'
 exit 0
 `)
 	sha, err := resolveCommitRefSHA(context.Background(), "owner/repo", "main")
@@ -106,7 +106,7 @@ func TestResolveCommitRefSHAForcesGHHost(t *testing.T) {
 	const want = "abcdef0123456789abcdef0123456789abcdef01"
 	logFile := filepath.Join(t.TempDir(), "env.log")
 	// The fake gh records its environment and prints a valid SHA.
-	testutil.FakeGHBin(t, `env >> '`+logFile+`'
+	testutil.FakeGHBin(t, os.Getenv("PATH"), `env >> '`+logFile+`'
 echo '`+want+`'
 exit 0
 `)

@@ -7,12 +7,12 @@ import (
 )
 
 // FakeGHBin writes a shell script to a temp dir, prepends the dir to PATH, and restores PATH after the test.
-func FakeGHBin(t *testing.T, script string) {
+func FakeGHBin(t *testing.T, searchPath, script string) {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "gh")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatalf("write fake gh: %v", err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+searchPath)
 }

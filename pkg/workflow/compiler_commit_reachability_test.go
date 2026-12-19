@@ -22,33 +22,19 @@ const (
 	reachSHA  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	reachRefs = "https://github.com/octo/action/branch_commits/" + reachSHA
 	reachCmp  = "/repos/octo/action/compare/HEAD..." + reachSHA
-	reachGet  = "/repos/octo/action/commits/" + reachSHA
 )
 
-type stubGHAPI struct {
-	responses map[string]string
-	errors    map[string]error
-	calls     []string
-}
+type impostorAPI struct{ calls []string }
 
-func (s *stubGHAPI) call(_ context.Context, path, _ string) (string, error) {
+func (s *impostorAPI) call(_ context.Context, path, _ string) (string, error) {
 	s.calls = append(s.calls, path)
-	if err, ok := s.errors[path]; ok {
-		return "", err
-	}
-	if out, ok := s.responses[path]; ok {
-		return out, nil
-	}
-	return "", errors.New("gh: Not Found (HTTP 404)")
-}
-
-// impostorResponses describes a commit that exists in the fork network but
-// that neither the default branch nor any other branch or tag contains.
-func impostorResponses() map[string]string {
-	return map[string]string{
-		reachCmp:  "diverged",
-		reachGet:  reachSHA,
-		reachRefs: "0",
+	switch path {
+	case reachCmp:
+		return "diverged", nil
+	case reachRefs:
+		return "0", nil
+	default:
+		return "", errors.New("temporarily offline")
 	}
 }
 
@@ -90,7 +76,7 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 		"      - uses: " + reachRepo + "@" + reachSHA + "\n"
 	for _, strict := range []string{"true", "false"} {
 		t.Run(strict, func(t *testing.T) {
-			stub := &stubGHAPI{responses: impostorResponses()}
+			stub := &impostorAPI{}
 			compiler := newJobBuilderCompiler(WithLint(true))
 			compiler.GetSharedActionResolver().SetReachabilityForTesting(stub.call)
 			source := "---\nstrict: " + strict + "\npre-steps:\n" + ignore +
@@ -113,7 +99,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	t.Setenv("GH_HOST", "github.com")
 	const later = "octo/later"
 	const laterCompare = "/repos/" + later + "/compare/HEAD..." + reachSHA
-	stub := &stubGHAPI{responses: impostorResponses(), errors: map[string]error{laterCompare: errors.New("temporarily offline")}}
+	stub := &impostorAPI{}
 	var diagnostics strings.Builder
 	parent := NewCompiler(WithLint(true), WithDiagnosticSink(&diagnostics))
 	parent.PrepareWorkerBatch()

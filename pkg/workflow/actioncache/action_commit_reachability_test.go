@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -45,7 +46,7 @@ func TestCommitReachabilityPublicRequestDoesNotForwardEnterpriseToken(t *testing
 	t.Setenv(ghcli.GitHubComTokenEnvVar, "")
 	ghcli.SetOriginRemoteHostDetector(func() string { return "github.example.com" })
 	t.Cleanup(func() { ghcli.SetOriginRemoteHostDetector(nil) })
-	testutil.FakeGHBin(t, `test "$GH_HOST" = github.com && test -z "$GH_TOKEN" && echo safe`)
+	testutil.FakeGHBin(t, os.Getenv("PATH"), `test "$GH_HOST" = github.com && test -z "$GH_TOKEN" && echo safe`)
 
 	ctx := ghcli.WithHost(t.Context(), "")
 	got, err := defaultGHAPI(ctx, reachCmp, ".status")
@@ -247,7 +248,10 @@ func TestCommitReachabilityReset(t *testing.T) {
 	}
 }
 
-func init() { DisableCommitReachabilityForTesting() }
+func TestMain(m *testing.M) {
+	DisableCommitReachabilityForTesting()
+	m.Run()
+}
 
 func TestCommitReachabilityDefaultOffline(t *testing.T) {
 	resolver := NewActionResolver(nil)
