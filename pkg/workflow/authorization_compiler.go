@@ -25,8 +25,7 @@ func NewAuthorizationVerificationCompiler(root string) *Compiler {
 	c.importCache = parser.NewImportCache(root)
 	c.importCache.SetLocalOnlyRoot(root)
 	c.actionCache = NewActionCache(root)
-	c.actionResolver = NewActionResolver(c.actionCache)
-	c.actionResolver.offline = true
+	c.actionResolver = NewOfflineActionResolver(c.actionCache)
 	return c
 }
 

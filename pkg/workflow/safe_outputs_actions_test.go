@@ -365,14 +365,14 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	require.Equal(t, "Fetched action", config.ActionDescription)
 	_, found := cache.Get("actions/upload-artifact", "v7.0.2")
 	assert.False(t, found, "GHES override must not seed the explicit version")
-	overrideSHA := extractSHAFromPinnedRef(config.ResolvedRef)
+	overrideSHA := ExtractSHAFromPinnedRef(config.ResolvedRef)
 	require.NotEmpty(t, overrideSHA)
 	version, _ := resolveAdvisoryActionVersion("actions/upload-artifact", overrideSHA, "v3.2.2", cache)
 	assert.Equal(t, "v3.2.2", version, "GHES metadata must not mask its trusted advisory version")
 	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), "actions/upload-artifact@"+overrideSHA)
 
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	cache.setActionMetadata("internal/tools", "v1", sha, &actionYAMLFile{
+	cache.SetActionMetadata("internal/tools", "v1", sha, &ActionYAMLFile{
 		Inputs: map[string]*ActionYAMLInput{"other": {}}, Description: "Root action",
 	})
 	cache.Set("internal/tools/nested", "v1", sha)
@@ -382,9 +382,9 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", data))
 	assert.Contains(t, config.Inputs, "title")
 	assert.Equal(t, "Fetched action", config.ActionDescription)
-	nested, _ := cache.getEntry("internal/tools/nested@v1")
+	nested, _ := cache.GetEntry("internal/tools/nested@v1")
 	assert.Equal(t, "Fetched action", nested.ActionDescription)
-	root, _ := cache.getEntry("internal/tools@v1")
+	root, _ := cache.GetEntry("internal/tools@v1")
 	assert.Equal(t, "Root action", root.ActionDescription)
 }
 
@@ -397,7 +397,7 @@ func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 	require.True(t, found)
 	require.NotEqual(t, oldSHA, newSHA)
 	cache := NewActionCache(t.TempDir())
-	require.True(t, cache.setActionMetadata(nested, oldSHA, oldSHA, &actionYAMLFile{Description: "Old schema"}))
+	require.True(t, cache.SetActionMetadata(nested, oldSHA, oldSHA, &ActionYAMLFile{Description: "Old schema"}))
 	compiler := newJobBuilderCompiler()
 	compiler.actionCache = cache
 	for attempt := range 2 {
@@ -411,7 +411,7 @@ func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 		assert.Equal(t, 1-attempt, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys()))
 	}
 	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
-	entry, _ := cache.getEntry(nested + "@" + newSHA)
+	entry, _ := cache.GetEntry(nested + "@" + newSHA)
 	assert.Equal(t, "New schema", entry.ActionDescription)
 	_, found = cache.Get(nested, version)
 	assert.False(t, found, "a metadata record must not become a nested tag pin")
@@ -764,8 +764,8 @@ func TestExtractSHAFromPinnedRef(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := extractSHAFromPinnedRef(tt.pinned)
-			assert.Equal(t, tt.expected, result, "extractSHAFromPinnedRef result should match")
+			result := ExtractSHAFromPinnedRef(tt.pinned)
+			assert.Equal(t, tt.expected, result, "ExtractSHAFromPinnedRef result should match")
 		})
 	}
 }

@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -142,10 +143,13 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	c.gitRoot = t.TempDir()
 	resolver := c.GetSharedActionResolver()
 	lookups := 0
-	resolver.lookup = func(context.Context, string, string) (string, error) {
+	resolver.setLookupForTest(func(_ context.Context, action, _ string) (string, error) {
+		if action != repo {
+			return "", errors.New("offline")
+		}
 		lookups++
 		return sha, nil
-	}
+	})
 	data := &WorkflowData{}
 	run := c.testBuild(t, data, c.inputsFor("first.md"))
 	first := run.pinServices()
@@ -161,7 +165,6 @@ func TestPinServicesKeepEvidenceWithRequestingBuild(t *testing.T) {
 	require.Equal(t, 1, lookups)
 
 	// Finish work through the first build's services after the retry has started.
-	resolver.offline = true
 	_, err = resolveGhAwSetupActionRef(ghAwSetupStepConfig{
 		actionRepo: "example/missing", cliVersion: "v2", workflowData: data, actionPins: first,
 	})

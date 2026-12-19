@@ -40,7 +40,7 @@ func checkCompilerVersion(constraint string, version *string) error {
 			return fmt.Errorf("invalid compiler version range %q. Expected comparisons such as %q: %w", constraint, ">=1.2.0 <2.0.0", ErrCompilerVersion)
 		}
 		rest = rest[len(parts[0]):]
-		if version != nil && !matchesVersionComparison(current, parts[1], parts[2]) {
+		if version != nil && !MatchesVersionComparison(current, parts[1], parts[2]) {
 			matches = false
 		}
 	}

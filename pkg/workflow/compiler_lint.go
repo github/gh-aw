@@ -99,7 +99,7 @@ func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workfl
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.index(c.requestContext(), c.GetSharedActionCache(), content)
+	index, err := c.actionAdvisories.LookupIndex(c.requestContext(), c.GetSharedActionCache(), content)
 	if err == nil {
 		return index
 	}
@@ -114,7 +114,7 @@ func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workfl
 }
 
 func (c *compilerInputs) warnAdvisoryUnavailable(err error) {
-	if c.actionAdvisories.reportOnce(err) != nil {
+	if c.actionAdvisories.AcceptWarning(err) != nil {
 		c.emitDiagnostic(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
 				". " + ActionAdvisoryUnavailableHint + "."))

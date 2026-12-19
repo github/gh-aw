@@ -48,7 +48,7 @@ esac
 			require.Equal(t, []string{located.Error()}, ExpandErrorMessages(located))
 			require.NoError(t, t.Context().Err())
 
-			resolver.lookup = func(context.Context, string, string) (string, error) { return sha, nil }
+			resolver.setLookupForTest(func(context.Context, string, string) (string, error) { return sha, nil })
 			got, err = resolver.ResolveSHA(t.Context(), "example/action", ref)
 			require.NoError(t, err)
 			require.Equal(t, sha, got)

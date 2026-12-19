@@ -96,7 +96,7 @@ func TestCompilerHostServices(t *testing.T) {
 	compile := func(c *Compiler) <-chan result {
 		c.SetContext(t.Context())
 		c.SetRepositorySlug("example/project")
-		c.GetSharedActionResolver().offline = true
+		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 		out := make(chan result, 1)
 		go func() {
 			yaml, err := compileContractHost(c, "string", "test.md", "---\non: workflow_dispatch\nengine: host-engine\n---\nSummarize changes.\n")
@@ -155,7 +155,7 @@ func TestCompilerHostEngineDefinitionsAreIsolated(t *testing.T) {
 		},
 	})
 	c := NewCompiler(WithEngineCatalog(catalog))
-	c.GetSharedActionResolver().offline = true
+	c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 	const source = "---\non: workflow_dispatch\nengine: host-engine\n---\nReview the repository.\n"
 	first, err := c.ParseWorkflowString(source, "first.md")
 	require.NoError(t, err)
@@ -184,7 +184,7 @@ func TestCompilerUsesRenderingHostsAdapter(t *testing.T) {
 		catalog := NewEngineCatalog(registry)
 		catalog.Register(&EngineDefinition{ID: engine.GetID(), RuntimeID: engine.GetID()})
 		c := NewCompiler(WithEngineCatalog(catalog))
-		c.GetSharedActionResolver().offline = true
+		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 		return c
 	}
 	const source = "---\non: workflow_dispatch\nengine:\n  runtime:\n    id: config-renderer\n  provider:\n    id: example\nstrict: false\n---\nReview the repository.\n"
@@ -861,7 +861,7 @@ func newHostContractCompiler(t *testing.T, host, path string, options ...Compile
 		c = NewCompiler(append(options, WithWorkflowIdentifier(filepath.ToSlash(path)))...)
 		c.noEmit = host == "no-emit"
 		c.gitRoot = "."
-		c.GetSharedActionResolver().offline = true
+		c.actionResolver = NewOfflineActionResolver(c.GetSharedActionCache())
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
 		c.priorManifests = map[string]*GHAWManifest{
 			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
