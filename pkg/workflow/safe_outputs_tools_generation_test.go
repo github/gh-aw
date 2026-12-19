@@ -918,7 +918,7 @@ func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {
 		},
 	})
 
-	for _, typeName := range dataSchemaBodyTypes {
+	for _, typeName := range safeoutputs.DataSchemaBodyTypes {
 		require.Contains(t, injections, typeName)
 		prop, ok := injections[typeName]["data"].(map[string]any)
 		require.True(t, ok)
@@ -929,7 +929,7 @@ func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {
 func TestComputePropertyInjectionsAddsGenericDataForBodyTypes(t *testing.T) {
 	injections := computePropertyInjections(&SafeOutputsConfig{DataEnabled: true})
 
-	for _, typeName := range dataSchemaBodyTypes {
+	for _, typeName := range safeoutputs.DataSchemaBodyTypes {
 		require.Contains(t, injections, typeName)
 		prop, ok := injections[typeName]["data"].(map[string]any)
 		require.True(t, ok)

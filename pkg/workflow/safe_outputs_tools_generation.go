@@ -522,7 +522,7 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 		if safeOutputs.NormalizedDataSchema != nil {
 			dataProperty = safeOutputs.NormalizedDataSchema
 		}
-		for _, typeName := range dataSchemaBodyTypes {
+		for _, typeName := range safeoutputs.DataSchemaBodyTypes {
 			if injections[typeName] == nil {
 				injections[typeName] = make(map[string]any)
 			}

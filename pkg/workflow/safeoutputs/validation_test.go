@@ -419,7 +419,7 @@ func TestValidationConfigCollapseData(t *testing.T) {
 
 	for _, dataEnabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dataEnabled=%t", dataEnabled), func(t *testing.T) {
-			jsonStr, err := GetValidationConfigJSONWithDataSchema(dataSchemaBodyTypes, nil, dataEnabled, nil)
+			jsonStr, err := GetValidationConfigJSONWithDataSchema(DataSchemaBodyTypes, nil, dataEnabled, nil)
 			if err != nil {
 				t.Fatalf("GetValidationConfigJSONWithDataSchema() error = %v", err)
 			}
@@ -427,7 +427,7 @@ func TestValidationConfigCollapseData(t *testing.T) {
 			if err := json.Unmarshal([]byte(jsonStr), &parsed); err != nil {
 				t.Fatalf("Failed to parse validation config JSON: %v", err)
 			}
-			for _, typeName := range dataSchemaBodyTypes {
+			for _, typeName := range DataSchemaBodyTypes {
 				if typeName == "create_issue" {
 					if parsed[typeName]["collapseData"] != true {
 						t.Error("expected create_issue collapseData to be true")

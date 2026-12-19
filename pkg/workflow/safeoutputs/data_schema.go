@@ -38,7 +38,8 @@ var dataSchemaAllowedKeys = map[string]struct{}{
 	"pattern":              {},
 }
 
-var dataSchemaBodyTypes = []string{
+// DataSchemaBodyTypes lists the outputs whose tools accept structured body data.
+var DataSchemaBodyTypes = []string{
 	"create_issue",
 	"add_comment",
 	"create_pull_request",
@@ -49,7 +50,7 @@ var dataSchemaBodyTypes = []string{
 
 // SupportsDataSchema reports whether the output can carry data in its body.
 func SupportsDataSchema(typeName string) bool {
-	return slices.Contains(dataSchemaBodyTypes, typeName)
+	return slices.Contains(DataSchemaBodyTypes, typeName)
 }
 
 // ValidateDataSchema records the normalized schema or expression on success.
