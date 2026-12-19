@@ -1,6 +1,7 @@
 # ADR-90361: Work queue `blocked_by` tasks, blocker-first dispatch, and native Issue blocked-by
 
-- **Status:** Draft
+- **Status:** Accepted
+- **Deciders:** elefthei (PR author)
 - **Date:** 2026-12-19
 - **PR:** [#90361](https://github.com/github/gh-aw/pull/90361)
 
@@ -15,9 +16,9 @@ The ledger protocol and its TLA+ model are the source of truth for scheduling. A
 ### Decision
 
 1. **`blocked_by` is submit sugar, not stored state.** A staged node may list up to 64 Work IDs. The publisher appends one `{"kind":"work","work_id":…}` edge per entry to `depends_on` and never stores `blocked_by`. The CLI exposes the same field as `gh aw work-queue submit-work --blocked-by`. The ledger protocol and TLA+ model are unchanged.
-2. **Placement is inherited from the first blocker.** A node that omits `graph_id` and whose first blocker is already in the ledger joins that blocker's graph. An omitted `pool` takes the blocker's pool, and an omitted `node_key` takes the canonical payload digest. An unknown first blocker fails with `dependency_invalid` and publishes nothing.
+2. **Placement is inherited from the first blocker.** A node that omits `graph_id` and whose first blocker is already in the ledger joins that blocker's graph. An omitted `pool` takes the blocker's pool, and an omitted `node_key` takes the canonical payload digest. The CLI rejects an unknown first blocker with `dependency_invalid` and publishes nothing. A staged node whose first blocker is unknown keeps its ordinary defaults, so admission rejects its edge to another graph with `dependency_invalid`.
 3. **Blocker-first dispatch by turn.** Each `available` Work has a key (`priority`, then FIFO `position`). Its *turn* is the smallest key among itself and every `available` Work that reaches it through a chain of `available` Work edges. A blocked Work hands its turn to its available predecessors. Eligible Work is ordered by turn, then by its own key. The dispatcher therefore claims a blocker in place of its waiting dependent.
-4. **Native blocked-by is best-effort and additive.** Where an Issue returns `issue_dependencies_summary`, the projector adds `blocked_by` links between the task Issues of a Work and its unfinished Work predecessors. It never removes a link, is not recorded in the ledger, and stops for the run on 403, 404, or 410. Task Issue bodies list each Work predecessor as `pending`, `done`, or `cancelled or removed`.
+4. **Native blocked-by is best-effort and additive.** Where an Issue returns `issue_dependencies_summary`, the projector marks each open task Issue it created as blocked by the task Issues, in the queue's repository, of its Work's unfinished Work predecessors. It writes only while the Issue's open `blocked_by` count is below the number of such predecessors. Hand-filed tracking Issues are never marked, though they can be blockers. It never removes a link, is not recorded in the ledger, and stops for the run on 403, 404, or 410. Task Issue bodies list each Work predecessor as `pending`, `done`, or `cancelled or removed`.
 
 ### Alternatives Considered
 
@@ -27,7 +28,7 @@ Storing the list on Work, or adding an edge kind, would make the blocker set exp
 
 #### B. Keep priority-only ordering and rely on producers to set priorities
 
-Producers could raise a blocker's priority by hand so it runs earlier. Rejected: priorities are set per Work and cannot express a chain. A blocker's priority would also have to be guessed at submit time, before the dependent's own priority is known.
+Producers could give a blocker a better priority so it runs earlier. Rejected: Work is immutable, so a blocker's priority cannot be raised once a more urgent dependent arrives. It would have to be guessed when the blocker is submitted, and every link of a chain would need the same guess.
 
 #### C. Use GitHub's native blocked-by relationship as the source of truth
 
@@ -46,5 +47,5 @@ Dispatch could read the Issue relationship instead of the ledger. Rejected: the 
 
 - A high-priority dependent now moves its low-priority blocker ahead of unrelated Work of intermediate priority. This is intended, but it changes the effective priority of blockers.
 - Omitting `graph_id` silently joins the first blocker's graph and pool. Producers who expect an independent graph must set `graph_id` explicitly.
-- Turn computation walks Work chains on each dispatch tick. Cost is bounded by the pool's pending limit, which is enforced at publication.
+- Every computation of the dispatch order now also assigns turns. Each available Work and each of its edges is visited once, so the cost is linear in the pool's available Work, which the pending limit bounds.
 - Native dependency links are added but never removed and are not recorded in the ledger. They can drift from the queue, and a link added on GitHub never changes a Work's dependencies.
