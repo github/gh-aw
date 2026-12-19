@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -700,7 +701,7 @@ func TestCompilerNeedsGitCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := needsGitCommands(tt.safeOutputs)
+			result := safeoutputs.NeedsGitCommands(tt.safeOutputs)
 			assert.Equal(t, tt.expected, result, "Git command detection mismatch")
 		})
 	}
@@ -1107,7 +1108,7 @@ func TestCompilerNeedsGitCommandsAllOutputTypes(t *testing.T) {
 	}
 
 	// Should need git commands because of CreatePullRequests and PushToPullRequestBranch
-	result := needsGitCommands(allOutputTypes)
+	result := safeoutputs.NeedsGitCommands(allOutputTypes)
 	assert.True(t, result, "Should need git commands with PR-related outputs")
 
 	// Test without PR-related outputs
@@ -1118,7 +1119,7 @@ func TestCompilerNeedsGitCommandsAllOutputTypes(t *testing.T) {
 		CreateDiscussions: &CreateDiscussionsConfig{},
 	}
 
-	result = needsGitCommands(nonPROutputs)
+	result = safeoutputs.NeedsGitCommands(nonPROutputs)
 	assert.False(t, result, "Should not need git commands without PR-related outputs")
 }
 
