@@ -1,6 +1,6 @@
 # Share trigger shorthand parsing between compilation and editing
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-19
 - **PR:** [#90585](https://github.com/github/gh-aw/pull/90585)
@@ -66,6 +66,7 @@ Negative:
 
 - The package adds exported API (`Shorthand`, `ParseShorthand`,
   `ExpandSpecialShorthand`) that must be maintained as a stable boundary.
-- The compiler and the editor apply the shared parser in a different order.
-  That ordering is a subtle invariant, and it is documented only in
-  `CONTRIBUTING.md`, so a future change could break it without a failing test.
+- Changes to precedence still require checking both callers because each
+  decides when to interpret a string as a schedule.
+
+Reviewed by the PR author.
