@@ -378,7 +378,7 @@ Implementations MUST retain overlapping allowed and blocked rules for AWF policy
 
 If an explicit non-empty allowed override produces an empty effective allowed intersection, the implementation MUST encode an explicit wildcard block (`*`) in the effective blocked rules. This prevents an empty AWF allowlist from being interpreted as unrestricted access.
 
-AWF supports `*` but not the compiler's `?`, character-class, or escape glob syntax. If a blocked rule uses unsupported syntax or a runtime expression whose value cannot be checked, the implementation MUST fail closed, including for imported and environment rules.
+AWF supports `*` but not the compiler's `?`, character-class, or escape glob syntax. If a blocked rule uses unsupported syntax or a runtime expression whose value cannot be checked, the implementation MUST add a wildcard block (`*`), including for imported and environment rules. Routing validation MUST reject a default model family when this block excludes every candidate.
 
 These rules concern exact policy entries. Implementations MUST NOT treat glob overlap as exact duplication or remove an allowed rule merely because a blocked glob may overlap it. AWF remains responsible for evaluating overlapping patterns and applying block precedence.
 

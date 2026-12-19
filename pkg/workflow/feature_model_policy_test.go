@@ -243,6 +243,11 @@ func TestModelPolicySlice_CompiledUnroutedEnvironmentIntersection(t *testing.T) 
 			proxy := agentAWFConfigFromLock(t, lock)["apiProxy"].(map[string]any)
 			require.NotContains(t, proxy, "routing")
 			assert.Equal(t, tc.want, awfTestPolicyPermits(proxy, tc.provider, tc.model))
+			if strings.Contains(tc.blocked+tc.envBlocked, "?") {
+				assert.Contains(t, proxy["disallowedModels"], "gpt-5.?*")
+				assert.Contains(t, proxy["disallowedModels"], "*")
+				assert.False(t, awfTestPolicyPermits(proxy, "copilot", "github-copilot/claude-sonnet-5"))
+			}
 		})
 	}
 }
