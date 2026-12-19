@@ -141,6 +141,51 @@ func (o *controlOptions) workerParent(state Projection, runtime workQueueRuntime
 	return state.Works[claim.WorkID], nil
 }
 
+// inheritBlockerPlacement places a node that declares blocked_by without a
+// graph_id beside its first listed blocker already in the ledger: that
+// blocker's graph, its pool unless set, and the payload digest as node key
+// unless set. Anything else is returned unchanged for normalization to judge.
+func inheritBlockerPlacement(state Projection, parameters any) any {
+	record, ok := parameters.(object)
+	nodes, isList := record["nodes"].([]any)
+	if !ok || !isList {
+		return parameters
+	}
+	placed := make([]any, len(nodes))
+	for index, value := range nodes {
+		placed[index] = value
+		node, ok := value.(object)
+		if !ok || node["graph_id"] != nil {
+			continue
+		}
+		blockers, _ := node["blocked_by"].([]any)
+		if len(blockers) == 0 {
+			continue
+		}
+		id, _ := blockers[0].(string)
+		blocker := state.Works[id]
+		if blocker == nil {
+			continue
+		}
+		copied := maps.Clone(node)
+		copied["graph_id"] = blocker.GraphID
+		if copied["pool"] == nil {
+			copied["pool"] = blocker.Pool
+		}
+		if copied["node_key"] == nil {
+			payload, err := canonicalGeneric(node["payload"])
+			if err != nil {
+				continue
+			}
+			copied["node_key"] = hashBytes(payload)
+		}
+		placed[index] = copied
+	}
+	result := maps.Clone(record)
+	result["nodes"] = placed
+	return result
+}
+
 // inheritWorkerSubmission defaults a worker's child graph, pool, priority and
 // profile to its parent Work.
 func (o *controlOptions) inheritWorkerSubmission(state Projection, runtime workQueueRuntimeRole, parameters any) (any, error) {
@@ -298,7 +343,7 @@ func (o *controlOptions) submitIntent(ctx context.Context, runtime workQueueRunt
 	if err != nil {
 		return controlReceipt{}, err
 	}
-	inherited, err := o.inheritWorkerSubmission(latest.State, runtime, parameters)
+	inherited, err := o.inheritWorkerSubmission(latest.State, runtime, inheritBlockerPlacement(latest.State, parameters))
 	if err != nil {
 		return controlReceipt{}, err
 	}

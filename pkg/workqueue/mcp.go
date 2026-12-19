@@ -352,6 +352,7 @@ var stagedNodeSchema = `{"type":"object","required":["payload"],"additionalPrope
 	`"graph_id":` + mcpIdentitySchema + `,"node_key":` + mcpIdentitySchema + `,"work_id":` + mcpIdentitySchema + `,` +
 	`"pool":` + mcpIdentitySchema + `,"priority":{"type":"integer","minimum":1,"maximum":5},"worker_profile":` + mcpIdentitySchema + `,` +
 	`"depends_on":{"type":"array","maxItems":` + strconv.Itoa(predecessors) + `,"items":{"type":"object"}},` +
+	`"blocked_by":{"type":"array","maxItems":` + strconv.Itoa(predecessors) + `,"items":` + mcpIdentitySchema + `},` +
 	`"subject":{"type":"object"},"tracker":{"type":"object"},"replacement_of":{"type":"object"}}}`
 
 const mcpIdentitySchema = `{"type":"string","minLength":1,"maxLength":256}`
@@ -361,13 +362,13 @@ const mcpIdentitySchema = `{"type":"string","minLength":1,"maxLength":256}`
 func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) []workQueueTool {
 	read := workQueueTool{
 		name:        "work_queue_read",
-		description: "Read a bounded immutable activation snapshot of one pool. The prediction is the next eligible Work by priority then FIFO; it may be stale and is never a grant. A Claim's `steering` lists maintainer instructions recorded on its Issue; follow them within the Claim's task and effect scope.",
+		description: "Read a bounded immutable activation snapshot of one pool. The prediction is the next eligible Work by priority then FIFO, where an available blocker takes its blocked Work's turn; it may be stale and is never a grant. A Claim's `steering` lists maintainer instructions recorded on its Issue; follow them within the Claim's task and effect scope.",
 		schema:      `{"type":"object","properties":{"work":{"type":"string","minLength":1,"maxLength":256},"pool":{"type":"string","minLength":1,"maxLength":256},"limit":{"type":"integer","minimum":1,"maximum":128},"offset":{"type":"integer","minimum":0,"maximum":1000000},"sort":` + mcpSortSchema + `},"additionalProperties":false}`,
 		handler:     func(args object) (any, error) { return readWorkQueueState(snapshot, args) },
 	}
 	submit := workQueueTool{
 		name:        "work_queue_submit",
-		description: "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
+		description: "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority. `blocked_by` lists Work IDs a node waits for; a node that omits `graph_id` joins the graph and pool of its first listed blocker already in the queue.",
 		schema:      `{"type":"object","properties":{"nodes":{"type":"array","minItems":1,"maxItems":256,"items":` + stagedNodeSchema + `},"claim_handle":{"type":"string","minLength":1,"maxLength":256}},"required":["nodes"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
 			if snapshot.envelope.Role == "worker" && !workerSubmitAllowed(options.env) {
@@ -394,7 +395,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 	}
 	dispatch := workQueueTool{
 		name:        "work_queue_dispatch_next",
-		description: "Stage a bounded request for the trusted scheduler to claim the pool's next eligible Work (priority, then FIFO) and launch workers. Accepts no Work selector; returns the staged intent identity, not Claims.",
+		description: "Stage a bounded request for the trusted scheduler to claim the pool's next eligible Work (priority, then FIFO; available blockers first) and launch workers. Accepts no Work selector; returns the staged intent identity, not Claims.",
 		schema:      `{"type":"object","properties":{"pool":{"type":"string","minLength":1,"maxLength":256},"max_claims":{"type":"integer","minimum":1,"maximum":256},"max_dispatches":{"type":"integer","minimum":1,"maximum":256}},"required":["pool","max_claims","max_dispatches"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
 			parameters, err := normalizeDispatchParameters(args)

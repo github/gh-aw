@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,6 +152,62 @@ type issueProjector struct {
 	indexed    int
 	positions  map[string]int
 	endedByWID map[string][]issueEndedAttempt
+	// blockersOff is set when the dependency API is unavailable to the token;
+	// it stops dependency writes for the run.
+	blockersOff bool
+}
+
+// missingBlockers are the Issue IDs of the local task Issues of work's pending
+// Work predecessors, or nil when the card already shows that many open
+// blockers or carries no dependency summary.
+func (p *issueProjector) missingBlockers(issue issueRecord, work *WorkState) []string {
+	if p.blockersOff || issue.Dependencies == nil {
+		return nil
+	}
+	var ids []string
+	for _, edge := range work.DependsOn {
+		if edge.Kind != "work" {
+			continue
+		}
+		if blocker := p.current.Works[edge.WorkID]; blocker != nil && pendingWork(blocker.State) && p.localIssue(blocker) != nil {
+			ids = append(ids, blocker.Tracker.ResourceID)
+		}
+	}
+	if issue.Dependencies.BlockedBy >= len(ids) {
+		return nil
+	}
+	return ids
+}
+
+// syncBlockers marks a card as blocked by those of blockers it is not yet
+// blocked by; it reports whether it wrote.
+func (p *issueProjector) syncBlockers(issue issueRecord, blockers []string) (bool, error) {
+	if len(blockers) == 0 {
+		return false, nil
+	}
+	linked, err := p.api.blockedBy(p.ctx, issue.Number)
+	if err != nil {
+		return false, p.blockersFailed(err)
+	}
+	wrote := false
+	for _, id := range blockers {
+		if slices.Contains(linked, id) {
+			continue
+		}
+		if err := p.api.addBlockedBy(p.ctx, issue.Number, id); err != nil {
+			return wrote, p.blockersFailed(err)
+		}
+		wrote = true
+	}
+	return wrote, nil
+}
+
+func (p *issueProjector) blockersFailed(err error) error {
+	switch httpStatus(err) {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		p.blockersOff = true
+	}
+	return err
 }
 
 func (p *issueProjector) warn(text string) {
@@ -327,6 +384,16 @@ func (p *issueProjector) viewOf(work *WorkState) issueCardView {
 			view.Blocker = blocker
 		}
 	}
+	for _, edge := range work.DependsOn {
+		if edge.Kind != "work" {
+			continue
+		}
+		blocker := issueCardBlocker{WorkID: edge.WorkID}
+		if parent := p.current.Works[edge.WorkID]; parent != nil {
+			blocker.Issue, blocker.State = p.localIssue(parent), parent.State
+		}
+		view.BlockedBy = append(view.BlockedBy, blocker)
+	}
 	if parent, ok := strings.CutPrefix(work.NodeKey, issueContinuation); ok {
 		view.ParentIssue = p.localIssue(p.current.Works[parent])
 	}
@@ -428,7 +495,11 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			if _, err := p.syncStatus(issue, work); err != nil {
 				return err
 			}
-			return p.labelCard(issue, work)
+			if err := p.labelCard(issue, work); err != nil {
+				return err
+			}
+			_, err = p.syncBlockers(issue, p.missingBlockers(issue, work))
+			return err
 		}
 	}
 	number, err := strconv.Atoi(work.Tracker.Number)
@@ -744,7 +815,8 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *WorkState, budget 
 	stale := renderedDigest(issue.body()) != p.docs.cardDigest(work, view, title) || issue.Title != title
 	moved := issue.Status != nil && issue.statusCategory() != issueStatusCategory[work.State]
 	unlabelled := p.lacksPoolLabel(issue, work.Pool)
-	if !stale && !moved && !unlabelled {
+	blockers := p.missingBlockers(issue, work)
+	if !stale && !moved && !unlabelled && len(blockers) == 0 {
 		return nil
 	}
 	*budget--
@@ -766,6 +838,13 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *WorkState, budget 
 			return err
 		}
 		changed = true
+	}
+	if len(blockers) > 0 {
+		wrote, err := p.syncBlockers(issue, blockers)
+		if err != nil {
+			return err
+		}
+		changed = changed || wrote
 	}
 	if changed {
 		p.result.Updated++

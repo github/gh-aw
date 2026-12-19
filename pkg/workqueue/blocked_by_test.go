@@ -1,0 +1,185 @@
+package workqueue
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// blockedByReports runs sc and returns each step's report and replayed ledger.
+func blockedByReports(t *testing.T, sc scenario) ([]scenarioReport, []Projection) {
+	t.Helper()
+	lines := runGoScenario(t, sc)
+	reports := make([]scenarioReport, len(lines))
+	states := make([]Projection, len(lines))
+	for index, line := range lines {
+		require.NoError(t, json.Unmarshal([]byte(line), &reports[index]))
+		state, err := ReplayLedger([]byte(reports[index].Ledger))
+		require.NoError(t, err)
+		states[index] = state
+	}
+	return reports, states
+}
+
+func TestDispatcherTickDispatchesBlockerFirst(t *testing.T) {
+	ledger := newControlLedger(t)
+	a := testWork(t, "a", func(work *WorkDefinition) { work.Priority = 3 })
+	c := testWork(t, "c", func(work *WorkDefinition) { work.Priority = 5 })
+	b := testWork(t, "b", func(work *WorkDefinition) {
+		work.Priority = 1
+		work.DependsOn = []Dependency{{Kind: "work", WorkID: c.WorkID}}
+	})
+	ledger.submit(testProducer, 1000, a, c, b)
+	sc := scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(16, 4), Steps: []scenarioStep{dispatchTick(200000, 1, 2)}, scope: "control"}
+	_, states := blockedByReports(t, sc)
+	claims := states[0].Claims
+	require.Len(t, claims, 1)
+	for _, claim := range claims {
+		require.Equal(t, c.WorkID, claim.WorkID)
+	}
+}
+
+func TestControlsSubmitBlockedBy(t *testing.T) {
+	ledger := newControlLedger(t)
+	existing := testWork(t, "existing", nil)
+	ledger.submit(testProducer, 1000, existing)
+	intent := stagedIntent("intent:sub", "submit", map[string]any{"nodes": []any{map[string]any{"payload": map[string]any{"task": "sub"}, "blocked_by": []any{existing.WorkID}}}})
+	sc := scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(5, 4), Steps: []scenarioStep{controlsStep(10000, "dispatcher", 1, intent)}, scope: "control"}
+	_, states := blockedByReports(t, sc)
+	state := states[0]
+	sub := state.Works[NodeID("graph", hashBytes([]byte(`{"task":"sub"}`)))]
+	require.NotNil(t, sub)
+	require.Equal(t, "graph", sub.GraphID)
+	require.Equal(t, "default", sub.Pool)
+	require.Equal(t, []Dependency{{Kind: "work", WorkID: existing.WorkID}}, sub.DependsOn)
+	require.Equal(t, "available", sub.State)
+	eligible := state.EligibleWork("default")
+	require.Len(t, eligible, 1)
+	require.Equal(t, existing.WorkID, eligible[0].WorkID)
+}
+
+func TestInheritBlockerPlacement(t *testing.T) {
+	blocker := testWork(t, "report", func(work *WorkDefinition) { work.GraphID, work.Pool = "reports-graph", "reports" })
+	state, err := replay(testSubmit(t, nil, blocker))
+	require.NoError(t, err)
+	payload := object{"task": "sub"}
+	digest := hashBytes([]byte(`{"task":"sub"}`))
+	nodes := func(node object) object { return object{"nodes": []any{node}} }
+	cases := []struct {
+		name     string
+		input    any
+		expected any
+	}{
+		{"blocker placement", nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}}),
+			nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}, "graph_id": "reports-graph", "pool": "reports", "node_key": digest})},
+		{"explicit graph", nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}, "graph_id": "own"}),
+			nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}, "graph_id": "own"})},
+		{"explicit pool and node key", nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}, "pool": "other", "node_key": "k"}),
+			nodes(object{"payload": payload, "blocked_by": []any{blocker.WorkID}, "graph_id": "reports-graph", "pool": "other", "node_key": "k"})},
+		{"unknown blocker", nodes(object{"payload": payload, "blocked_by": []any{"missing", blocker.WorkID}}),
+			nodes(object{"payload": payload, "blocked_by": []any{"missing", blocker.WorkID}})},
+		{"nil parameters", nil, nil},
+		{"array parameters", []any{}, []any{}},
+		{"object nodes", object{"nodes": object{}}, object{"nodes": object{}}},
+		{"non-object node", object{"nodes": []any{"node"}}, object{"nodes": []any{"node"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, inheritBlockerPlacement(state, tc.input))
+		})
+	}
+}
+
+func TestIssueProjectionBlockedBy(t *testing.T) {
+	const dependencies = "/dependencies/blocked_by"
+	blocker := issueScenarioWork(t, "blocker", "default", nil)
+	blocked := issueScenarioWork(t, "blocked", "default", func(w *WorkDefinition) {
+		w.DependsOn = []Dependency{{Kind: "work", WorkID: blocker.WorkID}}
+	})
+	ledger := issueScenarioLedger(t, testSubmit(t, nil, blocker, blocked))
+	marker := "<!-- gh-aw-work-queue-issue:" + blocked.WorkID + " -->"
+	body := func(write fakeWrite) string {
+		params, _ := write.Params.(map[string]any)
+		text, _ := params["body"].(string)
+		return text
+	}
+	dependencyWrites := func(report scenarioReport) []fakeWrite {
+		writes := []fakeWrite{}
+		for _, write := range report.APIWrites {
+			if strings.HasSuffix(write.Route, dependencies) {
+				writes = append(writes, write)
+			}
+		}
+		return writes
+	}
+	cardWrites := func(report scenarioReport) []fakeWrite {
+		writes := []fakeWrite{}
+		for _, write := range report.APIWrites {
+			if strings.Contains(body(write), marker) {
+				writes = append(writes, write)
+			}
+		}
+		return writes
+	}
+	run := func(t *testing.T, github map[string]any) ([]scenarioReport, Projection) {
+		t.Helper()
+		env := issueScenarioEnv(nil)
+		sc := scenario{Ledger: ledger, Policy: issueScenarioPolicy(), GitHub: github, scope: "issues", Steps: []scenarioStep{
+			{Entry: "project_issues", Now: 1_000_000, Env: env},
+			{Entry: "project_issues", Now: 2_000_000, Env: env},
+		}}
+		reports, states := blockedByReports(t, sc)
+		final := states[len(states)-1]
+		require.NotNil(t, final.Works[blocker.WorkID].Tracker)
+		require.NotNil(t, final.Works[blocked.WorkID].Tracker)
+		return reports, final
+	}
+	requireCreatedBody := func(t *testing.T, report scenarioReport, text string) {
+		t.Helper()
+		writes := cardWrites(report)
+		require.NotEmpty(t, writes)
+		require.Equal(t, "/repos/owner/repo/issues", writes[0].Route)
+		require.Contains(t, body(writes[0]), text)
+	}
+
+	t.Run("dependency API", func(t *testing.T) {
+		reports, state := run(t, map[string]any{"blocked_by": map[string]any{}})
+		blockerTracker, blockedTracker := state.Works[blocker.WorkID].Tracker, state.Works[blocked.WorkID].Tracker
+		writes := dependencyWrites(reports[0])
+		require.Len(t, writes, 1)
+		require.Equal(t, "/repos/owner/repo/issues/"+blockedTracker.Number+dependencies, writes[0].Route)
+		params, _ := writes[0].Params.(map[string]any)
+		require.Equal(t, blockerTracker.ResourceID, fmt.Sprint(params["issue_id"]))
+		require.Empty(t, dependencyWrites(reports[1]))
+		requireCreatedBody(t, reports[0], "### Blocked by\n\n- #"+blockerTracker.Number+" · pending")
+	})
+
+	t.Run("no dependency API", func(t *testing.T) {
+		reports, state := run(t, map[string]any{})
+		require.Empty(t, dependencyWrites(reports[0]))
+		require.Empty(t, dependencyWrites(reports[1]))
+		requireCreatedBody(t, reports[0], "### Blocked by\n\n- #"+state.Works[blocker.WorkID].Tracker.Number+" · pending")
+	})
+
+	t.Run("blocker card created later", func(t *testing.T) {
+		reports, state := run(t, map[string]any{"blocked_by": map[string]any{}, "fail": []any{
+			map[string]any{"method": "POST", "route": "/repos/owner/repo/issues", "status": 502, "times": 2},
+		}})
+		blockerNumber, blockedNumber := state.Works[blocker.WorkID].Tracker.Number, state.Works[blocked.WorkID].Tracker.Number
+		require.Empty(t, dependencyWrites(reports[0]))
+		writes := dependencyWrites(reports[1])
+		require.Len(t, writes, 1)
+		require.Equal(t, "/repos/owner/repo/issues/"+blockedNumber+dependencies, writes[0].Route)
+		requireCreatedBody(t, reports[0], "- task `"+blocker.WorkID[:8]+"` · pending")
+		rewritten := false
+		for _, write := range cardWrites(reports[1]) {
+			if write.Route == "/repos/owner/repo/issues/"+blockedNumber && strings.Contains(body(write), "- #"+blockerNumber+" · pending") {
+				rewritten = true
+			}
+		}
+		require.True(t, rewritten, "blocked card body was not rewritten with its blocker's Issue")
+	})
+}

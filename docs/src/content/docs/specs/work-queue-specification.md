@@ -229,7 +229,7 @@ If a worker declares `tools.work-queue.allow-submit: false`, its MCP server MUST
 
 A producer, dispatcher, administrator, or worker publishes `submit` with `work_ids` and the new `Work` operations. Existing Work IDs are omitted from the operations; when every ID exists, nothing is committed. Before publishing, the publisher MUST check that the pool's `available` plus `claimed` Work, plus the new Work, does not exceed `pending_limit` (`work_queue_pending_limit`).
 
-Staged agent submissions default `graph_id` to the canonical payload digest, `node_key` to `root`, `pool` to `default`, `priority` to 3, and `worker_profile` to the first approved worker ID, and stamp the pool's configured `deadline` when present; a profile the pool does not route to fails with `work_queue_profile_not_approved`. A worker MAY submit child Work only while its bound Claim is open; omitted graph, pool, priority, and same-pool profile are inherited from the Claim's Work. Issue and pull request references without numeric IDs are resolved before publication (`external_admission_unverified` on failure).
+Staged agent submissions default `graph_id` to the canonical payload digest, `node_key` to `root`, `pool` to `default`, `priority` to 3, and `worker_profile` to the first approved worker ID, and stamp the pool's configured `deadline` when present; a profile the pool does not route to fails with `work_queue_profile_not_approved`. A staged node MAY carry `blocked_by`, an array of at most `PREDECESSORS` Work IDs; the publisher appends one `{"kind":"work","work_id":…}` edge per entry to `depends_on` and never stores `blocked_by`. When such a node omits `graph_id` and its first listed blocker is in the ledger, `graph_id` defaults to that blocker's graph, an omitted `pool` to its pool, and an omitted `node_key` to the canonical payload digest. A worker MAY submit child Work only while its bound Claim is open; omitted graph, pool, priority, and same-pool profile are inherited from the Claim's Work. Issue and pull request references without numeric IDs are resolved before publication (`external_admission_unverified` on failure).
 
 ### 10.1 Producer backoff
 
@@ -251,7 +251,7 @@ The gate fails open: when the queue or the run history cannot be read, the run s
 
 For `dispatch_next` with parameters `P`, Work is eligible when it is in pool `P.pool`, `available`, routed to a profile in `P.profiles`, and every dependency is satisfied: a Work predecessor is `completed`, and an Issue or pull request edge has an observation of its gate key with state `ready`. Cancelled or missing predecessors never satisfy an edge.
 
-Eligible Work is ordered by `priority` ascending, then `position` (commit ordinal, then operation index) ascending. The planner walks that order and, for each Work:
+Every `available` Work of the pool has a key: `priority` ascending, then `position` (commit ordinal, then operation index) ascending. Its turn is the smallest key among itself and every `available` Work of the pool that reaches it through a chain of Work edges whose intermediate Work are all `available`, whatever their profiles or other dependencies: a blocked Work hands its turn to its available predecessors. Eligible Work is ordered by turn, then by its own key. The planner walks that order and, for each Work:
 
 1. stops with `capacity_blocked` when the pool's non-closed Dispatches reach `P.concurrency`;
 2. stops with `claim_budget_reached` when `min(P.max_claims, P.max_dispatches)` Claims are planned;
@@ -381,6 +381,8 @@ When `issues` is configured, per run the projector handles at most 50 Work of th
 The projector's principal is the account of its token (GraphQL `viewer.databaseId`); markers are editable text, so an Issue or comment by any other account MUST NOT be adopted, reused, or closed for its marker. If the principal cannot be verified, nothing is reused. The projector writes only Issues of its own repository: Work whose `tracker.repository_id` differs is skipped without counting toward the 50, and a tracking Issue's live `id` must equal its `resource_id`.
 
 Where an Issue carries a native status, the projector SHOULD keep each task Issue it created in the status category of its Work: `planned` for `available`, `started` for `claimed`, `completed` for `completed`, and `not_planned` for `cancelled`. A status of the right category is left unchanged. Status writes are not recorded in the ledger.
+
+Where an Issue carries `issue_dependencies_summary`, the projector SHOULD mark each open task Issue it created as blocked by the task Issues, in its own repository, of its Work's `available` or `claimed` Work predecessors. It adds missing relationships (`POST /repos/{owner}/{repo}/issues/{number}/dependencies/blocked_by`) only while the Issue's open `blocked_by` count is below the number of such predecessors, and never removes one. Dependency writes are not recorded in the ledger, and a relationship added on GitHub never changes a Work's dependencies.
 
 A task Issue the projector created lists each cancelled Claim of its Work with its reason, its worker run, and its `cancellation_message` when recorded, in `attempt` order.
 

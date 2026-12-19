@@ -54,7 +54,7 @@ var (
 	intentKinds = []string{"submit", "dispatch_next", "idle"}
 	// stagedNodeOptional are the fields a staged Work node may carry; the trusted
 	// publisher fills the rest.
-	stagedNodeOptional = []string{"graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"}
+	stagedNodeOptional = []string{"graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of", "blocked_by"}
 )
 
 // workerSubmitAllowed reports GH_AW_WORK_QUEUE_ALLOW_SUBMIT; older compiled
@@ -238,7 +238,31 @@ func validateStagedNode(value any) (object, error) {
 			}
 		}
 	}
+	if _, err := stagedBlockers(node); err != nil {
+		return nil, err
+	}
 	return node, nil
+}
+
+// stagedBlockers are the Work IDs of a staged node's blocked_by; absent or null is none.
+func stagedBlockers(node object) ([]string, error) {
+	value, ok := node["blocked_by"]
+	if !ok || value == nil {
+		return nil, nil
+	}
+	entries, ok := value.([]any)
+	if !ok || len(entries) > predecessors {
+		return nil, queueError("work_queue_intent_invalid", "blocked_by must be an array of at most %d Work IDs", predecessors)
+	}
+	ids := make([]string, len(entries))
+	for index, entry := range entries {
+		id, err := identity(entry, "blocked_by Work ID")
+		if err != nil {
+			return nil, err
+		}
+		ids[index] = id
+	}
+	return ids, nil
 }
 
 // planSubmitIntentID is the deterministic identity of a staged plan's submit.
@@ -392,6 +416,18 @@ func normalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 			if value, ok := node[field]; ok && value != nil {
 				work[field] = value
 			}
+		}
+		if blockers, _ := stagedBlockers(node); len(blockers) > 0 {
+			edges, ok := work["depends_on"].([]any)
+			if !ok {
+				return nil, queueError("request_invalid", "work.depends_on must be an array")
+			}
+			merged := make([]any, len(edges), len(edges)+len(blockers))
+			copy(merged, edges)
+			for _, id := range blockers {
+				merged = append(merged, object{"kind": "work", "work_id": id})
+			}
+			work["depends_on"] = merged
 		}
 		for _, field := range []string{"subject", "tracker", "replacement_of"} {
 			if value, ok := node[field]; ok {

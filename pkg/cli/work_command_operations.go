@@ -96,6 +96,7 @@ func workSubmitCommand() *cobra.Command {
 	cmd.Flags().String("pool", "default", "Scheduling pool")
 	cmd.Flags().Int("priority", 3, "Priority 1..5 (1 is dispatched first)")
 	cmd.Flags().String("worker-profile", "", "Worker profile: the worker workflow ID (required)")
+	cmd.Flags().StringSlice("blocked-by", nil, "Work IDs this Work waits for, comma-separated or repeated (maximum 64); the Work joins the first one's graph and pool unless --graph-id or --pool is set")
 	return cmd
 }
 
@@ -105,11 +106,20 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 	pool, _ := cmd.Flags().GetString("pool")
 	priority, _ := cmd.Flags().GetInt("priority")
 	profile, _ := cmd.Flags().GetString("worker-profile")
+	blockedBy, _ := cmd.Flags().GetStringSlice("blocked-by")
 	if cmd.Flags().Changed("graph-id") && graph == "" || key == "" {
 		return errors.New("work_invalid: graph and node identities must be nonempty; omit --graph-id for the payload-hash default")
 	}
 	if profile == "" {
 		return errors.New("work_invalid: --worker-profile is required (the worker workflow ID)")
+	}
+	if len(blockedBy) > 0 {
+		if !cmd.Flags().Changed("pool") {
+			pool = ""
+		}
+		if !cmd.Flags().Changed("node-key") {
+			key = ""
+		}
 	}
 	payload, err := workReadInput(cmd)
 	if err != nil {
@@ -126,6 +136,7 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 		Pool:          pool,
 		WorkerProfile: profile,
 		Priority:      priority,
+		BlockedBy:     blockedBy,
 	})
 	if err != nil {
 		return err
