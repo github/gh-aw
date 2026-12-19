@@ -53,7 +53,7 @@ The first sampled file is random. The second, when one is available, repeatedly 
 node .github/workflows/shared/code-health-explore.cjs focus ${{ github.run_number }} '<repo-relative-path>'
 ```
 
-`changedTogether` lists up to three source files that changed with this one in at least two recent non-bulk commits, other directories first. `changes` lists those commits with their ID, date, subject and touched paths. Co-edits are leads, not proof: read the current code to see why each change had to touch each place. Without history, use current callers and tests.
+`changedTogether` lists up to three source files that changed with this one in at least two recent non-bulk commits, other directories first. `changes` lists the two most recent of those commits for each partner, with their ID, date, subject and touched paths. Co-edits are leads, not proof: read the current code to see why each change had to touch each place. Without history, use current callers and tests.
 
 Map each start to a responsibility, owner, consumers and parallel implementations. Prefer responsibilities that cross owners or phases over isolated utilities, and prefer the start with stronger evidence. Follow the strongest lead without stopping at the first bug or forcing unrelated samples together.
 

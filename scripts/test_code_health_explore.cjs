@@ -167,7 +167,7 @@ test("co-changed starts come from repeated partners in another directory, and fo
     commit(`change request format ${revision}`, ["api/handler.ts", "client/request.ts"]);
     commit(`same directory ${revision}`, ["src/peer.ts", "src/same.ts"]);
   }
-  for (const revision of ["one", "two", "three"]) commit(`adjust handler types ${revision}`, ["api/handler.ts", "api/types.ts"]);
+  for (let revision = 1; revision <= 7; revision++) commit(`adjust handler types ${revision}`, ["api/handler.ts", "api/types.ts"]);
 
   const leads = ["api/handler.ts", "client/request.ts"];
   for (let i = 0; i < 5; i++) {
@@ -177,19 +177,19 @@ test("co-changed starts come from repeated partners in another directory, and fo
     assert.notEqual(picked[0].target, picked[1].target);
   }
 
-  // A partner in another directory ranks first even when a sibling changed more often.
+  // A partner in another directory ranks first and keeps its commits even when a sibling changed more often since.
   const focus = run("focus", "1", "api/handler.ts");
   assert.deepEqual(focus.changedTogether, [
     { path: "client/request.ts", commits: 2 },
-    { path: "api/types.ts", commits: 3 },
+    { path: "api/types.ts", commits: 7 },
   ]);
   assert.deepEqual(
     focus.changes.map(change => change.subject),
-    ["adjust handler types three", "adjust handler types two", "adjust handler types one", "change request format two", "change request format one"]
+    ["adjust handler types 7", "adjust handler types 6", "change request format two", "change request format one"]
   );
-  assert.deepEqual(focus.changes[3].paths, ["api/handler.ts", "client/request.ts"]);
-  assert.match(focus.changes[3].commit, /^[0-9a-f]{7,}$/);
-  assert.match(focus.changes[3].date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(focus.changes[2].paths, ["api/handler.ts", "client/request.ts"]);
+  assert.match(focus.changes[2].commit, /^[0-9a-f]{7,}$/);
+  assert.match(focus.changes[2].date, /^\d{4}-\d{2}-\d{2}$/);
 
   // Without a lead, the second start falls back to weighted random sampling.
   for (const lead of leads) run("record", "clean", lead);

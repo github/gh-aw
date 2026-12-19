@@ -12,7 +12,7 @@ const LENSES = ["Encapsulation", "Cohesion", "Coupling", "State ownership", "Abs
 const MAX_COCHANGE_PATHS = 25;
 // Keep in sync with the Architecture checkout depth; a shallower checkout silently shortens the window.
 const HISTORY_COMMITS = 500;
-const MAX_CHANGES = 6;
+const CHANGES_PER_PEER = 2;
 const MAX_SUBJECT_LENGTH = 200;
 const STARTS = new Set(["random", "co-changed"]);
 
@@ -280,8 +280,9 @@ if (cmd === "pick") {
     console.log(JSON.stringify({ startingLens, changedTogether: null, changes: null }, null, 2));
   } else {
     const { related, peers } = coChangePeers(history, target, tracked);
-    const peerPaths = new Set(peers.map(peer => peer.path));
-    const changes = related.filter(({ paths }) => paths.some(path => peerPaths.has(path))).slice(0, MAX_CHANGES);
+    // Every listed partner keeps the two commits that make it a lead, even when another partner changed more often.
+    const shown = new Set(peers.flatMap(({ path }) => related.filter(({ paths }) => paths.includes(path)).slice(0, CHANGES_PER_PEER)));
+    const changes = related.filter(change => shown.has(change));
     const changedTogether = peers.map(({ path, commits }) => ({ path, commits }));
     console.log(JSON.stringify({ startingLens, changedTogether, changes }, null, 2));
   }
