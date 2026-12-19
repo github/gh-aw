@@ -122,6 +122,7 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 	// Permissions: contents:read to checkout, security-events:write to upload SARIF,
 	// actions:read for upload-sarif workflow run lookup in private repos.
 	permissions := tokenperms.NewContentsReadSecurityEventsWriteActionsRead()
+	uploadAppPermissions := tokenperms.NewSecurityEventsWriteActionsRead()
 
 	uploadToken := restoreToken
 	if staticToken != "" {
@@ -131,7 +132,7 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
 			string(constants.UploadCodeScanningJobName),
 			scanningApp,
-			permissions,
+			uploadAppPermissions,
 			"",
 			"",
 			"Generate GitHub App token for SARIF upload",

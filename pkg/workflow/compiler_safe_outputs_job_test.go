@@ -2563,6 +2563,7 @@ Report code scanning findings.
 				assert.Equal(t, "${{ secrets."+tt.wantApp+"_APP_KEY }}", uploadMint["private-key"])
 				assert.Equal(t, "write", uploadMint["permission-security-events"])
 				assert.Equal(t, "read", uploadMint["permission-actions"])
+				assert.NotContains(t, uploadMint, "permission-contents")
 			}
 		})
 	}

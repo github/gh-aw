@@ -29,7 +29,7 @@ The upload job resolves the SARIF upload token in this order:
 2. **GitHub App.** If no static token is set, use the App configured on `create-code-scanning-alert`, or the inherited `safe-outputs.github-app`. The upload job mints a fresh token with `security-events: write` and `actions: read` and uses it for the upload.
 3. **Checkout restore token.** If no output credential is set, keep the existing fallback.
 
-If the App is optional (`ignore-if-missing: true`) and minting yields nothing, the token expression falls back to the restore token.
+If the App is optional (`ignore-if-missing: true`) and minting yields nothing, the token expression falls back to the non-App safe-output token resolution (`GH_AW_GITHUB_TOKEN` or `GITHUB_TOKEN`), not the checkout restore token.
 
 The checkout App keeps its own restore-token mint with `contents: read`. It gains `security-events: write` only when it is the upload fallback. Checkout authentication is otherwise unchanged.
 
