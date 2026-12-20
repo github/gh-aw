@@ -41,6 +41,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"strings"
 	"time"
 
@@ -195,7 +196,7 @@ func (c *Compiler) validateSingleEngineSpecification(mainEngineSetting string, i
 		}
 		var obj map[string]any
 		if json.Unmarshal([]byte(engineJSON), &obj) == nil && obj != nil {
-			if isPreferenceOnlyEngineObject(obj) {
+			if engineconfig.IsPreferenceOnly(obj) {
 				continue
 			}
 			if _, hasBehaviors := obj["behaviors"]; hasBehaviors {

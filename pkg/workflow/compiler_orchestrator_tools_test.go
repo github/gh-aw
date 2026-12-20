@@ -64,14 +64,14 @@ func TestToolCapabilitiesUseDecodedMainEngine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, compiler.BatchReport().WarningCount)
 
-	setup.mainEngine.config = &EngineConfig{Bare: true}
+	setup.mainEngine.Config = &EngineConfig{Bare: true}
 	stderr := testutil.CaptureStderr(t, func() {
 		_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
 	})
 	require.NoError(t, err)
 	assert.Contains(t, stderr, "does not support bare mode")
 
-	setup.mainEngine.config = &EngineConfig{MaxContinuations: 2}
+	setup.mainEngine.Config = &EngineConfig{MaxContinuations: 2}
 	_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
 	require.ErrorContains(t, err, "max-continuations")
 }

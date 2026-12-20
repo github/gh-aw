@@ -11,6 +11,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMainSelection(t *testing.T) {
+	for _, tt := range []struct {
+		name             string
+		input            map[string]any
+		selected, object bool
+	}{
+		{"absent", nil, false, false},
+		{"name", map[string]any{"engine": "claude"}, true, false},
+		{"id", map[string]any{"engine": map[string]any{"id": "claude"}}, true, true},
+		{"preferences", map[string]any{"engine": map[string]any{"model": "local", "mcp": map[string]any{}}}, false, true},
+		{"empty", map[string]any{"engine": map[string]any{}}, true, true},
+		{"unknown", map[string]any{"engine": map[string]any{"model": "local", "unknown": true}}, true, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := DecodeMain(tt.input, "")
+			assert.Equal(t, tt.selected, d.SelectsEngine)
+			assert.Equal(t, tt.object, d.HasObject)
+		})
+	}
+}
+
+func TestMainAuthoredChoices(t *testing.T) {
+	obj := map[string]any{
+		"model": "auto", "model-routing": false,
+		"models": map[string]any{"default": "local"},
+		"auth":   map[string]any{"type": "oidc", "audience": "derived"},
+		"env":    map[string]any{"CUSTOM": "explicit"},
+	}
+	d := DecodeMain(map[string]any{"engine": obj}, "other")
+	assert.True(t, d.DisablesModelRouting)
+	assert.True(t, d.DeclaresModelChoice)
+	assert.True(t, d.AuthoredAutoModelLocally)
+	assert.Equal(t, map[string]string{"CUSTOM": "explicit"}, d.AuthoredEnv)
+	require.NotNil(t, d.Config)
+	assert.Equal(t, "derived", d.Config.Env["AWF_AUTH_OIDC_AUDIENCE"])
+	assert.Equal(t, "local", d.Config.Models.Default)
+	_, imported, _ := Decode(obj, "")
+	assert.Empty(t, imported.Models.Default)
+}
+
 func TestDecodeEngineValues(t *testing.T) {
 	id, config, choice := Decode("pi", "top")
 	assert.Equal(t, "pi", id)

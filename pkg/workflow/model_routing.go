@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"io"
 	"path"
 	"regexp"
@@ -233,7 +234,7 @@ func modelRoutingOverrideWarning(data *WorkflowData) string {
 	}
 	if data.Engine != nil {
 		for key := range data.Engine.Env {
-			if isModelRoutingOverrideEnvKey(key) {
+			if engineconfig.IsModelRoutingOverrideEnvKey(key) {
 				warnings = append(warnings, "engine.env."+key)
 			}
 		}
@@ -252,18 +253,6 @@ func modelRoutingOverrideWarning(data *WorkflowData) string {
 		return ""
 	}
 	return "model-routing selection overrides fixed model or effort settings: " + strings.Join(warnings, ", ")
-}
-
-func isModelRoutingOverrideEnvKey(key string) bool {
-	upperKey := strings.ToUpper(key)
-	return strings.EqualFold(key, "MODEL") ||
-		strings.HasSuffix(upperKey, "_MODEL") ||
-		strings.HasSuffix(upperKey, "_MODEL_ID") ||
-		strings.HasSuffix(upperKey, "_MODEL_NAME") ||
-		strings.HasPrefix(upperKey, "GH_AW_MODEL_AGENT_") ||
-		strings.HasPrefix(upperKey, "GH_AW_MODEL_DETECTION_") ||
-		strings.HasPrefix(upperKey, "GH_AW_MODEL_EVALS_") ||
-		strings.HasPrefix(upperKey, "GH_AW_DEFAULT_MODEL_")
 }
 
 func modelRoutingEngineSupportsModel(engineName, candidate string) bool {

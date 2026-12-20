@@ -136,7 +136,7 @@ func validateConnectorInferenceProfiles(registration ConnectorRegistration) erro
 }
 
 func applyWorkflowConnectorInference(
-	mainEngine *decodedMainEngine,
+	mainEngine *engineconfig.Declaration,
 	topLevelEnv any,
 	mainModelPolicy modelpolicy.Config,
 	configs map[string]*WorkflowConnector,
@@ -153,23 +153,25 @@ func applyWorkflowConnectorInference(
 }
 
 func applyConnectorInferenceToEngine(
-	mainEngine *decodedMainEngine,
+	mainEngine *engineconfig.Declaration,
 	topLevelEnv any,
 	mainModelPolicy modelpolicy.Config,
 	inference *ResolvedConnectorInference,
 ) error {
 	inference.AuthExpanded = false
-	if mainEngine == nil || !mainEngine.hasObject || (mainEngine.setting != "" && mainEngine.setting != "copilot") {
+	if mainEngine == nil || !mainEngine.HasObject || (mainEngine.Setting != "" && mainEngine.Setting != "copilot") {
 		return errors.New("engine.inference currently supports only the copilot engine")
 	}
-	if mainEngine.inferenceConflictField != "" {
-		return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", mainEngine.inferenceConflictField)
+	for _, field := range connectorInferenceConflictFields {
+		if slices.Contains(mainEngine.Fields, field) {
+			return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", field)
+		}
 	}
 	if mainModelPolicy.RoutingDeclared {
 		return errors.New("model-routing conflicts with connector inference model grants")
 	}
-	if mainEngine.config != nil {
-		for _, key := range sliceutil.SortedKeys(mainEngine.config.Env) {
+	if mainEngine.Config != nil {
+		for _, key := range sliceutil.SortedKeys(mainEngine.Config.Env) {
 			if connectorInferenceEnvKey(key) {
 				return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
 			}
@@ -182,33 +184,33 @@ func applyConnectorInferenceToEngine(
 			}
 		}
 	}
-	if mainEngine.config == nil {
-		mainEngine.config = &EngineConfig{}
+	if mainEngine.Config == nil {
+		mainEngine.Config = &EngineConfig{}
 	}
 	if inference.ModelCatalogDisabled {
-		if mainEngine.modelCatalogExplicit != nil && *mainEngine.modelCatalogExplicit {
+		if mainEngine.ModelCatalogExplicit != nil && *mainEngine.ModelCatalogExplicit {
 			return errors.New("engine.model-catalog: true conflicts with a connector inference profile that has no model catalogue")
 		}
-		mainEngine.config.ModelCatalogDisabled = true
+		mainEngine.Config.ModelCatalogDisabled = true
 	}
-	if mainEngine.config.Env == nil {
-		mainEngine.config.Env = make(map[string]string, len(inference.Env))
+	if mainEngine.Config.Env == nil {
+		mainEngine.Config.Env = make(map[string]string, len(inference.Env))
 	}
-	maps.Copy(mainEngine.config.Env, inference.Env)
-	if mainEngine.authoredEnv == nil {
-		mainEngine.authoredEnv = make(map[string]string, len(inference.Env))
+	maps.Copy(mainEngine.Config.Env, inference.Env)
+	if mainEngine.AuthoredEnv == nil {
+		mainEngine.AuthoredEnv = make(map[string]string, len(inference.Env))
 	}
-	maps.Copy(mainEngine.authoredEnv, inference.Env)
+	maps.Copy(mainEngine.AuthoredEnv, inference.Env)
 	if inference.Auth != nil {
 		authCopy := *inference.Auth
-		mainEngine.config.Auth = &authCopy
-		engineconfig.ApplyAuthEnv(mainEngine.config)
+		mainEngine.Config.Auth = &authCopy
+		engineconfig.ApplyAuthEnv(mainEngine.Config)
 		inference.AuthExpanded = true
 	}
-	mainEngine.setting = "copilot"
-	mainEngine.config.ID = "copilot"
-	mainEngine.selectsEngine = true
-	mainEngine.canPinGitHubProviderLocally = true
+	mainEngine.Setting = "copilot"
+	mainEngine.Config.ID = "copilot"
+	mainEngine.SelectsEngine = true
+	mainEngine.CanPinGitHubProviderLocally = true
 	return nil
 }
 
