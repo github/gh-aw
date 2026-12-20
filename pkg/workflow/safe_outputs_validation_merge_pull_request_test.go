@@ -178,9 +178,9 @@ func TestMergePullRequestProtectedFiles(t *testing.T) {
 			require.NoError(t, validateMergePullRequestPolicies(config, "Test"))
 			handler := runtimeSafeOutputBuilder("merge_pull_request")(config)
 			if conditions.IsExpression(tc.policy) {
-				expression, ok := handler["protected_files_policy"].(templatableJSONExpression)
+				expression, ok := handler["protected_files_policy"].(interface{ ExpressionText() string })
 				require.True(t, ok)
-				assert.Equal(t, "${{ toJSON(inputs.policy) }}", expression.expr)
+				assert.Equal(t, "${{ toJSON(inputs.policy) }}", expression.ExpressionText())
 			} else {
 				assert.Equal(t, tc.policy, handler["protected_files_policy"])
 			}

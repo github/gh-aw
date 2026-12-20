@@ -34,8 +34,8 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			cfg := &SafeOutputsConfig{CreatePullRequests: pr}
 			require.NoError(t, validateCreatePullRequestReview(cfg))
 			handler := runtimeSafeOutputBuilder("create_pull_request")(cfg)
-			reviewToken := handler["review"].(map[string]any)["github-token"].(templatableJSONExpression)
-			assert.Equal(t, safeoutputs.WrapExpressionWithToJSON(expected), reviewToken.expr)
+			reviewToken := handler["review"].(map[string]any)["github-token"].(interface{ ExpressionText() string })
+			assert.Equal(t, safeoutputs.WrapExpressionWithToJSON(expected), reviewToken.ExpressionText())
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", handler["github-token"])
 			checkoutToken, _ := resolvePRCheckoutToken(cfg, nil)
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", checkoutToken)

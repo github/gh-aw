@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
+	"github.com/goccy/go-yaml"
 	yamlparser "github.com/goccy/go-yaml/parser"
 )
 
