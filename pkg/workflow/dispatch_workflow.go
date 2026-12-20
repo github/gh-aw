@@ -1,9 +1,10 @@
 package workflow
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
 )
 
 type DispatchWorkflowConfig = model.DispatchWorkflowConfig

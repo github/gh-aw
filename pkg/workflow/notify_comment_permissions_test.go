@@ -1,14 +1,15 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {

@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"fmt"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"

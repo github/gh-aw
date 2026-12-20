@@ -3,11 +3,12 @@
 package safeoutputs
 
 import (
+	"reflect"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"reflect"
-	"testing"
 )
 
 // TestValidateSafeOutputsMaxFieldCoverage verifies that validateSafeOutputsMax detects

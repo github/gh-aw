@@ -4,11 +4,12 @@ package workflow
 
 import (
 	"encoding/json"
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strings"
-	"testing"
 )
 
 func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {

@@ -3,13 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"os"
 	"path"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // maintenanceCompactLedgerOperation is the Agentic Maintenance operation used for both

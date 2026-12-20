@@ -5,13 +5,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSafeOutputAuthorizationSerializationFailsClosed(t *testing.T) {

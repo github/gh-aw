@@ -5,13 +5,14 @@ package workflow
 import (
 	"encoding/base64"
 	"encoding/xml"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const serviceNowImportIncident = "0123456789abcdef0123456789abcdef"

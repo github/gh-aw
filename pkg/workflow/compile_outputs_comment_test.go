@@ -3,12 +3,13 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestOutputCommentConfigParsing(t *testing.T) {

@@ -1,11 +1,12 @@
 package safeoutputs
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"strings"
 )
 
 var publishAssetsLog = logger.New("workflow:publish_assets")

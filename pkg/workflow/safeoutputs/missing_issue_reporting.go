@@ -1,9 +1,10 @@
 package safeoutputs
 
 import (
+	"strconv"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"strconv"
 )
 
 var missingDataLog = logger.New("workflow:missing_data")

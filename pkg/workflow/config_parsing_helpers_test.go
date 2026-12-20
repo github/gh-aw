@@ -3,8 +3,9 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestExtractStringFromMap(t *testing.T) {

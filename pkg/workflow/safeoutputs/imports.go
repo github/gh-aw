@@ -4,7 +4,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// hasSafeOutputType checks if a SafeOutputsConfig has a specific safe output type defined
+// HasSafeOutputType checks if a SafeOutputsConfig has a specific safe output type defined
 func HasSafeOutputType(config *model.SafeOutputsConfig, key string) bool {
 	if config == nil {
 		return false

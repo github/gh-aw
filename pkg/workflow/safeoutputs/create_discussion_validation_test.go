@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/stretchr/testify/assert"
-	"testing"
 )
 
 func TestNormalizeDiscussionCategory(t *testing.T) {

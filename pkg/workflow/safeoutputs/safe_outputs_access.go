@@ -1,8 +1,9 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"iter"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 type HandlerGrant struct {

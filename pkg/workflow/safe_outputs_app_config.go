@@ -3,15 +3,16 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"strings"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")

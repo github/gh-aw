@@ -4,7 +4,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// validateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
+// ValidateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
 // Valid values are positive integers (n > 0) or -1 (unlimited per spec).
 // 0 and other negative values are rejected.
 // GitHub Actions expressions (e.g. "${{ inputs.max }}") are not evaluable at compile time

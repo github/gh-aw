@@ -3,10 +3,11 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/stretchr/testify/assert"
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestGetHandlerGitHubAppRegisteredHandlers(t *testing.T) {

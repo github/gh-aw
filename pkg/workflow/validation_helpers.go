@@ -25,8 +25,9 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")

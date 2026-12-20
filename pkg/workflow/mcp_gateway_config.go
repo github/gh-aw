@@ -46,12 +46,13 @@
 package workflow
 
 import (
+	"slices"
+	"time"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
-	"time"
 )
 
 var mcpGatewayConfigLog = logger.New("workflow:mcp_gateway_config")

@@ -3,8 +3,8 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // Reusable-workflow jobs cannot contain steps. A separate job obtains a fresh

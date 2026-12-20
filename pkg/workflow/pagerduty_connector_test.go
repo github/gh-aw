@@ -4,12 +4,13 @@ package workflow
 
 import (
 	"encoding/xml"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
 
 const pagerdutyFixtureDirectory = "../connectors/testdata/providers/pagerduty"

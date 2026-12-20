@@ -26,11 +26,12 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
-	"strings"
 )
 
 var runsOnValidationLog = logger.New("workflow:runs_on_validation")

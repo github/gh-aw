@@ -2,10 +2,11 @@ package workflow
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
 )
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to

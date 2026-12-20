@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var defaultActionsAdvisoryTokenPattern = regexp.MustCompile(`(?i)(github\s*(\.\s*token\b|\[\s*['"]token['"]\s*\])|secrets\s*(\.\s*github_token\b|\[\s*['"]github_token['"]\s*\]))`)

@@ -1,13 +1,14 @@
 package workflow
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
-	"strings"
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {

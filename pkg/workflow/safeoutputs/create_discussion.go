@@ -2,9 +2,10 @@ package safeoutputs
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"strings"
 )
 
 var discussionLog = logger.New("workflow:create_discussion")

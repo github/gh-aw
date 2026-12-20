@@ -1,11 +1,12 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// safeOutputsMissingSamples returns the frontmatter keys of enabled,
+// SafeOutputsMissingSamples returns the frontmatter keys of enabled,
 // non-builtin safe outputs that declare no `samples:` entries. Under samples
 // replay these handlers are never exercised: the agent is replaced by the
 // deterministic driver, so a handler without samples silently produces no

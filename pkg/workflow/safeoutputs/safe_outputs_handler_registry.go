@@ -7,7 +7,7 @@ import (
 
 var handlerRegistryLog = logger.New("workflow:safe_outputs_handler_registry")
 
-// resolveHandlerGitHubToken returns the effective GitHub token expression for a handler.
+// ResolveHandlerGitHubToken returns the effective GitHub token expression for a handler.
 // When app is non-nil (a per-handler github-app is configured), the compiler has already
 // minted a dedicated token step whose ID is "{handlerKey}-app-token"; this function returns
 // the expression that references that step's output. Otherwise it falls back to the explicit

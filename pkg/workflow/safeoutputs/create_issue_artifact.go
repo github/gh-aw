@@ -2,8 +2,9 @@ package safeoutputs
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func (c *safeOutputDecoder) parseCreateIssueArtifactConfig(outputMap map[string]any) *model.CreateIssueArtifactConfig {

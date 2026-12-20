@@ -5,7 +5,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
-// parseAppConfig parses the app configuration from a map.
+// ParseAppConfig parses the app configuration from a map.
 func ParseAppConfig(appMap map[string]any) *model.GitHubAppConfig {
 	return githubapp.Parse(appMap)
 }

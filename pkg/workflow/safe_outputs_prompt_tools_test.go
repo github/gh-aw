@@ -3,15 +3,16 @@
 package workflow
 
 import (
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"slices"
-	"strings"
-	"testing"
 )
 
 func TestBuildSafeOutputsSectionsSecurityAdvisories(t *testing.T) {

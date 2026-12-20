@@ -1,7 +1,10 @@
 package workflow
 
 import (
-	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"slices"
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
@@ -9,9 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"slices"
-	"strings"
-	"testing"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func TestNativePeripheralCredentialPolicies(t *testing.T) {

@@ -3,14 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"strings"
 )
 
 var importsLog = logger.New("workflow:imports")

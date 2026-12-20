@@ -2,14 +2,15 @@ package workflow
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strconv"
-	"strings"
-	"time"
 )
 
 // RenderGitHubMCP generates the GitHub MCP server configuration

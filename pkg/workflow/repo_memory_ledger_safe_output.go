@@ -2,8 +2,9 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // repoMemoryLedgerEnabled reports whether any repo-memory entry enables the ledger.

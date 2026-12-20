@@ -2,11 +2,12 @@ package safeoutputs
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"math/big"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var createIssueLog = logger.New("workflow:create_issue")
@@ -67,7 +68,7 @@ func (c *safeOutputDecoder) parseCreateIssuesConfig(outputMap map[string]any) *m
 	)
 }
 
-// parseIssueArtifactSize uses exact decimal arithmetic so fractional bytes and
+// ParseIssueArtifactSize uses exact decimal arithmetic so fractional bytes and
 // oversized values cannot be silently rounded into a different limit.
 func ParseIssueArtifactSize(size string) (int, error) {
 	matches := issueArtifactSizePattern.FindStringSubmatch(size)

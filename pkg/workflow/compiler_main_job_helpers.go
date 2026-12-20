@@ -2,6 +2,10 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -9,9 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
-	"strconv"
-	"strings"
 )
 
 // buildMainJobCondition computes the if-condition string for the main agent job.

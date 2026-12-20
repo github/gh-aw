@@ -3,11 +3,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRequestContinuationRouteRoles(t *testing.T) {

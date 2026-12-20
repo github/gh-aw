@@ -3,14 +3,15 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDispatchWorkflowRefInputContract(t *testing.T) {

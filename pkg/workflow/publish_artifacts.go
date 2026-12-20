@@ -2,11 +2,12 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"slices"
-	"strings"
 )
 
 var publishArtifactsLog = logger.New("workflow:publish_artifacts")

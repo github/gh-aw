@@ -1,9 +1,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/stretchr/testify/assert"
-	"testing"
 )
 
 func TestGetSortedSafeOutputFieldNames_MatchesSortedKeys(t *testing.T) {

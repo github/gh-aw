@@ -2,11 +2,12 @@ package safeoutputs
 
 import (
 	"iter"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"slices"
 )
 
 var safeOutputHandlerLog = logger.New("workflow:safe_output_handlers")

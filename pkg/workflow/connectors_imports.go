@@ -3,14 +3,15 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // normalizeWorkflowConnectors normalizes registrations, custom trigger syntax,

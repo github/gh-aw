@@ -3,13 +3,14 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"slices"
-	"strings"
 )
 
 const systemPromptFeature = "system-prompt"

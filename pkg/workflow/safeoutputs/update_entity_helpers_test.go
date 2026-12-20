@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"testing"
 )
 
 func TestParseUpdateEntityBoolField(t *testing.T) {

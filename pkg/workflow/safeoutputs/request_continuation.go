@@ -3,11 +3,12 @@ package safeoutputs
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"math"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // Continuation routes. A route turns an accepted request_continuation into one
@@ -133,7 +134,7 @@ func SortedMapKeys(values map[string]any) []string {
 	return keys
 }
 
-// requestContinuationRoute returns the configured route, or "" for the advisory form.
+// RequestContinuationRoute returns the configured route, or "" for the advisory form.
 func RequestContinuationRoute(config *model.SafeOutputsConfig) string {
 	if config == nil || config.RequestContinuation == nil {
 		return ""
@@ -141,12 +142,12 @@ func RequestContinuationRoute(config *model.SafeOutputsConfig) string {
 	return config.RequestContinuation.Route
 }
 
-// isRoutedRequestContinuation reports whether request_continuation hands off work.
+// IsRoutedRequestContinuation reports whether request_continuation hands off work.
 func IsRoutedRequestContinuation(config *model.SafeOutputsConfig) bool {
 	return RequestContinuationRoute(config) != ""
 }
 
-// requestContinuationMaxDepth is the compiled hop budget. Issue routes report the default
+// RequestContinuationMaxDepth is the compiled hop budget. Issue routes report the default
 // of 1 for the manager's depth check; their gated successors always carry remaining 0.
 func RequestContinuationMaxDepth(config *model.RequestContinuationConfig) int {
 	if config == nil || config.Route == "" {

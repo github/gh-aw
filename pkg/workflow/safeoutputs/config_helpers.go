@@ -38,6 +38,7 @@ package safeoutputs
 
 import (
 	"fmt"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/goccy/go-yaml"
@@ -107,7 +108,7 @@ func ParseStringArrayOrExprFromConfig(m map[string]any, key string, debugLog *lo
 	return nil
 }
 
-// extractStringFromMap is a generic helper that extracts and validates a string value from a map
+// ExtractStringFromMap is a generic helper that extracts and validates a string value from a map
 // Returns the string value, or empty string if not present or invalid
 // If log is provided, it will log the extracted value for debugging
 func ExtractStringFromMap(m map[string]any, key string, debugLog *logger.Logger) string {

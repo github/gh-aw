@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"sync/atomic"
+
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"strings"
-	"sync/atomic"
 )
 
 var safeOutputsBuilderLog = logger.New("workflow:safe_outputs_builder")
@@ -53,7 +54,7 @@ func (e templatableJSONExpression) MarshalJSON() ([]byte, error) {
 	return json.Marshal(e.placeholder())
 }
 
-// wrapExpressionWithToJSON ensures a GitHub Actions expression is serialized through
+// WrapExpressionWithToJSON ensures a GitHub Actions expression is serialized through
 // toJSON(...) before being spliced into the config as a raw JSON value. This keeps the
 // output valid JSON even when the expression evaluates to an empty string at runtime
 // (toJSON("") => `""`, still valid JSON), while arrays and JSON-text strings continue to
@@ -70,7 +71,7 @@ func WrapExpressionWithToJSON(expr string) string {
 	return "${{ toJSON(" + inner + ") }}"
 }
 
-// newHandlerConfigBuilder creates a new handler config builder
+// NewHandlerConfigBuilder creates a new handler config builder
 func NewHandlerConfigBuilder() *handlerConfigBuilder {
 	return &handlerConfigBuilder{
 		config: map[string]any{},
@@ -276,7 +277,7 @@ func (b *handlerConfigBuilder) Build() map[string]any {
 // handlerBuilder is a function that builds a handler config from SafeOutputsConfig
 type handlerBuilder func(*model.SafeOutputsConfig) map[string]any
 
-// getEffectiveFooterForTemplatable returns the effective footer as a templatable string.
+// GetEffectiveFooterForTemplatable returns the effective footer as a templatable string.
 // If the local string footer is set, use it; otherwise convert the global bool footer.
 // Returns nil if neither is set (default to true in JavaScript).
 func GetEffectiveFooterForTemplatable(localFooter *string, globalFooter *bool) *string {

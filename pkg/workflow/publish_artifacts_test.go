@@ -3,10 +3,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/stretchr/testify/assert"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestHasSafeOutputsEnabledWithUploadArtifact(t *testing.T) {

@@ -3,10 +3,11 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestParseCreateProjectsConfig(t *testing.T) {

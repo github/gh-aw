@@ -3,12 +3,13 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"maps"
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {

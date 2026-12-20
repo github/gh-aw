@@ -24,9 +24,10 @@
 package safeoutputs
 
 import (
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"slices"
 )
 
 // validateStringEnumField checks that a config field, if present, contains one

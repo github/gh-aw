@@ -3,8 +3,9 @@
 package safeoutputs
 
 import (
-	"github.com/stretchr/testify/assert"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestParseNoOpConfig(t *testing.T) {

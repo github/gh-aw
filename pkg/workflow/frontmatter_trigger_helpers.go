@@ -2,10 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var frontmatterTriggerLog = logger.New("workflow:frontmatter_trigger_helpers")

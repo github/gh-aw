@@ -3,10 +3,11 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
 )
 
 var safeOutputMessagesLog = logger.New("workflow:safe_outputs_config_messages")

@@ -51,6 +51,9 @@ package workflow
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
@@ -59,8 +62,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strconv"
-	"strings"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")

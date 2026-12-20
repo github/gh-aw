@@ -1,8 +1,9 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // ========================================
@@ -24,7 +25,7 @@ func DefaultReportIncompleteCreateIssue(config *model.SafeOutputsConfig) string 
 	return "true"
 }
 
-// hasAnySafeOutputEnabled reports whether any safe output field is non-nil.
+// HasAnySafeOutputEnabled reports whether any safe output field is non-nil.
 func HasAnySafeOutputEnabled(safeOutputs *model.SafeOutputsConfig) bool {
 	return hasEnabledSafeOutput(safeOutputs, true)
 }

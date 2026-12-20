@@ -3,15 +3,16 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"path"
-	"slices"
-	"strconv"
-	"strings"
 )
 
 const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"

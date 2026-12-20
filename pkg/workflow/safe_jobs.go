@@ -2,17 +2,18 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/stringutil"
-	cond "github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"maps"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")

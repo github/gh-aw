@@ -3,10 +3,12 @@
 package workflow
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {

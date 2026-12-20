@@ -2,11 +2,12 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
-	"strings"
 )
 
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for

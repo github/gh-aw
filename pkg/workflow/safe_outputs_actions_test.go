@@ -5,12 +5,13 @@ package workflow
 import (
 	"encoding/base64"
 	"encoding/json"
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strings"
-	"testing"
 )
 
 // TestParseActionsConfig verifies parsing of safe-outputs.actions configuration

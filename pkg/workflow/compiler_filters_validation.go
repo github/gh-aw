@@ -47,9 +47,10 @@ package workflow
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
 )
 
 var compilerFiltersValidationLog = logger.New("workflow:compiler_filters_validation")

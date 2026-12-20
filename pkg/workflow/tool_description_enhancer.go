@@ -1,9 +1,10 @@
 package workflow
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
 )
 
 var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer")

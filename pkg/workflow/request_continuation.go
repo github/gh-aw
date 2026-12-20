@@ -3,15 +3,16 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")

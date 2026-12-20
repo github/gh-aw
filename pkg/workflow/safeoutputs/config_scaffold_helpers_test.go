@@ -3,10 +3,11 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // testScaffoldConfig is a minimal config type used only in scaffold helper tests.

@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const draftIssueStatusFeature = "draft-issues"

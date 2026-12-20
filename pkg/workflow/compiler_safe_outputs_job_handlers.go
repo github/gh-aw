@@ -2,10 +2,11 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
+
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
 )
 
 // buildSafeOutputsHandlerOutputsAndActionSteps builds the handler-manager step (if needed),

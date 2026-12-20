@@ -3,10 +3,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/fileutil"
-	"github.com/stretchr/testify/assert"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/fileutil"
+	"github.com/stretchr/testify/assert"
 )
 
 // TestValidateIntRange tests the validateIntRange helper function with boundary values

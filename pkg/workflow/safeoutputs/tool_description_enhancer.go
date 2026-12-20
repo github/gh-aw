@@ -2,10 +2,11 @@ package safeoutputs
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer")

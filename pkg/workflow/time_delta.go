@@ -3,12 +3,13 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/setutil"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/setutil"
 )
 
 var timeDeltaLog = logger.New("workflow:time_delta")

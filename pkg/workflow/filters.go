@@ -3,11 +3,12 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"slices"
 )
 
 var filtersLog = logger.New("workflow:filters")

@@ -3,12 +3,13 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"path/filepath"
-	"slices"
 )
 
 // ========================================

@@ -3,10 +3,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestGitHubAppManifestPermissionKey(t *testing.T) {

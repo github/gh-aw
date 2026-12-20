@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestRequestContinuationRouteParsing(t *testing.T) {

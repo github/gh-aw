@@ -1,10 +1,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // AuthorizationRoute describes a compiler-resolved output or generated executor.

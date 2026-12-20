@@ -2,14 +2,15 @@ package safeoutputs
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"strconv"
-	"strings"
 )
 
-// preprocessBoolFieldAsString converts the value of a boolean config field
+// PreprocessBoolFieldAsString converts the value of a boolean config field
 // to a string before YAML unmarshaling. This lets struct fields typed as
 // *string accept both literal boolean values (true/false) and GitHub Actions
 // expression strings (e.g. "${{ inputs.draft-prs }}").
@@ -42,7 +43,7 @@ func PreprocessBoolFieldAsString(configData map[string]any, fieldName string, de
 	return nil
 }
 
-// preprocessIntFieldAsString converts the value of an integer config field
+// PreprocessIntFieldAsString converts the value of an integer config field
 // to a string before YAML unmarshaling. This lets struct fields typed as
 // *string accept both literal integer values and GitHub Actions expression
 // strings (e.g. "${{ inputs.max-issues }}").

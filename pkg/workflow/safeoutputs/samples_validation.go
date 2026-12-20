@@ -1,10 +1,11 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"strings"
 	"sync"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 var (
@@ -29,7 +30,7 @@ func BaseForField(config *model.SafeOutputsConfig, fieldName string) *model.Base
 	return nil
 }
 
-// toolDisplayKey converts a snake_case MCP tool name into the hyphenated YAML
+// ToolDisplayKey converts a snake_case MCP tool name into the hyphenated YAML
 // frontmatter key (e.g. "create_pull_request" -> "create-pull-request").
 func ToolDisplayKey(toolName string) string {
 	return strings.ReplaceAll(toolName, "_", "-")

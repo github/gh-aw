@@ -3,13 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 var samplesValidationLog = logger.New("workflow:samples_validation")

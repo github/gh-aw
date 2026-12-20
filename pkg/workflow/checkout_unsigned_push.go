@@ -1,12 +1,13 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var literalPushRepository = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$`)

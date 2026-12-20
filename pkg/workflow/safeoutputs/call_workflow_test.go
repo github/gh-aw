@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestParseCallWorkflowConfig_ArrayFormat tests parsing call-workflow with array format

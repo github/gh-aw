@@ -1,8 +1,9 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func (c *safeOutputDecoder) parseAddSecurityAdvisoryCommentConfig(outputMap map[string]any) *model.AddSecurityAdvisoryCommentConfig {

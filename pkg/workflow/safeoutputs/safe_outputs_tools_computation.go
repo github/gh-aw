@@ -1,9 +1,10 @@
 package safeoutputs
 
 import (
+	"iter"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"iter"
 )
 
 // The lock inventory records configured handler families, including runtime-only

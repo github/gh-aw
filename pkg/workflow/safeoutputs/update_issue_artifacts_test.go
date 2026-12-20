@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func TestUpdateIssueArtifactSizeParseError(t *testing.T) {

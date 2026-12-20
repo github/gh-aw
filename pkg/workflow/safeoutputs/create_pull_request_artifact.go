@@ -2,8 +2,9 @@ package safeoutputs
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 const maxPRArtifactBytes = 32 * 1024

@@ -3,12 +3,13 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"strings"
 )
 
 var publishAssetsLog = logger.New("workflow:publish_assets")

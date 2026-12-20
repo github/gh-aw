@@ -3,11 +3,12 @@
 package safeoutputs
 
 import (
+	"strconv"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strconv"
-	"testing"
 )
 
 func TestAddCommentsMaxLinks(t *testing.T) {

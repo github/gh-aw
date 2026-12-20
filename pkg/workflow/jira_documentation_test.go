@@ -7,17 +7,18 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
-	"github.com/github/gh-aw/pkg/connectors"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type jiraDocumentationExample struct {

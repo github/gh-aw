@@ -3,14 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"strconv"
-	"strings"
 )
 
 var safeOutputsEnvLog = logger.New("workflow:safe_outputs_env")

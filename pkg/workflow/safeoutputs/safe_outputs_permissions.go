@@ -1,11 +1,12 @@
 package safeoutputs
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-	"slices"
-	"strings"
 )
 
 var safeOutputsPermissionsLog = logger.New("workflow:safe_outputs_permissions")
@@ -52,7 +53,7 @@ func stepsRequireContentsRead(steps []any) bool {
 	return false
 }
 
-// stepsRequireIDToken returns true if any of the provided steps use a known
+// StepsRequireIDToken returns true if any of the provided steps use a known
 // OIDC/secret-vault action that requires the id-token: write permission.
 func StepsRequireIDToken(steps []any) bool {
 	for _, step := range steps {
@@ -73,7 +74,7 @@ func StepsRequireIDToken(steps []any) bool {
 	return false
 }
 
-// isHandlerStaged returns true when a safe output handler is effectively staged
+// IsHandlerStaged returns true when a safe output handler is effectively staged
 // (i.e., it will only emit preview output, not make API mutations). A handler is
 // staged when either the global safe-outputs staged flag is true, or the
 // per-handler staged flag is true. Staged handlers do not require write permissions.
@@ -81,7 +82,7 @@ func IsHandlerStaged(globalStaged bool, handlerStaged *model.TemplatableBool) bo
 	return globalStaged || TemplatableBoolIsTrue(handlerStaged)
 }
 
-// getPushFallbackAsPullRequest returns the effective fallback-as-pull-request setting (defaults to true).
+// GetPushFallbackAsPullRequest returns the effective fallback-as-pull-request setting (defaults to true).
 func GetPushFallbackAsPullRequest(config *model.PushToPullRequestBranchConfig) bool {
 	if config == nil || config.FallbackAsPullRequest == nil {
 		return true // Default

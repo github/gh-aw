@@ -2,12 +2,13 @@ package safeoutputs
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/actions/setup"
-	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/stretchr/testify/require"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/actions/setup"
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/stretchr/testify/require"
 )
 
 func decodedConfig(raw map[string]any) *model.SafeOutputsConfig {

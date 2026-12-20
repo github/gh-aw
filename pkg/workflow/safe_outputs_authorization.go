@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
@@ -85,10 +86,10 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		config.AuthorizationCoverage[safeoutputs.RequestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
+		safeoutputs.CommentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		safeoutputs.LedgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
 		"ledger_append":                   data.EffectiveTools().Memory.Ledger.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
+		safeoutputs.LedgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {

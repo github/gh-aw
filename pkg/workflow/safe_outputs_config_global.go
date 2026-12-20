@@ -1,11 +1,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // extractGlobalConfigFields parses safe-outputs fields that apply across handlers,

@@ -3,8 +3,9 @@
 package workflow
 
 import (
-	"github.com/stretchr/testify/assert"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 // TestContainsWorkflowCall_StringForm tests containsWorkflowCall with string form

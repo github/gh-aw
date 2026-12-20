@@ -3,11 +3,12 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func TestParseIssuesConfigWithHelpers(t *testing.T) {

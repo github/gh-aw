@@ -27,8 +27,9 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func TemplatableBoolPtrToStringPtr(value *model.TemplatableBool) *string {
@@ -92,14 +93,14 @@ func (b *handlerConfigBuilder) AddTemplatableInt(key string, value *string) *han
 	return b
 }
 
-// defaultIntStr returns a pointer to the string representation of n.
+// DefaultIntStr returns a pointer to the string representation of n.
 // Used to set default values for templatable integer fields when the field is nil.
 func DefaultIntStr(n int) *string {
 	s := strconv.Itoa(n)
 	return &s
 }
 
-// templatableIntValue parses a *string templatable integer value to int.
+// TemplatableIntValue parses a *string templatable integer value to int.
 // Returns 0 if value is nil or is a GitHub Actions expression (not evaluable at compile time).
 // Returns the parsed integer for literal numeric strings.
 func TemplatableIntValue(value *string) int {

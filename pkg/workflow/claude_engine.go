@@ -2,15 +2,16 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"strconv"
-	"strings"
-	"time"
 )
 
 var claudeLog = logger.New("workflow:claude_engine")

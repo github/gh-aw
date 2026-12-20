@@ -3,12 +3,13 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"strings"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")

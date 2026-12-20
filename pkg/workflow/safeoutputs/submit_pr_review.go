@@ -1,10 +1,11 @@
 package safeoutputs
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"strings"
 )
 
 var submitPRReviewLog = logger.New("workflow:submit_pr_review")

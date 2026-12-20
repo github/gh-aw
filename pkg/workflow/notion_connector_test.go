@@ -4,13 +4,14 @@ package workflow
 
 import (
 	"encoding/xml"
-	"github.com/github/gh-aw/pkg/connectors"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 )
 
 const notionPageID = "11111111-2222-4333-8444-555555555555"

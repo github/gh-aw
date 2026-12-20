@@ -3,10 +3,11 @@
 package workflow
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestTypedSafeOutputOrder(t *testing.T) {

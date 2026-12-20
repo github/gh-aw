@@ -3,11 +3,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestUpdateDiscussionConfigParsing(t *testing.T) {

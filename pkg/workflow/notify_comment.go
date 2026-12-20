@@ -4,14 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/stringutil"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var notifyCommentLog = logger.New("workflow:notify_comment")

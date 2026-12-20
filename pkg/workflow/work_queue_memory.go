@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/github/gh-aw/pkg/workqueue"
 	"io"
 	"maps"
 	"path"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 // WorkQueueMemoryConfig declares data preparation; installed Claim scope remains authoritative.

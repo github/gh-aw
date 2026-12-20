@@ -4,11 +4,12 @@ package workflow
 
 import (
 	"encoding/json"
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"strings"
-	"testing"
 )
 
 // TestAddCommentGitHubTokenInHandlerConfig verifies that github-token is included in

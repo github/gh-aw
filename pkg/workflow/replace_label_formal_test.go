@@ -25,10 +25,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	yamlv3 "go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +34,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 type formalReplaceLabelOutcome struct {

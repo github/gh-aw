@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
 

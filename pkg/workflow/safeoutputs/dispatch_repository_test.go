@@ -3,9 +3,10 @@
 package safeoutputs
 
 import (
+	"testing"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestParseDispatchRepositoryConfig_SingleTool tests parsing a single dispatch_repository tool

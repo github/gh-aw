@@ -387,9 +387,9 @@ check_handler_registration
 echo "Running IMP-002: Permission Computation Accuracy..."
 check_permission_computation() {
     # Check if permission computation file exists and is well-formed
-    if [ -f "pkg/workflow/safe_outputs_permissions.go" ]; then
+    if [ -f "pkg/workflow/safeoutputs/safe_outputs_permissions.go" ]; then
         # Basic check that it defines ComputePermissionsForSafeOutputs
-        if grep -q "ComputePermissionsForSafeOutputs" "pkg/workflow/safe_outputs_permissions.go"; then
+        if grep -q "ComputePermissionsForSafeOutputs" "pkg/workflow/safeoutputs/safe_outputs_permissions.go"; then
             log_pass "IMP-002: Permission computation function exists"
         else
             log_high "IMP-002: Permission computation function not found"
@@ -1825,7 +1825,7 @@ check_add_comment_status_target
 echo "Running TYPE-006: push_to_pull_request_branch base-branch Parameter..."
 check_push_to_pr_branch_base_branch() {
     local handler="actions/setup/js/push_to_pull_request_branch.cjs"
-    local go_config="pkg/workflow/push_to_pull_request_branch.go"
+    local go_config="pkg/workflow/safeoutputs/push_to_pull_request_branch.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.22.0): push_to_pull_request_branch MUST support a
@@ -1908,8 +1908,8 @@ check_git_hang_safety
 echo "Running TYPE-008: create_check_run Handler and Dual-Permission Profile..."
 check_create_check_run_handler() {
     local handler="actions/setup/js/create_check_run.cjs"
-    local go_config="pkg/workflow/create_check_run.go"
-    local handler_registry="pkg/workflow/safe_outputs_handler_registry_workflow.go"
+    local go_config="pkg/workflow/safeoutputs/create_check_run.go"
+    local handler_registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_workflow.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.23.0): create_check_run handler must exist
@@ -1976,7 +1976,7 @@ echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
     local go_config="pkg/workflow/model/safe_outputs.go"
     local tools_json="actions/setup/js/safe_outputs_tools.json"
-    local handler_registry="pkg/workflow/safe_outputs_handler_registry_comments.go"
+    local handler_registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_comments.go"
     local failed=0
 
     # Per spec Section 7.1 (v1.24.0): discussions:write permission is opt-in for add_comment.
@@ -2186,7 +2186,7 @@ check_fork_backed_pr_semantics() {
     local compiler_head_app_files=(
         "$compiler_job"
         "pkg/workflow/compiler_safe_outputs_job_conditions.go"
-        "pkg/workflow/safe_outputs_handler_registry_pull_requests.go"
+        "pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     )
     if [ -f "$compiler_job" ]; then
         if ! grep -qE "HeadGitHubApp|head.github.app|headGithubApp" "${compiler_head_app_files[@]}" 2>/dev/null; then
@@ -2308,7 +2308,7 @@ check_mention_credential_confinement() {
     local ingestion="actions/setup/js/collect_ndjson_output.cjs"
     local resolver="actions/setup/js/resolve_mentions_from_payload.cjs"
     local steps_go="pkg/workflow/compiler_safe_outputs_steps.go"
-    local perms_go="pkg/workflow/safe_outputs_permissions.go"
+    local perms_go="pkg/workflow/safeoutputs/safe_outputs_permissions.go"
     local validation_go="pkg/workflow/github_app_permissions_validation.go"
     local failed=0
 
@@ -3092,7 +3092,7 @@ check_merge_pull_request_hardening() {
     local handler="actions/setup/js/merge_pull_request.cjs"
     local manifest="actions/setup/js/safe_output_manifest.cjs"
     local manager="actions/setup/js/safe_output_handler_manager.cjs"
-    local go_config="pkg/workflow/merge_pull_request.go"
+    local go_config="pkg/workflow/safeoutputs/merge_pull_request.go"
     local steps="pkg/workflow/compiler_safe_outputs_steps.go"
     local failed=0
 
@@ -3228,8 +3228,8 @@ check_issue_relationship_authorization
 # safe-outputs.dispatch-repository.<tool>.github-token overrides.
 echo "Running SEC-012: Handler Tokens and Global App Permissions..."
 check_handler_token_global_app_exclusion() {
-    local perms="pkg/workflow/safe_outputs_permissions.go"
-    local handlers="pkg/workflow/safe_outputs_access.go"
+    local perms="pkg/workflow/safeoutputs/safe_outputs_permissions.go"
+    local handlers="pkg/workflow/safeoutputs/safe_outputs_access.go"
     local rules="pkg/workflow/safeoutputs/access.go"
     local dispatch_handler="actions/setup/js/dispatch_repository.cjs"
     local failed=0
@@ -3239,15 +3239,15 @@ check_handler_token_global_app_exclusion() {
         return
     fi
 
-    if ! grep -qF 'target = safeoutputs.SharedApp' "$perms" ||
+    if ! grep -qF 'target = SharedApp' "$perms" ||
         ! sed -n '/case SharedApp:/,/default:/p' "$rules" | grep -qE '^[[:space:]]*return !ownApp && !explicitToken$'; then
         log_high "SEC-012: Shared App grants must exclude both handler Apps and explicit tokens"
         failed=1
     fi
 
     # GP5b rule 1: handler github-token overrides are excluded from the global App mint
-    if ! grep -qF 'handlerGrants(safeOutputs, target)' "$perms" ||
-        ! sed -n '/^func handlerGrants(/,/^}/p' "$handlers" | grep -qF '!target.Includes(brokered, base.GitHubApp != nil, base.GitHubToken != "")'; then
+    if ! grep -qF 'HandlerGrants(safeOutputs, target)' "$perms" ||
+        ! sed -n '/^func HandlerGrants(/,/^}/p' "$handlers" | grep -qF '!target.Includes(brokered, base.GitHubApp != nil, base.GitHubToken != "")'; then
         log_high "SEC-012: Handler github-token overrides are not excluded from the global App mint (GP5b rule 1)"
         failed=1
     fi
@@ -3256,7 +3256,7 @@ check_handler_token_global_app_exclusion() {
     # Excluding them is only safe when the runtime handler actually authenticates each tool with
     # its own per-tool credential (GP5b rule 4: an override alone MUST NOT remove permissions for
     # an operation that still uses the global credential), so both sides are checked.
-    if ! grep -qF 'safeoutputs.DispatchPermissions(safeOutputs, target)' "$perms" ||
+    if ! grep -qF 'DispatchPermissions(safeOutputs, target)' "$perms" ||
         ! grep -qF 'DispatchToolPermissions(config, tool, target)' "$rules" ||
         ! sed -n '/^func DispatchToolPermissions(/,/^}/p' "$rules" | grep -qF '!target.Includes(config.TokenBroker, tool.GitHubApp != nil, tool.GitHubToken != "")'; then
         log_high "SEC-012: dispatch-repository.<tool>.github-token overrides still contribute to the global App mint (GP5b rule 1)"
@@ -3581,8 +3581,8 @@ check_push_branch_ref_update_rule
 echo "Running TYPE-020: merge_pull_request Protected Changed Files..."
 check_merge_pull_request_protected_files() {
     local handler="actions/setup/js/merge_pull_request.cjs"
-    local go_config="pkg/workflow/merge_pull_request.go"
-    local registry="pkg/workflow/safe_outputs_handler_registry_pull_requests.go"
+    local go_config="pkg/workflow/safeoutputs/merge_pull_request.go"
+    local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     local failed=0
 
     if [ ! -f "$handler" ]; then
@@ -3751,8 +3751,8 @@ check_imported_config_precedence
 # enabled and a body is supplied.
 echo "Running TYPE-021: update_issue Workflow-Configured Body Operation..."
 check_update_issue_default_operation() {
-    local go_config="pkg/workflow/update_issue.go"
-    local registry="pkg/workflow/safe_outputs_handler_registry_issues.go"
+    local go_config="pkg/workflow/safeoutputs/update_issue.go"
+    local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_issues.go"
     local schema="pkg/parser/schemas/main_workflow_schema.json"
     local handler="actions/setup/js/update_issue.cjs"
     local helpers="actions/setup/js/update_entity_helpers.cjs"
@@ -3823,7 +3823,7 @@ check_update_issue_default_operation
 echo "Running SEC-014: Fail-Closed Safe-Output Invocation Authorization..."
 check_safe_output_invocation_authorization() {
     local spec="docs/src/content/docs/specs/safe-outputs-specification.md"
-    local compiler="pkg/workflow/safe_outputs_authorization.go"
+    local compiler="pkg/workflow/safeoutputs/safe_outputs_authorization.go"
     local rules="pkg/workflow/safeoutputs/authorization.go"
     local parser="pkg/workflow/safeoutputs/base.go"
     local client="actions/setup/js/safe_output_authorization.cjs"
@@ -4274,8 +4274,8 @@ check_issue_intent_opt_in
 echo "Running TYPE-025: create_project_status_update Default Max..."
 check_project_status_update_default_max() {
     local failed=0
-    if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null ||
-        ! grep -qF 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
+    if ! grep -qF 'config.Max = DefaultIntStr(1)' pkg/workflow/safeoutputs/create_project_status_update.go 2>/dev/null ||
+        ! grep -qF 'ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/safeoutputs/create_project_status_update.go 2>/dev/null; then
         log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
         failed=1
     fi
@@ -4686,7 +4686,7 @@ check_fresh_review_snapshot() {
     fi
 
     # RFS-001: opt-in configuration for both review handlers
-    for cfg in pkg/workflow/create_pr_review_comment.go pkg/workflow/submit_pr_review.go; do
+    for cfg in pkg/workflow/safeoutputs/create_pr_review_comment.go pkg/workflow/safeoutputs/submit_pr_review.go; do
         if [ ! -f "$cfg" ] || ! grep -q 'require-fresh-snapshot' "$cfg"; then
             log_medium "TYPE-029: $cfg does not parse require-fresh-snapshot (RFS-001)"
             failed=1

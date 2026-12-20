@@ -1,11 +1,12 @@
 package workflow
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
-	"strings"
-	"testing"
 )
 
 func decodedConfig(raw map[string]any) *SafeOutputsConfig {

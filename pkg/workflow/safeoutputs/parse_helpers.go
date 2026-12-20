@@ -54,7 +54,7 @@ func coerceStringOrArrayFields(configData map[string]any, keys []string, debugLo
 	}
 }
 
-// parseStringSliceAny coerces a raw any value into a []string.
+// ParseStringSliceAny coerces a raw any value into a []string.
 // It accepts a []string (returned as-is), []any (string elements extracted),
 // or nil (returns nil). Non-string elements inside a []any are skipped.
 // The log parameter is optional; pass nil to suppress debug output about skipped items.

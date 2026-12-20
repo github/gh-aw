@@ -1,10 +1,11 @@
 package safeoutputs
 
 import (
+	"strings"
+
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"strings"
 )
 
 func implicitMissingReport(_ *model.SafeOutputsConfig) *model.IssueReportingConfig {

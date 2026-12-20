@@ -63,6 +63,11 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -70,10 +75,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"maps"
-	"slices"
-	"strconv"
-	"strings"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
