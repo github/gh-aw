@@ -193,32 +193,8 @@ func (c *compilerInputs) renderStepFromMap(out *strings.Builder, step map[string
 			}
 			firstField = false
 
-			// Render the field based on its type
-			switch v := value.(type) {
-			case string:
-				// Handle multi-line strings (especially for 'run' field)
-				if field == "run" && strings.Contains(v, "\n") {
-					fmt.Fprintf(out, "%s: |\n", field)
-					lines := strings.SplitSeq(v, "\n")
-					for line := range lines {
-						fmt.Fprintf(out, "%s    %s\n", indent, line)
-					}
-				} else {
-					fmt.Fprintf(out, "%s: %s\n", field, v)
-				}
-			case map[string]any:
-				// For complex fields like "with" or "env" — sort keys for stable output.
-				fmt.Fprintf(out, "%s:\n", field)
-				for _, key := range sliceutil.SortedKeys(v) {
-					if field == "env" {
-						fmt.Fprintf(out, "%s    %s: %s\n", indent, key, formatStepEnvValueForYAML(v[key]))
-					} else {
-						fmt.Fprintf(out, "%s    %s: %v\n", indent, key, v[key])
-					}
-				}
-			default:
-				fmt.Fprintf(out, "%s: %v\n", field, v)
-			}
+			// Only the 'run' field is rendered as a block scalar for known fields.
+			writeStepFieldYAML(out, indent, field, value, field == "run")
 		}
 	}
 
@@ -235,31 +211,36 @@ func (c *compilerInputs) renderStepFromMap(out *strings.Builder, step map[string
 		}
 		firstField = false
 
-		switch v := value.(type) {
-		case string:
-			// Handle multi-line strings
-			if strings.Contains(v, "\n") {
-				fmt.Fprintf(out, "%s: |\n", field)
-				lines := strings.SplitSeq(v, "\n")
-				for line := range lines {
-					fmt.Fprintf(out, "%s    %s\n", indent, line)
-				}
-			} else {
-				fmt.Fprintf(out, "%s: %s\n", field, v)
+		// Unknown fields render any multi-line string as a block scalar.
+		writeStepFieldYAML(out, indent, field, value, true)
+	}
+}
+
+// writeStepFieldYAML renders a single step field as "field: value" YAML.
+// Strings containing newlines are rendered as block scalars when multilineBlock is true.
+// Map values are rendered with sorted keys for stable output; "env" values are YAML-quoted as needed.
+func writeStepFieldYAML(out *strings.Builder, indent, field string, value any, multilineBlock bool) {
+	switch v := value.(type) {
+	case string:
+		if multilineBlock && strings.Contains(v, "\n") {
+			fmt.Fprintf(out, "%s: |\n", field)
+			for line := range strings.SplitSeq(v, "\n") {
+				fmt.Fprintf(out, "%s    %s\n", indent, line)
 			}
-		case map[string]any:
-			// Sort keys for stable output.
-			fmt.Fprintf(out, "%s:\n", field)
-			for _, key := range sliceutil.SortedKeys(v) {
-				if field == "env" {
-					fmt.Fprintf(out, "%s    %s: %s\n", indent, key, formatStepEnvValueForYAML(v[key]))
-				} else {
-					fmt.Fprintf(out, "%s    %s: %v\n", indent, key, v[key])
-				}
-			}
-		default:
-			fmt.Fprintf(out, "%s: %v\n", field, v)
+		} else {
+			fmt.Fprintf(out, "%s: %s\n", field, v)
 		}
+	case map[string]any:
+		fmt.Fprintf(out, "%s:\n", field)
+		for _, key := range sliceutil.SortedKeys(v) {
+			if field == "env" {
+				fmt.Fprintf(out, "%s    %s: %s\n", indent, key, formatStepEnvValueForYAML(v[key]))
+			} else {
+				fmt.Fprintf(out, "%s    %s: %v\n", indent, key, v[key])
+			}
+		}
+	default:
+		fmt.Fprintf(out, "%s: %v\n", field, v)
 	}
 }
 
