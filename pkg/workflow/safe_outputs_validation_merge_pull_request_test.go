@@ -184,7 +184,10 @@ func TestMergePullRequestProtectedFiles(t *testing.T) {
 			} else {
 				assert.Equal(t, tc.policy, handler["protected_files_policy"])
 			}
-			assert.Contains(t, handler["protected_files"], "package.json")
+			protection := safeoutputs.ProtectedFiles{Files: getAllManifestFiles(), Prefixes: getProtectedPathPrefixes()}
+			trusted := protection.TrustedHandler(handler, "")
+			assert.Contains(t, trusted["protected_files"], "package.json")
+			assert.NotContains(t, trusted["protected_files"], "CHANGELOG.md")
 			assert.Equal(t, true, handler["protect_top_level_dot_folders"])
 			assert.Contains(t, handler["_protected_files_exclude"], "CHANGELOG.md")
 			if tc.name == "exclusions" {
