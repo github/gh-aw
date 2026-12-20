@@ -3,7 +3,7 @@ name: Daily Work Queue Formal Verification
 engine:
   id: copilot
   copilot-sdk: true
-description: Collect bounded TLC evidence for both configurations of the work queue v6 model (WorkQueueV6) and prepare an artifact handoff for later agents.
+description: Collect bounded TLC evidence for both configurations of the work queue v6 model (WorkQueueV6), in parallel matrix jobs, and prepare an artifact handoff for later agents.
 intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.
 on:
   schedule: daily
@@ -24,15 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     needs: [activation]
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [WorkQueueV6, WorkQueueV6Graph]
     permissions:
       contents: read
     env:
-      FORMAL_CONFIG: WorkQueueV6
+      FORMAL_CONFIG: ${{ matrix.config }}
     steps:
       - name: Initialize verification paths
         shell: bash
         run: |
           set -euo pipefail
+          printf 'RESULTS_DIR=%s/work-queue-formal/%s\n' "$RUNNER_TEMP" "$FORMAL_CONFIG" >> "$GITHUB_ENV"
           printf 'TLA2TOOLS_JAR=%s/tla-tools/tla2tools.jar\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Initialize analysis artifact
         uses: actions/github-script@v9.0.0
@@ -40,18 +45,16 @@ jobs:
           script: |
             const fs = require("fs");
             const path = require("path");
-            for (const config of ["WorkQueueV6", "WorkQueueV6Graph"]) {
-              const dir = path.join(process.env.RUNNER_TEMP, "work-queue-formal", config, "bundle");
-              fs.mkdirSync(dir, { recursive: true });
-              fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify({
-                schema_version: 1, config,
-                status: "setup_incomplete", exhausted: false,
-                repository: context.repo.owner + "/" + context.repo.repo,
-                sha: context.sha, run_id: String(context.runId),
-                run_attempt: process.env.GITHUB_RUN_ATTEMPT,
-                error: "Verification has not started; inspect job setup steps."
-              }, null, 2) + "\n");
-            }
+            const dir = path.join(process.env.RESULTS_DIR, "bundle");
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify({
+              schema_version: 1, config: process.env.FORMAL_CONFIG,
+              status: "setup_incomplete", exhausted: false,
+              repository: context.repo.owner + "/" + context.repo.repo,
+              sha: context.sha, run_id: String(context.runId),
+              run_attempt: process.env.GITHUB_RUN_ATTEMPT,
+              error: "Verification has not started; inspect job setup steps."
+            }, null, 2) + "\n");
       - name: Checkout model sources
         uses: actions/checkout@v7.0.1
         with:
@@ -79,33 +82,13 @@ jobs:
         id: verification
         continue-on-error: true
         shell: bash
-        env:
-          FORMAL_CONFIG: WorkQueueV6
-          RESULTS_DIR: ${{ runner.temp }}/work-queue-formal/WorkQueueV6
-        run: node .github/scripts/work-queue-formal-check.cjs
-      - name: Collect graph verification evidence
-        id: verification_graph
-        continue-on-error: true
-        shell: bash
-        env:
-          FORMAL_CONFIG: WorkQueueV6Graph
-          RESULTS_DIR: ${{ runner.temp }}/work-queue-formal/WorkQueueV6Graph
         run: node .github/scripts/work-queue-formal-check.cjs
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: work-queue-formal-WorkQueueV6-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/work-queue-formal/WorkQueueV6/bundle/
-          if-no-files-found: error
-          retention-days: 30
-          compression-level: 6
-      - name: Upload graph verification evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: work-queue-formal-WorkQueueV6Graph-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/work-queue-formal/WorkQueueV6Graph/bundle/
+          name: work-queue-formal-${{ matrix.config }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/work-queue-formal/${{ matrix.config }}/bundle/
           if-no-files-found: error
           retention-days: 30
           compression-level: 6
@@ -155,9 +138,10 @@ features:
 
 The deterministic `formal_checks` job already ran both configurations of
 `specs/work-queue/WorkQueueV6.tla`: `WorkQueueV6.cfg` (retries) and
-`WorkQueueV6Graph.cfg` (priorities and Work dependencies). The job
-has a five-hour limit; TLC stops after 4h40m so logs and bounded checkpoint
-archives can upload before that limit. Do not rerun TLC or modify the model.
+`WorkQueueV6Graph.cfg` (priorities and Work dependencies). Each configuration
+runs in its own matrix job with a five-hour limit; TLC stops after 4h40m so logs
+and bounded checkpoint archives can upload before that limit. Do not rerun TLC
+or modify the model.
 
 Read each `/tmp/gh-aw/agent/work-queue-formal/evidence/*/result.json` first, then
 inspect only the relevant tail of its `tlc.log`. Report every configuration
