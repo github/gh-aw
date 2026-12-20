@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"slices"
 	"strings"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
