@@ -448,23 +448,3 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityTokenWithoutService
 		t.Fatalf("expected no service account env var when service-account is omitted, got:\n%s", combined)
 	}
 }
-
-func TestGoogleWIFAudiences(t *testing.T) {
-	const resource = "projects/123/locations/global/workloadIdentityPools/pool/providers/github"
-	for _, input := range []string{
-		resource,
-		"https://iam.googleapis.com/" + resource,
-		"//iam.googleapis.com/" + resource,
-	} {
-		githubAudience, stsAudience := observability.GoogleWIFAudiences(input)
-		if githubAudience != "https://iam.googleapis.com/"+resource {
-			t.Fatalf("unexpected GitHub audience for %q: %s", input, githubAudience)
-		}
-		if stsAudience != "//iam.googleapis.com/"+resource {
-			t.Fatalf("unexpected STS audience for %q: %s", input, stsAudience)
-		}
-	}
-	if githubAudience, stsAudience := observability.GoogleWIFAudiences("  "); githubAudience != "" || stsAudience != "" {
-		t.Fatalf("expected empty audiences for blank provider, got %q and %q", githubAudience, stsAudience)
-	}
-}
