@@ -299,10 +299,10 @@ func TestRenderSafeOutputsMCPMountsWorkQueueCLI(t *testing.T) {
 				NewMCPConfigRenderer(options).RenderSafeOutputsMCP(&output, data)
 				return output.String()
 			}
-			if rendered := render(worker); !strings.Contains(rendered, constants.WorkQueueCLIMount) {
+			if rendered := render(worker); !strings.Contains(rendered, workQueueCLIMount) {
 				t.Fatalf("work-queue safe-outputs server must mount the gh-aw binary: %s", rendered)
 			}
-			if rendered := render(plain); strings.Contains(rendered, constants.WorkQueueCLIMount) {
+			if rendered := render(plain); strings.Contains(rendered, workQueueCLIMount) {
 				t.Fatalf("safe-outputs server without a work queue must not mount the gh-aw binary: %s", rendered)
 			}
 		})
