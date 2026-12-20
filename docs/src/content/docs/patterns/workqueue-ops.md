@@ -5,7 +5,7 @@ sidebar:
   badge: { text: 'Queue-based', variant: 'note' }
 ---
 
-WorkQueueOps is a pattern for processing a backlog incrementally across workflow runs. The native `tools.work-queue` feature provides a Git-backed queue with priority-then-FIFO scheduling, task dependencies, and Claim-scoped effects. Issue checklists, sub-issues, cache-memory, and repo-memory are lightweight alternatives when simple progress tracking is enough.
+WorkQueueOps is a pattern for processing a backlog incrementally across workflow runs. The native `tools.work-queue` feature provides a Git-backed queue with priority-then-FIFO scheduling that runs a task's blockers in its place, task dependencies, and Claim-scoped effects. Issue checklists, sub-issues, cache-memory, and repo-memory are lightweight alternatives when simple progress tracking is enough.
 
 | Approach | Choose it when |
 | --- | --- |

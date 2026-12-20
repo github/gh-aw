@@ -46,7 +46,21 @@ func init() {
 		copied := map[string]any{}
 		maps.Copy(copied, value)
 		copied["comments"] = json.Number(strconv.Itoa(len(comments(f, number))))
+		if _, ok := f.data["blocked_by"]; ok {
+			list, _ := f.object("blocked_by")[number].([]any)
+			count := json.Number(strconv.Itoa(len(list)))
+			copied["issue_dependencies_summary"] = map[string]any{"blocked_by": count, "blocking": json.Number("0"), "total_blocked_by": count, "total_blocking": json.Number("0")}
+		}
 		return copied
+	}
+	// blockedBy is an Issue's blocked-by list, or false when the dependency API
+	// or the Issue is absent.
+	blockedBy := func(f *fakeGitHub, number string) ([]any, bool) {
+		if _, ok := f.data["blocked_by"]; !ok || issue(f, number) == nil {
+			return nil, false
+		}
+		list, _ := f.object("blocked_by")[number].([]any)
+		return list, true
 	}
 	counter := func(f *fakeGitHub, name string, start int) int {
 		counters := f.object("counters")
@@ -141,6 +155,22 @@ func init() {
 			item["status"] = status
 		}
 		return http.StatusOK, withCount(f, request.Match[3], item)
+	})
+	registerFakeRoute(http.MethodGet, repo+`/issues/(\d+)/dependencies/blocked_by`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
+		list, ok := blockedBy(f, request.Match[3])
+		if !ok {
+			return notFound()
+		}
+		return http.StatusOK, append([]any{}, list...)
+	})
+	registerFakeRoute(http.MethodPost, repo+`/issues/(\d+)/dependencies/blocked_by`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
+		list, ok := blockedBy(f, request.Match[3])
+		if !ok {
+			return notFound()
+		}
+		body, _ := request.Body.(map[string]any)
+		f.object("blocked_by")[request.Match[3]] = append(list, map[string]any{"id": body["issue_id"]})
+		return http.StatusCreated, withCount(f, request.Match[3], issue(f, request.Match[3]))
 	})
 	registerFakeRoute(http.MethodGet, repo+`/issues/(\d+)/comments`, false, func(f *fakeGitHub, request fakeRequest) (int, any) {
 		perPage, _ := strconv.Atoi(request.Query.Get("per_page"))

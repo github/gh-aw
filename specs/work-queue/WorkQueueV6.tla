@@ -31,8 +31,10 @@
 (*                                                                         *)
 (* Work priority and Work predecessors (depends_on Work edges) are         *)
 (* immutable Work fields, so they are constants. dispatch_next claims the  *)
-(* ready Work of highest priority, then oldest FIFO position. External     *)
-(* Issue and pull request gates are abstracted.                            *)
+(* ready Work of the earliest turn: the best priority-then-FIFO place      *)
+(* among the Work and the available Work waiting on it, so an available    *)
+(* blocker runs in its blocked dependent's place. External Issue and pull  *)
+(* request gates are abstracted.                                           *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
@@ -69,8 +71,8 @@ NoDispatch == 0
 FlatPriority == [w \in Works |-> 3]
 NoBlockers == [w \in Works |-> {}]
 \* Work 2 waits for Work 1. Work 2 is urgent, Work 1 is not and Work 3 is in
-\* between: Work 3 is claimed before Work 1, and Work 2 only after Work 1
-\* completed.
+\* between: once Work 2 is admitted, Work 1 takes its turn and is claimed
+\* before Work 3, and Work 2 only after Work 1 completed.
 UrgentDependentPriority == [w \in Works |-> IF w = 2 THEN 1 ELSE IF w = 3 THEN 2 ELSE 3]
 ChainBlockers == [w \in Works |-> IF w = 2 THEN {1} ELSE {}]
 
@@ -143,7 +145,19 @@ Eligible == {w \in Available : Ready(w)}
 \* The key of an available Work: priority, then FIFO admission position.
 KeyLess(a, b) == \/ Priority[a] < Priority[b]
                  \/ Priority[a] = Priority[b] /\ work[a].pos < work[b].pos
-DispatchHead == CHOOSE w \in Eligible : \A x \in Eligible \ {w} : KeyLess(w, x)
+\* S and the available Work it waits on through a chain of available Work.
+RECURSIVE AvailableBlockersFrom(_, _)
+AvailableBlockersFrom(S, n) ==
+    IF n = 0 THEN S
+    ELSE AvailableBlockersFrom(S \cup {b \in Available : \E x \in S : b \in Blockers[x]}, n - 1)
+\* The available Work that is w or waits on w through a chain of available Work.
+Lenders(w) == {x \in Available : w \in AvailableBlockersFrom({x}, NumWorks)}
+\* The turn of an available Work: the first of its lenders by key.
+Turn(w) == CHOOSE x \in Lenders(w) : \A y \in Lenders(w) \ {x} : KeyLess(x, y)
+\* Dispatch order: earlier turn first; Work sharing a turn by their own key.
+TurnLess(a, b) == \/ KeyLess(Turn(a), Turn(b))
+                  \/ Turn(a) = Turn(b) /\ KeyLess(a, b)
+DispatchHead == CHOOSE w \in Eligible : \A x \in Eligible \ {w} : TurnLess(w, x)
 \* Available Work that can never become ready: a Work predecessor is
 \* cancelled, or is itself unreachable.
 RECURSIVE UnreachableFrom(_, _)
@@ -200,7 +214,7 @@ CollectGarbage ==
 (* Dispatcher *)
 
 \* dispatch_next: one Claim in a fresh reserved Dispatch for the ready Work
-\* first in priority-then-FIFO order, while non-closed pool Dispatches
+\* first in turn order, while non-closed pool Dispatches
 \* stay below the compiled concurrency. The Dispatch records the dispatcher
 \* attempt that reserved it, which then has to launch it. One attempt may
 \* reserve several Dispatches; modelling one attempt per slot lets them end
@@ -435,11 +449,12 @@ DependencyGate ==
         (work[w].state \in {"claimed", "completed"} \/ work[w].attempts > 0)
             => \A b \in Blockers[w] : work[b].state = "completed"
 
-\* dispatch_next claims only the ready Work first in priority-then-FIFO order.
+\* dispatch_next claims only the ready Work first in turn order: an available
+\* blocker takes the place of the best Work waiting on it.
 DispatchOrder ==
     [][\A w \in Works :
         (work[w].state = "available" /\ work'[w].state = "claimed")
-            => Ready(w) /\ \A x \in Eligible \ {w} : KeyLess(w, x)]_vars
+            => Ready(w) /\ \A x \in Eligible \ {w} : TurnLess(w, x)]_vars
 
 \* Attempts only grow.
 AttemptsMonotone == [][\A w \in Works : work'[w].attempts >= work[w].attempts]_vars

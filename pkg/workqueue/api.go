@@ -71,6 +71,15 @@ func (b Branch) SubmitWork(ctx context.Context, actor protocol.Actor, request pr
 	if err := readBoundedInput(request.Payload, maxInputJSONBytes, "resource_limit", "request_invalid"); err != nil {
 		return Publication{}, err
 	}
+	if request.PlacedByBlocker() {
+		snapshot, err := b.Read(ctx)
+		if err != nil {
+			return Publication{}, err
+		}
+		if request, err = protocol.PlaceBlockedWork(snapshot.State, request); err != nil {
+			return Publication{}, err
+		}
+	}
 	work, err := protocol.BuildWork(request)
 	if err != nil {
 		return Publication{}, err

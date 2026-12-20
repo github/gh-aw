@@ -285,6 +285,19 @@
       ],
       "optional": []
     },
+    "NewWorkRequest": {
+      "required": [
+        "payload",
+        "worker_profile",
+        "priority"
+      ],
+      "optional": [
+        "graph_id",
+        "node_key",
+        "pool",
+        "blocked_by"
+      ]
+    },
     "ObservationOperation": {
       "required": [
         "kind",

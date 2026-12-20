@@ -240,6 +240,23 @@ type LaunchRecord struct {
 	Revision string `json:"revision"`
 }
 
+// NewWorkRequest describes one independent Work an operator submits. An
+// absent graph_id derives the graph from the canonical payload digest, unless
+// blocked_by lists Work: the Work then joins the graph of its first blocker,
+// that blocker's pool when pool is absent, and the canonical payload digest is
+// its node key when node_key is absent. Each blocked_by entry becomes a Work
+// edge of the Work.
+type NewWorkRequest struct {
+	Payload       json.RawMessage `json:"payload"`
+	GraphID       *string         `json:"graph_id,omitempty"`
+	NodeKey       string          `json:"node_key,omitempty"`
+	Pool          string          `json:"pool,omitempty"`
+	WorkerProfile string          `json:"worker_profile"`
+	Priority      int             `json:"priority"`
+	// BlockedBy lists the Work IDs the Work waits for, in order.
+	BlockedBy []string `json:"blocked_by,omitempty"`
+}
+
 type ObservationOperation struct {
 	Kind          string   `json:"kind"`
 	ObservationID string   `json:"observation_id"`
@@ -438,6 +455,7 @@ func WireTypes() map[string]reflect.Type {
 		"DispatchState":              reflect.TypeFor[DispatchState](),
 		"ExternalEdge":               reflect.TypeFor[ExternalEdge](),
 		"LaunchRecord":               reflect.TypeFor[LaunchRecord](),
+		"NewWorkRequest":             reflect.TypeFor[NewWorkRequest](),
 		"ObservationOperation":       reflect.TypeFor[ObservationOperation](),
 		"Position":                   reflect.TypeFor[Position](),
 		"QueueCommit":                reflect.TypeFor[QueueCommit](),

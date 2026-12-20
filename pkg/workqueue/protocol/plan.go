@@ -19,15 +19,34 @@ func (m MaxAttempts) For(pool string) int {
 	return m.Default
 }
 
-// NewWorkRequest describes one independent Work submitted by an operator.
-// A nil GraphID derives the graph from the canonical payload.
-type NewWorkRequest struct {
-	Payload       []byte
-	GraphID       *string
-	NodeKey       string
-	Pool          string
-	WorkerProfile string
-	Priority      int
+// PlacedByBlocker reports whether request takes its placement from its first
+// blocker: it lists blockers and no graph.
+func (request NewWorkRequest) PlacedByBlocker() bool {
+	return len(request.BlockedBy) > 0 && request.GraphID == nil
+}
+
+// PlaceBlockedWork places a request that is PlacedByBlocker beside its first
+// blocker in state: that blocker's graph, its pool unless Pool is set, and the
+// canonical payload digest as node key unless NodeKey is set.
+func PlaceBlockedWork(state Projection, request NewWorkRequest) (NewWorkRequest, error) {
+	payload, err := Canonical(request.Payload)
+	if err != nil {
+		return NewWorkRequest{}, err
+	}
+	blocker := state.Works[request.BlockedBy[0]]
+	if blocker == nil {
+		return NewWorkRequest{}, QueueError("dependency_invalid", "unknown blocker Work %s", strconv.Quote(request.BlockedBy[0]))
+	}
+	graphID := blocker.GraphID
+	request.GraphID = &graphID
+	if request.Pool == "" {
+		request.Pool = blocker.Pool
+	}
+	if request.NodeKey == "" {
+		request.NodeKey = HashBytes(payload)
+	}
+	request.Payload = payload
+	return request, nil
 }
 
 // BuildWork canonicalizes the payload and builds the Work definition of request.
@@ -40,7 +59,11 @@ func BuildWork(request NewWorkRequest) (WorkDefinition, error) {
 	if request.GraphID != nil {
 		graphID = *request.GraphID
 	}
-	return NewWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, nil)
+	dependsOn := make([]Dependency, len(request.BlockedBy))
+	for index, id := range request.BlockedBy {
+		dependsOn[index] = Dependency{Kind: "work", WorkID: id}
+	}
+	return NewWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, dependsOn)
 }
 
 // SubmitOperations returns the Work operations whose Work is not in the ledger yet.

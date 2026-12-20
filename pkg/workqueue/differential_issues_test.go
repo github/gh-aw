@@ -165,6 +165,19 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 		{"invalid run id", issueTestWork(nil), view(nil), map[string]string{"GITHUB_RUN_ID": "x1"}},
 		{"server with path", issueTestWork(nil), view(nil), map[string]string{"GITHUB_SERVER_URL": "https://github.com/x"}},
 		{"other branch", issueTestWork(nil), view(func(v *issueCardView) { v.Branch = "queues/main" }), nil},
+		{"blocked by list", issueTestWork(nil), view(func(v *issueCardView) {
+			v.Blocker = &issueBlocker{Reason: "dependency_pending", WorkID: new(parent), Issue: new("7")}
+			v.BlockedBy = []issueCardBlocker{
+				{WorkID: parent, Issue: new("7"), State: "available"},
+				{WorkID: parent, State: "claimed"},
+				{WorkID: parent, Issue: new("9"), State: "completed"},
+				{WorkID: parent, State: "cancelled"},
+				{WorkID: parent},
+			}
+		}), nil},
+		{"blocked by done while running", issueTestWork(func(w *protocol.WorkState) { w.State = "claimed" }), view(func(v *issueCardView) {
+			v.BlockedBy = []issueCardBlocker{{WorkID: parent, Issue: new("7"), State: "completed"}}
+		}), nil},
 	}
 	labels := make([]string, len(entries))
 	cases := make([]issueCardCase, len(entries))

@@ -249,14 +249,7 @@ type oracleStep struct {
 	Conflicts int            `json:"conflicts"`
 	Ambiguous bool           `json:"ambiguous"`
 
-	Request *struct {
-		Payload       any     `json:"payload"`
-		GraphID       *string `json:"graph_id"`
-		NodeKey       string  `json:"node_key"`
-		Pool          string  `json:"pool"`
-		WorkerProfile string  `json:"worker_profile"`
-		Priority      int     `json:"priority"`
-	} `json:"request"`
+	Request       *protocol.NewWorkRequest        `json:"request"`
 	Works         []any                           `json:"works"`
 	Parameters    protocol.DispatchParameters     `json:"parameters"`
 	Observations  []protocol.ObservationOperation `json:"observations"`
@@ -340,11 +333,7 @@ func oracleRunStep(ctx context.Context, branch Branch, step oracleStep, attempts
 		if step.Request == nil {
 			return Publication{}, nil, protocol.QueueError("request_invalid", "submit_work needs a request")
 		}
-		payload, err := protocol.MarshalJSON(step.Request.Payload)
-		if err != nil {
-			return Publication{}, nil, err
-		}
-		publication, err := branch.SubmitWork(ctx, actor, protocol.NewWorkRequest{Payload: payload, GraphID: step.Request.GraphID, NodeKey: step.Request.NodeKey, Pool: step.Request.Pool, WorkerProfile: step.Request.WorkerProfile, Priority: step.Request.Priority})
+		publication, err := branch.SubmitWork(ctx, actor, *step.Request)
 		return publication, nil, err
 	case "submit":
 		works, err := protocol.MarshalJSON(step.Works)

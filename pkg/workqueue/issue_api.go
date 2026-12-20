@@ -28,16 +28,22 @@ const (
 
 // issueRecord is the REST Issue as the projector reads it.
 type issueRecord struct {
-	ID          json.Number       `json:"id"`
-	Number      int               `json:"number"`
-	Title       string            `json:"title"`
-	Body        *string           `json:"body"`
-	State       string            `json:"state"`
-	Labels      []json.RawMessage `json:"labels"`
-	User        *issueUser        `json:"user"`
-	Comments    int               `json:"comments"`
-	Status      *issueStatus      `json:"status"`
-	PullRequest json.RawMessage   `json:"pull_request"`
+	ID           json.Number        `json:"id"`
+	Number       int                `json:"number"`
+	Title        string             `json:"title"`
+	Body         *string            `json:"body"`
+	State        string             `json:"state"`
+	Labels       []json.RawMessage  `json:"labels"`
+	User         *issueUser         `json:"user"`
+	Comments     int                `json:"comments"`
+	Status       *issueStatus       `json:"status"`
+	PullRequest  json.RawMessage    `json:"pull_request"`
+	Dependencies *issueDependencies `json:"issue_dependencies_summary"`
+}
+
+// issueDependencies is the REST issue_dependencies_summary; nil where GitHub omits it.
+type issueDependencies struct {
+	BlockedBy int `json:"blocked_by"`
 }
 
 type issueUser struct {
@@ -182,6 +188,28 @@ func (api issueAPI) close(ctx context.Context, number int, reason string) error 
 
 func (api issueAPI) addLabels(ctx context.Context, number int, labels []string) error {
 	_, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues/%d/labels", number), map[string]any{"labels": labels}, nil)
+	return err
+}
+
+// blockedBy lists the IDs of the Issues an Issue is blocked by.
+func (api issueAPI) blockedBy(ctx context.Context, number int) ([]string, error) {
+	var data []struct {
+		ID json.Number `json:"id"`
+	}
+	query := url.Values{"per_page": {strconv.Itoa(issuePageSize)}}
+	if _, err := restjson(ctx, api.client, http.MethodGet, api.path("/issues/%d/dependencies/blocked_by?%s", number, query.Encode()), nil, &data); err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(data))
+	for index, item := range data {
+		ids[index] = item.ID.String()
+	}
+	return ids, nil
+}
+
+// addBlockedBy marks an Issue as blocked by the Issue with database ID blockerID.
+func (api issueAPI) addBlockedBy(ctx context.Context, number int, blockerID string) error {
+	_, err := restjson(ctx, api.client, http.MethodPost, api.path("/issues/%d/dependencies/blocked_by", number), map[string]any{"issue_id": json.Number(blockerID)}, nil)
 	return err
 }
 
