@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"maps"
 	"os"
@@ -75,7 +76,7 @@ func claimContextResult(scope *claimScope) (map[string]any, error) {
 	}
 	result["identity"], result["namespace"] = identity, claimNamespace(identity)
 	if scope.TransactionLog != "" {
-		if state, err := ReplayLedger([]byte(scope.TransactionLog)); err == nil {
+		if state, err := protocol.ReplayLedger([]byte(scope.TransactionLog)); err == nil {
 			if work := state.Works[identity.WorkID]; work != nil {
 				result["work"] = map[string]any{"node_key": work.NodeKey, "graph_id": work.GraphID, "pool": work.Pool}
 			}
@@ -136,13 +137,13 @@ func rpcClaimNormalize(_ context.Context, rt *runtime, request json.RawMessage) 
 		normalized, err := normalizeRuntimeMessage(original.Value, scope, input.CurrentHandle, queueEnabled(rt.Env), role)
 		if err != nil {
 			item := map[string]any{"ok": false, "message": err.Error()}
-			if code := ErrorCode(err); code != "" {
+			if code := protocol.ErrorCode(err); code != "" {
 				item["code"] = code
 			}
 			items = append(items, item)
 			continue
 		}
-		message, err := canonicalGeneric(scopedMessage(original.Value, normalized))
+		message, err := protocol.CanonicalGeneric(scopedMessage(original.Value, normalized))
 		if err != nil {
 			return nil, err
 		}
@@ -267,7 +268,7 @@ func rpcEffectGate(ctx context.Context, rt *runtime, request json.RawMessage) (a
 		return gate, nil
 	}
 	if len(input.Names) == 0 {
-		return nil, plainError("Claim effect call requires its client property path")
+		return nil, protocol.PlainError("Claim effect call requires its client property path")
 	}
 	call := restEffectCall{Names: input.Names, Method: strings.ToUpper(input.Method), Route: cmp.Or(input.Route, input.URL), URL: input.URL, Body: input.Body.Value}
 	call.Params, _ = input.Params.Value.(object)
@@ -313,7 +314,7 @@ func rpcEffectResources(ctx context.Context, rt *runtime, request json.RawMessag
 		for _, resource := range input.Resources {
 			record, ok := resource.Value.(object)
 			if !ok {
-				return nil, plainError("Claim effect target requires an independently resolved resource")
+				return nil, protocol.PlainError("Claim effect target requires an independently resolved resource")
 			}
 			resources = append(resources, record)
 		}
@@ -380,7 +381,7 @@ var effectExecutors = map[string]effectExecutor{
 func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEffectRequest) (object, error) {
 	execute, ok := effectExecutors[request.Kind]
 	if !ok {
-		return nil, queueError("request_invalid", "unsupported Claim effect %q", request.Kind)
+		return nil, protocol.QueueError("request_invalid", "unsupported Claim effect %q", request.Kind)
 	}
 	return execute(x, ctx, request, request.Staged || controlStagedMode(x.rt.Env, request.Config))
 }
@@ -407,7 +408,7 @@ func rpcEffectExecute(ctx context.Context, rt *runtime, request json.RawMessage)
 		effect.Config = object{}
 	}
 	if effect.Message, _ = input.Message.Value.(object); effect.Message == nil {
-		return nil, plainError("Claim effect requires an object message")
+		return nil, protocol.PlainError("Claim effect requires an object message")
 	}
 	result, err := x.executeClaimEffect(ctx, effect)
 	if err != nil {
@@ -498,11 +499,11 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 		rt.Info(message)
 		return nil, false, message
 	}
-	if isBlank(string(data)) {
+	if protocol.IsBlank(string(data)) {
 		rt.Info("Agent output content is empty")
 		return nil, false, ""
 	}
-	parsed, err := decodeStrict(data)
+	parsed, err := protocol.DecodeStrict(data)
 	if err != nil {
 		return nil, false, "Error parsing agent output JSON: " + err.Error()
 	}
@@ -528,7 +529,7 @@ func loadPartitionedAgentOutput(rt *runtime, scope *claimScope) ([]any, bool, st
 		if handle, ok := record["claim_handle"]; ok && isRecord {
 			rejected["claim_handle"] = handle
 		}
-		if code := ErrorCode(err); code != "" {
+		if code := protocol.ErrorCode(err); code != "" {
 			rejected["_claimScopeErrorCode"] = code
 		}
 		result = append(result, rejected)
@@ -551,17 +552,17 @@ func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) 
 		return err
 	}
 	if scope == nil || scope.Assignment == nil {
-		return plainError("ERR_VALIDATION: Claim adapter preparation requires the authenticated immutable worker snapshot")
+		return protocol.PlainError("ERR_VALIDATION: Claim adapter preparation requires the authenticated immutable worker snapshot")
 	}
 	items, ok, failure := loadPartitionedAgentOutput(rt, scope)
 	if !ok {
 		if failure != "" {
 			failure = ": " + failure
 		}
-		return plainError("ERR_VALIDATION: Claim adapter preparation cannot load agent output" + failure)
+		return protocol.PlainError("ERR_VALIDATION: Claim adapter preparation cannot load agent output" + failure)
 	}
 	configText := cmp.Or(rt.Getenv("GH_AW_CLAIM_ADAPTER_CONFIG"), "{}")
-	adapter, err := decodeStrict([]byte(configText))
+	adapter, err := protocol.DecodeStrict([]byte(configText))
 	if err != nil {
 		return err
 	}
@@ -585,7 +586,7 @@ func runPrepareClaimAdapter(ctx context.Context, rt *runtime, _ *cobra.Command) 
 			return err
 		}
 	}
-	payloadJSON, err := canonicalGeneric(result.Payload)
+	payloadJSON, err := protocol.CanonicalGeneric(result.Payload)
 	if err != nil {
 		return err
 	}

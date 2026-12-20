@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"net/url"
 	"path"
@@ -36,17 +37,17 @@ var (
 func nativeID(value any, name string) (string, error) {
 	switch value := value.(type) {
 	case json.Number:
-		if decimalPattern.MatchString(string(value)) && len(value) <= 16 {
-			if parsed, err := value.Int64(); err == nil && parsed <= maxSafeInteger {
+		if protocol.DecimalPattern.MatchString(string(value)) && len(value) <= 16 {
+			if parsed, err := value.Int64(); err == nil && parsed <= protocol.MaxSafeInteger {
 				return string(value), nil
 			}
 		}
 	case string:
-		if len(value) <= 256 && decimalPattern.MatchString(value) {
+		if len(value) <= 256 && protocol.DecimalPattern.MatchString(value) {
 			return value, nil
 		}
 	}
-	return "", plainError(name + " must be a lossless positive canonical integer")
+	return "", protocol.PlainError(name + " must be a lossless positive canonical integer")
 }
 
 // queueDestination is the repository, worker workflow and ref of a launch.
@@ -58,7 +59,7 @@ type queueDestination struct {
 // GitHub to return the created run. It never retries.
 func postQueueDispatch(ctx context.Context, client gitHub, destination queueDestination, inputs map[string]string) (map[string]any, error) {
 	if destination.Ref == "" {
-		return nil, plainError("work_queue_dispatch_ref_missing")
+		return nil, protocol.PlainError("work_queue_dispatch_ref_missing")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -98,9 +99,9 @@ type launchExpectation struct {
 func verifyLaunchedRun(run map[string]any, expected launchExpectation) (string, error) {
 	mismatch := func(field string) error {
 		nativeLog.Printf("launch.provenance.mismatch %s_mismatch=true", field)
-		return queueError(launchUnverified, "the workflow run's %s does not match the dispatcher's launch", field)
+		return protocol.QueueError(launchUnverified, "the workflow run's %s does not match the dispatcher's launch", field)
 	}
-	if run == nil || scalarText(run["id"]) != expected.RunID {
+	if run == nil || protocol.ScalarText(run["id"]) != expected.RunID {
 		return "", mismatch("identity")
 	}
 	repository, _ := run["repository"].(map[string]any)
@@ -134,7 +135,7 @@ type launchEvidence struct {
 func launchedRunEvidence(ctx context.Context, client gitHub, destination queueDestination, response map[string]any) (launchEvidence, error) {
 	runID, err := nativeID(response["workflow_run_id"], "workflow_run_id")
 	if err != nil {
-		return launchEvidence{}, queueError(launchUnverified, "the launch response did not identify the created run")
+		return launchEvidence{}, protocol.QueueError(launchUnverified, "the launch response did not identify the created run")
 	}
 	var run map[string]any
 	for retry := 0; ; retry++ {
@@ -144,7 +145,7 @@ func launchedRunEvidence(ctx context.Context, client gitHub, destination queueDe
 		}
 		if httpStatus(err) != http.StatusNotFound || retry >= len(launchReadRetryDelays) {
 			logFailure(nativeLog, "launch.run.read_failed", err)
-			return launchEvidence{}, queueError(launchUnverified, "the launched run could not be read back")
+			return launchEvidence{}, protocol.QueueError(launchUnverified, "the launched run could not be read back")
 		}
 		nativeLog.Printf("launch.run.read_retry http_status=404 retry=%d delay_ms=%d", retry+1, launchReadRetryDelays[retry].Milliseconds())
 		launchSleep(ctx, launchReadRetryDelays[retry])
@@ -158,7 +159,7 @@ func launchedRunEvidence(ctx context.Context, client gitHub, destination queueDe
 
 // launchFailureReason is the receipt reason of a failed launch.
 func launchFailureReason(err error) string {
-	if ErrorCode(err) == launchUnverified {
+	if protocol.ErrorCode(err) == launchUnverified {
 		return "unverified"
 	}
 	var httpErr *httpError

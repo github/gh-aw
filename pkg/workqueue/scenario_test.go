@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"io/fs"
 	"os"
@@ -64,7 +65,7 @@ type scenarioReport struct {
 var scenarioEntries = map[string]func(ctx context.Context, runtime *runtime, step scenarioStep) error{
 	"operator_submit_work": func(ctx context.Context, runtime *runtime, step scenarioStep) error {
 		var options struct {
-			Actor Actor `json:"actor"`
+			Actor protocol.Actor `json:"actor"`
 			Work  struct {
 				Payload       json.RawMessage `json:"payload"`
 				GraphID       *string         `json:"graph_id"`
@@ -81,7 +82,7 @@ var scenarioEntries = map[string]func(ctx context.Context, runtime *runtime, ste
 		if err != nil {
 			return err
 		}
-		publication, err := branch.SubmitWork(ctx, options.Actor, NewWorkRequest{Payload: options.Work.Payload, GraphID: options.Work.GraphID, NodeKey: options.Work.NodeKey, Pool: options.Work.Pool, Priority: options.Work.Priority, WorkerProfile: options.Work.WorkerProfile})
+		publication, err := branch.SubmitWork(ctx, options.Actor, protocol.NewWorkRequest{Payload: options.Work.Payload, GraphID: options.Work.GraphID, NodeKey: options.Work.NodeKey, Pool: options.Work.Pool, Priority: options.Work.Priority, WorkerProfile: options.Work.WorkerProfile})
 		if err != nil {
 			return err
 		}
@@ -100,7 +101,7 @@ var scenarioEntries = map[string]func(ctx context.Context, runtime *runtime, ste
 		if err != nil {
 			return err
 		}
-		data, err := SerializeProjection(snapshot.State)
+		data, err := protocol.SerializeProjection(snapshot.State)
 		if err != nil {
 			return err
 		}
@@ -228,7 +229,7 @@ func collectScenarioReport(t *testing.T, fake *fakeGitHub, dir string, exit int)
 		report.Files[filepath.ToSlash(name)] = strings.ReplaceAll(string(data), dir, "$DIR")
 		return nil
 	}))
-	data, err := CanonicalValue(report)
+	data, err := protocol.CanonicalValue(report)
 	require.NoError(t, err)
 	return string(data)
 }
@@ -236,7 +237,7 @@ func collectScenarioReport(t *testing.T, fake *fakeGitHub, dir string, exit int)
 // runGoScenario runs every step in process.
 func runGoScenario(t *testing.T, sc scenario) []string {
 	t.Helper()
-	fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
+	fake := newFakeGitHub(scenarioRepository, protocol.DefaultBranch, cloneData(t, sc.GitHub), sc.Ledger)
 	fake.scope = sc.scope
 	dir := t.TempDir()
 	reports := make([]string, len(sc.Steps))

@@ -3,9 +3,9 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 
-	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
 )
 
@@ -36,7 +36,7 @@ func workClearCommand() *cobra.Command {
 	return cmd
 }
 
-func workClearTargets(state workqueue.Projection) (dispatches, works []string) {
+func workClearTargets(state protocol.Projection) (dispatches, works []string) {
 	for _, id := range state.DispatchOrder() {
 		if state.Dispatches[id].State != "closed" {
 			dispatches = append(dispatches, id)
@@ -89,7 +89,7 @@ func workRunClear(cmd *cobra.Command, _ []string) error {
 			result.Requests = append(result.Requests, published.RequestID)
 		}
 	}
-	for chunk := range slices.Chunk(works, workqueue.OperationsPerCommit) {
+	for chunk := range slices.Chunk(works, protocol.OperationsPerCommit) {
 		published, err := branch.CancelWork(cmd.Context(), actor, chunk, "operator", true)
 		if err != nil {
 			return fmt.Errorf("clear stopped after %d requests: %w", len(result.Requests), err)

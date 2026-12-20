@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"net/http"
 	"strconv"
@@ -58,8 +59,8 @@ func workReplayArtifact(cmd *cobra.Command, runID int64, file string) error {
 		maxClaims, _ := cmd.Flags().GetInt("max-claims")
 		maxDispatches, _ := cmd.Flags().GetInt("max-dispatches")
 		concurrency, _ := cmd.Flags().GetInt("concurrency")
-		if maxClaims < 1 || maxClaims > workqueue.OperationsPerCommit ||
-			maxDispatches < 1 || maxDispatches > workqueue.OperationsPerCommit ||
+		if maxClaims < 1 || maxClaims > protocol.OperationsPerCommit ||
+			maxDispatches < 1 || maxDispatches > protocol.OperationsPerCommit ||
 			concurrency < 1 || concurrency > 4096 {
 			return fmt.Errorf("artifact replay could not predict scheduling; use positive budgets (max-claims/max-dispatches 1..256, concurrency 1..4096): %w", currentWorkQueueDiagnosticError("prediction", errors.New("request_invalid: budgets out of range")))
 		}
@@ -120,7 +121,7 @@ func printWorkQueueArtifactReplay(cmd *cobra.Command, replay currentWorkQueueRep
 		Role       string                     `json:"role"`
 		SHA        *string                    `json:"sha"`
 		Tip        string                     `json:"tip"`
-		Stats      workqueue.Stats            `json:"stats"`
+		Stats      protocol.Stats             `json:"stats"`
 		Prediction *workQueueReplayPrediction `json:"prediction,omitempty"`
 	}{
 		Status: "artifact_replay", Repository: envelope.Origin.Repository, RunID: envelope.Origin.RunID,
@@ -235,7 +236,7 @@ func selectWorkQueueReplaySnapshot(ctx context.Context, client *api.RESTClient, 
 		}
 		snapshotBudget -= int64(len(data))
 		var snapshot struct {
-			Origin *workqueue.Actor `json:"origin"`
+			Origin *protocol.Actor `json:"origin"`
 		}
 		if json.Unmarshal(data, &snapshot) != nil || snapshot.Origin == nil {
 			return nil, errors.New("artifact_replay_invalid: an activation snapshot has unreadable provenance. Use --file with the original matching snapshot")

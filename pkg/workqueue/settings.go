@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"slices"
@@ -137,7 +138,7 @@ func ParseSettings(data []byte) (Settings, error) {
 	if err := resolveProjectMode(&settings, issuesSet); err != nil {
 		return Settings{}, err
 	}
-	if _, err := decodeStrict(data); err != nil {
+	if _, err := protocol.DecodeStrict(data); err != nil {
 		return Settings{}, settingsError("work_queue", fmt.Sprintf("must be valid scheduling JSON: %v", err))
 	}
 	return settings, nil

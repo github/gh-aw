@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"os"
 	"path/filepath"
@@ -195,7 +196,7 @@ func readClaimTestScope(t *testing.T, input map[string]any) (*claimScope, error)
 // remarshalCanonical converts a typed result to its generic JSON form.
 func remarshalCanonical(t *testing.T, value any) any {
 	t.Helper()
-	data, err := CanonicalValue(value)
+	data, err := protocol.CanonicalValue(value)
 	require.NoError(t, err)
 	return claimJSON(t, string(data))
 }
@@ -277,7 +278,7 @@ func TestDifferentialClaimEffects(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			data, err := CanonicalValue(line)
+			data, err := protocol.CanonicalValue(line)
 			return string(data), err
 		})
 	})

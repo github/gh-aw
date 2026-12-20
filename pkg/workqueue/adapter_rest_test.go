@@ -5,6 +5,7 @@ package workqueue
 import (
 	"context"
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"net/http"
@@ -61,7 +62,7 @@ func newAPIAdapterHarness(t *testing.T, env map[string]string) *apiAdapterHarnes
 		"GH_AW_WORK_QUEUE_POLICY":        string(policy),
 	}
 	maps.Copy(jobEnv, env)
-	fake := newFakeGitHub(scenarioRepository, DefaultBranch, nil, fixture.ledger)
+	fake := newFakeGitHub(scenarioRepository, protocol.DefaultBranch, nil, fixture.ledger)
 	fake.scope = "claims"
 	h := &apiAdapterHarness{fake: fake}
 	rt := &runtime{
@@ -71,7 +72,7 @@ func newAPIAdapterHarness(t *testing.T, env map[string]string) *apiAdapterHarnes
 		NewGitHub: func(string) (gitHub, error) { return h, nil },
 		openStore: func(context.Context, string, string, string) (ledgerStore, error) { return fake.store(), nil },
 	}
-	assignment, err := decodeStrict([]byte(fixture.assignments["open"]))
+	assignment, err := protocol.DecodeStrict([]byte(fixture.assignments["open"]))
 	require.NoError(t, err)
 	h.x, err = newClaimExecution(rt, assignment, h)
 	require.NoError(t, err)
@@ -108,7 +109,7 @@ func (h *apiAdapterHarness) writes(t *testing.T) []apiAdapterWrite {
 		if request.Body != nil {
 			data, err := json.Marshal(request.Body)
 			require.NoError(t, err)
-			write.Body, err = decodeStrict(data)
+			write.Body, err = protocol.DecodeStrict(data)
 			require.NoError(t, err)
 		}
 		writes = append(writes, write)
@@ -119,7 +120,7 @@ func (h *apiAdapterHarness) writes(t *testing.T) []apiAdapterWrite {
 // apiAdapterJSON decodes a JSON literal as a generic tree with exact numbers.
 func apiAdapterJSON(t *testing.T, text string) any {
 	t.Helper()
-	value, err := decodeStrict([]byte(text))
+	value, err := protocol.DecodeStrict([]byte(text))
 	require.NoError(t, err)
 	return value
 }
@@ -136,7 +137,7 @@ func apiAdapterObject(t *testing.T, text string) object {
 func apiAdapterRequireError(t *testing.T, err error, code, message string) {
 	t.Helper()
 	require.Error(t, err)
-	require.Equal(t, code, ErrorCode(err), err.Error())
+	require.Equal(t, code, protocol.ErrorCode(err), err.Error())
 	require.Equal(t, message, err.Error())
 }
 
@@ -231,7 +232,7 @@ func TestAdapterRestErrors(t *testing.T) {
 				return
 			}
 			if tc.error == "" {
-				require.Equal(t, tc.code, ErrorCode(err), err.Error())
+				require.Equal(t, tc.code, protocol.ErrorCode(err), err.Error())
 				return
 			}
 			apiAdapterRequireError(t, err, tc.code, tc.error)

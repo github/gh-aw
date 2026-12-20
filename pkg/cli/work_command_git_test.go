@@ -2,13 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 type workQueueGitRemote struct {
@@ -67,7 +66,7 @@ func (r *workQueueGitRemote) run(t *testing.T, input string, args ...string) str
 
 func (r *workQueueGitRemote) head(t *testing.T) string {
 	t.Helper()
-	refs := r.run(t, "", "for-each-ref", "--format=%(objectname)", "refs/heads/"+workqueue.DefaultBranch)
+	refs := r.run(t, "", "for-each-ref", "--format=%(objectname)", "refs/heads/"+protocol.DefaultBranch)
 	return strings.TrimSpace(refs)
 }
 
@@ -76,19 +75,19 @@ func (r *workQueueGitRemote) read(t *testing.T) string {
 	if r.head(t) == "" {
 		return ""
 	}
-	return r.run(t, "", "show", "refs/heads/"+workqueue.DefaultBranch+":"+workqueue.FileName)
+	return r.run(t, "", "show", "refs/heads/"+protocol.DefaultBranch+":"+protocol.FileName)
 }
 
 func (r *workQueueGitRemote) write(t *testing.T, ledger string) {
 	t.Helper()
 	blob := strings.TrimSpace(r.run(t, ledger, "hash-object", "-w", "--stdin"))
-	tree := strings.TrimSpace(r.run(t, fmt.Sprintf("100644 blob %s\t%s\n", blob, workqueue.FileName), "mktree"))
+	tree := strings.TrimSpace(r.run(t, fmt.Sprintf("100644 blob %s\t%s\n", blob, protocol.FileName), "mktree"))
 	args := []string{"commit-tree", tree}
 	if head := r.head(t); head != "" {
 		args = append(args, "-p", head)
 	}
 	head := strings.TrimSpace(r.run(t, "Queue fixture\n", args...))
-	r.run(t, "", "update-ref", "refs/heads/"+workqueue.DefaultBranch, head)
+	r.run(t, "", "update-ref", "refs/heads/"+protocol.DefaultBranch, head)
 }
 
 func (r *workQueueGitRemote) pushes(t *testing.T) int {

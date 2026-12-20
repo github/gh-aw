@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"testing"
 )
@@ -20,7 +21,7 @@ type fieldsOfRecord struct {
 }
 
 func TestFieldsOfSplitsRequiredAndOptionalInFieldOrder(t *testing.T) {
-	required, optional := fieldsOf[fieldsOfRecord]()
+	required, optional := protocol.FieldsOf[fieldsOfRecord]()
 	if want := []string{"kind", "id", "run"}; !slices.Equal(required, want) {
 		t.Fatalf("required = %v, want %v", required, want)
 	}
@@ -32,13 +33,13 @@ func TestFieldsOfSplitsRequiredAndOptionalInFieldOrder(t *testing.T) {
 func TestCheckpointWorkRecordExtendsWorkDefinition(t *testing.T) {
 	// restoreWorks rebuilds the Work definition from the checkpoint record, so
 	// every definition field must be a record field of the same requiredness.
-	for _, field := range workShape.required {
-		if !slices.Contains(workRecordShape.required, field) {
+	for _, field := range protocol.WorkShape.Required {
+		if !slices.Contains(protocol.WorkRecordShape.Required, field) {
 			t.Fatalf("checkpoint Work record lacks required definition field %q", field)
 		}
 	}
-	for _, field := range workShape.optional {
-		if !slices.Contains(workRecordShape.optional, field) {
+	for _, field := range protocol.WorkShape.Optional {
+		if !slices.Contains(protocol.WorkRecordShape.Optional, field) {
 			t.Fatalf("checkpoint Work record lacks optional definition field %q", field)
 		}
 	}

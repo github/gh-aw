@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"math"
 	"net/http"
 	"net/url"
@@ -46,23 +47,25 @@ var backoffCronFields = []struct {
 	min, max int64
 }{{"minute", 0, 59}, {"hour", 0, 23}, {"day of month", 1, 31}, {"month", 1, 12}}
 
-func backoffInvalid(message string) error { return queueError("backoff_invalid", "%s", message) }
+func backoffInvalid(message string) error {
+	return protocol.QueueError("backoff_invalid", "%s", message)
+}
 
 // parseBackoffConfig parses GH_AW_WORK_QUEUE_BACKOFF; nil when unset or empty.
 func parseBackoffConfig(raw string) (*BackoffConfig, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	value, err := decodeStrict([]byte(raw))
+	value, err := protocol.DecodeStrict([]byte(raw))
 	if err != nil {
 		return nil, backoffInvalid("GH_AW_WORK_QUEUE_BACKOFF must be a JSON object; recompile the workflow")
 	}
-	record, err := closed(value, []string{"size", "schedules"}, []string{"step"}, "backoff config", "backoff_invalid")
+	record, err := protocol.Closed(value, []string{"size", "schedules"}, []string{"step"}, "backoff config", "backoff_invalid")
 	if err != nil {
 		return nil, err
 	}
 	bounded := func(value any) (int, bool) {
-		number, err := integer(value, 1, MaxBackoff, "")
+		number, err := protocol.Integer(value, 1, MaxBackoff, "")
 		return int(number), err == nil
 	}
 	size, ok := bounded(record["size"])
@@ -70,7 +73,7 @@ func parseBackoffConfig(raw string) (*BackoffConfig, error) {
 		return nil, backoffInvalid(fmt.Sprintf("size must be an integer in 1..%d; recompile the workflow", MaxBackoff))
 	}
 	config := &BackoffConfig{Size: size}
-	if has(record, "step") {
+	if protocol.Has(record, "step") {
 		if config.Step, ok = bounded(record["step"]); !ok {
 			return nil, backoffInvalid(fmt.Sprintf("step must be an integer in 1..%d; recompile the workflow", MaxBackoff))
 		}
@@ -259,10 +262,10 @@ func producerBackoffDecision(ctx context.Context, runtime *runtime, config Backo
 	if _, err := restjson(ctx, client, http.MethodGet, base+"/runs/"+runID, nil, &run); err != nil {
 		return backoffDecision{}, err
 	}
-	created := memberString(run, "created_at")
-	workflowID, ok := memberInt(run, "workflow_id")
+	created := protocol.MemberString(run, "created_at")
+	workflowID, ok := protocol.MemberInt(run, "workflow_id")
 	if created == "" || !ok {
-		return backoffDecision{}, queueError("request_invalid", "GitHub workflow run has no created_at or workflow_id")
+		return backoffDecision{}, protocol.QueueError("request_invalid", "GitHub workflow run has no created_at or workflow_id")
 	}
 	query := url.Values{"event": {"schedule"}, "created": {"<=" + created}, "per_page": {"10"}}
 	listing := object{}
@@ -271,13 +274,13 @@ func producerBackoffDecision(ctx context.Context, runtime *runtime, config Backo
 	}
 	runs, ok := listing["workflow_runs"].([]any)
 	if !ok {
-		return backoffDecision{}, queueError("request_invalid", "GitHub response has no workflow_runs array")
+		return backoffDecision{}, protocol.QueueError("request_invalid", "GitHub response has no workflow_runs array")
 	}
 	var previous object
-	currentID, hasCurrentID := memberInt(run, "id")
+	currentID, hasCurrentID := protocol.MemberInt(run, "id")
 	for _, candidate := range runs {
 		entry, _ := candidate.(object)
-		if id, ok := memberInt(entry, "id"); ok && hasCurrentID && id < currentID {
+		if id, ok := protocol.MemberInt(entry, "id"); ok && hasCurrentID && id < currentID {
 			previous = entry
 			break
 		}
@@ -291,7 +294,7 @@ func producerBackoffDecision(ctx context.Context, runtime *runtime, config Backo
 	if err != nil {
 		return backoffDecision{}, err
 	}
-	id, _ := memberInt(previous, "id")
+	id, _ := protocol.MemberInt(previous, "id")
 	previousID := strconv.FormatInt(id, 10)
 	if produce {
 		runtime.Info("Work queue backoff: schedule \"" + cron + "\" fired since scheduled run " + previousID + "; producing")
@@ -327,7 +330,7 @@ func runBackoffStep(ctx context.Context, runtime *runtime) error {
 		return err
 	}
 	if config == nil {
-		return queueError("backoff_invalid", "GH_AW_WORK_QUEUE_BACKOFF is missing; recompile the workflow")
+		return protocol.QueueError("backoff_invalid", "GH_AW_WORK_QUEUE_BACKOFF is missing; recompile the workflow")
 	}
 	decision := producerBackoff(ctx, runtime, *config)
 	if err := runtime.SetOutput("work_queue_backoff_ok", strconv.FormatBool(decision.Produce)); err != nil {

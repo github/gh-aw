@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestCodecMarshalJSON(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := marshalJSON(tc.value)
+			got, err := protocol.MarshalJSON(tc.value)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, string(got))
 		})
@@ -33,7 +34,7 @@ func TestCodecMarshalJSON(t *testing.T) {
 
 func TestCodecCanonicalGenericNested(t *testing.T) {
 	t.Parallel()
-	got, err := canonicalGeneric(map[string]any{"z": []any{map[string]any{"y": "\u2028", "x": true}}, "a": nil})
+	got, err := protocol.CanonicalGeneric(map[string]any{"z": []any{map[string]any{"y": "\u2028", "x": true}}, "a": nil})
 	require.NoError(t, err)
 	require.Equal(t, "{\"a\":null,\"z\":[{\"x\":true,\"y\":\"\u2028\"}]}", string(got)) //nolint:testifylint // byte-exact canonical form, not JSON equivalence
 }
@@ -65,7 +66,7 @@ func TestCodecDecodeStrict(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := decodeStrict([]byte(tc.input))
+			_, err := protocol.DecodeStrict([]byte(tc.input))
 			if tc.code == "" {
 				require.NoError(t, err)
 				return

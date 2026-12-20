@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"cmp"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/url"
 	"regexp"
 	"strings"
@@ -77,7 +78,7 @@ func stripExecutionProvenance(body string, grouping bool) string {
 		}
 		position = end
 	}
-	return strings.TrimRightFunc(result.String(), isSpace)
+	return strings.TrimRightFunc(result.String(), protocol.IsSpace)
 }
 
 // reportField is one key: value of a metadata marker.
@@ -164,7 +165,7 @@ func (m *markdown) executionProvenance(workflowName string, getenv func(string) 
 	}
 	numeric := func(name string) (string, error) {
 		value, err := required(name)
-		if err == nil && !decimalPattern.MatchString(value) {
+		if err == nil && !protocol.DecimalPattern.MatchString(value) {
 			err = reportError("Invalid safe-output execution provenance: " + name + " must be a positive integer")
 		}
 		return value, err
@@ -233,7 +234,7 @@ func (m *markdown) executionProvenance(workflowName string, getenv func(string) 
 	if err != nil {
 		return err
 	}
-	data, _ := marshalJSON(metadata) // a struct of strings cannot fail to encode
+	data, _ := protocol.MarshalJSON(metadata) // a struct of strings cannot fail to encode
 	m.add(marker.String() + " -->")
 	m.add("<!-- gh-aw-execution: " + strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(data)) + " -->")
 	return nil

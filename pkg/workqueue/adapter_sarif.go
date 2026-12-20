@@ -8,6 +8,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"regexp"
 	"slices"
@@ -35,9 +36,9 @@ func configNumber(config object, key string, fallback int64) (int64, bool) {
 		if value == "" {
 			return fallback, true
 		}
-		return parseSafeInteger(value)
+		return protocol.ParseSafeInteger(value)
 	}
-	number, ok := memberInt(config, key)
+	number, ok := protocol.MemberInt(config, key)
 	if ok && number == 0 {
 		return fallback, true
 	}
@@ -121,7 +122,7 @@ func safeRelativePath(value any) bool {
 
 // positiveSafeInteger reports a safe integer >= 1.
 func positiveSafeInteger(value any) (int64, bool) {
-	number, ok := safeInteger(value)
+	number, ok := protocol.SafeInteger(value)
 	return number, ok && number >= 1
 }
 
@@ -130,7 +131,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	config, message := effect.Config, effect.Message
 	repository := cmp.Or(configString(config, "target-repo"), x.rt.Getenv("GITHUB_REPOSITORY"))
 	if !adapterRepository.MatchString(repository) {
-		return nil, plainError("Queue code scanning requires its trusted repository destination")
+		return nil, protocol.PlainError("Queue code scanning requires its trusted repository destination")
 	}
 	owner, repo := splitRepository(repository)
 	ref, hasRef := config["target-ref"].(string)
@@ -139,14 +140,14 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	prefix := "gh-aw/claims/" + claimNamespace(x.identity)
 	maximum, maximumOK := configNumber(config, "max", 128)
 	if !hasRef || !GitRevisionPattern.MatchString(revision) || !trustedRefPattern.MatchString(ref) {
-		return nil, plainError("Queue code scanning requires a trusted ref and immutable native revision")
+		return nil, protocol.PlainError("Queue code scanning requires a trusted ref and immutable native revision")
 	}
 	message, preview, err := x.authorizeEffect(ctx, message, repository, "Queue code scanning explicit repository conflicts with its trusted adapter", staged)
 	if preview != nil || err != nil {
 		return preview, err
 	}
 	if !maximumOK || maximum < 1 || x.effectOrdinal() > maximum {
-		return nil, plainError("Queue code scanning exceeds the trusted per-Claim limit")
+		return nil, protocol.PlainError("Queue code scanning exceeds the trusted per-Claim limit")
 	}
 	line, lineOK := positiveSafeInteger(message["line"])
 	severity, _ := message["severity"].(string)
@@ -156,7 +157,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 		column, columnOK = positiveSafeInteger(value)
 	}
 	if !safeRelativePath(message["file"]) || !lineOK || !slices.Contains([]string{"error", "warning", "info", "note"}, severity) || text == "" || utf16Length(text) > 2048 || !columnOK {
-		return nil, plainError("Queue code scanning finding is malformed")
+		return nil, protocol.PlainError("Queue code scanning finding is malformed")
 	}
 	file, _ := message["file"].(string)
 	target, err := canonicalResourceTarget(x.rt.Env, object{"repository": repository, "ref": ref, "path": file})
@@ -168,10 +169,10 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 		return nil, err
 	}
 	if resolved["sha"] != revision {
-		return nil, plainError("Trusted code scanning ref differs from the immutable worker revision")
+		return nil, protocol.PlainError("Trusted code scanning ref differs from the immutable worker revision")
 	}
 	workflow := cmp.Or(configString(config, "workflow_filename"), "workflow")
-	suffix := memberString(message, "ruleIdSuffix")
+	suffix := protocol.MemberString(message, "ruleIdSuffix")
 	suffix = cmp.Or(suffix, "security-finding")
 	level := severity
 	if level == "info" {
@@ -184,7 +185,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	run := sarifRun{Results: []sarifFinding{finding}}
 	run.Tool.Driver.Name, run.Tool.Driver.Version = driver, "1.0.0"
 	run.AutomationDetails.ID = prefix + "/" + strconv.FormatInt(x.effectOrdinal(), 10)
-	report, err := marshalJSON(sarifReport{Version: "2.1.0", Schema: "https://json.schemastore.org/sarif-2.1.0.json", Runs: []sarifRun{run}})
+	report, err := protocol.MarshalJSON(sarifReport{Version: "2.1.0", Schema: "https://json.schemastore.org/sarif-2.1.0.json", Runs: []sarifRun{run}})
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +197,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	}
 	id, _ := upload["id"].(string)
 	if id == "" {
-		return nil, plainError("Queue code scanning has no exact service receipt")
+		return nil, protocol.PlainError("Queue code scanning has no exact service receipt")
 	}
 	status, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/code-scanning/sarifs/"+encodeURIComponent(id))
 	if err != nil {
@@ -206,7 +207,7 @@ func (x *claimExecution) executeSARIF(ctx context.Context, effect claimEffectReq
 	if status["processing_status"] == "pending" {
 		x.mark("sarif", object{"status": "unverified"}, nil)
 	} else if status["processing_status"] != "complete" || len(errorsList) > 0 {
-		return nil, plainError("Queue code scanning SARIF " + id + " failed processing")
+		return nil, protocol.PlainError("Queue code scanning SARIF " + id + " failed processing")
 	}
 	return object{"success": true, "sarif_id": id, "repo": repository, "ref": ref, "commit_sha": revision}, nil
 }

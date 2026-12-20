@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"sort"
 	"strconv"
@@ -20,7 +21,7 @@ type ledgerFixture struct {
 	Prefixes  []struct {
 		Tip        string                    `json:"tip"`
 		Commits    int                       `json:"commits"`
-		Stats      Stats                     `json:"stats"`
+		Stats      protocol.Stats            `json:"stats"`
 		Works      map[string]map[string]any `json:"works"`
 		Dispatches map[string]string         `json:"dispatches"`
 		Next       struct {
@@ -45,9 +46,9 @@ type ledgerFixture struct {
 }
 
 type prefixFixture struct {
-	Version        int                `json:"version"`
-	NextParameters DispatchParameters `json:"next_parameters"`
-	NextRequestID  string             `json:"next_request_id"`
+	Version        int                         `json:"version"`
+	NextParameters protocol.DispatchParameters `json:"next_parameters"`
+	NextRequestID  string                      `json:"next_request_id"`
 	ledgerFixture
 	Continuation ledgerFixture `json:"continuation"`
 	Steering     ledgerFixture `json:"steering"`
@@ -78,14 +79,14 @@ func loadFixture(t *testing.T, name string, target any) {
 
 func canonicalJSON(t *testing.T, data []byte) string {
 	t.Helper()
-	encoded, err := canonical(data)
+	encoded, err := protocol.Canonical(data)
 	require.NoError(t, err)
 	return string(encoded)
 }
 
-func serializedProjection(t *testing.T, state Projection) string {
+func serializedProjection(t *testing.T, state protocol.Projection) string {
 	t.Helper()
-	data, err := SerializeProjection(state)
+	data, err := protocol.SerializeProjection(state)
 	require.NoError(t, err)
 	return string(data)
 }
@@ -94,12 +95,12 @@ func serializeRaw(t *testing.T, records []json.RawMessage) string {
 	t.Helper()
 	state, err := replayRaw(records)
 	require.NoError(t, err)
-	data, err := serializeTransactions(state.Transactions)
+	data, err := protocol.SerializeTransactions(state.Transactions)
 	require.NoError(t, err)
 	return string(data)
 }
 
-func nodeKeys(state Projection, decision Decision) []string {
+func nodeKeys(state protocol.Projection, decision protocol.Decision) []string {
 	keys := []string{}
 	for _, operation := range decision.Operations {
 		keys = append(keys, state.Works[operation.WorkID].NodeKey)
@@ -110,7 +111,7 @@ func nodeKeys(state Projection, decision Decision) []string {
 func TestSharedNativeConformanceFixtures(t *testing.T) {
 	var fixture prefixFixture
 	loadFixture(t, "canonical-prefix.json", &fixture)
-	require.Equal(t, Version, fixture.Version)
+	require.Equal(t, protocol.Version, fixture.Version)
 	require.NotEmpty(t, fixture.Continuation.Commits)
 	require.NotEmpty(t, fixture.Steering.Commits)
 
@@ -158,17 +159,17 @@ func TestSharedNativeConformanceFixtures(t *testing.T) {
 func checkCanonicalWire(t *testing.T, ledger ledgerFixture) {
 	t.Helper()
 	require.Equal(t, ledger.Canonical, serializeRaw(t, ledger.Commits))
-	replayed, err := ReplayLedger([]byte(ledger.Canonical))
+	replayed, err := protocol.ReplayLedger([]byte(ledger.Canonical))
 	require.NoError(t, err)
 	require.Len(t, replayed.Transactions, len(ledger.Commits))
 	for index, commit := range replayed.Transactions {
-		data, err := CanonicalValue(commit)
+		data, err := protocol.CanonicalValue(commit)
 		require.NoError(t, err)
 		require.Equal(t, canonicalJSON(t, ledger.Commits[index]), string(data))
 	}
 }
 
-func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParameters, nextRequestID string) {
+func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next protocol.DispatchParameters, nextRequestID string) {
 	t.Helper()
 	require.Len(t, ledger.Prefixes, len(ledger.Commits))
 	for index, expected := range ledger.Prefixes {
@@ -183,7 +184,7 @@ func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParame
 		for id, dispatch := range state.Dispatches {
 			require.Equal(t, expected.Dispatches[id], dispatch.State)
 		}
-		decision, err := PlanDispatch(state, next, nextRequestID)
+		decision, err := protocol.PlanDispatch(state, next, nextRequestID)
 		require.NoError(t, err)
 		require.Equal(t, expected.Next.Keys, nodeKeys(state, decision), "prefix %d", index)
 		require.Equal(t, expected.Next.Reason, decision.Reason, "prefix %d", index)
@@ -191,11 +192,11 @@ func checkLedgerPrefixes(t *testing.T, ledger ledgerFixture, next DispatchParame
 	state, err := replayRaw(ledger.Commits)
 	require.NoError(t, err)
 	require.Equal(t, canonicalJSON(t, ledger.Projection), serializedProjection(t, state))
-	var assignment Assignment
+	var assignment protocol.Assignment
 	require.NoError(t, json.Unmarshal(ledger.Assignment, &assignment))
-	actual, err := AssignmentForDispatch(state, assignment.DispatchID)
+	actual, err := protocol.AssignmentForDispatch(state, assignment.DispatchID)
 	require.NoError(t, err)
-	data, err := CanonicalValue(actual)
+	data, err := protocol.CanonicalValue(actual)
 	require.NoError(t, err)
 	require.Equal(t, canonicalJSON(t, ledger.Assignment), string(data))
 }
@@ -223,11 +224,11 @@ func checkLedgerCheckpoint(t *testing.T, ledger ledgerFixture, dropped string) {
 	}
 	require.Len(t, restored.WorkCreators, len(restored.Works))
 	// The Go checkpoint builder reproduces the shared checkpoint projection.
-	var commit QueueCommit
+	var commit protocol.QueueCommit
 	require.NoError(t, json.Unmarshal(ledger.Checkpoint.Commit, &commit))
-	built, err := CheckpointCommit(folded, commit.Actor, commit.At)
+	built, err := protocol.CheckpointCommit(folded, commit.Actor, commit.At)
 	require.NoError(t, err)
-	data, err := CanonicalValue(built)
+	data, err := protocol.CanonicalValue(built)
 	require.NoError(t, err)
 	require.Equal(t, canonicalJSON(t, ledger.Checkpoint.Commit), string(data))
 }
@@ -254,10 +255,10 @@ type selectionFixture struct {
 	} `json:"cases"`
 }
 
-func profilesFor(names []string) map[string]DispatchProfile {
-	profiles := map[string]DispatchProfile{}
+func profilesFor(names []string) map[string]protocol.DispatchProfile {
+	profiles := map[string]protocol.DispatchProfile{}
 	for _, name := range names {
-		profiles[name] = DispatchProfile{Workflow: ".github/workflows/" + name + ".lock.yml"}
+		profiles[name] = protocol.DispatchProfile{Workflow: ".github/workflows/" + name + ".lock.yml"}
 	}
 	return profiles
 }
@@ -265,19 +266,19 @@ func profilesFor(names []string) map[string]DispatchProfile {
 func TestSharedSelectionFixtures(t *testing.T) {
 	var fixture selectionFixture
 	loadFixture(t, "selection.json", &fixture)
-	require.Equal(t, Version, fixture.Version)
+	require.Equal(t, protocol.Version, fixture.Version)
 	require.NotEmpty(t, fixture.Cases)
 	for _, selection := range fixture.Cases {
 		t.Run(selection.Name, func(t *testing.T) {
-			byKey := map[string]WorkDefinition{}
-			works := []WorkDefinition{}
+			byKey := map[string]protocol.WorkDefinition{}
+			works := []protocol.WorkDefinition{}
 			profileSet := map[string]struct{}{}
 			for _, node := range selection.Nodes {
-				work := testWork(t, node.Key, func(work *WorkDefinition) {
+				work := testWork(t, node.Key, func(work *protocol.WorkDefinition) {
 					work.Priority = node.Priority
 					work.WorkerProfile = node.Profile
 					for _, key := range node.After {
-						work.DependsOn = append(work.DependsOn, Dependency{Kind: "work", WorkID: byKey[key].WorkID})
+						work.DependsOn = append(work.DependsOn, protocol.Dependency{Kind: "work", WorkID: byKey[key].WorkID})
 					}
 				})
 				byKey[node.Key] = work
@@ -291,25 +292,25 @@ func TestSharedSelectionFixtures(t *testing.T) {
 					names = append(names, name)
 				}
 				sort.Strings(names)
-				parameters := DispatchParameters{Pool: "default", MaxClaims: 256, MaxDispatches: 256, Concurrency: 4096, Profiles: profilesFor(names)}
-				request, err := NewRequest("dispatch_next", testDispatcher, parameters)
+				parameters := protocol.DispatchParameters{Pool: "default", MaxClaims: 256, MaxDispatches: 256, Concurrency: 4096, Profiles: profilesFor(names)}
+				request, err := protocol.NewRequest("dispatch_next", testDispatcher, parameters)
 				require.NoError(t, err)
 				claims := []any{}
 				for _, key := range selection.Open {
-					claimID, dispatchID, handle := claimIdentity(request.ID, byKey[key].WorkID)
-					claims = append(claims, ClaimOperation{Kind: "Claim", WorkID: byKey[key].WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle})
+					claimID, dispatchID, handle := protocol.ClaimIdentity(request.ID, byKey[key].WorkID)
+					claims = append(claims, protocol.ClaimOperation{Kind: "Claim", WorkID: byKey[key].WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle})
 				}
-				state, err := replay(log)
+				state, err := protocol.Replay(log)
 				require.NoError(t, err)
-				commit := BuildCommit(state, testDispatcher, request, mustOps(t, claims...), 1)
-				_, err = AppendCommit(state, commit)
+				commit := protocol.BuildCommit(state, testDispatcher, request, mustOps(t, claims...), 1)
+				_, err = protocol.AppendCommit(state, commit)
 				require.NoError(t, err)
 				log = append(log, commit)
 			}
-			state, err := replay(log)
+			state, err := protocol.Replay(log)
 			require.NoError(t, err)
 			before := serializedProjection(t, state)
-			decision, err := PlanDispatch(state, DispatchParameters{Pool: "default", MaxClaims: selection.Parameters.MaxClaims, MaxDispatches: selection.Parameters.MaxDispatches, Concurrency: selection.Parameters.Concurrency, Profiles: profilesFor(selection.Parameters.Profiles)}, "request:selection-fixture")
+			decision, err := protocol.PlanDispatch(state, protocol.DispatchParameters{Pool: "default", MaxClaims: selection.Parameters.MaxClaims, MaxDispatches: selection.Parameters.MaxDispatches, Concurrency: selection.Parameters.Concurrency, Profiles: profilesFor(selection.Parameters.Profiles)}, "request:selection-fixture")
 			require.NoError(t, err)
 			require.Equal(t, before, serializedProjection(t, state), "planning never mutates the projection")
 			require.Equal(t, selection.Expected, nodeKeys(state, decision))
@@ -330,10 +331,10 @@ func TestSharedReasonFixtures(t *testing.T) {
 		} `json:"cases"`
 	}
 	loadFixture(t, "reason-validation.json", &fixture)
-	require.Equal(t, Version, fixture.Version)
-	require.Equal(t, claimCancellationReasons, fixture.Enums["ClaimCancellation"])
-	require.Equal(t, WorkCancellationReasons, fixture.Enums["WorkCancellation"])
-	require.Equal(t, ReleaseReasons, fixture.Enums["Release"])
+	require.Equal(t, protocol.Version, fixture.Version)
+	require.Equal(t, protocol.ClaimCancellationReasons, fixture.Enums["ClaimCancellation"])
+	require.Equal(t, protocol.WorkCancellationReasons, fixture.Enums["WorkCancellation"])
+	require.Equal(t, protocol.ReleaseReasons, fixture.Enums["Release"])
 	for _, reason := range fixture.Cases {
 		t.Run(reason.Name, func(t *testing.T) {
 			operation := map[string]any{"kind": reason.Kind, "reason": reason.Reason}
@@ -347,9 +348,9 @@ func TestSharedReasonFixtures(t *testing.T) {
 			}
 			data, err := json.Marshal(operation)
 			require.NoError(t, err)
-			value, err := decodeStrict(data)
+			value, err := protocol.DecodeStrict(data)
 			require.NoError(t, err)
-			_, err = validateOperationValue(value)
+			_, err = protocol.ValidateOperationValue(value)
 			if reason.Valid {
 				require.NoError(t, err)
 			} else {
@@ -372,30 +373,30 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 	}
 	loadFixture(t, "canonical.json", &canonicalFixture)
 	for _, fixture := range canonicalFixture.Valid {
-		actual, err := canonical([]byte(fixture.Input))
+		actual, err := protocol.Canonical([]byte(fixture.Input))
 		require.NoError(t, err, fixture.Name)
 		require.Equal(t, fixture.Expected, string(actual), fixture.Name)
 	}
 	for _, input := range canonicalFixture.Invalid {
-		_, err := canonical([]byte(input))
+		_, err := protocol.Canonical([]byte(input))
 		require.Error(t, err, input)
 	}
 	for _, fixture := range canonicalFixture.ErrorCodes {
-		_, err := canonical([]byte(fixture.Input))
+		_, err := protocol.Canonical([]byte(fixture.Input))
 		requireCode(t, err, fixture.Code)
 	}
 	for _, fixture := range canonicalFixture.Typed {
 		number, err := strconv.ParseFloat(fixture.Input, 64)
 		require.NoError(t, err, fixture.Name)
-		_, err = CanonicalValue(number)
+		_, err = protocol.CanonicalValue(number)
 		requireCode(t, err, fixture.Code)
 	}
 	for value, code := range map[any]string{nil: "invalid_unicode", json.Number("1"): "invalid_unicode", "": "ledger_invalid", "a\x00": "ledger_invalid", "a\x7f": "ledger_invalid", "ok": ""} {
-		_, err := identity(value, "identity")
+		_, err := protocol.Identity(value, "identity")
 		requireOptionalCode(t, err, code)
 	}
 	for value, code := range map[any]string{nil: "ledger_invalid", json.Number("1"): "ledger_invalid", "": "ledger_invalid", "0": "ledger_invalid", "01": "ledger_invalid", "-1": "ledger_invalid", "1.5": "ledger_invalid", "12": ""} {
-		_, err := decimal(value, "native ID", "ledger_invalid")
+		_, err := protocol.Decimal(value, "native ID", "ledger_invalid")
 		requireOptionalCode(t, err, code)
 	}
 	var identities struct {
@@ -416,7 +417,7 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 	for _, fixture := range identities.Identity {
 		value := strings.Repeat(fixture.Text, fixture.Repeat)
 		require.Len(t, value, fixture.Expected, fixture.Name)
-		_, err := identity(value, "identity")
+		_, err := protocol.Identity(value, "identity")
 		if fixture.Valid {
 			require.NoError(t, err, fixture.Name)
 		} else {
@@ -424,7 +425,7 @@ func TestSharedCanonicalAndIdentityFixtures(t *testing.T) {
 		}
 	}
 	for _, fixture := range identities.Decimal {
-		_, err := decimal(strings.Repeat("9", fixture.Digits), "native ID", "ledger_invalid")
+		_, err := protocol.Decimal(strings.Repeat("9", fixture.Digits), "native ID", "ledger_invalid")
 		if fixture.Valid {
 			require.NoError(t, err, fixture.Name)
 		} else {
@@ -470,7 +471,7 @@ func TestSharedTypedCanonicalFixtures(t *testing.T) {
 			"array":  []any{number},
 			"nested": map[string]any{"payload": map[string]any{"numbers": []any{number}, "sentinel": "9007199254740993"}},
 		}[fixture.Container]
-		encoded, err := CanonicalValue(value)
+		encoded, err := protocol.CanonicalValue(value)
 		requireOptionalCode(t, err, fixture.Code)
 		require.Equal(t, fixture.Expected, string(encoded), fixture.Name)
 	}
@@ -487,9 +488,9 @@ func TestCodecFixtures(t *testing.T) {
 		} `json:"codec"`
 	}
 	loadFixture(t, "codec.json", &fixtures)
-	require.Equal(t, Version, fixtures.Version)
+	require.Equal(t, protocol.Version, fixtures.Version)
 	for _, fixture := range fixtures.Codec {
-		actual, err := canonical([]byte(fixture.Input))
+		actual, err := protocol.Canonical([]byte(fixture.Input))
 		if fixture.Invalid {
 			require.Error(t, err, fixture.Name)
 			continue

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"os"
 	"os/exec"
@@ -48,7 +49,7 @@ func failureNotesPath(env map[string]string) string {
 
 // canonicalLength is the UTF-8 length of a value's canonical JSON.
 func canonicalLength(value any) int {
-	data, err := canonicalGeneric(value)
+	data, err := protocol.CanonicalGeneric(value)
 	if err != nil {
 		return 0
 	}
@@ -61,7 +62,7 @@ func cancellationMessage(text string) (string, bool) {
 	var flat strings.Builder
 	space := false
 	for _, r := range text {
-		if isSpace(r) {
+		if protocol.IsSpace(r) {
 			space = true
 			continue
 		}
@@ -73,10 +74,10 @@ func cancellationMessage(text string) (string, bool) {
 	}
 	message := flat.String()
 	chars := []rune(message)
-	for end := min(len(chars), cancellationMessageBytes); canonicalLength(message) > cancellationMessageBytes; end-- {
-		message = strings.TrimRightFunc(string(chars[:end]), isSpace) + "…"
+	for end := min(len(chars), protocol.CancellationMessageBytes); canonicalLength(message) > protocol.CancellationMessageBytes; end-- {
+		message = strings.TrimRightFunc(string(chars[:end]), protocol.IsSpace) + "…"
 	}
-	if validateCancellationMessage(message) != nil {
+	if protocol.ValidateCancellationMessage(message) != nil {
 		return "", false
 	}
 	return message, true
@@ -110,7 +111,7 @@ func stageFailureNote(handle string, messages []any, filename string) (bool, err
 	if err := os.MkdirAll(filepath.Dir(filename), constants.DirPermPublic); err != nil {
 		return false, err
 	}
-	line, err := CanonicalValue(map[string]string{"claim_handle": handle, "message": message})
+	line, err := protocol.CanonicalValue(map[string]string{"claim_handle": handle, "message": message})
 	if err != nil {
 		return false, err
 	}
@@ -142,22 +143,22 @@ func readFailureNotes(filename string, runtime *runtime) map[string]string {
 		return fail(err)
 	}
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if isBlank(line) {
+		if protocol.IsBlank(line) {
 			continue
 		}
-		value, err := decodeStrict([]byte(line))
+		value, err := protocol.DecodeStrict([]byte(line))
 		if err != nil {
 			return fail(err)
 		}
-		entry, err := closed(value, []string{"claim_handle", "message"}, nil, "failure note", "request_invalid")
+		entry, err := protocol.Closed(value, []string{"claim_handle", "message"}, nil, "failure note", "request_invalid")
 		if err != nil {
 			return fail(err)
 		}
-		handle, err := identity(entry["claim_handle"], "claim_handle")
+		handle, err := protocol.Identity(entry["claim_handle"], "claim_handle")
 		if err != nil {
 			return fail(err)
 		}
-		if err := validateCancellationMessage(entry["message"]); err != nil {
+		if err := protocol.ValidateCancellationMessage(entry["message"]); err != nil {
 			return fail(err)
 		}
 		notes[handle], _ = entry["message"].(string)
@@ -189,17 +190,17 @@ func readClaimEffects(filename string) (map[string][]any, error) {
 		return effects, nil
 	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxEffectsFileBytes {
-		return nil, plainError("work_queue_effects_invalid")
+		return nil, protocol.PlainError("work_queue_effects_invalid")
 	}
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, err
 	}
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if isBlank(line) {
+		if protocol.IsBlank(line) {
 			continue
 		}
-		value, err := decodeStrict([]byte(line))
+		value, err := protocol.DecodeStrict([]byte(line))
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +208,7 @@ func readClaimEffects(filename string) (map[string][]any, error) {
 		handle, handleOK := entry["claim_handle"].(string)
 		kind, kindOK := entry["kind"].(string)
 		if !ok || !handleOK || !kindOK {
-			return nil, plainError("work_queue_effects_invalid")
+			return nil, protocol.PlainError("work_queue_effects_invalid")
 		}
 		effects[handle] = append(effects[handle], object{"kind": kind, "resource": entry["resource"]})
 	}
@@ -217,7 +218,7 @@ func readClaimEffects(filename string) (map[string][]any, error) {
 // boundedEffects keeps delivery receipts when optional Claim cleanup metadata
 // exceeds the effect bound.
 func boundedEffects(entries []any, handle string, runtime *runtime) []any {
-	if canonicalLength(entries) <= effectsBytes {
+	if canonicalLength(entries) <= protocol.EffectsBytes {
 		return entries
 	}
 	stripped := make([]any, len(entries))
@@ -239,11 +240,11 @@ func boundedEffects(entries []any, handle string, runtime *runtime) []any {
 		copied["resource"] = kept
 		stripped[index] = copied
 	}
-	if canonicalLength(stripped) <= effectsBytes {
-		runtime.Warning(fmt.Sprintf("Claim %s: optional Claim branch cleanup metadata exceeded %d bytes and was omitted", handle, effectsBytes))
+	if canonicalLength(stripped) <= protocol.EffectsBytes {
+		runtime.Warning(fmt.Sprintf("Claim %s: optional Claim branch cleanup metadata exceeded %d bytes and was omitted", handle, protocol.EffectsBytes))
 		return stripped
 	}
-	runtime.Warning(fmt.Sprintf("Claim %s: %d recorded effects exceed %d bytes; the Completion records no effects", handle, len(entries), effectsBytes))
+	runtime.Warning(fmt.Sprintf("Claim %s: %d recorded effects exceed %d bytes; the Completion records no effects", handle, len(entries), protocol.EffectsBytes))
 	return []any{}
 }
 
@@ -253,74 +254,54 @@ type finishContinuations struct {
 	config  continuationConfig
 	entry   *continuationEntry
 	missing bool
-	verify  func(child Operation, claim *ClaimState) error
+	verify  func(child protocol.Operation, claim *protocol.ClaimState) error
 }
 
 // finishOperations plans one finish commit for the Dispatch's open Claim:
 // Completion for a completed intent, else ClaimCancellation{worker_failed}
 // (with the staged failure note) plus the attempts rule; a routed
 // continuation adds at most one successor Work after the Completion.
-func finishOperations(state Projection, dispatchID string, intents map[string]string, effects map[string][]any, policy *PolicyEnv, continuations *finishContinuations, notes map[string]string) ([]Operation, error) {
+func finishOperations(state protocol.Projection, dispatchID string, intents map[string]string, effects map[string][]any, policy *PolicyEnv, continuations *finishContinuations, notes map[string]string) ([]protocol.Operation, error) {
+	attempts := attemptsOf(policy)
 	dispatch := state.Dispatches[dispatchID]
 	if dispatch == nil {
-		return nil, queueError("dispatch_missing", "the assigned Dispatch is not in the ledger")
+		return protocol.FinishOperations(state, dispatchID, protocol.FinishIntent{}, attempts)
 	}
 	claim := state.OpenClaim(dispatch)
 	if claim == nil {
 		return nil, nil
 	}
-	if intents[claim.Handle] != "completed" {
-		cancellation, err := Op(claimCancellationOperation{Kind: "ClaimCancellation", WorkID: claim.WorkID, ClaimID: claim.ClaimID, Reason: "worker_failed", Message: notes[claim.Handle]})
-		if err != nil {
-			return nil, err
-		}
-		return append([]Operation{cancellation}, exhaustedCancellation(state, claim, policy)...), nil
+	intent := protocol.FinishIntent{Completed: intents[claim.Handle] == "completed", Effects: effects[claim.Handle], Note: notes[claim.Handle]}
+	if !intent.Completed || continuations == nil || (continuations.entry == nil && !continuations.missing) {
+		return protocol.FinishOperations(state, dispatchID, intent, attempts)
 	}
-	list := effects[claim.Handle]
+	// Invalid effects are reported before continuation errors.
+	list := intent.Effects
 	if list == nil {
 		list = []any{}
 	}
-	encoded, err := canonicalGeneric(list)
-	if err != nil {
+	if _, err := protocol.CanonicalGeneric(list); err != nil {
 		return nil, err
-	}
-	completion, err := Op(CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: encoded})
-	if err != nil {
-		return nil, err
-	}
-	if continuations == nil || (continuations.entry == nil && !continuations.missing) {
-		return []Operation{completion}, nil
 	}
 	if continuations.missing {
-		return nil, queueError("continuation_receipt_missing", "completed Claim %s requested a continuation without an accepted receipt", claim.Handle)
+		return nil, protocol.QueueError("continuation_receipt_missing", "completed Claim %s requested a continuation without an accepted receipt", claim.Handle)
 	}
 	children, err := continuationOperations(state, claim, continuations.entry, continuations.config, policy)
 	if err != nil {
 		return nil, err
 	}
-	if len(children) == 0 {
-		return []Operation{completion}, nil
+	if len(children) > 0 {
+		intent.Successor = &children[0]
+		intent.PendingLimit = policy.PendingLimit
 	}
-	pool := state.Works[claim.WorkID].Pool
-	pending := 0
-	for _, work := range state.Works {
-		if work.Pool == pool && pendingWork(work.State) {
-			pending++
-		}
+	operations, err := protocol.FinishOperations(state, dispatchID, intent, attempts)
+	if err != nil || intent.Successor == nil || continuations.verify == nil {
+		return operations, err
 	}
-	if pending > policy.PendingLimit {
-		return nil, queueError("work_queue_pending_limit", "pool %s would exceed its pending_limit of %d", pool, policy.PendingLimit)
-	}
-	child, err := Op(children[0])
-	if err != nil {
+	if err := continuations.verify(operations[1], claim); err != nil {
 		return nil, err
 	}
-	if continuations.verify != nil {
-		if err := continuations.verify(child, claim); err != nil {
-			return nil, err
-		}
-	}
-	return []Operation{completion, child}, nil
+	return operations, nil
 }
 
 // continuationAdmission is an allowed admission decision of the trusted
@@ -343,10 +324,10 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 	script := authorizerScript(runtime.Env)
 	executable, err := exec.LookPath(node)
 	if err != nil {
-		return nil, queueError("continuation_authorizer_unavailable", "Node.js is required to authorize continuation admission")
+		return nil, protocol.QueueError("continuation_authorizer_unavailable", "Node.js is required to authorize continuation admission")
 	}
 	if _, err := os.Stat(script); err != nil {
-		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer is not installed")
+		return nil, protocol.QueueError("continuation_authorizer_unavailable", "the continuation admission authorizer is not installed")
 	}
 	input, err := json.Marshal(request)
 	if err != nil {
@@ -362,7 +343,7 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 	process.Env = environment
 	output, err := process.Output()
 	if err != nil {
-		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer failed: %v", err)
+		return nil, protocol.QueueError("continuation_authorizer_unavailable", "the continuation admission authorizer failed: %v", err)
 	}
 	var response struct {
 		OK     bool            `json:"ok"`
@@ -373,11 +354,11 @@ func runContinuationAuthorizer(ctx context.Context, runtime *runtime, command st
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(output, &response); err != nil {
-		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned no response")
+		return nil, protocol.QueueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned no response")
 	}
 	if !response.OK {
 		code := cmp.Or(response.Error.Code, "continuation_authorization_failed")
-		return nil, queueError(code, "%s", response.Error.Message)
+		return nil, protocol.QueueError(code, "%s", response.Error.Message)
 	}
 	return response.Result, nil
 }
@@ -398,7 +379,7 @@ func authorizeContinuationAdmission(ctx context.Context, runtime *runtime, requi
 		Remaining    int64           `json:"remaining_validity_ms"`
 	}
 	if err := json.Unmarshal(result, &decision); err != nil {
-		return nil, queueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned an invalid decision")
+		return nil, protocol.QueueError("continuation_authorizer_unavailable", "the continuation admission authorizer returned an invalid decision")
 	}
 	return &continuationAdmission{Decision: decision.Decision, EvidencePath: decision.EvidencePath, digest: digest, deadline: runtime.Now().Add(time.Duration(decision.Remaining) * time.Millisecond)}, nil
 }
@@ -442,7 +423,7 @@ func prepareContinuations(ctx context.Context, runtime *runtime, queue queue, di
 	state := snapshot.State
 	dispatch := state.Dispatches[dispatchID]
 	if dispatch == nil {
-		return nil, queueError("work_queue_assignment_unknown", "the assigned Dispatch is not in the ledger")
+		return nil, protocol.QueueError("work_queue_assignment_unknown", "the assigned Dispatch is not in the ledger")
 	}
 	claim := state.Claims[dispatch.Claims[0]]
 	read, err := readContinuationRequest(runtime.Env, claim)
@@ -473,7 +454,7 @@ func prepareContinuations(ctx context.Context, runtime *runtime, queue queue, di
 	if err != nil {
 		return nil, err
 	}
-	inputsFor := func(child Operation, parent *ClaimState) object {
+	inputsFor := func(child protocol.Operation, parent *protocol.ClaimState) object {
 		return admissionInputs(child, parent, dispatchID, repository, read.Evidence, entry)
 	}
 	// A finish already committed plans no successor here: recovery is a read.
@@ -487,13 +468,13 @@ func prepareContinuations(ctx context.Context, runtime *runtime, queue queue, di
 			return nil, err
 		}
 	}
-	continuations.verify = func(planned Operation, parent *ClaimState) error {
+	continuations.verify = func(planned protocol.Operation, parent *protocol.ClaimState) error {
 		digest, err := admissionDigest(inputsFor(planned, parent))
 		if err != nil {
 			return err
 		}
 		if admission == nil || admission.digest != digest {
-			return queueError("continuation_authorization_scope_changed", "the successor no longer matches its authorized admission")
+			return protocol.QueueError("continuation_authorization_scope_changed", "the successor no longer matches its authorized admission")
 		}
 		if runtime.Now().After(admission.deadline) {
 			expireAdmission(ctx, runtime, admission)
@@ -514,7 +495,7 @@ type continuationResult struct {
 
 // continuationResults reports the committed successor of this Dispatch's
 // completed Claim (zero or one result).
-func continuationResults(state Projection, continuations *finishContinuations) []continuationResult {
+func continuationResults(state protocol.Projection, continuations *finishContinuations) []continuationResult {
 	if continuations == nil || continuations.entry == nil {
 		return nil
 	}
@@ -523,7 +504,7 @@ func continuationResults(state Projection, continuations *finishContinuations) [
 	if claim == nil {
 		return nil
 	}
-	if child := state.Works[NodeID(state.Works[claim.WorkID].GraphID, "continuation:"+claim.WorkID)]; child != nil {
+	if child := state.Works[protocol.NodeID(state.Works[claim.WorkID].GraphID, "continuation:"+claim.WorkID)]; child != nil {
 		result := continuationResult{ClaimHandle: receipt.ClaimHandle, Status: "admitted", WorkID: child.WorkID}
 		if receipt.Issue != nil {
 			result.ApprovalIssue = fmt.Sprint(receipt.Issue["number"])
@@ -555,7 +536,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 		directory = env["RUNNER_TEMP"] + "/gh-aw/prompts"
 	}
 	if directory == "" {
-		return "", plainError("Cannot resolve prompt path: neither GH_AW_PROMPTS_DIR nor RUNNER_TEMP is set")
+		return "", protocol.PlainError("Cannot resolve prompt path: neither GH_AW_PROMPTS_DIR nor RUNNER_TEMP is set")
 	}
 	return directory + "/" + name, nil
 }
@@ -564,7 +545,7 @@ func promptPath(env map[string]string, name string) (string, error) {
 func renderPromptTemplate(path string, values map[string]string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", plainError(fmt.Sprintf("Failed to read file %s: %v", path, err))
+		return "", protocol.PlainError(fmt.Sprintf("Failed to read file %s: %v", path, err))
 	}
 	return templateKeyPattern.ReplaceAllStringFunc(string(data), func(match string) string {
 		if value, ok := values[match[1:len(match)-1]]; ok {
@@ -575,7 +556,7 @@ func renderPromptTemplate(path string, values map[string]string) (string, error)
 }
 
 // renderFinishSummary is the Claim outcome summary of the finish step.
-func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, error) {
+func renderFinishSummary(env map[string]string, claims []*protocol.ClaimState) (string, error) {
 	completed := 0
 	for _, claim := range claims {
 		if claim.State == "completed" {
@@ -590,7 +571,7 @@ func renderFinishSummary(env map[string]string, claims []*ClaimState) (string, e
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimRightFunc(text, isSpace) + "\n\n\n", nil
+	return strings.TrimRightFunc(text, protocol.IsSpace) + "\n\n\n", nil
 }
 
 // lifecycleStaged reports staged mode as safe_output_helpers.cjs isStagedMode does without a config.
@@ -655,7 +636,7 @@ func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) er
 		if prepared != nil {
 			continuations = prepared.continuations
 		}
-		return queue.Publish(ctx, "finish", DispatchIDParameters{DispatchID: dispatchID}, func(state Projection, _ Request) ([]Operation, error) {
+		return queue.Publish(ctx, "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 			return finishOperations(state, dispatchID, intents, effects, policy, continuations, notes)
 		})
 	}()
@@ -677,9 +658,9 @@ func runFinishStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) er
 	recordAdmissionOutcome(ctx, runtime, admission, status)
 	dispatch := published.State.Dispatches[dispatchID]
 	if dispatch == nil {
-		return queueError("work_queue_assignment_unknown", "the assigned Dispatch is not in the ledger")
+		return protocol.QueueError("work_queue_assignment_unknown", "the assigned Dispatch is not in the ledger")
 	}
-	claims := []*ClaimState{published.State.Claims[dispatch.Claims[0]]}
+	claims := []*protocol.ClaimState{published.State.Claims[dispatch.Claims[0]]}
 	outcome := "failed"
 	if claims[0] != nil && claims[0].State == "completed" {
 		outcome = "completed"

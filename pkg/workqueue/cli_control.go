@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"strings"
 
@@ -20,13 +21,13 @@ import (
 // non-object configuration is empty.
 func parseControlConfig(raw string, present bool) (object, error) {
 	if !present {
-		return nil, queueError("request_invalid", "GH_AW_WORK_QUEUE_CONTROL_CONFIG is not set")
+		return nil, protocol.QueueError("request_invalid", "GH_AW_WORK_QUEUE_CONTROL_CONFIG is not set")
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
 	var value any
 	if err := decoder.Decode(&value); err != nil || decoder.More() {
-		return nil, plainError("work queue control configuration is not valid JSON")
+		return nil, protocol.PlainError("work queue control configuration is not valid JSON")
 	}
 	config, ok := value.(object)
 	if !ok {
@@ -52,11 +53,11 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	budgetText := cmp.Or(runtime.Getenv("GH_AW_WORK_QUEUE_DISPATCH_BUDGET"), "1")
 	if !controlStagedMode(runtime.Env, options.config) {
 		if token, ok := runtime.LookupEnv("GH_AW_WORK_QUEUE_TOKEN"); ok && !dependencyReadToken(token) {
-			return plainError("work_queue_publisher_credential_token_invalid")
+			return protocol.PlainError("work_queue_publisher_credential_token_invalid")
 		}
 		if token := runtime.Getenv("GH_AW_WORK_QUEUE_DISPATCH_TOKEN"); token != "" {
 			if !dependencyReadToken(token) {
-				return plainError("work_queue_dispatch_credential_token_invalid")
+				return protocol.PlainError("work_queue_dispatch_credential_token_invalid")
 			}
 			if options.dispatchClient, err = runtime.GitHub(tokenDispatch); err != nil {
 				return err
@@ -64,10 +65,10 @@ func runControlsStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		} else if value, ok := options.config["github-token"]; ok {
 			token, isString := value.(string)
 			if !isString || !dependencyReadToken(token) {
-				return plainError("work_queue_dispatch_credential_token_invalid")
+				return protocol.PlainError("work_queue_dispatch_credential_token_invalid")
 			}
 			if options.dispatchClient, err = runtime.NewGitHub(token); err != nil {
-				return plainError("work_queue_dispatch_credential_client_unavailable")
+				return protocol.PlainError("work_queue_dispatch_credential_client_unavailable")
 			}
 		}
 		queueClient, err := runtime.GitHub(tokenQueue)
@@ -95,10 +96,10 @@ func rpcDispatchIntent(ctx context.Context, runtime *runtime, request json.RawMe
 	}
 	message, ok := input.Message.Value.(object)
 	if !ok {
-		return nil, queueError("request_invalid", "message must be an object")
+		return nil, protocol.QueueError("request_invalid", "message must be an object")
 	}
 	if input.RemainingDispatches == nil {
-		return nil, queueError("request_invalid", "remaining_dispatches must be an integer")
+		return nil, protocol.QueueError("request_invalid", "remaining_dispatches must be an integer")
 	}
 	options, err := newControlOptions(runtime)
 	if err != nil {
@@ -126,7 +127,7 @@ func planCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			value, err := decodeStrict(data)
+			value, err := protocol.DecodeStrict(data)
 			if err != nil {
 				return err
 			}
@@ -138,7 +139,7 @@ func planCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			encoded, err := marshalJSON(map[string]any{"intent_id": staged[0]["intent_id"]})
+			encoded, err := protocol.MarshalJSON(map[string]any{"intent_id": staged[0]["intent_id"]})
 			if err != nil {
 				return err
 			}

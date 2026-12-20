@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workqueue"
@@ -24,15 +25,15 @@ func workCancelCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	cmd.Flags().StringSlice("work-id", nil, "Exact Work IDs, comma-separated or repeated (maximum 256)")
-	cmd.Flags().String("reason", "operator", "Cancellation reason: "+workQueueReasonList(workqueue.WorkCancellationReasons))
+	cmd.Flags().String("reason", "operator", "Cancellation reason: "+workQueueReasonList(protocol.WorkCancellationReasons))
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		ids, _ := cmd.Flags().GetStringSlice("work-id")
 		reason, _ := cmd.Flags().GetString("reason")
-		if !slices.Contains(workqueue.WorkCancellationReasons, reason) {
-			return fmt.Errorf("reason_invalid: --reason must be one of %s", workQueueReasonList(workqueue.WorkCancellationReasons))
+		if !slices.Contains(protocol.WorkCancellationReasons, reason) {
+			return fmt.Errorf("reason_invalid: --reason must be one of %s", workQueueReasonList(protocol.WorkCancellationReasons))
 		}
 		ids = slices.Compact(slices.Sorted(slices.Values(ids)))
-		if len(ids) < 1 || len(ids) > workqueue.OperationsPerCommit || slices.Contains(ids, "") {
+		if len(ids) < 1 || len(ids) > protocol.OperationsPerCommit || slices.Contains(ids, "") {
 			return errors.New("--work-id requires 1..256 nonempty Work IDs")
 		}
 		published, err := workBranch(cmd).CancelWork(cmd.Context(), workActor(cmd), ids, reason, false)
@@ -58,15 +59,15 @@ func workReleaseCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	cmd.Flags().String("dispatch-id", "", "Exact dispatch ID")
-	cmd.Flags().String("reason", "operator", "Release reason: "+workQueueReasonList(workqueue.ReleaseReasons))
+	cmd.Flags().String("reason", "operator", "Release reason: "+workQueueReasonList(protocol.ReleaseReasons))
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		dispatchID, _ := cmd.Flags().GetString("dispatch-id")
 		reason, _ := cmd.Flags().GetString("reason")
 		if dispatchID == "" {
 			return errors.New("--dispatch-id is required")
 		}
-		if !slices.Contains(workqueue.ReleaseReasons, reason) {
-			return fmt.Errorf("reason_invalid: --reason must be one of %s", workQueueReasonList(workqueue.ReleaseReasons))
+		if !slices.Contains(protocol.ReleaseReasons, reason) {
+			return fmt.Errorf("reason_invalid: --reason must be one of %s", workQueueReasonList(protocol.ReleaseReasons))
 		}
 		published, err := workBranch(cmd).Release(cmd.Context(), workActor(cmd), dispatchID, reason, workMaxAttempts())
 		if err != nil {
@@ -119,7 +120,7 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 	if cmd.Flags().Changed("graph-id") {
 		graphID = &graph
 	}
-	published, err := workBranch(cmd).SubmitWork(cmd.Context(), workActor(cmd), workqueue.NewWorkRequest{
+	published, err := workBranch(cmd).SubmitWork(cmd.Context(), workActor(cmd), protocol.NewWorkRequest{
 		Payload:       payload,
 		GraphID:       graphID,
 		NodeKey:       key,

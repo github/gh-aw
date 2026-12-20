@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,84 +14,84 @@ const testRepository = "owner/repo"
 const testWorkerWorkflow = ".github/workflows/worker.lock.yml"
 
 // replayRaw replays JSON commit records (one per element) in order.
-func replayRaw(records []json.RawMessage) (Projection, error) {
+func replayRaw(records []json.RawMessage) (protocol.Projection, error) {
 	values := make([]any, 0, len(records))
 	for _, record := range records {
-		value, err := decodeStrict(record)
+		value, err := protocol.DecodeStrict(record)
 		if err != nil {
-			return Projection{}, err
+			return protocol.Projection{}, err
 		}
 		values = append(values, value)
 	}
-	return replayValues(values)
+	return protocol.ReplayValues(values)
 }
 
 var (
-	testAdministrator = Actor{Role: "administrator", Repository: testRepository}
-	testProducer      = Actor{Role: "producer", Repository: testRepository, Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
-	testDispatcher    = Actor{Role: "dispatcher", Repository: testRepository, Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
-	testReconciler    = Actor{Role: "reconciler", Repository: testRepository, Workflow: ".github/workflows/agentics-maintenance.yml", RunID: "300", RunAttempt: 1}
-	testProfiles      = map[string]DispatchProfile{"worker": {Workflow: testWorkerWorkflow}}
+	testAdministrator = protocol.Actor{Role: "administrator", Repository: testRepository}
+	testProducer      = protocol.Actor{Role: "producer", Repository: testRepository, Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
+	testDispatcher    = protocol.Actor{Role: "dispatcher", Repository: testRepository, Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+	testReconciler    = protocol.Actor{Role: "reconciler", Repository: testRepository, Workflow: ".github/workflows/agentics-maintenance.yml", RunID: "300", RunAttempt: 1}
+	testProfiles      = map[string]protocol.DispatchProfile{"worker": {Workflow: testWorkerWorkflow}}
 )
 
-func testWorker(runID string, attempt int) Actor {
-	return Actor{Role: "worker", Repository: testRepository, Workflow: testWorkerWorkflow, RunID: runID, RunAttempt: attempt}
+func testWorker(runID string, attempt int) protocol.Actor {
+	return protocol.Actor{Role: "worker", Repository: testRepository, Workflow: testWorkerWorkflow, RunID: runID, RunAttempt: attempt}
 }
 
-func testWork(t testing.TB, key string, mutate func(*WorkDefinition)) WorkDefinition {
+func testWork(t testing.TB, key string, mutate func(*protocol.WorkDefinition)) protocol.WorkDefinition {
 	t.Helper()
 	payload, err := json.Marshal(map[string]string{"task": key})
 	require.NoError(t, err)
-	work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", key), GraphID: "graph", NodeKey: key, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: payload, DependsOn: []Dependency{}}
+	work := protocol.WorkDefinition{Kind: "Work", WorkID: protocol.NodeID("graph", key), GraphID: "graph", NodeKey: key, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: payload, DependsOn: []protocol.Dependency{}}
 	if mutate != nil {
 		mutate(&work)
-		work.WorkID = NodeID(work.GraphID, work.NodeKey)
+		work.WorkID = protocol.NodeID(work.GraphID, work.NodeKey)
 	}
 	return work
 }
 
-func mustOps(t testing.TB, values ...any) []Operation {
+func mustOps(t testing.TB, values ...any) []protocol.Operation {
 	t.Helper()
-	operations := make([]Operation, 0, len(values))
+	operations := make([]protocol.Operation, 0, len(values))
 	for _, value := range values {
-		operation, err := Op(value)
+		operation, err := protocol.Op(value)
 		require.NoError(t, err)
 		operations = append(operations, operation)
 	}
 	return operations
 }
 
-func buildTestCommit(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) QueueCommit {
+func buildTestCommit(t testing.TB, log []protocol.QueueCommit, actor protocol.Actor, kind string, parameters any, operations []protocol.Operation) protocol.QueueCommit {
 	t.Helper()
 	return buildTestCommitAt(t, log, actor, kind, parameters, operations, 1)
 }
 
-func buildTestCommitAt(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation, at int64) QueueCommit {
+func buildTestCommitAt(t testing.TB, log []protocol.QueueCommit, actor protocol.Actor, kind string, parameters any, operations []protocol.Operation, at int64) protocol.QueueCommit {
 	t.Helper()
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	request, err := NewRequest(kind, actor, parameters)
+	request, err := protocol.NewRequest(kind, actor, parameters)
 	require.NoError(t, err)
-	return BuildCommit(state, actor, request, operations, at)
+	return protocol.BuildCommit(state, actor, request, operations, at)
 }
 
-func appendTestCommit(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation) []QueueCommit {
+func appendTestCommit(t testing.TB, log []protocol.QueueCommit, actor protocol.Actor, kind string, parameters any, operations []protocol.Operation) []protocol.QueueCommit {
 	t.Helper()
 	return appendTestCommitAt(t, log, actor, kind, parameters, operations, 1)
 }
 
 // appendTestCommitAt appends a commit made at time at (milliseconds).
-func appendTestCommitAt(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations []Operation, at int64) []QueueCommit {
+func appendTestCommitAt(t testing.TB, log []protocol.QueueCommit, actor protocol.Actor, kind string, parameters any, operations []protocol.Operation, at int64) []protocol.QueueCommit {
 	t.Helper()
 	commit := buildTestCommitAt(t, log, actor, kind, parameters, operations, at)
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	_, err = AppendCommit(state, commit)
+	_, err = protocol.AppendCommit(state, commit)
 	require.NoError(t, err)
-	return append(append([]QueueCommit{}, log...), commit)
+	return append(append([]protocol.QueueCommit{}, log...), commit)
 }
 
-func testSubmit(t testing.TB, log []QueueCommit, works ...WorkDefinition) []QueueCommit {
+func testSubmit(t testing.TB, log []protocol.QueueCommit, works ...protocol.WorkDefinition) []protocol.QueueCommit {
 	t.Helper()
 	ids := []string{}
 	values := []any{}
@@ -98,24 +99,24 @@ func testSubmit(t testing.TB, log []QueueCommit, works ...WorkDefinition) []Queu
 		ids = append(ids, work.WorkID)
 		values = append(values, work)
 	}
-	return appendTestCommit(t, log, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, mustOps(t, values...))
+	return appendTestCommit(t, log, testProducer, "submit", protocol.WorkIDsParameters{WorkIDs: ids}, mustOps(t, values...))
 }
 
-func testDispatchParameters(mutate func(*DispatchParameters)) DispatchParameters {
-	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
+func testDispatchParameters(mutate func(*protocol.DispatchParameters)) protocol.DispatchParameters {
+	parameters := protocol.DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
 	if mutate != nil {
 		mutate(&parameters)
 	}
 	return parameters
 }
 
-func testDispatchNext(t testing.TB, log []QueueCommit, parameters DispatchParameters) ([]QueueCommit, Decision) {
+func testDispatchNext(t testing.TB, log []protocol.QueueCommit, parameters protocol.DispatchParameters) ([]protocol.QueueCommit, protocol.Decision) {
 	t.Helper()
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
+	request, err := protocol.NewRequest("dispatch_next", testDispatcher, parameters)
 	require.NoError(t, err)
-	decision, err := PlanDispatch(state, parameters, request.ID)
+	decision, err := protocol.PlanDispatch(state, parameters, request.ID)
 	require.NoError(t, err)
 	if len(decision.Operations) == 0 {
 		return log, decision
@@ -124,10 +125,10 @@ func testDispatchNext(t testing.TB, log []QueueCommit, parameters DispatchParame
 	for _, operation := range decision.Operations {
 		values = append(values, operation)
 	}
-	commit := BuildCommit(state, testDispatcher, request, mustOps(t, values...), 1)
-	_, err = AppendCommit(state, commit)
+	commit := protocol.BuildCommit(state, testDispatcher, request, mustOps(t, values...), 1)
+	_, err = protocol.AppendCommit(state, commit)
 	require.NoError(t, err)
-	return append(append([]QueueCommit{}, log...), commit), decision
+	return append(append([]protocol.QueueCommit{}, log...), commit), decision
 }
 
 // testRevision is the head revision of every launched test worker run.
@@ -135,28 +136,28 @@ const testRevision = "cccccccccccccccccccccccccccccccccccccccc"
 
 // testLaunch records the launch of worker run runID for a Dispatch by the dispatcher
 // attempt that reserved it, the only actor replay lets record it.
-func testLaunch(t testing.TB, log []QueueCommit, dispatchID, runID string) []QueueCommit {
+func testLaunch(t testing.TB, log []protocol.QueueCommit, dispatchID, runID string) []protocol.QueueCommit {
 	t.Helper()
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
 	require.Contains(t, state.Dispatches, dispatchID)
 	actor := testDispatcher
 	actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
-	return appendTestCommit(t, log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision}))
+	return appendTestCommit(t, log, actor, "launch", protocol.DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, protocol.DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision}))
 }
 
-func testBind(t testing.TB, log []QueueCommit, dispatchID string, worker Actor) []QueueCommit {
+func testBind(t testing.TB, log []protocol.QueueCommit, dispatchID string, worker protocol.Actor) []protocol.QueueCommit {
 	t.Helper()
-	return appendTestCommit(t, log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: worker.RunID, RunAttempt: worker.RunAttempt}))
+	return appendTestCommit(t, log, worker, "bind", protocol.DispatchIDParameters{DispatchID: dispatchID}, mustOps(t, protocol.BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: worker.RunID, RunAttempt: worker.RunAttempt}))
 }
 
-func testFinishOperations(t testing.TB, log []QueueCommit, dispatchID string) []Operation {
+func testFinishOperations(t testing.TB, log []protocol.QueueCommit, dispatchID string) []protocol.Operation {
 	t.Helper()
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
 	values := []any{}
 	if claim := state.OpenClaim(state.Dispatches[dispatchID]); claim != nil {
-		values = append(values, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
+		values = append(values, protocol.CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
 	}
 	return mustOps(t, values...)
 }
@@ -164,7 +165,7 @@ func testFinishOperations(t testing.TB, log []QueueCommit, dispatchID string) []
 func requireCode(t testing.TB, err error, code string) {
 	t.Helper()
 	require.Error(t, err)
-	var protocol *ProtocolError
-	require.ErrorAs(t, err, &protocol, "expected ProtocolError, got %v", err)
-	require.Equal(t, code, protocol.Code, err.Error())
+	var protocolErr *protocol.ProtocolError
+	require.ErrorAs(t, err, &protocolErr, "expected ProtocolError, got %v", err)
+	require.Equal(t, code, protocolErr.Code, err.Error())
 }

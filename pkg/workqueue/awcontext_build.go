@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ func launchAwContextInput(runtime *runtime, payload object) (string, error) {
 	if err := validateInboundWebhookContext(readInboundAwContext(payload)); err != nil {
 		return "", err
 	}
-	data, err := marshalJSON(struct {
+	data, err := protocol.MarshalJSON(struct {
 		TraceID      string `json:"otel_trace_id"`
 		ParentSpanID string `json:"otel_parent_span_id"`
 	}{runtime.Getenv("GITHUB_AW_OTEL_TRACE_ID"), runtime.Getenv("GITHUB_AW_OTEL_PARENT_SPAN_ID")})
@@ -35,7 +36,7 @@ func parseInboundAwContext(raw any) object {
 	case object:
 		return value
 	case string:
-		trimmed := strings.TrimFunc(value, isSpace)
+		trimmed := strings.TrimFunc(value, protocol.IsSpace)
 		if trimmed == "" {
 			return nil
 		}
@@ -63,7 +64,7 @@ func readInboundAwContext(payload object) object {
 
 // webhookRejection is webhook_context.cjs#reject.
 func webhookRejection(message string) error {
-	return plainError("ERR_VALIDATION: Webhook validation failed: " + message)
+	return protocol.PlainError("ERR_VALIDATION: Webhook validation failed: " + message)
 }
 
 // validateInboundWebhookContext applies the structural rules of
@@ -71,7 +72,7 @@ func webhookRejection(message string) error {
 // and delivery shapes, unique delivery identities and closed resource payload
 // members.
 func validateInboundWebhookContext(awContext object) error {
-	if !has(awContext, "webhook") {
+	if !protocol.Has(awContext, "webhook") {
 		return nil
 	}
 	webhook, ok := awContext["webhook"].(object)
@@ -91,7 +92,7 @@ func validateInboundWebhookContext(awContext object) error {
 	for _, value := range deliveries {
 		delivery, ok := value.(object)
 		id, isString := delivery["delivery_id"].(string)
-		if !ok || !isString || isBlank(id) || slices.ContainsFunc(mapKeys(delivery), func(key string) bool { return key != "delivery_id" && key != "payload" }) {
+		if !ok || !isString || protocol.IsBlank(id) || slices.ContainsFunc(mapKeys(delivery), func(key string) bool { return key != "delivery_id" && key != "payload" }) {
 			return webhookRejection("each webhook delivery must contain a non-empty delivery_id and an inline payload, without per-delivery event overrides")
 		}
 		payload, ok := delivery["payload"].(object)

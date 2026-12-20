@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"slices"
 	"strings"
@@ -213,10 +214,10 @@ func redactAddMaskValues(content string) []string {
 		}
 		decoded := strings.NewReplacer("%0D", "\r", "%0d", "\r", "%0A", "\n", "%0a", "\n", "%25", "%").Replace(match[1])
 		for _, candidate := range redactLineBreaks.Split(decoded, -1) {
-			if isBlank(candidate) {
+			if protocol.IsBlank(candidate) {
 				continue
 			}
-			for _, value := range []string{candidate, strings.TrimFunc(candidate, isSpace)} {
+			for _, value := range []string{candidate, strings.TrimFunc(candidate, protocol.IsSpace)} {
 				if !slices.Contains(values, value) {
 					values = append(values, value)
 				}

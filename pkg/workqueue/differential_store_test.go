@@ -3,6 +3,7 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"net/http"
 	"slices"
@@ -166,7 +167,7 @@ func TestDifferentialStore(t *testing.T) {
 				}
 				err = graphQL
 			case item.Code != "":
-				err = &ProtocolError{Code: item.Code, Message: strings.TrimPrefix(item.Message, item.Code+": ")}
+				err = &protocol.ProtocolError{Code: item.Code, Message: strings.TrimPrefix(item.Message, item.Code+": ")}
 			case item.Transport:
 				err = &transportError{Method: http.MethodGet, Path: "/x"}
 			case item.Status != 0:
@@ -176,7 +177,7 @@ func TestDifferentialStore(t *testing.T) {
 				}
 				err = &httpError{Method: http.MethodGet, Path: "/x", Status: item.Status, Message: item.DataMessage, Headers: headers}
 			default:
-				err = plainError(item.Message)
+				err = protocol.PlainError(item.Message)
 			}
 			actual[index] = oracleResult(t, controlErrorCode(err), nil)
 		}

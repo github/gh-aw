@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"os"
 	"slices"
@@ -28,7 +29,7 @@ type WorkQueueCurrentSnapshot struct {
 type WorkQueueAssignmentReceipt struct {
 	DispatchID string                  `json:"dispatch_id"`
 	State      string                  `json:"state"`
-	Run        *workqueue.RunBinding   `json:"run"`
+	Run        *protocol.RunBinding    `json:"run"`
 	Claims     []WorkQueueClaimReceipt `json:"claims"`
 }
 
@@ -83,22 +84,22 @@ func currentWorkQueueDiagnosticError(stage string, err error) error {
 // currentWorkQueueEnvelope is the replayed activation snapshot envelope; the
 // runtime replays the ledger and omits it from its reply.
 type currentWorkQueueEnvelope struct {
-	Version        int                   `json:"version"`
-	SHA            *string               `json:"sha"`
-	Origin         workqueue.Actor       `json:"origin"`
-	Role           string                `json:"role"`
-	Worker         *workqueue.Assignment `json:"worker"`
-	VisibleWorkIDs []string              `json:"visible_work_ids,omitempty"`
+	Version        int                  `json:"version"`
+	SHA            *string              `json:"sha"`
+	Origin         protocol.Actor       `json:"origin"`
+	Role           string               `json:"role"`
+	Worker         *protocol.Assignment `json:"worker"`
+	VisibleWorkIDs []string             `json:"visible_work_ids,omitempty"`
 }
 
 type currentWorkQueueReplay struct {
 	Envelope      currentWorkQueueEnvelope
-	State         workqueue.Projection
+	State         protocol.Projection
 	FinishIntents []workQueueFinishIntent
 	Prediction    *workqueue.Prediction
 }
 
-func buildCurrentWorkQueueSnapshot(envelope currentWorkQueueEnvelope, state workqueue.Projection) (*WorkQueueSnapshot, error) {
+func buildCurrentWorkQueueSnapshot(envelope currentWorkQueueEnvelope, state protocol.Projection) (*WorkQueueSnapshot, error) {
 	current := &WorkQueueCurrentSnapshot{Role: envelope.Role, Tip: state.Tip, CommitCount: state.Stats.Transactions}
 	if envelope.Worker != nil {
 		var err error
@@ -107,7 +108,7 @@ func buildCurrentWorkQueueSnapshot(envelope currentWorkQueueEnvelope, state work
 		}
 	}
 	current.Diagnostics = capturedWorkQueueDiagnostics(state, envelope)
-	return &WorkQueueSnapshot{Version: workqueue.Version, SHA: envelope.SHA, Current: current}, nil
+	return &WorkQueueSnapshot{Version: protocol.Version, SHA: envelope.SHA, Current: current}, nil
 }
 
 func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
@@ -124,7 +125,7 @@ func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
 func replayCurrentWorkQueueSnapshot(ctx context.Context, data []byte, finishPath string, prediction *workqueue.PredictionRequest) (currentWorkQueueReplay, error) {
 	replayed, err := workqueue.ReplaySnapshot(ctx, data, finishPath, prediction)
 	if err != nil {
-		switch workqueue.ErrorCode(err) {
+		switch protocol.ErrorCode(err) {
 		case "snapshot_invalid":
 			return currentWorkQueueReplay{}, currentWorkQueueDiagnosticError("artifact", err)
 		case "finish_intents_invalid":
@@ -162,7 +163,7 @@ func replayCurrentWorkQueueSnapshot(ctx context.Context, data []byte, finishPath
 // currentWorkQueueAssignmentReceipt checks a worker snapshot against its captured
 // ledger: the Dispatch exists, is bound to the snapshot's own run and its assignment
 // carries exactly the Dispatch's one Claim.
-func currentWorkQueueAssignmentReceipt(state workqueue.Projection, assignment workqueue.Assignment, origin workqueue.Actor) (*WorkQueueAssignmentReceipt, error) {
+func currentWorkQueueAssignmentReceipt(state protocol.Projection, assignment protocol.Assignment, origin protocol.Actor) (*WorkQueueAssignmentReceipt, error) {
 	dispatch := state.Dispatches[assignment.DispatchID]
 	if dispatch == nil {
 		return nil, errors.New("current snapshot assignment is not in its captured ledger")

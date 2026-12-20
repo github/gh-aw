@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,7 +45,7 @@ func summaryStateTable(label string, before, after []string) []string {
 	return lines
 }
 
-func summaryWorkStates(state Projection) []string {
+func summaryWorkStates(state protocol.Projection) []string {
 	states := make([]string, 0, len(state.Works))
 	for _, work := range state.Works {
 		states = append(states, work.State)
@@ -52,7 +53,7 @@ func summaryWorkStates(state Projection) []string {
 	return states
 }
 
-func summaryClaimStates(state Projection) []string {
+func summaryClaimStates(state protocol.Projection) []string {
 	states := make([]string, 0, len(state.Claims))
 	for _, claim := range state.Claims {
 		states = append(states, claim.State)
@@ -61,7 +62,7 @@ func summaryClaimStates(state Projection) []string {
 }
 
 // renderActivitySummary is the queue activity since the activation snapshot.
-func renderActivitySummary(snapshot activationSnapshot, current Projection) string {
+func renderActivitySummary(snapshot activationSnapshot, current protocol.Projection) string {
 	before := snapshot.projection
 	added := 0
 	kinds := map[string]int{}
@@ -71,7 +72,7 @@ func renderActivitySummary(snapshot activationSnapshot, current Projection) stri
 		}
 		added++
 		for _, operation := range commit.Operations {
-			kinds[scalarText(decodeOperation(operation)["kind"])]++
+			kinds[protocol.ScalarText(decodeOperation(operation)["kind"])]++
 		}
 	}
 	open, unbound := 0, 0
@@ -162,5 +163,5 @@ func runSummaryStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) e
 		return errors.Join(summaryErr, err)
 	}
 	logFailure(summaryLog, "summary.failed", err)
-	return plainError("Failed to summarize work queue activity")
+	return protocol.PlainError("Failed to summarize work queue activity")
 }

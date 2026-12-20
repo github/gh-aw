@@ -5,6 +5,7 @@ package workqueue
 import (
 	"context"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"net/url"
 	"slices"
@@ -66,7 +67,7 @@ func runTerminateStep(ctx context.Context, runtime *runtime, _ *cobra.Command) e
 	if err != nil {
 		return err
 	}
-	owned := func(state Projection) bool {
+	owned := func(state protocol.Projection) bool {
 		dispatch := state.Dispatches[dispatchID]
 		if dispatch == nil || state.OpenClaim(dispatch) == nil {
 			return false
@@ -102,7 +103,7 @@ func runTerminateStep(ctx context.Context, runtime *runtime, _ *cobra.Command) e
 // abandonedReason is the release reason of a Dispatch whose worker is gone, or
 // "" to leave it open. A bound or launched Dispatch is judged by its run, a
 // reserved one by the dispatcher attempt that reserved it.
-func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dispatch *DispatchState) (string, error) {
+func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dispatch *protocol.DispatchState) (string, error) {
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/"
 	var path string
 	switch {
@@ -127,8 +128,8 @@ func abandonedReason(ctx context.Context, client gitHub, owner, repo string, dis
 }
 
 // observedRunEvidence is the judged run evidence of a Dispatch.
-func observedRunEvidence(dispatch *DispatchState) string {
-	data, _ := CanonicalValue(map[string]any{"state": dispatch.State, "run": dispatch.Run, "launch": dispatch.Launch})
+func observedRunEvidence(dispatch *protocol.DispatchState) string {
+	data, _ := protocol.CanonicalValue(map[string]any{"state": dispatch.State, "run": dispatch.Run, "launch": dispatch.Launch})
 	return string(data)
 }
 
@@ -146,9 +147,9 @@ type claimPruneProgress struct {
 
 // orderedClaims returns Claims in the ledger's insertion order: the checkpoint's
 // in key order, then later ones in Dispatch order.
-func orderedClaims(state Projection) []*ClaimState {
+func orderedClaims(state protocol.Projection) []*protocol.ClaimState {
 	restored := checkpointRestoredKeys(state, "claims")
-	claims := make([]*ClaimState, 0, len(state.Claims))
+	claims := make([]*protocol.ClaimState, 0, len(state.Claims))
 	seen := map[string]bool{}
 	for _, id := range restored {
 		if claim := state.Claims[id]; claim != nil {
@@ -156,7 +157,7 @@ func orderedClaims(state Projection) []*ClaimState {
 			seen[id] = true
 		}
 	}
-	for _, dispatchID := range state.dispatchOrder {
+	for _, dispatchID := range state.DispatchOrder() {
 		dispatch := state.Dispatches[dispatchID]
 		if dispatch == nil {
 			continue
@@ -171,7 +172,7 @@ func orderedClaims(state Projection) []*ClaimState {
 
 // pruneClaimBranches deletes the Claim branches of completed Claims before a
 // checkpoint drops their records; pending defers the checkpoint.
-func pruneClaimBranches(ctx context.Context, runtime *runtime, branch Branch, policy *PolicyEnv, state Projection, retained map[string]*ClaimState, progress *claimPruneProgress) (bool, error) {
+func pruneClaimBranches(ctx context.Context, runtime *runtime, branch Branch, policy *PolicyEnv, state protocol.Projection, retained map[string]*protocol.ClaimState, progress *claimPruneProgress) (bool, error) {
 	repository, err := runtime.FullRepository()
 	if err != nil {
 		return false, err
@@ -189,7 +190,7 @@ func pruneClaimBranches(ctx context.Context, runtime *runtime, branch Branch, po
 			continue
 		}
 		var effects []map[string]any
-		if decodeInto(rawJSONValue(claim.Effects), &effects) != nil || len(effects) == 0 || canonicalRaw(work.Effects) != canonicalRaw(claim.Effects) {
+		if protocol.DecodeInto(rawJSONValue(claim.Effects), &effects) != nil || len(effects) == 0 || canonicalRaw(work.Effects) != canonicalRaw(claim.Effects) {
 			continue
 		}
 		namespace := claimNamespace(claimIdentityRecord{DispatchID: claim.DispatchID, ClaimID: claim.ClaimID, WorkID: claim.WorkID, ClaimHandle: claim.Handle})
@@ -271,7 +272,7 @@ func rawJSONValue(raw []byte) any {
 	if len(raw) == 0 {
 		return nil
 	}
-	value, err := decodeStrict(raw)
+	value, err := protocol.DecodeStrict(raw)
 	if err != nil {
 		return nil
 	}
@@ -283,7 +284,7 @@ func canonicalRaw(raw []byte) string {
 	if len(raw) == 0 {
 		return ""
 	}
-	data, err := canonical(raw)
+	data, err := protocol.Canonical(raw)
 	if err != nil {
 		return ""
 	}
@@ -312,7 +313,7 @@ func runMaintainStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		return err
 	}
 	released := 0
-	for _, dispatchID := range latest.State.dispatchOrder {
+	for _, dispatchID := range latest.State.DispatchOrder() {
 		dispatch := latest.State.Dispatches[dispatchID]
 		if latest.State.OpenClaim(dispatch) == nil {
 			continue
@@ -331,7 +332,7 @@ func runMaintainStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		if reason == "" {
 			continue
 		}
-		unchanged := func(state Projection) bool {
+		unchanged := func(state protocol.Projection) bool {
 			current := state.Dispatches[dispatchID]
 			if current == nil || state.OpenClaim(current) == nil {
 				return false
@@ -355,11 +356,11 @@ func runMaintainStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	var before BeforeCheckpoint
 	if policy != nil && policy.PruneClaimBranches {
 		progress := &claimPruneProgress{attempted: map[string]bool{}, completed: map[string]bool{}}
-		before = func(ctx context.Context, state Projection, retained map[string]*ClaimState) (bool, error) {
+		before = func(ctx context.Context, state protocol.Projection, retained map[string]*protocol.ClaimState) (bool, error) {
 			return pruneClaimBranches(ctx, runtime, queue.Branch, policy, state, retained, progress)
 		}
 	}
-	checkpoint, err := queue.Checkpoint(ctx, checkpointAfterLines, before)
+	checkpoint, err := queue.Checkpoint(ctx, protocol.CheckpointAfterLines, before)
 	if err != nil {
 		return err
 	}

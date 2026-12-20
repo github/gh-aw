@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"testing"
@@ -72,7 +73,7 @@ func TestCliServeRPCFailures(t *testing.T) {
 
 func TestCliRPCFailureClaimDenied(t *testing.T) {
 	t.Parallel()
-	err := &claimDeniedError{messageError: messageError{ProtocolError{Code: "claim_denied", Message: "denied"}}, State: "stale", Suppressed: true}
+	err := &claimDeniedError{messageError: messageError{protocol.ProtocolError{Code: "claim_denied", Message: "denied"}}, State: "stale", Suppressed: true}
 	response := rpcFailure(err)
 	suppressed := true
 	require.Equal(t, map[string]any{"ok": false, "error": rpcError{Code: "claim_denied", Message: "denied", State: "stale", Suppressed: &suppressed}}, response)
@@ -80,12 +81,13 @@ func TestCliRPCFailureClaimDenied(t *testing.T) {
 
 func TestCliRPCOpsMatchJavaScriptCallers(t *testing.T) {
 	t.Parallel()
-	// Ops named by actions/setup/js/work_queue_client.cjs and work_queue_client.test_helpers.cjs.
+	// Ops named by actions/setup/js/work_queue_client.cjs and work_queue_client.test_helpers.cjs,
+	// plus testing.oracle, the Go side of the spec-triangulation harness.
 	want := []string{
 		"adapter.project", "claim.artifact", "claim.authorize", "claim.context", "claim.normalize",
 		"continuation.assert-budget", "control.dispatch-intent", "effect.append", "effect.execute",
 		"effect.gate", "effect.resources", "finish.failure-note", "git.authorize-push",
-		"memory.prepare", "testing.build-ledger",
+		"memory.prepare", "testing.build-ledger", "testing.oracle",
 	}
 	require.Equal(t, want, slices.Sorted(maps.Keys(rpcOps)))
 }

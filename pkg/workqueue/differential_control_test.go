@@ -3,6 +3,7 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,7 +80,7 @@ func TestDifferentialControlIntents(t *testing.T) {
 			nodes(`{"payload":{"task":"one"},"pool":"missing"}`),
 			nodes(`{"payload":{"task":"one"},"worker_profile":"stranger"}`),
 			nodes(`{"payload":{"task":"one"},"graph_id":"g","node_key":"a","work_id":"wrong"}`),
-			nodes(`{"payload":{"task":"one"},"graph_id":"g","node_key":"a","work_id":"` + NodeID("g", "a") + `"}`),
+			nodes(`{"payload":{"task":"one"},"graph_id":"g","node_key":"a","work_id":"` + protocol.NodeID("g", "a") + `"}`),
 			nodes(`{"payload":[1]}`),
 			nodes(`{"task":"one"}`),
 			nodes(`{"payload":{},"extra":true}`),
@@ -230,8 +231,8 @@ func TestDifferentialControlReceipts(t *testing.T) {
 	}
 	requireControlOp(t, "controlResult", cases, func(t *testing.T, input object) (any, error) {
 		var receipts []controlReceipt
-		require.NoError(t, decodeInto(input["receipts"], &receipts))
-		remaining, err := integer(input["remaining"], 0, 4096, "remaining")
+		require.NoError(t, protocol.DecodeInto(input["receipts"], &receipts))
+		remaining, err := protocol.Integer(input["remaining"], 0, 4096, "remaining")
 		require.NoError(t, err)
 		return newControlResult(receipts, int(remaining)), nil
 	})
@@ -247,8 +248,8 @@ func TestDifferentialControlBackoff(t *testing.T) {
 		}
 		requireControlOp(t, "backoffLevel", cases, func(t *testing.T, input object) (any, error) {
 			var config BackoffConfig
-			require.NoError(t, decodeInto(input["config"], &config))
-			pending, err := integer(input["pending"], 0, 1<<20, "pending")
+			require.NoError(t, protocol.DecodeInto(input["config"], &config))
+			pending, err := protocol.Integer(input["pending"], 0, 1<<20, "pending")
 			require.NoError(t, err)
 			return backoffLevel(int(pending), config), nil
 		})
@@ -360,7 +361,7 @@ func TestDifferentialControlDependencies(t *testing.T) {
 		}
 		requireControlOp(t, "dependencyScope", cases, func(t *testing.T, input object) (any, error) {
 			var scopes []dependencyScope
-			require.NoError(t, decodeInto(input["scopes"], &scopes))
+			require.NoError(t, protocol.DecodeInto(input["scopes"], &scopes))
 			resource, _ := input["resource"].(object)
 			return (&dependencyResolver{scopes: scopes}).allowedScope(resource)
 		})
@@ -452,11 +453,11 @@ func TestDifferentialControlDispatch(t *testing.T) {
 		transactions, err := json.Marshal(genericCommits(t, ledger.commits...))
 		require.NoError(t, err)
 		cases := []string{}
-		for _, variant := range []string{`"pool":"default","now":1000`, `"pool":"default","now":60999`, `"pool":"default","now":61000`, `"pool":"default","now":61000,"candidates":["` + NodeID("g", "c") + `"]`, `"pool":"default","now":61000,"candidates":["` + NodeID("g", "d") + `","` + NodeID("g", "a") + `"]`, `"pool":"other","now":999999999`} {
+		for _, variant := range []string{`"pool":"default","now":1000`, `"pool":"default","now":60999`, `"pool":"default","now":61000`, `"pool":"default","now":61000,"candidates":["` + protocol.NodeID("g", "c") + `"]`, `"pool":"default","now":61000,"candidates":["` + protocol.NodeID("g", "d") + `","` + protocol.NodeID("g", "a") + `"]`, `"pool":"other","now":999999999`} {
 			cases = append(cases, `{"transactions":`+string(transactions)+`,`+variant+`}`)
 		}
 		requireControlOp(t, "garbageWork", cases, func(t *testing.T, input object) (any, error) {
-			state, err := ReplayLedger([]byte(ledger.text()))
+			state, err := protocol.ReplayLedger([]byte(ledger.text()))
 			require.NoError(t, err)
 			now, _ := input["now"].(json.Number).Int64()
 			var candidates map[string]struct{}
@@ -466,7 +467,7 @@ func TestDifferentialControlDispatch(t *testing.T) {
 					candidates[value.(string)] = struct{}{}
 				}
 			}
-			expired, unreachable := garbageWork(state, input["pool"].(string), now, candidates)
+			expired, unreachable := protocol.GarbageWork(state, input["pool"].(string), now, candidates)
 			return object{"expired": expired, "unreachable": unreachable}, nil
 		})
 	})
@@ -503,7 +504,7 @@ func TestDifferentialControlDispatch(t *testing.T) {
 				Workflow string `json:"workflow"`
 				Revision string `json:"revision"`
 			}
-			require.NoError(t, decodeInto(input["expected"], &expectation))
+			require.NoError(t, protocol.DecodeInto(input["expected"], &expectation))
 			return verifyLaunchedRun(runValue, launchExpectation{Owner: expectation.Owner, Repo: expectation.Repo, RunID: expectation.RunID, Workflow: expectation.Workflow, Revision: expectation.Revision})
 		})
 	})
@@ -515,20 +516,20 @@ func TestDifferentialControlDispatch(t *testing.T) {
 func garbageTestLedger(t *testing.T) *controlLedger {
 	t.Helper()
 	ledger := newControlLedger(t)
-	work := func(key, pool string, deadline int, dependsOn ...string) WorkDefinition {
-		return testWork(t, key, func(work *WorkDefinition) {
+	work := func(key, pool string, deadline int, dependsOn ...string) protocol.WorkDefinition {
+		return testWork(t, key, func(work *protocol.WorkDefinition) {
 			work.GraphID, work.Pool, work.Deadline = "g", pool, deadline
 			if pool == "other" {
 				work.GraphID = "h"
 			}
 			for _, parent := range dependsOn {
-				work.DependsOn = append(work.DependsOn, Dependency{Kind: "work", WorkID: NodeID("g", parent)})
+				work.DependsOn = append(work.DependsOn, protocol.Dependency{Kind: "work", WorkID: protocol.NodeID("g", parent)})
 			}
 		})
 	}
 	works := []any{work("a", "default", 1), work("e", "default", 0, "a"), work("b", "default", 0), work("c", "default", 0, "b"), work("d", "default", 0, "c")}
 	ledger.submit(testProducer, 1000, works...)
 	ledger.submit(testProducer, 1000, work("f", "other", 0))
-	ledger.add(testProducer, "cancel_work", CancelWorkParameters{WorkIDs: []string{NodeID("g", "b")}, Reason: "operator"}, 2000, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: NodeID("g", "b"), Reason: "operator"})
+	ledger.add(testProducer, "cancel_work", protocol.CancelWorkParameters{WorkIDs: []string{protocol.NodeID("g", "b")}, Reason: "operator"}, 2000, protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: protocol.NodeID("g", "b"), Reason: "operator"})
 	return ledger
 }

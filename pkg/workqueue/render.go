@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"cmp"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,14 +28,14 @@ func renderLabel(text string, limit int) string {
 	return builder.String()
 }
 
-func renderID8(work *WorkState) string {
+func renderID8(work *protocol.WorkState) string {
 	return work.WorkID[:min(8, len(work.WorkID))]
 }
 
 // renderPool renders one pool's kanban board as a Markdown table whose columns are the
 // issue statuses of task Issues. It is pure.
-func renderPool(state Projection, pool string) string {
-	works := make([]*WorkState, 0)
+func renderPool(state protocol.Projection, pool string) string {
+	works := make([]*protocol.WorkState, 0)
 	for _, work := range state.Works {
 		if work.Pool == pool {
 			works = append(works, work)
@@ -43,8 +44,8 @@ func renderPool(state Projection, pool string) string {
 	if len(works) == 0 {
 		return "No tasks in pool `" + renderLabel(pool, 64) + "`.\n"
 	}
-	slices.SortFunc(works, func(a, b *WorkState) int {
-		return cmp.Or(FIFOCompare(a.Position, b.Position), strings.Compare(a.WorkID, b.WorkID))
+	slices.SortFunc(works, func(a, b *protocol.WorkState) int {
+		return cmp.Or(protocol.FIFOCompare(a.Position, b.Position), strings.Compare(a.WorkID, b.WorkID))
 	})
 	var out strings.Builder
 	renderBoard(&out, state, works)
@@ -52,7 +53,7 @@ func renderPool(state Projection, pool string) string {
 }
 
 // renderCard is one kanban card: Issue reference, short Work ID and column details.
-func renderCard(state Projection, work *WorkState) string {
+func renderCard(state protocol.Projection, work *protocol.WorkState) string {
 	parts := []string{}
 	if issue := work.Tracker; issue != nil && issue.Kind == "issue" {
 		ref := "#" + renderLabel(issue.Number, 20)
@@ -78,8 +79,8 @@ func renderCard(state Projection, work *WorkState) string {
 	return strings.Join(parts, " ")
 }
 
-func renderBoard(out *strings.Builder, state Projection, works []*WorkState) {
-	lanes := make([][]*WorkState, len(renderColumns))
+func renderBoard(out *strings.Builder, state protocol.Projection, works []*protocol.WorkState) {
+	lanes := make([][]*protocol.WorkState, len(renderColumns))
 	titles := make([]string, len(renderColumns))
 	for column, entry := range renderColumns {
 		for _, work := range works {
@@ -89,7 +90,7 @@ func renderBoard(out *strings.Builder, state Projection, works []*WorkState) {
 		}
 		titles[column] = entry[1] + " (" + strconv.Itoa(len(lanes[column])) + ")"
 	}
-	slices.SortStableFunc(lanes[0], func(a, b *WorkState) int { return cmp.Compare(a.Priority, b.Priority) })
+	slices.SortStableFunc(lanes[0], func(a, b *protocol.WorkState) int { return cmp.Compare(a.Priority, b.Priority) })
 	out.WriteString("| " + strings.Join(titles, " | ") + " |\n")
 	out.WriteString("|" + strings.Repeat(" --- |", len(renderColumns)) + "\n")
 	rows := 0

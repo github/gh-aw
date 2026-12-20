@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"context"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"sort"
 	"strings"
@@ -14,31 +15,31 @@ const adapterRepositoryQuery = "query ClaimAdapterRepository($owner:String!,$nam
 
 // validateGraphQLAdapter checks a github_graphql adapter's fixed mutation.
 func validateGraphQLAdapter(adapter object) error {
-	config, err := closed(adapter["graphql"], []string{"mutation", "input-type", "response-field", "resource-type", "repository-field", "repository-input", "permission"}, []string{"fields", "number-field", "resource-kind"}, "trusted GraphQL adapter", "ledger_invalid")
+	config, err := protocol.Closed(adapter["graphql"], []string{"mutation", "input-type", "response-field", "resource-type", "repository-field", "repository-input", "permission"}, []string{"fields", "number-field", "resource-kind"}, "trusted GraphQL adapter", "ledger_invalid")
 	if err != nil {
 		return err
 	}
 	for _, field := range []string{"mutation", "input-type", "response-field", "resource-type"} {
 		name, ok := config[field].(string)
 		if !ok || utf16Length(name) > 128 || !GraphQLNamePattern.MatchString(name) || slices.Contains(GraphQLReservedFields, name) {
-			return plainError("E001: Trusted GraphQL adapter requires fixed native operation names")
+			return protocol.PlainError("E001: Trusted GraphQL adapter requires fixed native operation names")
 		}
 	}
 	if input, _ := config["repository-input"].(string); !slices.Contains(GraphQLRepositoryInputs, input) {
-		return plainError("Trusted GraphQL adapter requires explicit repository input binding")
+		return protocol.PlainError("Trusted GraphQL adapter requires explicit repository input binding")
 	}
 	if permission, _ := config["permission"].(string); !slices.Contains(AdapterWritePermissions, permission) {
-		return plainError("Trusted GraphQL adapter requires an explicit native write permission")
+		return protocol.PlainError("Trusted GraphQL adapter requires an explicit native write permission")
 	}
 	declared := adapterDeclarations(adapter)
 	if len(declared) == 0 || len(declared) > 64 || slices.ContainsFunc(declared, func(field string) bool {
 		return !GraphQLNamePattern.MatchString(field) || slices.Contains(GraphQLReservedFields, field)
 	}) {
-		return plainError("Trusted GraphQL adapter has invalid or reserved effect fields")
+		return protocol.PlainError("Trusted GraphQL adapter has invalid or reserved effect fields")
 	}
 	field, ok := config["repository-field"].(string)
 	if !ok || utf16Length(field) > 256 || !GraphQLPathPattern.MatchString(field) || slices.ContainsFunc(strings.Split(field, "."), func(component string) bool { return slices.Contains(GraphQLReservedFields, component) }) {
-		return plainError("Trusted GraphQL adapter requires a bounded native repository field path")
+		return protocol.PlainError("Trusted GraphQL adapter requires a bounded native repository field path")
 	}
 	return nil
 }
@@ -55,13 +56,13 @@ func graphSelection(paths []string) (string, error) {
 		for index, component := range components {
 			if node[component] == true {
 				if index != len(components)-1 {
-					return "", plainError("GraphQL selection contains conflicting scalar and object projections")
+					return "", protocol.PlainError("GraphQL selection contains conflicting scalar and object projections")
 				}
 				break
 			}
 			if index == len(components)-1 {
 				if node[component] != nil {
-					return "", plainError("GraphQL selection contains conflicting scalar and object projections")
+					return "", protocol.PlainError("GraphQL selection contains conflicting scalar and object projections")
 				}
 				node[component] = true
 			} else {
@@ -98,7 +99,7 @@ func graphSelection(paths []string) (string, error) {
 func graphNodeIdentity(id any) (string, error) {
 	text, ok := id.(string)
 	if !ok || text == "" || len(text) > 256 || invalidIdentityText(text) {
-		return "", plainError("Trusted GraphQL response has no exact native node identity")
+		return "", protocol.PlainError("Trusted GraphQL response has no exact native node identity")
 	}
 	return text, nil
 }
@@ -125,7 +126,7 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, effect claim
 		data, _ := response.(object)
 		repository, _ := data["repository"].(object)
 		if repository["nameWithOwner"] != target {
-			return nil, plainError("Trusted GraphQL repository identity mismatch")
+			return nil, protocol.PlainError("Trusted GraphQL repository identity mismatch")
 		}
 		if input["repositoryId"], err = graphNodeIdentity(repository["id"]); err != nil {
 			return nil, err
@@ -154,18 +155,18 @@ func (x *claimExecution) executeGraphQLAdapter(ctx context.Context, effect claim
 		return nil, err
 	}
 	if node["__typename"] != config["resource-type"] {
-		return nil, plainError("GraphQL mutation returned a foreign native resource")
+		return nil, protocol.PlainError("GraphQL mutation returned a foreign native resource")
 	}
 	observed := any(node)
 	for component := range strings.SplitSeq(repositoryField, ".") {
 		record, ok := observed.(object)
-		if !ok || !has(record, component) {
-			return nil, plainError("GraphQL mutation response is missing a declared field")
+		if !ok || !protocol.Has(record, component) {
+			return nil, protocol.PlainError("GraphQL mutation response is missing a declared field")
 		}
 		observed = record[component]
 	}
 	if observed != target {
-		return nil, plainError("GraphQL mutation returned a foreign native resource")
+		return nil, protocol.PlainError("GraphQL mutation returned a foreign native resource")
 	}
 	return object{"success": true, "repo": target, "id": id}, nil
 }

@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 	"testing"
 
@@ -31,7 +32,7 @@ func TestHostHTTPSAuthority(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.raw, func(t *testing.T) {
 			t.Parallel()
-			parsed, ok := httpsAuthority(tc.raw)
+			parsed, ok := protocol.HttpsAuthority(tc.raw)
 			require.Equal(t, tc.host != "", ok)
 			if ok {
 				require.Equal(t, tc.host, strings.ToLower(parsed.Hostname()))
@@ -55,7 +56,7 @@ func TestHostExpectedGitHubHost(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.server, func(t *testing.T) {
 			t.Parallel()
-			host, err := expectedGitHubHost(tc.server)
+			host, err := protocol.ExpectedGitHubHost(tc.server)
 			if tc.host == "" {
 				require.EqualError(t, err, "Work queue requires a valid GITHUB_SERVER_URL")
 				return
@@ -84,7 +85,7 @@ func TestHostTrustedGitHubAPIURL(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			trusted, err := trustedGitHubAPIURL(tc.server, tc.api)
+			trusted, err := protocol.TrustedGitHubAPIURL(tc.server, tc.api)
 			if tc.message != "" {
 				require.EqualError(t, err, tc.message)
 				return
@@ -106,7 +107,7 @@ func TestHostExpectedResourceHost(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.server, func(t *testing.T) {
 			t.Setenv("GITHUB_SERVER_URL", tc.server)
-			host, err := expectedResourceHost()
+			host, err := protocol.ExpectedResourceHost()
 			if tc.host == "" {
 				requireCode(t, err, "resource_invalid")
 				return

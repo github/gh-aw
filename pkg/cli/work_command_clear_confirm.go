@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -12,7 +13,7 @@ import (
 
 var workClearConfirmAction = console.ConfirmAction
 
-func workConfirmClear(cmd *cobra.Command, branch workqueue.Branch, state workqueue.Projection, dispatches, works []string) error {
+func workConfirmClear(cmd *cobra.Command, branch workqueue.Branch, state protocol.Projection, dispatches, works []string) error {
 	preview := workClearPreview(branch, state, dispatches, works)
 	if _, err := fmt.Fprintln(cmd.ErrOrStderr(), preview); err != nil {
 		return fmt.Errorf("clear_preview_failed: queue unchanged: %w", err)
@@ -27,7 +28,7 @@ func workConfirmClear(cmd *cobra.Command, branch workqueue.Branch, state workque
 	return nil
 }
 
-func workClearPreview(branch workqueue.Branch, state workqueue.Projection, dispatches, works []string) string {
+func workClearPreview(branch workqueue.Branch, state protocol.Projection, dispatches, works []string) string {
 	lines := []string{
 		fmt.Sprintf("Queue clear preview: repository=%s branch=%s\nSnapshot: %s",
 			workQueueText(branch.Remote), workQueueText(branch.Name), workQueueText(state.Tip)),

@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strings"
 )
@@ -101,7 +102,7 @@ func newControlResult(receipts []controlReceipt, remaining int) controlResult {
 			lines = append(lines, "- Launch of `"+launch.DispatchID+"` failed (`"+launch.Reason+"`); its Work is available again.")
 		}
 	}
-	return controlResult{Version: Version, Success: len(blocked) == 0, Status: status, Receipts: receipts, RemainingDispatches: remaining, Summary: strings.Join(lines, "\n")}
+	return controlResult{Version: protocol.Version, Success: len(blocked) == 0, Status: status, Receipts: receipts, RemainingDispatches: remaining, Summary: strings.Join(lines, "\n")}
 }
 
 // controlFailure is the step failure of an unsuccessful control result.

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +73,7 @@ func oracleMatches(expected, actual string) bool {
 
 // errorKey identifies a failure for comparison: the protocol code, else the message.
 func errorKey(err error) string {
-	if code := ErrorCode(err); code != "" {
+	if code := protocol.ErrorCode(err); code != "" {
 		return code
 	}
 	return err.Error()
@@ -87,7 +88,7 @@ func oracleResult(t *testing.T, value any, err error) string {
 	} else {
 		record = map[string]any{"ok": true, "value": value}
 	}
-	data, marshalErr := CanonicalValue(record)
+	data, marshalErr := protocol.CanonicalValue(record)
 	require.NoError(t, marshalErr)
 	return string(data)
 }

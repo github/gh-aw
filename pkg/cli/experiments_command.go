@@ -385,11 +385,11 @@ func loadBaseMetricObservationSetsForAnalysis(
 	mergeGuardrailObservationSets(graderGuardrails, nativeGuardrails)
 	secondarySets := mergeSecondaryMetricObservationSets(nil, nativeSecondary)
 	return &experimentMetricObservationSets{
-		Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
-	}, func() {
-		cleanup()
-		nativeCleanup()
-	}, nil
+			Primary: graderSets, Secondary: secondarySets, Guardrails: graderGuardrails,
+		}, func() {
+			cleanup()
+			nativeCleanup()
+		}, nil
 }
 
 func loadGraderObservationSetsForAnalysis(

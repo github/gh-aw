@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"encoding/base64"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"regexp"
 	"strings"
@@ -199,7 +200,7 @@ func TestAdapterGitTreeMemoryPublicationRecoveryRechecksAuthorization(t *testing
 	requestStart := len(h.writes(t))
 	_, err = h.x.executeGitTreeAdapter(t.Context(), request, false)
 	require.Error(t, err)
-	require.Equal(t, "claim_not_authorized", ErrorCode(err))
+	require.Equal(t, "claim_not_authorized", protocol.ErrorCode(err))
 	require.Empty(t, h.writes(t)[requestStart:])
 	require.Empty(t, h.x.effectRecords())
 }
@@ -410,7 +411,7 @@ func TestAdapterGitTreeErrors(t *testing.T) {
 				return
 			}
 			if tc.error == "" {
-				require.Equal(t, tc.code, ErrorCode(err), err.Error())
+				require.Equal(t, tc.code, protocol.ErrorCode(err), err.Error())
 				return
 			}
 			apiAdapterRequireError(t, err, tc.code, tc.error)

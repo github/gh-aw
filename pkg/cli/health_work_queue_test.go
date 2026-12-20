@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 	"testing"
 
@@ -87,9 +88,9 @@ func healthWQExhaustedFixture(t *testing.T) *workQueueTestLog {
 	log, ids := workQueueMixedFixture(t)
 	dispatchID := ids["running_dispatch"]
 	claimID := log.state().Dispatches[dispatchID].Claims[0]
-	log.append(workQueueTestAdmin, "release", workqueue.ReleaseParameters{DispatchID: dispatchID, Reason: "worker_terminated"},
-		workqueue.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "worker_terminated"},
-		workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: ids["running"], ClaimID: claimID, Reason: "attempts_exhausted"})
+	log.append(workQueueTestAdmin, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "worker_terminated"},
+		protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "worker_terminated"},
+		protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: ids["running"], ClaimID: claimID, Reason: "attempts_exhausted"})
 	return log
 }
 
@@ -113,7 +114,7 @@ func TestHealthWorkQueueConditionalCollection(t *testing.T) {
 		healthReadWorkQueue = func(ctx context.Context, branch workqueue.Branch) (workqueue.Snapshot, error) {
 			reads++
 			assert.Equal(t, "owner/repo", branch.Remote)
-			assert.Equal(t, workqueue.DefaultBranch, branch.Name)
+			assert.Equal(t, protocol.DefaultBranch, branch.Name)
 			assert.Equal(t, collection.Host, branch.Host)
 			_, bounded := ctx.Deadline()
 			assert.True(t, bounded)
@@ -149,7 +150,7 @@ func TestHealthWorkQueueFailedWorker(t *testing.T) {
 	log, ids := workQueueMixedFixture(t)
 	dispatchID := ids["running_dispatch"]
 	claim := log.state().Claims[log.state().Dispatches[dispatchID].Claims[0]]
-	log.append(workQueueTestWorker("202"), "finish", workqueue.DispatchIDParameters{DispatchID: dispatchID},
+	log.append(workQueueTestWorker("202"), "finish", protocol.DispatchIDParameters{DispatchID: dispatchID},
 		map[string]any{"kind": "ClaimCancellation", "work_id": claim.WorkID, "claim_id": claim.ClaimID, "reason": "worker_failed"})
 	healthReadWorkQueue = func(context.Context, workqueue.Branch) (workqueue.Snapshot, error) {
 		return healthWQSnapshot(log), nil
@@ -182,7 +183,7 @@ func TestHealthWorkQueueUnavailableEvidence(t *testing.T) {
 					case "missing ledger":
 						return workqueue.Snapshot{}, errors.New("queue_missing: private detail")
 					case "invalid ledger":
-						return workqueue.Snapshot{}, &workqueue.ProtocolError{Code: "request_invalid", Message: "private detail"}
+						return workqueue.Snapshot{}, &protocol.ProtocolError{Code: "request_invalid", Message: "private detail"}
 					case "empty ledger":
 						return workqueue.Snapshot{}, nil
 					}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,46 +20,16 @@ import (
 // systematic mutations of their commits. The protocol golden
 // testdata/golden/replay pins one line per group of inputs.
 
-type parityInput struct {
-	Transactions []any               `json:"transactions"`
-	Parameters   *DispatchParameters `json:"parameters,omitempty"`
-	RequestID    string              `json:"request_id,omitempty"`
-	// Checkpoint, when set, also builds the replayed projection's Checkpoint commit as this actor.
-	Checkpoint *Actor `json:"checkpoint,omitempty"`
-	label      string
-	// group names the golden line that digests this input's result.
-	group string
-}
-
-// goReplayCommand is the oracle "replay" op in Go: {state, canonical, decision?,
-// checkpoint?}, or {error: code}.
+// goReplayCommand is the oracle "replay" op (oracleReplay) over a copy of the input.
 func goReplayCommand(t *testing.T, input parityInput) string {
 	t.Helper()
 	records := make([]any, len(input.Transactions))
 	for index, record := range input.Transactions {
 		records[index] = deepCopy(record)
 	}
-	state, err := replayValues(records)
-	if err != nil {
-		code := ErrorCode(err)
-		require.NotEmpty(t, code, "Go replay error without a protocol code: %v", err)
-		return oracleResult(t, map[string]any{"error": code}, nil)
-	}
-	projection, err := SerializeProjection(state)
+	input.Transactions = records
+	output, err := oracleReplay(input)
 	require.NoError(t, err)
-	wire, err := serializeTransactions(state.Transactions)
-	require.NoError(t, err)
-	output := map[string]any{"state": json.RawMessage(projection), "canonical": string(wire)}
-	if input.Parameters != nil {
-		decision, err := PlanDispatch(state, *input.Parameters, input.RequestID)
-		require.NoError(t, err)
-		output["decision"] = decision
-	}
-	if input.Checkpoint != nil {
-		checkpoint, err := CheckpointCommit(state, *input.Checkpoint, 1)
-		require.NoError(t, err)
-		output["checkpoint"] = checkpoint
-	}
 	return oracleResult(t, output, nil)
 }
 
@@ -151,14 +122,14 @@ func TestDifferentialReplay(t *testing.T) {
 	addLedger := func(name string, records []json.RawMessage, checkpointRecord json.RawMessage) ([]any, any) {
 		commits := make([]any, len(records))
 		for index, record := range records {
-			value, err := decodeStrict(record)
+			value, err := protocol.DecodeStrict(record)
 			require.NoError(t, err)
 			commits[index] = value
 		}
 		for index := range commits {
 			inputs = append(inputs, parityInput{Transactions: commits[:index+1], Parameters: &parameters, RequestID: fixture.NextRequestID, group: name + " prefixes"})
 		}
-		checkpoint, err := decodeStrict(checkpointRecord)
+		checkpoint, err := protocol.DecodeStrict(checkpointRecord)
 		require.NoError(t, err)
 		inputs = append(inputs, parityInput{Transactions: []any{checkpoint}, Parameters: &parameters, RequestID: fixture.NextRequestID, group: name + " checkpoint"})
 		reversed := make([]any, len(commits))
@@ -240,7 +211,7 @@ func requireReplayGroups(t *testing.T, inputs []parityInput) {
 			}
 		}
 		sum := sha256.Sum256([]byte(strings.Join(results[group], "\n")))
-		line, err := CanonicalValue(map[string]any{"group": group, "cases": len(results[group]), "codes": codes, "sha256": hex.EncodeToString(sum[:])})
+		line, err := protocol.CanonicalValue(map[string]any{"group": group, "cases": len(results[group]), "codes": codes, "sha256": hex.EncodeToString(sum[:])})
 		require.NoError(t, err)
 		actual[index] = string(line)
 	}
@@ -301,24 +272,24 @@ func reservedByCases(t *testing.T, checkpoint any) []groupedDispatchCase {
 	log, decision := testDispatchNext(t, testSubmit(t, nil, testWork(t, "a", nil)), testDispatchParameters(nil))
 	require.Len(t, decision.Dispatches, 1)
 	dispatchID := decision.Dispatches[0]
-	started := mustOps(t, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: "200", Revision: testRevision})
+	started := mustOps(t, protocol.DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: "200", Revision: testRevision})
 	rerun := testDispatcher
 	rerun.RunAttempt = 2
-	otherAttempt := buildTestCommit(t, log, rerun, "launch", DispatchIDParameters{DispatchID: dispatchID}, started)
+	otherAttempt := buildTestCommit(t, log, rerun, "launch", protocol.DispatchIDParameters{DispatchID: dispatchID}, started)
 
 	submitted := testSubmit(t, nil, testWork(t, "a", nil))
-	state, err := replay(submitted)
+	state, err := protocol.Replay(submitted)
 	require.NoError(t, err)
 	parameters := testDispatchParameters(nil)
-	request, err := NewRequest("dispatch_next", testAdministrator, parameters)
+	request, err := protocol.NewRequest("dispatch_next", testAdministrator, parameters)
 	require.NoError(t, err)
-	plan, err := PlanDispatch(state, parameters, request.ID)
+	plan, err := protocol.PlanDispatch(state, parameters, request.ID)
 	require.NoError(t, err)
 	values := []any{}
 	for _, operation := range plan.Operations {
 		values = append(values, operation)
 	}
-	runless := BuildCommit(state, testAdministrator, request, mustOps(t, values...), 1)
+	runless := protocol.BuildCommit(state, testAdministrator, request, mustOps(t, values...), 1)
 
 	cases := []groupedDispatchCase{
 		{parityInput{Transactions: genericCommits(t, testLaunch(t, log, dispatchID, "200")...), label: "launch by the reserving attempt"}, ""},
@@ -364,64 +335,66 @@ func claimsByState(t *testing.T, claims map[string]any, state string) map[string
 	return nil
 }
 
-var testProjector = Actor{Role: "projector", Repository: testRepository, Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+var testProjector = protocol.Actor{Role: "projector", Repository: testRepository, Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
 
-func genericCommits(t *testing.T, commits ...QueueCommit) []any {
+func genericCommits(t *testing.T, commits ...protocol.QueueCommit) []any {
 	t.Helper()
 	values := make([]any, len(commits))
 	for index, commit := range commits {
-		value, err := genericValue(commit)
+		value, err := protocol.GenericValue(commit)
 		require.NoError(t, err)
 		values[index] = value
 	}
 	return values
 }
 
-func checkpointStateOf(t *testing.T, commit QueueCommit) object {
+func checkpointStateOf(t *testing.T, commit protocol.QueueCommit) object {
 	t.Helper()
 	return genericCommits(t, commit)[0].(object)["operations"].([]any)[0].(object)["state"].(object)
 }
 
-func issueResource(number string) Resource {
-	return Resource{Kind: "issue", Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: number, Number: number}
+func issueResource(number string) protocol.Resource {
+	return protocol.Resource{Kind: "issue", Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: number, Number: number}
 }
 
 // pruningLedger holds a completed chain x -> y -> z with z waiting on y, a cancelled Work
 // gated on Issue 72, a waiting Work gated on Issue 71, and a completed Work whose backing
 // Issue 73 still awaits the projector's terminal comment.
-func pruningLedger(t *testing.T) ([]QueueCommit, map[string]WorkDefinition) {
+func pruningLedger(t *testing.T) ([]protocol.QueueCommit, map[string]protocol.WorkDefinition) {
 	t.Helper()
-	gate := func(number string) func(*WorkDefinition) {
+	gate := func(number string) func(*protocol.WorkDefinition) {
 		resource := issueResource(number)
-		return func(work *WorkDefinition) {
-			work.DependsOn = []Dependency{{Kind: "issue", Resource: &resource, Condition: "completed"}}
+		return func(work *protocol.WorkDefinition) {
+			work.DependsOn = []protocol.Dependency{{Kind: "issue", Resource: &resource, Condition: "completed"}}
 		}
 	}
-	after := func(parent WorkDefinition) func(*WorkDefinition) {
-		return func(work *WorkDefinition) { work.DependsOn = []Dependency{{Kind: "work", WorkID: parent.WorkID}} }
+	after := func(parent protocol.WorkDefinition) func(*protocol.WorkDefinition) {
+		return func(work *protocol.WorkDefinition) {
+			work.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: parent.WorkID}}
+		}
 	}
-	works := map[string]WorkDefinition{"x": testWork(t, "x", nil), "gated": testWork(t, "gated", gate("71")), "lost": testWork(t, "lost", gate("72")), "backed": testWork(t, "backed", nil)}
+	works := map[string]protocol.WorkDefinition{"x": testWork(t, "x", nil), "gated": testWork(t, "gated", gate("71")), "lost": testWork(t, "lost", gate("72")), "backed": testWork(t, "backed", nil)}
 	works["y"] = testWork(t, "y", after(works["x"]))
 	works["z"] = testWork(t, "z", after(works["y"]))
 	parameters := testDispatchParameters(nil)
-	grant := func(log []QueueCommit, actor Actor, values ...any) ([]QueueCommit, []string) {
-		state, err := replay(log)
+	grant := func(log []protocol.QueueCommit, actor protocol.Actor, values ...any) ([]protocol.QueueCommit, []string) {
+		state, err := protocol.Replay(log)
 		require.NoError(t, err)
-		request, err := NewRequest("dispatch_next", actor, parameters)
+		request, err := protocol.NewRequest("dispatch_next", actor, parameters)
 		require.NoError(t, err)
-		decision, err := PlanDispatch(state, parameters, request.ID)
+		decision, err := protocol.PlanDispatch(state, parameters, request.ID)
 		require.NoError(t, err)
 		for _, operation := range decision.Operations {
 			values = append(values, operation)
 		}
 		return appendTestCommit(t, log, actor, "dispatch_next", parameters, mustOps(t, values...)), decision.Dispatches
 	}
-	run := func(log []QueueCommit, dispatchID, runID string) []QueueCommit {
+	run := func(log []protocol.QueueCommit, dispatchID, runID string) []protocol.QueueCommit {
 		log = testBind(t, testLaunch(t, log, dispatchID, runID), dispatchID, testWorker(runID, 1))
-		return appendTestCommit(t, log, testWorker(runID, 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
+		return appendTestCommit(t, log, testWorker(runID, 1), "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
 	}
-	waiting := func(number string) ObservationOperation {
-		return ObservationOperation{Kind: "Observation", ObservationID: "o-" + number, Resource: issueResource(number), Condition: "completed", State: "waiting"}
+	waiting := func(number string) protocol.ObservationOperation {
+		return protocol.ObservationOperation{Kind: "Observation", ObservationID: "o-" + number, Resource: issueResource(number), Condition: "completed", State: "waiting"}
 	}
 	// Dispatcher runs 101 and 102 grant here; run 100 stays free for a grant after the checkpoint.
 	first, second := testDispatcher, testDispatcher
@@ -429,37 +402,39 @@ func pruningLedger(t *testing.T) ([]QueueCommit, map[string]WorkDefinition) {
 	log, dispatches := grant(testSubmit(t, nil, works["x"], works["y"], works["z"], works["gated"], works["lost"], works["backed"]), first, waiting("71"), waiting("72"))
 	require.Len(t, dispatches, 2)
 	log = run(run(log, dispatches[0], "7"), dispatches[1], "8")
-	link := mustOps(t, TrackerLinkOperation{Kind: "TrackerLink", WorkID: works["backed"].WorkID, Tracker: issueResource("73")})
-	log = appendTestCommit(t, log, testProjector, "tracker_link", TrackerLinkParameters{Operations: link}, link)
+	link := mustOps(t, protocol.TrackerLinkOperation{Kind: "TrackerLink", WorkID: works["backed"].WorkID, Tracker: issueResource("73")})
+	log = appendTestCommit(t, log, testProjector, "tracker_link", protocol.TrackerLinkParameters{Operations: link}, link)
 	log, dispatches = grant(log, second)
 	require.Len(t, dispatches, 1)
 	log = run(log, dispatches[0], "9")
 	lost := works["lost"].WorkID
-	log = appendTestCommit(t, log, testProducer, "cancel_work", CancelWorkParameters{WorkIDs: []string{lost}, Reason: "operator"}, mustOps(t, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: lost, Reason: "operator"}))
+	log = appendTestCommit(t, log, testProducer, "cancel_work", protocol.CancelWorkParameters{WorkIDs: []string{lost}, Reason: "operator"}, mustOps(t, protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: lost, Reason: "operator"}))
 	return log, works
 }
 
 // windowLedger cancels w, kept as the predecessor of waiting Work, then re-sends that
 // idempotent cancellation from RetainedRequests+8 producer runs; it returns the first and
 // last re-sent commits.
-func windowLedger(t *testing.T) ([]QueueCommit, QueueCommit, QueueCommit) {
+func windowLedger(t *testing.T) ([]protocol.QueueCommit, protocol.QueueCommit, protocol.QueueCommit) {
 	t.Helper()
 	w := testWork(t, "w", nil)
-	dependent := testWork(t, "after-w", func(work *WorkDefinition) { work.DependsOn = []Dependency{{Kind: "work", WorkID: w.WorkID}} })
-	parameters := CancelWorkParameters{WorkIDs: []string{w.WorkID}, Reason: "operator"}
-	cancel := mustOps(t, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: w.WorkID, Reason: "operator"})
+	dependent := testWork(t, "after-w", func(work *protocol.WorkDefinition) {
+		work.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: w.WorkID}}
+	})
+	parameters := protocol.CancelWorkParameters{WorkIDs: []string{w.WorkID}, Reason: "operator"}
+	cancel := mustOps(t, protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: w.WorkID, Reason: "operator"})
 	log := appendTestCommit(t, testSubmit(t, nil, w, dependent), testProducer, "cancel_work", parameters, cancel)
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	for run := range retainedRequests + 8 {
+	for run := range protocol.RetainedRequests + 8 {
 		actor := testProducer
 		actor.RunID = strconv.Itoa(1000 + run)
-		request, err := NewRequest("cancel_work", actor, parameters)
+		request, err := protocol.NewRequest("cancel_work", actor, parameters)
 		require.NoError(t, err)
-		commit := BuildCommit(state, actor, request, cancel, 1)
-		value, err := genericValue(commit)
+		commit := protocol.BuildCommit(state, actor, request, cancel, 1)
+		value, err := protocol.GenericValue(commit)
 		require.NoError(t, err)
-		require.NoError(t, state.applyCommitValue(value))
+		require.NoError(t, state.ApplyCommitValue(value))
 		log = append(log, commit)
 	}
 	return log, log[2], log[len(log)-1]
@@ -471,9 +446,9 @@ func windowLedger(t *testing.T) ([]QueueCommit, QueueCommit, QueueCommit) {
 func pruningCases(t *testing.T) []groupedDispatchCase {
 	t.Helper()
 	log, works := pruningLedger(t)
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	built, err := CheckpointCommit(state, testReconciler, 1)
+	built, err := protocol.CheckpointCommit(state, testReconciler, 1)
 	require.NoError(t, err)
 	snapshot := checkpointStateOf(t, built)
 	// Only what a later commit reads survives: z, its predecessor y (whose own predecessor x
@@ -482,27 +457,27 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	sort.Strings(retained)
 	require.Equal(t, retained, sliceutil.SortedKeys(snapshot["works"].(object)))
 	require.Equal(t, retained, sliceutil.SortedKeys(snapshot["work_creators"].(object)))
-	require.Equal(t, []string{gateKey(issueResource("71"), "completed")}, sliceutil.SortedKeys(snapshot["observations"].(object)))
+	require.Equal(t, []string{protocol.GateKey(issueResource("71"), "completed")}, sliceutil.SortedKeys(snapshot["observations"].(object)))
 	require.Len(t, snapshot["claims"], 2)
 	require.Len(t, snapshot["dispatches"], 2)
 
 	// The restored predecessor feeds the successor's result_refs.
 	parameters := testDispatchParameters(nil)
-	granted, decision := testDispatchNext(t, []QueueCommit{built}, parameters)
+	granted, decision := testDispatchNext(t, []protocol.QueueCommit{built}, parameters)
 	require.Len(t, decision.Dispatches, 1)
-	grantedState, err := replay(granted)
+	grantedState, err := protocol.Replay(granted)
 	require.NoError(t, err)
-	assignment, err := AssignmentForDispatch(grantedState, decision.Dispatches[0])
+	assignment, err := protocol.AssignmentForDispatch(grantedState, decision.Dispatches[0])
 	require.NoError(t, err)
 	require.Equal(t, works["z"].WorkID, assignment.Claims[0].WorkID)
 	require.Equal(t, works["y"].WorkID, assignment.Claims[0].ResultRefs[0].WorkID)
 
 	// Once the projector records the terminal comment, the next checkpoint drops `backed`.
-	comment := mustOps(t, trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: works["backed"].WorkID, UpdateID: "IC_9"})
-	commented := appendTestCommit(t, []QueueCommit{built}, testProjector, "tracker_link", TrackerLinkParameters{Operations: comment}, comment)
-	commentedState, err := replay(commented)
+	comment := mustOps(t, protocol.TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: works["backed"].WorkID, UpdateID: "IC_9"})
+	commented := appendTestCommit(t, []protocol.QueueCommit{built}, testProjector, "tracker_link", protocol.TrackerLinkParameters{Operations: comment}, comment)
+	commentedState, err := protocol.Replay(commented)
 	require.NoError(t, err)
-	next, err := CheckpointCommit(commentedState, testReconciler, 1)
+	next, err := protocol.CheckpointCommit(commentedState, testReconciler, 1)
 	require.NoError(t, err)
 	require.Len(t, checkpointStateOf(t, next)["works"], 3)
 	// Its window is this epoch's requests, the first checkpoint's own included, none inherited.
@@ -511,9 +486,9 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	require.Equal(t, epoch, checkpointStateOf(t, next)["requests"])
 
 	full := genericCommits(t, built)[0]
-	fullData, err := SerializeProjection(state)
+	fullData, err := protocol.SerializeProjection(state)
 	require.NoError(t, err)
-	decoded, err := decodeStrict(fullData)
+	decoded, err := protocol.DecodeStrict(fullData)
 	require.NoError(t, err)
 	folded := decoded.(object)
 	checkpoint := full.(object)
@@ -557,23 +532,23 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 				}
 			}
 		}),
-		tamper("requests at the window", "", func(state object) { state["requests"] = requests(retainedRequests) }),
-		tamper("requests over the window", "checkpoint_invalid", func(state object) { state["requests"] = requests(retainedRequests + 1) }),
+		tamper("requests at the window", "", func(state object) { state["requests"] = requests(protocol.RetainedRequests) }),
+		tamper("requests over the window", "checkpoint_invalid", func(state object) { state["requests"] = requests(protocol.RetainedRequests + 1) }),
 	}
 
 	windowLog, oldest, newest := windowLedger(t)
-	windowState, err := replay(windowLog)
+	windowState, err := protocol.Replay(windowLog)
 	require.NoError(t, err)
-	windowCheckpoint, err := CheckpointCommit(windowState, testReconciler, 1)
+	windowCheckpoint, err := protocol.CheckpointCommit(windowState, testReconciler, 1)
 	require.NoError(t, err)
 	window := checkpointStateOf(t, windowCheckpoint)["requests"].([]any)
-	require.Len(t, window, retainedRequests)
+	require.Len(t, window, protocol.RetainedRequests)
 	require.NotContains(t, window, oldest.Request.ID)
 	require.Contains(t, window, newest.Request.ID)
-	restored, err := replay([]QueueCommit{windowCheckpoint})
+	restored, err := protocol.Replay([]protocol.QueueCommit{windowCheckpoint})
 	require.NoError(t, err)
-	resend := func(original QueueCommit) []any {
-		return genericCommits(t, windowCheckpoint, BuildCommit(restored, original.Actor, original.Request, original.Operations, 1))
+	resend := func(original protocol.QueueCommit) []any {
+		return genericCommits(t, windowCheckpoint, protocol.BuildCommit(restored, original.Actor, original.Request, original.Operations, 1))
 	}
 	return append(cases,
 		groupedDispatchCase{parityInput{Transactions: genericCommits(t, windowLog...), Checkpoint: &testReconciler, label: "checkpoint of a log past the request window"}, ""},

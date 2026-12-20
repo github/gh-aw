@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,11 +53,11 @@ func issueTestDocuments(env map[string]string) issueDocuments {
 	return newIssueDocuments(func(name string) string { return env[name] }, issueTestEnviron(env))
 }
 
-func issueTestWork(mutate func(*WorkState)) *WorkState {
-	work := &WorkState{
-		WorkDefinition: WorkDefinition{Kind: "Work", WorkID: NodeID("graph", "alpha"), GraphID: "graph", NodeKey: "alpha", Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"Rebuild the index"}`), DependsOn: []Dependency{}},
+func issueTestWork(mutate func(*protocol.WorkState)) *protocol.WorkState {
+	work := &protocol.WorkState{
+		WorkDefinition: protocol.WorkDefinition{Kind: "Work", WorkID: protocol.NodeID("graph", "alpha"), GraphID: "graph", NodeKey: "alpha", Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"Rebuild the index"}`), DependsOn: []protocol.Dependency{}},
 		State:          "available",
-		Position:       Position{Commit: 1, Operation: 0},
+		Position:       protocol.Position{Commit: 1, Operation: 0},
 	}
 	if mutate != nil {
 		mutate(work)
@@ -67,11 +68,11 @@ func issueTestWork(mutate func(*WorkState)) *WorkState {
 var issueTestConfig = IssuesEnv{Label: "wq", TitlePrefix: "[wq]"}
 
 type issueCardCase struct {
-	Work    *WorkState         `json:"work"`
-	View    issueCardView      `json:"view"`
-	Config  IssuesEnv          `json:"config"`
-	Env     map[string]string  `json:"env"`
-	Context issueFooterContext `json:"context"`
+	Work    *protocol.WorkState `json:"work"`
+	View    issueCardView       `json:"view"`
+	Config  IssuesEnv           `json:"config"`
+	Env     map[string]string   `json:"env"`
+	Context issueFooterContext  `json:"context"`
 }
 
 func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
@@ -85,19 +86,19 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 		return value
 	}
 	board := 12
-	other := Resource{Kind: "issue", Host: "github.com", Repository: "other/repo", RepositoryID: "2", ResourceID: "900", Number: "44"}
-	local := Resource{Kind: "issue", Host: "github.com", Repository: "owner/repo", RepositoryID: "1", ResourceID: "901", Number: "45"}
-	parent := NodeID("graph", "alpha")
+	other := protocol.Resource{Kind: "issue", Host: "github.com", Repository: "other/repo", RepositoryID: "2", ResourceID: "900", Number: "44"}
+	local := protocol.Resource{Kind: "issue", Host: "github.com", Repository: "owner/repo", RepositoryID: "1", ResourceID: "901", Number: "45"}
+	parent := protocol.NodeID("graph", "alpha")
 	type entry struct {
 		label string
-		work  *WorkState
+		work  *protocol.WorkState
 		view  issueCardView
 		env   map[string]string
 	}
 	entries := []entry{
 		{"queued next", issueTestWork(nil), view(func(v *issueCardView) { v.Position = 1; v.Board = &board }), nil},
 		{"queued 2nd", issueTestWork(nil), view(func(v *issueCardView) { v.Position = 2 }), nil},
-		{"queued 3rd retry", issueTestWork(func(w *WorkState) { w.Attempts = 1 }), view(func(v *issueCardView) { v.Position = 3; v.PoolLabel = "wq:default" }), nil},
+		{"queued 3rd retry", issueTestWork(func(w *protocol.WorkState) { w.Attempts = 1 }), view(func(v *issueCardView) { v.Position = 3; v.PoolLabel = "wq:default" }), nil},
 		{"queued 11th", issueTestWork(nil), view(func(v *issueCardView) { v.Position = 11 }), nil},
 		{"queued 22nd", issueTestWork(nil), view(func(v *issueCardView) { v.Position = 22 }), nil},
 		{"queued 113th", issueTestWork(nil), view(func(v *issueCardView) { v.Position = 113 }), nil},
@@ -117,28 +118,28 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 		{"waiting other repository", issueTestWork(nil), view(func(v *issueCardView) {
 			v.Blocker = &issueBlocker{Reason: "external_waiting", Resource: &other, Condition: "completed"}
 		}), nil},
-		{"payload title and description", issueTestWork(func(w *WorkState) {
+		{"payload title and description", issueTestWork(func(w *protocol.WorkState) {
 			w.Payload = json.RawMessage(`{"title":"Fix the parser","description":"Make the parser accept trailing commas, then rerun the suite.","task":"ignored"}`)
 		}), view(nil), nil},
-		{"long title and intent", issueTestWork(func(w *WorkState) {
+		{"long title and intent", issueTestWork(func(w *protocol.WorkState) {
 			payload, _ := json.Marshal(map[string]string{"title": long, "plan": long})
 			w.Payload = payload
 		}), view(nil), nil},
-		{"subject local", issueTestWork(func(w *WorkState) { w.Subject = &local }), view(nil), nil},
-		{"subject root", issueTestWork(func(w *WorkState) { w.NodeKey = "root"; w.Payload = json.RawMessage(`{}`) }), view(nil), nil},
-		{"named node", issueTestWork(func(w *WorkState) { w.Payload = json.RawMessage(`{"count":3}`) }), view(nil), nil},
-		{"continuation with handoff", issueTestWork(func(w *WorkState) {
+		{"subject local", issueTestWork(func(w *protocol.WorkState) { w.Subject = &local }), view(nil), nil},
+		{"subject root", issueTestWork(func(w *protocol.WorkState) { w.NodeKey = "root"; w.Payload = json.RawMessage(`{}`) }), view(nil), nil},
+		{"named node", issueTestWork(func(w *protocol.WorkState) { w.Payload = json.RawMessage(`{"count":3}`) }), view(nil), nil},
+		{"continuation with handoff", issueTestWork(func(w *protocol.WorkState) {
 			w.NodeKey = issueContinuation + parent
-			w.Continuation = &WorkContinuation{Route: "workqueue", Message: "Finish the remaining shards (3 of 8 done).\nThen report.", Remaining: 2}
+			w.Continuation = &protocol.WorkContinuation{Route: "workqueue", Message: "Finish the remaining shards (3 of 8 done).\nThen report.", Remaining: 2}
 			w.Payload = json.RawMessage(`{"title":"Rebuild the index"}`)
 		}), view(func(v *issueCardView) { v.ParentIssue = new("5") }), nil},
-		{"continuation untitled", issueTestWork(func(w *WorkState) {
+		{"continuation untitled", issueTestWork(func(w *protocol.WorkState) {
 			w.NodeKey = issueContinuation + parent
 			w.Payload = json.RawMessage(`{}`)
 		}), view(nil), nil},
-		{"steering and attempts", issueTestWork(func(w *WorkState) {
+		{"steering and attempts", issueTestWork(func(w *protocol.WorkState) {
 			w.Attempts = 2
-			w.Steering = []WorkSteering{{CommentID: "1", Message: "Prefer the smaller shards first."}, {CommentID: "2", Message: "Skip shard 4."}}
+			w.Steering = []protocol.WorkSteering{{CommentID: "1", Message: "Prefer the smaller shards first."}, {CommentID: "2", Message: "Skip shard 4."}}
 		}), view(func(v *issueCardView) {
 			v.Attempts = []issueEndedAttempt{
 				{Number: 1, Reason: "worker_failed", Message: new("The build timed out (exit 124)."), Run: &issueRun{RunID: "300", RunAttempt: 1}},
@@ -146,17 +147,17 @@ func issueCardCases(t *testing.T) ([]string, []issueCardCase) {
 				{Number: 3, Reason: "custom_reason"},
 			}
 		}), nil},
-		{"running bound", issueTestWork(func(w *WorkState) { w.State = "claimed"; w.Attempts = 1 }), view(func(v *issueCardView) {
+		{"running bound", issueTestWork(func(w *protocol.WorkState) { w.State = "claimed"; w.Attempts = 1 }), view(func(v *issueCardView) {
 			v.Run = &issueRun{RunID: "400", RunAttempt: 2}
-			v.Creator = &Actor{Role: "producer", Repository: "owner/repo", Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
+			v.Creator = &protocol.Actor{Role: "producer", Repository: "owner/repo", Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
 		}), nil},
-		{"running unbound", issueTestWork(func(w *WorkState) { w.State = "claimed" }), view(func(v *issueCardView) {
-			v.Creator = &Actor{Role: "administrator", Repository: "owner/repo"}
+		{"running unbound", issueTestWork(func(w *protocol.WorkState) { w.State = "claimed" }), view(func(v *issueCardView) {
+			v.Creator = &protocol.Actor{Role: "administrator", Repository: "owner/repo"}
 		}), nil},
-		{"done first try", issueTestWork(func(w *WorkState) { w.State = "completed" }), view(nil), nil},
-		{"done retry", issueTestWork(func(w *WorkState) { w.State = "completed"; w.Attempts = 2 }), view(nil), nil},
-		{"not planned", issueTestWork(func(w *WorkState) { w.State = "cancelled"; w.CancellationReason = "tracker_closed" }), view(nil), nil},
-		{"not planned unknown", issueTestWork(func(w *WorkState) { w.State = "cancelled"; w.CancellationReason = "operator_cleanup" }), view(nil), nil},
+		{"done first try", issueTestWork(func(w *protocol.WorkState) { w.State = "completed" }), view(nil), nil},
+		{"done retry", issueTestWork(func(w *protocol.WorkState) { w.State = "completed"; w.Attempts = 2 }), view(nil), nil},
+		{"not planned", issueTestWork(func(w *protocol.WorkState) { w.State = "cancelled"; w.CancellationReason = "tracker_closed" }), view(nil), nil},
+		{"not planned unknown", issueTestWork(func(w *protocol.WorkState) { w.State = "cancelled"; w.CancellationReason = "operator_cleanup" }), view(nil), nil},
 		{"engine attribution", issueTestWork(nil), view(nil), map[string]string{"GH_AW_ENGINE_ID": "copilot", "GH_AW_ENGINE_VERSION": "1.2.3", "GH_AW_ENGINE_MODEL": "gpt-5", "GH_AW_TRACKER_ID": "tracker-1", "GH_AW_WORKFLOW_NAME": "Queue projector"}},
 		{"routed attribution", issueTestWork(nil), view(nil), map[string]string{"GH_AW_MODEL_ROUTING_STATUS": "selected", "GH_AW_ENGINE_MODEL": "gpt-5", "GH_AW_ENGINE_MODEL_EFFORT": "high"}},
 		{"pending routing", issueTestWork(nil), view(nil), map[string]string{"GH_AW_MODEL_ROUTING_STATUS": "pending", "GH_AW_INFO_MODEL": "auto"}},
@@ -211,8 +212,8 @@ func TestDifferentialIssueCardBody(t *testing.T) {
 // JavaScript `Error: <message>` form.
 func issueOracleResult(t *testing.T, value any, err error) string {
 	t.Helper()
-	if err != nil && ErrorCode(err) == "" {
-		data, marshalErr := CanonicalValue(map[string]any{"ok": false, "code": "Error: " + err.Error()})
+	if err != nil && protocol.ErrorCode(err) == "" {
+		data, marshalErr := protocol.CanonicalValue(map[string]any{"ok": false, "code": "Error: " + err.Error()})
 		require.NoError(t, marshalErr)
 		return string(data)
 	}
@@ -231,28 +232,28 @@ type issueBoardCase struct {
 
 // issueBoardLedger holds every kanban lane: tracked, blocked, claimed, done and
 // cancelled Work, plus Work of another pool.
-func issueBoardLedger(t *testing.T) []QueueCommit {
+func issueBoardLedger(t *testing.T) []protocol.QueueCommit {
 	t.Helper()
-	first := testWork(t, "first", func(w *WorkDefinition) { w.Priority = 1 })
-	second := testWork(t, "second", func(w *WorkDefinition) {
-		w.DependsOn = []Dependency{{Kind: "work", WorkID: NodeID("graph", "first")}}
+	first := testWork(t, "first", func(w *protocol.WorkDefinition) { w.Priority = 1 })
+	second := testWork(t, "second", func(w *protocol.WorkDefinition) {
+		w.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: protocol.NodeID("graph", "first")}}
 	})
 	third := testWork(t, "third", nil)
-	fourth := testWork(t, "fourth", func(w *WorkDefinition) { w.Priority = 5 })
-	other := testWork(t, "other", func(w *WorkDefinition) { w.Pool = "batch"; w.GraphID = "batch" })
+	fourth := testWork(t, "fourth", func(w *protocol.WorkDefinition) { w.Priority = 5 })
+	other := testWork(t, "other", func(w *protocol.WorkDefinition) { w.Pool = "batch"; w.GraphID = "batch" })
 	log := testSubmit(t, nil, first, second, third, fourth, other)
-	tracker := Resource{Kind: "issue", Host: "github.com", Repository: "owner/repo", RepositoryID: "1", ResourceID: "5001", Number: "12"}
-	foreign := Resource{Kind: "issue", Host: "github.com", Repository: "other_org/repo.js", RepositoryID: "2", ResourceID: "5002", Number: "7"}
-	projector := Actor{Role: "projector", Repository: testRepository}
-	link := func(log []QueueCommit, workID string, resource Resource) []QueueCommit {
-		op := TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: resource}
-		return appendTestCommit(t, log, projector, "tracker_link", TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
+	tracker := protocol.Resource{Kind: "issue", Host: "github.com", Repository: "owner/repo", RepositoryID: "1", ResourceID: "5001", Number: "12"}
+	foreign := protocol.Resource{Kind: "issue", Host: "github.com", Repository: "other_org/repo.js", RepositoryID: "2", ResourceID: "5002", Number: "7"}
+	projector := protocol.Actor{Role: "projector", Repository: testRepository}
+	link := func(log []protocol.QueueCommit, workID string, resource protocol.Resource) []protocol.QueueCommit {
+		op := protocol.TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: resource}
+		return appendTestCommit(t, log, projector, "tracker_link", protocol.TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
 	}
 	log = link(log, third.WorkID, tracker)
 	log = link(log, fourth.WorkID, foreign)
-	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *DispatchParameters) { p.MaxClaims, p.MaxDispatches, p.Concurrency = 3, 3, 3 }))
+	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *protocol.DispatchParameters) { p.MaxClaims, p.MaxDispatches, p.Concurrency = 3, 3, 3 }))
 	require.Len(t, decision.Dispatches, 3)
-	_, err := replay(log)
+	_, err := protocol.Replay(log)
 	require.NoError(t, err)
 	// Complete the first dispatched Work, release the second (run_terminal), keep the third running.
 	for index, dispatchID := range decision.Dispatches {
@@ -260,18 +261,18 @@ func issueBoardLedger(t *testing.T) []QueueCommit {
 		worker := testWorker(strconv.Itoa(500+index), 1)
 		log = testBind(t, log, dispatchID, worker)
 		if index == 0 {
-			log = appendTestCommit(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
+			log = appendTestCommit(t, log, worker, "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
 			continue
 		}
 		if index == 2 {
 			continue
 		}
-		state, err := replay(log)
+		state, err := protocol.Replay(log)
 		require.NoError(t, err)
-		log = appendTestCommit(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, releaseOperations(state, dispatchID, "run_terminal", nil))
+		log = appendTestCommit(t, log, testReconciler, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, protocol.ReleaseOperations(state, dispatchID, "run_terminal", attemptsOf(nil)))
 	}
-	cancel := WorkCancellationOperation{Kind: "WorkCancellation", WorkID: second.WorkID, Reason: "operator"}
-	return appendTestCommit(t, log, testAdministrator, "cancel_work", CancelWorkParameters{WorkIDs: []string{second.WorkID}, Reason: "operator"}, mustOps(t, cancel))
+	cancel := protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: second.WorkID, Reason: "operator"}
+	return appendTestCommit(t, log, testAdministrator, "cancel_work", protocol.CancelWorkParameters{WorkIDs: []string{second.WorkID}, Reason: "operator"}, mustOps(t, cancel))
 }
 
 func TestDifferentialIssueBoardBody(t *testing.T) {
@@ -303,15 +304,15 @@ func TestDifferentialIssueBoardBody(t *testing.T) {
 }
 
 type issueCommentCase struct {
-	Kind         string             `json:"kind"`
-	Transactions []json.RawMessage  `json:"transactions,omitempty"`
-	WorkID       string             `json:"work_id,omitempty"`
-	Work         *WorkState         `json:"work,omitempty"`
-	Card         string             `json:"card,omitempty"`
-	Repository   string             `json:"repository,omitempty"`
-	MaxAttempts  int                `json:"max_attempts,omitempty"`
-	Env          map[string]string  `json:"env"`
-	Context      issueFooterContext `json:"context"`
+	Kind         string              `json:"kind"`
+	Transactions []json.RawMessage   `json:"transactions,omitempty"`
+	WorkID       string              `json:"work_id,omitempty"`
+	Work         *protocol.WorkState `json:"work,omitempty"`
+	Card         string              `json:"card,omitempty"`
+	Repository   string              `json:"repository,omitempty"`
+	MaxAttempts  int                 `json:"max_attempts,omitempty"`
+	Env          map[string]string   `json:"env"`
+	Context      issueFooterContext  `json:"context"`
 }
 
 func TestDifferentialIssueComments(t *testing.T) {
@@ -328,10 +329,10 @@ func TestDifferentialIssueComments(t *testing.T) {
 	labels := []string{"claim", "terminal done", "terminal retry", "terminal not planned", "terminal unknown", "orphan", "duplicate", "footer", "footer attributed", "footer missing provenance"}
 	cases := []issueCommentCase{
 		{Kind: "claim", Transactions: ledger, WorkID: work.WorkID, Repository: "owner/repo", MaxAttempts: 4, Env: env, Context: context},
-		{Kind: "terminal", Work: issueTestWork(func(w *WorkState) { w.State = "completed" }), Env: env, Context: context},
-		{Kind: "terminal", Work: issueTestWork(func(w *WorkState) { w.State = "completed"; w.Attempts = 1 }), Env: env, Context: context},
-		{Kind: "terminal", Work: issueTestWork(func(w *WorkState) { w.State = "cancelled"; w.CancellationReason = "attempts_exhausted" }), Env: env, Context: context},
-		{Kind: "terminal", Work: issueTestWork(func(w *WorkState) { w.State = "cancelled" }), Env: env, Context: context},
+		{Kind: "terminal", Work: issueTestWork(func(w *protocol.WorkState) { w.State = "completed" }), Env: env, Context: context},
+		{Kind: "terminal", Work: issueTestWork(func(w *protocol.WorkState) { w.State = "completed"; w.Attempts = 1 }), Env: env, Context: context},
+		{Kind: "terminal", Work: issueTestWork(func(w *protocol.WorkState) { w.State = "cancelled"; w.CancellationReason = "attempts_exhausted" }), Env: env, Context: context},
+		{Kind: "terminal", Work: issueTestWork(func(w *protocol.WorkState) { w.State = "cancelled" }), Env: env, Context: context},
 		{Kind: "orphan", WorkID: work.WorkID, Env: env, Context: context},
 		{Kind: "duplicate", WorkID: work.WorkID, Card: "41", Env: env, Context: context},
 		{Kind: "footer", Env: env, Context: context},

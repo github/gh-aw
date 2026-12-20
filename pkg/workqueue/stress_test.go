@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"os"
 	"os/exec"
@@ -149,8 +150,8 @@ func TestStress(t *testing.T) {
 
 func stressProtocolLimits() map[string]int {
 	return map[string]int{
-		"ledger_bytes": LedgerBytes, "operations": OperationsPerCommit, "graph_nodes": graphNodes, "pending_work": maxPendingWork,
-		"assignment_bytes": assignmentBytes, "checkpoint_after_lines": checkpointAfterLines, "retained_requests": retainedRequests, "claims_per_dispatch": 1,
+		"ledger_bytes": protocol.LedgerBytes, "operations": protocol.OperationsPerCommit, "graph_nodes": protocol.GraphNodes, "pending_work": protocol.MaxPendingWork,
+		"assignment_bytes": protocol.AssignmentBytes, "checkpoint_after_lines": protocol.CheckpointAfterLines, "retained_requests": protocol.RetainedRequests, "claims_per_dispatch": 1,
 	}
 }
 
@@ -158,12 +159,12 @@ func requireStressProtocolLimits(t *testing.T) {
 	t.Helper()
 	require.Equal(t, map[string]int{
 		"ledger_bytes": 64 * 1024 * 1024, "operations": 256, "graph_nodes": 4096, "pending_work": 4096,
-		"assignment_bytes": assignmentBytes, "checkpoint_after_lines": 512, "retained_requests": 4096, "claims_per_dispatch": 1,
+		"assignment_bytes": protocol.AssignmentBytes, "checkpoint_after_lines": 512, "retained_requests": 4096, "claims_per_dispatch": 1,
 	}, stressProtocolLimits())
 }
 
 // stressActor is a publishing actor as a production job builds it from its context.
-func stressActor(role, runID string, runAttempt int, workflow string) Actor {
+func stressActor(role, runID string, runAttempt int, workflow string) protocol.Actor {
 	if runID == "" {
 		runID = "100"
 	}
@@ -176,13 +177,13 @@ func stressActor(role, runID string, runAttempt int, workflow string) Actor {
 			workflow = stressWorkerWorkflow
 		}
 	}
-	return Actor{Role: role, Repository: stressRepository, Workflow: workflow, RunID: runID, RunAttempt: runAttempt}
+	return protocol.Actor{Role: role, Repository: stressRepository, Workflow: workflow, RunID: runID, RunAttempt: runAttempt}
 }
 
 // stressPolicy is the compiled policy a dispatcher lock carries, checked by the production validator.
 func stressPolicy(t *testing.T, pools map[string]PoolEnv) *PolicyEnv {
 	t.Helper()
-	policy := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: maxPendingWork, EffectScope: stressRepository, Workers: []string{stressWorkerID}, Pools: pools}
+	policy := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: protocol.MaxPendingWork, EffectScope: stressRepository, Workers: []string{stressWorkerID}, Pools: pools}
 	require.NoError(t, ValidatePolicyEnv(policy))
 	return &policy
 }
@@ -198,14 +199,14 @@ func stressRetainedPolicy(t *testing.T) *PolicyEnv {
 }
 
 // stressDispatchParameters are dispatch_next parameters as dispatchQueueIntent derives them.
-func stressDispatchParameters(policy *PolicyEnv, pool string, maxClaims int) DispatchParameters {
-	return DispatchParameters{Pool: pool, MaxClaims: maxClaims, MaxDispatches: maxClaims, Concurrency: policy.Pools[pool].Concurrency, Profiles: map[string]DispatchProfile{stressWorkerID: {Workflow: stressWorkerWorkflow}}}
+func stressDispatchParameters(policy *PolicyEnv, pool string, maxClaims int) protocol.DispatchParameters {
+	return protocol.DispatchParameters{Pool: pool, MaxClaims: maxClaims, MaxDispatches: maxClaims, Concurrency: policy.Pools[pool].Concurrency, Profiles: map[string]protocol.DispatchProfile{stressWorkerID: {Workflow: stressWorkerWorkflow}}}
 }
 
-func stressOps(values ...any) ([]Operation, error) {
-	operations := make([]Operation, 0, len(values))
+func stressOps(values ...any) ([]protocol.Operation, error) {
+	operations := make([]protocol.Operation, 0, len(values))
 	for _, value := range values {
-		operation, err := Op(value)
+		operation, err := protocol.Op(value)
 		if err != nil {
 			return nil, err
 		}
@@ -290,7 +291,7 @@ func (h *stressHost) persist(branch, head, content, message string) error {
 	if err != nil {
 		return err
 	}
-	tree, err := h.git("100644 blob "+blob+"\t"+FileName+"\n", "mktree")
+	tree, err := h.git("100644 blob "+blob+"\t"+protocol.FileName+"\n", "mktree")
 	if err != nil {
 		return err
 	}
@@ -547,11 +548,11 @@ func runAll[T any](ctx context.Context, workers int, jobs []func(ctx context.Con
 
 // publish publishes through the production store; each store call re-plans against every
 // re-read head, and a request already committed is recovered.
-func (s *stressSimulator) publish(ctx context.Context, worker int, branch string, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
+func (s *stressSimulator) publish(ctx context.Context, worker int, branch string, actor protocol.Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
 	s.counters.publicationCalls.Add(1)
 	for round := 1; ; round++ {
 		plans := 0
-		published, err := s.host.branch(branch).Publish(ctx, actor, kind, parameters, func(state Projection, request Request) ([]Operation, error) {
+		published, err := s.host.branch(branch).Publish(ctx, actor, kind, parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
 			plans++
 			return operationsFor(state, request)
 		})
@@ -564,7 +565,7 @@ func (s *stressSimulator) publish(ctx context.Context, worker int, branch string
 			}
 			return published, nil
 		}
-		if ErrorCode(err) != "cas_exhausted" || round == stressPublicationRounds {
+		if protocol.ErrorCode(err) != "cas_exhausted" || round == stressPublicationRounds {
 			return Publication{}, err
 		}
 		s.counters.casExhaustedRetries.Add(1)
@@ -581,12 +582,12 @@ func (s *stressSimulator) read(ctx context.Context, branch string) (Snapshot, er
 }
 
 // refused requires replay to refuse operations from actor against state with one of codes; nothing is written.
-func (s *stressSimulator) refused(state Projection, actor Actor, kind string, parameters any, operations []Operation, codes ...string) error {
-	request, err := NewRequest(kind, actor, parameters)
+func (s *stressSimulator) refused(state protocol.Projection, actor protocol.Actor, kind string, parameters any, operations []protocol.Operation, codes ...string) error {
+	request, err := protocol.NewRequest(kind, actor, parameters)
 	if err == nil {
-		_, err = AppendCommit(state, BuildCommit(state, actor, request, operations, stressAt))
+		_, err = protocol.AppendCommit(state, protocol.BuildCommit(state, actor, request, operations, stressAt))
 	}
-	if !slices.Contains(codes, ErrorCode(err)) {
+	if !slices.Contains(codes, protocol.ErrorCode(err)) {
 		return fmt.Errorf("%s %s by %s %s: expected %v, got %v", kind, operations, actor.Role, actor.RunID, codes, err)
 	}
 	s.counters.bindingChecks.Add(1)
@@ -612,10 +613,10 @@ func stressNodes(job stressSubmitJob) (any, error) {
 		// Mixed priorities exercise priority and FIFO.
 		nodes = append(nodes, map[string]any{"graph_id": job.graph, "node_key": fmt.Sprintf("item-%d", index), "pool": "default", "priority": 1 + (index*7)%5, "payload": map[string]any{"item": index}})
 	}
-	return genericValue(map[string]any{"nodes": nodes})
+	return protocol.GenericValue(map[string]any{"nodes": nodes})
 }
 
-func stressPendingWork(state Projection, pool string) int {
+func stressPendingWork(state protocol.Projection, pool string) int {
 	count := 0
 	for _, work := range state.Works {
 		if work.Pool == pool && (work.State == "available" || work.State == "claimed") {
@@ -640,7 +641,7 @@ func (s *stressSimulator) submit(ctx context.Context, worker int, job stressSubm
 		ids = append(ids, work["work_id"].(string))
 	}
 	first := true
-	published, err := s.publish(ctx, worker, job.branch, stressActor("producer", "", 0, ""), "submit", WorkIDsParameters{WorkIDs: ids}, func(state Projection, _ Request) ([]Operation, error) {
+	published, err := s.publish(ctx, worker, job.branch, stressActor("producer", "", 0, ""), "submit", protocol.WorkIDsParameters{WorkIDs: ids}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		if job.barrier != nil && first {
 			first = false
 			if err := job.barrier.arrive(ctx, job.barrierKey); err != nil {
@@ -654,7 +655,7 @@ func (s *stressSimulator) submit(ctx context.Context, worker int, job stressSubm
 			}
 		}
 		if stressPendingWork(state, "default")+len(fresh) > s.policy.PendingLimit {
-			return nil, queueError("work_queue_pending_limit", "work_queue_pending_limit: pool default would exceed %d", s.policy.PendingLimit)
+			return nil, protocol.QueueError("work_queue_pending_limit", "work_queue_pending_limit: pool default would exceed %d", s.policy.PendingLimit)
 		}
 		return stressOps(fresh...)
 	})
@@ -669,11 +670,11 @@ func (s *stressSimulator) submit(ctx context.Context, worker int, job stressSubm
 
 type stressGrant struct {
 	branch, runID string
-	parameters    DispatchParameters
+	parameters    protocol.DispatchParameters
 }
 
 type stressDecision struct {
-	assignments []Assignment
+	assignments []protocol.Assignment
 	reason      string
 	recovered   bool
 }
@@ -681,8 +682,8 @@ type stressDecision struct {
 // dispatch is one dispatcher run's dispatch_next: one Claim per Dispatch, planned against every re-read head.
 func (s *stressSimulator) dispatch(ctx context.Context, worker int, grant stressGrant) (stressDecision, error) {
 	reason := ""
-	published, err := s.publish(ctx, worker, grant.branch, stressActor("dispatcher", grant.runID, 0, ""), "dispatch_next", grant.parameters, func(state Projection, request Request) ([]Operation, error) {
-		decision, err := PlanDispatch(state, grant.parameters, request.ID)
+	published, err := s.publish(ctx, worker, grant.branch, stressActor("dispatcher", grant.runID, 0, ""), "dispatch_next", grant.parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
+		decision, err := protocol.PlanDispatch(state, grant.parameters, request.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -702,7 +703,7 @@ func (s *stressSimulator) dispatch(ctx context.Context, worker int, grant stress
 			if published.State.Dispatches[id].RequestID != published.RequestID {
 				continue
 			}
-			assignment, err := AssignmentForDispatch(published.State, id)
+			assignment, err := protocol.AssignmentForDispatch(published.State, id)
 			if err != nil {
 				return stressDecision{}, err
 			}
@@ -714,7 +715,7 @@ func (s *stressSimulator) dispatch(ctx context.Context, worker int, grant stress
 
 type stressLifecycleJob struct {
 	branch     string
-	assignment Assignment
+	assignment protocol.Assignment
 }
 
 type stressLifecycleResult struct {
@@ -724,17 +725,17 @@ type stressLifecycleResult struct {
 	launchedRunID string
 }
 
-func stressDispatchIDParameters(dispatchID string) DispatchIDParameters {
-	return DispatchIDParameters{DispatchID: dispatchID}
+func stressDispatchIDParameters(dispatchID string) protocol.DispatchIDParameters {
+	return protocol.DispatchIDParameters{DispatchID: dispatchID}
 }
 
 // refuseDuplicateRun refuses a launched run that is not the Dispatch's recorded launch.
-func (s *stressSimulator) refuseDuplicateRun(job stressLifecycleJob, state Projection, runID string) (stressLifecycleResult, error) {
+func (s *stressSimulator) refuseDuplicateRun(job stressLifecycleJob, state protocol.Projection, runID string) (stressLifecycleResult, error) {
 	recorded := state.Dispatches[job.assignment.DispatchID]
 	if err := stressCheck(recorded.Launch != nil && recorded.Launch.RunID != runID, "duplicate run must not be the recorded launch"); err != nil {
 		return stressLifecycleResult{}, err
 	}
-	bound, err := stressOps(BoundOperation{Kind: "Bound", DispatchID: recorded.DispatchID, RunID: runID, RunAttempt: 1})
+	bound, err := stressOps(protocol.BoundOperation{Kind: "Bound", DispatchID: recorded.DispatchID, RunID: runID, RunAttempt: 1})
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
@@ -775,11 +776,11 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 		return stressLifecycleResult{}, err
 	}
 	launcher := stressActor("dispatcher", reserved.ReservedBy.RunID, reserved.ReservedBy.RunAttempt, "")
-	launched, err := s.publish(ctx, worker, job.branch, launcher, "launch", stressDispatchIDParameters(dispatchID), func(state Projection, _ Request) ([]Operation, error) {
+	launched, err := s.publish(ctx, worker, job.branch, launcher, "launch", stressDispatchIDParameters(dispatchID), func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		if dispatch := state.Dispatches[dispatchID]; dispatch == nil || dispatch.State != "reserved" {
 			return nil, nil
 		}
-		return stressOps(DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: evidence.RunID, Revision: evidence.Revision})
+		return stressOps(protocol.DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: evidence.RunID, Revision: evidence.Revision})
 	})
 	if err != nil {
 		return stressLifecycleResult{}, err
@@ -815,16 +816,16 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 	for field, value := range map[string]any{"head_sha": strings.Repeat("f", 40), "path": stressPublisherWorkflow, "event": "push", "id": json.Number(strconv.Itoa(runNumber + 1))} {
 		forged := cloneStressRun(run)
 		forged[field] = value
-		if _, err := verifyLaunchedRun(forged, expected); ErrorCode(err) != launchUnverified {
+		if _, err := verifyLaunchedRun(forged, expected); protocol.ErrorCode(err) != launchUnverified {
 			return stressLifecycleResult{}, fmt.Errorf("forged %s was not refused: %v", field, err)
 		}
 		s.counters.bindingChecks.Add(1)
 	}
-	bound, err := s.publish(ctx, worker, job.branch, worker1, "bind", stressDispatchIDParameters(dispatchID), func(state Projection, _ Request) ([]Operation, error) {
+	bound, err := s.publish(ctx, worker, job.branch, worker1, "bind", stressDispatchIDParameters(dispatchID), func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		if current := state.Dispatches[dispatchID]; current.State == "bound" && current.Run != nil && current.Run.RunID == runID && current.Run.RunAttempt == 1 {
 			return nil, nil
 		}
-		return stressOps(BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
+		return stressOps(protocol.BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
 	})
 	if err != nil {
 		return stressLifecycleResult{}, err
@@ -833,15 +834,15 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 	if err := stressCheck(state.Dispatches[dispatchID].State == "bound", "the Dispatch must be bound"); err != nil {
 		return stressLifecycleResult{}, err
 	}
-	assignment, err := AssignmentForDispatch(state, dispatchID)
+	assignment, err := protocol.AssignmentForDispatch(state, dispatchID)
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	got, err := CanonicalValue(assignment)
+	got, err := protocol.CanonicalValue(assignment)
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	want, err := CanonicalValue(job.assignment)
+	want, err := protocol.CanonicalValue(job.assignment)
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
@@ -849,38 +850,38 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 		return stressLifecycleResult{}, err
 	}
 	member := assignment.Claims[0]
-	completion := func(handle string, effects json.RawMessage) ([]Operation, error) {
-		return stressOps(CompletionOperation{Kind: "Completion", WorkID: member.WorkID, ClaimID: member.ClaimID, DispatchID: dispatchID, ClaimHandle: handle, Effects: effects})
+	completion := func(handle string, effects json.RawMessage) ([]protocol.Operation, error) {
+		return stressOps(protocol.CompletionOperation{Kind: "Completion", WorkID: member.WorkID, ClaimID: member.ClaimID, DispatchID: dispatchID, ClaimHandle: handle, Effects: effects})
 	}
 	empty := json.RawMessage("[]")
 	parameters := stressDispatchIDParameters(dispatchID)
 	type refusal struct {
-		state      Projection
-		actor      Actor
+		state      protocol.Projection
+		actor      protocol.Actor
 		kind       string
-		operations func() ([]Operation, error)
+		operations func() ([]protocol.Operation, error)
 		code       string
 	}
-	boundBy := func(id string) func() ([]Operation, error) {
-		return func() ([]Operation, error) {
-			return stressOps(BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: id, RunAttempt: 1})
+	boundBy := func(id string) func() ([]protocol.Operation, error) {
+		return func() ([]protocol.Operation, error) {
+			return stressOps(protocol.BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: id, RunAttempt: 1})
 		}
 	}
-	completed := func(handle string) func() ([]Operation, error) {
-		return func() ([]Operation, error) { return completion(handle, empty) }
+	completed := func(handle string) func() ([]protocol.Operation, error) {
+		return func() ([]protocol.Operation, error) { return completion(handle, empty) }
 	}
 	// Only this run attempt of the dispatched workflow may bind or settle the Claim.
 	rerun := stressActor("worker", runID, 2, "")
-	rebindOperations, err := stressOps(BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 2})
+	rebindOperations, err := stressOps(protocol.BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 2})
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	rebindRequest, err := NewRequest("bind", rerun, parameters)
+	rebindRequest, err := protocol.NewRequest("bind", rerun, parameters)
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
 	// A monotone rerun may rebind; the superseded attempt then cannot complete.
-	rebound, err := AppendCommit(state, BuildCommit(state, rerun, rebindRequest, rebindOperations, stressAt))
+	rebound, err := protocol.AppendCommit(state, protocol.BuildCommit(state, rerun, rebindRequest, rebindOperations, stressAt))
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
@@ -910,7 +911,7 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	finished, err := s.publish(ctx, worker, job.branch, worker1, "finish", parameters, func(current Projection, _ Request) ([]Operation, error) {
+	finished, err := s.publish(ctx, worker, job.branch, worker1, "finish", parameters, func(current protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		claim := current.OpenClaim(current.Dispatches[dispatchID])
 		if claim == nil || claim.ClaimID != member.ClaimID {
 			return nil, nil
@@ -924,18 +925,18 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 		return stressLifecycleResult{}, err
 	}
 	// A settled Dispatch has no assignment and nothing for maintenance to release.
-	settled, err := AssignmentForDispatch(finished.State, dispatchID)
+	settled, err := protocol.AssignmentForDispatch(finished.State, dispatchID)
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	if err := stressCheck(len(settled.Claims) == 0 && len(releaseOperations(finished.State, dispatchID, "run_terminal", s.policy)) == 0, "a settled Dispatch must have no assignment and nothing to release"); err != nil {
+	if err := stressCheck(len(settled.Claims) == 0 && len(protocol.ReleaseOperations(finished.State, dispatchID, "run_terminal", attemptsOf(s.policy))) == 0, "a settled Dispatch must have no assignment and nothing to release"); err != nil {
 		return stressLifecycleResult{}, err
 	}
-	release, err := stressOps(ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "run_terminal"})
+	release, err := stressOps(protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "run_terminal"})
 	if err != nil {
 		return stressLifecycleResult{}, err
 	}
-	if err := s.refused(finished.State, stressActor("reconciler", "", 0, ""), "release", ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, release, "dispatch_state_conflict"); err != nil {
+	if err := s.refused(finished.State, stressActor("reconciler", "", 0, ""), "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "run_terminal"}, release, "dispatch_state_conflict"); err != nil {
 		return stressLifecycleResult{}, err
 	}
 	if err := s.host.settleRun(runID, "success"); err != nil {
@@ -956,18 +957,18 @@ func (s *stressSimulator) lifecycle(ctx context.Context, worker int, job stressL
 
 // stressDigest digests the queue's entities record by record; log position (tip, commit
 // ordinal, request set) is excluded, so a checkpoint restore of the same projection agrees.
-func stressDigest(state Projection) (string, error) {
-	data, err := SerializeProjection(state)
+func stressDigest(state protocol.Projection) (string, error) {
+	data, err := protocol.SerializeProjection(state)
 	if err != nil {
 		return "", err
 	}
-	value, err := decodeStrict(data)
+	value, err := protocol.DecodeStrict(data)
 	if err != nil {
 		return "", err
 	}
 	projection := value.(map[string]any)
 	hash := sha256.New()
-	repository, err := canonicalGeneric(projection["repository"])
+	repository, err := protocol.CanonicalGeneric(projection["repository"])
 	if err != nil {
 		return "", err
 	}
@@ -982,11 +983,11 @@ func stressDigest(state Projection) (string, error) {
 				}
 			}
 		}) {
-			name, err := canonicalGeneric(key)
+			name, err := protocol.CanonicalGeneric(key)
 			if err != nil {
 				return "", err
 			}
-			record, err := canonicalGeneric(records[key])
+			record, err := protocol.CanonicalGeneric(records[key])
 			if err != nil {
 				return "", err
 			}
@@ -1007,11 +1008,11 @@ func sameStressRecord(actual, expected any, message string) error {
 	if actual == nil || (fmt.Sprint(actual) == "<nil>") {
 		return errors.New(message)
 	}
-	got, err := CanonicalValue(actual)
+	got, err := protocol.CanonicalValue(actual)
 	if err != nil {
 		return err
 	}
-	want, err := CanonicalValue(expected)
+	want, err := protocol.CanonicalValue(expected)
 	if err != nil {
 		return err
 	}
@@ -1021,7 +1022,7 @@ func sameStressRecord(actual, expected any, message string) error {
 // assertBoundedCheckpoint is an independent oracle for one Checkpoint commit of before (the
 // projection it folds): it keeps every live record and what a live record still reads, nothing
 // else, and only the request window of the folded log.
-func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressBounded, error) {
+func assertBoundedCheckpoint(before protocol.Projection, checkpoint protocol.QueueCommit) (stressBounded, error) {
 	if len(checkpoint.Operations) != 1 {
 		return stressBounded{}, errors.New("a checkpoint carries one operation")
 	}
@@ -1038,14 +1039,14 @@ func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressB
 	if err := stressCheck(operation.Kind == "Checkpoint" && operation.PriorTip == before.Tip, "the checkpoint must fold before's tip"); err != nil {
 		return stressBounded{}, err
 	}
-	restored, err := replay([]QueueCommit{checkpoint})
+	restored, err := protocol.Replay([]protocol.QueueCommit{checkpoint})
 	if err != nil {
 		return stressBounded{}, err
 	}
 	// Nothing a future commit reads is lost: non-terminal Work and their Work predecessors.
 	reads := map[string]bool{}
 	for _, work := range before.Works {
-		if terminalWork(work) {
+		if protocol.TerminalWork(work) {
 			continue
 		}
 		reads[work.WorkID] = true
@@ -1075,7 +1076,7 @@ func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressB
 		}
 		for _, edge := range work.DependsOn {
 			if edge.Kind != "work" {
-				gates[gateKey(*edge.Resource, edge.Condition)] = true
+				gates[protocol.GateKey(*edge.Resource, edge.Condition)] = true
 			}
 		}
 	}
@@ -1116,11 +1117,11 @@ func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressB
 	}
 	// Request window: the most recent RetainedRequests of the folded log, never inherited ones.
 	requests := operation.State.Requests
-	if len(requests) > retainedRequests {
-		return stressBounded{}, fmt.Errorf("checkpoint retains %d > %d request IDs", len(requests), retainedRequests)
+	if len(requests) > protocol.RetainedRequests {
+		return stressBounded{}, fmt.Errorf("checkpoint retains %d > %d request IDs", len(requests), protocol.RetainedRequests)
 	}
 	window := []string{}
-	for _, commit := range before.Transactions[max(0, len(before.Transactions)-retainedRequests):] {
+	for _, commit := range before.Transactions[max(0, len(before.Transactions)-protocol.RetainedRequests):] {
 		window = append(window, commit.Request.ID)
 	}
 	slices.Sort(window)
@@ -1130,7 +1131,7 @@ func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressB
 	if err := stressCheck(len(restored.Requests) == len(requests)+1, "the checkpoint's own request joins its window"); err != nil {
 		return stressBounded{}, err
 	}
-	line, err := CanonicalValue(checkpoint)
+	line, err := protocol.CanonicalValue(checkpoint)
 	if err != nil {
 		return stressBounded{}, err
 	}
@@ -1138,17 +1139,17 @@ func assertBoundedCheckpoint(before Projection, checkpoint QueueCommit) (stressB
 }
 
 // verifiedCheckpoint builds a Checkpoint of state, strictly re-reads its bytes as persisted, and checks it is bounded.
-func verifiedCheckpoint(state Projection, actor Actor) (stressBounded, error) {
-	commit, err := CheckpointCommit(state, actor, stressAt)
+func verifiedCheckpoint(state protocol.Projection, actor protocol.Actor) (stressBounded, error) {
+	commit, err := protocol.CheckpointCommit(state, actor, stressAt)
 	if err != nil {
 		return stressBounded{}, err
 	}
-	line, err := CanonicalValue(commit)
+	line, err := protocol.CanonicalValue(commit)
 	if err != nil {
 		return stressBounded{}, err
 	}
 	line = append(line, '\n')
-	replayed, err := ReplayLedger(line)
+	replayed, err := protocol.ReplayLedger(line)
 	if err != nil {
 		return stressBounded{}, err
 	}
@@ -1160,8 +1161,8 @@ func verifiedCheckpoint(state Projection, actor Actor) (stressBounded, error) {
 }
 
 type stressCold struct {
-	history         Projection
-	state           Projection
+	history         protocol.Projection
+	state           protocol.Projection
 	ledgerBytes     int
 	bounded         stressBounded
 	coldReplayMs    int64
@@ -1179,12 +1180,12 @@ func (s *stressSimulator) coldAndCheckpoint(t *testing.T, ctx context.Context, b
 	coldReplay := time.Since(started).Milliseconds()
 	digest, err := stressDigest(cold.State)
 	require.NoError(t, err)
-	stored, err := s.host.git("", "cat-file", "blob", cold.Head+":"+FileName)
+	stored, err := s.host.git("", "cat-file", "blob", cold.Head+":"+protocol.FileName)
 	require.NoError(t, err)
-	serialized, err := Serialize(cold.State.Transactions)
+	serialized, err := protocol.Serialize(cold.State.Transactions)
 	require.NoError(t, err)
 	require.Equal(t, strings.TrimSpace(string(serialized)), stored, "the ledger must hold canonical commits in causal order")
-	replayed, err := replay(cold.State.Transactions)
+	replayed, err := protocol.Replay(cold.State.Transactions)
 	require.NoError(t, err)
 	again, err := stressDigest(replayed)
 	require.NoError(t, err)
@@ -1203,9 +1204,9 @@ func (s *stressSimulator) coldAndCheckpoint(t *testing.T, ctx context.Context, b
 	require.NoError(t, err)
 	require.Equal(t, len(restored.Data), bounded.Bytes)
 	parameters := stressDispatchParameters(s.policy, "default", 1)
-	request, err := NewRequest("dispatch_next", stressActor("dispatcher", "1", 0, ""), parameters)
+	request, err := protocol.NewRequest("dispatch_next", stressActor("dispatcher", "1", 0, ""), parameters)
 	require.NoError(t, err)
-	selection, err := PlanDispatch(restored.State, parameters, request.ID)
+	selection, err := protocol.PlanDispatch(restored.State, parameters, request.ID)
 	require.NoError(t, err)
 	return stressCold{history: cold.State, state: restored.State, ledgerBytes: len(cold.Data), bounded: bounded, coldReplayMs: coldReplay, checkpointMs: checkpointMs, selectionReason: selection.Reason}
 }
@@ -1213,12 +1214,12 @@ func (s *stressSimulator) coldAndCheckpoint(t *testing.T, ctx context.Context, b
 // assertStressDispatchOrder is an independent oracle for every dispatch_next commit: against
 // the projection just before it, Claims follow priority then causal FIFO among available Work,
 // stop at pool concurrency or the request budget, and each Claim is its own Dispatch.
-func assertStressDispatchOrder(t *testing.T, transactions []QueueCommit) {
+func assertStressDispatchOrder(t *testing.T, transactions []protocol.QueueCommit) {
 	t.Helper()
-	state := NewProjection()
+	state := protocol.NewProjection()
 	for _, commit := range transactions {
 		if commit.Request.Kind == "dispatch_next" {
-			var parameters DispatchParameters
+			var parameters protocol.DispatchParameters
 			require.NoError(t, json.Unmarshal(commit.Request.Parameters, &parameters))
 			occupied := 0
 			for _, claim := range state.Claims {
@@ -1226,13 +1227,13 @@ func assertStressDispatchOrder(t *testing.T, transactions []QueueCommit) {
 					occupied++
 				}
 			}
-			candidates := []*WorkState{}
+			candidates := []*protocol.WorkState{}
 			for _, work := range state.Works {
 				if _, profiled := parameters.Profiles[work.WorkerProfile]; work.Pool == parameters.Pool && work.State == "available" && profiled {
 					candidates = append(candidates, work)
 				}
 			}
-			slices.SortFunc(candidates, func(a, b *WorkState) int {
+			slices.SortFunc(candidates, func(a, b *protocol.WorkState) int {
 				if a.Priority != b.Priority {
 					return a.Priority - b.Priority
 				}
@@ -1251,7 +1252,7 @@ func assertStressDispatchOrder(t *testing.T, transactions []QueueCommit) {
 			}
 			claimed, dispatches := []string{}, map[string]bool{}
 			for _, raw := range commit.Operations {
-				var operation ClaimOperation
+				var operation protocol.ClaimOperation
 				require.NoError(t, json.Unmarshal(raw, &operation))
 				if operation.Kind == "Claim" {
 					claimed = append(claimed, operation.WorkID)
@@ -1261,13 +1262,13 @@ func assertStressDispatchOrder(t *testing.T, transactions []QueueCommit) {
 			require.Equal(t, expected, claimed, "Claims departed from priority/FIFO order under the pool limit")
 			require.Len(t, dispatches, len(claimed), "a Dispatch carries exactly one Claim")
 		}
-		next, err := AppendCommit(state, commit)
+		next, err := protocol.AppendCommit(state, commit)
 		require.NoError(t, err)
 		state = next
 	}
 }
 
-func assertStressLifecycle(t *testing.T, state Projection, host *stressHost, graph string, start, count int) int {
+func assertStressLifecycle(t *testing.T, state protocol.Projection, host *stressHost, graph string, start, count int) int {
 	t.Helper()
 	require.Len(t, state.Works, count, "lost or duplicated Work")
 	require.Len(t, state.Claims, count, "lost or duplicated Claim")
@@ -1280,9 +1281,9 @@ func assertStressLifecycle(t *testing.T, state Projection, host *stressHost, gra
 	defer host.mu.Unlock()
 	expected := map[string]bool{}
 	for index := range count {
-		expected[NodeID(graph, fmt.Sprintf("item-%d", start+index))] = true
+		expected[protocol.NodeID(graph, fmt.Sprintf("item-%d", start+index))] = true
 	}
-	receiptOf := func(work *WorkState) map[string]string {
+	receiptOf := func(work *protocol.WorkState) map[string]string {
 		var effects []struct {
 			Receipt string `json:"receipt"`
 		}
@@ -1308,7 +1309,7 @@ func assertStressLifecycle(t *testing.T, state Projection, host *stressHost, gra
 		require.NotNil(t, dispatch.Launch)
 		require.Contains(t, launches, dispatch.Launch.RunID, "recorded launch is not a POSTed run")
 		require.Equal(t, host.ref, dispatch.Launch.Revision)
-		require.Equal(t, &RunBinding{RunID: dispatch.Launch.RunID, RunAttempt: 1}, dispatch.Run, "only the recorded launch binds")
+		require.Equal(t, &protocol.RunBinding{RunID: dispatch.Launch.RunID, RunAttempt: 1}, dispatch.Run, "only the recorded launch binds")
 		run := host.runs[dispatch.Launch.RunID]
 		require.Equal(t, "completed", run["status"])
 		require.Equal(t, "success", run["conclusion"])
@@ -1424,7 +1425,7 @@ func runStressLifecycle(t *testing.T, ctx context.Context, options stressOptions
 			}
 			decisions, err := runAll(ctx, options.workers, stressGrantJobs(simulator, grants))
 			require.NoError(t, err)
-			assignments := []Assignment{}
+			assignments := []protocol.Assignment{}
 			for position, decision := range decisions {
 				// A grant that found the pool full commits nothing; replay a committed one.
 				if firstGrant == nil && len(decision.assignments) > 0 {
@@ -1488,7 +1489,7 @@ func runStressLifecycle(t *testing.T, ctx context.Context, options stressOptions
 			"ledger_bytes": cold.ledgerBytes, "checkpoint_bytes": cold.bounded.Bytes, "checkpoint_requests": cold.bounded.Requests, "checkpoint_works": cold.bounded.Works,
 			"cold_replay_ms": cold.coldReplayMs, "checkpoint_ms": cold.checkpointMs, "transactions": len(cold.history.Transactions), "dispatches": len(cold.history.Dispatches), "duplicate_runs": duplicateRuns})
 		require.Zero(t, cold.bounded.Works, "the checkpoint folds every completed Work")
-		require.Equal(t, min(len(cold.history.Transactions), retainedRequests), cold.bounded.Requests, "a short log keeps its whole request window")
+		require.Equal(t, min(len(cold.history.Transactions), protocol.RetainedRequests), cold.bounded.Requests, "a short log keeps its whole request window")
 		start += count
 		// Retire only fully verified fixtures.
 		host.mustGit(t, "", "fsck", "--strict", "--no-dangling")
@@ -1542,8 +1543,8 @@ func runStressSaturation(t *testing.T, ctx context.Context, options stressOption
 		attempted += size
 		_, err := runAll(ctx, options.workers, stressSubmitJobs(simulator, []stressSubmitJob{{branch: branch, graph: fmt.Sprintf("%s-%d", graph, accepted), start: accepted, count: size}}))
 		if err != nil {
-			require.Contains(t, stressAdmissionRefusals, ErrorCode(err), err.Error())
-			saturation = map[string]any{"code": ErrorCode(err), "message": err.Error(), "accepted": accepted, "refused_batch": size, "attempted": attempted, "not_attempted": options.items - attempted}
+			require.Contains(t, stressAdmissionRefusals, protocol.ErrorCode(err), err.Error())
+			saturation = map[string]any{"code": protocol.ErrorCode(err), "message": err.Error(), "accepted": accepted, "refused_batch": size, "attempted": attempted, "not_attempted": options.items - attempted}
 			break
 		}
 		accepted += size
@@ -1552,18 +1553,18 @@ func runStressSaturation(t *testing.T, ctx context.Context, options stressOption
 		// The replay engine enforces the protocol's pending ceiling even if a publisher skipped the policy check.
 		snapshot, err := simulator.read(ctx, branch)
 		require.NoError(t, err)
-		value, err := genericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": branch + "-ceiling", "node_key": "over", "payload": map[string]any{}}}})
+		value, err := protocol.GenericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": branch + "-ceiling", "node_key": "over", "payload": map[string]any{}}}})
 		require.NoError(t, err)
 		works, err := normalizeSubmitParameters(value, simulator.policy)
 		require.NoError(t, err)
 		producer := stressActor("producer", "", 0, "")
-		request, err := NewRequest("submit", producer, WorkIDsParameters{WorkIDs: []string{works[0]["work_id"].(string)}})
+		request, err := protocol.NewRequest("submit", producer, protocol.WorkIDsParameters{WorkIDs: []string{works[0]["work_id"].(string)}})
 		require.NoError(t, err)
 		operations, err := stressOps(works[0])
 		require.NoError(t, err)
-		_, err = AppendCommit(snapshot.State, BuildCommit(snapshot.State, producer, request, operations, stressAt))
+		_, err = protocol.AppendCommit(snapshot.State, protocol.BuildCommit(snapshot.State, producer, request, operations, stressAt))
 		require.Error(t, err, "replay admitted Work beyond the protocol pending ceiling")
-		saturation["replay_ceiling"] = map[string]any{"code": ErrorCode(err), "message": err.Error()}
+		saturation["replay_ceiling"] = map[string]any{"code": protocol.ErrorCode(err), "message": err.Error()}
 	}
 	cold := simulator.coldAndCheckpoint(t, ctx, branch)
 	require.Len(t, cold.state.Works, accepted)
@@ -1590,18 +1591,18 @@ func runStressSaturation(t *testing.T, ctx context.Context, options stressOption
 // appendHistoryBatch appends one historical batch to state in place and returns the bytes it
 // adds: submit, dispatch_next (one Claim per Dispatch) and one dispatcher launch commit per
 // Dispatch recording its prelaunch failure, each built by the production planners.
-func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, batch, count int) (int, error) {
+func appendHistoryBatch(state *protocol.Projection, policy *PolicyEnv, prefix string, batch, count int) (int, error) {
 	bytesAdded := 0
-	appendCommit := func(actor Actor, request Request, operations []Operation) error {
-		commit := BuildCommit(*state, actor, request, operations, stressAt)
-		value, err := genericValue(commit)
+	appendCommit := func(actor protocol.Actor, request protocol.Request, operations []protocol.Operation) error {
+		commit := protocol.BuildCommit(*state, actor, request, operations, stressAt)
+		value, err := protocol.GenericValue(commit)
 		if err != nil {
 			return err
 		}
-		if err := state.applyCommitValue(value); err != nil {
+		if err := state.ApplyCommitValue(value); err != nil {
 			return err
 		}
-		line, err := CanonicalValue(commit)
+		line, err := protocol.CanonicalValue(commit)
 		bytesAdded += len(line) + 1
 		return err
 	}
@@ -1609,7 +1610,7 @@ func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, bat
 	for index := range count {
 		nodes[index] = map[string]any{"graph_id": fmt.Sprintf("%s-g%d", prefix, batch), "node_key": fmt.Sprintf("n%d", index), "payload": map[string]any{}}
 	}
-	value, err := genericValue(map[string]any{"nodes": nodes})
+	value, err := protocol.GenericValue(map[string]any{"nodes": nodes})
 	if err != nil {
 		return 0, err
 	}
@@ -1623,7 +1624,7 @@ func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, bat
 		values = append(values, work)
 	}
 	producer := stressActor("producer", "", 0, "")
-	submit, err := NewRequest("submit", producer, WorkIDsParameters{WorkIDs: ids})
+	submit, err := protocol.NewRequest("submit", producer, protocol.WorkIDsParameters{WorkIDs: ids})
 	if err != nil {
 		return 0, err
 	}
@@ -1637,12 +1638,12 @@ func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, bat
 	// Each grant is its own dispatcher run; identical parameters from one run are one request.
 	dispatcher := stressActor("dispatcher", strconv.Itoa(1000+batch), 0, "")
 	parameters := stressDispatchParameters(policy, "default", count)
-	grant, err := NewRequest("dispatch_next", dispatcher, parameters)
+	grant, err := protocol.NewRequest("dispatch_next", dispatcher, parameters)
 	if err != nil {
 		return 0, err
 	}
-	state.projectStats()
-	decision, err := PlanDispatch(*state, parameters, grant.ID)
+	state.ProjectStats()
+	decision, err := protocol.PlanDispatch(*state, parameters, grant.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -1660,15 +1661,15 @@ func appendHistoryBatch(state *Projection, policy *PolicyEnv, prefix string, bat
 		return 0, err
 	}
 	for _, dispatchID := range decision.Dispatches {
-		launch, err := NewRequest("launch", dispatcher, stressDispatchIDParameters(dispatchID))
+		launch, err := protocol.NewRequest("launch", dispatcher, stressDispatchIDParameters(dispatchID))
 		if err != nil {
 			return 0, err
 		}
-		if err := appendCommit(dispatcher, launch, releaseOperations(*state, dispatchID, "launch_failed", policy)); err != nil {
+		if err := appendCommit(dispatcher, launch, protocol.ReleaseOperations(*state, dispatchID, "launch_failed", attemptsOf(policy))); err != nil {
 			return 0, err
 		}
 	}
-	state.projectStats()
+	state.ProjectStats()
 	return bytesAdded, nil
 }
 
@@ -1678,7 +1679,7 @@ func stressProbeWorks(t *testing.T, policy *PolicyEnv, graph string) []object {
 	for index := range stressProbes {
 		nodes[index] = map[string]any{"graph_id": graph, "node_key": fmt.Sprintf("p%d", index), "pool": "probe", "payload": map[string]any{"probe": index}}
 	}
-	value, err := genericValue(map[string]any{"nodes": nodes})
+	value, err := protocol.GenericValue(map[string]any{"nodes": nodes})
 	require.NoError(t, err)
 	works, err := normalizeSubmitParameters(value, policy)
 	require.NoError(t, err)
@@ -1696,11 +1697,11 @@ func testStressCheckpointWindow(t *testing.T) {
 		ids = append(ids, work["work_id"].(string))
 		values = append(values, work)
 	}
-	request, err := NewRequest("submit", producer, WorkIDsParameters{WorkIDs: ids})
+	request, err := protocol.NewRequest("submit", producer, protocol.WorkIDsParameters{WorkIDs: ids})
 	require.NoError(t, err)
 	operations, err := stressOps(values...)
 	require.NoError(t, err)
-	state, err := replay([]QueueCommit{BuildCommit(NewProjection(), producer, request, operations, stressAt)})
+	state, err := protocol.Replay([]protocol.QueueCommit{protocol.BuildCommit(protocol.NewProjection(), producer, request, operations, stressAt)})
 	require.NoError(t, err)
 	// One unfolded log longer than the request window: 1 + 33 * 130 commits.
 	for batch := range 33 {
@@ -1708,25 +1709,25 @@ func testStressCheckpointWindow(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Len(t, state.Transactions, 4291)
-	require.Greater(t, len(state.Requests), retainedRequests)
+	require.Greater(t, len(state.Requests), protocol.RetainedRequests)
 	bounded, err := verifiedCheckpoint(state, administrator)
 	require.NoError(t, err)
 	require.Equal(t, stressBounded{Bytes: bounded.Bytes, Requests: 4096, Works: stressProbes, Claims: 0}, bounded, "only the live probes and the newest 4096 requests survive")
-	checkpoint, err := CheckpointCommit(state, administrator, stressAt)
+	checkpoint, err := protocol.CheckpointCommit(state, administrator, stressAt)
 	require.NoError(t, err)
-	tampered := func(mutate func(snapshot map[string]any)) QueueCommit {
-		value, err := genericValue(checkpoint)
+	tampered := func(mutate func(snapshot map[string]any)) protocol.QueueCommit {
+		value, err := protocol.GenericValue(checkpoint)
 		require.NoError(t, err)
 		operation := value.(map[string]any)["operations"].([]any)[0].(map[string]any)
 		mutate(operation["state"].(map[string]any))
-		data, err := canonicalGeneric(value)
+		data, err := protocol.CanonicalGeneric(value)
 		require.NoError(t, err)
-		var commit QueueCommit
+		var commit protocol.QueueCommit
 		require.NoError(t, json.Unmarshal(data, &commit))
 		return commit
 	}
 	// Production restore refuses a window past the bound.
-	_, err = replay([]QueueCommit{tampered(func(snapshot map[string]any) {
+	_, err = protocol.Replay([]protocol.QueueCommit{tampered(func(snapshot map[string]any) {
 		snapshot["requests"] = append(snapshot["requests"].([]any), "request:one-too-many")
 	})})
 	requireCode(t, err, "checkpoint_invalid")
@@ -1753,11 +1754,11 @@ func testStressCheckpointRace(t *testing.T) {
 	administrator, dispatcher := stressActor("administrator", "", 0, ""), stressActor("dispatcher", "", 0, "")
 	submit := func(name string) Publication {
 		t.Helper()
-		value, err := genericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": "checkpoint-graph", "node_key": name, "payload": map[string]any{"item": name}}}})
+		value, err := protocol.GenericValue(map[string]any{"nodes": []any{map[string]any{"graph_id": "checkpoint-graph", "node_key": name, "payload": map[string]any{"item": name}}}})
 		require.NoError(t, err)
 		works, err := normalizeSubmitParameters(value, simulator.policy)
 		require.NoError(t, err)
-		published, err := branch.Publish(ctx, stressActor("producer", "", 0, ""), "submit", WorkIDsParameters{WorkIDs: []string{works[0]["work_id"].(string)}}, func(state Projection, _ Request) ([]Operation, error) {
+		published, err := branch.Publish(ctx, stressActor("producer", "", 0, ""), "submit", protocol.WorkIDsParameters{WorkIDs: []string{works[0]["work_id"].(string)}}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 			if _, exists := state.Works[works[0]["work_id"].(string)]; exists {
 				return nil, nil
 			}
@@ -1780,15 +1781,15 @@ func testStressCheckpointRace(t *testing.T) {
 	require.Equal(t, "submit", stale.State.Transactions[0].Request.Kind)
 	require.Equal(t, "producer", stale.State.Transactions[0].Actor.Role)
 	for _, work := range stale.State.Works {
-		require.Equal(t, Position{Commit: 0, Operation: 0}, work.Position)
+		require.Equal(t, protocol.Position{Commit: 0, Operation: 0}, work.Position)
 	}
 	require.True(t, submit("first").Recovered, "genesis retry must recover the original submission")
-	staleCheckpoint, err := CheckpointCommit(stale.State, administrator, stressAt)
+	staleCheckpoint, err := protocol.CheckpointCommit(stale.State, administrator, stressAt)
 	require.NoError(t, err)
 	submit("racing")
 	parameters := stressDispatchParameters(simulator.policy, "default", 1)
-	grant, err := branch.Publish(ctx, dispatcher, "dispatch_next", parameters, func(state Projection, request Request) ([]Operation, error) {
-		decision, err := PlanDispatch(state, parameters, request.ID)
+	grant, err := branch.Publish(ctx, dispatcher, "dispatch_next", parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
+		decision, err := protocol.PlanDispatch(state, parameters, request.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -1801,7 +1802,7 @@ func testStressCheckpointRace(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, grant.Commit.Operations, 1)
 	// A checkpoint candidate built on the stale head is refused by Git's expected-old update.
-	line, err := CanonicalValue(staleCheckpoint)
+	line, err := protocol.CanonicalValue(staleCheckpoint)
 	require.NoError(t, err)
 	require.Error(t, host.persist(branchName, stale.Head, string(line)+"\n", "checkpoint candidate"), "a stale checkpoint candidate must not move the branch")
 	fresh := read()
@@ -1831,7 +1832,7 @@ func testStressCheckpointRace(t *testing.T) {
 	for id, dispatch := range fresh.State.Dispatches {
 		require.NoError(t, sameStressRecord(restored.State.Dispatches[id], dispatch, "restored Dispatch "+id))
 	}
-	var claim *ClaimState
+	var claim *protocol.ClaimState
 	for _, member := range restored.State.Claims {
 		claim = member
 	}
@@ -1840,10 +1841,10 @@ func testStressCheckpointRace(t *testing.T) {
 	require.Len(t, restored.State.Requests, len(fresh.State.Requests)+1)
 	// Malformed one-Claim-per-Dispatch ownership is checkpoint_invalid, never an empty or truncated queue.
 	tampered := func(mutate func(state map[string]any)) error {
-		value, err := genericValue(root)
+		value, err := protocol.GenericValue(root)
 		require.NoError(t, err)
 		mutate(value.(map[string]any)["operations"].([]any)[0].(map[string]any)["state"].(map[string]any))
-		_, err = replayValues([]any{value})
+		_, err = protocol.ReplayValues([]any{value})
 		return err
 	}
 	requireCode(t, tampered(func(state map[string]any) {
@@ -1896,7 +1897,7 @@ func testStressCheckpointRace(t *testing.T) {
 	// checkpoint retries and preserves Work published in between.
 	submit("intervening-baseline")
 	injected := false
-	recovered, err := branch.CheckpointWith(ctx, administrator, 0, func(ctx context.Context, _ Projection, _ map[string]*ClaimState) (bool, error) {
+	recovered, err := branch.CheckpointWith(ctx, administrator, 0, func(ctx context.Context, _ protocol.Projection, _ map[string]*protocol.ClaimState) (bool, error) {
 		if !injected {
 			injected = true
 			submit("intervening")
@@ -1916,9 +1917,9 @@ func testStressCheckpointRace(t *testing.T) {
 	host.mustGit(t, "", "fsck", "--strict", "--no-dangling")
 }
 
-func racingCheckpoint(ctx context.Context, branch Branch, actor Actor, barrier *stressBarrier, key int) (CheckpointResult, error) {
+func racingCheckpoint(ctx context.Context, branch Branch, actor protocol.Actor, barrier *stressBarrier, key int) (CheckpointResult, error) {
 	first := true
-	result, err := branch.CheckpointWith(ctx, actor, 0, func(ctx context.Context, _ Projection, _ map[string]*ClaimState) (bool, error) {
+	result, err := branch.CheckpointWith(ctx, actor, 0, func(ctx context.Context, _ protocol.Projection, _ map[string]*protocol.ClaimState) (bool, error) {
 		if first {
 			first = false
 			return false, barrier.arrive(ctx, key)
@@ -1954,7 +1955,7 @@ type stressHistoryCheck struct {
 
 // historyCheck cold-reads the history ledger, plans the probes ten times deterministically
 // and builds a verified checkpoint, as one concurrent reader.
-func (s *stressSimulator) historyCheck(ctx context.Context, branch string, expectedWork, expectedClaims int, parameters DispatchParameters, requestID string) (stressHistoryCheck, error) {
+func (s *stressSimulator) historyCheck(ctx context.Context, branch string, expectedWork, expectedClaims int, parameters protocol.DispatchParameters, requestID string) (stressHistoryCheck, error) {
 	started := time.Now()
 	cold, err := s.read(ctx, branch)
 	if err != nil {
@@ -1972,11 +1973,11 @@ func (s *stressSimulator) historyCheck(ctx context.Context, branch string, expec
 	planStarted := time.Now()
 	var selected []byte
 	for range 10 {
-		decision, err := PlanDispatch(cold.State, parameters, requestID)
+		decision, err := protocol.PlanDispatch(cold.State, parameters, requestID)
 		if err != nil {
 			return stressHistoryCheck{}, err
 		}
-		prefix, err := CanonicalValue(decision.Operations)
+		prefix, err := protocol.CanonicalValue(decision.Operations)
 		if err != nil {
 			return stressHistoryCheck{}, err
 		}
@@ -2020,7 +2021,7 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 		ids = append(ids, work["work_id"].(string))
 		values = append(values, work)
 	}
-	_, err := branch.Publish(ctx, stressActor("producer", "", 0, ""), "submit", WorkIDsParameters{WorkIDs: ids}, func(state Projection, _ Request) ([]Operation, error) {
+	_, err := branch.Publish(ctx, stressActor("producer", "", 0, ""), "submit", protocol.WorkIDsParameters{WorkIDs: ids}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		return stressOps(values...)
 	})
 	require.NoError(t, err)
@@ -2035,7 +2036,7 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 	maxCheckpointBytes, maxCheckpointRequests, maxCheckpointWorks := 0, 0, 0
 	persist := func(message string) {
 		t.Helper()
-		content, err := serializeTransactions(state.Transactions)
+		content, err := protocol.SerializeTransactions(state.Transactions)
 		require.NoError(t, err)
 		require.Equal(t, ledgerBytes, len(content))
 		require.NoError(t, host.persist(branchName, current.Head, string(content), message))
@@ -2046,10 +2047,10 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 		committed := len(state.Transactions)
 		added, err := appendHistoryBatch(&state, policy, branchName, batch, count)
 		require.NoError(t, err)
-		if ledgerBytes+added > LedgerBytes {
-			saturation = map[string]any{"code": "ledger_limit", "message": fmt.Sprintf("the next %d historical Work would exceed the %d-byte ledger bound", count, LedgerBytes),
+		if ledgerBytes+added > protocol.LedgerBytes {
+			saturation = map[string]any{"code": "ledger_limit", "message": fmt.Sprintf("the next %d historical Work would exceed the %d-byte ledger bound", count, protocol.LedgerBytes),
 				"accepted_history_work": accepted, "refused_batch": count, "requested_history_work": requested, "unconstructed_history_work": requested - accepted}
-			state, err = replay(state.Transactions[:committed])
+			state, err = protocol.Replay(state.Transactions[:committed])
 			require.NoError(t, err)
 			break
 		}
@@ -2058,11 +2059,11 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 		accepted += count
 		tail += count
 		batch++
-		if len(state.Transactions) > checkpointAfterLines {
+		if len(state.Transactions) > protocol.CheckpointAfterLines {
 			persist(fmt.Sprintf("Persist retained history epoch %d", len(epochs)))
 			// Production maintenance: the reconciler checkpoints once the log passes CheckpointAfterLines.
 			reconciler := stressActor("reconciler", strconv.Itoa(5000+len(epochs)), 0, "")
-			published, err := branch.Checkpoint(ctx, reconciler, checkpointAfterLines)
+			published, err := branch.Checkpoint(ctx, reconciler, protocol.CheckpointAfterLines)
 			require.NoError(t, err)
 			require.True(t, published.Checkpointed, "maintenance must checkpoint a log past CheckpointAfterLines")
 			current, err = branch.Read(ctx)
@@ -2087,7 +2088,7 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 	coldMs := time.Since(coldStarted).Milliseconds()
 	digest, err := stressDigest(cold.State)
 	require.NoError(t, err)
-	replayed, err := replay(cold.State.Transactions)
+	replayed, err := protocol.Replay(cold.State.Transactions)
 	require.NoError(t, err)
 	again, err := stressDigest(replayed)
 	require.NoError(t, err)
@@ -2111,7 +2112,7 @@ func runStressHistory(t *testing.T, ctx context.Context, options stressOptions) 
 		}
 	}
 	probeParameters := stressDispatchParameters(policy, "probe", stressProbes)
-	probeRequest, err := NewRequest("dispatch_next", stressActor("dispatcher", "1", 0, ""), probeParameters)
+	probeRequest, err := protocol.NewRequest("dispatch_next", stressActor("dispatcher", "1", 0, ""), probeParameters)
 	require.NoError(t, err)
 	readers := min(4, options.workers)
 	checks := make([]func(context.Context, int) (stressHistoryCheck, error), readers)

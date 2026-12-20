@@ -2,11 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 type WorkQueueDiagnostics struct {
@@ -19,7 +18,7 @@ type WorkQueueAssignedClaimDiagnostics struct {
 	Claim workQueueClaimMetadata `json:"claim"`
 }
 
-func capturedWorkQueueDiagnostics(state workqueue.Projection, envelope currentWorkQueueEnvelope) *WorkQueueDiagnostics {
+func capturedWorkQueueDiagnostics(state protocol.Projection, envelope currentWorkQueueEnvelope) *WorkQueueDiagnostics {
 	summary := workQueueStats(state, "")
 	summary.Status = "captured_snapshot"
 	result := &WorkQueueDiagnostics{workQueueStatsReport: summary}
@@ -70,7 +69,7 @@ func equalWorkQueueWorkMetadata(a, b workQueueWorkMetadata) bool {
 		equalWorkQueueSlices(a.Effects, b.Effects) && a.CancellationReason == b.CancellationReason &&
 		a.CancellationCommitID == b.CancellationCommitID &&
 		(a.DependsOn == nil) == (b.DependsOn == nil) &&
-		slices.EqualFunc(a.DependsOn, b.DependsOn, func(x, y workqueue.Dependency) bool {
+		slices.EqualFunc(a.DependsOn, b.DependsOn, func(x, y protocol.Dependency) bool {
 			return x.Kind == y.Kind && x.WorkID == y.WorkID && x.Condition == y.Condition && equalWorkQueuePointers(x.Resource, y.Resource)
 		}) &&
 		equalWorkQueuePointers(a.Subject, b.Subject) && equalWorkQueuePointers(a.Tracker, b.Tracker) &&

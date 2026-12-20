@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,12 +20,11 @@ var branchLog = logger.New("workqueue:store")
 
 var (
 	branchForbiddenChars = regexp.MustCompile(`[\s~^:?*\[\\]`)
-	revisionPattern      = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
 	protocolPattern      = regexp.MustCompile(`,"version":([0-9]+)}\r?$`)
 )
 
 // errLedgerConflict reports a lost compare-and-swap: the leased ref moved.
-var errLedgerConflict error = &ProtocolError{Code: "publication_conflict", Message: "reference update failed: queue head changed"}
+var errLedgerConflict error = &protocol.ProtocolError{Code: "publication_conflict", Message: "reference update failed: queue head changed"}
 
 // ledgerStore reads and writes the single queue log file of the queue branch.
 type ledgerStore interface {
@@ -88,7 +88,7 @@ type Snapshot struct {
 	Head  string
 	Tree  string
 	Data  []byte
-	State Projection
+	State protocol.Projection
 }
 
 // Publication is the outcome of one request publication. Head and CommitID are
@@ -102,12 +102,12 @@ type Publication struct {
 	Operations int      `json:"operations"`
 	WorkIDs    []string `json:"work_ids"`
 
-	Commit  *QueueCommit `json:"-"`
-	State   Projection   `json:"-"`
-	Request Request      `json:"-"`
+	Commit  *protocol.QueueCommit `json:"-"`
+	State   protocol.Projection   `json:"-"`
+	Request protocol.Request      `json:"-"`
 }
 
-func newPublication(committed, recovered bool, commit *QueueCommit, state Projection, head string, request Request) Publication {
+func newPublication(committed, recovered bool, commit *protocol.QueueCommit, state protocol.Projection, head string, request protocol.Request) Publication {
 	publication := Publication{Committed: committed, Recovered: recovered, Head: head, RequestID: request.ID, Commit: commit, State: state, Request: request}
 	if commit != nil {
 		publication.CommitID = commit.ID
@@ -118,20 +118,20 @@ func newPublication(committed, recovered bool, commit *QueueCommit, state Projec
 
 // OperationsFor plans a request's operations against the current projection; it
 // is re-evaluated after every lost compare-and-swap. No operations commits nothing.
-type OperationsFor func(state Projection, request Request) ([]Operation, error)
+type OperationsFor func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error)
 
 // validateQueueBranchName applies the queue branch rules of the JS store.
 func validateQueueBranchName(name string) error {
-	if _, err := identity(name, "queue branch"); err != nil {
+	if _, err := protocol.Identity(name, "queue branch"); err != nil {
 		return err
 	}
 	if name == "@" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") ||
 		strings.Contains(name, "//") || strings.Contains(name, "..") || branchForbiddenChars.MatchString(name) || strings.Contains(name, "@{") {
-		return queueError("branch_invalid", "invalid queue branch")
+		return protocol.QueueError("branch_invalid", "invalid queue branch")
 	}
 	for part := range strings.SplitSeq(name, "/") {
 		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return queueError("branch_invalid", "invalid queue branch")
+			return protocol.QueueError("branch_invalid", "invalid queue branch")
 		}
 	}
 	return nil
@@ -142,9 +142,9 @@ func (b Branch) validate() error {
 		return err
 	}
 	owner, repo, ok := strings.Cut(b.Remote, "/")
-	if !ok || !repositoryPartPattern.MatchString(owner) || !repositoryPartPattern.MatchString(repo) ||
+	if !ok || !protocol.RepositoryPartPattern.MatchString(owner) || !protocol.RepositoryPartPattern.MatchString(repo) ||
 		owner == "." || owner == ".." || repo == "." || repo == ".." {
-		return queueError("repository_scope_invalid", "invalid queue repository")
+		return protocol.QueueError("repository_scope_invalid", "invalid queue repository")
 	}
 	return nil
 }
@@ -207,7 +207,7 @@ func (b Branch) readLedgerOnce(ctx context.Context) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if head == "" {
-		return Snapshot{State: NewProjection()}, nil
+		return Snapshot{State: protocol.NewProjection()}, nil
 	}
 	data, tree, err := b.store.read(ctx, head)
 	if err != nil {
@@ -216,13 +216,13 @@ func (b Branch) readLedgerOnce(ctx context.Context) (Snapshot, error) {
 	snapshot := Snapshot{Head: head, Tree: tree, Data: data}
 	// A v3 conversion that carried no Work left an empty log.
 	if len(data) == 0 {
-		snapshot.State = NewProjection()
+		snapshot.State = protocol.NewProjection()
 		return snapshot, nil
 	}
-	if version, known := ledgerProtocol(data); known && version < Version {
-		return Snapshot{}, unsupportedProtocol()
+	if version, known := ledgerProtocol(data); known && version < protocol.Version {
+		return Snapshot{}, protocol.UnsupportedProtocol()
 	}
-	snapshot.State, err = ReplayLedger(data)
+	snapshot.State, err = protocol.ReplayLedger(data)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -260,12 +260,12 @@ func (b Branch) ReadAt(ctx context.Context, sha string) (Snapshot, error) {
 	return Snapshot{Head: sha, Tree: tree, Data: data}, nil
 }
 
-func (b Branch) checkActor(actor Actor) error {
-	if err := validateActor(actor); err != nil {
+func (b Branch) checkActor(actor protocol.Actor) error {
+	if err := protocol.ValidateActor(actor); err != nil {
 		return err
 	}
 	if !strings.EqualFold(actor.Repository, b.Remote) {
-		return queueError("actor_unauthorized", "actor belongs to another repository")
+		return protocol.QueueError("actor_unauthorized", "actor belongs to another repository")
 	}
 	return nil
 }
@@ -273,12 +273,12 @@ func (b Branch) checkActor(actor Actor) error {
 // Publish commits one request with up to CASAttempts compare-and-swap attempts.
 // Each attempt re-reads the ledger (the re-read is the only backoff) and first
 // recovers a request that is already committed.
-func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
+func (b Branch) Publish(ctx context.Context, actor protocol.Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error) {
 	return b.publish(ctx, actor, kind, parameters, operationsFor, "")
 }
 
 // publish is Publish with a commit message override ("" is "work queue: <kind>").
-func (b Branch) publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
+func (b Branch) publish(ctx context.Context, actor protocol.Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
 	if err := validateQueueBranchName(b.Name); err != nil {
 		return Publication{}, err
 	}
@@ -286,7 +286,7 @@ func (b Branch) publish(ctx context.Context, actor Actor, kind string, parameter
 		return Publication{}, err
 	}
 	if operationsFor == nil {
-		return Publication{}, queueError("request_invalid", "publication requires an operationsFor(state) planner")
+		return Publication{}, protocol.QueueError("request_invalid", "publication requires an operationsFor(state) planner")
 	}
 	b, cleanup, err := b.open(ctx)
 	if err != nil {
@@ -305,13 +305,13 @@ func (b Branch) publish(ctx context.Context, actor Actor, kind string, parameter
 	return publication, err
 }
 
-func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
-	request, err := NewRequest(kind, actor, parameters)
+func (b Branch) publishOnce(ctx context.Context, actor protocol.Actor, kind string, parameters any, operationsFor OperationsFor, message string) (Publication, error) {
+	request, err := protocol.NewRequest(kind, actor, parameters)
 	if err != nil {
 		return Publication{}, err
 	}
 	message = cmp.Or(message, "work queue: "+request.Kind)
-	for attempt := 1; attempt <= casAttempts; attempt++ {
+	for attempt := 1; attempt <= protocol.CasAttempts; attempt++ {
 		publicationAttempt(ctx)
 		current, err := b.snapshot(ctx)
 		if err != nil {
@@ -330,12 +330,12 @@ func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, param
 		if len(operations) == 0 {
 			return newPublication(false, false, nil, current.State, current.Head, request), nil
 		}
-		commit := BuildCommit(current.State, actor, request, operations, b.now())
-		next, err := AppendCommit(current.State, commit)
+		commit := protocol.BuildCommit(current.State, actor, request, operations, b.now())
+		next, err := protocol.AppendCommit(current.State, commit)
 		if err != nil {
 			return Publication{}, err
 		}
-		line, err := CanonicalValue(commit)
+		line, err := protocol.CanonicalValue(commit)
 		if err != nil {
 			return Publication{}, err
 		}
@@ -357,7 +357,7 @@ func (b Branch) publishOnce(ctx context.Context, actor Actor, kind string, param
 	if prior, committed := latest.State.CommittedRequest(request.ID); committed {
 		return newPublication(true, true, prior, latest.State, latest.Head, request), nil
 	}
-	return Publication{}, queueError("cas_exhausted", "work queue head changed on all %d publication attempts", casAttempts)
+	return Publication{}, protocol.QueueError("cas_exhausted", "work queue head changed on all %d publication attempts", protocol.CasAttempts)
 }
 
 // writeFailureKind classifies a failed write for telemetry: a lost lease is a
@@ -371,8 +371,8 @@ func writeFailureKind(err error) string {
 
 // writeContent writes the whole log within the ledger bound.
 func (b Branch) writeContent(ctx context.Context, parent, baseTree string, content []byte, message string) (string, error) {
-	if len(content) > LedgerBytes {
-		return "", queueError("ledger_limit", "the ledger would exceed its byte bound; a checkpoint is required")
+	if len(content) > protocol.LedgerBytes {
+		return "", protocol.QueueError("ledger_limit", "the ledger would exceed its byte bound; a checkpoint is required")
 	}
 	return b.store.write(ctx, parent, baseTree, content, message)
 }
@@ -385,29 +385,29 @@ type CheckpointResult struct {
 	Tip          string `json:"tip"`
 
 	// State is the projection the checkpoint folded (the head it read).
-	State Projection `json:"-"`
+	State protocol.Projection `json:"-"`
 	// CleanupPending reports a checkpoint deferred by its beforeCheckpoint hook.
 	CleanupPending bool `json:"-"`
 	// RetainedClaims are the Claims the published checkpoint keeps.
-	RetainedClaims map[string]*ClaimState `json:"-"`
+	RetainedClaims map[string]*protocol.ClaimState `json:"-"`
 }
 
 // BeforeCheckpoint runs before each checkpoint write with the current state and
 // the Claims the checkpoint would keep; pending defers the checkpoint.
-type BeforeCheckpoint func(ctx context.Context, state Projection, retainedClaims map[string]*ClaimState) (pending bool, err error)
+type BeforeCheckpoint func(ctx context.Context, state protocol.Projection, retainedClaims map[string]*protocol.ClaimState) (pending bool, err error)
 
 // Checkpoint replaces the whole log with one Checkpoint commit (the Git parent
 // keeps the prior content) when the log has more than minimumLines lines.
-func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error) {
+func (b Branch) Checkpoint(ctx context.Context, actor protocol.Actor, minimumLines int) (CheckpointResult, error) {
 	return b.CheckpointWith(ctx, actor, minimumLines, nil)
 }
 
 // CheckpointWith is Checkpoint with a hook run before every checkpoint write.
-func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {
+func (b Branch) CheckpointWith(ctx context.Context, actor protocol.Actor, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error) {
 	if err := validateQueueBranchName(b.Name); err != nil {
 		return CheckpointResult{}, err
 	}
-	if err := validateActor(actor); err != nil {
+	if err := protocol.ValidateActor(actor); err != nil {
 		return CheckpointResult{}, err
 	}
 	b, cleanup, err := b.open(ctx)
@@ -415,7 +415,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		return CheckpointResult{}, err
 	}
 	defer cleanup()
-	for range casAttempts {
+	for range protocol.CasAttempts {
 		current, err := b.snapshot(ctx)
 		if err != nil {
 			return CheckpointResult{}, err
@@ -424,7 +424,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		if current.Head == "" || lines <= max(1, minimumLines) {
 			return CheckpointResult{Head: current.Head, Lines: lines, Tip: current.State.Tip, State: current.State}, nil
 		}
-		commit, err := CheckpointCommit(current.State, actor, b.now())
+		commit, err := protocol.CheckpointCommit(current.State, actor, b.now())
 		if err != nil {
 			return CheckpointResult{}, err
 		}
@@ -441,7 +441,7 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 				return CheckpointResult{Head: current.Head, Lines: lines, Tip: current.State.Tip, State: current.State, CleanupPending: true}, nil
 			}
 		}
-		line, err := CanonicalValue(commit)
+		line, err := protocol.CanonicalValue(commit)
 		if err != nil {
 			return CheckpointResult{}, err
 		}
@@ -452,14 +452,14 @@ func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines in
 		}
 		branchLog.Printf("checkpoint.publish.retry conflict=%t", errors.Is(err, errLedgerConflict))
 	}
-	return CheckpointResult{}, queueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", casAttempts)
+	return CheckpointResult{}, protocol.QueueError("cas_exhausted", "work queue head changed on all %d checkpoint attempts", protocol.CasAttempts)
 }
 
 // checkpointRetainedClaims decodes the Claims a checkpoint commit keeps.
-func checkpointRetainedClaims(commit QueueCommit) (map[string]*ClaimState, error) {
+func checkpointRetainedClaims(commit protocol.QueueCommit) (map[string]*protocol.ClaimState, error) {
 	var operation struct {
 		State struct {
-			Claims map[string]*ClaimState `json:"claims"`
+			Claims map[string]*protocol.ClaimState `json:"claims"`
 		} `json:"state"`
 	}
 	if err := json.Unmarshal(commit.Operations[0], &operation); err != nil {
@@ -486,7 +486,7 @@ func (b Branch) claimRefMatches(ctx context.Context, ref, expected, prefix strin
 	}
 	claims := "refs/heads/" + prefix + "/claims/"
 	if ref == "refs/heads/"+defaultBranch || ref == "refs/heads/"+b.Name || !GitBranchPattern.MatchString(prefix) ||
-		!strings.HasPrefix(ref, claims) || !sha256HexPattern.MatchString(ref[len(claims):]) || !revisionPattern.MatchString(expected) {
+		!strings.HasPrefix(ref, claims) || !protocol.Sha256HexPattern.MatchString(ref[len(claims):]) || !protocol.RevisionPattern.MatchString(expected) {
 		return false, nil
 	}
 	advertised, err := b.store.advertisedRef(ctx, ref)

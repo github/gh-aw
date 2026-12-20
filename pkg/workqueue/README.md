@@ -12,7 +12,7 @@ For the full queue behavior and operator configuration, see the [work queue refe
 
 ## Layout and Commands
 
-The package is the only implementation of the queue. Engine files (`codec.go`, `validate.go`, `limits.go`, `request.go`, `graph.go`, `replay.go`, `lifecycle.go`, `checkpoint.go`, `selection.go`, `render.go`, `garbage.go`) are pure and WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). Runtime files cover the control plane (`control.go`, `dispatcher.go`, `schedule.go`, `backoff.go`, `dependency_resolver.go`, `native.go`), the worker lifecycle (`snapshot_write.go`, `finish.go`, `continuation.go`, `reconcile.go`, `summary*.go`), Issue projection (`issues.go`, `issue_*.go`, `sanitize.go`, `redact.go`, `report.go`, `provenance.go`), and the claim/effect plane (`claim_*.go`, `effect_*.go`, `adapter*.go`, `memory.go`). Files that use cobra, the MCP SDK, `os/exec` or HTTP are tagged `!js && !wasm`.
+The pure engine lives in the subpackage `protocol` (`codec.go`, `validate.go`, `host.go`, `request.go`, `operation.go`, `graph.go`, `projection.go`, `replay.go`, `lifecycle.go`, `checkpoint.go`, `selection.go`, `garbage.go`, `fields.go`, `limits.go`, `types.go`); it imports nothing from this package and builds for WASM. `render.go` stays here and is also WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). Runtime files cover the control plane (`control.go`, `dispatcher.go`, `schedule.go`, `backoff.go`, `dependency_resolver.go`, `native.go`), the worker lifecycle (`snapshot_write.go`, `finish.go`, `continuation.go`, `reconcile.go`, `summary*.go`), Issue projection (`issues.go`, `issue_*.go`, `sanitize.go`, `redact.go`, `report.go`, `provenance.go`), and the claim/effect plane (`claim_*.go`, `effect_*.go`, `adapter*.go`, `memory.go`). Files that use cobra, the MCP SDK, `os/exec` or HTTP are tagged `!js && !wasm`.
 
 `RuntimeCommands()` (`cli*.go`) adds runtime subcommands to `gh aw work-queue`; they read the repository and tokens from the job environment, not from `--repo` or `gh` config:
 
@@ -26,6 +26,8 @@ The package is the only implementation of the queue. Engine files (`codec.go`, `
 Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `testdata/golden/<op>/`. `go test ./pkg/workqueue -update` rewrites every golden from the Go implementation. The fixtures under `specs/work-queue/fixtures/` are a static contract that `shared_native_fixtures_test.go` checks and nothing regenerates. The protocol goldens (`replay/`, `renderPool/`) and the fixtures change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
 
 ## Public API
+
+The wire types, `Projection`, replay, codec and error helpers below are declared in `pkg/workqueue/protocol`; `Branch`, `Publication`, settings, policy and the runtime commands are declared here.
 
 ### Core Types
 

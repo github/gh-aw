@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"os"
@@ -39,7 +40,7 @@ const (
 // activationSnapshot is a loaded activation snapshot with its replayed projection.
 type activationSnapshot struct {
 	envelope   snapshotEnvelope
-	projection Projection
+	projection protocol.Projection
 }
 
 // loadActivationSnapshot reads and replays the activation snapshot at path
@@ -51,7 +52,7 @@ func loadActivationSnapshot(env map[string]string, path string) (activationSnaps
 		return activationSnapshot{}, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxSnapshotParseBytes {
-		return activationSnapshot{}, plainError("work queue snapshot exceeds its bounded input limit")
+		return activationSnapshot{}, protocol.PlainError("work queue snapshot exceeds its bounded input limit")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -62,11 +63,11 @@ func loadActivationSnapshot(env map[string]string, path string) (activationSnaps
 		return activationSnapshot{}, err
 	}
 	if declared, ok := env["GH_AW_WORK_QUEUE_ROLE"]; ok && declared != envelope.Role {
-		return activationSnapshot{}, plainError("work_queue_runtime_role_conflict")
+		return activationSnapshot{}, protocol.PlainError("work_queue_runtime_role_conflict")
 	}
-	projection := NewProjection()
+	projection := protocol.NewProjection()
 	if envelope.TransactionLog != "" {
-		if projection, err = ReplayLedger([]byte(envelope.TransactionLog)); err != nil {
+		if projection, err = protocol.ReplayLedger([]byte(envelope.TransactionLog)); err != nil {
 			return activationSnapshot{}, err
 		}
 	}
@@ -98,29 +99,29 @@ func validateReadSort(value any, present bool) ([]object, error) {
 	}
 	terms, ok := value.([]any)
 	if !ok || len(terms) < 1 || len(terms) > 4 {
-		return nil, plainError("sort must contain one to four presentation operators")
+		return nil, protocol.PlainError("sort must contain one to four presentation operators")
 	}
 	sorted := make([]object, len(terms))
 	for index, term := range terms {
-		record, err := closed(term, []string{"key", "direction"}, nil, "sort operator", "ledger_invalid")
+		record, err := protocol.Closed(term, []string{"key", "direction"}, nil, "sort operator", "ledger_invalid")
 		if err != nil {
 			return nil, err
 		}
 		if !slices.Contains([]string{"id", "position", "priority"}, fmt.Sprint(record["key"])) || !slices.Contains([]string{"asc", "desc"}, fmt.Sprint(record["direction"])) {
-			return nil, plainError("sort must use supported presentation keys and directions")
+			return nil, protocol.PlainError("sort must use supported presentation keys and directions")
 		}
 		if _, ok := record["key"].(string); !ok {
-			return nil, plainError("sort must use supported presentation keys and directions")
+			return nil, protocol.PlainError("sort must use supported presentation keys and directions")
 		}
 		if _, ok := record["direction"].(string); !ok {
-			return nil, plainError("sort must use supported presentation keys and directions")
+			return nil, protocol.PlainError("sort must use supported presentation keys and directions")
 		}
 		sorted[index] = record
 	}
 	return sorted, nil
 }
 
-func compareReadKey(left, right *WorkState, key string) int {
+func compareReadKey(left, right *protocol.WorkState, key string) int {
 	switch key {
 	case "id":
 		return strings.Compare(left.WorkID, right.WorkID)
@@ -163,12 +164,12 @@ func assignmentView(worker object) object {
 // readWorkQueueState is the bounded read-only view of one pool; a worker's pool
 // defaults to its assigned Work's.
 func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
-	if _, err := closed(args, nil, []string{"work", "pool", "limit", "offset", "sort"}, "work_queue_read", "ledger_invalid"); err != nil {
+	if _, err := protocol.Closed(args, nil, []string{"work", "pool", "limit", "offset", "sort"}, "work_queue_read", "ledger_invalid"); err != nil {
 		return nil, err
 	}
 	workID, hasWork := args["work"]
 	if hasWork {
-		if _, err := identity(workID, "Work ID"); err != nil {
+		if _, err := protocol.Identity(workID, "Work ID"); err != nil {
 			return nil, err
 		}
 	}
@@ -180,15 +181,15 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 	if offsetValue == nil {
 		offsetValue = json.Number("0")
 	}
-	limit, err := integer(limitValue, 1, maxMCPRead, "read limit")
+	limit, err := protocol.Integer(limitValue, 1, maxMCPRead, "read limit")
 	if err != nil {
 		return nil, err
 	}
-	offset, err := integer(offsetValue, 0, 1000000, "read offset")
+	offset, err := protocol.Integer(offsetValue, 0, 1000000, "read offset")
 	if err != nil {
 		return nil, err
 	}
-	sortTerms, err := validateReadSort(args["sort"], has(args, "sort"))
+	sortTerms, err := validateReadSort(args["sort"], protocol.Has(args, "sort"))
 	if err != nil {
 		return nil, err
 	}
@@ -204,20 +205,20 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 			}
 		}
 	}
-	poolName, err := identity(pool, "pool")
+	poolName, err := protocol.Identity(pool, "pool")
 	if err != nil {
 		return nil, err
 	}
-	visible := func(work *WorkState) bool {
+	visible := func(work *protocol.WorkState) bool {
 		return !snapshot.envelope.hasVisible || slices.Contains(snapshot.envelope.VisibleWorkIDs, work.WorkID)
 	}
-	works := []*WorkState{}
+	works := []*protocol.WorkState{}
 	for _, work := range state.Works {
 		if work.Pool == poolName && visible(work) && (!hasWork || workID == work.WorkID) {
 			works = append(works, work)
 		}
 	}
-	slices.SortFunc(works, func(left, right *WorkState) int {
+	slices.SortFunc(works, func(left, right *protocol.WorkState) int {
 		for _, term := range sortTerms {
 			key, _ := term["key"].(string)
 			difference := compareReadKey(left, right, key)
@@ -228,7 +229,7 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 				return -difference
 			}
 		}
-		return FIFOCompare(left.Position, right.Position)
+		return protocol.FIFOCompare(left.Position, right.Position)
 	})
 	var next any
 	for _, work := range state.EligibleWork(poolName) {
@@ -315,14 +316,14 @@ func readWorkQueueState(snapshot activationSnapshot, args object) (any, error) {
 func assignedHandle(snapshot activationSnapshot, handle any, supplied bool) (string, bool, error) {
 	if snapshot.envelope.Worker == nil {
 		if supplied {
-			return "", false, plainError("work_queue_claim_scope_invalid")
+			return "", false, protocol.PlainError("work_queue_claim_scope_invalid")
 		}
 		return "", false, nil
 	}
 	member := assignmentMember(snapshot.envelope.Worker)
 	assigned, _ := member["handle"].(string)
 	if supplied && handle != assigned {
-		return "", false, plainError("work_queue_claim_scope_invalid")
+		return "", false, protocol.PlainError("work_queue_claim_scope_invalid")
 	}
 	return assigned, true, nil
 }
@@ -351,7 +352,7 @@ var stagedNodeSchema = `{"type":"object","required":["payload"],"additionalPrope
 	`"payload":{"type":"object"},` +
 	`"graph_id":` + mcpIdentitySchema + `,"node_key":` + mcpIdentitySchema + `,"work_id":` + mcpIdentitySchema + `,` +
 	`"pool":` + mcpIdentitySchema + `,"priority":{"type":"integer","minimum":1,"maximum":5},"worker_profile":` + mcpIdentitySchema + `,` +
-	`"depends_on":{"type":"array","maxItems":` + strconv.Itoa(predecessors) + `,"items":{"type":"object"}},` +
+	`"depends_on":{"type":"array","maxItems":` + strconv.Itoa(protocol.Predecessors) + `,"items":{"type":"object"}},` +
 	`"subject":{"type":"object"},"tracker":{"type":"object"},"replacement_of":{"type":"object"}}}`
 
 const mcpIdentitySchema = `{"type":"string","minLength":1,"maxLength":256}`
@@ -371,21 +372,21 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 		schema:      `{"type":"object","properties":{"nodes":{"type":"array","minItems":1,"maxItems":256,"items":` + stagedNodeSchema + `},"claim_handle":{"type":"string","minLength":1,"maxLength":256}},"required":["nodes"],"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
 			if snapshot.envelope.Role == "worker" && !workerSubmitAllowed(options.env) {
-				return nil, plainError("work_queue_worker_submit_disabled")
+				return nil, protocol.PlainError("work_queue_worker_submit_disabled")
 			}
-			if _, err := closed(args, []string{"nodes"}, []string{"claim_handle"}, "work_queue_submit", "ledger_invalid"); err != nil {
+			if _, err := protocol.Closed(args, []string{"nodes"}, []string{"claim_handle"}, "work_queue_submit", "ledger_invalid"); err != nil {
 				return nil, err
 			}
 			nodes, ok := args["nodes"].([]any)
 			if !ok || len(nodes) < 1 || len(nodes) > 256 {
-				return nil, plainError("submission must contain 1 to 256 nodes")
+				return nil, protocol.PlainError("submission must contain 1 to 256 nodes")
 			}
 			for _, node := range nodes {
 				if _, err := validateStagedNode(node); err != nil {
 					return nil, err
 				}
 			}
-			handle, hasHandle, err := assignedHandle(snapshot, args["claim_handle"], has(args, "claim_handle"))
+			handle, hasHandle, err := assignedHandle(snapshot, args["claim_handle"], protocol.Has(args, "claim_handle"))
 			if err != nil {
 				return nil, err
 			}
@@ -409,7 +410,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 		description: "End an idle or terminal dispatcher tick without submitting or dispatching Work. Call once, only when no other queue controls were staged.",
 		schema:      `{"type":"object","properties":{},"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
-			if _, err := closed(args, nil, nil, "work_queue_idle", "ledger_invalid"); err != nil {
+			if _, err := protocol.Closed(args, nil, nil, "work_queue_idle", "ledger_invalid"); err != nil {
 				return nil, err
 			}
 			return stageControlIntent(options, "idle", object{}, "", false)
@@ -420,13 +421,13 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 		description: "Stage the outcome of the assigned Claim: completed (default) authorizes its safe-output effects; failed returns the Work to the queue. A missing outcome counts as failed. claim_handle may be omitted; if supplied it must be the assigned handle. Staging is not completion.",
 		schema:      `{"type":"object","properties":{"claim_handle":{"type":"string","minLength":1,"maxLength":256},"outcome":{"enum":["completed","failed"]}},"additionalProperties":false}`,
 		handler: func(args object) (any, error) {
-			if _, err := closed(args, nil, []string{"claim_handle", "outcome"}, "work_queue_claim_finish", "ledger_invalid"); err != nil {
+			if _, err := protocol.Closed(args, nil, []string{"claim_handle", "outcome"}, "work_queue_claim_finish", "ledger_invalid"); err != nil {
 				return nil, err
 			}
 			if snapshot.envelope.Worker == nil {
-				return nil, plainError("work_queue_assignment_required")
+				return nil, protocol.PlainError("work_queue_assignment_required")
 			}
-			handle, _, err := assignedHandle(snapshot, args["claim_handle"], has(args, "claim_handle"))
+			handle, _, err := assignedHandle(snapshot, args["claim_handle"], protocol.Has(args, "claim_handle"))
 			if err != nil {
 				return nil, err
 			}
@@ -436,7 +437,7 @@ func workQueueTools(snapshot activationSnapshot, options workQueueToolOptions) [
 			}
 			text, ok := outcome.(string)
 			if !ok {
-				return nil, plainError("outcome must be completed or failed")
+				return nil, protocol.PlainError("outcome must be completed or failed")
 			}
 			path := cmp.Or(options.finishIntentPath, finishIntentPath(options.env))
 			if _, err := stageFinishIntent(path, handle, text); err != nil {
@@ -495,7 +496,7 @@ func newWorkQueueMCPServer(snapshot activationSnapshot, options workQueueToolOpt
 				serverLog.write("Calling tool " + tool.name)
 				args := object{}
 				if len(input) > 0 && string(input) != "null" {
-					value, err := decodeStrict(input)
+					value, err := protocol.DecodeStrict(input)
 					if err != nil {
 						return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 					}
@@ -507,7 +508,7 @@ func newWorkQueueMCPServer(snapshot activationSnapshot, options workQueueToolOpt
 					serverLog.write(tool.name + " failed: " + err.Error())
 					return nil, nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 				}
-				text, err := marshalJSON(result)
+				text, err := protocol.MarshalJSON(result)
 				if err != nil {
 					return nil, nil, err
 				}

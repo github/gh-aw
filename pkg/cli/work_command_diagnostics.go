@@ -2,10 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 type workQueuePoolStats struct {
@@ -21,7 +20,7 @@ type workQueuePoolStats struct {
 }
 
 type workQueueStatsReport struct {
-	workqueue.Stats
+	protocol.Stats
 	workQueueSnapshot
 	ClaimsByState            map[string]int       `json:"claims_by_state"`
 	ClaimCancellationReasons map[string]int       `json:"claim_cancellation_reasons"`
@@ -40,7 +39,7 @@ func workQueueClaimStates() map[string]int {
 	return map[string]int{"open": 0, "completed": 0, "cancelled": 0}
 }
 
-func workQueueStats(state workqueue.Projection, branch string) workQueueStatsReport {
+func workQueueStats(state protocol.Projection, branch string) workQueueStatsReport {
 	report := workQueueStatsReport{
 		Stats: state.Stats, workQueueSnapshot: workQueueSnapshotOf(state, branch),
 		ClaimsByState: workQueueClaimStates(), ClaimCancellationReasons: map[string]int{},

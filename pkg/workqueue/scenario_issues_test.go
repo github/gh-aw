@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"net/http"
@@ -238,26 +239,26 @@ func issueScenarioRecord(number int, title, body, state string, labels []string,
 	return map[string]any{"id": 5000 + number, "number": number, "title": title, "body": body, "state": state, "labels": labels, "user": user}
 }
 
-func issueScenarioTracker(number int) Resource {
-	return Resource{Kind: "issue", Host: "github.com", Repository: scenarioRepository, RepositoryID: "1", ResourceID: strconv.Itoa(5000 + number), Number: strconv.Itoa(number)}
+func issueScenarioTracker(number int) protocol.Resource {
+	return protocol.Resource{Kind: "issue", Host: "github.com", Repository: scenarioRepository, RepositoryID: "1", ResourceID: strconv.Itoa(5000 + number), Number: strconv.Itoa(number)}
 }
 
-func issueScenarioLink(t testing.TB, log []QueueCommit, workID string, tracker Resource) []QueueCommit {
+func issueScenarioLink(t testing.TB, log []protocol.QueueCommit, workID string, tracker protocol.Resource) []protocol.QueueCommit {
 	t.Helper()
-	op := TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: tracker}
-	projector := Actor{Role: "projector", Repository: testRepository}
-	return appendTestCommit(t, log, projector, "tracker_link", TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
+	op := protocol.TrackerLinkOperation{Kind: "TrackerLink", WorkID: workID, Tracker: tracker}
+	projector := protocol.Actor{Role: "projector", Repository: testRepository}
+	return appendTestCommit(t, log, projector, "tracker_link", protocol.TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
 }
 
-func issueScenarioLedger(t testing.TB, log []QueueCommit) string {
+func issueScenarioLedger(t testing.TB, log []protocol.QueueCommit) string {
 	t.Helper()
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	return string(data)
 }
 
-func issueScenarioWork(t testing.TB, key, pool string, mutate func(*WorkDefinition)) WorkDefinition {
-	return testWork(t, key, func(work *WorkDefinition) {
+func issueScenarioWork(t testing.TB, key, pool string, mutate func(*protocol.WorkDefinition)) protocol.WorkDefinition {
+	return testWork(t, key, func(work *protocol.WorkDefinition) {
 		work.Pool, work.GraphID = pool, pool+"-graph"
 		payload, _ := json.Marshal(map[string]string{"title": "Task " + key, "task": "Handle the " + key + " shard."})
 		work.Payload = payload
@@ -268,9 +269,9 @@ func issueScenarioWork(t testing.TB, key, pool string, mutate func(*WorkDefiniti
 }
 
 // issueScenarioDispatch claims every eligible Work of pool and binds each run.
-func issueScenarioDispatch(t testing.TB, log []QueueCommit, pool string, limit int) ([]QueueCommit, []string) {
+func issueScenarioDispatch(t testing.TB, log []protocol.QueueCommit, pool string, limit int) ([]protocol.QueueCommit, []string) {
 	t.Helper()
-	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *DispatchParameters) {
+	log, decision := testDispatchNext(t, log, testDispatchParameters(func(p *protocol.DispatchParameters) {
 		p.Pool, p.MaxClaims, p.MaxDispatches, p.Concurrency = pool, limit, limit, limit
 	}))
 	for index, dispatchID := range decision.Dispatches {
@@ -298,7 +299,7 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 	log, dispatches := issueScenarioDispatch(t, log, "default", 1)
 	require.Len(t, dispatches, 1)
 	dispatchID := dispatches[0]
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
 	dispatch := state.Dispatches[dispatchID]
 	claim := state.OpenClaim(dispatch)
@@ -324,7 +325,7 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			issue := issueScenarioRecord(10, "Tracked task", "Task description", "open", []string{"wq"}, false)
-			fake := newFakeGitHub(scenarioRepository, DefaultBranch, cloneData(t, map[string]any{"issues": map[string]any{"10": issue}}), ledger)
+			fake := newFakeGitHub(scenarioRepository, protocol.DefaultBranch, cloneData(t, map[string]any{"issues": map[string]any{"10": issue}}), ledger)
 			fake.scope = "issues"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.Contains(r.URL.Path, "/issues") && r.Method != http.MethodGet &&
@@ -398,35 +399,35 @@ func TestFinishProjectsTrackedIssue(t *testing.T) {
 func issueProjectionScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
 	fresh := issueScenarioWork(t, "fresh", "default", nil)
-	running := issueScenarioWork(t, "running", "default", func(w *WorkDefinition) { w.Priority = 1 })
-	blocked := issueScenarioWork(t, "blocked", "default", func(w *WorkDefinition) {
-		w.DependsOn = []Dependency{{Kind: "work", WorkID: NodeID("default-graph", "fresh")}}
+	running := issueScenarioWork(t, "running", "default", func(w *protocol.WorkDefinition) { w.Priority = 1 })
+	blocked := issueScenarioWork(t, "blocked", "default", func(w *protocol.WorkDefinition) {
+		w.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: protocol.NodeID("default-graph", "fresh")}}
 	})
-	reused := issueScenarioWork(t, "reused", "default", func(w *WorkDefinition) { w.Priority = 5 })
+	reused := issueScenarioWork(t, "reused", "default", func(w *protocol.WorkDefinition) { w.Priority = 5 })
 	project := issueScenarioWork(t, "project", "proj", nil)
-	tracked := issueScenarioWork(t, "tracked", "default", func(w *WorkDefinition) { w.Priority = 4 })
-	finished := issueScenarioWork(t, "finished", "default", func(w *WorkDefinition) { w.Priority = 1 })
-	unlinked := issueScenarioWork(t, "unlinked", "default", func(w *WorkDefinition) { w.Priority = 1 })
-	duplicated := issueScenarioWork(t, "duplicated", "default", func(w *WorkDefinition) { w.Priority = 5 })
-	foreign := issueScenarioWork(t, "foreign", "default", func(w *WorkDefinition) { w.Priority = 5 })
+	tracked := issueScenarioWork(t, "tracked", "default", func(w *protocol.WorkDefinition) { w.Priority = 4 })
+	finished := issueScenarioWork(t, "finished", "default", func(w *protocol.WorkDefinition) { w.Priority = 1 })
+	unlinked := issueScenarioWork(t, "unlinked", "default", func(w *protocol.WorkDefinition) { w.Priority = 1 })
+	duplicated := issueScenarioWork(t, "duplicated", "default", func(w *protocol.WorkDefinition) { w.Priority = 5 })
+	foreign := issueScenarioWork(t, "foreign", "default", func(w *protocol.WorkDefinition) { w.Priority = 5 })
 	log := testSubmit(t, nil, running, finished, unlinked, fresh, blocked, reused, tracked, duplicated, foreign)
 	log = testSubmit(t, log, project)
 	log = issueScenarioLink(t, log, tracked.WorkID, issueScenarioTracker(10))
 	log = issueScenarioLink(t, log, finished.WorkID, issueScenarioTracker(11))
 	log = issueScenarioLink(t, log, duplicated.WorkID, issueScenarioTracker(12))
-	log = issueScenarioLink(t, log, foreign.WorkID, Resource{Kind: "issue", Host: "github.com", Repository: "other/repo", RepositoryID: "2", ResourceID: "6001", Number: "3"})
+	log = issueScenarioLink(t, log, foreign.WorkID, protocol.Resource{Kind: "issue", Host: "github.com", Repository: "other/repo", RepositoryID: "2", ResourceID: "6001", Number: "3"})
 	// running, finished and unlinked (priority 1) are claimed; finished and unlinked complete.
 	log, dispatches := issueScenarioDispatch(t, log, "default", 3)
-	state, _ := replay(log)
+	state, _ := protocol.Replay(log)
 	for _, dispatchID := range dispatches {
 		claim := state.OpenClaim(state.Dispatches[dispatchID])
 		if claim.WorkID == running.WorkID {
 			continue
 		}
 		run := state.Dispatches[dispatchID].Run
-		log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
+		log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
 	}
-	orphanID := NodeID("default-graph", "gone")
+	orphanID := protocol.NodeID("default-graph", "gone")
 	issues := map[string]any{
 		"10": issueScenarioRecord(10, "[wq] Task tracked", marker(tracked.WorkID)+"\n<!-- gh-aw-work-queue-render:0000000000000000 -->", "open", []string{"wq"}, true),
 		"11": issueScenarioRecord(11, "[wq] Task finished", marker(finished.WorkID), "open", []string{"wq"}, true),
@@ -476,22 +477,22 @@ func issueUnverifiedProjectorScenario(t testing.TB) scenario {
 
 func issueClosedScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
-	available := issueScenarioWork(t, "available", "default", func(w *WorkDefinition) { w.Priority = 5 })
-	claimed := issueScenarioWork(t, "claimed", "default", func(w *WorkDefinition) { w.Priority = 1 })
-	done := issueScenarioWork(t, "done", "default", func(w *WorkDefinition) { w.Priority = 2 })
-	reopened := issueScenarioWork(t, "reopened", "default", func(w *WorkDefinition) { w.Priority = 5 })
+	available := issueScenarioWork(t, "available", "default", func(w *protocol.WorkDefinition) { w.Priority = 5 })
+	claimed := issueScenarioWork(t, "claimed", "default", func(w *protocol.WorkDefinition) { w.Priority = 1 })
+	done := issueScenarioWork(t, "done", "default", func(w *protocol.WorkDefinition) { w.Priority = 2 })
+	reopened := issueScenarioWork(t, "reopened", "default", func(w *protocol.WorkDefinition) { w.Priority = 5 })
 	log := testSubmit(t, nil, available, claimed, done, reopened)
 	log = issueScenarioLink(t, log, available.WorkID, issueScenarioTracker(1))
 	log = issueScenarioLink(t, log, claimed.WorkID, issueScenarioTracker(2))
 	log = issueScenarioLink(t, log, done.WorkID, issueScenarioTracker(3))
 	log = issueScenarioLink(t, log, reopened.WorkID, issueScenarioTracker(4))
 	log, dispatches := issueScenarioDispatch(t, log, "default", 2)
-	state, _ := replay(log)
+	state, _ := protocol.Replay(log)
 	for _, dispatchID := range dispatches {
 		claim := state.OpenClaim(state.Dispatches[dispatchID])
 		if claim.WorkID == done.WorkID {
 			run := state.Dispatches[dispatchID].Run
-			log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
+			log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, testFinishOperations(t, log, dispatchID))
 		}
 	}
 	issues := map[string]any{
@@ -531,20 +532,20 @@ func issueSteerScenario(t testing.TB) scenario {
 	marker := func(workID string) string { return "<!-- gh-aw-work-queue-issue:" + workID + " -->" }
 	steered := issueScenarioWork(t, "steered", "default", nil)
 	full := issueScenarioWork(t, "full", "default", nil)
-	done := issueScenarioWork(t, "done", "default", func(w *WorkDefinition) { w.Priority = 1 })
+	done := issueScenarioWork(t, "done", "default", func(w *protocol.WorkDefinition) { w.Priority = 1 })
 	log := testSubmit(t, nil, steered, full, done)
 	log = issueScenarioLink(t, log, steered.WorkID, issueScenarioTracker(1))
 	log = issueScenarioLink(t, log, full.WorkID, issueScenarioTracker(2))
 	log = issueScenarioLink(t, log, done.WorkID, issueScenarioTracker(3))
-	projector := Actor{Role: "projector", Repository: testRepository}
-	for index := range steerMessages {
-		op := workSteerOperation{Kind: "WorkSteer", WorkID: full.WorkID, CommentID: strconv.Itoa(100 + index), Message: fmt.Sprintf("Step %d first.", index+1)}
-		log = appendTestCommit(t, log, projector, "tracker_link", TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
+	projector := protocol.Actor{Role: "projector", Repository: testRepository}
+	for index := range protocol.SteerMessages {
+		op := protocol.WorkSteerOperation{Kind: "WorkSteer", WorkID: full.WorkID, CommentID: strconv.Itoa(100 + index), Message: fmt.Sprintf("Step %d first.", index+1)}
+		log = appendTestCommit(t, log, projector, "tracker_link", protocol.TrackerLinkParameters{Operations: mustOps(t, op)}, mustOps(t, op))
 	}
 	log, dispatches := issueScenarioDispatch(t, log, "default", 1)
-	state, _ := replay(log)
+	state, _ := protocol.Replay(log)
 	run := state.Dispatches[dispatches[0]].Run
-	log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", DispatchIDParameters{DispatchID: dispatches[0]}, testFinishOperations(t, log, dispatches[0]))
+	log = appendTestCommit(t, log, testWorker(run.RunID, run.RunAttempt), "finish", protocol.DispatchIDParameters{DispatchID: dispatches[0]}, testFinishOperations(t, log, dispatches[0]))
 	issues := map[string]any{
 		"1": issueScenarioRecord(1, "[wq] Task steered", marker(steered.WorkID), "open", []string{"wq"}, true),
 		"2": issueScenarioRecord(2, "[wq] Task full", marker(full.WorkID), "open", []string{"wq"}, true),

@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"net/http"
 	"strconv"
@@ -19,36 +20,36 @@ import (
 // controlLedger builds a valid ledger commit by commit with explicit times.
 type controlLedger struct {
 	t       testing.TB
-	commits []QueueCommit
+	commits []protocol.QueueCommit
 }
 
 func newControlLedger(t testing.TB) *controlLedger { return &controlLedger{t: t} }
 
-func (l *controlLedger) add(actor Actor, kind string, parameters any, at int64, operations ...any) QueueCommit {
+func (l *controlLedger) add(actor protocol.Actor, kind string, parameters any, at int64, operations ...any) protocol.QueueCommit {
 	l.t.Helper()
-	state, err := replay(l.commits)
+	state, err := protocol.Replay(l.commits)
 	require.NoError(l.t, err)
-	request, err := NewRequest(kind, actor, parameters)
+	request, err := protocol.NewRequest(kind, actor, parameters)
 	require.NoError(l.t, err)
-	commit := BuildCommit(state, actor, request, mustOps(l.t, operations...), at)
-	_, err = AppendCommit(state, commit)
+	commit := protocol.BuildCommit(state, actor, request, mustOps(l.t, operations...), at)
+	_, err = protocol.AppendCommit(state, commit)
 	require.NoError(l.t, err)
 	l.commits = append(l.commits, commit)
 	return commit
 }
 
-func (l *controlLedger) submit(actor Actor, at int64, works ...any) {
+func (l *controlLedger) submit(actor protocol.Actor, at int64, works ...any) {
 	l.t.Helper()
 	ids := make([]string, len(works))
 	for index, work := range works {
-		ids[index] = work.(WorkDefinition).WorkID
+		ids[index] = work.(protocol.WorkDefinition).WorkID
 	}
-	l.add(actor, "submit", WorkIDsParameters{WorkIDs: ids}, at, works...)
+	l.add(actor, "submit", protocol.WorkIDsParameters{WorkIDs: ids}, at, works...)
 }
 
 func (l *controlLedger) text() string {
 	l.t.Helper()
-	data, err := Serialize(l.commits)
+	data, err := protocol.Serialize(l.commits)
 	require.NoError(l.t, err)
 	return string(data)
 }
@@ -95,7 +96,7 @@ func controlsStep(now int64, role string, budget int, intents ...string) scenari
 
 // stagedIntent is one canonical staged intent line.
 func stagedIntent(id, kind string, parameters any) string {
-	data, err := CanonicalValue(map[string]any{"version": 6, "intent_id": id, "kind": kind, "parameters": parameters})
+	data, err := protocol.CanonicalValue(map[string]any{"version": 6, "intent_id": id, "kind": kind, "parameters": parameters})
 	if err != nil {
 		panic(err)
 	}
@@ -163,15 +164,15 @@ func init() {
 
 	scenarios["S2"] = func(t testing.TB) scenario {
 		ledger := newControlLedger(t)
-		expired := testWork(t, "expired", func(work *WorkDefinition) { work.Deadline = 1 })
+		expired := testWork(t, "expired", func(work *protocol.WorkDefinition) { work.Deadline = 1 })
 		parent := testWork(t, "parent", nil)
-		orphan := testWork(t, "orphan", func(work *WorkDefinition) {
-			work.DependsOn = []Dependency{{Kind: "work", WorkID: NodeID("graph", "parent")}}
+		orphan := testWork(t, "orphan", func(work *protocol.WorkDefinition) {
+			work.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: protocol.NodeID("graph", "parent")}}
 		})
-		ready := []any{testWork(t, "ready-1", nil), testWork(t, "ready-2", func(work *WorkDefinition) { work.Priority = 2 })}
+		ready := []any{testWork(t, "ready-1", nil), testWork(t, "ready-2", func(work *protocol.WorkDefinition) { work.Priority = 2 })}
 		ledger.submit(testProducer, 1000, expired, parent, orphan)
 		ledger.submit(testProducer, 1500, ready...)
-		ledger.add(testProducer, "cancel_work", CancelWorkParameters{WorkIDs: []string{parent.WorkID}, Reason: "operator"}, 2000, WorkCancellationOperation{Kind: "WorkCancellation", WorkID: parent.WorkID, Reason: "operator"})
+		ledger.add(testProducer, "cancel_work", protocol.CancelWorkParameters{WorkIDs: []string{parent.WorkID}, Reason: "operator"}, 2000, protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: parent.WorkID, Reason: "operator"})
 		return scenario{Ledger: ledger.text(), Policy: controlScenarioPolicy(16, 4), Steps: []scenarioStep{
 			dispatchTick(200000, 2, 2),
 			dispatchTick(300000, 2, 2),
@@ -258,9 +259,9 @@ func init() {
 	}
 
 	scenarios["S4worker"] = func(t testing.TB) scenario {
-		log := testSubmit(t, nil, testWork(t, "parent", func(work *WorkDefinition) { work.Priority = 2 }))
+		log := testSubmit(t, nil, testWork(t, "parent", func(work *protocol.WorkDefinition) { work.Priority = 2 }))
 		log, dispatchID, _ := claimAndBind(t, log, "201", "100")
-		data, err := Serialize(log)
+		data, err := protocol.Serialize(log)
 		require.NoError(t, err)
 		assignment := `{"version":6,"dispatch_id":"` + dispatchID + `"}`
 		event := map[string]any{"inputs": map[string]any{"work_queue_assignment": assignment}}
@@ -315,26 +316,26 @@ func init() {
 // dependencyRefreshScenario refreshes Issue, pull request and approval gates
 // at pool concurrency: 2 defers the approval of an unclaimed successor.
 func dependencyRefreshScenario(t testing.TB, concurrency int) scenario {
-	parent := testWork(t, "p", func(work *WorkDefinition) {
+	parent := testWork(t, "p", func(work *protocol.WorkDefinition) {
 		work.Payload = json.RawMessage(`{"effect_contract":{"kind":"none"},"task":"audit pages"}`)
 		work.Priority = 4
 	})
 	log, dispatchID, worker := boundParent(t, nil, parent, "201")
-	child, err := continuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
+	child, err := protocol.ContinuationChild(parent, protocol.WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
 	require.NoError(t, err)
 	commit, err := finishWithChild(t, log, dispatchID, worker, child)
 	require.NoError(t, err)
 	log = append(log, commit)
-	resource := func(kind, id, number string) *Resource {
-		return &Resource{Kind: kind, Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: id, Number: number}
+	resource := func(kind, id, number string) *protocol.Resource {
+		return &protocol.Resource{Kind: kind, Host: "github.com", Repository: testRepository, RepositoryID: "1", ResourceID: id, Number: number}
 	}
-	gated := func(key, kind, id, number, condition string) WorkDefinition {
-		return testWork(t, key, func(work *WorkDefinition) {
-			work.DependsOn = []Dependency{{Kind: kind, Resource: resource(kind, id, number), Condition: condition}}
+	gated := func(key, kind, id, number, condition string) protocol.WorkDefinition {
+		return testWork(t, key, func(work *protocol.WorkDefinition) {
+			work.DependsOn = []protocol.Dependency{{Kind: kind, Resource: resource(kind, id, number), Condition: condition}}
 		})
 	}
 	log = testSubmit(t, log, gated("closed", "issue", "11", "1", "completed"), gated("not-planned", "issue", "12", "2", "completed"), gated("merged", "pull_request", "13", "3", "merged"), gated("open", "issue", "16", "6", "completed"), gated("renamed", "issue", "17", "7", "closed"))
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	return scenario{Ledger: string(data), Policy: controlScenarioPolicy(16, concurrency), GitHub: map[string]any{
 		"issues": map[string]any{

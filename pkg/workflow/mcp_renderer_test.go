@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"slices"
 	"strings"
@@ -432,7 +433,7 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 				t.Setenv(name, environment[name])
 			}
 			require.Equal(t, "https://contoso.example", environment["GITHUB_SERVER_URL"])
-			resource := workqueue.Resource{Kind: "issue", Host: "contoso.example", Repository: "owner/repo", RepositoryID: "1", ResourceID: "2", Number: "3"}
+			resource := protocol.Resource{Kind: "issue", Host: "contoso.example", Repository: "owner/repo", RepositoryID: "1", ResourceID: "2", Number: "3"}
 			snapshot, workID := workQueueEnterpriseSnapshot(t, resource)
 			replay, err := workqueue.ReplaySnapshot(context.Background(), snapshot, "", nil)
 			require.NoError(t, err)
@@ -444,41 +445,41 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 
 			t.Setenv("GITHUB_SERVER_URL", "https://another.example")
 			_, err = workqueue.ReplaySnapshot(context.Background(), snapshot, "", nil)
-			require.Equal(t, "resource_unauthorized", workqueue.ErrorCode(err), "%v", err)
+			require.Equal(t, "resource_unauthorized", protocol.ErrorCode(err), "%v", err)
 		})
 	}
 }
 
 // workQueueEnterpriseSnapshot returns a dispatcher activation snapshot whose ledger submits
 // one Work about resource, gated on it, and links resource as the Work's tracker.
-func workQueueEnterpriseSnapshot(t *testing.T, resource workqueue.Resource) ([]byte, string) {
+func workQueueEnterpriseSnapshot(t *testing.T, resource protocol.Resource) ([]byte, string) {
 	t.Helper()
-	producer := workqueue.Actor{Role: "producer", Repository: "owner/repo", Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
-	projector := workqueue.Actor{Role: "projector", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
-	dispatcher := workqueue.Actor{Role: "dispatcher", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
-	work := workqueue.WorkDefinition{
-		Kind: "Work", WorkID: workqueue.NodeID("graph", "enterprise"), GraphID: "graph", NodeKey: "enterprise", Pool: "default", Priority: 3,
+	producer := protocol.Actor{Role: "producer", Repository: "owner/repo", Workflow: ".github/workflows/producer.lock.yml", RunID: "10", RunAttempt: 1}
+	projector := protocol.Actor{Role: "projector", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+	dispatcher := protocol.Actor{Role: "dispatcher", Repository: "owner/repo", Workflow: ".github/workflows/dispatcher.lock.yml", RunID: "100", RunAttempt: 1}
+	work := protocol.WorkDefinition{
+		Kind: "Work", WorkID: protocol.NodeID("graph", "enterprise"), GraphID: "graph", NodeKey: "enterprise", Pool: "default", Priority: 3,
 		WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"enterprise"}`), Subject: &resource,
-		DependsOn: []workqueue.Dependency{{Kind: "issue", Resource: &resource, Condition: "closed"}},
+		DependsOn: []protocol.Dependency{{Kind: "issue", Resource: &resource, Condition: "closed"}},
 	}
-	state := workqueue.NewProjection()
-	var log []workqueue.QueueCommit
-	appendCommit := func(actor workqueue.Actor, kind string, parameters any, value any) {
-		operation, err := workqueue.Op(value)
+	state := protocol.NewProjection()
+	var log []protocol.QueueCommit
+	appendCommit := func(actor protocol.Actor, kind string, parameters any, value any) {
+		operation, err := protocol.Op(value)
 		require.NoError(t, err)
-		request, err := workqueue.NewRequest(kind, actor, parameters)
+		request, err := protocol.NewRequest(kind, actor, parameters)
 		require.NoError(t, err)
-		commit := workqueue.BuildCommit(state, actor, request, []workqueue.Operation{operation}, 1)
-		state, err = workqueue.AppendCommit(state, commit)
+		commit := protocol.BuildCommit(state, actor, request, []protocol.Operation{operation}, 1)
+		state, err = protocol.AppendCommit(state, commit)
 		require.NoError(t, err)
 		log = append(log, commit)
 	}
-	appendCommit(producer, "submit", workqueue.WorkIDsParameters{WorkIDs: []string{work.WorkID}}, work)
-	link := workqueue.TrackerLinkOperation{Kind: "TrackerLink", WorkID: work.WorkID, Tracker: resource}
-	linkOperation, err := workqueue.Op(link)
+	appendCommit(producer, "submit", protocol.WorkIDsParameters{WorkIDs: []string{work.WorkID}}, work)
+	link := protocol.TrackerLinkOperation{Kind: "TrackerLink", WorkID: work.WorkID, Tracker: resource}
+	linkOperation, err := protocol.Op(link)
 	require.NoError(t, err)
-	appendCommit(projector, "tracker_link", workqueue.TrackerLinkParameters{Operations: []workqueue.Operation{linkOperation}}, link)
-	ledger, err := workqueue.Serialize(log)
+	appendCommit(projector, "tracker_link", protocol.TrackerLinkParameters{Operations: []protocol.Operation{linkOperation}}, link)
+	ledger, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	snapshot, err := json.Marshal(map[string]any{
 		"version": 6, "sha": "activation-head", "origin": dispatcher, "role": "dispatcher", "worker": nil, "transactionLog": string(ledger),

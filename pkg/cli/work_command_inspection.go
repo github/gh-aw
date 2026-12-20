@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
 )
 
@@ -17,31 +17,31 @@ type workQueueSnapshot struct {
 	Branch     string `json:"branch"`
 }
 
-func workQueueSnapshotOf(state workqueue.Projection, branch string) workQueueSnapshot {
+func workQueueSnapshotOf(state protocol.Projection, branch string) workQueueSnapshot {
 	return workQueueSnapshot{Status: "committed_snapshot", Tip: state.Tip, Repository: state.Repository, Branch: branch}
 }
 
 type workQueueWorkMetadata struct {
-	WorkID               string                 `json:"work_id"`
-	GraphID              string                 `json:"graph_id"`
-	NodeKey              string                 `json:"node_key"`
-	Pool                 string                 `json:"pool"`
-	WorkerProfile        string                 `json:"worker_profile"`
-	State                string                 `json:"state"`
-	Priority             int                    `json:"priority"`
-	Position             workqueue.Position     `json:"position"`
-	Attempts             int                    `json:"attempts"`
-	ClaimID              string                 `json:"claim_id,omitempty"`
-	CompletionID         string                 `json:"completion_id,omitempty"`
-	Effects              json.RawMessage        `json:"effects,omitempty"`
-	CancellationReason   string                 `json:"cancellation_reason,omitempty"`
-	CancellationCommitID string                 `json:"cancellation_commit_id,omitempty"`
-	DependsOn            []workqueue.Dependency `json:"depends_on"`
-	Subject              *workqueue.Resource    `json:"subject,omitempty"`
-	Tracker              *workqueue.Resource    `json:"tracker,omitempty"`
-	TrackerUpdate        string                 `json:"tracker_update,omitempty"`
-	Ready                bool                   `json:"ready"`
-	Reason               string                 `json:"reason"`
+	WorkID               string                `json:"work_id"`
+	GraphID              string                `json:"graph_id"`
+	NodeKey              string                `json:"node_key"`
+	Pool                 string                `json:"pool"`
+	WorkerProfile        string                `json:"worker_profile"`
+	State                string                `json:"state"`
+	Priority             int                   `json:"priority"`
+	Position             protocol.Position     `json:"position"`
+	Attempts             int                   `json:"attempts"`
+	ClaimID              string                `json:"claim_id,omitempty"`
+	CompletionID         string                `json:"completion_id,omitempty"`
+	Effects              json.RawMessage       `json:"effects,omitempty"`
+	CancellationReason   string                `json:"cancellation_reason,omitempty"`
+	CancellationCommitID string                `json:"cancellation_commit_id,omitempty"`
+	DependsOn            []protocol.Dependency `json:"depends_on"`
+	Subject              *protocol.Resource    `json:"subject,omitempty"`
+	Tracker              *protocol.Resource    `json:"tracker,omitempty"`
+	TrackerUpdate        string                `json:"tracker_update,omitempty"`
+	Ready                bool                  `json:"ready"`
+	Reason               string                `json:"reason"`
 }
 
 type workQueueClaimMetadata struct {
@@ -73,7 +73,7 @@ type workQueueDispatchMetadata struct {
 	WorkerProfile string                      `json:"worker_profile"`
 	Workflow      string                      `json:"workflow"`
 	State         string                      `json:"state"`
-	Run           *workqueue.RunBinding       `json:"run"`
+	Run           *protocol.RunBinding        `json:"run"`
 	Claims        []workQueueAssignmentMember `json:"claims"`
 }
 
@@ -86,7 +86,7 @@ type workQueueInspection struct {
 	Details   string                     `json:"details"`
 }
 
-func workQueueWorkMetadataOf(state workqueue.Projection, work *workqueue.WorkState) workQueueWorkMetadata {
+func workQueueWorkMetadataOf(state protocol.Projection, work *protocol.WorkState) workQueueWorkMetadata {
 	ready, reason := state.DependencyStatus(work)
 	if work.State != "available" {
 		ready, reason = false, "state_"+work.State
@@ -97,12 +97,12 @@ func workQueueWorkMetadataOf(state workqueue.Projection, work *workqueue.WorkSta
 		Position: work.Position, Attempts: work.Attempts,
 		ClaimID: work.ClaimID, CompletionID: work.CompletionID, Effects: work.Effects,
 		CancellationReason: work.CancellationReason, CancellationCommitID: work.CancellationCommitID,
-		DependsOn: append([]workqueue.Dependency{}, work.DependsOn...), Subject: work.Subject,
+		DependsOn: append([]protocol.Dependency{}, work.DependsOn...), Subject: work.Subject,
 		Tracker: work.Tracker, TrackerUpdate: work.TrackerUpdate, Ready: ready, Reason: reason,
 	}
 }
 
-func workQueueClaimMetadataOf(state workqueue.Projection, claim *workqueue.ClaimState) workQueueClaimMetadata {
+func workQueueClaimMetadataOf(state protocol.Projection, claim *protocol.ClaimState) workQueueClaimMetadata {
 	work := state.Works[claim.WorkID]
 	return workQueueClaimMetadata{
 		ClaimID: claim.ClaimID, WorkID: claim.WorkID, DispatchID: claim.DispatchID, Handle: claim.Handle,
@@ -112,7 +112,7 @@ func workQueueClaimMetadataOf(state workqueue.Projection, claim *workqueue.Claim
 	}
 }
 
-func workQueueDispatchMetadataOf(state workqueue.Projection, dispatch *workqueue.DispatchState) workQueueDispatchMetadata {
+func workQueueDispatchMetadataOf(state protocol.Projection, dispatch *protocol.DispatchState) workQueueDispatchMetadata {
 	result := workQueueDispatchMetadata{
 		DispatchID: dispatch.DispatchID, RequestID: dispatch.RequestID, CommitID: dispatch.CommitID,
 		Pool: dispatch.Pool, WorkerProfile: dispatch.WorkerProfile, Workflow: dispatch.Workflow,
@@ -127,7 +127,7 @@ func workQueueDispatchMetadataOf(state workqueue.Projection, dispatch *workqueue
 }
 
 // workQueueInspect resolves the selected row's Work, Claim (current or selected) and Dispatch.
-func workQueueInspect(state workqueue.Projection, branch string, row workQueueRow) (workQueueInspection, error) {
+func workQueueInspect(state protocol.Projection, branch string, row workQueueRow) (workQueueInspection, error) {
 	result := workQueueInspection{workQueueSnapshot: workQueueSnapshotOf(state, branch), Selection: row}
 	if row.Kind == "graph" {
 		result.Details = "Graph " + workQueueText(row.ID) + "\nSelect a Work or Claim for details.\nDependencies are cross-references, not forest parenthood."
@@ -159,7 +159,7 @@ func workQueueInspect(state workqueue.Projection, branch string, row workQueueRo
 	return result, nil
 }
 
-func workQueueInspectionText(state workqueue.Projection, inspection workQueueInspection) string {
+func workQueueInspectionText(state protocol.Projection, inspection workQueueInspection) string {
 	work := inspection.Work
 	blocks := []string{
 		"Tip: " + workQueueText(inspection.Tip),
@@ -202,7 +202,7 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 	return text
 }
 
-func workQueueDependencyText(state workqueue.Projection, workID string, edges []workqueue.Dependency) string {
+func workQueueDependencyText(state protocol.Projection, workID string, edges []protocol.Dependency) string {
 	lines := []string{"DEPENDENCIES (cross-references; successors require completed predecessors)"}
 	if len(edges) == 0 {
 		lines = append(lines, "None")

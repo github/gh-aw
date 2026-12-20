@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"net/http"
 	"net/url"
@@ -177,7 +178,7 @@ func (f *fakeGitHub) id(prefix string) string {
 func (f *fakeGitHub) installLedger(contents, parent string) string {
 	blob, tree, commit := f.id("blob"), f.id("tree"), f.id("commit")
 	f.blobs[blob] = contents
-	f.trees[tree] = fakeTree{entries: []fakeTreeEntry{{Path: FileName, Mode: "100644", Type: "blob", SHA: blob}}}
+	f.trees[tree] = fakeTree{entries: []fakeTreeEntry{{Path: protocol.FileName, Mode: "100644", Type: "blob", SHA: blob}}}
 	parents := []string{}
 	if parent != "" {
 		parents = append(parents, parent)
@@ -196,7 +197,7 @@ func (f *fakeGitHub) ledger() string {
 		return ""
 	}
 	for _, entry := range f.trees[f.commits[head].tree].entries {
-		if entry.Path == FileName {
+		if entry.Path == protocol.FileName {
 			return f.blobs[entry.SHA]
 		}
 	}
@@ -398,11 +399,11 @@ func (s fakeGitHubLedger) read(_ context.Context, head string) ([]byte, string, 
 		return nil, "", fmt.Errorf("unknown commit %s", head)
 	}
 	for _, entry := range s.f.trees[commit.tree].entries {
-		if entry.Path == FileName {
+		if entry.Path == protocol.FileName {
 			return []byte(s.f.blobs[entry.SHA]), commit.tree, nil
 		}
 	}
-	return nil, "", queueError("ledger_invalid", "existing queue must contain exactly one regular log")
+	return nil, "", protocol.QueueError("ledger_invalid", "existing queue must contain exactly one regular log")
 }
 
 func (s fakeGitHubLedger) write(_ context.Context, parent, _ string, content []byte, message string) (string, error) {

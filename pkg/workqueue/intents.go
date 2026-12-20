@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -98,7 +99,7 @@ func readStagedIntentBatch(filename string) (intentBatch, error) {
 	invalid := map[string]bool{}
 	errs := []intentError{}
 	for index, line := range lines {
-		if isBlank(line) {
+		if protocol.IsBlank(line) {
 			continue
 		}
 		number := index + 1
@@ -118,8 +119,8 @@ func readStagedIntentBatch(filename string) (intentBatch, error) {
 			order = append(order, intentID)
 			continue
 		}
-		before, _ := canonicalGeneric(previous.intent)
-		after, _ := canonicalGeneric(intent)
+		before, _ := protocol.CanonicalGeneric(previous.intent)
+		after, _ := protocol.CanonicalGeneric(intent)
 		if !bytes.Equal(before, after) {
 			invalid[intentID] = true
 			errs = append(errs, intentError{Line: number, IntentID: intentID, Reason: "work_queue_intent_conflict"})
@@ -140,25 +141,25 @@ func readStagedIntentBatch(filename string) (intentBatch, error) {
 
 // parseStagedIntent validates one staged intent line; reason is non-empty on failure.
 func parseStagedIntent(line string, intentID *string) (object, string) {
-	value, err := decodeStrict([]byte(line))
+	value, err := protocol.DecodeStrict([]byte(line))
 	if err != nil {
 		return nil, "work_queue_intent_invalid"
 	}
 	record, _ := value.(object)
-	id, err := identity(record["intent_id"], "intent ID")
+	id, err := protocol.Identity(record["intent_id"], "intent ID")
 	if err != nil {
 		return nil, "work_queue_intent_invalid"
 	}
 	*intentID = id
-	if _, err := closed(value, []string{"version", "intent_id", "kind", "parameters"}, []string{"claim_handle"}, "staged queue intent", "ledger_invalid"); err != nil {
+	if _, err := protocol.Closed(value, []string{"version", "intent_id", "kind", "parameters"}, []string{"claim_handle"}, "staged queue intent", "ledger_invalid"); err != nil {
 		return nil, "work_queue_intent_invalid"
 	}
 	kind, _ := record["kind"].(string)
 	if version, ok := record["version"].(json.Number); !ok || string(version) != "6" || !slices.Contains(intentKinds, kind) {
 		return nil, "work_queue_intent_invalid"
 	}
-	if has(record, "claim_handle") {
-		if _, err := identity(record["claim_handle"], "Claim handle"); err != nil {
+	if protocol.Has(record, "claim_handle") {
+		if _, err := protocol.Identity(record["claim_handle"], "Claim handle"); err != nil {
 			return nil, "work_queue_intent_invalid"
 		}
 	}
@@ -173,9 +174,9 @@ func readStagedIntents(filename string) ([]object, error) {
 	}
 	if len(batch.Errors) > 0 {
 		if slices.ContainsFunc(batch.Errors, func(e intentError) bool { return e.Reason == "work_queue_intent_conflict" }) {
-			return nil, plainError("work_queue_intent_conflict")
+			return nil, protocol.PlainError("work_queue_intent_conflict")
 		}
-		return nil, plainError("work_queue_intent_invalid")
+		return nil, protocol.PlainError("work_queue_intent_invalid")
 	}
 	return batch.Intents, nil
 }
@@ -187,7 +188,7 @@ func appendIntentLine(filename, line string) error {
 		size = info.Size()
 	}
 	if int64(len(line))+1+size > maxIntentBytes {
-		return plainError("work_queue_intent_limit")
+		return protocol.PlainError("work_queue_intent_limit")
 	}
 	if err := os.MkdirAll(filepath.Dir(filename), constants.DirPermPublic); err != nil {
 		return err
@@ -210,9 +211,9 @@ func stageIntent(filename string, intent object) error {
 		return err
 	}
 	if len(intents) >= maxIntents {
-		return plainError("work_queue_intent_limit")
+		return protocol.PlainError("work_queue_intent_limit")
 	}
-	line, err := canonicalGeneric(intent)
+	line, err := protocol.CanonicalGeneric(intent)
 	if err != nil {
 		return err
 	}
@@ -221,19 +222,19 @@ func stageIntent(filename string, intent object) error {
 
 // validateStagedNode validates one staged Work node.
 func validateStagedNode(value any) (object, error) {
-	node, err := closed(value, []string{"payload"}, stagedNodeOptional, "submitted Work", "work_queue_intent_invalid")
+	node, err := protocol.Closed(value, []string{"payload"}, stagedNodeOptional, "submitted Work", "work_queue_intent_invalid")
 	if err != nil {
 		return nil, err
 	}
-	if !plainObject(node["payload"]) {
-		return nil, queueError("work_queue_intent_invalid", "Work payload must be a JSON object")
+	if !protocol.PlainObject(node["payload"]) {
+		return nil, protocol.QueueError("work_queue_intent_invalid", "Work payload must be a JSON object")
 	}
-	if _, err := canonicalGeneric(node["payload"]); err != nil {
+	if _, err := protocol.CanonicalGeneric(node["payload"]); err != nil {
 		return nil, err
 	}
 	for _, field := range []string{"graph_id", "node_key", "work_id", "pool", "worker_profile"} {
-		if has(node, field) {
-			if _, err := identity(node[field], field); err != nil {
+		if protocol.Has(node, field) {
+			if _, err := protocol.Identity(node[field], field); err != nil {
 				return nil, err
 			}
 		}
@@ -243,11 +244,11 @@ func validateStagedNode(value any) (object, error) {
 
 // planSubmitIntentID is the deterministic identity of a staged plan's submit.
 func planSubmitIntentID(parameters any) (string, error) {
-	data, err := canonicalGeneric([]any{object{"kind": "submit", "parameters": parameters}})
+	data, err := protocol.CanonicalGeneric([]any{object{"kind": "submit", "parameters": parameters}})
 	if err != nil {
 		return "", err
 	}
-	return "plan:" + hashBytes(data) + ":submit", nil
+	return "plan:" + protocol.HashBytes(data) + ":submit", nil
 }
 
 // stagePlanIntents stages the deterministic submission of a trusted plan
@@ -255,8 +256,8 @@ func planSubmitIntentID(parameters any) (string, error) {
 func stagePlanIntents(filename string, plan any) ([]object, error) {
 	record, _ := plan.(object)
 	nodes, ok := record["nodes"].([]any)
-	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != "1" || !ok || len(nodes) < 1 || len(nodes) > OperationsPerCommit {
-		return nil, plainError("work_queue_plan_invalid")
+	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != "1" || !ok || len(nodes) < 1 || len(nodes) > protocol.OperationsPerCommit {
+		return nil, protocol.PlainError("work_queue_plan_invalid")
 	}
 	for _, node := range nodes {
 		if _, err := validateStagedNode(node); err != nil {
@@ -274,13 +275,13 @@ func stagePlanIntents(filename string, plan any) ([]object, error) {
 		return nil, err
 	}
 	if len(previous) > len(intents) {
-		return nil, plainError("work_queue_plan_intents_conflict")
+		return nil, protocol.PlainError("work_queue_plan_intents_conflict")
 	}
 	for index, intent := range previous {
-		before, _ := canonicalGeneric(intent)
-		after, _ := canonicalGeneric(intents[index])
+		before, _ := protocol.CanonicalGeneric(intent)
+		after, _ := protocol.CanonicalGeneric(intents[index])
 		if !bytes.Equal(before, after) {
-			return nil, plainError("work_queue_plan_intents_conflict")
+			return nil, protocol.PlainError("work_queue_plan_intents_conflict")
 		}
 	}
 	for _, intent := range intents {
@@ -328,19 +329,19 @@ type dispatchIntent struct {
 
 // normalizeDispatchParameters validates staged dispatch_next parameters.
 func normalizeDispatchParameters(value any) (dispatchIntent, error) {
-	parameters, err := closed(value, []string{"pool", "max_claims", "max_dispatches"}, nil, "dispatch_next intent", "work_queue_intent_invalid")
+	parameters, err := protocol.Closed(value, []string{"pool", "max_claims", "max_dispatches"}, nil, "dispatch_next intent", "work_queue_intent_invalid")
 	if err != nil {
 		return dispatchIntent{}, err
 	}
-	pool, err := identity(parameters["pool"], "pool")
+	pool, err := protocol.Identity(parameters["pool"], "pool")
 	if err != nil {
 		return dispatchIntent{}, err
 	}
-	claims, err := integer(parameters["max_claims"], 1, OperationsPerCommit, "max_claims")
+	claims, err := protocol.Integer(parameters["max_claims"], 1, protocol.OperationsPerCommit, "max_claims")
 	if err != nil {
 		return dispatchIntent{}, err
 	}
-	dispatches, err := integer(parameters["max_dispatches"], 1, OperationsPerCommit, "max_dispatches")
+	dispatches, err := protocol.Integer(parameters["max_dispatches"], 1, protocol.OperationsPerCommit, "max_dispatches")
 	if err != nil {
 		return dispatchIntent{}, err
 	}
@@ -351,13 +352,13 @@ func normalizeDispatchParameters(value any) (dispatchIntent, error) {
 // Defaults: graph_id = payload digest, node_key "root", pool "default",
 // priority 3, profile = the first approved worker, deadline = the pool's.
 func normalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
-	parameters, err := closed(value, []string{"nodes"}, nil, "submit intent", "work_queue_intent_invalid")
+	parameters, err := protocol.Closed(value, []string{"nodes"}, nil, "submit intent", "work_queue_intent_invalid")
 	if err != nil {
 		return nil, err
 	}
 	nodes, ok := parameters["nodes"].([]any)
-	if !ok || len(nodes) < 1 || len(nodes) > OperationsPerCommit {
-		return nil, queueError("work_queue_graph_limit", "submission requires 1..%d nodes", OperationsPerCommit)
+	if !ok || len(nodes) < 1 || len(nodes) > protocol.OperationsPerCommit {
+		return nil, protocol.QueueError("work_queue_graph_limit", "submission requires 1..%d nodes", protocol.OperationsPerCommit)
 	}
 	works := make([]object, 0, len(nodes))
 	for _, value := range nodes {
@@ -367,11 +368,11 @@ func normalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 		}
 		graphID, ok := node["graph_id"].(string)
 		if !ok {
-			payload, err := canonicalGeneric(node["payload"])
+			payload, err := protocol.CanonicalGeneric(node["payload"])
 			if err != nil {
 				return nil, err
 			}
-			graphID = hashBytes(payload)
+			graphID = protocol.HashBytes(payload)
 		}
 		nodeKey := stagedString(node, "node_key", "root")
 		pool := stagedString(node, "pool", "default")
@@ -381,11 +382,11 @@ func normalizeSubmitParameters(value any, policy *PolicyEnv) ([]object, error) {
 		}
 		profile := stagedString(node, "worker_profile", policy.Workers[0])
 		if !policyAllowsWorker(policy, pool, profile) {
-			return nil, queueError("work_queue_profile_not_approved", "worker profile %s is not configured for pool %s", profile, pool)
+			return nil, protocol.QueueError("work_queue_profile_not_approved", "worker profile %s is not configured for pool %s", profile, pool)
 		}
-		workID := NodeID(graphID, nodeKey)
-		if has(node, "work_id") && node["work_id"] != workID {
-			return nil, queueError("work_identity_invalid", "work_id must bind graph_id/node_key")
+		workID := protocol.NodeID(graphID, nodeKey)
+		if protocol.Has(node, "work_id") && node["work_id"] != workID {
+			return nil, protocol.QueueError("work_identity_invalid", "work_id must bind graph_id/node_key")
 		}
 		work := object{"kind": "Work", "work_id": workID, "graph_id": graphID, "node_key": nodeKey, "pool": pool, "priority": json.Number("3"), "worker_profile": profile, "payload": node["payload"], "depends_on": []any{}}
 		for _, field := range []string{"priority", "depends_on"} {
@@ -416,11 +417,11 @@ func stagedString(node object, field, fallback string) string {
 
 // stageFinishIntent stages one Claim's outcome; restaging the same outcome is a no-op.
 func stageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
-	if _, err := identity(claimHandle, "Claim handle"); err != nil {
+	if _, err := protocol.Identity(claimHandle, "Claim handle"); err != nil {
 		return false, err
 	}
 	if !slices.Contains(finishOutcomes, outcome) {
-		return false, plainError("outcome must be completed or failed")
+		return false, protocol.PlainError("outcome must be completed or failed")
 	}
 	intents, err := readFinishIntents(filename)
 	if err != nil {
@@ -433,9 +434,9 @@ func stageFinishIntent(filename, claimHandle, outcome string) (bool, error) {
 		if intent.Outcome == outcome {
 			return false, nil
 		}
-		return false, plainError("work_queue_finish_conflict")
+		return false, protocol.PlainError("work_queue_finish_conflict")
 	}
-	line, err := CanonicalValue(finishIntent{Version: intentVersion, ClaimHandle: claimHandle, Outcome: outcome})
+	line, err := protocol.CanonicalValue(finishIntent{Version: intentVersion, ClaimHandle: claimHandle, Outcome: outcome})
 	if err != nil {
 		return false, err
 	}
@@ -452,17 +453,17 @@ func readIntentText(filename string) (string, error) {
 		return "", err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxIntentBytes {
-		return "", plainError("work_queue_intent_limit")
+		return "", protocol.PlainError("work_queue_intent_limit")
 	}
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return "", err
 	}
 	if len(data) > maxIntentBytes {
-		return "", plainError("work_queue_intent_limit")
+		return "", protocol.PlainError("work_queue_intent_limit")
 	}
 	if !utf8.Valid(data) {
-		return "", plainError("work_queue_intent_transport_invalid")
+		return "", protocol.PlainError("work_queue_intent_transport_invalid")
 	}
 	return string(data), nil
 }
@@ -474,10 +475,10 @@ func intentLines(text string) ([]string, error) {
 	nonblank := 0
 	for index, line := range lines {
 		lines[index] = strings.TrimSuffix(line, "\r")
-		if !isBlank(lines[index]) {
+		if !protocol.IsBlank(lines[index]) {
 			nonblank++
 			if nonblank > maxIntents {
-				return nil, plainError("work_queue_intent_limit")
+				return nil, protocol.PlainError("work_queue_intent_limit")
 			}
 		}
 	}
@@ -497,19 +498,19 @@ func readFinishIntents(filename string) ([]finishIntent, error) {
 	}
 	intents := []finishIntent{}
 	for _, line := range lines {
-		if isBlank(line) {
+		if protocol.IsBlank(line) {
 			continue
 		}
-		invalid := plainError("work_queue_finish_intent_invalid")
-		value, err := decodeStrict([]byte(line))
+		invalid := protocol.PlainError("work_queue_finish_intent_invalid")
+		value, err := protocol.DecodeStrict([]byte(line))
 		if err != nil {
 			return nil, invalid
 		}
-		record, err := closed(value, finishIntentFields, nil, "finish intent", "ledger_invalid")
+		record, err := protocol.Closed(value, finishIntentFields, nil, "finish intent", "ledger_invalid")
 		if err != nil {
 			return nil, invalid
 		}
-		handle, err := identity(record["claim_handle"], "Claim handle")
+		handle, err := protocol.Identity(record["claim_handle"], "Claim handle")
 		if err != nil {
 			return nil, invalid
 		}

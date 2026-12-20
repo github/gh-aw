@@ -3,6 +3,7 @@ package workqueue
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"strconv"
 	"strings"
@@ -133,7 +134,7 @@ func (l *line) ledgerCode(value string) *line { return l.code(l.ledgerValue(valu
 
 // ref appends an Issue reference #number.
 func (l *line) ref(number string) *line {
-	if !decimalPattern.MatchString(number) {
+	if !protocol.DecimalPattern.MatchString(number) {
 		l.fail(reportError("Invalid report issue reference"))
 		return l
 	}
@@ -435,7 +436,7 @@ func reportCollapse(value string) string {
 	var out strings.Builder
 	space := false
 	for _, char := range value {
-		if isSpace(char) {
+		if protocol.IsSpace(char) {
 			if !space {
 				out.WriteByte(' ')
 			}
@@ -448,7 +449,7 @@ func reportCollapse(value string) string {
 	return out.String()
 }
 
-func reportTrim(value string) string { return strings.TrimFunc(value, isSpace) }
+func reportTrim(value string) string { return strings.TrimFunc(value, protocol.IsSpace) }
 
 // title is normalizeReportTitle: one line of at most 256 code points.
 func (r reportText) title(value string) (string, error) {

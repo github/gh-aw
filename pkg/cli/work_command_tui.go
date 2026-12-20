@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"time"
 
@@ -16,12 +17,12 @@ import (
 )
 
 type workQueueTUIService struct {
-	read       func() (workqueue.Projection, error)
+	read       func() (protocol.Projection, error)
 	cancelWork func(workIDs []string) (workqueue.Publication, error)
 	release    func(dispatchID string) (workqueue.Publication, error)
 }
 type workQueueLoaded struct {
-	state     *workqueue.Projection
+	state     *protocol.Projection
 	err       error
 	requests  []string
 	committed bool
@@ -29,7 +30,7 @@ type workQueueLoaded struct {
 type workQueueTick time.Time
 type workQueueTUI struct {
 	service                                workQueueTUIService
-	state                                  workqueue.Projection
+	state                                  protocol.Projection
 	branch                                 string
 	filter                                 workQueueFilter
 	rows                                   []workQueueRow
@@ -159,7 +160,7 @@ func (m *workQueueTUI) actionTargets(kind string) ([]string, error) {
 		}
 	}
 	targets = slices.Compact(slices.Sorted(slices.Values(targets)))
-	if len(targets) > workqueue.OperationsPerCommit {
+	if len(targets) > protocol.OperationsPerCommit {
 		return nil, errors.New("select at most 256 targets per action")
 	}
 	return targets, nil
@@ -265,15 +266,15 @@ func (m workQueueTUI) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	return m, command
 }
 
-func workQueueService(ctx context.Context, branch workqueue.Branch, actor workqueue.Actor) workQueueTUIService {
+func workQueueService(ctx context.Context, branch workqueue.Branch, actor protocol.Actor) workQueueTUIService {
 	maxAttempts := workMaxAttempts()
 	return workQueueTUIService{
-		read: func() (workqueue.Projection, error) {
+		read: func() (protocol.Projection, error) {
 			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			snapshot, err := branch.Read(ctx)
 			if err != nil {
-				return workqueue.Projection{}, err
+				return protocol.Projection{}, err
 			}
 			if snapshot.State.Repository == "" {
 				snapshot.State.Repository = branch.Remote

@@ -5,6 +5,7 @@ package workqueue
 import (
 	"context"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"maps"
 	"os"
@@ -66,14 +67,14 @@ func readClaimScopeContext(rt *runtime, payload object, present bool) (*claimSco
 		return nil, err
 	}
 	if !utf8.Valid(data) {
-		return nil, queueError("request_invalid", "activation snapshot must be valid UTF-8")
+		return nil, protocol.QueueError("request_invalid", "activation snapshot must be valid UTF-8")
 	}
 	snapshot, err := parseSnapshotEnvelope(data)
 	if err != nil {
 		return nil, err
 	}
 	for _, id := range snapshot.VisibleWorkIDs {
-		if _, err := identity(id, "visible Work ID"); err != nil {
+		if _, err := protocol.Identity(id, "visible Work ID"); err != nil {
 			return nil, err
 		}
 	}
@@ -178,7 +179,7 @@ func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthori
 		return claimProof{}, err
 	}
 	if request.ClaimHandle != nil && normalized["claim_handle"] != *request.ClaimHandle {
-		return claimProof{}, plainError("work_queue_claim_scope_invalid")
+		return claimProof{}, protocol.PlainError("work_queue_claim_scope_invalid")
 	}
 	member := assignmentMember(assignment)
 	queue, err := rt.OpenQueue("worker", nil)
@@ -195,7 +196,7 @@ func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthori
 	claim := state.Claims[claimID]
 	dispatch := state.Dispatches[dispatchID]
 	if claim == nil || dispatch == nil || claim.DispatchID != dispatch.DispatchID || claim.WorkID != member["work_id"] || claim.Handle != member["handle"] {
-		return claimProof{}, plainError("work_queue_claim_ownership_invalid")
+		return claimProof{}, protocol.PlainError("work_queue_claim_ownership_invalid")
 	}
 	runID, err := rt.RunID()
 	if err != nil {
@@ -309,7 +310,7 @@ func (x *claimExecution) normalize(message any) (object, error) {
 	}
 	record, ok := value.(object)
 	if !ok {
-		return nil, plainError("Claim message is malformed")
+		return nil, protocol.PlainError("Claim message is malformed")
 	}
 	return record, nil
 }

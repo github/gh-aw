@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -138,15 +139,15 @@ func (api issueAPI) writerID(ctx context.Context) (string, error) {
 		return "", &graphQLError{Errors: envelope.Errors}
 	}
 	id, err := strconv.ParseInt(envelope.Data.Viewer.DatabaseID.String(), 10, 64)
-	if err != nil || id <= 0 || id > maxSafeInteger {
+	if err != nil || id <= 0 || id > protocol.MaxSafeInteger {
 		return "", errors.New("projector identity is unverified")
 	}
 	return strconv.FormatInt(id, 10), nil
 }
 
 // issueResourceOf is the queue resource of a REST Issue.
-func issueResourceOf(issue issueRecord, host, repository, repositoryID string) Resource {
-	return Resource{Kind: "issue", Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: issue.ID.String(), Number: strconv.Itoa(issue.Number)}
+func issueResourceOf(issue issueRecord, host, repository, repositoryID string) protocol.Resource {
+	return protocol.Resource{Kind: "issue", Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: issue.ID.String(), Number: strconv.Itoa(issue.Number)}
 }
 
 func (api issueAPI) create(ctx context.Context, title, body string, labels []string) (issueRecord, error) {

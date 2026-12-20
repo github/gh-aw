@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"os"
 	"strings"
@@ -65,12 +66,12 @@ func workGraphReadFile(cmd *cobra.Command) (data []byte, retErr error) {
 		}()
 		reader = file
 	}
-	data, err := io.ReadAll(io.LimitReader(reader, workqueue.LedgerBytes+1))
+	data, err := io.ReadAll(io.LimitReader(reader, protocol.LedgerBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > workqueue.LedgerBytes {
-		return nil, fmt.Errorf("resource_limit: ledger exceeds %d bytes", workqueue.LedgerBytes)
+	if len(data) > protocol.LedgerBytes {
+		return nil, fmt.Errorf("resource_limit: ledger exceeds %d bytes", protocol.LedgerBytes)
 	}
 	return data, nil
 }

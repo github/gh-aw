@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"net/http"
@@ -138,7 +139,7 @@ func TestFinishWorkerOutcomeReporting(t *testing.T) {
 // lifecycleWorks submits n Work keyed w0…, dispatches them, and launches and
 // binds the given dispatch indexes to runs base+index.
 func lifecycleWorks(t testing.TB, count int, launched, bound []int) lifecycleFixture {
-	works := make([]WorkDefinition, count)
+	works := make([]protocol.WorkDefinition, count)
 	for index := range works {
 		works[index] = testWork(t, fmt.Sprintf("w%d", index), nil)
 	}
@@ -156,7 +157,7 @@ func lifecycleWorks(t testing.TB, count int, launched, bound []int) lifecycleFix
 // S6: activation snapshot bind (bind, rerun, observer, staged, unverified, reserved, settled).
 func scenarioSnapshotBind(t testing.TB) scenario {
 	fixture := lifecycleWorks(t, 5, []int{0, 1, 2, 4}, []int{4})
-	log := appendTestCommit(t, fixture.log, testWorker("504", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[4]}, testFinishOperations(t, fixture.log, fixture.dispatches[4]))
+	log := appendTestCommit(t, fixture.log, testWorker("504", 1), "finish", protocol.DispatchIDParameters{DispatchID: fixture.dispatches[4]}, testFinishOperations(t, fixture.log, fixture.dispatches[4]))
 	fixture = newLifecycleFixture(t, log, fixture.dispatches)
 	d := fixture.dispatches
 	worker := func(now int64, run, name string, dispatch string, extra map[string]string) scenarioStep {
@@ -266,9 +267,9 @@ func scenarioFinishFailureNote(t testing.TB) scenario {
 
 // continuationRequestFiles are the bound agent output of a routed request.
 func continuationRequestFiles(name, message string) (map[string]string, string) {
-	encoded, _ := marshalJSON(message)
+	encoded, _ := protocol.MarshalJSON(message)
 	output := `{"items":[{"type":"request_continuation","message":` + string(encoded) + `}],"errors":[]}`
-	return map[string]string{name + ".agent_output.json": output}, sha256Text(output)
+	return map[string]string{name + ".agent_output.json": output}, protocol.Sha256Text(output)
 }
 
 func continuationReceiptValue(handle, claimID, message, status string) string {
@@ -362,7 +363,7 @@ func scenarioTerminateMaintain(t testing.TB) scenario {
 func scenarioMaintainCheckpoint(t testing.TB) scenario {
 	fixture := lifecycleWorks(t, 3, []int{0, 1, 2}, []int{0, 1, 2})
 	log := fixture.log
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
 	refs := map[string]any{}
 	for index, dispatchID := range fixture.dispatches[:2] {
@@ -371,28 +372,28 @@ func scenarioMaintainCheckpoint(t testing.TB) scenario {
 		sha := fmt.Sprintf("%040x", 0xa0+index)
 		effects, err := json.Marshal([]any{claimRefEffect("memory/notes", namespace, sha)})
 		require.NoError(t, err)
-		completion := mustOps(t, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: effects})
-		log = appendTestCommit(t, log, testWorker(strconv.Itoa(500+index), 1), "finish", DispatchIDParameters{DispatchID: dispatchID}, completion)
+		completion := mustOps(t, protocol.CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: effects})
+		log = appendTestCommit(t, log, testWorker(strconv.Itoa(500+index), 1), "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, completion)
 		advertised := sha
 		if index == 1 {
 			advertised = fmt.Sprintf("%040x", 0xff)
 		}
 		refs["heads/memory/notes/claims/"+namespace] = advertised
 	}
-	current, err := replay(log)
+	current, err := protocol.Replay(log)
 	require.NoError(t, err)
-	for index := 0; len(log) <= checkpointAfterLines+2; index++ {
+	for index := 0; len(log) <= protocol.CheckpointAfterLines+2; index++ {
 		work := testWork(t, fmt.Sprintf("filler%d", index), nil)
-		request, err := NewRequest("submit", testProducer, WorkIDsParameters{WorkIDs: []string{work.WorkID}})
+		request, err := protocol.NewRequest("submit", testProducer, protocol.WorkIDsParameters{WorkIDs: []string{work.WorkID}})
 		require.NoError(t, err)
-		commit := BuildCommit(current, testProducer, request, mustOps(t, work), 1)
-		current, err = AppendCommit(current, commit)
+		commit := protocol.BuildCommit(current, testProducer, request, mustOps(t, work), 1)
+		current, err = protocol.AppendCommit(current, commit)
 		require.NoError(t, err)
 		log = append(log, commit)
 	}
 	first := state.Claims[state.Dispatches[fixture.dispatches[0]].Claims[0]]
 	namespace := claimNamespace(claimIdentityRecord{DispatchID: first.DispatchID, ClaimID: first.ClaimID, WorkID: first.WorkID, ClaimHandle: first.Handle})
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	return scenario{
 		Ledger: string(data),
@@ -481,7 +482,7 @@ func TestFinishContinuationAdmissionHook(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(authorizerScript(rt.Env)), 0o755))
 		require.NoError(t, os.WriteFile(authorizerScript(rt.Env), nil, 0o644))
 		_, err := runContinuationAuthorizer(t.Context(), rt, "authorize", object{})
-		require.Equal(t, "denied", ErrorCode(err))
+		require.Equal(t, "denied", protocol.ErrorCode(err))
 		require.Contains(t, err.Error(), "ERR_SAFE_OUTPUT_AUTHORIZATION: denied")
 	})
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"os"
 	"strconv"
@@ -86,7 +87,7 @@ func (r *runtime) LookupEnv(name string) (string, bool) {
 func (r *runtime) Repository() (string, string, error) {
 	owner, name, ok := strings.Cut(r.Getenv("GITHUB_REPOSITORY"), "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
-		return "", "", queueError("request_invalid", "actor requires the repository context")
+		return "", "", protocol.QueueError("request_invalid", "actor requires the repository context")
 	}
 	return owner, name, nil
 }
@@ -102,7 +103,7 @@ func (r *runtime) FullRepository() (string, error) {
 
 // Host is the validated GitHub host of GITHUB_SERVER_URL.
 func (r *runtime) Host() (string, error) {
-	return expectedGitHubHost(r.Getenv("GITHUB_SERVER_URL"))
+	return protocol.ExpectedGitHubHost(r.Getenv("GITHUB_SERVER_URL"))
 }
 
 // ServerURL is https://<host>.
@@ -117,12 +118,12 @@ func (r *runtime) ServerURL() (string, error) {
 // APIURL is GITHUB_API_URL, validated to belong to the GitHub host.
 func (r *runtime) APIURL() (string, error) {
 	apiURL := cmp.Or(r.Getenv("GITHUB_API_URL"), "https://api.github.com")
-	trusted, err := trustedGitHubAPIURL(r.Getenv("GITHUB_SERVER_URL"), apiURL)
+	trusted, err := protocol.TrustedGitHubAPIURL(r.Getenv("GITHUB_SERVER_URL"), apiURL)
 	if err != nil {
 		return "", err
 	}
 	if !trusted {
-		return "", plainError("Work queue requires GITHUB_API_URL on the GitHub host")
+		return "", protocol.PlainError("Work queue requires GITHUB_API_URL on the GitHub host")
 	}
 	return strings.TrimSuffix(apiURL, "/"), nil
 }
@@ -156,9 +157,9 @@ func (r *runtime) GitHub(purpose string) (gitHub, error) {
 	token := r.Token(purpose)
 	if token == "" {
 		if purpose == tokenProjector {
-			return nil, queueError("repository_unavailable", "Work queue Issue projection requires a projector token")
+			return nil, protocol.QueueError("repository_unavailable", "Work queue Issue projection requires a projector token")
 		}
-		return nil, queueError("repository_unavailable", "queue Git transport requires a repository token")
+		return nil, protocol.QueueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
 	return r.NewGitHub(token)
 }
@@ -175,9 +176,9 @@ func (r *runtime) Branch() (Branch, error) {
 	}
 	token := r.Token(tokenQueue)
 	if token == "" {
-		return Branch{}, queueError("repository_unavailable", "queue Git transport requires a repository token")
+		return Branch{}, protocol.QueueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
-	name := cmp.Or(r.branch, DefaultBranch)
+	name := cmp.Or(r.branch, protocol.DefaultBranch)
 	branch := Branch{Remote: repository, Name: name, Host: host, token: token, clock: r.Now, getenv: r.Getenv}
 	if r.openStore != nil {
 		store, err := r.openStore(context.Background(), repository, name, token)
@@ -192,8 +193,8 @@ func (r *runtime) Branch() (Branch, error) {
 // RunID is GITHUB_RUN_ID, a positive canonical decimal.
 func (r *runtime) RunID() (string, error) {
 	id := r.Getenv("GITHUB_RUN_ID")
-	if _, ok := parseSafeInteger(id); !ok || !decimalPattern.MatchString(id) {
-		return "", queueError("request_invalid", "GITHUB_RUN_ID must be a positive decimal integer")
+	if _, ok := protocol.ParseSafeInteger(id); !ok || !protocol.DecimalPattern.MatchString(id) {
+		return "", protocol.QueueError("request_invalid", "GITHUB_RUN_ID must be a positive decimal integer")
 	}
 	return id, nil
 }
@@ -202,8 +203,8 @@ func (r *runtime) RunID() (string, error) {
 func (r *runtime) RunAttempt() (int, error) {
 	text := r.Getenv("GITHUB_RUN_ATTEMPT")
 	attempt, err := strconv.Atoi(text)
-	if err != nil || !decimalPattern.MatchString(text) {
-		return 0, queueError("request_invalid", "GITHUB_RUN_ATTEMPT must be a positive decimal integer")
+	if err != nil || !protocol.DecimalPattern.MatchString(text) {
+		return 0, protocol.QueueError("request_invalid", "GITHUB_RUN_ATTEMPT must be a positive decimal integer")
 	}
 	return attempt, nil
 }

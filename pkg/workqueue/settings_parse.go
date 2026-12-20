@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"strconv"
 	"strings"
@@ -220,7 +221,7 @@ func parseSettingsDeadline(raw json.RawMessage, property string) (int, error) {
 	default:
 		return 0, settingsError(property, `must be false or a duration such as "3 days", "12h" or "2 weeks", at most 365 days`)
 	}
-	if count > deadlineMinutesMax/multiplier {
+	if count > protocol.DeadlineMinutesMax/multiplier {
 		return 0, settingsError(property, `must be false or a duration such as "3 days", "12h" or "2 weeks", at most 365 days`)
 	}
 	minutes := count * multiplier

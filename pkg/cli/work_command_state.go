@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/spf13/cobra"
 )
 
@@ -18,33 +18,33 @@ const workQueueViewBytes = 64 << 10
 var workQueueWorkStateNames = []string{"available", "claimed", "completed", "cancelled"}
 
 type workQueueRow struct {
-	Kind               string                `json:"kind"`
-	ID                 string                `json:"id"`
-	WorkID             string                `json:"work_id,omitempty"`
-	GraphID            string                `json:"graph_id"`
-	Text               string                `json:"text"`
-	State              string                `json:"state,omitempty"`
-	Priority           int                   `json:"priority,omitempty"`
-	Current            bool                  `json:"current,omitempty"`
-	DispatchID         string                `json:"dispatch_id,omitempty"`
-	DispatchState      string                `json:"dispatch_state,omitempty"`
-	Handle             string                `json:"claim_handle,omitempty"`
-	Pool               string                `json:"pool,omitempty"`
-	NodeKey            string                `json:"node_key,omitempty"`
-	WorkerProfile      string                `json:"worker_profile,omitempty"`
-	Attempts           *int                  `json:"attempts,omitempty"`
-	ClaimID            string                `json:"claim_id,omitempty"`
-	CancellationReason string                `json:"cancellation_reason,omitempty"`
-	Run                *workqueue.RunBinding `json:"run,omitempty"`
-	Effects            int                   `json:"effects,omitempty"`
+	Kind               string               `json:"kind"`
+	ID                 string               `json:"id"`
+	WorkID             string               `json:"work_id,omitempty"`
+	GraphID            string               `json:"graph_id"`
+	Text               string               `json:"text"`
+	State              string               `json:"state,omitempty"`
+	Priority           int                  `json:"priority,omitempty"`
+	Current            bool                 `json:"current,omitempty"`
+	DispatchID         string               `json:"dispatch_id,omitempty"`
+	DispatchState      string               `json:"dispatch_state,omitempty"`
+	Handle             string               `json:"claim_handle,omitempty"`
+	Pool               string               `json:"pool,omitempty"`
+	NodeKey            string               `json:"node_key,omitempty"`
+	WorkerProfile      string               `json:"worker_profile,omitempty"`
+	Attempts           *int                 `json:"attempts,omitempty"`
+	ClaimID            string               `json:"claim_id,omitempty"`
+	CancellationReason string               `json:"cancellation_reason,omitempty"`
+	Run                *protocol.RunBinding `json:"run,omitempty"`
+	Effects            int                  `json:"effects,omitempty"`
 }
 
 func (row workQueueRow) key() string { return row.Kind + ":" + row.ID }
 
 type workQueueFilter struct{ Graph, Pool, State, Query string }
 type workQueueGroup struct {
-	work   *workqueue.WorkState
-	claims []*workqueue.ClaimState
+	work   *protocol.WorkState
+	claims []*protocol.ClaimState
 }
 
 // Quote labels as data, including Unicode/bidi and terminal controls.
@@ -71,19 +71,19 @@ func workQueueEffectCount(effects json.RawMessage) int {
 	return len(entries)
 }
 
-func workQueueOrderedWork(state workqueue.Projection, filter workQueueFilter) []*workqueue.WorkState {
-	works := make([]*workqueue.WorkState, 0, len(state.Works))
+func workQueueOrderedWork(state protocol.Projection, filter workQueueFilter) []*protocol.WorkState {
+	works := make([]*protocol.WorkState, 0, len(state.Works))
 	for _, work := range state.Works {
 		if filter.Graph != "" && filter.Graph != work.GraphID || filter.Pool != "" && filter.Pool != work.Pool || filter.State != "" && filter.State != work.State {
 			continue
 		}
 		works = append(works, work)
 	}
-	slices.SortFunc(works, func(a, b *workqueue.WorkState) int {
+	slices.SortFunc(works, func(a, b *protocol.WorkState) int {
 		if order := cmp.Compare(a.GraphID, b.GraphID); order != 0 {
 			return order
 		}
-		if order := workqueue.FIFOCompare(a.Position, b.Position); order != 0 {
+		if order := protocol.FIFOCompare(a.Position, b.Position); order != 0 {
 			return order
 		}
 		return cmp.Compare(a.WorkID, b.WorkID)
@@ -92,7 +92,7 @@ func workQueueOrderedWork(state workqueue.Projection, filter workQueueFilter) []
 }
 
 // workQueueDispatchOrdinals maps each Dispatch to its creation order (newest highest).
-func workQueueDispatchOrdinals(state workqueue.Projection) map[string]int {
+func workQueueDispatchOrdinals(state protocol.Projection) map[string]int {
 	order := state.DispatchOrder()
 	ordinals := make(map[string]int, len(order))
 	for index, id := range order {
@@ -101,8 +101,8 @@ func workQueueDispatchOrdinals(state workqueue.Projection) map[string]int {
 	return ordinals
 }
 
-func workQueueMatchingClaims(work *workqueue.WorkState, members []*workqueue.ClaimState, ordinals map[string]int, query string) ([]*workqueue.ClaimState, bool) {
-	slices.SortFunc(members, func(a, b *workqueue.ClaimState) int {
+func workQueueMatchingClaims(work *protocol.WorkState, members []*protocol.ClaimState, ordinals map[string]int, query string) ([]*protocol.ClaimState, bool) {
+	slices.SortFunc(members, func(a, b *protocol.ClaimState) int {
 		if a.ClaimID == work.ClaimID && b.ClaimID != work.ClaimID {
 			return -1
 		}
@@ -115,7 +115,7 @@ func workQueueMatchingClaims(work *workqueue.WorkState, members []*workqueue.Cla
 		return cmp.Compare(a.ClaimID, b.ClaimID)
 	})
 	matches := workQueueMatches(query, work.WorkID, work.GraphID, work.NodeKey, work.State, work.Pool, work.WorkerProfile)
-	selected := []*workqueue.ClaimState{}
+	selected := []*protocol.ClaimState{}
 	for _, claim := range members {
 		if matches || workQueueMatches(query, claim.ClaimID, claim.Handle, claim.DispatchID, claim.State) {
 			selected = append(selected, claim)
@@ -124,8 +124,8 @@ func workQueueMatchingClaims(work *workqueue.WorkState, members []*workqueue.Cla
 	return selected, matches
 }
 
-func workQueueRows(state workqueue.Projection, filter workQueueFilter, collapsed map[string]bool) []workQueueRow {
-	claims := map[string][]*workqueue.ClaimState{}
+func workQueueRows(state protocol.Projection, filter workQueueFilter, collapsed map[string]bool) []workQueueRow {
+	claims := map[string][]*protocol.ClaimState{}
 	for _, claim := range state.Claims {
 		claims[claim.WorkID] = append(claims[claim.WorkID], claim)
 	}
@@ -159,7 +159,7 @@ func workQueueRows(state workqueue.Projection, filter workQueueFilter, collapsed
 	return rows
 }
 
-func workQueueForestWorkRow(work *workqueue.WorkState, last, collapsed, hasClaims bool) workQueueRow {
+func workQueueForestWorkRow(work *protocol.WorkState, last, collapsed, hasClaims bool) workQueueRow {
 	connector, marker := "+--", "-"
 	if last {
 		connector = "\\--"
@@ -174,7 +174,7 @@ func workQueueForestWorkRow(work *workqueue.WorkState, last, collapsed, hasClaim
 		Text: fmt.Sprintf("%s [%s] W %s %s [%s P%d attempts=%d]", connector, marker, workQueueText(work.WorkID), workQueueText(work.NodeKey), work.State, work.Priority, work.Attempts)}
 }
 
-func workQueueForestClaimRows(state workqueue.Projection, work *workqueue.WorkState, members []*workqueue.ClaimState, last bool) []workQueueRow {
+func workQueueForestClaimRows(state protocol.Projection, work *protocol.WorkState, members []*protocol.ClaimState, last bool) []workQueueRow {
 	rows := make([]workQueueRow, 0, len(members))
 	prefix := "|   "
 	if last {
@@ -208,18 +208,18 @@ func workQueueForestClaimRows(state workqueue.Projection, work *workqueue.WorkSt
 }
 
 type workQueuePage struct {
-	Status     string          `json:"status"`
-	Tip        string          `json:"tip"`
-	Repository string          `json:"repository"`
-	Branch     string          `json:"branch"`
-	Stats      workqueue.Stats `json:"stats"`
-	Offset     int             `json:"offset"`
-	TotalRows  int             `json:"total_rows"`
-	NextOffset *int            `json:"next_offset,omitempty"`
-	Rows       []workQueueRow  `json:"rows"`
+	Status     string         `json:"status"`
+	Tip        string         `json:"tip"`
+	Repository string         `json:"repository"`
+	Branch     string         `json:"branch"`
+	Stats      protocol.Stats `json:"stats"`
+	Offset     int            `json:"offset"`
+	TotalRows  int            `json:"total_rows"`
+	NextOffset *int           `json:"next_offset,omitempty"`
+	Rows       []workQueueRow `json:"rows"`
 }
 
-func workQueueStatePage(state workqueue.Projection, branch string, rows []workQueueRow, offset, limit int) (workQueuePage, error) {
+func workQueueStatePage(state protocol.Projection, branch string, rows []workQueueRow, offset, limit int) (workQueuePage, error) {
 	page := workQueuePage{Status: "committed_snapshot", Tip: state.Tip, Repository: state.Repository, Branch: branch,
 		Stats: state.Stats, Offset: offset, TotalRows: len(rows), Rows: []workQueueRow{}}
 	if offset < 0 || limit < 1 || limit > 256 {

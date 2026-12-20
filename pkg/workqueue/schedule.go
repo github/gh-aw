@@ -4,6 +4,7 @@ package workqueue
 
 import (
 	"context"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -52,7 +53,7 @@ func submittedByEarlierAttempt(ctx context.Context, runtime *runtime, client git
 			return false, err
 		}
 		if data.Jobs == nil {
-			return false, queueError("request_invalid", "GitHub response has no jobs array")
+			return false, protocol.QueueError("request_invalid", "GitHub response has no jobs array")
 		}
 		for _, job := range *data.Jobs {
 			if job.Name == "work_queue_schedule" && job.Conclusion == "success" {
@@ -68,7 +69,7 @@ func submittedByEarlierAttempt(ctx context.Context, runtime *runtime, client git
 func runScheduleStep(ctx context.Context, runtime *runtime) error {
 	worker, pool := runtime.Getenv("GH_AW_WORKFLOW_ID"), runtime.Getenv("GH_AW_WORK_QUEUE_SCHEDULE_POOL")
 	if worker == "" || pool == "" {
-		return queueError("schedule_invalid", "GH_AW_WORKFLOW_ID or GH_AW_WORK_QUEUE_SCHEDULE_POOL is missing; recompile the workflow")
+		return protocol.QueueError("schedule_invalid", "GH_AW_WORKFLOW_ID or GH_AW_WORK_QUEUE_SCHEDULE_POOL is missing; recompile the workflow")
 	}
 	payload, err := runtime.Event()
 	if err != nil {
@@ -78,7 +79,7 @@ func runScheduleStep(ctx context.Context, runtime *runtime) error {
 	if err != nil {
 		return err
 	}
-	task := scheduledTask(worker, pool, runID, memberString(payload, "schedule"))
+	task := scheduledTask(worker, pool, runID, protocol.MemberString(payload, "schedule"))
 	if controlStagedMode(runtime.Env, nil) {
 		runtime.Info("Work queue schedule: staged mode; Work for " + worker + " not submitted")
 		return nil

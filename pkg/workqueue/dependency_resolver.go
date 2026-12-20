@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"net/http"
 	"net/url"
@@ -99,22 +100,22 @@ func dependencyCredentialBindings(raw string) (map[string]dependencyCredential, 
 	if raw == "" {
 		return bindings, nil
 	}
-	value, err := decodeStrict([]byte(raw))
+	value, err := protocol.DecodeStrict([]byte(raw))
 	if err != nil {
 		return nil, err
 	}
 	record, ok := value.(object)
 	if !ok || len(record) > 64 {
-		return nil, plainError("E001: work_queue_dependency_credentials_invalid")
+		return nil, protocol.PlainError("E001: work_queue_dependency_credentials_invalid")
 	}
 	for _, repository := range slices.Sorted(maps.Keys(record)) {
 		variable, ok := record[repository].(string)
 		if !dependencyCredentialRepo.MatchString(repository) || !ok || !dependencyCredentialEnvVar.MatchString(variable) {
-			return nil, plainError("work_queue_dependency_credentials_invalid")
+			return nil, protocol.PlainError("work_queue_dependency_credentials_invalid")
 		}
 		key := strings.ToLower(repository)
 		if _, exists := bindings[key]; exists {
-			return nil, plainError("work_queue_dependency_credentials_conflict")
+			return nil, protocol.PlainError("work_queue_dependency_credentials_conflict")
 		}
 		bindings[key] = dependencyCredential{repository: repository, variable: variable}
 	}
@@ -144,7 +145,7 @@ func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*depende
 	}
 	apiHost := strings.ToLower(api.Hostname())
 	if server.Scheme != "https" || api.Scheme != "https" || server.User != nil || api.User != nil || (apiHost != serverHost && apiHost != "api."+serverHost) {
-		return nil, plainError("work_queue_dependency_host_invalid")
+		return nil, protocol.PlainError("work_queue_dependency_host_invalid")
 	}
 	bindings, err := dependencyCredentialBindings(runtime.Getenv("GH_AW_WORK_QUEUE_DEPENDENCY_READ_CREDENTIALS"))
 	if err != nil {
@@ -171,7 +172,7 @@ func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*depende
 			return candidate.Host == scope.Host && strings.ToLower(candidate.Repository) == key
 		})
 		if !approved {
-			return nil, plainError("external_not_allowlisted")
+			return nil, protocol.PlainError("external_not_allowlisted")
 		}
 		if client, ok := clients[key]; ok {
 			return client, nil
@@ -184,7 +185,7 @@ func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*depende
 		switch {
 		case token != "":
 			if !dependencyReadToken(token) {
-				return nil, plainError("work_queue_dependency_credentials_invalid")
+				return nil, protocol.PlainError("work_queue_dependency_credentials_invalid")
 			}
 			if client, err = runtime.NewGitHub(token); err != nil {
 				return nil, err
@@ -204,7 +205,7 @@ func newCompilerDependencyResolver(runtime *runtime, jobClient gitHub) (*depende
 func dependencyURL(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, plainError("Invalid URL")
+		return nil, protocol.PlainError("Invalid URL")
 	}
 	return parsed, nil
 }
@@ -212,7 +213,7 @@ func dependencyURL(raw string) (*url.URL, error) {
 // dependencyKey is the stable key of an external reference, with or without its
 // numeric identities.
 func dependencyKey(resource object) (string, error) {
-	if has(resource, "repository_id") && has(resource, "resource_id") {
+	if protocol.Has(resource, "repository_id") && protocol.Has(resource, "resource_id") {
 		repositoryID, err := nativeID(resource["repository_id"], "external repository ID")
 		if err != nil {
 			return "", err
@@ -225,7 +226,7 @@ func dependencyKey(resource object) (string, error) {
 	}
 	repository, ok := resource["repository"].(string)
 	if !ok {
-		return "", queueError("request_invalid", "resource.repository must be a string")
+		return "", protocol.QueueError("request_invalid", "resource.repository must be a string")
 	}
 	number, err := nativeID(resource["number"], "external resource number")
 	if err != nil {
@@ -238,11 +239,11 @@ func dependencyKey(resource object) (string, error) {
 // resource field is JavaScript undefined, which canonical rejects.
 func dependencyCanonical(record, resource object, copied ...string) (string, error) {
 	for _, field := range copied {
-		if !has(resource, field) {
-			return "", queueError("codec_invalid", "expected JSON data")
+		if !protocol.Has(resource, field) {
+			return "", protocol.QueueError("codec_invalid", "expected JSON data")
 		}
 	}
-	data, err := canonicalGeneric(record)
+	data, err := protocol.CanonicalGeneric(record)
 	return string(data), err
 }
 
@@ -250,9 +251,9 @@ func dependencyCanonical(record, resource object, copied ...string) (string, err
 func (resolver *dependencyResolver) allowedScope(resource object) (dependencyScope, error) {
 	kind, _ := resource["kind"].(string)
 	host, hostOK := resource["host"].(string)
-	name := memberString(resource, "repository")
+	name := protocol.MemberString(resource, "repository")
 	if (kind != "issue" && kind != "pull_request") || !hostOK || !dependencyHostPattern.MatchString(host) || !dependencyRepoPattern.MatchString(name) {
-		return dependencyScope{}, plainError("external_resource_invalid")
+		return dependencyScope{}, protocol.PlainError("external_resource_invalid")
 	}
 	if _, err := nativeID(resource["number"], "external resource number"); err != nil {
 		return dependencyScope{}, err
@@ -262,14 +263,14 @@ func (resolver *dependencyResolver) allowedScope(resource object) (dependencySco
 		conditions = []string{"completed", "closed", "approved"}
 	}
 	if condition, ok := resource["condition"].(string); !ok || !slices.Contains(conditions, condition) {
-		return dependencyScope{}, plainError("external_condition_invalid")
+		return dependencyScope{}, protocol.PlainError("external_condition_invalid")
 	}
 	for _, scope := range resolver.scopes {
 		if scope.Host == host && strings.EqualFold(scope.Repository, name) {
 			return scope, nil
 		}
 	}
-	return dependencyScope{}, plainError("external_not_allowlisted")
+	return dependencyScope{}, protocol.PlainError("external_not_allowlisted")
 }
 
 // dependencyFields are the Observation fields of one resource read; ready is
@@ -285,8 +286,8 @@ type dependencyFields struct {
 // dependencyPredicate is the Observation of an Issue or pull request read.
 func dependencyPredicate(resource, data object) (dependencyFields, error) {
 	if resource["kind"] == "issue" {
-		if has(data, "pull_request") {
-			return dependencyFields{}, plainError("external_resource_type_mismatch")
+		if protocol.Has(data, "pull_request") {
+			return dependencyFields{}, protocol.PlainError("external_resource_type_mismatch")
 		}
 		if data["state"] == "open" {
 			return dependencyFields{State: "waiting", StateReason: "reopened"}, nil
@@ -329,7 +330,7 @@ func dependencyPredicate(resource, data object) (dependencyFields, error) {
 func dependencyAccountID(value any) string {
 	switch value := value.(type) {
 	case json.Number:
-		if number, err := strconv.ParseFloat(value.String(), 64); err == nil && number > 0 && number <= float64(maxSafeInteger) && number == float64(int64(number)) {
+		if number, err := strconv.ParseFloat(value.String(), 64); err == nil && number > 0 && number <= float64(protocol.MaxSafeInteger) && number == float64(int64(number)) {
 			return strconv.FormatInt(int64(number), 10)
 		}
 	case string:
@@ -345,8 +346,8 @@ func dependencyAccountID(value any) string {
 // completed approves it; a bot or non-writer close fails, and missing closer
 // evidence or an indeterminate permission read stays unknown.
 func dependencyApproval(data object, permissionOf func(login string) (object, error)) (dependencyFields, error) {
-	if has(data, "pull_request") {
-		return dependencyFields{}, plainError("external_resource_type_mismatch")
+	if protocol.Has(data, "pull_request") {
+		return dependencyFields{}, protocol.PlainError("external_resource_type_mismatch")
 	}
 	if data["state"] == "open" {
 		return dependencyFields{State: "waiting", StateReason: "reopened"}, nil
@@ -400,7 +401,7 @@ func (e *dependencyStatusError) Error() string { return "external read failed" }
 
 // dependencyFailureCode maps an unreadable reference to its external_* code.
 func dependencyFailureCode(err error) string {
-	var input *inputError
+	var input *protocol.InputError
 	if errors.As(err, &input) && dependencyExternalCode.MatchString(input.Message) {
 		return input.Message
 	}
@@ -425,7 +426,7 @@ func dependencyFailureCode(err error) string {
 // Observation, or the code it failed with; API failures never fail the call.
 func (resolver *dependencyResolver) resolve(ctx context.Context, resources []object, maxResources, maxReads int) (dependencyResolution, error) {
 	if maxResources < 1 || maxResources > 256 || maxReads < 1 || maxReads > 512 {
-		return dependencyResolution{}, plainError("external_resolver_budget_invalid")
+		return dependencyResolution{}, protocol.PlainError("external_resolver_budget_invalid")
 	}
 	resolution := dependencyResolution{results: map[string]dependencyResult{}}
 	normalized := map[string]object{}
@@ -440,12 +441,12 @@ func (resolver *dependencyResolver) resolve(ctx context.Context, resources []obj
 		normalized[key] = resource
 	}
 	if len(resolution.keys) > maxResources {
-		return dependencyResolution{}, plainError("external_resolver_budget_exceeded")
+		return dependencyResolution{}, protocol.PlainError("external_resolver_budget_exceeded")
 	}
 	repositories := map[string]object{}
 	spend := func() error {
 		if resolution.reads >= maxReads {
-			return plainError("external_read_budget_exhausted")
+			return protocol.PlainError("external_read_budget_exhausted")
 		}
 		resolution.reads++
 		return nil
@@ -488,7 +489,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 		return nil, nil, err
 	}
 	if client == nil {
-		return nil, nil, plainError("external_read_credentials_missing")
+		return nil, nil, protocol.PlainError("external_read_credentials_missing")
 	}
 	owner, repo, _ := strings.Cut(scope.Repository, "/")
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
@@ -508,19 +509,19 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 	}
 	fullName, ok := repository["full_name"].(string)
 	if !ok || strings.ToLower(fullName) != repoKey {
-		return nil, nil, plainError("external_redirect_not_allowlisted")
+		return nil, nil, protocol.PlainError("external_redirect_not_allowlisted")
 	}
 	repositoryID, err := nativeID(repository["id"], "external repository ID")
 	if err != nil {
 		return nil, nil, err
 	}
-	if has(resource, "repository_id") {
+	if protocol.Has(resource, "repository_id") {
 		claimed, err := nativeID(resource["repository_id"], "native ID")
 		if err != nil {
 			return nil, nil, err
 		}
 		if claimed != repositoryID {
-			return nil, nil, plainError("external_identity_mismatch")
+			return nil, nil, protocol.PlainError("external_identity_mismatch")
 		}
 	}
 	number, err := nativeID(resource["number"], "external resource number")
@@ -545,22 +546,22 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 		return nil, nil, err
 	}
 	if dataNumber != number {
-		return nil, nil, plainError("external_identity_mismatch")
+		return nil, nil, protocol.PlainError("external_identity_mismatch")
 	}
-	if has(resource, "resource_id") {
+	if protocol.Has(resource, "resource_id") {
 		claimed, err := nativeID(resource["resource_id"], "native ID")
 		if err != nil {
 			return nil, nil, err
 		}
 		if claimed != resourceID {
-			return nil, nil, plainError("external_identity_mismatch")
+			return nil, nil, protocol.PlainError("external_identity_mismatch")
 		}
 	}
 	if kind == "pull_request" {
 		baseRef, _ := data["base"].(object)
 		baseRepo, _ := baseRef["repo"].(object)
-		if id, ok := memberInt(baseRepo, "id"); !ok || strconv.FormatInt(id, 10) != repositoryID {
-			return nil, nil, plainError("external_resource_type_mismatch")
+		if id, ok := protocol.MemberInt(baseRepo, "id"); !ok || strconv.FormatInt(id, 10) != repositoryID {
+			return nil, nil, protocol.PlainError("external_resource_type_mismatch")
 		}
 	}
 	condition, _ := resource["condition"].(string)
@@ -572,7 +573,7 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 				return nil, err
 			}
 			if !client.collaborators {
-				return nil, queueError("request_invalid", "approved condition requires collaborator permission reads")
+				return nil, protocol.QueueError("request_invalid", "approved condition requires collaborator permission reads")
 			}
 			return dependencyGet(ctx, client.client, base+"/collaborators/"+url.PathEscape(login)+"/permission")
 		})
@@ -583,24 +584,24 @@ func (resolver *dependencyResolver) resolveOne(ctx context.Context, resource obj
 		return nil, nil, err
 	}
 	operation := object{"kind": "Observation", "resource": binding, "condition": condition}
-	encoded, err := genericValue(fields)
+	encoded, err := protocol.GenericValue(fields)
 	if err != nil {
 		return nil, nil, err
 	}
 	fieldValues, _ := encoded.(object)
 	maps.Copy(operation, fieldValues)
-	digest, err := canonicalGeneric(operation)
+	digest, err := protocol.CanonicalGeneric(operation)
 	if err != nil {
 		return nil, nil, err
 	}
-	observation := object{"observation_id": "observation:" + hashBytes(digest)}
+	observation := object{"observation_id": "observation:" + protocol.HashBytes(digest)}
 	maps.Copy(observation, operation)
 	return binding, observation, nil
 }
 
 // resolveExternalEdges returns fresh Observations of fully identified external
 // edges; unreadable edges produce none (the edge stays unsatisfied).
-func (resolver *dependencyResolver) resolveExternalEdges(ctx context.Context, edges []Dependency, maxResources, maxReads int) ([]ObservationOperation, error) {
+func (resolver *dependencyResolver) resolveExternalEdges(ctx context.Context, edges []protocol.Dependency, maxResources, maxReads int) ([]protocol.ObservationOperation, error) {
 	resources := make([]object, len(edges))
 	for index, edge := range edges {
 		resource := edge.Resource
@@ -610,14 +611,14 @@ func (resolver *dependencyResolver) resolveExternalEdges(ctx context.Context, ed
 	if err != nil {
 		return nil, err
 	}
-	observations := []ObservationOperation{}
+	observations := []protocol.ObservationOperation{}
 	for _, key := range resolution.keys {
 		result := resolution.results[key]
 		if result.observation == nil {
 			continue
 		}
-		var observation ObservationOperation
-		if err := decodeInto(result.observation, &observation); err != nil {
+		var observation protocol.ObservationOperation
+		if err := protocol.DecodeInto(result.observation, &observation); err != nil {
 			return nil, err
 		}
 		observations = append(observations, observation)

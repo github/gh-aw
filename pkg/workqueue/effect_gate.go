@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"net/http"
 	"net/url"
@@ -79,7 +80,7 @@ func parseURL(value, base string) (*url.URL, error) {
 		}
 	}
 	if err != nil || !parsed.IsAbs() || parsed.Host == "" && (parsed.Scheme == "http" || parsed.Scheme == "https") {
-		return nil, plainError("Claim API target is not a valid URL")
+		return nil, protocol.PlainError("Claim API target is not a valid URL")
 	}
 	return parsed, nil
 }
@@ -118,7 +119,7 @@ func nativePathname(route string) (string, error) {
 	for index, segment := range segments {
 		decoded, err := url.PathUnescape(segment)
 		if err != nil || !utf8.ValidString(decoded) {
-			return "", plainError("Claim native target has malformed path encoding")
+			return "", protocol.PlainError("Claim native target has malformed path encoding")
 		}
 		segments[index] = decoded
 	}
@@ -138,7 +139,7 @@ func repositoryFromRoute(env map[string]string, route string, parameters object)
 			return "", err
 		}
 		if urlOrigin(absolute) != urlOrigin(approved) {
-			return "", plainError("Claim effects cannot use an unapproved API origin")
+			return "", protocol.PlainError("Claim effects cannot use an unapproved API origin")
 		}
 	}
 	decoded, err := nativePathname(route)
@@ -156,7 +157,7 @@ func repositoryFromRoute(env map[string]string, route string, parameters object)
 	owner, ownerOK := parameters["owner"].(string)
 	repo, repoOK := parameters["repo"].(string)
 	if (pathname != "" && !templateRepository.MatchString(pathname)) || !ownerOK || !repoOK {
-		return "", plainError("Claim effect has no independently resolved repository target")
+		return "", protocol.PlainError("Claim effect has no independently resolved repository target")
 	}
 	return owner + "/" + repo, nil
 }
@@ -182,12 +183,12 @@ func assertAPIOrigin(env map[string]string, route string, parameters object) err
 			return err
 		}
 		if strings.TrimSuffix(parsed.String(), "/") != strings.TrimSuffix(approved.String(), "/") {
-			return plainError("Claim clients cannot override the approved API base URL")
+			return protocol.PlainError("Claim clients cannot override the approved API base URL")
 		}
 	}
 	target := routeMethodPrefix.ReplaceAllString(route, "")
 	if strings.HasPrefix(target, "//") {
-		return plainError("Claim clients cannot use an unapproved API origin")
+		return protocol.PlainError("Claim clients cannot use an unapproved API origin")
 	}
 	if schemePattern.MatchString(target) {
 		parsed, err := parseURL(target, "")
@@ -195,7 +196,7 @@ func assertAPIOrigin(env map[string]string, route string, parameters object) err
 			return err
 		}
 		if urlOrigin(parsed) != urlOrigin(approved) {
-			return plainError("Claim clients cannot use an unapproved API origin")
+			return protocol.PlainError("Claim clients cannot use an unapproved API origin")
 		}
 	}
 	return nil
@@ -216,7 +217,7 @@ func restEffectKind(names []string, route string, parameters object) string {
 		return "code_coverage"
 	case namespace == "codeScanning" && name == "uploadSarif":
 		return "sarif"
-	case scalarText(parameters["comment_id"]) != "" || commentNamePattern.MatchString(name) || commentsRoutePattern.MatchString(route):
+	case protocol.ScalarText(parameters["comment_id"]) != "" || commentNamePattern.MatchString(name) || commentsRoutePattern.MatchString(route):
 		return "comment"
 	case namespace == "pulls":
 		return "pull_request"
@@ -259,16 +260,16 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		resource["path"] = value
 	}
 	pullCreation := pullCreationPattern.MatchString(pathname) || (pathname == "" && namespace == "pulls")
-	if pullCreation && slices.ContainsFunc(compiled, func(target object) bool { return has(target, "ref") }) {
+	if pullCreation && slices.ContainsFunc(compiled, func(target object) bool { return protocol.Has(target, "ref") }) {
 		head, _ := parameters["head"].(string)
 		if head == "" || strings.Contains(head, ":") || parameters["head_repo"] != nil {
-			return nil, nil, plainError("Claim pull head requires an independently resolved native branch repository")
+			return nil, nil, protocol.PlainError("Claim pull head requires an independently resolved native branch repository")
 		}
 		resource["ref"] = "refs/heads/" + head
 	}
 	if match := concretePathPattern.FindStringSubmatch(pathname); match != nil && !strings.Contains(match[1], "{") {
 		if existing, ok := resource["path"]; ok && existing != match[1] {
-			return nil, nil, plainError("Claim native file path conflicts with its request selector")
+			return nil, nil, protocol.PlainError("Claim native file path conflicts with its request selector")
 		}
 		resource["path"] = match[1]
 	}
@@ -276,25 +277,25 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if existing, ok := resource["ref"]; ok {
 			text, ok := existing.(string)
 			if !ok {
-				return nil, nil, queueError("request_invalid", "resource.ref must be a string")
+				return nil, nil, protocol.QueueError("request_invalid", "resource.ref must be a string")
 			}
 			if strings.TrimPrefix(text, "refs/") != strings.TrimPrefix(match[1], "refs/") {
-				return nil, nil, plainError("Claim native ref conflicts with its request selector")
+				return nil, nil, protocol.PlainError("Claim native ref conflicts with its request selector")
 			}
 		}
 		resource["ref"] = match[1]
 	}
 	if _, ok := resource["ref"]; refs && !ok {
-		return nil, nil, plainError("Claim native ref has no resolved effect selector")
+		return nil, nil, protocol.PlainError("Claim native ref has no resolved effect selector")
 	}
-	if branch, ok := parameters["branch"]; ok && has(resource, "path") {
+	if branch, ok := parameters["branch"]; ok && protocol.Has(resource, "path") {
 		text, _ := branch.(string)
 		if text == "" {
-			return nil, nil, plainError("Claim native branch is not a resolved string")
+			return nil, nil, protocol.PlainError("Claim native branch is not a resolved string")
 		}
 		ref := "refs/heads/" + text
 		if existing, ok := resource["ref"]; ok && existing != ref {
-			return nil, nil, plainError("Claim native branch conflicts with its request selector")
+			return nil, nil, protocol.PlainError("Claim native branch conflicts with its request selector")
 		}
 		resource["ref"] = ref
 	}
@@ -318,9 +319,9 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		commentID = parameters["comment_id"]
 	}
 	if commentID != nil {
-		commentText := scalarText(commentID)
+		commentText := protocol.ScalarText(commentID)
 		if commentText == "" {
-			return nil, nil, queueError("request_invalid", "comment_id must be a string or an integer")
+			return nil, nil, protocol.QueueError("request_invalid", "comment_id must be a string or an integer")
 		}
 		repository, err := repositoryFromRoute(env, route, parameters)
 		if err != nil {
@@ -339,13 +340,13 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if data == nil || scalarText(data["id"]) != commentText {
-			return nil, nil, plainError("Claim comment target identity mismatch")
+		if data == nil || protocol.ScalarText(data["id"]) != commentText {
+			return nil, nil, protocol.PlainError("Claim comment target identity mismatch")
 		}
 		parent, _ := data[parentField].(string)
 		prefix := envAPIBase(env) + "/repos/" + repository + "/" + collection + "/"
-		if !strings.HasPrefix(parent, prefix) || !decimalPattern.MatchString(parent[len(prefix):]) {
-			return nil, nil, plainError("Claim comment target has no independently resolved parent")
+		if !strings.HasPrefix(parent, prefix) || !protocol.DecimalPattern.MatchString(parent[len(prefix):]) {
+			return nil, nil, protocol.PlainError("Claim comment target has no independently resolved parent")
 		}
 		number, hasNumber = parent[len(prefix):], true
 		resource["comment_id"] = commentID
@@ -356,9 +357,9 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		value, ok := safeInteger(jsonNumber(identity))
+		value, ok := protocol.SafeInteger(jsonNumber(identity))
 		if !ok || value < 1 {
-			return nil, nil, plainError("Claim resource number is invalid")
+			return nil, nil, protocol.PlainError("Claim resource number is invalid")
 		}
 		resolvedNumber = &value
 		repository, err := repositoryFromRoute(env, route, parameters)
@@ -375,8 +376,8 @@ func (x *claimExecution) resolveRESTResource(ctx context.Context, route string, 
 		if err != nil {
 			return nil, nil, err
 		}
-		if actual, ok := safeInteger(data["number"]); data == nil || !ok || actual != value {
-			return nil, nil, plainError("Claim effect parent identity mismatch")
+		if actual, ok := protocol.SafeInteger(data["number"]); data == nil || !ok || actual != value {
+			return nil, nil, protocol.PlainError("Claim effect parent identity mismatch")
 		}
 		parent, err := resolveParentResourceTarget(ctx, env, x.client, object{"repository": repository, "kind": kind, "number": value}, data)
 		if err != nil {
@@ -429,7 +430,7 @@ func decodeResponseObject(data []byte) (object, error) {
 // effect, re-proved against the ledger and the profile's effect scope.
 func (x *claimExecution) authorizeTarget(ctx context.Context, repository string, number any, resource object) (object, error) {
 	if x.targetRepository != "" && repository != x.targetRepository {
-		return nil, plainError("Claim adapter effect target conflicts with its fixed repository")
+		return nil, protocol.PlainError("Claim adapter effect target conflicts with its fixed repository")
 	}
 	message := object{}
 	for key, value := range resource {
@@ -504,7 +505,7 @@ func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (eff
 	}
 	if len(call.Names) > 0 && call.Names[0] == "paginate" {
 		if call.Method != http.MethodGet {
-			return effectGate{}, nil, plainError("Claim effect clients only paginate explicit read endpoints")
+			return effectGate{}, nil, protocol.PlainError("Claim effect clients only paginate explicit read endpoints")
 		}
 		return effectGate{Kind: "read"}, nil, assertAPIOrigin(env, call.Route, call.Params)
 	}
@@ -551,13 +552,13 @@ func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (eff
 		if compiled != nil {
 			for field, value := range resource {
 				if target[field] != value {
-					return effectGate{}, nil, plainError("Native adapter operation conflicts with its independently resolved Claim target")
+					return effectGate{}, nil, protocol.PlainError("Native adapter operation conflicts with its independently resolved Claim target")
 				}
 			}
 			for field := range target {
 				semanticSelector := (field == "path" && semanticFileAdapter) || (field == "ref" && (stagedGitObject || releaseAsset))
 				if _, ok := resource[field]; !ok && !semanticSelector {
-					return effectGate{}, nil, plainError("Native adapter operation omits its protected Claim target selector")
+					return effectGate{}, nil, protocol.PlainError("Native adapter operation omits its protected Claim target selector")
 				}
 			}
 		}
@@ -572,13 +573,13 @@ func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (eff
 	if treeMutation {
 		entries, ok := call.Params["tree"].([]any)
 		if !ok || len(entries) < 1 || len(entries) > 4096 {
-			return effectGate{}, nil, plainError("Claim git tree requires a bounded concrete path set")
+			return effectGate{}, nil, protocol.PlainError("Claim git tree requires a bounded concrete path set")
 		}
 		for _, value := range entries {
 			entry, _ := value.(object)
 			path, _ := entry["path"].(string)
 			if path == "" {
-				return effectGate{}, nil, plainError("Claim git tree has an unresolved effect path")
+				return effectGate{}, nil, protocol.PlainError("Claim git tree has an unresolved effect path")
 			}
 			matched := 0
 			for _, target := range resources {
@@ -596,7 +597,7 @@ func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (eff
 				gate.Targets = append(gate.Targets, authorized)
 			}
 			if matched == 0 {
-				return effectGate{}, nil, plainError("Claim git tree path is outside its protected adapter target set")
+				return effectGate{}, nil, protocol.PlainError("Claim git tree path is outside its protected adapter target set")
 			}
 		}
 	}
@@ -661,17 +662,17 @@ func (x *claimExecution) restWrite(ctx context.Context, call restEffectCall) (ob
 	}
 	if attempt != nil {
 		attempt.fields["outcome"] = "succeeded"
-		if number, ok := memberInt(data, "number"); ok && number != 0 {
+		if number, ok := protocol.MemberInt(data, "number"); ok && number != 0 {
 			attempt.fields["number"] = data["number"]
 		}
-		if id := scalarText(data["id"]); id != "" && id != "0" {
+		if id := protocol.ScalarText(data["id"]); id != "" && id != "0" {
 			attempt.fields["id"] = id
 		}
 		if strings.HasPrefix(gate.Record.Kind, "git_") {
 			nested, _ := data["object"].(object)
-			if sha := memberString(data, "sha"); sha != "" {
+			if sha := protocol.MemberString(data, "sha"); sha != "" {
 				attempt.fields["id"] = sha
-			} else if sha := memberString(nested, "sha"); sha != "" {
+			} else if sha := protocol.MemberString(nested, "sha"); sha != "" {
 				attempt.fields["id"] = sha
 			}
 		}
@@ -689,12 +690,12 @@ func (x *claimExecution) restCall(ctx context.Context, names []string, method, t
 		used[key] = true
 		value, ok := parameters[key]
 		if !ok {
-			failure = plainError("Claim native request is missing its " + key + " parameter")
+			failure = protocol.PlainError("Claim native request is missing its " + key + " parameter")
 			return ""
 		}
-		text := scalarText(value)
+		text := protocol.ScalarText(value)
 		if text == "" {
-			failure = queueError("request_invalid", "Claim native request parameter %s must be a non-empty string or an integer", key)
+			failure = protocol.QueueError("request_invalid", "Claim native request parameter %s must be a non-empty string or an integer", key)
 			return ""
 		}
 		return encodeURIComponent(text)
