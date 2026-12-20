@@ -220,6 +220,20 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 	assert.Equal(t, "${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}", job.Outputs[workQueueAssignmentSettledOutput])
 }
 
+func TestWorkQueueActivationDevCheckoutKeepsCLIBuildAction(t *testing.T) {
+	data := &WorkflowData{
+		Triggers: TriggerSummary{ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled}},
+		Tools:    &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}
+	compiler := newJobBuilderCompiler()
+	compiler.actionMode = ActionModeDev
+	job, _, err := compiler.buildActivationJob(data, false, "", "worker.lock.yml")
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "uses: ./actions/setup-cli/dev")
+	assert.Contains(t, extractWorkflowStepByName(t, steps, "Checkout .github and .agents folders"), "            actions/setup\n            actions/setup-cli/dev\n")
+}
+
 func TestActivationInfoArtifactUpload(t *testing.T) {
 	t.Run("uploads archived info artifact", func(t *testing.T) {
 		compiler := newJobBuilderCompiler()

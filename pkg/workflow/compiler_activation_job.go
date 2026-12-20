@@ -445,6 +445,10 @@ func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegi
 	if c.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
+		if isWorkQueueEnabled(data) && c.workQueueCLIBuildsFromSource(data) {
+			compilerActivationJobLog.Print("Dev mode work queue: adding setup-cli/dev to sparse-checkout to preserve local action post step")
+			extraPaths = append(extraPaths, workQueueCLIBuildAction)
+		}
 	}
 
 	defaultSparseCheckoutDirs := map[string]struct{}{".github": {}, ".agents": {}}

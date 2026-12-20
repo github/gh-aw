@@ -2921,3 +2921,19 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 	assert.Less(t, controls, checkout)
 	assert.Less(t, checkout, finish)
 }
+
+func TestWorkQueueSafeOutputsDevRestoreKeepsCLIBuildAction(t *testing.T) {
+	compiler := newJobBuilderCompiler()
+	compiler.actionMode = ActionModeDev
+	data := &WorkflowData{
+		DisplayName: "Test Workflow",
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerPolicySlice()},
+	}
+	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
+	require.NoError(t, err)
+	steps := strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "uses: ./actions/setup-cli/dev")
+	restore := extractWorkflowStepByName(t, steps, "Restore actions folder")
+	assert.Contains(t, restore, "            actions/setup\n            actions/setup-cli/dev\n")
+}
