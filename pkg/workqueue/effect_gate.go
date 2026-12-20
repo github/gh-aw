@@ -588,6 +588,10 @@ func (x *claimExecution) gateREST(ctx context.Context, call restEffectCall) (eff
 					continue
 				}
 				matched++
+				if compiled != nil && target["path"] == path {
+					// The compiled target was already authorized with this exact path.
+					continue
+				}
 				scoped := object{}
 				maps.Copy(scoped, target)
 				scoped["path"] = path

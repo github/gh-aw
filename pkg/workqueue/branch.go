@@ -189,10 +189,15 @@ func ledgerProtocol(data []byte) (int, bool) {
 // snapshot reads and replays the head; a ledger of an older protocol fails with
 // unsupported_protocol.
 func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
+	return b.snapshotWithPrevious(ctx, nil)
+}
+
+// snapshotWithPrevious may reuse a read-only projection only after checking the live head.
+func (b Branch) snapshotWithPrevious(ctx context.Context, previous *Snapshot) (Snapshot, error) {
 	var snapshot Snapshot
 	err := b.observe(ctx, "read", func(ctx context.Context) (telemetryResult, error) {
 		var err error
-		snapshot, err = b.readLedgerOnce(ctx)
+		snapshot, err = b.readLedgerOnce(ctx, previous)
 		if err != nil || snapshot.State.Works == nil {
 			return telemetryResult{}, err
 		}
@@ -201,13 +206,16 @@ func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 	return snapshot, err
 }
 
-func (b Branch) readLedgerOnce(ctx context.Context) (Snapshot, error) {
+func (b Branch) readLedgerOnce(ctx context.Context, previous *Snapshot) (Snapshot, error) {
 	head, err := b.store.head(ctx)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if head == "" {
 		return Snapshot{State: protocol.NewProjection()}, nil
+	}
+	if previous != nil && previous.Head == head {
+		return *previous, nil
 	}
 	data, tree, err := b.store.read(ctx, head)
 	if err != nil {

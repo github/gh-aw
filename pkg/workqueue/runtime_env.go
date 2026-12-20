@@ -50,8 +50,9 @@ type runtime struct {
 	// summaryUpdates counts the queue update summaries this command wrote.
 	summaryUpdates int
 
-	// branch overrides DefaultBranch; openStore overrides the Git ledger store (tests).
+	// branch, remoteURL, and openStore override the queue transport in tests.
 	branch    string
+	remoteURL string
 	openStore func(ctx context.Context, repository, branch, token string) (ledgerStore, error)
 }
 
@@ -179,7 +180,7 @@ func (r *runtime) Branch() (Branch, error) {
 		return Branch{}, protocol.QueueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
 	name := cmp.Or(r.branch, protocol.DefaultBranch)
-	branch := Branch{Remote: repository, Name: name, Host: host, token: token, clock: r.Now, getenv: r.Getenv}
+	branch := Branch{Remote: repository, Name: name, Host: host, token: token, remoteURL: r.remoteURL, clock: r.Now, getenv: r.Getenv}
 	if r.openStore != nil {
 		store, err := r.openStore(context.Background(), repository, name, token)
 		if err != nil {

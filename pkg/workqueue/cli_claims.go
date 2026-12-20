@@ -383,6 +383,13 @@ func (x *claimExecution) executeClaimEffect(ctx context.Context, request claimEf
 	if !ok {
 		return nil, protocol.QueueError("request_invalid", "unsupported Claim effect %q", request.Kind)
 	}
+	x.ledger = &claimLedger{}
+	defer func() {
+		if x.ledger.cleanup != nil {
+			x.ledger.cleanup()
+		}
+		x.ledger = nil
+	}()
 	return execute(x, ctx, request, request.Staged || controlStagedMode(x.rt.Env, request.Config))
 }
 
