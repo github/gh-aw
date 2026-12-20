@@ -37,7 +37,8 @@ Toolsets: `context`, `code_quality`, `copilot`, `copilot_issue_intents`, `copilo
 
 | Tool | Purpose | Key Parameters |
 |------|---------|----------------|
-| `get_code_quality_finding` | Get details of a specific code quality finding | `owner`, `repo`, `alert_number` |
+| `get_code_quality_finding` | Get details of a specific code quality finding | `owner`, `repo`, `findingNumber` |
+| `list_code_quality_findings` | List code quality findings in a repository (`open` by default; `dismissed` also available) | `owner`, `repo`, `state`, `direction` |
 
 ---
 

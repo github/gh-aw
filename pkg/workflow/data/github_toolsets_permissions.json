@@ -12,7 +12,7 @@
       "description": "Code quality findings",
       "read_permissions": ["security-events"],
       "write_permissions": [],
-      "tools": ["get_code_quality_finding"]
+      "tools": ["get_code_quality_finding", "list_code_quality_findings"]
     },
     "code_security": {
       "description": "Code scanning alerts",

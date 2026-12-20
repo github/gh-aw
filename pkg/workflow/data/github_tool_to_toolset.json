@@ -53,6 +53,7 @@
   "create_code_scanning_alert": "code_security",
 
   "get_code_quality_finding": "code_quality",
+  "list_code_quality_findings": "code_quality",
 
   "assign_copilot_to_issue": "copilot",
   "create_pull_request_with_copilot": "copilot",
