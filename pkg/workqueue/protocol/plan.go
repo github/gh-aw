@@ -28,6 +28,7 @@ type NewWorkRequest struct {
 	Pool          string
 	WorkerProfile string
 	Priority      int
+	BlockedBy     []string
 }
 
 // BuildWork canonicalizes the payload and builds the Work definition of request.
@@ -40,7 +41,11 @@ func BuildWork(request NewWorkRequest) (WorkDefinition, error) {
 	if request.GraphID != nil {
 		graphID = *request.GraphID
 	}
-	return NewWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, nil)
+	dependsOn := make([]Dependency, len(request.BlockedBy))
+	for index, id := range request.BlockedBy {
+		dependsOn[index] = Dependency{Kind: "work", WorkID: id}
+	}
+	return NewWork(graphID, request.NodeKey, request.Pool, request.WorkerProfile, request.Priority, payload, dependsOn)
 }
 
 // SubmitOperations returns the Work operations whose Work is not in the ledger yet.

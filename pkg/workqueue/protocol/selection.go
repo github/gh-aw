@@ -19,8 +19,7 @@ func ClaimIdentity(requestID, workID string) (claimID, dispatchID, handle string
 	return "c_" + seed + "_1", "d_" + seed + "_1", "h1"
 }
 
-// EligibleWork returns the pool's ready available Work in dispatch order:
-// priority ascending, then causal FIFO.
+// EligibleWork returns the pool's ready available Work in dispatch order: by turn (the best priority-then-FIFO place among the Work and the available Work waiting on it), then priority ascending, then causal FIFO.
 func (state Projection) EligibleWork(pool string) []*WorkState {
 	return state.eligibleForProfiles(pool, nil)
 }
@@ -28,25 +27,55 @@ func (state Projection) EligibleWork(pool string) []*WorkState {
 // eligibleForProfiles is EligibleWork restricted to routed worker profiles.
 // A nil profiles map admits every worker profile.
 func (state Projection) eligibleForProfiles(pool string, profiles map[string]DispatchProfile) []*WorkState {
+	available, turns := state.DispatchTurns(pool)
 	eligible := []*WorkState{}
-	for _, work := range state.Works {
-		if work.Pool != pool || work.State != "available" {
-			continue
-		}
+	for _, work := range available {
 		if profiles != nil {
 			if _, routed := profiles[work.WorkerProfile]; !routed {
 				continue
 			}
 		}
-		if ready, _ := state.DependencyStatus(work); !ready {
-			continue
+		if ready, _ := state.DependencyStatus(work); ready {
+			eligible = append(eligible, work)
 		}
-		eligible = append(eligible, work)
 	}
-	slices.SortStableFunc(eligible, func(a, b *WorkState) int {
+	slices.SortStableFunc(eligible, func(a, b *WorkState) int { return cmp.Compare(turns[a.WorkID], turns[b.WorkID]) })
+	return eligible
+}
+
+// dispatchTurns returns the pool's available Work by priority then causal FIFO,
+// and each one's turn: the rank in that order of the first Work that is it or
+// waits on it through a chain of available Work.
+func (state Projection) DispatchTurns(pool string) ([]*WorkState, map[string]int) {
+	available := []*WorkState{}
+	for _, work := range state.Works {
+		if work.Pool == pool && work.State == "available" {
+			available = append(available, work)
+		}
+	}
+	slices.SortStableFunc(available, func(a, b *WorkState) int {
 		return cmp.Or(cmp.Compare(a.Priority, b.Priority), FIFOCompare(a.Position, b.Position))
 	})
-	return eligible
+	turns := make(map[string]int, len(available))
+	var lend func(work *WorkState, turn int)
+	lend = func(work *WorkState, turn int) {
+		if _, taken := turns[work.WorkID]; taken {
+			return
+		}
+		turns[work.WorkID] = turn
+		for _, edge := range work.DependsOn {
+			if edge.Kind != "work" {
+				continue
+			}
+			if blocker := state.Works[edge.WorkID]; blocker != nil && blocker.State == "available" {
+				lend(blocker, turn)
+			}
+		}
+	}
+	for turn, work := range available {
+		lend(work, turn)
+	}
+	return available, turns
 }
 
 // PoolOccupancy counts the pool's open Claims. Each open Claim holds exactly one

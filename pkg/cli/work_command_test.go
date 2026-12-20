@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -399,4 +401,64 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	for _, args := range [][]string{{"replay"}, {"compact"}, {"cancel-work", "--work-id", id}} {
 		reject(`{"task":"review"}`, "unsupported_protocol", args...)
 	}
+}
+
+// TestWorkCommandSubmitBlockedBy places a --blocked-by Work beside its first
+// blocker and rejects an unknown blocker without publishing.
+func TestWorkCommandSubmitBlockedBy(t *testing.T) {
+	t.Setenv("GH_HOST", "github.com")
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Chdir(t.TempDir())
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	http.DefaultTransport = workAPIRoundTripper(func(r *http.Request) (*http.Response, error) {
+		t.Errorf("operator command made an API request: %s %s", r.Method, r.URL.Path)
+		return nil, fmt.Errorf("unexpected API request %s", r.URL.Path)
+	})
+	const remote = workQueueTestRepository
+	queue := newWorkQueueGitRemote(t, "")
+	command := func(input string, args ...string) (*cobra.Command, *bytes.Buffer) {
+		cmd := NewWorkCommand()
+		var output bytes.Buffer
+		cmd.SetIn(strings.NewReader(input))
+		cmd.SetOut(&output)
+		cmd.SetErr(&output)
+		cmd.SetArgs(append([]string{"--repo", remote, "--json"}, args...))
+		return cmd, &output
+	}
+	run := func(input string, args ...string) map[string]any {
+		t.Helper()
+		cmd, output := command(input, args...)
+		require.NoError(t, cmd.Execute(), "command %v: %s", args, output.String())
+		var result map[string]any
+		require.NoError(t, json.Unmarshal(output.Bytes(), &result), "command %v output %q", args, output.String())
+		return result
+	}
+
+	blocker, ok := run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker")["work_id"].(string)
+	require.True(t, ok)
+	first := workQueueParseCommits(t, queue.read(t))
+	require.Len(t, first, 1)
+	var parent protocol.WorkDefinition
+	require.NoError(t, json.Unmarshal(first[0].Operations[0], &parent))
+
+	sub := run(`{"task":"sub"}`, "submit-work", "--file", "-", "--worker-profile", "worker", "--blocked-by", blocker)
+	require.Equal(t, true, sub["created"])
+	commits := workQueueParseCommits(t, queue.read(t))
+	require.Len(t, commits, 2)
+	require.Len(t, commits[1].Operations, 1)
+	var node protocol.WorkDefinition
+	require.NoError(t, json.Unmarshal(commits[1].Operations[0], &node))
+	digest := sha256.Sum256([]byte(`{"task":"sub"}`))
+	require.Equal(t, parent.GraphID, node.GraphID)
+	require.Equal(t, "default", node.Pool)
+	require.Equal(t, hex.EncodeToString(digest[:]), node.NodeKey)
+	require.Equal(t, []protocol.Dependency{{Kind: "work", WorkID: blocker}}, node.DependsOn)
+	require.Equal(t, node.WorkID, sub["work_id"])
+
+	before, pushes := queue.read(t), queue.pushes(t)
+	cmd, _ := command(`{"task":"orphan"}`, "submit-work", "--file", "-", "--worker-profile", "worker", "--blocked-by", "missing")
+	require.ErrorContains(t, cmd.Execute(), "dependency_invalid")
+	require.Equal(t, before, queue.read(t), "ledger changed")
+	require.Equal(t, pushes, queue.pushes(t), "ledger was pushed")
 }

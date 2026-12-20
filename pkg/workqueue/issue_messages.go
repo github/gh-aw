@@ -194,6 +194,14 @@ type issueBlocker struct {
 	Condition string             `json:"condition,omitempty"`
 }
 
+// issueCardBlocker is one Work predecessor of a card's Work: its local task
+// Issue number when it has one, and its Work state, empty once removed.
+type issueCardBlocker struct {
+	WorkID string  `json:"work_id"`
+	Issue  *string `json:"issue,omitempty"`
+	State  string  `json:"state,omitempty"`
+}
+
 // issueCardView holds the projection inputs of one card besides its Work.
 type issueCardView struct {
 	Repository  string              `json:"repository"`
@@ -203,6 +211,7 @@ type issueCardView struct {
 	Position    int                 `json:"position,omitempty"`
 	MaxAttempts int                 `json:"maxAttempts"`
 	Blocker     *issueBlocker       `json:"blocker,omitempty"`
+	BlockedBy   []issueCardBlocker  `json:"blockedBy,omitempty"`
 	ParentIssue *string             `json:"parentIssue,omitempty"`
 	Run         *issueRun           `json:"run,omitempty"`
 	Creator     *protocol.Actor     `json:"creator,omitempty"`
@@ -224,6 +233,31 @@ func (t issueText) taskRef(l *line, issue *string, workID string) {
 	}
 	l.trusted("task ")
 	t.code(l, workID[:min(8, len(workID))])
+}
+
+// blockedBy lists the Work predecessors of a card's Work and where each stands.
+func (t issueText) blockedBy(m *markdown, blockers []issueCardBlocker) {
+	if len(blockers) == 0 {
+		return
+	}
+	m.heading("Blocked by")
+	items := make([]func(*markdown), len(blockers))
+	for index, blocker := range blockers {
+		standing := "cancelled or removed"
+		switch {
+		case protocol.PendingWork(blocker.State):
+			standing = "pending"
+		case blocker.State == "completed":
+			standing = "done"
+		}
+		items[index] = func(m *markdown) {
+			m.paragraph(func(l *line) {
+				t.taskRef(l, blocker.Issue, blocker.WorkID)
+				l.trusted(" · " + standing)
+			})
+		}
+	}
+	m.list(items...)
 }
 
 func issueFinishedOn(work *protocol.WorkState) string {
@@ -356,6 +390,7 @@ func (t issueText) cardBlocks(m *markdown, work *protocol.WorkState, view issueC
 	intent := cmp.Or(t.payloadText(work, "description"), t.payloadText(work, "task"), t.payloadText(work, "plan"))
 	m.section(func(m *markdown) { m.paragraph(func(l *line) { l.ledger(issueClip(intent, 300)) }) })
 	t.boardLink(m, work, view)
+	t.blockedBy(m, view.BlockedBy)
 	if issueIsContinuation(work) {
 		m.paragraph(func(l *line) {
 			l.trusted("Follows up on ")

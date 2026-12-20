@@ -71,6 +71,29 @@ func (b Branch) SubmitWork(ctx context.Context, actor protocol.Actor, request pr
 	if err := readBoundedInput(request.Payload, maxInputJSONBytes, "resource_limit", "request_invalid"); err != nil {
 		return Publication{}, err
 	}
+	if len(request.BlockedBy) > 0 && request.GraphID == nil {
+		payload, err := protocol.Canonical(request.Payload)
+		if err != nil {
+			return Publication{}, err
+		}
+		snapshot, err := b.Read(ctx)
+		if err != nil {
+			return Publication{}, err
+		}
+		blocker := snapshot.State.Works[request.BlockedBy[0]]
+		if blocker == nil {
+			return Publication{}, protocol.QueueError("dependency_invalid", "unknown blocker Work %s", strconv.Quote(request.BlockedBy[0]))
+		}
+		graphID := blocker.GraphID
+		request.GraphID = &graphID
+		if request.Pool == "" {
+			request.Pool = blocker.Pool
+		}
+		if request.NodeKey == "" {
+			request.NodeKey = protocol.HashBytes(payload)
+		}
+		request.Payload = payload
+	}
 	work, err := protocol.BuildWork(request)
 	if err != nil {
 		return Publication{}, err

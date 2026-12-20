@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -152,6 +153,82 @@ type issueProjector struct {
 	indexed    int
 	positions  map[string]int
 	endedByWID map[string][]issueEndedAttempt
+	// blockersOff is set when the dependency API is unavailable to the token;
+	// it stops dependency writes for the run.
+	blockersOff bool
+}
+
+// missingBlockers are the trackers of the task Issues, in the queue's
+// repository (matched by ID, so renames keep matching), of work's pending Work
+// predecessors, or nil when the card already shows that many open blockers or
+// carries no dependency summary.
+func (p *issueProjector) missingBlockers(issue issueRecord, work *protocol.WorkState) []protocol.Resource {
+	if p.blockersOff || issue.Dependencies == nil {
+		return nil
+	}
+	repoID, err := p.localRepoID()
+	if err != nil {
+		return nil
+	}
+	var trackers []protocol.Resource
+	for _, edge := range work.DependsOn {
+		if edge.Kind != "work" {
+			continue
+		}
+		blocker := p.current.Works[edge.WorkID]
+		if blocker != nil && protocol.PendingWork(blocker.State) && blocker.Tracker != nil && blocker.Tracker.Kind == "issue" && blocker.Tracker.RepositoryID == repoID {
+			trackers = append(trackers, *blocker.Tracker)
+		}
+	}
+	if issue.Dependencies.BlockedBy >= len(trackers) {
+		return nil
+	}
+	return trackers
+}
+
+// syncBlockers marks a card as blocked by those of blockers it is not yet
+// blocked by; it reports whether it wrote. Tracker IDs come from the ledger, so
+// a link is written only for the ID GitHub returns for the tracker's Issue
+// number, and only when it matches the tracker.
+func (p *issueProjector) syncBlockers(issue issueRecord, blockers []protocol.Resource) (bool, error) {
+	if len(blockers) == 0 {
+		return false, nil
+	}
+	linked, err := p.api.blockedBy(p.ctx, issue.Number)
+	if err != nil {
+		return false, p.blockersFailed(err)
+	}
+	wrote := false
+	for _, tracker := range blockers {
+		if slices.Contains(linked, tracker.ResourceID) {
+			continue
+		}
+		number, err := strconv.Atoi(tracker.Number)
+		if err != nil {
+			continue
+		}
+		blocker, err := p.api.get(p.ctx, number)
+		if err != nil {
+			return wrote, err
+		}
+		if blocker.ID.String() != tracker.ResourceID || blocker.isPullRequest() {
+			issuesLog.Printf("Issue #%d does not match tracker %s; not linking it as a blocker", number, tracker.ResourceID)
+			continue
+		}
+		if err := p.api.addBlockedBy(p.ctx, issue.Number, tracker.ResourceID); err != nil {
+			return wrote, p.blockersFailed(err)
+		}
+		wrote = true
+	}
+	return wrote, nil
+}
+
+func (p *issueProjector) blockersFailed(err error) error {
+	switch httpStatus(err) {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		p.blockersOff = true
+	}
+	return err
 }
 
 func (p *issueProjector) warn(text string) {
@@ -328,6 +405,16 @@ func (p *issueProjector) viewOf(work *protocol.WorkState) issueCardView {
 			view.Blocker = blocker
 		}
 	}
+	for _, edge := range work.DependsOn {
+		if edge.Kind != "work" {
+			continue
+		}
+		blocker := issueCardBlocker{WorkID: edge.WorkID}
+		if parent := p.current.Works[edge.WorkID]; parent != nil {
+			blocker.Issue, blocker.State = p.localIssue(parent), parent.State
+		}
+		view.BlockedBy = append(view.BlockedBy, blocker)
+	}
 	if parent, ok := strings.CutPrefix(work.NodeKey, issueContinuation); ok {
 		view.ParentIssue = p.localIssue(p.current.Works[parent])
 	}
@@ -429,7 +516,11 @@ func (p *issueProjector) projection(work *protocol.WorkState, marked map[string]
 			if _, err := p.syncStatus(issue, work); err != nil {
 				return err
 			}
-			return p.labelCard(issue, work)
+			if err := p.labelCard(issue, work); err != nil {
+				return err
+			}
+			_, err = p.syncBlockers(issue, p.missingBlockers(issue, work))
+			return err
 		}
 	}
 	number, err := strconv.Atoi(work.Tracker.Number)
@@ -745,7 +836,8 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *protocol.WorkState
 	stale := renderedDigest(issue.body()) != p.docs.cardDigest(work, view, title) || issue.Title != title
 	moved := issue.Status != nil && issue.statusCategory() != issueStatusCategory[work.State]
 	unlabelled := p.lacksPoolLabel(issue, work.Pool)
-	if !stale && !moved && !unlabelled {
+	blockers := p.missingBlockers(issue, work)
+	if !stale && !moved && !unlabelled && len(blockers) == 0 {
 		return nil
 	}
 	*budget--
@@ -767,6 +859,13 @@ func (p *issueProjector) refreshCard(issue issueRecord, work *protocol.WorkState
 			return err
 		}
 		changed = true
+	}
+	if len(blockers) > 0 {
+		wrote, err := p.syncBlockers(issue, blockers)
+		if err != nil {
+			return err
+		}
+		changed = changed || wrote
 	}
 	if changed {
 		p.result.Updated++
