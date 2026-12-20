@@ -12,7 +12,7 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
     fixture="$FIXTURE_ROOT/type020"
     mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow/safeoutputs"
     cp "$REPO_ROOT/actions/setup/js/merge_pull_request.cjs" "$fixture/actions/setup/js/merge_pull_request.cjs"
-    printf "must be 'blocked', 'allowed'\n" >"$fixture/pkg/workflow/safeoutputs/merge_pull_request.go"
+    printf "must be 'blocked', 'allowed'\n" >"$fixture/pkg/workflow/merge_pull_request.go"
     printf 'AddDefault("protected_files_policy", "blocked")\n' >"$fixture/pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     cd "$fixture"
 

@@ -2308,7 +2308,7 @@ check_mention_credential_confinement() {
     local ingestion="actions/setup/js/collect_ndjson_output.cjs"
     local resolver="actions/setup/js/resolve_mentions_from_payload.cjs"
     local steps_go="pkg/workflow/compiler_safe_outputs_steps.go"
-    local perms_go="pkg/workflow/safeoutputs/safe_outputs_permissions.go"
+    local perms_go="pkg/workflow/safe_outputs_permissions.go"
     local validation_go="pkg/workflow/github_app_permissions_validation.go"
     local failed=0
 
@@ -3092,7 +3092,7 @@ check_merge_pull_request_hardening() {
     local handler="actions/setup/js/merge_pull_request.cjs"
     local manifest="actions/setup/js/safe_output_manifest.cjs"
     local manager="actions/setup/js/safe_output_handler_manager.cjs"
-    local go_config="pkg/workflow/safeoutputs/merge_pull_request.go"
+    local go_config="pkg/workflow/merge_pull_request.go"
     local steps="pkg/workflow/compiler_safe_outputs_steps.go"
     local failed=0
 
@@ -3581,7 +3581,7 @@ check_push_branch_ref_update_rule
 echo "Running TYPE-020: merge_pull_request Protected Changed Files..."
 check_merge_pull_request_protected_files() {
     local handler="actions/setup/js/merge_pull_request.cjs"
-    local go_config="pkg/workflow/safeoutputs/merge_pull_request.go"
+    local go_config="pkg/workflow/merge_pull_request.go"
     local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     local failed=0
 
