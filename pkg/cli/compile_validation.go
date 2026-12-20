@@ -116,20 +116,6 @@ func validateCompiledWorkflow(ctx context.Context, compiler *workflow.Compiler, 
 	return nil
 }
 
-// CompileWorkflowDataWithValidation compiles from already-parsed WorkflowData with validation
-// This avoids re-parsing when the workflow data has already been parsed
-func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.Compiler, workflowData *workflow.WorkflowData, filePath string, opts CompileValidationOptions) error {
-	compileValidationLog.Printf("Compiling from parsed WorkflowData: file=%s", filePath)
-
-	compiler.SetContext(ctx)
-
-	if _, err := compiler.CompileWorkflowDataWithResult(workflowData, filePath); err != nil {
-		compileValidationLog.Printf("WorkflowData compilation failed: %v", err)
-		return err
-	}
-	return validateCompiledWorkflow(ctx, compiler, filePath, opts)
-}
-
 // ValidateCompileWorkers rejects negative worker counts before compilation or --fix.
 func ValidateCompileWorkers(workers int) error {
 	if workers < 0 {
