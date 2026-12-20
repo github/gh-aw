@@ -4,6 +4,10 @@ This document covers testing patterns, conventions, and the testing framework fo
 
 ## Testing Guidelines for Contributors
 
+Keep independent lint rule tests in `pkg/workflow/lint`. Put contracts that need
+real compiler output in `pkg/workflow` alongside the relevant compiler tests.
+This lets Go reuse cached lint results after compiler-only changes.
+
 GitHub Agentic Workflows uses 699 test files and 1,061+ table-driven tests. Understanding these patterns helps maintain code quality and consistency.
 
 ### Test Organization
