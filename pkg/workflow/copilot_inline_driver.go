@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 )
 
 var inlineDriverLog = logger.New("workflow:copilot_inline_driver")

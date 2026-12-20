@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // parsePositiveIntValue parses a strictly-positive integer from raw.

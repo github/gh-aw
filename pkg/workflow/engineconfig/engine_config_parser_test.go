@@ -3,10 +3,11 @@
 package engineconfig
 
 import (
+	"testing"
+
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestParsePositiveIntValues(t *testing.T) {
@@ -90,7 +91,7 @@ func TestParseAuthDefinition(t *testing.T) {
 				"header-name":   "api-key",
 			},
 			expected: model.AuthDefinition{
-				Strategy:        AuthStrategyOAuthClientCreds,
+				Strategy:        model.AuthStrategyOAuthClientCreds,
 				TokenURL:        "https://auth.example.com/oauth/token",
 				ClientIDRef:     "MY_CLIENT_ID",
 				ClientSecretRef: "MY_CLIENT_SECRET",
@@ -106,7 +107,7 @@ func TestParseAuthDefinition(t *testing.T) {
 				"header-name": "x-api-key",
 			},
 			expected: model.AuthDefinition{
-				Strategy:   AuthStrategyAPIKey,
+				Strategy:   model.AuthStrategyAPIKey,
 				Secret:     "CUSTOM_API_KEY",
 				HeaderName: "x-api-key",
 			},
