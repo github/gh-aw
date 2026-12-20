@@ -24,6 +24,7 @@ package workflow
 //	  playwright:
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -48,7 +49,7 @@ func isPlaywrightCLIMode(tools map[string]any) bool {
 	if !ok || playwrightTool == false {
 		return false
 	}
-	config := parsePlaywrightTool(playwrightTool)
+	config := toolconfig.Playwright(playwrightTool)
 	return config != nil
 }
 
@@ -105,7 +106,7 @@ func buildPlaywrightAgentSteps(config *PlaywrightToolConfig, opts playwrightInst
 		browsers = make([]string, 0, len(config.Browsers))
 		seen := make(map[string]struct{})
 		for _, browser := range config.Browsers {
-			normalized := normalizePlaywrightBrowser(browser)
+			normalized := toolconfig.NormalizePlaywrightBrowser(browser)
 			if normalized != "" {
 				if _, ok := seen[normalized]; ok {
 					continue

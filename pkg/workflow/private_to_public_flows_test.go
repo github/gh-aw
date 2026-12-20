@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"os"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestParseGitHubToolPrivateToPublicFlows(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := parseGitHubTool(tt.input)
+			cfg := toolconfig.GitHub(tt.input)
 			require.NotNil(t, cfg, "parseGitHubTool should not return nil")
 			if tt.wantNil {
 				assert.Nil(t, cfg.PrivateToPublicFlows)

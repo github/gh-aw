@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -23,7 +24,7 @@ func TestApplyDefaultToolsSteerEnablesIssueMCPAccess(t *testing.T) {
 
 	toolsets := safeoutputs.ParseStringSliceAny(githubTool["toolsets"], nil)
 	assert.Contains(t, toolsets, "issues")
-	allowed, _ := parseGitHubAllowedToolsAndLimits(githubTool["allowed"])
+	allowed, _ := toolconfig.GitHubAllowedToolsAndLimits(githubTool["allowed"])
 	assert.Contains(t, allowed, "issue_read")
 }
 

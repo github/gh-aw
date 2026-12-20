@@ -23,6 +23,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"slices"
 	"strings"
 
@@ -213,7 +214,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 					if allowedList, ok := allowed.([]any); ok {
 						// Process allowed list in a single pass
 						hasWildcard := false
-						names, _ := parseGitHubAllowedToolsAndLimits(allowedList)
+						names, _ := toolconfig.GitHubAllowedToolsAndLimits(allowedList)
 						for _, name := range names {
 							if name == "*" {
 								hasWildcard = true

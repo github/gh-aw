@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"math"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 //
 //nolint:largefunc // Legacy global configuration extraction is intentionally centralized.
 func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *SafeOutputsConfig) {
-	config.TokenBroker = sectionTokenBrokerEnabled(outputMap)
+	config.TokenBroker = toolconfig.SectionTokenBrokerEnabled(outputMap)
 	// Handle steering issue mode.
 	if steer, exists := outputMap["steer"]; exists {
 		if steerBool, ok := steer.(bool); ok {

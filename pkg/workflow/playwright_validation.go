@@ -25,6 +25,9 @@
 package workflow
 
 import (
+	"errors"
+	"github.com/github/gh-aw/pkg/validationerror"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"regexp"
 	"strings"
 
@@ -33,19 +36,6 @@ import (
 )
 
 var playwrightBrowserInstallPattern = regexp.MustCompile(`(?im)(?:^|&&|\|\||;)[ \t]*(?:(?:npx|npm[ \t]+(?:exec|x)|pnpm[ \t]+(?:exec|dlx)|yarn(?:[ \t]+(?:exec|dlx))?|bunx)[ \t]+(?:(?:--yes|--no-install|--)[ \t]+)*)?playwright(?:@[^\s;&|]+)?[ \t]+install(?:[ \t]|$)`)
-
-func normalizePlaywrightBrowser(browser string) string {
-	switch strings.ToLower(strings.TrimSpace(browser)) {
-	case "chrome", "chrome-for-testing", "chromium":
-		return "chromium"
-	case "firefox":
-		return "firefox"
-	case "webkit":
-		return "webkit"
-	default:
-		return ""
-	}
-}
 
 // validatePlaywrightMode validates that Playwright mode is static and rejects
 // the removed built-in MCP integration.
@@ -76,7 +66,7 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 		)
 	}
 	if config.BrowserListError != nil {
-		return config.BrowserListError
+		return playwrightValidationError(config.BrowserListError)
 	}
 	if config.Browsers != nil && len(config.Browsers) == 0 {
 		return NewValidationError(
@@ -87,20 +77,19 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 		)
 	}
 	for _, browser := range config.Browsers {
-		if normalizePlaywrightBrowser(browser) == "" {
-			return invalidPlaywrightBrowser(browser)
+		if toolconfig.NormalizePlaywrightBrowser(browser) == "" {
+			return playwrightValidationError(toolconfig.InvalidPlaywrightBrowser(browser))
 		}
 	}
 	return nil
 }
 
-func invalidPlaywrightBrowser(value string) error {
-	return NewValidationError(
-		"tools.playwright.browsers",
-		value,
-		"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
-		"Set browsers to a list containing supported Playwright browser names",
-	)
+func playwrightValidationError(err error) error {
+	var ve validationerror.ValidationError
+	if errors.As(err, &ve) {
+		return NewValidationError(ve.ValidationField(), ve.ValidationValue(), ve.ValidationReason(), ve.ValidationSuggestion())
+	}
+	return err
 }
 
 func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {

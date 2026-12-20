@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 	"testing"
 )
@@ -96,9 +97,9 @@ func TestGitHubToolConfigLockdownParsing(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parsed := parseGitHubTool(tt.config)
+			parsed := toolconfig.GitHub(tt.config)
 			if parsed.Lockdown != tt.expected {
-				t.Errorf("parseGitHubTool().Lockdown = %v, want %v", parsed.Lockdown, tt.expected)
+				t.Errorf("toolconfig.GitHub().Lockdown = %v, want %v", parsed.Lockdown, tt.expected)
 			}
 		})
 	}

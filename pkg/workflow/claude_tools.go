@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -336,7 +337,7 @@ func appendMCPToolPermissions(allowedTools []string, toolName string, toolValue 
 }
 
 func appendGitHubMCPTools(allowedTools []string, toolName string, toolValue any, mcpConfig map[string]any) []string {
-	githubConfig := parseGitHubTool(toolValue)
+	githubConfig := toolconfig.GitHub(toolValue)
 	if githubConfig != nil && len(githubConfig.Allowed) > 0 {
 		for _, tool := range githubConfig.Allowed {
 			if string(tool) == "*" {

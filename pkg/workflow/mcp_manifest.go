@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"slices"
 	"strings"
 
@@ -108,7 +109,7 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []lockmanifest.MC
 }
 
 func collectGitHubMCPManifestTools(toolValue any) ([]string, string) {
-	githubConfig := parseGitHubTool(toolValue)
+	githubConfig := toolconfig.GitHub(toolValue)
 	if githubConfig != nil && len(githubConfig.Allowed) > 0 {
 		return githubConfig.Allowed.ToStringSlice(), "allowed"
 	}

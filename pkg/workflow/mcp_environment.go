@@ -47,6 +47,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"maps"
 	"slices"
 	"strconv"
@@ -88,7 +89,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 		}
 
 		// Check if GitHub App is configured for token minting
-		brokerConfigured := sectionTokenBrokerEnabled(toolConfig)
+		brokerConfigured := toolconfig.SectionTokenBrokerEnabled(toolConfig)
 		appConfigured := hasGitHubApp(toolConfig) || brokerConfigured
 
 		// If GitHub App is configured, use the app token minted directly in the agent job.

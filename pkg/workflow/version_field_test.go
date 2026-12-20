@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 	"testing"
 
@@ -95,14 +96,14 @@ func TestVersionField(t *testing.T) {
 	})
 
 	t.Run("Playwright CLI version field extraction", func(t *testing.T) {
-		config := parsePlaywrightTool(map[string]any{"version": "0.1.18"})
+		config := toolconfig.Playwright(map[string]any{"version": "0.1.18"})
 		if config.Version != "0.1.18" {
 			t.Errorf("Expected 0.1.18, got %s", config.Version)
 		}
 	})
 
 	t.Run("Custom mcp-servers.playwright is not classified as CLI tool", func(t *testing.T) {
-		config := parsePlaywrightTool(map[string]any{
+		config := toolconfig.Playwright(map[string]any{
 			"command": "npx",
 			"args":    []any{"--yes", "@playwright/mcp@0.0.79"},
 		})

@@ -68,6 +68,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"maps"
 	"slices"
 	"strings"
@@ -179,7 +180,7 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 	githubConfig := make(map[string]any, len(githubTool))
 	maps.Copy(githubConfig, githubTool)
 	if allowed, ok := githubConfig["allowed"].([]any); ok {
-		names, _ := parseGitHubAllowedToolsAndLimits(allowed)
+		names, _ := toolconfig.GitHubAllowedToolsAndLimits(allowed)
 		allowed = slices.Clone(allowed)
 		for _, tool := range []string{"list_issues", "issue_read"} {
 			if !slices.Contains(names, tool) {

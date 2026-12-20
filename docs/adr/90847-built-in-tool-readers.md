@@ -1,0 +1,23 @@
+# Read individual built-in tool settings outside the compiler
+
+Status: Proposed
+
+## Context
+
+Engines, manifests and setup steps sometimes inspect just one tool. Depending on
+the full compiler or the safe-output handler catalog for this makes it hard to
+verify that a single declaration means the same thing in every path.
+
+## Decision
+
+Use `pkg/workflow/toolconfig` for GitHub, Bash and Playwright declarations,
+returning the existing `model` types. Share permissive list decoding through
+`slicedecode`, leaving scalar shorthand to the fields that support it. Use
+`githubapp` for app settings and the model's MCP detection for name collisions.
+
+## Consequences
+
+Readers can be tested without compiler initialization. For example, a custom
+server called `playwright` does not select the built-in browser installer.
+The compiler still owns import ordering, defaults, validation context and
+installation. Toolset permission data stays in place.
