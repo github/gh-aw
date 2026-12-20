@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -46,7 +47,7 @@ func NewWorkCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().StringP("repo", "r", "", repoNoHostUsage+". Defaults to current repository")
-	root.PersistentFlags().String("branch", workqueue.DefaultBranch, workQueueBranchDescription)
+	root.PersistentFlags().String("branch", protocol.DefaultBranch, workQueueBranchDescription)
 	root.PersistentFlags().BoolP("json", "j", false, "Output results in JSON format")
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
@@ -95,9 +96,9 @@ func workBranch(cmd *cobra.Command) workqueue.Branch {
 
 // workActor is the operator actor: write access to the queue branch is the only
 // authority v6 relies on, so no API self-authentication is performed.
-func workActor(cmd *cobra.Command) workqueue.Actor {
+func workActor(cmd *cobra.Command) protocol.Actor {
 	repo, _ := cmd.Flags().GetString("repo")
-	return workqueue.Actor{Role: "administrator", Repository: repo}
+	return protocol.Actor{Role: "administrator", Repository: repo}
 }
 
 func workPrint(cmd *cobra.Command, value any, human string) error {
@@ -111,30 +112,30 @@ func workPrint(cmd *cobra.Command, value any, human string) error {
 	return encoder.Encode(value)
 }
 
-func workRead(cmd *cobra.Command) (workqueue.Projection, error) {
+func workRead(cmd *cobra.Command) (protocol.Projection, error) {
 	snapshot, err := workBranch(cmd).Read(cmd.Context())
 	if err != nil {
-		return workqueue.Projection{}, err
+		return protocol.Projection{}, err
 	}
 	return workProjection(cmd, snapshot.State), nil
 }
 
 // workReadAt replays the ledger blob at one queue-branch commit.
-func workReadAt(cmd *cobra.Command, sha string) (workqueue.Projection, error) {
+func workReadAt(cmd *cobra.Command, sha string) (protocol.Projection, error) {
 	snapshot, err := workBranch(cmd).ReadAt(cmd.Context(), sha)
 	if err != nil {
-		return workqueue.Projection{}, err
+		return protocol.Projection{}, err
 	}
-	state := workqueue.NewProjection()
+	state := protocol.NewProjection()
 	if len(snapshot.Data) > 0 {
-		if state, err = workqueue.ReplayLedger(snapshot.Data); err != nil {
-			return workqueue.Projection{}, err
+		if state, err = protocol.ReplayLedger(snapshot.Data); err != nil {
+			return protocol.Projection{}, err
 		}
 	}
 	return workProjection(cmd, state), nil
 }
 
-func workProjection(cmd *cobra.Command, state workqueue.Projection) workqueue.Projection {
+func workProjection(cmd *cobra.Command, state protocol.Projection) protocol.Projection {
 	if state.Repository == "" {
 		state.Repository, _ = cmd.Flags().GetString("repo")
 	}
@@ -145,7 +146,7 @@ var workQueueCommitSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // workMaxAttempts resolves each pool's compiled max_attempts from the checkout's
 // .github/workflows/aw.json (the source of the compiled policy environment).
-func workMaxAttempts() workqueue.MaxAttempts {
+func workMaxAttempts() protocol.MaxAttempts {
 	settings, _ := workqueue.ParseSettings(nil)
 	if root, err := gitutil.FindGitRoot(); err == nil {
 		if config, err := workflow.LoadRepoConfig(root); err == nil && config != nil {
@@ -159,7 +160,7 @@ func workMaxAttempts() workqueue.MaxAttempts {
 	for name, configured := range resolved {
 		pools[name] = configured.Retry.MaxAttempts
 	}
-	return workqueue.MaxAttempts{Default: settings.Retry.MaxAttempts, Pools: pools}
+	return protocol.MaxAttempts{Default: settings.Retry.MaxAttempts, Pools: pools}
 }
 
 func workReadInput(cmd *cobra.Command) (data []byte, retErr error) {
@@ -215,7 +216,7 @@ func workReplayCommand() *cobra.Command {
 					return errors.New("artifact_replay_invalid: scheduling predictions require --run-id or --file")
 				}
 			}
-			var projection workqueue.Projection
+			var projection protocol.Projection
 			var err error
 			if cmd.Flags().Changed("sha") {
 				if !workQueueCommitSHA.MatchString(sha) {
@@ -259,8 +260,8 @@ func workReplayCommand() *cobra.Command {
 }
 
 // workQueueProjectionJSON is the canonical projection (the checkpoint state format) plus stats.
-func workQueueProjectionJSON(state workqueue.Projection) (any, error) {
-	projection, err := workqueue.SerializeProjection(state)
+func workQueueProjectionJSON(state protocol.Projection) (any, error) {
+	projection, err := protocol.SerializeProjection(state)
 	if err != nil {
 		return nil, err
 	}

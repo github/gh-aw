@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // effectNodeQuery resolves the native targets of GraphQL mutation node IDs.
@@ -54,7 +55,7 @@ func graphTokens(query string) ([]string, error) {
 	for offset := 0; offset < len(query); {
 		rest := query[offset:]
 		r, size := utf8.DecodeRuneInString(rest)
-		if isSpace(r) || r == ',' {
+		if protocol.IsSpace(r) || r == ',' {
 			offset += size
 			continue
 		}
@@ -84,12 +85,12 @@ func graphTokens(query string) ([]string, error) {
 			token = graphNameToken.FindString(rest)
 		}
 		if token == "" {
-			return nil, plainError("Unsupported Claim GraphQL operation syntax")
+			return nil, protocol.PlainError("Unsupported Claim GraphQL operation syntax")
 		}
 		tokens = append(tokens, token)
 		offset += len(token)
 		if len(tokens) > 32768 {
-			return nil, plainError("Claim GraphQL operation size exceeded")
+			return nil, protocol.PlainError("Claim GraphQL operation size exceeded")
 		}
 	}
 	return tokens, nil
@@ -119,7 +120,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 	// A gated mutation is plain fields and arguments: no fragments, directives or block strings.
 	for _, token := range tokens {
 		if strings.HasPrefix(token, `"""`) || slices.Contains([]string{"...", "@", "&", "|"}, token) {
-			return nil, plainError("Unsupported Claim GraphQL operation syntax")
+			return nil, protocol.PlainError("Unsupported Claim GraphQL operation syntax")
 		}
 	}
 	cursor := 0
@@ -138,30 +139,30 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 	}
 	expect := func(token string) error {
 		if actual, ok := next(); !ok || actual != token {
-			return plainError("Malformed Claim GraphQL operation")
+			return protocol.PlainError("Malformed Claim GraphQL operation")
 		}
 		return nil
 	}
 	name := func() (string, error) {
 		token, _ := next()
 		if !graphNameToken.MatchString(token) || graphNameToken.FindString(token) != token {
-			return "", plainError("Malformed Claim GraphQL field")
+			return "", protocol.PlainError("Malformed Claim GraphQL field")
 		}
 		return token, nil
 	}
 	boundCheck := func(key string, variableBound bool) error {
 		if graphNodeIDKey.MatchString(key) && !variableBound {
-			return plainError("Claim GraphQL effects require variable-bound node targets")
+			return protocol.PlainError("Claim GraphQL effects require variable-bound node targets")
 		}
 		if key == "repositoryNameWithOwner" && !variableBound {
-			return plainError("Claim GraphQL effects require variable-bound repositories")
+			return protocol.PlainError("Claim GraphQL effects require variable-bound repositories")
 		}
 		return nil
 	}
 	var value func(depth int) (any, error)
 	value = func(depth int) (any, error) {
 		if depth > 16 {
-			return nil, plainError("Claim GraphQL argument depth exceeded")
+			return nil, protocol.PlainError("Claim GraphQL argument depth exceeded")
 		}
 		switch at() {
 		case "$":
@@ -172,7 +173,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 			}
 			resolved, ok := variables[variable]
 			if !ok {
-				return nil, plainError("Missing Claim GraphQL variable")
+				return nil, protocol.PlainError("Missing Claim GraphQL variable")
 			}
 			return resolved, nil
 		case "{":
@@ -187,8 +188,8 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 					return nil, err
 				}
 				variableBound := at() == "$"
-				if has(result, key) {
-					return nil, plainError("Duplicate Claim GraphQL argument")
+				if protocol.Has(result, key) {
+					return nil, protocol.PlainError("Duplicate Claim GraphQL argument")
 				}
 				if result[key], err = value(depth + 1); err != nil {
 					return nil, err
@@ -203,7 +204,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 			result := []any{}
 			for at() != "]" {
 				if cursor >= len(tokens) {
-					return nil, plainError("Malformed Claim GraphQL value")
+					return nil, protocol.PlainError("Malformed Claim GraphQL value")
 				}
 				item, err := value(depth + 1)
 				if err != nil {
@@ -215,10 +216,10 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 		}
 		token, ok := next()
 		if !ok || strings.ContainsRune("{}():!$=[]", rune(token[0])) {
-			return nil, plainError("Malformed Claim GraphQL value")
+			return nil, protocol.PlainError("Malformed Claim GraphQL value")
 		}
 		if strings.HasPrefix(token, `"`) {
-			return decodeStrict([]byte(token))
+			return protocol.DecodeStrict([]byte(token))
 		}
 		switch token {
 		case "null":
@@ -245,8 +246,8 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 				return nil, err
 			}
 			variableBound := at() == "$"
-			if has(result, key) {
-				return nil, plainError("Duplicate Claim GraphQL argument")
+			if protocol.Has(result, key) {
+				return nil, protocol.PlainError("Duplicate Claim GraphQL argument")
 			}
 			if result[key], err = value(0); err != nil {
 				return nil, err
@@ -270,7 +271,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 		for {
 			token, ok := next()
 			if !ok {
-				return nil, plainError("Malformed Claim GraphQL variable definitions")
+				return nil, protocol.PlainError("Malformed Claim GraphQL variable definitions")
 			}
 			if token == "(" {
 				depth++
@@ -287,14 +288,14 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 	var selection func(depth int) error
 	selection = func(depth int) error {
 		if depth > 32 {
-			return plainError("Claim GraphQL selection depth exceeded")
+			return protocol.PlainError("Claim GraphQL selection depth exceeded")
 		}
 		if err := expect("{"); err != nil {
 			return err
 		}
 		for at() != "}" {
 			if cursor >= len(tokens) {
-				return plainError("Malformed Claim GraphQL field")
+				return protocol.PlainError("Malformed Claim GraphQL field")
 			}
 			field, err := name()
 			if err != nil {
@@ -325,7 +326,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 		return nil, err
 	}
 	if cursor != len(tokens) || len(roots) == 0 {
-		return nil, plainError("Claim GraphQL effects require one explicit mutation operation")
+		return nil, protocol.PlainError("Claim GraphQL effects require one explicit mutation operation")
 	}
 	return roots, nil
 }
@@ -333,7 +334,7 @@ func mutationArguments(query string, variables object) ([]graphMutationRoot, err
 // collectNodeIDs gathers the node IDs a mutation's arguments name.
 func collectNodeIDs(value any, ids *[]string, depth int) error {
 	if depth > 16 {
-		return plainError("Claim effect target depth exceeded")
+		return protocol.PlainError("Claim effect target depth exceeded")
 	}
 	var entries []struct {
 		key    string
@@ -369,7 +370,7 @@ func collectNodeIDs(value any, ids *[]string, depth int) error {
 			for _, id := range values {
 				text, ok := id.(string)
 				if !ok || text == "" || len(text) > 256 {
-					return plainError("Claim effect node target is invalid")
+					return protocol.PlainError("Claim effect node target is invalid")
 				}
 				if !slices.Contains(*ids, text) {
 					*ids = append(*ids, text)
@@ -381,7 +382,7 @@ func collectNodeIDs(value any, ids *[]string, depth int) error {
 			}
 		}
 		if len(*ids) > 128 {
-			return plainError("Claim effect target count exceeded")
+			return protocol.PlainError("Claim effect target count exceeded")
 		}
 	}
 	return nil
@@ -403,7 +404,7 @@ func requestObject(value any, present bool) (object, error) {
 	}
 	record, ok := value.(object)
 	if !ok {
-		return nil, plainError("Claim transport requires resolved object parameters")
+		return nil, protocol.PlainError("Claim transport requires resolved object parameters")
 	}
 	return record, nil
 }
@@ -414,21 +415,21 @@ func graphCommitTargets(field string, input object) ([]string, []string, error) 
 	if field == "createCommitOnBranch" {
 		branch, ok := input["branch"].(object)
 		if !ok {
-			return nil, nil, plainError("Claim GraphQL commit has no resolved branch")
+			return nil, nil, protocol.PlainError("Claim GraphQL commit has no resolved branch")
 		}
 		if _, ok := branch["repositoryNameWithOwner"]; ok {
 			name, _ := branch["branchName"].(string)
 			if name == "" {
-				return nil, nil, plainError("Claim GraphQL commit has no resolved branch name")
+				return nil, nil, protocol.PlainError("Claim GraphQL commit has no resolved branch name")
 			}
 			refs = append(refs, "refs/heads/"+name)
 		} else if id, _ := branch["id"].(string); id == "" {
-			return nil, nil, plainError("Claim GraphQL commit has no resolved branch target")
+			return nil, nil, protocol.PlainError("Claim GraphQL commit has no resolved branch target")
 		}
 		if changes, ok := input["fileChanges"]; ok {
 			record, ok := changes.(object)
 			if !ok {
-				return nil, nil, plainError("Claim GraphQL commit has no resolved file changes")
+				return nil, nil, protocol.PlainError("Claim GraphQL commit has no resolved file changes")
 			}
 			for _, key := range []string{"additions", "deletions"} {
 				list, present := record[key]
@@ -437,19 +438,19 @@ func graphCommitTargets(field string, input object) ([]string, []string, error) 
 				}
 				items, ok := list.([]any)
 				if !ok || len(items) > 4096 {
-					return nil, nil, plainError("Claim GraphQL commit requires bounded file changes")
+					return nil, nil, protocol.PlainError("Claim GraphQL commit requires bounded file changes")
 				}
 				for _, item := range items {
 					change, _ := item.(object)
 					path, _ := change["path"].(string)
 					if path == "" {
-						return nil, nil, plainError("Claim GraphQL commit has an unresolved file path")
+						return nil, nil, protocol.PlainError("Claim GraphQL commit has an unresolved file path")
 					}
 					paths = append(paths, path)
 				}
 			}
 			if len(paths) > 4096 {
-				return nil, nil, plainError("Claim GraphQL commit path count exceeded")
+				return nil, nil, protocol.PlainError("Claim GraphQL commit path count exceeded")
 			}
 		}
 	}
@@ -459,13 +460,13 @@ func graphCommitTargets(field string, input object) ([]string, []string, error) 
 			updates, ok = input["refUpdates"].([]any)
 		}
 		if !ok || len(updates) == 0 || len(updates) > 128 {
-			return nil, nil, plainError("Claim GraphQL ref requires bounded native names")
+			return nil, nil, protocol.PlainError("Claim GraphQL ref requires bounded native names")
 		}
 		for _, item := range updates {
 			update, _ := item.(object)
 			name, _ := update["name"].(string)
 			if !strings.HasPrefix(name, "refs/") || len(name) <= 5 {
-				return nil, nil, plainError("Claim GraphQL ref has no resolved native name")
+				return nil, nil, protocol.PlainError("Claim GraphQL ref has no resolved native name")
 			}
 			refs = append(refs, name)
 		}
@@ -505,7 +506,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 			}
 			for _, ref := range candidates {
 				if existing, ok := target["ref"]; ok && ref != existing {
-					return plainError("Claim GraphQL ref conflicts with its native node target")
+					return protocol.PlainError("Claim GraphQL ref conflicts with its native node target")
 				}
 				pathCandidates := []any{nil}
 				if len(paths) > 0 {
@@ -540,7 +541,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 		var namedRepositories func(value any, depth int) error
 		namedRepositories = func(value any, depth int) error {
 			if depth > 16 {
-				return plainError("Claim effect target depth exceeded")
+				return protocol.PlainError("Claim effect target depth exceeded")
 			}
 			var keys []string
 			var get func(string) any
@@ -566,7 +567,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				if key == "repositoryNameWithOwner" {
 					repository, ok := nested.(string)
 					if !ok {
-						return plainError("Claim GraphQL repository target is invalid")
+						return protocol.PlainError("Claim GraphQL repository target is invalid")
 					}
 					target, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, object{"repository": repository})
 					if err != nil {
@@ -592,7 +593,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 			if named > 0 {
 				continue
 			}
-			return nil, nil, plainError("Claim GraphQL effect has no resolved node targets")
+			return nil, nil, protocol.PlainError("Claim GraphQL effect has no resolved node targets")
 		}
 		trusted, err := envAPITrusted(x.rt.Env)
 		if err != nil {
@@ -618,7 +619,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 		}
 		nodes, ok := data["nodes"].([]any)
 		if !ok || len(nodes) != len(ids) {
-			return nil, nil, plainError("Claim GraphQL effect targets could not be independently resolved")
+			return nil, nil, protocol.PlainError("Claim GraphQL effect targets could not be independently resolved")
 		}
 		for index, value := range nodes {
 			node, err := requestObject(value, true)
@@ -626,7 +627,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				return nil, nil, err
 			}
 			if node["id"] != ids[index] {
-				return nil, nil, plainError("Claim GraphQL effect node identity mismatch")
+				return nil, nil, protocol.PlainError("Claim GraphQL effect node identity mismatch")
 			}
 			resourceValue := any(node)
 			for _, key := range []string{"issue", "pullRequest", "discussion"} {
@@ -652,7 +653,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				}
 			}
 			if repository == "" {
-				return nil, nil, plainError("Unsupported Claim GraphQL effect resource")
+				return nil, nil, protocol.PlainError("Unsupported Claim GraphQL effect resource")
 			}
 			target := object{}
 			if typename, _ := resource["__typename"].(string); typename == "Issue" {
@@ -674,7 +675,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 					return nil, nil, err
 				}
 			}
-			if typename, _ := node["__typename"].(string); (typename == "IssueComment" || typename == "PullRequestReviewComment") && has(node, "databaseId") {
+			if typename, _ := node["__typename"].(string); (typename == "IssueComment" || typename == "PullRequestReviewComment") && protocol.Has(node, "databaseId") {
 				if target["comment_id"], err = nativeDecimalIdentity(node["databaseId"]); err != nil {
 					return nil, nil, err
 				}
@@ -686,7 +687,7 @@ func (x *claimExecution) gateGraphMutation(ctx context.Context, query string, va
 				name, _ := node["name"].(string)
 				prefix, _ := node["prefix"].(string)
 				if name == "" || !strings.HasPrefix(prefix, "refs/") || !strings.HasSuffix(prefix, "/") {
-					return nil, nil, plainError("Claim GraphQL Ref has no resolved native name")
+					return nil, nil, protocol.PlainError("Claim GraphQL Ref has no resolved native name")
 				}
 				target["ref"] = prefix + name
 			}
@@ -714,7 +715,7 @@ func isGraphMutation(query string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	malformed := plainError("Malformed Claim GraphQL document")
+	malformed := protocol.PlainError("Malformed Claim GraphQL document")
 	mutation, operations := false, 0
 	for index := 0; index < len(tokens); {
 		kind := "query"
@@ -766,11 +767,11 @@ func isGraphMutation(query string) (bool, error) {
 
 // graphEffectIdentity is the receipt ID of a GraphQL effect.
 func graphEffectIdentity(query string, variables, response any) (string, error) {
-	data, err := CanonicalValue(map[string]any{"query": query, "variables": variables, "response": response})
+	data, err := protocol.CanonicalValue(map[string]any{"query": query, "variables": variables, "response": response})
 	if err != nil {
 		return "", err
 	}
-	return hashBytes(data), nil
+	return protocol.HashBytes(data), nil
 }
 
 // graphCall gates and performs one GraphQL operation of the Claim's effect client.

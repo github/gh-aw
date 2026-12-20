@@ -6,6 +6,8 @@ import (
 	"context"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Trusted Issue events (`gh aw work-queue step issue-event`): a closed tracking Issue cancels its Work, a writer's
@@ -29,7 +31,7 @@ func issueEventObject(payload map[string]any, key string) map[string]any {
 }
 
 // issueBackedWork is the Work tracked by the native Issue issueID in repository.
-func issueBackedWork(state Projection, repository, issueID string) *WorkState {
+func issueBackedWork(state protocol.Projection, repository, issueID string) *protocol.WorkState {
 	for _, work := range state.Works {
 		if issue := work.Tracker; issue != nil && issue.Kind == "issue" && issue.ResourceID == issueID && strings.EqualFold(issue.Repository, repository) {
 			return work
@@ -38,7 +40,7 @@ func issueBackedWork(state Projection, repository, issueID string) *WorkState {
 	return nil
 }
 
-func issueTerminal(work *WorkState) bool {
+func issueTerminal(work *protocol.WorkState) bool {
 	return work.State == "completed" || work.State == "cancelled"
 }
 
@@ -49,10 +51,10 @@ func cancelClosedIssue(ctx context.Context, runtime *runtime, client gitHub, eve
 		return issueEventResult{Status: "ignored"}, nil
 	}
 	issue := issueEventObject(payload, "issue")
-	issueID := scalarText(issue["id"])
-	number, isNumber := memberInt(issue, "number")
+	issueID := protocol.ScalarText(issue["id"])
+	number, isNumber := protocol.MemberInt(issue, "number")
 	if issue == nil || issue["pull_request"] != nil || issueID == "" || !isNumber {
-		return issueEventResult{}, queueError("issue_binding_invalid", "Issue closure event has no Issue")
+		return issueEventResult{}, protocol.QueueError("issue_binding_invalid", "Issue closure event has no Issue")
 	}
 	owner, repo, err := runtime.Repository()
 	if err != nil {
@@ -91,34 +93,34 @@ func cancelClosedIssue(ctx context.Context, runtime *runtime, client gitHub, eve
 	}
 	var published Publication
 	if work.State == "available" {
-		published, err = queue.Publish(ctx, "cancel_work", CancelWorkParameters{WorkIDs: []string{work.WorkID}, Reason: issueClosedReason}, func(latest Projection, _ Request) ([]Operation, error) {
+		published, err = queue.Publish(ctx, "cancel_work", protocol.CancelWorkParameters{WorkIDs: []string{work.WorkID}, Reason: issueClosedReason}, func(latest protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 			if current := latest.Works[work.WorkID]; current == nil || current.State != "available" {
 				return nil, nil
 			}
 			if closed, err := stillClosed(); err != nil || !closed {
 				return nil, err
 			}
-			operation, err := Op(WorkCancellationOperation{Kind: "WorkCancellation", WorkID: work.WorkID, Reason: issueClosedReason})
-			return []Operation{operation}, err
+			operation, err := protocol.Op(protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: work.WorkID, Reason: issueClosedReason})
+			return []protocol.Operation{operation}, err
 		})
 	} else {
 		claimID := work.ClaimID
 		dispatchID := snapshot.State.Claims[claimID].DispatchID
 		reconciler := queue
 		reconciler.Actor.Role = "reconciler"
-		published, err = reconciler.Publish(ctx, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, func(latest Projection, _ Request) ([]Operation, error) {
+		published, err = reconciler.Publish(ctx, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, func(latest protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 			if current := latest.Works[work.WorkID]; current == nil || current.State != "claimed" || current.ClaimID != claimID {
 				return nil, nil
 			}
 			if closed, err := stillClosed(); err != nil || !closed {
 				return nil, err
 			}
-			release, err := Op(ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
+			release, err := protocol.Op(protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
 			if err != nil {
 				return nil, err
 			}
-			cancellation, err := Op(WorkCancellationOperation{Kind: "WorkCancellation", WorkID: work.WorkID, Reason: issueClosedReason, ClaimID: claimID})
-			return []Operation{release, cancellation}, err
+			cancellation, err := protocol.Op(protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: work.WorkID, Reason: issueClosedReason, ClaimID: claimID})
+			return []protocol.Operation{release, cancellation}, err
 		})
 	}
 	if err != nil {
@@ -141,7 +143,7 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 	if eventName != "issue_comment" || payload["action"] != "created" || issue == nil || issue["pull_request"] != nil || comment == nil || user["type"] == "Bot" {
 		return issueEventResult{Status: "ignored"}, nil
 	}
-	body := memberString(comment, "body")
+	body := protocol.MemberString(comment, "body")
 	message := reportTrim(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n"))
 	if message == "" {
 		return issueEventResult{Status: "ignored"}, nil
@@ -158,16 +160,16 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 	if err != nil {
 		return issueEventResult{}, err
 	}
-	work := issueBackedWork(snapshot.State, owner+"/"+repo, scalarText(issue["id"]))
+	work := issueBackedWork(snapshot.State, owner+"/"+repo, protocol.ScalarText(issue["id"]))
 	if work == nil {
 		return issueEventResult{Status: "unbound"}, nil
 	}
 	api := issueAPI{client: client, owner: owner, repo: repo}
-	commentID := scalarText(comment["id"])
-	login := scalarText(user["login"])
+	commentID := protocol.ScalarText(comment["id"])
+	login := protocol.ScalarText(user["login"])
 	// Any permission lookup failure denies.
 	if role, err := api.permission(ctx, login); err != nil || !role.MatchesRepositoryRole(issueSteeringRoles) {
-		runtime.Info("Comment " + commentID + " on Issue #" + scalarText(issue["number"]) + " is not from a writer; Work " + work.WorkID + " is not steered")
+		runtime.Info("Comment " + commentID + " on Issue #" + protocol.ScalarText(issue["number"]) + " is not from a writer; Work " + work.WorkID + " is not steered")
 		return issueEventResult{Status: "unauthorized"}, nil
 	}
 	react := func(content string) {
@@ -180,17 +182,17 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 		react("confused")
 		return issueEventResult{Status: "rejected"}, nil
 	}
-	if err := validateSteerMessage(message); err != nil {
+	if err := protocol.ValidateSteerMessage(message); err != nil {
 		return rejected(err.Error())
 	}
 	if issueTerminal(work) {
 		return rejected("Work is " + work.State)
 	}
-	operation, err := Op(workSteerOperation{Kind: "WorkSteer", WorkID: work.WorkID, CommentID: commentID, Message: message})
+	operation, err := protocol.Op(protocol.WorkSteerOperation{Kind: "WorkSteer", WorkID: work.WorkID, CommentID: commentID, Message: message})
 	if err != nil {
 		return issueEventResult{}, err
 	}
-	recorded := func(work *WorkState) bool {
+	recorded := func(work *protocol.WorkState) bool {
 		for _, entry := range work.Steering {
 			if entry.CommentID == commentID {
 				return true
@@ -198,12 +200,12 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 		}
 		return false
 	}
-	published, err := queue.Publish(ctx, "tracker_link", TrackerLinkParameters{Operations: []Operation{operation}}, func(latest Projection, _ Request) ([]Operation, error) {
+	published, err := queue.Publish(ctx, "tracker_link", protocol.TrackerLinkParameters{Operations: []protocol.Operation{operation}}, func(latest protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		current := latest.Works[work.WorkID]
-		if current == nil || issueTerminal(current) || recorded(current) || len(current.Steering) >= steerMessages {
+		if current == nil || issueTerminal(current) || recorded(current) || len(current.Steering) >= protocol.SteerMessages {
 			return nil, nil
 		}
-		return []Operation{operation}, nil
+		return []protocol.Operation{operation}, nil
 	})
 	if err != nil {
 		return issueEventResult{}, err
@@ -213,7 +215,7 @@ func steerIssueWork(ctx context.Context, runtime *runtime, client gitHub, eventN
 		if current != nil {
 			state = current.State
 		}
-		return rejected("Work is " + state + " or holds " + strconv.Itoa(steerMessages) + " steering messages")
+		return rejected("Work is " + state + " or holds " + strconv.Itoa(protocol.SteerMessages) + " steering messages")
 	}
 	react("eyes")
 	runtime.Info("Work queue steering: comment " + commentID + " recorded on Work " + work.WorkID)

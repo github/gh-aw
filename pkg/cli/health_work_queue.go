@@ -14,6 +14,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -146,19 +147,19 @@ func readHealthWorkQueueStats(repository string, collection *HealthCollection) (
 	}
 	ctx, cancel := context.WithTimeout(collection.context(), 30*time.Second)
 	defer cancel()
-	branch := workqueue.Branch{Remote: repository, Name: workqueue.DefaultBranch, Host: collection.Host}
+	branch := workqueue.Branch{Remote: repository, Name: protocol.DefaultBranch, Host: collection.Host}
 	snapshot, err := healthReadWorkQueue(ctx, branch)
 	if budgetErr := checkHealthTimeBudget(collection); budgetErr != nil {
 		return nil, budgetErr
 	}
 	if err != nil {
-		var protocol *workqueue.ProtocolError
-		if errors.As(err, &protocol) {
-			switch protocol.Code {
+		var protocolErr *protocol.ProtocolError
+		if errors.As(err, &protocolErr) {
+			switch protocolErr.Code {
 			case "git_transport_failed", "repository_unavailable", "queue_missing":
 				return nil, fmt.Errorf("cannot read work-queue ledger: %w", healthWorkQueueAccessError(err))
 			default:
-				return nil, fmt.Errorf("cannot read work-queue ledger: %w", currentWorkQueueDiagnosticError("read", protocol))
+				return nil, fmt.Errorf("cannot read work-queue ledger: %w", currentWorkQueueDiagnosticError("read", protocolErr))
 			}
 		}
 		return nil, fmt.Errorf("cannot read work-queue ledger: %w", healthWorkQueueAccessError(err))

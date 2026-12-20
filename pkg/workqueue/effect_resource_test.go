@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +19,7 @@ func effectResourceExecution(t *testing.T, env map[string]string) *claimExecutio
 	fixture := newClaimScenarioFixture(t, nil)
 	sc := scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy()}
 	step := fixture.step(t, "claim_effect", "open", nil, env, nil)
-	fake := newFakeGitHub(scenarioRepository, DefaultBranch, map[string]any{}, sc.Ledger)
+	fake := newFakeGitHub(scenarioRepository, protocol.DefaultBranch, map[string]any{}, sc.Ledger)
 	fake.scope = "claims"
 	dir := t.TempDir()
 	prepareScenarioStep(t, step, dir)

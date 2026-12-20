@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Issue card, board and comment documents.
@@ -74,7 +76,7 @@ func issueClip(text string, limit int) string {
 	if len(runes) <= limit {
 		return text
 	}
-	return strings.TrimRightFunc(string(runes[:limit-1]), isSpace) + "…"
+	return strings.TrimRightFunc(string(runes[:limit-1]), protocol.IsSpace) + "…"
 }
 
 // issueOrdinal is the English ordinal of a positive integer.
@@ -89,7 +91,7 @@ func issueOrdinal(n int) string {
 	return strconv.Itoa(n) + suffix
 }
 
-func (t issueText) payloadText(work *WorkState, field string) string {
+func (t issueText) payloadText(work *protocol.WorkState, field string) string {
 	var payload map[string]any
 	if json.Unmarshal(work.Payload, &payload) != nil {
 		return ""
@@ -100,13 +102,13 @@ func (t issueText) payloadText(work *WorkState, field string) string {
 	return ""
 }
 
-func issueIsContinuation(work *WorkState) bool {
+func issueIsContinuation(work *protocol.WorkState) bool {
 	return strings.HasPrefix(work.NodeKey, issueContinuation)
 }
 
 // issueTitle is the task Issue title: the payload title, else the subject, else
 // `<pool>: <node key>`; a continuation adds "(follow-up)".
-func (t issueText) issueTitle(work *WorkState, config IssuesEnv, normalize reportText) (string, error) {
+func (t issueText) issueTitle(work *protocol.WorkState, config IssuesEnv, normalize reportText) (string, error) {
 	followUp := issueIsContinuation(work)
 	base := t.payloadText(work, "title")
 	if base == "" && work.Subject != nil {
@@ -185,11 +187,11 @@ type issueEndedAttempt struct {
 
 // issueBlocker is the first unmet dependency of available Work.
 type issueBlocker struct {
-	Reason    string    `json:"reason"`
-	WorkID    *string   `json:"work_id,omitempty"`
-	Issue     *string   `json:"issue,omitempty"`
-	Resource  *Resource `json:"resource,omitempty"`
-	Condition string    `json:"condition,omitempty"`
+	Reason    string             `json:"reason"`
+	WorkID    *string            `json:"work_id,omitempty"`
+	Issue     *string            `json:"issue,omitempty"`
+	Resource  *protocol.Resource `json:"resource,omitempty"`
+	Condition string             `json:"condition,omitempty"`
 }
 
 // issueCardView holds the projection inputs of one card besides its Work.
@@ -203,11 +205,11 @@ type issueCardView struct {
 	Blocker     *issueBlocker       `json:"blocker,omitempty"`
 	ParentIssue *string             `json:"parentIssue,omitempty"`
 	Run         *issueRun           `json:"run,omitempty"`
-	Creator     *Actor              `json:"creator,omitempty"`
+	Creator     *protocol.Actor     `json:"creator,omitempty"`
 	Attempts    []issueEndedAttempt `json:"attempts,omitempty"`
 }
 
-func (t issueText) resourceRef(l *line, resource Resource, repository string) {
+func (t issueText) resourceRef(l *line, resource protocol.Resource, repository string) {
 	if resource.Repository == repository {
 		l.ref(resource.Number)
 		return
@@ -224,7 +226,7 @@ func (t issueText) taskRef(l *line, issue *string, workID string) {
 	t.code(l, workID[:min(8, len(workID))])
 }
 
-func issueFinishedOn(work *WorkState) string {
+func issueFinishedOn(work *protocol.WorkState) string {
 	if work.Attempts == 0 {
 		return "on the first try"
 	}
@@ -283,7 +285,7 @@ func (t issueText) waitingOn(l *line, blocker issueBlocker, repository string) {
 	}
 }
 
-func (t issueText) headline(l *line, work *WorkState, view issueCardView) {
+func (t issueText) headline(l *line, work *protocol.WorkState, view issueCardView) {
 	switch work.State {
 	case "available":
 		if view.Blocker != nil {
@@ -316,7 +318,7 @@ func (t issueText) headline(l *line, work *WorkState, view issueCardView) {
 	}
 }
 
-func (t issueText) boardLink(m *markdown, work *WorkState, view issueCardView) {
+func (t issueText) boardLink(m *markdown, work *protocol.WorkState, view issueCardView) {
 	url, before, after := "", "View all ", " tasks"
 	switch {
 	case view.Board != nil:
@@ -335,10 +337,10 @@ func (t issueText) boardLink(m *markdown, work *WorkState, view issueCardView) {
 	})
 }
 
-func (t issueText) subject(l *line, work *WorkState) {
+func (t issueText) subject(l *line, work *protocol.WorkState) {
 	l.trusted("Subject: ")
 	repository := t.inline(work.Subject.Repository)
-	if number := work.Subject.Number; canonicalRepositoryPattern.MatchString(repository) && decimalPattern.MatchString(number) {
+	if number := work.Subject.Number; canonicalRepositoryPattern.MatchString(repository) && protocol.DecimalPattern.MatchString(number) {
 		t.text(l, repository)
 		l.ref(number)
 		return
@@ -348,7 +350,7 @@ func (t issueText) subject(l *line, work *WorkState) {
 
 // cardBlocks writes the task card content without its markers. Ledger-origin
 // sections come in the order the size guard cuts them last first.
-func (t issueText) cardBlocks(m *markdown, work *WorkState, view issueCardView) {
+func (t issueText) cardBlocks(m *markdown, work *protocol.WorkState, view issueCardView) {
 	repository := view.Repository
 	m.paragraph(func(l *line) { t.headline(l, work, view) })
 	intent := cmp.Or(t.payloadText(work, "description"), t.payloadText(work, "task"), t.payloadText(work, "plan"))
@@ -453,7 +455,7 @@ type issueBoardContent struct {
 	pool, repository, branch string
 }
 
-func (t issueText) boardContent(state Projection, pool string, config IssuesEnv, repository, branch string) issueBoardContent {
+func (t issueText) boardContent(state protocol.Projection, pool string, config IssuesEnv, repository, branch string) issueBoardContent {
 	title := t.boardTitle(pool, config)
 	view := renderPool(state, pool)
 	sum := sha256.Sum256([]byte(strconv.Itoa(issueBoardLayout) + "\n" + title + "\n" + view))
@@ -513,7 +515,7 @@ func boardCell(text string) func(*line) {
 	}
 }
 
-func claimComment(work *WorkState, claim *ClaimState, dispatch *DispatchState, repository string, maxAttempts int) func(*markdown) {
+func claimComment(work *protocol.WorkState, claim *protocol.ClaimState, dispatch *protocol.DispatchState, repository string, maxAttempts int) func(*markdown) {
 	run := fmt.Sprintf("https://github.com/%s/actions/runs/%s/attempts/%d", repository, dispatch.Run.RunID, dispatch.Run.RunAttempt)
 	return func(m *markdown) {
 		m.paragraph(func(l *line) {
@@ -524,7 +526,7 @@ func claimComment(work *WorkState, claim *ClaimState, dispatch *DispatchState, r
 	}
 }
 
-func (t issueText) terminalComment(work *WorkState) func(*markdown) {
+func (t issueText) terminalComment(work *protocol.WorkState) func(*markdown) {
 	return func(m *markdown) {
 		m.paragraph(func(l *line) {
 			if work.State == "completed" {
@@ -579,7 +581,7 @@ func issueWorkflowName(getenv func(string) string) string {
 func issueFooterContextOf(getenv func(string) string) issueFooterContext {
 	owner, repo, _ := strings.Cut(getenv("GITHUB_REPOSITORY"), "/")
 	decimal := func(name string) string {
-		if value := getenv(name); decimalPattern.MatchString(value) {
+		if value := getenv(name); protocol.DecimalPattern.MatchString(value) {
 			return value
 		}
 		return ""
@@ -653,14 +655,14 @@ func (d issueDocuments) board(content issueBoardContent) (string, string, error)
 }
 
 // cardDigest is the render digest of a card's current content.
-func (d issueDocuments) cardDigest(work *WorkState, view issueCardView, title string) string {
+func (d issueDocuments) cardDigest(work *protocol.WorkState, view issueCardView, title string) string {
 	m := &markdown{text: d.report}
 	d.text.cardBlocks(m, work, view)
 	return cardDigest(m.String(), title)
 }
 
 // card renders a task card: its title and body with the Work and digest markers.
-func (d issueDocuments) card(work *WorkState, view issueCardView, config IssuesEnv) (string, string, error) {
+func (d issueDocuments) card(work *protocol.WorkState, view issueCardView, config IssuesEnv) (string, string, error) {
 	title, err := d.text.issueTitle(work, config, d.report)
 	if err != nil {
 		return "", "", err

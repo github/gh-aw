@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -31,31 +33,31 @@ func readPolicyConfig(env map[string]string) (string, error) {
 	}
 	if !hasCount {
 		if parts > 0 {
-			return "", plainError("work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS")
+			return "", protocol.PlainError("work-queue: Policy chunks require GH_AW_WORK_QUEUE_POLICY_PARTS")
 		}
 		if !hasRaw {
 			return "", nil
 		}
 		if raw == "" {
-			return "", plainError("work-queue: protected Policy configuration must be a nonempty JSON string")
+			return "", protocol.PlainError("work-queue: protected Policy configuration must be a nonempty JSON string")
 		}
 		return raw, nil
 	}
 	if hasRaw {
-		return "", plainError("work-queue: conflicting complete and chunked Policy configuration")
+		return "", protocol.PlainError("work-queue: conflicting complete and chunked Policy configuration")
 	}
 	total, err := strconv.Atoi(count)
-	if !decimalPattern.MatchString(count) || err != nil || total > 256 {
-		return "", plainError("work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256")
+	if !protocol.DecimalPattern.MatchString(count) || err != nil || total > 256 {
+		return "", protocol.PlainError("work-queue: GH_AW_WORK_QUEUE_POLICY_PARTS must be an integer from 1 to 256")
 	}
 	if parts != total {
-		return "", plainError("work-queue: missing or extra protected Policy chunks")
+		return "", protocol.PlainError("work-queue: missing or extra protected Policy chunks")
 	}
 	var joined strings.Builder
 	for index := range total {
 		part := env["GH_AW_WORK_QUEUE_POLICY_"+strconv.Itoa(index)]
 		if part == "" {
-			return "", plainError("work-queue: missing or invalid protected Policy chunk " + strconv.Itoa(index))
+			return "", protocol.PlainError("work-queue: missing or invalid protected Policy chunk " + strconv.Itoa(index))
 		}
 		joined.WriteString(part)
 	}
@@ -75,9 +77,9 @@ func readPolicyEnv(env map[string]string) (*PolicyEnv, error) {
 	if err != nil {
 		code, message, ok := strings.Cut(err.Error(), ": ")
 		if ok && (code == "policy_invalid" || code == "unsupported_protocol") {
-			return nil, &ProtocolError{Code: code, Message: message}
+			return nil, &protocol.ProtocolError{Code: code, Message: message}
 		}
-		return nil, &ProtocolError{Code: "policy_invalid", Message: err.Error()}
+		return nil, &protocol.ProtocolError{Code: "policy_invalid", Message: err.Error()}
 	}
 	return &policy, nil
 }
@@ -89,12 +91,12 @@ func policySafeInteger(value any) (float64, bool) {
 		return 0, false
 	}
 	parsed, err := strconv.ParseFloat(string(number), 64)
-	return parsed, err == nil && parsed == math.Trunc(parsed) && math.Abs(parsed) <= float64(maxSafeInteger)
+	return parsed, err == nil && parsed == math.Trunc(parsed) && math.Abs(parsed) <= float64(protocol.MaxSafeInteger)
 }
 
 func policyInteger(value any, minimum, maximum float64, name string) error {
 	if number, ok := policySafeInteger(value); !ok || number < minimum || number > maximum {
-		return queueError("policy_invalid", "%s must be an integer in %v..%v", name, minimum, maximum)
+		return protocol.QueueError("policy_invalid", "%s must be an integer in %v..%v", name, minimum, maximum)
 	}
 	return nil
 }
@@ -103,10 +105,10 @@ func policyInteger(value any, minimum, maximum float64, name string) error {
 func policyIdentity(value any, name string, maxBytes int) (string, error) {
 	text, isString := value.(string)
 	if !isString {
-		return "", queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
+		return "", protocol.QueueError("invalid_unicode", "strings must contain valid Unicode scalar values")
 	}
 	if text == "" || len(text) > maxBytes || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", queueError("ledger_invalid", "invalid %s", name)
+		return "", protocol.QueueError("ledger_invalid", "invalid %s", name)
 	}
 	return text, nil
 }
@@ -114,30 +116,30 @@ func policyIdentity(value any, name string, maxBytes int) (string, error) {
 // validatePolicyEnvJSON validates the compiled v6 policy environment; checks run
 // in a fixed order, so the first failing check determines the error.
 func validatePolicyEnvJSON(raw []byte) error {
-	value, err := decodeStrict(raw)
+	value, err := protocol.DecodeStrict(raw)
 	if err != nil {
 		return err
 	}
 	policy, isObject := value.(map[string]any)
 	if !isObject {
-		return queueError("policy_invalid", "work queue policy must be an object")
+		return protocol.QueueError("policy_invalid", "work queue policy must be an object")
 	}
-	if version, isNumber := memberInt(policy, "version"); !isNumber || version != PolicyEnvVersion {
-		return queueError("unsupported_protocol", "work queue policy environment v6 required")
+	if version, isNumber := protocol.MemberInt(policy, "version"); !isNumber || version != PolicyEnvVersion {
+		return protocol.QueueError("unsupported_protocol", "work queue policy environment v6 required")
 	}
-	if _, err := closed(policy, []string{"version", "pending_limit", "issues", "effect_scope", "workers", "pools"}, []string{"prune_claim_branches"}, "work queue policy", "policy_invalid"); err != nil {
+	if _, err := protocol.Closed(policy, []string{"version", "pending_limit", "issues", "effect_scope", "workers", "pools"}, []string{"prune_claim_branches"}, "work queue policy", "policy_invalid"); err != nil {
 		return err
 	}
-	if err := policyInteger(policy["pending_limit"], 1, maxPendingWork, "pending_limit"); err != nil {
+	if err := policyInteger(policy["pending_limit"], 1, protocol.MaxPendingWork, "pending_limit"); err != nil {
 		return err
 	}
 	if prune, present := policy["prune_claim_branches"]; present {
 		if _, isBool := prune.(bool); !isBool {
-			return queueError("policy_invalid", "prune_claim_branches must be a boolean")
+			return protocol.QueueError("policy_invalid", "prune_claim_branches must be a boolean")
 		}
 	}
 	if policy["issues"] != false {
-		issues, err := closed(policy["issues"], []string{"label", "title_prefix"}, []string{"orphaned_after_days"}, "work queue issues", "policy_invalid")
+		issues, err := protocol.Closed(policy["issues"], []string{"label", "title_prefix"}, []string{"orphaned_after_days"}, "work queue issues", "policy_invalid")
 		if err != nil {
 			return err
 		}
@@ -157,12 +159,12 @@ func validatePolicyEnvJSON(raw []byte) error {
 	if err != nil {
 		return err
 	}
-	if !repositoryPattern.MatchString(scope) {
-		return queueError("policy_invalid", "effect_scope must be owner/name")
+	if !protocol.RepositoryPattern.MatchString(scope) {
+		return protocol.QueueError("policy_invalid", "effect_scope must be owner/name")
 	}
 	workers, isArray := policy["workers"].([]any)
 	if !isArray || len(workers) == 0 || len(workers) > 256 {
-		return queueError("policy_invalid", "policy must approve 1..256 workers")
+		return protocol.QueueError("policy_invalid", "policy must approve 1..256 workers")
 	}
 	for index, value := range workers {
 		worker, err := policyIdentity(value, "worker", 256)
@@ -170,32 +172,32 @@ func validatePolicyEnvJSON(raw []byte) error {
 			return err
 		}
 		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") {
-			return queueError("policy_invalid", "invalid worker %s", worker)
+			return protocol.QueueError("policy_invalid", "invalid worker %s", worker)
 		}
 		if _, err := policyIdentity(workerWorkflow(worker), "worker workflow", 256); err != nil {
 			return err
 		}
 		if previous, _ := workers[max(0, index-1)].(string); index > 0 && previous >= worker {
-			return queueError("policy_invalid", "workers must be sorted and unique")
+			return protocol.QueueError("policy_invalid", "workers must be sorted and unique")
 		}
 	}
 	pools, isObject := policy["pools"].(map[string]any)
 	if !isObject {
-		return queueError("policy_invalid", "pools must be an object")
+		return protocol.QueueError("policy_invalid", "pools must be an object")
 	}
 	if len(pools) == 0 || len(pools) > 64 {
-		return queueError("policy_invalid", "policy must define 1..64 pools")
+		return protocol.QueueError("policy_invalid", "policy must define 1..64 pools")
 	}
 	for _, name := range jsPropertyOrder(jsonObjectKeys(raw, "pools")) {
 		if _, err := policyIdentity(name, "pool", 256); err != nil {
 			return err
 		}
-		pool, err := closed(pools[name], []string{"concurrency", "max_attempts"}, []string{"mode", "deadline"}, "pool "+name, "policy_invalid")
+		pool, err := protocol.Closed(pools[name], []string{"concurrency", "max_attempts"}, []string{"mode", "deadline"}, "pool "+name, "policy_invalid")
 		if err != nil {
 			return err
 		}
 		if mode, present := pool["mode"]; present && mode != ModeProject {
-			return queueError("policy_invalid", "%s.mode must be project when set", name)
+			return protocol.QueueError("policy_invalid", "%s.mode must be project when set", name)
 		}
 		if err := policyInteger(pool["concurrency"], 1, 4096, name+".concurrency"); err != nil {
 			return err
@@ -204,7 +206,7 @@ func validatePolicyEnvJSON(raw []byte) error {
 			return err
 		}
 		if deadline, present := pool["deadline"]; present {
-			if err := policyInteger(deadline, 1, deadlineMinutesMax, name+".deadline"); err != nil {
+			if err := policyInteger(deadline, 1, protocol.DeadlineMinutesMax, name+".deadline"); err != nil {
 				return err
 			}
 		}
@@ -231,19 +233,19 @@ func (r *runtime) contextRepository() (string, string, error) {
 			return login, name, nil
 		}
 	}
-	return "", "", plainError("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'")
+	return "", "", protocol.PlainError("context.repo requires a GITHUB_REPOSITORY environment variable like 'owner/repo'")
 }
 
 // Actor builds the publishing actor of role from the job's own context
 // (the GITHUB_* run environment). No API
 // call proves it: write access to the queue branch is the only authority.
-func (r *runtime) Actor(role string) (Actor, error) {
+func (r *runtime) Actor(role string) (protocol.Actor, error) {
 	owner, name, err := r.contextRepository()
 	if err != nil {
-		return Actor{}, err
+		return protocol.Actor{}, err
 	}
 	if owner == "" || name == "" {
-		return Actor{}, queueError("request_invalid", "actor requires the repository context")
+		return protocol.Actor{}, protocol.QueueError("request_invalid", "actor requires the repository context")
 	}
 	repository := owner + "/" + name
 	actor := map[string]any{"role": role, "repository": repository}
@@ -253,24 +255,24 @@ func (r *runtime) Actor(role string) (Actor, error) {
 	}
 	runID, err := r.RunID()
 	if err != nil {
-		return Actor{}, err
+		return protocol.Actor{}, err
 	}
 	attempt, err := r.RunAttempt()
 	if err != nil {
-		return Actor{}, err
+		return protocol.Actor{}, err
 	}
 	actor["run_id"] = runID
 	actor["run_attempt"] = json.Number(strconv.Itoa(attempt))
-	value, err := genericValue(actor)
+	value, err := protocol.GenericValue(actor)
 	if err != nil {
-		return Actor{}, err
+		return protocol.Actor{}, err
 	}
-	if _, _, err := validateActorValue(value); err != nil {
-		return Actor{}, err
+	if _, _, err := protocol.ValidateActorValue(value); err != nil {
+		return protocol.Actor{}, err
 	}
-	var result Actor
-	if err := decodeInto(value, &result); err != nil {
-		return Actor{}, err
+	var result protocol.Actor
+	if err := protocol.DecodeInto(value, &result); err != nil {
+		return protocol.Actor{}, err
 	}
 	return result, nil
 }

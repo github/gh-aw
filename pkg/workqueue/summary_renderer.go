@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Step-summary rendering of queue state and updates.
@@ -108,12 +110,12 @@ func summaryLink(url, label string) string {
 
 // summaryView renders one projection with one server base.
 type summaryView struct {
-	state Projection
+	state protocol.Projection
 	base  string
 }
 
 func (v summaryView) runURL(runID string, attempt int) string {
-	if v.base == "" || !canonicalRepositoryPattern.MatchString(v.state.Repository) || !decimalPattern.MatchString(runID) {
+	if v.base == "" || !canonicalRepositoryPattern.MatchString(v.state.Repository) || !protocol.DecimalPattern.MatchString(runID) {
 		return ""
 	}
 	suffix := ""
@@ -124,7 +126,7 @@ func (v summaryView) runURL(runID string, attempt int) string {
 }
 
 func (v summaryView) resourceURL(kind, repository, number string) string {
-	if v.base == "" || (kind != "issue" && kind != "pull_request") || !canonicalRepositoryPattern.MatchString(repository) || !decimalPattern.MatchString(number) {
+	if v.base == "" || (kind != "issue" && kind != "pull_request") || !canonicalRepositoryPattern.MatchString(repository) || !protocol.DecimalPattern.MatchString(number) {
 		return ""
 	}
 	path := "issues"
@@ -134,8 +136,8 @@ func (v summaryView) resourceURL(kind, repository, number string) string {
 	return v.base + "/" + repository + "/" + path + "/" + number
 }
 
-func (v summaryView) commentURL(tracker *Resource, id string) string {
-	if tracker == nil || tracker.Kind != "issue" || !decimalPattern.MatchString(id) {
+func (v summaryView) commentURL(tracker *protocol.Resource, id string) string {
+	if tracker == nil || tracker.Kind != "issue" || !protocol.DecimalPattern.MatchString(id) {
 		return ""
 	}
 	issue := v.resourceURL(tracker.Kind, tracker.Repository, tracker.Number)
@@ -161,7 +163,7 @@ func (v summaryView) historyURL(branch string) string {
 
 // checkpointRestoredKeys are the keys of a checkpoint state field in the order
 // replay restored them, when the ledger starts with a checkpoint.
-func checkpointRestoredKeys(state Projection, field string) []string {
+func checkpointRestoredKeys(state protocol.Projection, field string) []string {
 	if len(state.Transactions) == 0 || len(state.Transactions[0].Operations) == 0 {
 		return nil
 	}
@@ -186,8 +188,8 @@ func checkpointRestoredKeys(state Projection, field string) []string {
 
 // orderedWorks returns Work in the ledger's insertion order: the checkpoint's
 // in key order, then admitted Work by position.
-func orderedWorks(state Projection) []*WorkState {
-	works := make([]*WorkState, 0, len(state.Works))
+func orderedWorks(state protocol.Projection) []*protocol.WorkState {
+	works := make([]*protocol.WorkState, 0, len(state.Works))
 	seen := map[string]bool{}
 	for _, id := range checkpointRestoredKeys(state, "works") {
 		if work := state.Works[id]; work != nil {
@@ -195,18 +197,18 @@ func orderedWorks(state Projection) []*WorkState {
 			seen[id] = true
 		}
 	}
-	rest := make([]*WorkState, 0, len(state.Works)-len(works))
+	rest := make([]*protocol.WorkState, 0, len(state.Works)-len(works))
 	for id, work := range state.Works {
 		if !seen[id] {
 			rest = append(rest, work)
 		}
 	}
-	slices.SortFunc(rest, func(a, b *WorkState) int { return FIFOCompare(a.Position, b.Position) })
+	slices.SortFunc(rest, func(a, b *protocol.WorkState) int { return protocol.FIFOCompare(a.Position, b.Position) })
 	return append(works, rest...)
 }
 
 // decodeOperation decodes one ledger operation for display.
-func decodeOperation(operation Operation) map[string]any {
+func decodeOperation(operation protocol.Operation) map[string]any {
 	record := map[string]any{}
 	decoder := json.NewDecoder(strings.NewReader(string(operation)))
 	decoder.UseNumber()
@@ -220,11 +222,11 @@ func fieldString(record map[string]any, key string) (string, bool) {
 }
 
 type focusedSet struct {
-	order []*WorkState
+	order []*protocol.WorkState
 	ids   map[string]bool
 }
 
-func (v summaryView) focusedWorks(works []*WorkState, operations []map[string]any) focusedSet {
+func (v summaryView) focusedWorks(works []*protocol.WorkState, operations []map[string]any) focusedSet {
 	selected := focusedSet{ids: map[string]bool{}}
 	selectWork := func(id string) {
 		if len(selected.order) < maxSummaryRows && !selected.ids[id] && v.state.Works[id] != nil {
@@ -251,7 +253,7 @@ func (v summaryView) focusedWorks(works []*WorkState, operations []map[string]an
 		if len(selected.order) >= maxSummaryRows {
 			break
 		}
-		if pendingWork(work.State) {
+		if protocol.PendingWork(work.State) {
 			selectWork(work.WorkID)
 		}
 	}
@@ -264,7 +266,7 @@ func (v summaryView) focusedWorks(works []*WorkState, operations []map[string]an
 	return selected
 }
 
-func summaryDependencies(work *WorkState) string {
+func summaryDependencies(work *protocol.WorkState) string {
 	if len(work.DependsOn) == 0 {
 		return "none"
 	}
@@ -283,7 +285,7 @@ func summaryDependencies(work *WorkState) string {
 }
 
 // workOf is the Work an operation concerns: named directly, or through the Claim of its Dispatch.
-func (v summaryView) workOf(operation map[string]any) *WorkState {
+func (v summaryView) workOf(operation map[string]any) *protocol.WorkState {
 	if id, ok := operation["work_id"]; ok {
 		text, _ := id.(string)
 		return v.state.Works[text]
@@ -304,28 +306,28 @@ func firstUnits(text string, count int) string {
 	return text[:count]
 }
 
-func taskName(work *WorkState, operation map[string]any) string {
+func taskName(work *protocol.WorkState, operation map[string]any) string {
 	id := "unknown"
 	if work != nil {
 		id = work.WorkID
 	} else if value, ok := operation["work_id"]; ok && value != nil {
-		id = scalarText(value)
+		id = protocol.ScalarText(value)
 	}
 	short := summaryText(firstUnits(id, 8), 8)
-	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && decimalPattern.MatchString(work.Tracker.Number) {
+	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && protocol.DecimalPattern.MatchString(work.Tracker.Number) {
 		return "#" + work.Tracker.Number + " (" + short + ")"
 	}
 	return short
 }
 
-func (v summaryView) trackerLink(work *WorkState) string {
-	if work == nil || work.Tracker == nil || work.Tracker.Kind != "issue" || !decimalPattern.MatchString(work.Tracker.Number) {
+func (v summaryView) trackerLink(work *protocol.WorkState) string {
+	if work == nil || work.Tracker == nil || work.Tracker.Kind != "issue" || !protocol.DecimalPattern.MatchString(work.Tracker.Number) {
 		return ""
 	}
 	return summaryLink(v.resourceURL(work.Tracker.Kind, work.Tracker.Repository, work.Tracker.Number), "#"+work.Tracker.Number)
 }
 
-func statusNow(work *WorkState) string {
+func statusNow(work *protocol.WorkState) string {
 	if work.State == "claimed" {
 		return fmt.Sprintf("Running (attempt %d)", work.Attempts+1)
 	}
@@ -338,7 +340,7 @@ func statusNow(work *WorkState) string {
 	return summaryCode(work.State, 48)
 }
 
-func queueCounts(works []*WorkState) string {
+func queueCounts(works []*protocol.WorkState) string {
 	counts := map[string]int{}
 	for _, work := range works {
 		counts[work.State]++
@@ -350,7 +352,7 @@ func (v summaryView) headline(operations []map[string]any) string {
 	kinds := []string{}
 	groups := map[string][]map[string]any{}
 	for _, operation := range operations {
-		kind := scalarText(operation["kind"])
+		kind := protocol.ScalarText(operation["kind"])
 		if _, ok := groups[kind]; !ok {
 			kinds = append(kinds, kind)
 		}
@@ -381,7 +383,7 @@ func reasonText(operation map[string]any) string {
 	if !present {
 		return ""
 	}
-	reason := scalarText(value)
+	reason := protocol.ScalarText(value)
 	if phrase, ok := reasonPhrases[reason]; ok {
 		return ": " + phrase + " (" + summaryCode(reason, 48) + ")"
 	}
@@ -389,21 +391,21 @@ func reasonText(operation map[string]any) string {
 }
 
 // happened is what one operation did, in task words.
-func (v summaryView) happened(commit *QueueCommit, operation map[string]any, work *WorkState) string {
+func (v summaryView) happened(commit *protocol.QueueCommit, operation map[string]any, work *protocol.WorkState) string {
 	switch operation["kind"] {
 	case "Work":
 		followUp := ""
 		if commit.Request.Kind == "finish" {
 			followUp = " as a follow-up task"
 		}
-		return "Added to the queue" + followUp + " in pool " + summaryCode(scalarText(operation["pool"]), 48) + ". It waits for a dispatcher to hand it to a worker."
+		return "Added to the queue" + followUp + " in pool " + summaryCode(protocol.ScalarText(operation["pool"]), 48) + ". It waits for a dispatcher to hand it to a worker."
 	case "Observation":
 		resource, _ := operation["resource"].(map[string]any)
 		kind, _ := resource["kind"].(string)
 		repository, _ := resource["repository"].(string)
 		number, _ := resource["number"].(string)
-		return "Dependency checked: " + summaryLink(v.resourceURL(kind, repository, number), summaryText(scalarText(resource["repository"]), 48)+"#"+summaryText(scalarText(resource["number"]), 48)) +
-			" is " + summaryCode(scalarText(operation["state"]), 48) + " for condition " + summaryCode(scalarText(operation["condition"]), 48) + "."
+		return "Dependency checked: " + summaryLink(v.resourceURL(kind, repository, number), summaryText(protocol.ScalarText(resource["repository"]), 48)+"#"+summaryText(protocol.ScalarText(resource["number"]), 48)) +
+			" is " + summaryCode(protocol.ScalarText(operation["state"]), 48) + " for condition " + summaryCode(protocol.ScalarText(operation["condition"]), 48) + "."
 	case "Claim":
 		attempts := 0
 		if work != nil {
@@ -435,10 +437,10 @@ func (v summaryView) happened(commit *QueueCommit, operation map[string]any, wor
 	case "WorkSteer":
 		return "Maintainer instruction recorded. The worker receives it with its next attempt."
 	}
-	return "Ledger operation " + summaryCode(scalarText(operation["kind"]), 48) + " recorded."
+	return "Ledger operation " + summaryCode(protocol.ScalarText(operation["kind"]), 48) + " recorded."
 }
 
-func (v summaryView) provenance(operation map[string]any, work *WorkState) string {
+func (v summaryView) provenance(operation map[string]any, work *protocol.WorkState) string {
 	links := []string{}
 	if work != nil && work.Subject != nil {
 		links = append(links, summaryLink(v.resourceURL(work.Subject.Kind, work.Subject.Repository, work.Subject.Number), "about "+summaryText(work.Subject.Repository, 48)+"#"+summaryText(work.Subject.Number, 48)))
@@ -470,18 +472,18 @@ func (v summaryView) provenance(operation map[string]any, work *WorkState) strin
 		}
 	}
 	if revision, ok := operation["revision"]; ok && operation["kind"] == "Dispatch" && revision != nil {
-		text := scalarText(revision)
+		text := protocol.ScalarText(revision)
 		links = append(links, summaryLink(v.commitURL(text), "worker code "+summaryText(firstUnits(text, 7), 7)))
 	}
-	var tracker *Resource
+	var tracker *protocol.Resource
 	if work != nil {
 		tracker = work.Tracker
 	}
 	if id, ok := operation["update_id"]; ok && operation["kind"] == "TrackerUpdate" && id != nil {
-		links = append(links, summaryLink(v.commentURL(tracker, scalarText(id)), "comment"))
+		links = append(links, summaryLink(v.commentURL(tracker, protocol.ScalarText(id)), "comment"))
 	}
 	if id, ok := operation["comment_id"]; ok && operation["kind"] == "WorkSteer" && id != nil {
-		links = append(links, summaryLink(v.commentURL(tracker, scalarText(id)), "comment"))
+		links = append(links, summaryLink(v.commentURL(tracker, protocol.ScalarText(id)), "comment"))
 	}
 	if len(links) == 0 {
 		return "none"
@@ -489,7 +491,7 @@ func (v summaryView) provenance(operation map[string]any, work *WorkState) strin
 	return strings.Join(links, " · ")
 }
 
-func (v summaryView) changeRow(commit *QueueCommit, operation map[string]any) string {
+func (v summaryView) changeRow(commit *protocol.QueueCommit, operation map[string]any) string {
 	work := v.workOf(operation)
 	task, status := "n/a", "n/a"
 	if work != nil {
@@ -504,7 +506,7 @@ func (v summaryView) changeRow(commit *QueueCommit, operation map[string]any) st
 	return "| " + task + " | " + v.happened(commit, operation, work) + " | " + status + " | " + v.provenance(operation, work) + " |"
 }
 
-func (v summaryView) recordedBullets(commit *QueueCommit, sha, branch string) []string {
+func (v summaryView) recordedBullets(commit *protocol.QueueCommit, sha, branch string) []string {
 	bullets := []string{}
 	if GitRevisionPattern.MatchString(sha) {
 		bullet := "- Latest ledger entry "
@@ -546,7 +548,7 @@ func (v summaryView) recordedBullets(commit *QueueCommit, sha, branch string) []
 
 // summaryServerBase is the trusted GitHub server, or "" when every link degrades to its label.
 func summaryServerBase(serverURL string) string {
-	host, err := expectedGitHubHost(serverURL)
+	host, err := protocol.ExpectedGitHubHost(serverURL)
 	if err != nil || !summaryHostPattern.MatchString(host) {
 		return ""
 	}
@@ -556,7 +558,7 @@ func summaryServerBase(serverURL string) string {
 // renderWorkQueue renders the step-summary view of state, focused on commit
 // when non-nil; sha and branch name the queue branch commit the state was read
 // from or saved as; serverURL is GITHUB_SERVER_URL.
-func renderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverURL string) string {
+func renderWorkQueue(state protocol.Projection, commit *protocol.QueueCommit, sha, branch, serverURL string) string {
 	v := summaryView{state: state, base: summaryServerBase(serverURL)}
 	var operations []map[string]any
 	if commit != nil {
@@ -567,7 +569,7 @@ func renderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverU
 	works := orderedWorks(state)
 	focused := v.focusedWorks(works, operations)
 	active, unbound, open := 0, 0, 0
-	for _, id := range state.dispatchOrder {
+	for _, id := range state.DispatchOrder() {
 		dispatch := state.Dispatches[id]
 		if dispatch.State == "closed" {
 			continue
@@ -718,7 +720,7 @@ func renderWorkQueue(state Projection, commit *QueueCommit, sha, branch, serverU
 // writeWorkQueueUpdateSummary appends the summary of one committed queue update
 // to the step summary: a heading before the first, at most eight entries and a
 // capping note. Summary failures only warn: the ledger write already succeeded.
-func writeWorkQueueUpdateSummary(runtime *runtime, state Projection, commit QueueCommit, sha, branch string) {
+func writeWorkQueueUpdateSummary(runtime *runtime, state protocol.Projection, commit protocol.QueueCommit, sha, branch string) {
 	if runtime.summaryUpdates > maxUpdateSummaries {
 		return
 	}

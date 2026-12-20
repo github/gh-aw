@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +29,7 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 	before := workQueueSerialized(t, state)
 
 	report := workQueueStats(state, "work-queue")
-	require.Equal(t, workqueue.Stats{Work: 4, Available: 1, Claimed: 1, Completed: 1, Cancelled: 1, Claims: 2, Dispatches: 1, Transactions: 9, Nodes: 4}, report.Stats)
+	require.Equal(t, protocol.Stats{Work: 4, Available: 1, Claimed: 1, Completed: 1, Cancelled: 1, Claims: 2, Dispatches: 1, Transactions: 9, Nodes: 4}, report.Stats)
 	require.Equal(t, workQueueSnapshot{Status: "committed_snapshot", Tip: state.Tip, Repository: workQueueTestRepository, Branch: "work-queue"}, report.workQueueSnapshot)
 	require.Equal(t, map[string]int{"open": 1, "completed": 1, "cancelled": 0}, report.ClaimsByState)
 	require.Equal(t, map[string]int{"reserved": 0, "started": 0, "bound": 1, "closed": 1}, report.DispatchesByState)
@@ -68,33 +69,33 @@ func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
 func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 	t.Setenv("GITHUB_SERVER_URL", "")
 	log := newWorkQueueTestLog(t)
-	priority := func(value int) func(*workqueue.WorkDefinition) {
-		return func(work *workqueue.WorkDefinition) { work.Priority = value }
+	priority := func(value int) func(*protocol.WorkDefinition) {
+		return func(work *protocol.WorkDefinition) { work.Priority = value }
 	}
-	gate := func(kind, id string) *workqueue.Resource {
-		return &workqueue.Resource{Kind: kind, Host: "github.com", Repository: workQueueTestRepository, RepositoryID: "1", ResourceID: id, Number: id}
+	gate := func(kind, id string) *protocol.Resource {
+		return &protocol.Resource{Kind: kind, Host: "github.com", Repository: workQueueTestRepository, RepositoryID: "1", ResourceID: id, Number: id}
 	}
 	late, first, second, third := log.work("late", priority(5)), log.work("first", nil), log.work("second", nil), log.work("third", nil)
 	urgent := log.work("urgent", priority(1))
 	doomed := log.work("doomed", nil)
-	elsewhere := log.work("elsewhere", func(work *workqueue.WorkDefinition) { work.GraphID, work.Pool, work.Priority = "elsewhere", "other", 1 })
-	child := log.work("child", func(work *workqueue.WorkDefinition) {
-		work.DependsOn = []workqueue.Dependency{{Kind: "work", WorkID: first.WorkID}}
+	elsewhere := log.work("elsewhere", func(work *protocol.WorkDefinition) { work.GraphID, work.Pool, work.Priority = "elsewhere", "other", 1 })
+	child := log.work("child", func(work *protocol.WorkDefinition) {
+		work.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: first.WorkID}}
 	})
-	orphan := log.work("orphan", func(work *workqueue.WorkDefinition) {
-		work.DependsOn = []workqueue.Dependency{{Kind: "work", WorkID: doomed.WorkID}}
+	orphan := log.work("orphan", func(work *protocol.WorkDefinition) {
+		work.DependsOn = []protocol.Dependency{{Kind: "work", WorkID: doomed.WorkID}}
 	})
-	unobserved := log.work("unobserved", func(work *workqueue.WorkDefinition) {
-		work.DependsOn = []workqueue.Dependency{{Kind: "issue", Resource: gate("issue", "11"), Condition: "completed"}}
+	unobserved := log.work("unobserved", func(work *protocol.WorkDefinition) {
+		work.DependsOn = []protocol.Dependency{{Kind: "issue", Resource: gate("issue", "11"), Condition: "completed"}}
 	})
-	waiting := log.work("gated", func(work *workqueue.WorkDefinition) {
-		work.DependsOn = []workqueue.Dependency{{Kind: "pull_request", Resource: gate("pull_request", "12"), Condition: "merged"}}
+	waiting := log.work("gated", func(work *protocol.WorkDefinition) {
+		work.DependsOn = []protocol.Dependency{{Kind: "pull_request", Resource: gate("pull_request", "12"), Condition: "merged"}}
 	})
 	log.submit(late, first, second, third, urgent, doomed, elsewhere, child, orphan, unobserved, waiting)
 	log.cancel(doomed.WorkID)
-	log.append(workQueueTestDispatcher, "dispatch_next", workqueue.DispatchParameters{Pool: "default", MaxClaims: 1, MaxDispatches: 1, Concurrency: 1,
-		Profiles: map[string]workqueue.DispatchProfile{"worker": {Workflow: workQueueTestWorkerWorkflow}}},
-		workqueue.ObservationOperation{Kind: "Observation", ObservationID: "o1", Resource: *gate("pull_request", "12"), Condition: "merged", State: "waiting"})
+	log.append(workQueueTestDispatcher, "dispatch_next", protocol.DispatchParameters{Pool: "default", MaxClaims: 1, MaxDispatches: 1, Concurrency: 1,
+		Profiles: map[string]protocol.DispatchProfile{"worker": {Workflow: workQueueTestWorkerWorkflow}}},
+		protocol.ObservationOperation{Kind: "Observation", ObservationID: "o1", Resource: *gate("pull_request", "12"), Condition: "merged", State: "waiting"})
 	state := log.state()
 
 	report := workQueueStats(state, "alternate")
@@ -114,7 +115,7 @@ func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 	require.Contains(t, text, "pool: other available=1 eligible=1 claimed=0 open_dispatches=0 next="+elsewhere.WorkID)
 
 	for _, test := range []struct {
-		work      workqueue.WorkDefinition
+		work      protocol.WorkDefinition
 		reason    string
 		reference string
 	}{
@@ -133,7 +134,7 @@ func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 		require.Contains(t, inspection.Details, test.reference)
 	}
 
-	empty := workQueueStats(workqueue.Projection{}, "work-queue")
+	empty := workQueueStats(protocol.Projection{}, "work-queue")
 	require.NotNil(t, empty.Pools)
 	require.Empty(t, empty.Pools)
 	require.Equal(t, map[string]int{"open": 0, "completed": 0, "cancelled": 0}, empty.ClaimsByState)
@@ -160,7 +161,7 @@ func TestWorkQueueDiagnosticInspectionAndRows(t *testing.T) {
 	require.Equal(t, ids["running_dispatch"], running.Claim.DispatchID)
 	require.NotNil(t, running.Dispatch)
 	require.Equal(t, "bound", running.Dispatch.State)
-	require.Equal(t, &workqueue.RunBinding{RunID: "202", RunAttempt: 1}, running.Dispatch.Run)
+	require.Equal(t, &protocol.RunBinding{RunID: "202", RunAttempt: 1}, running.Dispatch.Run)
 	require.Equal(t, workQueueTestWorkerWorkflow, running.Dispatch.Workflow)
 	require.Equal(t, "worker", running.Dispatch.WorkerProfile)
 	require.Equal(t, []workQueueAssignmentMember{{ClaimID: running.Claim.ClaimID, WorkID: ids["running"], Handle: "h1", State: "open"}}, running.Dispatch.Claims)
@@ -206,7 +207,7 @@ func TestWorkQueueDiagnosticInspectionAndRows(t *testing.T) {
 			require.Equal(t, "h1", row.Handle)
 			if row.WorkID == ids["running"] {
 				require.Equal(t, "bound", row.DispatchState)
-				require.Equal(t, &workqueue.RunBinding{RunID: "202", RunAttempt: 1}, row.Run)
+				require.Equal(t, &protocol.RunBinding{RunID: "202", RunAttempt: 1}, row.Run)
 				require.Contains(t, row.Text, "run="+workQueueText("202/1"))
 			}
 		}
@@ -300,7 +301,7 @@ func TestWorkQueueDiagnosticCommandsAreReadOnly(t *testing.T) {
 		require.JSONEq(t, `"`+state.Tip+`"`, string(result["tip"]))
 		switch args[0] {
 		case "stats":
-			var counters workqueue.Stats
+			var counters protocol.Stats
 			require.NoError(t, json.Unmarshal(output.Bytes(), &counters))
 			require.Equal(t, state.Stats, counters, "stats JSON keeps the root counters")
 		case "inspect":

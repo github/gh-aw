@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ func assetsTestRequest(t *testing.T, rig *nativeEffectRig, config, message strin
 // lower-cased extension) and returns its path.
 func assetsTestStage(t *testing.T, rig *nativeEffectRig, source, extension, content string) string {
 	t.Helper()
-	return rig.writeFile(t, "assets/claims/"+rig.namespace+"/"+sha256Text(source)+extension, content)
+	return rig.writeFile(t, "assets/claims/"+rig.namespace+"/"+protocol.Sha256Text(source)+extension, content)
 }
 
 // assetsTestTree is the fake's tree of commit as path → blob content.
@@ -141,7 +142,7 @@ func TestAdapterAssetsErrors(t *testing.T) {
 		}, code: "ENOENT"},
 		{name: "symlinked staged file", prepare: func(t *testing.T, rig *nativeEffectRig) {
 			target := rig.writeFile(t, "assets/claims/"+rig.namespace+"/other.png", "PNGDATA")
-			require.NoError(t, os.Symlink(target, filepath.Join(filepath.Dir(target), sha256Text(source)+".png")))
+			require.NoError(t, os.Symlink(target, filepath.Join(filepath.Dir(target), protocol.Sha256Text(source)+".png")))
 		}, code: "claim_scope_invalid", want: "ERR_WORK_QUEUE_CLAIM_SCOPE: work_queue_claim_scope: artifact file redirects or escapes its original Claim namespace"},
 		{name: "non-decimal max size", config: `{"assets-dir":"%DIR%/assets","max-size":"big"}`, code: "ERR_VALIDATION", want: "ERR_VALIDATION: Invalid asset maximum size"},
 		{name: "negative max size", config: `{"assets-dir":"%DIR%/assets","max-size":-1}`, code: "ERR_VALIDATION", want: "ERR_VALIDATION: Invalid asset maximum size"},
@@ -153,7 +154,7 @@ func TestAdapterAssetsErrors(t *testing.T) {
 			require.NoError(t, os.Link(path, filepath.Join(rig.dir, "elsewhere.png")))
 		}, code: "ERR_VALIDATION", want: "ERR_VALIDATION: Asset must be an isolated regular file"},
 		{name: "directory staged file", prepare: func(t *testing.T, rig *nativeEffectRig) {
-			require.NoError(t, os.MkdirAll(filepath.Join(rig.dir, "assets", "claims", rig.namespace, sha256Text(source)+".png"), 0o755))
+			require.NoError(t, os.MkdirAll(filepath.Join(rig.dir, "assets", "claims", rig.namespace, protocol.Sha256Text(source)+".png"), 0o755))
 		}, code: "ERR_VALIDATION", want: "ERR_VALIDATION: Asset must be an isolated regular file"},
 		{name: "declared digest differs", message: `{"type":"upload_asset","path":"/tmp/chart.png","sha":"` + strings.Repeat("0", 64) + `"}`, want: "Queue asset staged content differs from its declared digest"},
 		{name: "new branch outside assets namespace", config: `{"assets-dir":"%DIR%/assets","branch":"uploads"}`, want: "Only the approved assets/ namespace can create a new asset branch"},
@@ -192,10 +193,10 @@ func TestAdapterAssetsErrors(t *testing.T) {
 				nativeEffectMessageError(t, err, tt.want)
 			case tt.want == "":
 				require.Error(t, err)
-				assert.Equal(t, tt.code, ErrorCode(err), "error: %v", err)
+				assert.Equal(t, tt.code, protocol.ErrorCode(err), "error: %v", err)
 			default:
 				require.EqualError(t, err, tt.want)
-				assert.Equal(t, tt.code, ErrorCode(err))
+				assert.Equal(t, tt.code, protocol.ErrorCode(err))
 			}
 			assert.Empty(t, rig.writes())
 			assert.Empty(t, rig.x.effectRecords(), "a refused asset performs no effect")

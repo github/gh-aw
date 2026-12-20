@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Routed request_continuation for queue workers: match the manager's receipt
@@ -35,21 +37,21 @@ var (
 )
 
 // continuationRouteError is a routed-continuation rejection whose message is its code.
-type continuationRouteError struct{ protocol ProtocolError }
+type continuationRouteError struct{ protocolErr protocol.ProtocolError }
 
-func (e *continuationRouteError) Error() string { return e.protocol.Code }
+func (e *continuationRouteError) Error() string { return e.protocolErr.Code }
 
 // As exposes the code to ErrorCode.
 func (e *continuationRouteError) As(target any) bool {
-	if protocol, ok := target.(**ProtocolError); ok {
-		*protocol = &e.protocol
+	if protocolErr, ok := target.(**protocol.ProtocolError); ok {
+		*protocolErr = &e.protocolErr
 		return true
 	}
 	return false
 }
 
 func routeError(code string) error {
-	return &continuationRouteError{protocol: ProtocolError{Code: code, Message: code}}
+	return &continuationRouteError{protocolErr: protocol.ProtocolError{Code: code, Message: code}}
 }
 
 // continuationConfig is the compiled route of a routed worker finish step.
@@ -65,18 +67,18 @@ func readContinuationConfig(env map[string]string) (*continuationConfig, error) 
 		return nil, nil
 	}
 	if raw != "workqueue" && raw != "issue" {
-		return nil, queueError("continuation_config_invalid", "GH_AW_CONTINUATION_ROUTE must be workqueue or issue")
+		return nil, protocol.QueueError("continuation_config_invalid", "GH_AW_CONTINUATION_ROUTE must be workqueue or issue")
 	}
 	depth := env["GH_AW_CONTINUATION_MAX_DEPTH"]
 	if depth == "" {
 		return &continuationConfig{Route: raw, MaxDepth: 1}, nil
 	}
 	if !continuationDepthPattern.MatchString(depth) {
-		return nil, queueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
+		return nil, protocol.QueueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
 	}
 	value, err := strconv.Atoi(depth)
 	if err != nil {
-		return nil, queueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
+		return nil, protocol.QueueError("continuation_config_invalid", "GH_AW_CONTINUATION_MAX_DEPTH must be an integer 1..16")
 	}
 	return &continuationConfig{Route: raw, MaxDepth: value}, nil
 }
@@ -98,11 +100,11 @@ func parseContinuationReceipt(raw string) (*continuationReceipt, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	invalid := func(message string) error { return queueError("continuation_receipt_invalid", "%s", message) }
+	invalid := func(message string) error { return protocol.QueueError("continuation_receipt_invalid", "%s", message) }
 	if len(raw) > maxContinuationReceipts {
 		return nil, invalid("work_queue_continuations is not bounded JSON")
 	}
-	value, err := decodeStrict([]byte(raw))
+	value, err := protocol.DecodeStrict([]byte(raw))
 	if err != nil {
 		return nil, invalid("work_queue_continuations is not bounded JSON")
 	}
@@ -123,7 +125,7 @@ func parseContinuationReceipt(raw string) (*continuationReceipt, error) {
 		}
 	}
 	for _, key := range continuationReceiptFields {
-		if !has(record, key) {
+		if !protocol.Has(record, key) {
 			return nil, invalid("receipt fields are closed")
 		}
 	}
@@ -134,15 +136,15 @@ func parseContinuationReceipt(raw string) (*continuationReceipt, error) {
 	}
 	digest, digestOK := record["message_sha256"].(string)
 	status, _ := record["status"].(string)
-	if !digestOK || !sha256HexPattern.MatchString(digest) || (status != "ready" && status != "depth_limit") {
+	if !digestOK || !protocol.Sha256HexPattern.MatchString(digest) || (status != "ready" && status != "depth_limit") {
 		return nil, invalid("receipt digest or status is invalid")
 	}
 	receipt := &continuationReceipt{record: record, ClaimHandle: handle, ClaimID: claimID, MessageSHA256: digest, Status: status}
-	if has(record, "issue") {
+	if protocol.Has(record, "issue") {
 		if status != "ready" {
 			return nil, invalid("only a ready receipt carries an approval Issue")
 		}
-		if resource, err := validateResourceValue(record["issue"]); err != nil || resource.Kind != "issue" {
+		if resource, err := protocol.ValidateResourceValue(record["issue"]); err != nil || resource.Kind != "issue" {
 			return nil, invalid("receipt approval Issue is invalid")
 		}
 		receipt.Issue, _ = record["issue"].(object)
@@ -194,7 +196,7 @@ func continuationCurrentRun(env map[string]string) (string, int64, error) {
 		}
 		attempt = parsed
 	}
-	if !decimalPattern.MatchString(runID) || attempt < 1 {
+	if !protocol.DecimalPattern.MatchString(runID) || attempt < 1 {
 		return "", 0, routeError("continuation_evidence_invalid")
 	}
 	return runID, attempt, nil
@@ -264,7 +266,7 @@ func routedRequestInvalid(item object) bool {
 		}
 	}
 	message, ok := item["message"].(string)
-	return !ok || isBlank(message) || len(message) > maxRoutedMessageBytes
+	return !ok || protocol.IsBlank(message) || len(message) > maxRoutedMessageBytes
 }
 
 // collectRoutedRequest returns the one collected request of this scope, bound to
@@ -319,7 +321,7 @@ func safeIntegerOf(value any) (int64, bool) {
 	switch value := value.(type) {
 	case json.Number:
 		parsed, err := strconv.ParseFloat(string(value), 64)
-		if err != nil || parsed != float64(int64(parsed)) || parsed > float64(maxSafeInteger) || parsed < -float64(maxSafeInteger) {
+		if err != nil || parsed != float64(int64(parsed)) || parsed > float64(protocol.MaxSafeInteger) || parsed < -float64(protocol.MaxSafeInteger) {
 			return 0, false
 		}
 		return int64(parsed), true
@@ -350,15 +352,15 @@ func availableDepth(compiled any, inbound any, hasInbound bool) (int64, error) {
 
 // assertContinuationBudget applies the child size rule shared with the ledger.
 func assertContinuationBudget(payload, continuation any) error {
-	payloadJSON, err := canonicalGeneric(payload)
+	payloadJSON, err := protocol.CanonicalGeneric(payload)
 	if err != nil {
 		return err
 	}
-	continuationBytes, err := canonicalGeneric(continuation)
+	continuationBytes, err := protocol.CanonicalGeneric(continuation)
 	if err != nil {
 		return err
 	}
-	if len(payloadJSON)+len(continuationBytes) > payloadBytes {
+	if len(payloadJSON)+len(continuationBytes) > protocol.PayloadBytes {
 		return routeError("continuation_payload_too_large")
 	}
 	return nil
@@ -379,13 +381,13 @@ type continuationRequestRead struct {
 
 // readContinuationRequest reads this Claim's request. No evidence and no agent
 // output is no request; output bytes without evidence are an error.
-func readContinuationRequest(env map[string]string, claim *ClaimState) (continuationRequestRead, error) {
+func readContinuationRequest(env map[string]string, claim *protocol.ClaimState) (continuationRequestRead, error) {
 	raw := env["GH_AW_CONTINUATION_EVIDENCE"]
 	filename := env["GH_AW_AGENT_OUTPUT"]
 	if raw == "" {
 		if filename != "" {
 			if info, err := os.Stat(filename); err == nil && info.Size() > 0 {
-				return continuationRequestRead{}, queueError("continuation_evidence_invalid", "agent output exists without its bound continuation evidence")
+				return continuationRequestRead{}, protocol.QueueError("continuation_evidence_invalid", "agent output exists without its bound continuation evidence")
 			}
 		}
 		return continuationRequestRead{}, nil
@@ -417,21 +419,21 @@ type continuationEntry struct {
 // matchContinuation matches the receipt to this Claim's request. It returns the
 // entry of a completed request, missing=true for a completed request without a
 // receipt, or neither for no actionable request.
-func matchContinuation(config continuationConfig, request *routedRequest, receipt *continuationReceipt, intent string, claim *ClaimState) (entry *continuationEntry, missing bool, err error) {
+func matchContinuation(config continuationConfig, request *routedRequest, receipt *continuationReceipt, intent string, claim *protocol.ClaimState) (entry *continuationEntry, missing bool, err error) {
 	if receipt != nil {
 		if request == nil || request.ClaimHandle == nil || *request.ClaimHandle != claim.Handle || receipt.ClaimHandle != claim.Handle || receipt.ClaimID != claim.ClaimID {
-			return nil, false, queueError("continuation_receipt_mismatch", "receipt does not match a request of its original Claim")
+			return nil, false, protocol.QueueError("continuation_receipt_mismatch", "receipt does not match a request of its original Claim")
 		}
 		digest, _ := continuationMessageDigest(request.Message)
 		if request.MessageSHA256 != receipt.MessageSHA256 || digest != receipt.MessageSHA256 {
-			return nil, false, queueError("continuation_receipt_mismatch", "receipt message digest does not match the bound request")
+			return nil, false, protocol.QueueError("continuation_receipt_mismatch", "receipt message digest does not match the bound request")
 		}
-		mismatch := has(receipt.record, "issue")
+		mismatch := protocol.Has(receipt.record, "issue")
 		if config.Route == "issue" {
 			mismatch = receipt.Status != "ready" || receipt.Issue == nil
 		}
 		if mismatch {
-			return nil, false, queueError("continuation_receipt_mismatch", "receipt does not match the compiled %s route", config.Route)
+			return nil, false, protocol.QueueError("continuation_receipt_mismatch", "receipt does not match the compiled %s route", config.Route)
 		}
 	}
 	if request == nil || intent != "completed" {
@@ -445,9 +447,9 @@ func matchContinuation(config continuationConfig, request *routedRequest, receip
 
 // continuationOperations is the successor following one parent's Completion:
 // none at the depth limit, else one Work built from trusted ledger state.
-func continuationOperations(state Projection, claim *ClaimState, entry *continuationEntry, config continuationConfig, policy *PolicyEnv) ([]WorkDefinition, error) {
+func continuationOperations(state protocol.Projection, claim *protocol.ClaimState, entry *continuationEntry, config continuationConfig, policy *PolicyEnv) ([]protocol.WorkDefinition, error) {
 	if entry.Receipt.ClaimID != claim.ClaimID {
-		return nil, queueError("continuation_receipt_mismatch", "receipt is bound to another Claim")
+		return nil, protocol.QueueError("continuation_receipt_mismatch", "receipt is bound to another Claim")
 	}
 	parent := state.Works[claim.WorkID]
 	remaining := 0
@@ -465,7 +467,7 @@ func continuationOperations(state Projection, claim *ClaimState, entry *continua
 			status = "ready"
 		}
 		if status != entry.Receipt.Status {
-			return nil, queueError("continuation_receipt_mismatch", "receipt depth status disagrees with the ledger")
+			return nil, protocol.QueueError("continuation_receipt_mismatch", "receipt depth status disagrees with the ledger")
 		}
 		if available <= 0 {
 			return nil, nil
@@ -473,24 +475,24 @@ func continuationOperations(state Projection, claim *ClaimState, entry *continua
 		remaining = int(available - 1)
 	}
 	if policy == nil {
-		return nil, queueError("policy_missing", "continuation admission requires the compiled work queue policy")
+		return nil, protocol.QueueError("policy_missing", "continuation admission requires the compiled work queue policy")
 	}
 	if !policyAllowsWorker(policy, parent.Pool, parent.WorkerProfile) {
-		return nil, queueError("continuation_destination_invalid", "worker %s or pool %s is no longer approved", parent.WorkerProfile, parent.Pool)
+		return nil, protocol.QueueError("continuation_destination_invalid", "worker %s or pool %s is no longer approved", parent.WorkerProfile, parent.Pool)
 	}
-	var approval *Resource
+	var approval *protocol.Resource
 	if config.Route == "issue" {
-		resource, err := validateResourceValue(entry.Receipt.Issue)
+		resource, err := protocol.ValidateResourceValue(entry.Receipt.Issue)
 		if err != nil {
 			return nil, err
 		}
 		approval = &resource
 	}
-	child, err := continuationChild(parent.WorkDefinition, WorkContinuation{Route: config.Route, Message: entry.Message, Remaining: remaining}, approval)
+	child, err := protocol.ContinuationChild(parent.WorkDefinition, protocol.WorkContinuation{Route: config.Route, Message: entry.Message, Remaining: remaining}, approval)
 	if err != nil {
 		return nil, err
 	}
-	return []WorkDefinition{child}, nil
+	return []protocol.WorkDefinition{child}, nil
 }
 
 // readHandlerConfig is the handler-manager configuration of this workflow.
@@ -499,13 +501,13 @@ func readHandlerConfig(env map[string]string) (object, error) {
 	if raw == "" {
 		return object{}, nil
 	}
-	value, err := decodeStrict([]byte(raw))
+	value, err := protocol.DecodeStrict([]byte(raw))
 	if err != nil {
 		return nil, err
 	}
 	record, ok := value.(object)
 	if !ok {
-		return nil, queueError("continuation_config_invalid", "safe-output handler configuration must be an object")
+		return nil, protocol.QueueError("continuation_config_invalid", "safe-output handler configuration must be an object")
 	}
 	return record, nil
 }
@@ -524,7 +526,7 @@ func admissionRequirement(handlerConfig object) any {
 }
 
 // admissionInputs are the immutable facts one admission decision binds.
-func admissionInputs(child Operation, claim *ClaimState, dispatchID, repository string, evidence *continuationEvidence, entry *continuationEntry) object {
+func admissionInputs(child protocol.Operation, claim *protocol.ClaimState, dispatchID, repository string, evidence *continuationEvidence, entry *continuationEntry) object {
 	return object{
 		"child":      child,
 		"parent":     object{"work_id": claim.WorkID, "claim_id": claim.ClaimID, "dispatch_id": dispatchID},
@@ -536,7 +538,7 @@ func admissionInputs(child Operation, claim *ClaimState, dispatchID, repository 
 
 // admissionDigest binds admission inputs for the compare-and-swap re-check.
 func admissionDigest(inputs object) (string, error) {
-	data, err := CanonicalValue(inputs)
+	data, err := protocol.CanonicalValue(inputs)
 	if err != nil {
 		return "", err
 	}

@@ -3,6 +3,8 @@ package workqueue
 import (
 	"encoding/json"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // workQueueAssignmentInput is the dispatched worker input `work_queue_assignment`:
@@ -17,24 +19,24 @@ var legacyAssignmentKeys = []string{"work_queue_claim", "work_claim", "work_queu
 
 // parseWorkQueueAssignment parses a work_queue_assignment input (a JSON string or object).
 func parseWorkQueueAssignment(raw any) (workQueueAssignmentInput, error) {
-	invalid := plainError("work_queue_assignment_invalid")
+	invalid := protocol.PlainError("work_queue_assignment_invalid")
 	value := raw
 	if text, ok := raw.(string); ok {
-		parsed, err := decodeStrict([]byte(text))
+		parsed, err := protocol.DecodeStrict([]byte(text))
 		if err != nil {
 			return workQueueAssignmentInput{}, invalid
 		}
 		value = parsed
 	}
 	record, ok := value.(object)
-	if version, isNumber := record["version"].(json.Number); !ok || len(record) != 2 || !isNumber || string(version) != "6" || !has(record, "dispatch_id") {
+	if version, isNumber := record["version"].(json.Number); !ok || len(record) != 2 || !isNumber || string(version) != "6" || !protocol.Has(record, "dispatch_id") {
 		return workQueueAssignmentInput{}, invalid
 	}
-	dispatchID, err := identity(record["dispatch_id"], "dispatch_id")
+	dispatchID, err := protocol.Identity(record["dispatch_id"], "dispatch_id")
 	if err != nil {
 		return workQueueAssignmentInput{}, invalid
 	}
-	return workQueueAssignmentInput{Version: Version, DispatchID: dispatchID}, nil
+	return workQueueAssignmentInput{Version: protocol.Version, DispatchID: dispatchID}, nil
 }
 
 // readAwContextAssignment is the assignment embedded in an aw_context object.
@@ -43,11 +45,11 @@ func readAwContextAssignment(awContext object) (*workQueueAssignmentInput, error
 		return nil, nil
 	}
 	for _, key := range []string{"work_queue", "work_claim", "work_queue_claim"} {
-		if has(awContext, key) {
-			return nil, plainError("legacy scalar work queue assignments are unsupported")
+		if protocol.Has(awContext, key) {
+			return nil, protocol.PlainError("legacy scalar work queue assignments are unsupported")
 		}
 	}
-	if !has(awContext, "work_queue_assignment") {
+	if !protocol.Has(awContext, "work_queue_assignment") {
 		return nil, nil
 	}
 	assignment, err := parseWorkQueueAssignment(awContext["work_queue_assignment"])
@@ -68,12 +70,12 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 		}
 		source, ok := raw.(object)
 		if !ok {
-			return nil, plainError("work queue input context must be an object")
+			return nil, protocol.PlainError("work queue input context must be an object")
 		}
-		if slices.ContainsFunc(legacyAssignmentKeys, func(key string) bool { return has(source, key) }) {
-			return nil, plainError("legacy scalar work queue assignments are unsupported")
+		if slices.ContainsFunc(legacyAssignmentKeys, func(key string) bool { return protocol.Has(source, key) }) {
+			return nil, protocol.PlainError("legacy scalar work queue assignments are unsupported")
 		}
-		if has(source, "work_queue_assignment") {
+		if protocol.Has(source, "work_queue_assignment") {
 			assignment, err := parseWorkQueueAssignment(source["work_queue_assignment"])
 			if err != nil {
 				return nil, err
@@ -82,7 +84,7 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 		}
 		if embedded := source["aw_context"]; embedded != nil && embedded != "" {
 			if text, ok := embedded.(string); ok {
-				parsed, err := decodeStrict([]byte(text))
+				parsed, err := protocol.DecodeStrict([]byte(text))
 				if err != nil {
 					return nil, err
 				}
@@ -90,7 +92,7 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 			}
 			context, ok := embedded.(object)
 			if !ok {
-				return nil, plainError("work queue input context must be an object")
+				return nil, protocol.PlainError("work queue input context must be an object")
 			}
 			assignment, err := readAwContextAssignment(context)
 			if err != nil {
@@ -102,7 +104,7 @@ func readInboundWorkQueueAssignment(payload object) (*workQueueAssignmentInput, 
 		}
 	}
 	if len(assignments) > 1 {
-		return nil, plainError("work_queue_assignment must have exactly one source")
+		return nil, protocol.PlainError("work_queue_assignment must have exactly one source")
 	}
 	if len(assignments) == 0 {
 		return nil, nil
@@ -124,16 +126,16 @@ func resolveWorkQueueRuntime(payload object, role string, requireAssignment bool
 		return workQueueRuntimeRole{}, err
 	}
 	if role != "" && !slices.Contains(snapshotRoles, role) {
-		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_invalid")
+		return workQueueRuntimeRole{}, protocol.PlainError("work_queue_runtime_role_invalid")
 	}
 	if requireAssignment && role != "" && role != "worker" {
-		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_conflict")
+		return workQueueRuntimeRole{}, protocol.PlainError("work_queue_runtime_role_conflict")
 	}
 	if role == "observer" && assignment != nil {
-		return workQueueRuntimeRole{}, plainError("work_queue_observer_assignment_forbidden")
+		return workQueueRuntimeRole{}, protocol.PlainError("work_queue_observer_assignment_forbidden")
 	}
 	if role == "dispatcher" && assignment != nil {
-		return workQueueRuntimeRole{}, plainError("work_queue_runtime_role_conflict")
+		return workQueueRuntimeRole{}, protocol.PlainError("work_queue_runtime_role_conflict")
 	}
 	resolved := role
 	if resolved == "" {
@@ -143,7 +145,7 @@ func resolveWorkQueueRuntime(payload object, role string, requireAssignment bool
 		}
 	}
 	if resolved == "worker" && assignment == nil {
-		return workQueueRuntimeRole{}, plainError("work_queue_assignment_required")
+		return workQueueRuntimeRole{}, protocol.PlainError("work_queue_assignment_required")
 	}
 	return workQueueRuntimeRole{Role: resolved, Assignment: assignment}, nil
 }

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
@@ -68,7 +68,7 @@ func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
 		cmd.SetArgs(args)
 		require.Error(t, cmd.Execute(), "unsupported operator input accepted: %v", args)
 	}
-	require.Equal(t, workqueue.DefaultBranch, command.PersistentFlags().Lookup("branch").DefValue, "CLI default does not match runtime branch")
+	require.Equal(t, protocol.DefaultBranch, command.PersistentFlags().Lookup("branch").DefValue, "CLI default does not match runtime branch")
 }
 
 func TestWorkCommandPersistentOutputAndRepositoryFlags(t *testing.T) {
@@ -245,7 +245,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 			require.ErrorContains(t, cmd.Execute(), code, "command %v", args)
 		})
 	}
-	commits := func() []workqueue.QueueCommit {
+	commits := func() []protocol.QueueCommit {
 		t.Helper()
 		return workQueueParseCommits(t, queue.read(t))
 	}
@@ -261,34 +261,34 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	genesis := commits()
 	require.Len(t, genesis, 1)
 	require.Nil(t, genesis[0].Previous)
-	require.Equal(t, workqueue.Version, genesis[0].Version)
+	require.Equal(t, protocol.Version, genesis[0].Version)
 	require.Equal(t, "submit", genesis[0].Request.Kind)
-	require.Equal(t, workqueue.Actor{Role: "administrator", Repository: remote}, genesis[0].Actor)
+	require.Equal(t, protocol.Actor{Role: "administrator", Repository: remote}, genesis[0].Actor)
 	require.Len(t, genesis[0].Operations, 1)
-	var node workqueue.WorkDefinition
+	var node protocol.WorkDefinition
 	require.NoError(t, json.Unmarshal(genesis[0].Operations[0], &node))
-	require.Equal(t, workqueue.WorkDefinition{Kind: "Work", WorkID: id, GraphID: rootGraphID, NodeKey: "root", Pool: "default", Priority: 3,
-		WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"review"}`), DependsOn: []workqueue.Dependency{}}, node)
+	require.Equal(t, protocol.WorkDefinition{Kind: "Work", WorkID: id, GraphID: rootGraphID, NodeKey: "root", Pool: "default", Priority: 3,
+		WorkerProfile: "worker", Payload: json.RawMessage(`{"task":"review"}`), DependsOn: []protocol.Dependency{}}, node)
 
 	// Work identity is immutable: equal or changed payloads at an admitted ID are no-ops.
 	unchanged(func() {
 		require.Equal(t, false, run(`{"task":"\u0072eview"}`, "submit-work", "--file", "-", "--worker-profile", "worker")["created"])
 		require.Equal(t, false, run(`{"task":"changed"}`, "submit-work", "--file", "-", "--worker-profile", "worker",
 			"--graph-id", rootGraphID, "--node-key", "root")["created"])
-		graph, err := json.Marshal([]workqueue.WorkDefinition{node})
+		graph, err := json.Marshal([]protocol.WorkDefinition{node})
 		require.NoError(t, err)
 		// The same submit request (actor, kind, Work IDs) is recovered, not re-published.
 		require.Equal(t, true, run(string(graph), "submit-graph", "--file", "-")["recovered"])
 	})
 	reject(`[]`, "graph_invalid", "submit-graph", "--file", "-")
-	nodeGraph, err := json.Marshal([]workqueue.WorkDefinition{node})
+	nodeGraph, err := json.Marshal([]protocol.WorkDefinition{node})
 	require.NoError(t, err)
 	withExpiry := strings.Replace(string(nodeGraph), `"kind":"Work"`, `"kind":"Work","expires_at":1`, 1)
 	require.NotEqual(t, string(nodeGraph), withExpiry)
 	reject(withExpiry, "request_invalid", "submit-graph", "--file", "-")
 	forged := node
 	forged.NodeKey = "forged"
-	forgedGraph, err := json.Marshal([]workqueue.WorkDefinition{forged})
+	forgedGraph, err := json.Marshal([]protocol.WorkDefinition{forged})
 	require.NoError(t, err)
 	reject(string(forgedGraph), "work_identity_invalid", "submit-graph", "--file", "-")
 
@@ -360,7 +360,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	require.Len(t, compacted, 1)
 	require.Equal(t, compacted[0].ID, checkpointed["tip"])
 	require.Equal(t, "checkpoint", compacted[0].Request.Kind)
-	var checkpoint workqueue.CheckpointOperation
+	var checkpoint protocol.CheckpointOperation
 	require.NoError(t, json.Unmarshal(compacted[0].Operations[0], &checkpoint))
 	require.Equal(t, priorState.Tip, checkpoint.PriorTip)
 	require.Equal(t, priorHead, strings.TrimSpace(queue.run(t, "", "rev-parse", queue.head(t)+"^")), "checkpoint dropped the prior log from Git history")

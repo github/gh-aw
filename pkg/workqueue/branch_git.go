@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // gitLedgerStore is the Git transport of the queue ledger: ref advertisement
@@ -87,14 +88,14 @@ func newGitLedgerStore(ctx context.Context, b Branch) (*gitLedgerStore, error) {
 		host, _ = auth.DefaultHost()
 	}
 	host = strings.ToLower(host)
-	if !resourceHostPattern.MatchString(host) {
-		return nil, queueError("repository_scope_invalid", "queue Git transport requires the configured HTTPS GitHub origin")
+	if !protocol.ResourceHostPattern.MatchString(host) {
+		return nil, protocol.QueueError("repository_scope_invalid", "queue Git transport requires the configured HTTPS GitHub origin")
 	}
 	if token == "" {
 		token, _ = auth.TokenForHost(host)
 	}
 	if token == "" {
-		return nil, queueError("repository_unavailable", "queue Git transport requires a repository token")
+		return nil, protocol.QueueError("repository_unavailable", "queue Git transport requires a repository token")
 	}
 	dir, err := os.MkdirTemp("", "gh-aw-queue-git-")
 	if err != nil {
@@ -201,7 +202,7 @@ func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []b
 		permanent := network && status == "128" && permanentGitFailure(diagnostic.buffer.String())
 		retry := network && status == "128" && !permanent
 		failure := gitFailure{retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
-		return nil, failure, queueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
+		return nil, failure, protocol.QueueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
 	}
 	return output.buffer.Bytes(), gitFailure{}, nil
 }
@@ -251,7 +252,7 @@ func (s *gitLedgerStore) head(ctx context.Context) (string, error) {
 		return sha, nil
 	}
 	if len(s.advertised) > 0 && (s.defaultName == "" || s.advertised["refs/heads/"+s.defaultName] == "") {
-		return "", queueError("repository_unavailable", "cannot establish contents access before treating the queue as absent")
+		return "", protocol.QueueError("repository_unavailable", "cannot establish contents access before treating the queue as absent")
 	}
 	return "", nil
 }
@@ -272,7 +273,7 @@ func (s *gitLedgerStore) advertisedRef(ctx context.Context, ref string) (string,
 
 func (s *gitLedgerStore) shallow() error {
 	if _, err := os.Stat(filepath.Join(s.dir, "shallow")); err == nil {
-		return queueError("checkpoint_invalid", "queue history must not be shallow")
+		return protocol.QueueError("checkpoint_invalid", "queue history must not be shallow")
 	}
 	return nil
 }
@@ -308,11 +309,11 @@ func (s *gitLedgerStore) fetchObjects(ctx context.Context) error {
 }
 
 func gitObjectReaderFailure() error {
-	return queueError("git_transport_failed", "queue Git object reader failed; check the complete queue history and repository access")
+	return protocol.QueueError("git_transport_failed", "queue Git object reader failed; check the complete queue history and repository access")
 }
 
 func gitObjectInvalid() error {
-	return queueError("ledger_invalid", "queue Git object has an invalid identity, type or size")
+	return protocol.QueueError("ledger_invalid", "queue Git object has an invalid identity, type or size")
 }
 
 var gitObjectHeaderPattern = regexp.MustCompile(`^([a-f0-9]+) ([a-z]+) (0|[1-9][0-9]*)$`)
@@ -320,7 +321,7 @@ var gitObjectHeaderPattern = regexp.MustCompile(`^([a-f0-9]+) ([a-z]+) (0|[1-9][
 // object reads one verified object of the fetched history with cat-file --batch.
 func (s *gitLedgerStore) object(ctx context.Context, oid, kind string) ([]byte, error) {
 	if !GitRevisionPattern.MatchString(oid) {
-		return nil, queueError("ledger_invalid", "invalid queue Git object identity")
+		return nil, protocol.QueueError("ledger_invalid", "invalid queue Git object identity")
 	}
 	if err := s.fetchObjects(ctx); err != nil {
 		return nil, err
@@ -397,12 +398,12 @@ func (s *gitLedgerStore) tree(ctx context.Context, sha string) ([]gitTreeEntry, 
 			}
 		}
 		if space < 0 || nul < 0 || nul+1+oidBytes > len(data) || len(entries) >= gitMaxTreeEntries {
-			return nil, queueError("ledger_invalid", "queue Git tree is malformed or oversized")
+			return nil, protocol.QueueError("ledger_invalid", "queue Git tree is malformed or oversized")
 		}
 		mode := fmt.Sprintf("%06s", string(data[offset:space]))
 		name := data[space+1 : nul]
 		if !utf8.Valid(name) {
-			return nil, queueError("request_invalid", "queue Git tree entry name must be valid UTF-8")
+			return nil, protocol.QueueError("request_invalid", "queue Git tree entry name must be valid UTF-8")
 		}
 		kind := "blob"
 		switch mode {
@@ -424,7 +425,7 @@ func (s *gitLedgerStore) read(ctx context.Context, head string) ([]byte, string,
 		return nil, "", err
 	}
 	if tree == "" {
-		return nil, "", queueError("ledger_invalid", "queue commit has no tree")
+		return nil, "", protocol.QueueError("ledger_invalid", "queue commit has no tree")
 	}
 	entries, err := s.tree(ctx, tree)
 	if err != nil {
@@ -432,26 +433,26 @@ func (s *gitLedgerStore) read(ctx context.Context, head string) ([]byte, string,
 	}
 	var logs []gitTreeEntry
 	for _, entry := range entries {
-		if entry.path == FileName {
+		if entry.path == protocol.FileName {
 			logs = append(logs, entry)
 		}
 	}
 	if len(logs) != 1 || logs[0].kind != "blob" || logs[0].mode != "100644" {
-		return nil, "", queueError("ledger_invalid", "existing queue must contain exactly one regular log")
+		return nil, "", protocol.QueueError("ledger_invalid", "existing queue must contain exactly one regular log")
 	}
 	data, err := s.object(ctx, logs[0].sha, "blob")
 	if err != nil {
 		return nil, "", err
 	}
 	// The bounds of the JS store's base64 blob transfer.
-	if base64.StdEncoding.EncodedLen(len(data)) > (LedgerBytes+2)/3*4 {
-		return nil, "", queueError("resource_limit", "queue blob exceeds the ledger bound")
+	if base64.StdEncoding.EncodedLen(len(data)) > (protocol.LedgerBytes+2)/3*4 {
+		return nil, "", protocol.QueueError("resource_limit", "queue blob exceeds the ledger bound")
 	}
-	if len(data) > LedgerBytes {
-		return nil, "", queueError("ledger_invalid", "queue blob is oversized or truncated")
+	if len(data) > protocol.LedgerBytes {
+		return nil, "", protocol.QueueError("ledger_invalid", "queue blob is oversized or truncated")
 	}
 	if !utf8.Valid(data) {
-		return nil, "", queueError("ledger_invalid", "queue blob contains malformed UTF-8")
+		return nil, "", protocol.QueueError("ledger_invalid", "queue blob contains malformed UTF-8")
 	}
 	return data, tree, nil
 }
@@ -473,10 +474,10 @@ func (s *gitLedgerStore) write(ctx context.Context, parent, baseTree string, con
 			return "", err
 		}
 	}
-	logEntry := gitTreeEntry{mode: "100644", kind: "blob", sha: strings.TrimSpace(string(blob)), path: FileName}
+	logEntry := gitTreeEntry{mode: "100644", kind: "blob", sha: strings.TrimSpace(string(blob)), path: protocol.FileName}
 	replaced := false
 	for index := range entries {
-		if entries[index].path == FileName {
+		if entries[index].path == protocol.FileName {
 			entries[index], replaced = logEntry, true
 		}
 	}
@@ -516,16 +517,16 @@ func (s *gitLedgerStore) prepareEmptyRepository(ctx context.Context) error {
 		return err
 	}
 	if s.defaultName == s.branch {
-		return queueError("branch_invalid", "queue branch cannot be the default branch of an empty repository")
+		return protocol.QueueError("branch_invalid", "queue branch cannot be the default branch of an empty repository")
 	}
-	return queueError("repository_unavailable", "queue publication requires a readable, separate default branch")
+	return protocol.QueueError("repository_unavailable", "queue publication requires a readable, separate default branch")
 }
 
 // push moves ref from expected ("" = absent) to sha ("" = delete) with a lease;
 // a lease lost to a proven race is errLedgerConflict, anything else ambiguous.
 func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) error {
 	if !strings.HasPrefix(ref, "refs/heads/") || (sha != "" && !GitRevisionPattern.MatchString(sha)) || (expected != "" && !GitRevisionPattern.MatchString(expected)) {
-		return queueError("publication_invalid", "invalid checked queue ref update")
+		return protocol.QueueError("publication_invalid", "invalid checked queue ref update")
 	}
 	if _, err := s.git(ctx, false, nil, "check-ref-format", ref); err != nil {
 		return err
@@ -541,7 +542,7 @@ func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) er
 			resolved = resolved || GitRevisionPattern.MatchString(value)
 		}
 		if !resolved || strings.Contains(string(output), "ref: "+ref+"\tHEAD") {
-			return queueError("repository_unavailable", "queue publication requires a readable, separate default branch")
+			return protocol.QueueError("repository_unavailable", "queue publication requires a readable, separate default branch")
 		}
 	}
 	if _, failure, err := s.gitWithFailure(ctx, true, nil, "push", "--quiet", "--porcelain", "--force-with-lease="+ref+":"+expected, s.remote, sha+":"+ref); err != nil {

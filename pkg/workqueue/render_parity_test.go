@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,11 +19,11 @@ type renderInput struct {
 	label        string
 }
 
-func rawCommits(t *testing.T, commits []QueueCommit) []json.RawMessage {
+func rawCommits(t *testing.T, commits []protocol.QueueCommit) []json.RawMessage {
 	t.Helper()
 	records := make([]json.RawMessage, len(commits))
 	for index, commit := range commits {
-		data, err := CanonicalValue(commit)
+		data, err := protocol.CanonicalValue(commit)
 		require.NoError(t, err)
 		records[index] = data
 	}
@@ -31,29 +32,29 @@ func rawCommits(t *testing.T, commits []QueueCommit) []json.RawMessage {
 
 // renderCapLedger holds 70 densely chained Work in one graph whose ID has no label
 // characters, plus 40 single-Work graphs with hostile keys sharing three Issue gates.
-func renderCapLedger(t *testing.T) []QueueCommit {
+func renderCapLedger(t *testing.T) []protocol.QueueCommit {
 	t.Helper()
-	var works []WorkDefinition
+	var works []protocol.WorkDefinition
 	for index := range 70 {
-		work := testWork(t, fmt.Sprintf("chain-%d", index), func(work *WorkDefinition) {
+		work := testWork(t, fmt.Sprintf("chain-%d", index), func(work *protocol.WorkDefinition) {
 			work.GraphID = "é😀<>"
 			work.Priority = 1 + index%5
 			for back := 1; back <= 5 && back <= index; back++ {
-				work.DependsOn = append(work.DependsOn, Dependency{Kind: "work", WorkID: works[index-back].WorkID})
+				work.DependsOn = append(work.DependsOn, protocol.Dependency{Kind: "work", WorkID: works[index-back].WorkID})
 			}
 			if index%10 == 0 {
 				resource := issueResource(strconv.Itoa(80 + index%3))
-				work.DependsOn = append(work.DependsOn, Dependency{Kind: "issue", Resource: &resource, Condition: "completed"})
+				work.DependsOn = append(work.DependsOn, protocol.Dependency{Kind: "issue", Resource: &resource, Condition: "completed"})
 			}
 		})
 		works = append(works, work)
 	}
 	for index := range 40 {
 		resource := issueResource(strconv.Itoa(80 + index%3))
-		works = append(works, testWork(t, fmt.Sprintf(`a b|c<d>"é😀#@x%d`, index), func(work *WorkDefinition) {
+		works = append(works, testWork(t, fmt.Sprintf(`a b|c<d>"é😀#@x%d`, index), func(work *protocol.WorkDefinition) {
 			work.GraphID = fmt.Sprintf("single %d", index)
 			if index%2 == 0 {
-				work.DependsOn = []Dependency{{Kind: "issue", Resource: &resource, Condition: "completed"}}
+				work.DependsOn = []protocol.Dependency{{Kind: "issue", Resource: &resource, Condition: "completed"}}
 			}
 		}))
 	}

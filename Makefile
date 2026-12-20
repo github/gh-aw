@@ -1302,6 +1302,14 @@ check-otel-attributes:
 generate-otel-attributes:
 	npm run generate --prefix specs/otel
 
+.PHONY: check-work-queue-schema
+check-work-queue-schema:
+	@npm run check:work-queue --prefix specs/otel
+
+.PHONY: generate-work-queue-schema
+generate-work-queue-schema:
+	npm run generate:work-queue --prefix specs/otel
+
 .PHONY: spec-build
 spec-build:
 	node specs/otel/build_specs.mjs
@@ -1743,6 +1751,8 @@ help:
 	@echo "  session-schemas - Generate canonical and unified session JSON schemas from TypeScript declarations"
 	@echo "  check-session-schemas - Check generated session schemas for declaration drift"
 	@echo "  spec-build       - Compile TypeSpec contracts and emit schemas under dist/specs"
+	@echo "  generate-work-queue-schema - Generate work queue Go and JS declarations from specs/work-queue/protocol.tsp"
+	@echo "  check-work-queue-schema - Check generated work queue declarations are current"
 	@echo "  generate-agent-factory     - Generate agent factory documentation page"
 	@echo "  generate-llms-txt  - Generate llms.txt at repository root from .github/aw/*.md"
 	@echo "  build-slides     - Build slides with Marp to docs/public/slides/gh-aw.html"

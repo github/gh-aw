@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // The pool dispatcher (`gh aw work-queue step dispatch`): one tick of a generated wq-<pool>.yml
@@ -37,15 +39,15 @@ type dispatcherConfig struct {
 
 // parseDispatcherConfig parses GH_AW_WORK_QUEUE_DISPATCHER.
 func parseDispatcherConfig(raw string) (dispatcherConfig, error) {
-	invalid := func(message string) error { return queueError("dispatcher_invalid", "%s", message) }
+	invalid := func(message string) error { return protocol.QueueError("dispatcher_invalid", "%s", message) }
 	if raw == "" {
 		return dispatcherConfig{}, invalid("GH_AW_WORK_QUEUE_DISPATCHER is missing; recompile the workflows")
 	}
-	value, err := decodeStrict([]byte(raw))
+	value, err := protocol.DecodeStrict([]byte(raw))
 	if err != nil {
 		return dispatcherConfig{}, invalid("GH_AW_WORK_QUEUE_DISPATCHER must be a JSON object")
 	}
-	record, err := closed(value, []string{"pool", "parallel", "retry", "frequency"}, nil, "dispatcher config", "dispatcher_invalid")
+	record, err := protocol.Closed(value, []string{"pool", "parallel", "retry", "frequency"}, nil, "dispatcher config", "dispatcher_invalid")
 	if err != nil {
 		return dispatcherConfig{}, err
 	}
@@ -53,11 +55,11 @@ func parseDispatcherConfig(raw string) (dispatcherConfig, error) {
 	if !ok || pool == "" || len(pool) > 256 {
 		return dispatcherConfig{}, invalid("pool must be a nonempty string of at most 256 bytes")
 	}
-	parallel, err := integer(record["parallel"], 1, 4096, "parallel")
+	parallel, err := protocol.Integer(record["parallel"], 1, 4096, "parallel")
 	if err != nil {
 		return dispatcherConfig{}, invalid("parallel must be an integer in 1..4096")
 	}
-	retry, err := integer(record["retry"], 1, 16, "retry")
+	retry, err := protocol.Integer(record["retry"], 1, 16, "retry")
 	if err != nil {
 		return dispatcherConfig{}, invalid("retry must be an integer in 1..16")
 	}
@@ -75,7 +77,7 @@ func dispatcherPolicy(runtime *runtime) (*PolicyEnv, error) {
 		return nil, err
 	}
 	if policy == nil {
-		return nil, queueError("policy_missing", "work queue tasks require the compiled policy environment")
+		return nil, protocol.QueueError("policy_missing", "work queue tasks require the compiled policy environment")
 	}
 	return policy, nil
 }
@@ -94,34 +96,26 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 	if err != nil {
 		return garbageCounts{}, err
 	}
-	loaded, err := queue.Load(ctx)
+	return collectGarbageWith(ctx, queue, pool, cutoff)
+}
+
+// collectGarbageWith runs one garbage collection of pool at cutoff on q.
+func collectGarbageWith(ctx context.Context, q queue, pool string, cutoff int64) (garbageCounts, error) {
+	loaded, err := q.Load(ctx)
 	if err != nil {
 		return garbageCounts{}, err
 	}
 	latest := loaded.State
 	counts := garbageCounts{}
 	cancelBatch := func(workIDs []string, reason string) error {
-		for offset := 0; offset < len(workIDs); offset += OperationsPerCommit {
-			ids := workIDs[offset:min(offset+OperationsPerCommit, len(workIDs))]
+		for offset := 0; offset < len(workIDs); offset += protocol.OperationsPerCommit {
+			ids := workIDs[offset:min(offset+protocol.OperationsPerCommit, len(workIDs))]
 			candidates := map[string]struct{}{}
 			for _, id := range ids {
 				candidates[id] = struct{}{}
 			}
-			published, err := queue.Publish(ctx, "cancel_work", CancelWorkParameters{WorkIDs: ids, Reason: reason}, func(state Projection, _ Request) ([]Operation, error) {
-				expired, unreachable := garbageWork(state, pool, cutoff, candidates)
-				planned := unreachable
-				if reason == "deadline_exceeded" {
-					planned = expired
-				}
-				operations := make([]Operation, 0, len(planned))
-				for _, id := range planned {
-					operation, err := Op(WorkCancellationOperation{Kind: "WorkCancellation", WorkID: id, Reason: reason})
-					if err != nil {
-						return nil, err
-					}
-					operations = append(operations, operation)
-				}
-				return operations, nil
+			published, err := q.Publish(ctx, "cancel_work", protocol.CancelWorkParameters{WorkIDs: ids, Reason: reason}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
+				return protocol.GarbageOperations(state, pool, cutoff, candidates, reason)
 			})
 			if err != nil {
 				return err
@@ -137,11 +131,11 @@ func collectGarbage(ctx context.Context, runtime *runtime, policy *PolicyEnv, po
 		}
 		return nil
 	}
-	expired, _ := garbageWork(latest, pool, cutoff, nil)
+	expired, _ := protocol.GarbageWork(latest, pool, cutoff, nil)
 	if err := cancelBatch(expired, "deadline_exceeded"); err != nil {
 		return counts, err
 	}
-	_, unreachable := garbageWork(latest, pool, cutoff, nil)
+	_, unreachable := protocol.GarbageWork(latest, pool, cutoff, nil)
 	if err := cancelBatch(unreachable, "dependency_failed"); err != nil {
 		return counts, err
 	}
@@ -268,7 +262,7 @@ func runDispatcherTick(ctx context.Context, runtime *runtime) error {
 		}
 	}
 	result := newControlResult([]controlReceipt{receipt}, min(dispatcher.Parallel, maxTickClaims)-dispatches)
-	encoded, err := marshalJSON(result)
+	encoded, err := protocol.MarshalJSON(result)
 	if err != nil {
 		return err
 	}

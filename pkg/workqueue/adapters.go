@@ -16,6 +16,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -37,10 +38,10 @@ func builtinTargetNumber(message object) error {
 			continue
 		}
 		text, isText := value.(string)
-		number, isNumber := safeInteger(value)
+		number, isNumber := protocol.SafeInteger(value)
 		_, isJSONNumber := value.(json.Number)
 		if isJSONNumber && !isNumber || isNumber && number < 1 || !isNumber && !isJSONNumber && (!isText || !nativeDecimalPattern.MatchString(text)) {
-			return plainError("Native builtin Claim effect requires a positive canonical resource number")
+			return protocol.PlainError("Native builtin Claim effect requires a positive canonical resource number")
 		}
 		if isNumber {
 			text = strconv.FormatInt(number, 10)
@@ -50,34 +51,34 @@ func builtinTargetNumber(message object) error {
 		}
 	}
 	if len(numbers) > 1 {
-		return plainError("Native builtin Claim effect contains conflicting explicit resource numbers")
+		return protocol.PlainError("Native builtin Claim effect contains conflicting explicit resource numbers")
 	}
 	return nil
 }
 
 // validateClaimAdapter checks a compiled Claim adapter configuration.
 func validateClaimAdapter(value any) (object, error) {
-	adapter, err := closed(value, claimAdapterRequired, claimAdapterOptional, "trusted Claim adapter", "ledger_invalid")
+	adapter, err := protocol.Closed(value, claimAdapterRequired, claimAdapterOptional, "trusted Claim adapter", "ledger_invalid")
 	if err != nil {
 		return nil, err
 	}
 	mode, _ := adapter["mode"].(string)
 	kind, _ := adapter["effect-type"].(string)
 	if (mode != "prepared" && mode != "script") || !slices.Contains(AdapterEffects, kind) {
-		return nil, plainError("Unsupported trusted Claim adapter effect")
+		return nil, protocol.PlainError("Unsupported trusted Claim adapter effect")
 	}
 	if target, ok := adapter["target-repo"].(string); !ok || !adapterRepository.MatchString(target) {
-		return nil, plainError("Trusted Claim adapter requires a fixed repository scope")
+		return nil, protocol.PlainError("Trusted Claim adapter requires a fixed repository scope")
 	}
 	allowed := BuiltinAdapterFields(kind)
 	for _, name := range []string{"field-map", "expected"} {
 		fields, ok := adapter[name].(object)
 		if !ok && adapter[name] != nil {
-			return nil, plainError("Unknown trusted Claim adapter effect field")
+			return nil, protocol.PlainError("Unknown trusted Claim adapter effect field")
 		}
 		for field := range fields {
 			if allowed != nil && !slices.Contains(allowed, field) {
-				return nil, plainError("Unknown trusted Claim adapter effect field")
+				return nil, protocol.PlainError("Unknown trusted Claim adapter effect field")
 			}
 		}
 	}
@@ -85,34 +86,34 @@ func validateClaimAdapter(value any) (object, error) {
 	expected, _ := adapter["expected"].(object)
 	for _, source := range fieldMap {
 		if text, ok := source.(string); !ok || !AdapterFieldPattern.MatchString(text) {
-			return nil, plainError("Trusted Claim adapter field mappings must be explicit message fields")
+			return nil, protocol.PlainError("Trusted Claim adapter field mappings must be explicit message fields")
 		}
 	}
 	for field := range fieldMap {
-		if has(expected, field) {
-			return nil, plainError("Trusted Claim adapter cannot map and fix the same effect field")
+		if protocol.Has(expected, field) {
+			return nil, protocol.PlainError("Trusted Claim adapter cannot map and fix the same effect field")
 		}
 	}
 	if kind == "github_rest" {
 		if err := validateRESTAdapter(adapter); err != nil {
 			return nil, err
 		}
-	} else if has(adapter, "request") {
-		return nil, plainError("REST request configuration requires github_rest effect-type")
+	} else if protocol.Has(adapter, "request") {
+		return nil, protocol.PlainError("REST request configuration requires github_rest effect-type")
 	}
 	if kind == "git_tree" {
 		if err := validateGitTreeAdapter(adapter); err != nil {
 			return nil, err
 		}
-	} else if has(adapter, "git-tree") {
-		return nil, plainError("Code configuration requires git_tree effect-type")
+	} else if protocol.Has(adapter, "git-tree") {
+		return nil, protocol.PlainError("Code configuration requires git_tree effect-type")
 	}
 	if kind == "github_graphql" {
 		if err := validateGraphQLAdapter(adapter); err != nil {
 			return nil, err
 		}
-	} else if has(adapter, "graphql") {
-		return nil, plainError("GraphQL configuration requires github_graphql effect-type")
+	} else if protocol.Has(adapter, "graphql") {
+		return nil, protocol.PlainError("GraphQL configuration requires github_graphql effect-type")
 	}
 	return adapter, nil
 }
@@ -139,7 +140,7 @@ func preparedAdapterPath(base, handle, kind string, assignment object) (string, 
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(directory, "adapters", sha256Text(kind)+".json"), nil
+	return filepath.Join(directory, "adapters", protocol.Sha256Text(kind)+".json"), nil
 }
 
 // projectAdapterMessage projects a prepared payload onto the adapter's fixed
@@ -159,7 +160,7 @@ func (x *claimExecution) projectAdapterMessage(message any, adapterValue any, pa
 		source, _ := fieldMap[destination].(string)
 		value, ok := payload[source]
 		if !ok {
-			return nil, plainError("Prepared Claim adapter is missing mapped field " + source)
+			return nil, protocol.PlainError("Prepared Claim adapter is missing mapped field " + source)
 		}
 		projected[destination] = value
 	}
@@ -183,34 +184,34 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 	if err != nil {
 		return nil, err
 	}
-	value, err := decodeStrict(data)
+	value, err := protocol.DecodeStrict(data)
 	if err != nil {
 		return nil, err
 	}
-	prepared, err := closed(value, []string{"version", "claim_handle", "type", "messages"}, nil, "prepared Claim adapter artifact", "ledger_invalid")
+	prepared, err := protocol.Closed(value, []string{"version", "claim_handle", "type", "messages"}, nil, "prepared Claim adapter artifact", "ledger_invalid")
 	if err != nil {
 		return nil, err
 	}
 	messages, ok := prepared["messages"].([]any)
 	if prepared["version"] != json.Number("3") || prepared["claim_handle"] != x.identity.ClaimHandle || prepared["type"] != message["type"] || !ok || len(messages) > 128 {
-		return nil, plainError("Prepared Claim adapter artifact has foreign immutable attribution")
+		return nil, protocol.PlainError("Prepared Claim adapter artifact has foreign immutable attribution")
 	}
-	original, err := canonicalGeneric(message)
+	original, err := protocol.CanonicalGeneric(message)
 	if err != nil {
 		return nil, err
 	}
 	var payload object
 	matches := 0
 	for _, value := range messages {
-		entry, err := closed(value, []string{"input", "payload"}, nil, "prepared Claim adapter message", "ledger_invalid")
+		entry, err := protocol.Closed(value, []string{"input", "payload"}, nil, "prepared Claim adapter message", "ledger_invalid")
 		if err != nil {
 			return nil, err
 		}
 		candidate, ok := entry["payload"].(object)
 		if !ok {
-			return nil, plainError("Prepared Claim adapter payload must be an object")
+			return nil, protocol.PlainError("Prepared Claim adapter payload must be an object")
 		}
-		input, err := canonicalGeneric(entry["input"])
+		input, err := protocol.CanonicalGeneric(entry["input"])
 		if err != nil {
 			return nil, err
 		}
@@ -220,7 +221,7 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 		}
 	}
 	if matches != 1 {
-		return nil, plainError("Prepared Claim adapter requires one exact original scoped input")
+		return nil, protocol.PlainError("Prepared Claim adapter requires one exact original scoped input")
 	}
 	allowed := []string{}
 	if fieldMap, ok := adapter["field-map"].(object); ok {
@@ -232,7 +233,7 @@ func (x *claimExecution) loadPreparedPayload(message object, adapter object, fil
 	}
 	for key := range payload {
 		if !slices.Contains(allowed, key) {
-			return nil, plainError("Prepared Claim adapter emitted an undeclared effect field or selector")
+			return nil, protocol.PlainError("Prepared Claim adapter emitted an undeclared effect field or selector")
 		}
 	}
 	return payload, nil
@@ -250,7 +251,7 @@ func (x *claimExecution) projectClaimAdapter(message any, adapterValue any, kind
 		return nil, err
 	}
 	if repo, ok := original["repo"]; ok && repo != adapter["target-repo"] {
-		return nil, plainError("Custom Claim output explicit repository conflicts with its trusted adapter")
+		return nil, protocol.PlainError("Custom Claim output explicit repository conflicts with its trusted adapter")
 	}
 	scoped := object{}
 	maps.Copy(scoped, original)
@@ -290,12 +291,12 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assi
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	slot, ok := parseSafeInteger(index)
+	slot, ok := protocol.ParseSafeInteger(index)
 	if !ok {
-		return preparedAdapter{}, queueError("request_invalid", "GH_AW_CLAIM_ADAPTER_INDEX must be a decimal integer")
+		return preparedAdapter{}, protocol.QueueError("request_invalid", "GH_AW_CLAIM_ADAPTER_INDEX must be a decimal integer")
 	}
 	if slot < 0 || slot > 15 {
-		return preparedAdapter{}, plainError("ERR_VALIDATION: Claim adapter slot must be within the original bounded assignment")
+		return preparedAdapter{}, protocol.PlainError("ERR_VALIDATION: Claim adapter slot must be within the original bounded assignment")
 	}
 	if slot != 0 {
 		return preparedAdapter{}, nil
@@ -346,11 +347,11 @@ func prepareAdapterContext(ctx context.Context, rt *runtime, client gitHub, assi
 		return preparedAdapter{}, err
 	}
 	prepared := preparedAdapter{Active: true, ClaimHandle: handle, Directory: directory, InputFile: filepath.Join(directory, "adapter-input.json"), OutputFile: outputFile, AssignmentFile: filepath.Join(directory, "original-assignment.json"), Payload: selected[0]}
-	input, err := canonicalGeneric(object{"version": json.Number("3"), "claim_handle": handle, "type": kind, "messages": selected})
+	input, err := protocol.CanonicalGeneric(object{"version": json.Number("3"), "claim_handle": handle, "type": kind, "messages": selected})
 	if err != nil {
 		return preparedAdapter{}, err
 	}
-	original, err := canonicalGeneric(assignment)
+	original, err := protocol.CanonicalGeneric(assignment)
 	if err != nil {
 		return preparedAdapter{}, err
 	}

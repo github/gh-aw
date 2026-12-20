@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -25,32 +27,32 @@ var (
 func validateGitTreeAdapter(adapter object) error {
 	config, _ := adapter["git-tree"].(object)
 	if memoryPath, ok := config["orphan-memory-path"]; ok {
-		if _, err := closed(config, []string{"orphan-memory-path", "branch-prefix"}, nil, "parentless memory adapter", "ledger_invalid"); err != nil {
+		if _, err := protocol.Closed(config, []string{"orphan-memory-path", "branch-prefix"}, nil, "parentless memory adapter", "ledger_invalid"); err != nil {
 			return err
 		}
 		path, _ := memoryPath.(string)
 		fieldMap, _ := adapter["field-map"].(object)
-		if adapter["mode"] != "script" || !validGitPath(memoryPath) || !strings.HasSuffix(path, ".json") || fieldMap["files"] != "files" || has(adapter, "expected") {
-			return plainError("Parentless memory requires a fixed JSON path and memory script")
+		if adapter["mode"] != "script" || !validGitPath(memoryPath) || !strings.HasSuffix(path, ".json") || fieldMap["files"] != "files" || protocol.Has(adapter, "expected") {
+			return protocol.PlainError("Parentless memory requires a fixed JSON path and memory script")
 		}
 	} else {
-		if _, err := closed(adapter["git-tree"], []string{"base-revision", "branch-prefix"}, []string{"pull-request", "base-branch"}, "trusted code adapter", "ledger_invalid"); err != nil {
+		if _, err := protocol.Closed(adapter["git-tree"], []string{"base-revision", "branch-prefix"}, []string{"pull-request", "base-branch"}, "trusted code adapter", "ledger_invalid"); err != nil {
 			return err
 		}
 		if revision, ok := config["base-revision"].(string); !ok || !GitRevisionPattern.MatchString(revision) {
-			return plainError("E001: Trusted code adapter requires an immutable base revision")
+			return protocol.PlainError("E001: Trusted code adapter requires an immutable base revision")
 		}
 	}
 	if prefix, ok := config["branch-prefix"].(string); !ok || !GitBranchPattern.MatchString(prefix) || len(prefix) > 128 {
-		return plainError("E001: Trusted code adapter requires an immutable base revision and fixed branch namespace")
+		return protocol.PlainError("E001: Trusted code adapter requires an immutable base revision and fixed branch namespace")
 	}
 	pull, hasPull := config["pull-request"]
 	if _, ok := pull.(bool); hasPull && !ok {
-		return plainError("Trusted code adapter pull-request must be boolean")
+		return protocol.PlainError("Trusted code adapter pull-request must be boolean")
 	}
 	if pull == true {
 		if base, ok := config["base-branch"].(string); !ok || !GitBranchPattern.MatchString(base) || len(base) > 128 {
-			return plainError("Trusted code adapter pull request requires a fixed base branch")
+			return protocol.PlainError("Trusted code adapter pull request requires a fixed base branch")
 		}
 	}
 	allowed := []string{"files"}
@@ -59,7 +61,7 @@ func validateGitTreeAdapter(adapter object) error {
 	}
 	fields := adapterDeclarations(adapter)
 	if !slices.Contains(fields, "files") || slices.ContainsFunc(fields, func(field string) bool { return !slices.Contains(allowed, field) }) || (pull == true && !slices.Contains(fields, "title")) {
-		return plainError("Trusted code adapter requires complete declared file and pull request fields")
+		return protocol.PlainError("Trusted code adapter requires complete declared file and pull request fields")
 	}
 	return nil
 }
@@ -85,7 +87,7 @@ type gitTreeLeaf struct {
 func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, error) {
 	entries, ok := data["tree"].([]any)
 	if data == nil || data["sha"] != sha || data["truncated"] != false || !ok || len(entries) > 4096 {
-		return nil, nil, plainError("Code delivery requires a complete immutable native tree")
+		return nil, nil, protocol.PlainError("Code delivery requires a complete immutable native tree")
 	}
 	leaves, order := map[string]gitTreeLeaf{}, []string{}
 	directories := []string{}
@@ -94,24 +96,24 @@ func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, e
 		path, _ := entry["path"].(string)
 		entrySHA, _ := entry["sha"].(string)
 		if entry == nil || !validGitPath(entry["path"]) || !GitRevisionPattern.MatchString(entrySHA) {
-			return nil, nil, plainError("Code delivery has a malformed native tree entry")
+			return nil, nil, protocol.PlainError("Code delivery has a malformed native tree entry")
 		}
 		kind, _ := entry["type"].(string)
 		mode, _ := entry["mode"].(string)
 		switch {
 		case kind == "tree" && mode == "040000":
 			if slices.Contains(directories, path) {
-				return nil, nil, plainError("Code delivery has duplicate native directories")
+				return nil, nil, protocol.PlainError("Code delivery has duplicate native directories")
 			}
 			directories = append(directories, path)
 		case kind == "blob" && (mode == "100644" || mode == "100755" || mode == "120000") || kind == "commit" && mode == "160000":
 			if _, ok := leaves[path]; ok {
-				return nil, nil, plainError("Code delivery has duplicate native file paths")
+				return nil, nil, protocol.PlainError("Code delivery has duplicate native file paths")
 			}
 			leaves[path] = gitTreeLeaf{Path: path, Mode: mode, Type: kind, SHA: entrySHA}
 			order = append(order, path)
 		default:
-			return nil, nil, plainError("Code delivery has unsupported native tree entries")
+			return nil, nil, protocol.PlainError("Code delivery has unsupported native tree entries")
 		}
 	}
 	parents := []string{}
@@ -127,7 +129,7 @@ func gitTreeLeaves(data object, sha string) (map[string]gitTreeLeaf, []string, e
 	slices.Sort(parents)
 	slices.Sort(directories)
 	if !slices.Equal(parents, directories) {
-		return nil, nil, plainError("Code delivery tree contains incomplete or undeclared directories")
+		return nil, nil, protocol.PlainError("Code delivery tree contains incomplete or undeclared directories")
 	}
 	return leaves, order, nil
 }
@@ -143,25 +145,25 @@ type preparedGitFile struct {
 func normalizeGitFiles(value any, base map[string]gitTreeLeaf) ([]preparedGitFile, error) {
 	items, ok := value.([]any)
 	if !ok || len(items) == 0 || len(items) > 128 {
-		return nil, plainError("Trusted code adapter requires a bounded nonempty file declaration")
+		return nil, protocol.PlainError("Trusted code adapter requires a bounded nonempty file declaration")
 	}
 	total := 0
 	seen := []string{}
 	files := []preparedGitFile{}
 	for _, item := range items {
-		entry, err := closed(item, []string{"path"}, []string{"content", "encoding", "mode", "delete"}, "prepared code file", "ledger_invalid")
+		entry, err := protocol.Closed(item, []string{"path"}, []string{"content", "encoding", "mode", "delete"}, "prepared code file", "ledger_invalid")
 		if err != nil {
 			return nil, err
 		}
 		path, _ := entry["path"].(string)
 		if !validGitPath(entry["path"]) || slices.Contains(seen, path) {
-			return nil, plainError("Prepared code has an invalid or duplicate file path")
+			return nil, protocol.PlainError("Prepared code has an invalid or duplicate file path")
 		}
 		seen = append(seen, path)
 		if entry["delete"] == true {
 			leaf, exists := base[path]
-			if has(entry, "content") || has(entry, "encoding") || has(entry, "mode") || !exists {
-				return nil, plainError("Prepared code deletion requires one existing exact base file")
+			if protocol.Has(entry, "content") || protocol.Has(entry, "encoding") || protocol.Has(entry, "mode") || !exists {
+				return nil, protocol.PlainError("Prepared code deletion requires one existing exact base file")
 			}
 			files = append(files, preparedGitFile{path: path, mode: leaf.Mode, kind: leaf.Type, deleted: true})
 			continue
@@ -172,20 +174,20 @@ func normalizeGitFiles(value any, base map[string]gitTreeLeaf) ([]preparedGitFil
 			mode, _ = value.(string)
 		}
 		encoding, hasEncoding := entry["encoding"]
-		if has(entry, "delete") || !isText || (mode != "100644" && mode != "100755") || (hasEncoding && encoding != "utf-8" && encoding != "base64") {
-			return nil, plainError("Prepared code requires declared regular file content, encoding and mode")
+		if protocol.Has(entry, "delete") || !isText || (mode != "100644" && mode != "100755") || (hasEncoding && encoding != "utf-8" && encoding != "base64") {
+			return nil, protocol.PlainError("Prepared code requires declared regular file content, encoding and mode")
 		}
 		bytes := []byte(content)
 		if encoding == "base64" {
 			decoded, err := base64.StdEncoding.DecodeString(content)
 			if err != nil || base64.StdEncoding.EncodeToString(decoded) != content {
-				return nil, plainError("Prepared binary code requires exact canonical base64")
+				return nil, protocol.PlainError("Prepared binary code requires exact canonical base64")
 			}
 			bytes = decoded
 		}
 		total += len(bytes)
 		if total > 1024*1024 {
-			return nil, plainError("Prepared code content exceeds the Claim byte ceiling")
+			return nil, protocol.PlainError("Prepared code content exceeds the Claim byte ceiling")
 		}
 		files = append(files, preparedGitFile{path: path, mode: mode, kind: "blob", content: bytes})
 	}
@@ -206,13 +208,13 @@ func normalizeGitFiles(value any, base map[string]gitTreeLeaf) ([]preparedGitFil
 		for length := 1; length < len(segments); length++ {
 			parent := strings.Join(segments[:length], "/")
 			if expected[parent] {
-				return nil, plainError("Prepared code conflicts with an existing file or directory")
+				return nil, protocol.PlainError("Prepared code conflicts with an existing file or directory")
 			}
 			directories[parent] = true
 		}
 	}
 	if len(expected)+len(directories) > 4096 {
-		return nil, plainError("Prepared code cannot exceed the complete native tree readback bound")
+		return nil, protocol.PlainError("Prepared code cannot exceed the complete native tree readback bound")
 	}
 	return files, nil
 }
@@ -249,7 +251,7 @@ func (x *claimExecution) readGitBase(ctx context.Context, owner, repo string, re
 	tree, _ := base["tree"].(object)
 	treeSHA, _ := tree["sha"].(string)
 	if base["sha"] != revision || !GitRevisionPattern.MatchString(treeSHA) {
-		return nil, nil, nil, plainError("Code adapter base commit does not match its trusted immutable revision")
+		return nil, nil, nil, protocol.PlainError("Code adapter base commit does not match its trusted immutable revision")
 	}
 	original, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/trees/"+treeSHA+"?recursive=1")
 	if err != nil {
@@ -280,7 +282,7 @@ func (x *claimExecution) publishMemoryRoot(ctx context.Context, owner, repo, ref
 		createdObject, _ := created["object"].(object)
 		actualObject, _ := actual["object"].(object)
 		if createdObject["sha"] != sha || actual["ref"] != ref || actualObject["type"] != "commit" || actualObject["sha"] != sha {
-			return plainError("Memory snapshot ref differs from the verified root commit")
+			return protocol.PlainError("Memory snapshot ref differs from the verified root commit")
 		}
 		return nil
 	})
@@ -298,7 +300,7 @@ func (x *claimExecution) verifyMemoryRoot(ctx context.Context, owner, repo, sha,
 	treeSHA, _ := tree["sha"].(string)
 	parents, ok := commit["parents"].([]any)
 	if commit["sha"] != sha || !GitRevisionPattern.MatchString(treeSHA) || (expectedTreeSHA != "" && treeSHA != expectedTreeSHA) || !ok || len(parents) != 0 {
-		return plainError("Memory snapshot is not the expected root commit")
+		return protocol.PlainError("Memory snapshot is not the expected root commit")
 	}
 	data, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/trees/"+treeSHA+"?recursive=1")
 	if err != nil {
@@ -309,7 +311,7 @@ func (x *claimExecution) verifyMemoryRoot(ctx context.Context, owner, repo, sha,
 		return err
 	}
 	if leaf, ok := leaves[entry.Path]; len(leaves) != 1 || !ok || leaf != entry {
-		return plainError("Memory snapshot tree differs from the prepared file")
+		return protocol.PlainError("Memory snapshot tree differs from the prepared file")
 	}
 	return nil
 }
@@ -324,7 +326,7 @@ func (x *claimExecution) recoverMemoryRoot(ctx context.Context, owner, repo, ref
 	actualObject, _ := actual["object"].(object)
 	sha := gitShaOf(actualObject)
 	if actual["ref"] != ref || actualObject["type"] != "commit" || sha == "" {
-		return "", plainError("Memory snapshot ref differs from the verified root commit")
+		return "", protocol.PlainError("Memory snapshot ref differs from the verified root commit")
 	}
 	entry := gitTreeLeaf{Path: path, Mode: "100644", Type: "blob", SHA: gitBlobIdentity(content, sha)}
 	if err := x.verifyMemoryRoot(ctx, owner, repo, sha, "", entry); err != nil {
@@ -336,7 +338,7 @@ func (x *claimExecution) recoverMemoryRoot(ctx context.Context, owner, repo, ref
 	}
 	verifiedObject, _ := verified["object"].(object)
 	if verified["ref"] != ref || verifiedObject["type"] != "commit" || verifiedObject["sha"] != sha {
-		return "", plainError("Memory snapshot ref differs from the verified root commit")
+		return "", protocol.PlainError("Memory snapshot ref differs from the verified root commit")
 	}
 	return sha, nil
 }
@@ -347,7 +349,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 	adapterValue, message := effect.Adapter, effect.Message
 	adapter, ok := jsonClone(adapterValue).(object)
 	if !ok {
-		return nil, queueError("request_invalid", "Claim adapter must be an object")
+		return nil, protocol.QueueError("request_invalid", "Claim adapter must be an object")
 	}
 	if err := validateGitTreeAdapter(adapter); err != nil {
 		return nil, err
@@ -374,14 +376,14 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 	}
 	memoryPath, _ := config["orphan-memory-path"].(string)
 	if memoryPath != "" && (len(files) != 1 || files[0].path != memoryPath || files[0].mode != "100644") {
-		return nil, plainError("Memory snapshot requires only the configured file")
+		return nil, protocol.PlainError("Memory snapshot requires only the configured file")
 	}
-	pull := memberBool(config, "pull-request")
+	pull := protocol.MemberBool(config, "pull-request")
 	if pull {
 		title, ok := message["title"].(string)
 		body, isBody := message["body"].(string)
-		if !ok || title == "" || utf16Length(title) > 256 || (has(message, "body") && (!isBody || len(body) > 65536)) {
-			return nil, plainError("Prepared code pull request requires bounded declared title and body")
+		if !ok || title == "" || utf16Length(title) > 256 || (protocol.Has(message, "body") && (!isBody || len(body) > 65536)) {
+			return nil, protocol.PlainError("Prepared code pull request requires bounded declared title and body")
 		}
 	}
 	ref := "refs/heads/" + branch
@@ -394,14 +396,14 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 		authority = append(authority, target)
 	}
 	operations := slices.Clone(gitTreeWriteOps)
-	if memberBool(config, "pull-request") {
+	if protocol.MemberBool(config, "pull-request") {
 		operations = append(operations, "rest.pulls.create")
 	}
 	var result object
 	err = x.withResourceEffects(ctx, authority, operations, func() error {
 		if _, refErr := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent("heads/"+branch)); refErr == nil {
 			if memoryPath == "" {
-				return plainError("Code adapter cannot overwrite an existing Claim branch")
+				return protocol.PlainError("Code adapter cannot overwrite an existing Claim branch")
 			}
 			commitSHA, err := x.recoverMemoryRoot(ctx, owner, repo, ref, memoryPath, files[0].content)
 			if err != nil {
@@ -428,7 +430,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 				return err
 			}
 			if gitShaOf(blob) == "" {
-				return plainError("Native code blob has no immutable identity")
+				return protocol.PlainError("Native code blob has no immutable identity")
 			}
 			identityRevision := revision
 			if identityRevision == "" {
@@ -436,7 +438,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 			}
 			sha := gitBlobIdentity(file.content, identityRevision)
 			if blob["sha"] != sha {
-				return plainError("Native code blob differs from its exact prepared content")
+				return protocol.PlainError("Native code blob differs from its exact prepared content")
 			}
 			tree = append(tree, object{"path": file.path, "mode": file.mode, "type": "blob", "sha": sha})
 		}
@@ -448,7 +450,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 		}
 		treeSHA := gitShaOf(createdTree)
 		if treeSHA == "" {
-			return plainError("Native code tree has no immutable identity")
+			return protocol.PlainError("Native code tree has no immutable identity")
 		}
 		commit, err := x.restCall(ctx, []string{"rest", "git", "createCommit"}, http.MethodPost, "/repos/{owner}/{repo}/git/commits", object{"owner": owner, "repo": repo, "tree": treeSHA, "parents": parents, "message": "Apply work " + x.identity.WorkID + " for Claim " + x.identity.ClaimID})
 		if err != nil {
@@ -456,7 +458,7 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 		}
 		commitSHA := gitShaOf(commit)
 		if commitSHA == "" {
-			return plainError("Native code commit has no immutable identity")
+			return protocol.PlainError("Native code commit has no immutable identity")
 		}
 		var created object
 		if memoryPath != "" {
@@ -478,19 +480,19 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 			})
 		}
 		result = object{"success": true, "repo": repository, "branch": branch, "commit": commitSHA}
-		if memberBool(config, "pull-request") {
+		if protocol.MemberBool(config, "pull-request") {
 			body, _ := message["body"].(string)
 			data, err := x.restCall(ctx, []string{"rest", "pulls", "create"}, http.MethodPost, "/repos/{owner}/{repo}/pulls", object{"owner": owner, "repo": repo, "head": branch, "base": config["base-branch"], "title": message["title"], "body": body})
 			if err != nil {
 				return err
 			}
-			number, ok := safeInteger(data["number"])
+			number, ok := protocol.SafeInteger(data["number"])
 			if _, isNumber := data["number"].(json.Number); !ok || !isNumber || number < 1 {
-				return plainError("Native code pull request has no exact resource number")
+				return protocol.PlainError("Native code pull request has no exact resource number")
 			}
 			id, err := nativeDecimalIdentity(data["id"])
 			if err != nil {
-				return plainError("Code delivery has an invalid native resource identity")
+				return protocol.PlainError("Code delivery has an invalid native resource identity")
 			}
 			result["number"], result["id"] = data["number"], id
 		}

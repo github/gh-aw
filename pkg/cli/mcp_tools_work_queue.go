@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -35,7 +35,7 @@ func registerWorkQueueTool(server *mcp.Server, execCmd execCmdFunc) error {
 		return err
 	}
 	schema.Properties["operation"].Enum = []any{"state", "inspect"}
-	schema.Properties["branch"].Description = workQueueBranchDescription + ". Defaults to " + workqueue.DefaultBranch + "."
+	schema.Properties["branch"].Description = workQueueBranchDescription + ". Defaults to " + protocol.DefaultBranch + "."
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "work-queue",
 		InputSchema: schema,

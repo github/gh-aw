@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +35,7 @@ type claimScenarioFixture struct {
 }
 
 // claimAppend appends a commit made at (len(log)+1) seconds.
-func claimAppend(t testing.TB, log []QueueCommit, actor Actor, kind string, parameters any, operations ...any) []QueueCommit {
+func claimAppend(t testing.TB, log []protocol.QueueCommit, actor protocol.Actor, kind string, parameters any, operations ...any) []protocol.QueueCommit {
 	t.Helper()
 	return appendTestCommitAt(t, log, actor, kind, parameters, mustOps(t, operations...), int64(len(log)+1)*1000)
 }
@@ -48,23 +49,23 @@ func newClaimScenarioFixture(t testing.TB, payload map[string]any) claimScenario
 		content := map[string]any{"task": name}
 		maps.Copy(content, payload)
 		data, _ := json.Marshal(content)
-		work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", name), GraphID: "graph", NodeKey: name, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: data, DependsOn: []Dependency{}}
+		work := protocol.WorkDefinition{Kind: "Work", WorkID: protocol.NodeID("graph", name), GraphID: "graph", NodeKey: name, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: data, DependsOn: []protocol.Dependency{}}
 		works, ids = append(works, work), append(ids, work.WorkID)
 	}
-	log := claimAppend(t, nil, testProducer, "submit", WorkIDsParameters{WorkIDs: ids}, works...)
-	state, err := replay(log)
+	log := claimAppend(t, nil, testProducer, "submit", protocol.WorkIDsParameters{WorkIDs: ids}, works...)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
-	request, err := NewRequest("dispatch_next", testDispatcher, parameters)
+	parameters := protocol.DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
+	request, err := protocol.NewRequest("dispatch_next", testDispatcher, parameters)
 	require.NoError(t, err)
-	decision, err := PlanDispatch(state, parameters, request.ID)
+	decision, err := protocol.PlanDispatch(state, parameters, request.ID)
 	require.NoError(t, err)
 	claims := []any{}
 	for _, operation := range decision.Operations {
 		claims = append(claims, operation)
 	}
 	log = claimAppend(t, log, testDispatcher, "dispatch_next", parameters, claims...)
-	state, err = replay(log)
+	state, err = protocol.Replay(log)
 	require.NoError(t, err)
 	fixture := claimScenarioFixture{assignments: map[string]string{}, runs: map[string]string{}}
 	byName := map[string]string{}
@@ -82,10 +83,10 @@ func newClaimScenarioFixture(t testing.TB, payload map[string]any) claimScenario
 		fixture.runs[name] = runID
 		actor := testDispatcher
 		actor.RunID, actor.RunAttempt = state.Dispatches[dispatchID].ReservedBy.RunID, state.Dispatches[dispatchID].ReservedBy.RunAttempt
-		log = claimAppend(t, log, actor, "launch", DispatchIDParameters{DispatchID: dispatchID}, DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision})
-		current, err := replay(log)
+		log = claimAppend(t, log, actor, "launch", protocol.DispatchIDParameters{DispatchID: dispatchID}, protocol.DispatchOperation{Kind: "Dispatch", DispatchID: dispatchID, State: "started", RunID: runID, Revision: testRevision})
+		current, err := protocol.Replay(log)
 		require.NoError(t, err)
-		assignment, err := AssignmentForDispatch(current, dispatchID)
+		assignment, err := protocol.AssignmentForDispatch(current, dispatchID)
 		require.NoError(t, err)
 		data, err := json.Marshal(assignment)
 		require.NoError(t, err)
@@ -94,18 +95,18 @@ func newClaimScenarioFixture(t testing.TB, payload map[string]any) claimScenario
 			continue
 		}
 		worker := testWorker(runID, 1)
-		log = claimAppend(t, log, worker, "bind", DispatchIDParameters{DispatchID: dispatchID}, BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
-		current, err = replay(log)
+		log = claimAppend(t, log, worker, "bind", protocol.DispatchIDParameters{DispatchID: dispatchID}, protocol.BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: runID, RunAttempt: 1})
+		current, err = protocol.Replay(log)
 		require.NoError(t, err)
 		claim := current.OpenClaim(current.Dispatches[dispatchID])
 		switch name {
 		case "cancelled":
-			log = claimAppend(t, log, testReconciler, "release", ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
+			log = claimAppend(t, log, testReconciler, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "operator"}, protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"})
 		case "completed":
-			log = claimAppend(t, log, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
+			log = claimAppend(t, log, worker, "finish", protocol.DispatchIDParameters{DispatchID: dispatchID}, protocol.CompletionOperation{Kind: "Completion", WorkID: claim.WorkID, ClaimID: claim.ClaimID, DispatchID: dispatchID, ClaimHandle: claim.Handle, Effects: json.RawMessage("[]")})
 		}
 	}
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	fixture.ledger = string(data)
 	return fixture
@@ -147,7 +148,7 @@ func (fixture claimScenarioFixture) step(t testing.TB, entry, name string, optio
 
 // handle is the Claim handle of the named Dispatch.
 func (fixture claimScenarioFixture) handle(t testing.TB, name string) string {
-	var assignment Assignment
+	var assignment protocol.Assignment
 	require.NoError(t, json.Unmarshal([]byte(fixture.assignments[name]), &assignment))
 	return assignment.Claims[0].Handle
 }
@@ -155,7 +156,7 @@ func (fixture claimScenarioFixture) handle(t testing.TB, name string) string {
 // claimScenarioFailure is a Claim library failure as both sides report it.
 func claimScenarioFailure(err error) map[string]any {
 	result := map[string]any{"ok": false, "code": nil, "message": err.Error()}
-	if code := ErrorCode(err); code != "" {
+	if code := protocol.ErrorCode(err); code != "" {
 		result["code"] = code
 	}
 	if status := httpStatus(err); status != 0 {
@@ -194,7 +195,7 @@ func runClaimScenario(ctx context.Context, rt *runtime, step scenarioStep, fn fu
 	x.staged = step.Options["staged"] == true
 	x.outputType, _ = step.Options["output_type"].(string)
 	result := fn(x)
-	data, err := CanonicalValue(result)
+	data, err := protocol.CanonicalValue(result)
 	if err != nil {
 		return err
 	}
@@ -500,7 +501,7 @@ func init() {
 		memoryAdapter := map[string]any{"mode": "script", "effect-type": "git_tree", "target-repo": scenarioRepository, "field-map": map[string]any{"files": "files"}, "git-tree": map[string]any{"orphan-memory-path": "memory.json", "branch-prefix": "memory/claims-test"}}
 		coverageFile := "coverage/claims/" + namespace + "/lcov.info"
 		assetSource := "/tmp/chart.png"
-		assetFile := "assets/claims/" + namespace + "/" + sha256Text(assetSource) + ".png"
+		assetFile := "assets/claims/" + namespace + "/" + protocol.Sha256Text(assetSource) + ".png"
 		return scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy(), Steps: []scenarioStep{
 			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_rest", "output_type": "custom_comment", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "7", "body": "from adapter"}}, nil, nil),
 			fixture.step(t, "effect_execute", "open", map[string]any{"kind": "github_rest", "adapter": restAdapter, "message": map[string]any{"type": "github_rest", "issue_number": "../x", "body": "x"}}, nil, nil),

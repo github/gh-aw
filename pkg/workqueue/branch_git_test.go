@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -218,7 +219,7 @@ func gitTestRemote(t *testing.T) (string, string) {
 }
 
 func gitTestBranch(remote string) Branch {
-	return Branch{Remote: testRepository, Name: DefaultBranch, Host: "github.com", token: "test-token", remoteURL: remote}
+	return Branch{Remote: testRepository, Name: protocol.DefaultBranch, Host: "github.com", token: "test-token", remoteURL: remote}
 }
 
 func gitTestHook(t *testing.T, remote, script string) {
@@ -242,7 +243,7 @@ func TestBranchGitPublishesAndReadsTheLedger(t *testing.T) {
 	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, operationsFor)
 	require.NoError(t, err)
 	require.True(t, published.Committed)
-	require.Equal(t, published.Head, gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+DefaultBranch))
+	require.Equal(t, published.Head, gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+protocol.DefaultBranch))
 	require.Equal(t, "work queue: submit", gitTestRun(t, remote, "", "log", "-1", "--format=%B", published.Head))
 	require.Equal(t, "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>", gitTestRun(t, remote, "", "log", "-1", "--format=%an <%ae>", published.Head))
 	require.Equal(t, []string{"Work queue: committed submit (1 operations)"}, lines)
@@ -258,7 +259,7 @@ func TestBranchGitPublishesAndReadsTheLedger(t *testing.T) {
 	require.Len(t, snapshot.State.Transactions, 2)
 	at, err := gitTestBranch(remote).ReadAt(t.Context(), published.Head)
 	require.NoError(t, err)
-	first, err := ReplayLedger(at.Data)
+	first, err := protocol.ReplayLedger(at.Data)
 	require.NoError(t, err)
 	require.Len(t, first.Transactions, 1)
 	_, err = gitTestBranch(remote).ReadAt(t.Context(), strings.Repeat("f", 40))
@@ -281,7 +282,7 @@ func TestBranchGitReplansAfterLostCompareAndSwap(t *testing.T) {
 
 	plans := 0
 	parameters, operationsFor := submitOperations(t, testWork(t, "b", nil))
-	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, func(state Projection, request Request) ([]Operation, error) {
+	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
 		plans++
 		if plans == 1 {
 			// A concurrent writer moves the head after this attempt read it.
@@ -335,7 +336,7 @@ func TestBranchGitCheckpointKeepsPriorContentInHistory(t *testing.T) {
 		_, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, operationsFor)
 		require.NoError(t, err)
 	}
-	prior := gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+DefaultBranch)
+	prior := gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+protocol.DefaultBranch)
 	var lines []string
 	branch.info = func(line string) { lines = append(lines, line) }
 	result, err := branch.Checkpoint(t.Context(), testReconciler, 1)
@@ -411,7 +412,7 @@ func TestBranchPublishEmitsOneQueueSpanWithNestedReads(t *testing.T) {
 		spans = append(spans, span{name, values, isError})
 	}
 	t.Cleanup(func() { spanExporter = previous })
-	branch := testBranch(newFakeLedgerStore())
+	branch := testBranch(newMemoryLedgerStore())
 	branch.getenv = func(name string) string {
 		if name == "GITHUB_AW_OTEL_TRACE_ID" {
 			return strings.Repeat("ab", 16)

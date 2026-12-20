@@ -25,6 +25,7 @@ schemas/outcomes-episodes.schema.json
 actions/setup/js/model_routing_engines.json
 pkg/workflow/data/model_routing_engines.json
 actions/setup/js/wire_shapes.schema.json
+actions/setup/js/work_queue_schema_generated.json
 
 # DevContainer configuration (should not be reformatted)
 .devcontainer/devcontainer.json

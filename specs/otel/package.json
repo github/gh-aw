@@ -2,14 +2,17 @@
   "private": true,
   "scripts": {
     "generate": "node generate_attributes.mjs",
-    "check": "node generate_attributes.mjs --check"
+    "check": "node generate_attributes.mjs --check",
+    "generate:work-queue": "node generate_work_queue.mjs",
+    "check:work-queue": "node generate_work_queue.mjs --check"
   },
   "devDependencies": {
     "@typespec/compiler": "1.17.0",
     "@typespec/http": "1.17.0",
     "@typespec/json-schema": "1.17.0",
     "@typespec/openapi": "1.17.0",
-    "@typespec/openapi3": "1.17.0"
+    "@typespec/openapi3": "1.17.0",
+    "ajv": "8.20.0"
   },
   "overrides": {
     "@scalar/json-magic@0.13.5": {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -93,7 +94,7 @@ func sanitizeText(text string, options sanitizeOptions) string {
 		runes := []rune(text)
 		text = string(runes[:limit]) + sanitizeTruncationNotice
 	}
-	return strings.TrimFunc(text, isSpace)
+	return strings.TrimFunc(text, protocol.IsSpace)
 }
 
 // stripHTMLComments removes <!-- … --> comments; an unterminated one runs to the end.

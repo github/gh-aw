@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,7 +16,7 @@ import (
 // bind through the rpc and checks the ledger replays to a bound Dispatch whose
 // worker snapshot assigns the claimed Work.
 func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
-	workID := NodeID("graph", "n1")
+	workID := protocol.NodeID("graph", "n1")
 	worker := map[string]any{"role": "worker", "repository": testRepository, "workflow": testWorkerWorkflow, "run_id": "200", "run_attempt": 1}
 	steps := []map[string]any{
 		{"actor": testProducer, "kind": "submit", "parameters": map[string]any{"work_ids": []string{workID}},
@@ -43,7 +44,7 @@ func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
 		{"actor": worker, "kind": "bind", "parameters": map[string]any{"dispatch_id": dispatchID},
 			"operations": []any{map[string]any{"kind": "Bound", "dispatch_id": dispatchID, "run_id": "200", "run_attempt": 1}}},
 	}})
-	state, err := ReplayLedger([]byte(bound["ledger"].(string)))
+	state, err := protocol.ReplayLedger([]byte(bound["ledger"].(string)))
 	require.NoError(t, err)
 	require.Equal(t, "bound", state.Dispatches[dispatchID].State)
 
@@ -61,12 +62,12 @@ func TestBuildLedgerRPCBuildsAWorkerSnapshot(t *testing.T) {
 // replaces the built ledger with one checkpoint commit that later steps extend.
 func TestBuildLedgerRPCCheckpointReplacesTheLedger(t *testing.T) {
 	work := func(key string) map[string]any {
-		return map[string]any{"kind": "Work", "work_id": NodeID("graph", key), "graph_id": "graph", "node_key": key, "pool": "default", "priority": 3, "worker_profile": "worker", "payload": map[string]any{"task": key}, "depends_on": []any{}}
+		return map[string]any{"kind": "Work", "work_id": protocol.NodeID("graph", key), "graph_id": "graph", "node_key": key, "pool": "default", "priority": 3, "worker_profile": "worker", "payload": map[string]any{"task": key}, "depends_on": []any{}}
 	}
 	submit := func(key string, runID string) map[string]any {
 		actor := testProducer
 		actor.RunID = runID
-		return map[string]any{"actor": actor, "kind": "submit", "parameters": map[string]any{"work_ids": []string{NodeID("graph", key)}}, "operations": []any{work(key)}}
+		return map[string]any{"actor": actor, "kind": "submit", "parameters": map[string]any{"work_ids": []string{protocol.NodeID("graph", key)}}, "operations": []any{work(key)}}
 	}
 	data, err := json.Marshal(map[string]any{"steps": []map[string]any{
 		submit("n1", "10"),
@@ -83,13 +84,13 @@ func TestBuildLedgerRPCCheckpointReplacesTheLedger(t *testing.T) {
 	ledger := result["ledger"].(string)
 	lines := strings.Split(strings.TrimSuffix(ledger, "\n"), "\n")
 	require.Len(t, lines, 2, "the checkpoint replaces the submit commit before it")
-	var first QueueCommit
+	var first protocol.QueueCommit
 	require.NoError(t, json.Unmarshal([]byte(lines[0]), &first))
 	require.Equal(t, ids[1].CommitID, first.ID)
 	require.Equal(t, "checkpoint", first.Request.Kind)
-	state, err := ReplayLedger([]byte(ledger))
+	state, err := protocol.ReplayLedger([]byte(ledger))
 	require.NoError(t, err)
-	require.Contains(t, state.Works, NodeID("graph", "n1"))
-	require.Contains(t, state.Works, NodeID("graph", "n2"))
+	require.Contains(t, state.Works, protocol.NodeID("graph", "n1"))
+	require.Contains(t, state.Works, protocol.NodeID("graph", "n2"))
 	require.Equal(t, ids[2].CommitID, state.Tip)
 }

@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -25,7 +27,7 @@ var (
 
 // normalizeBranchName is normalize_branch_name.cjs#normalizeBranchName without a salt.
 func normalizeBranchName(name string) string {
-	if isBlank(name) {
+	if protocol.IsBlank(name) {
 		return name
 	}
 	normalized := branchDashRun.ReplaceAllString(branchInvalidRun.ReplaceAllString(name, "-"), "-")
@@ -93,7 +95,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 	handle := x.identity.ClaimHandle
 	repository := cmp.Or(configString(config, "target-repo"), x.rt.Getenv("GITHUB_REPOSITORY"))
 	if !adapterRepository.MatchString(repository) {
-		return nil, plainError("Queue asset requires its trusted repository destination")
+		return nil, protocol.PlainError("Queue asset requires its trusted repository destination")
 	}
 	owner, repo := splitRepository(repository)
 	namespace := claimNamespace(x.identity)
@@ -116,17 +118,17 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 		return preview, err
 	}
 	if !limitOK || limit < 1 || x.effectOrdinal() > limit {
-		return nil, plainError("Queue asset output exceeds its trusted per-Claim maximum")
+		return nil, protocol.PlainError("Queue asset output exceeds its trusted per-Claim maximum")
 	}
 	source, _ := message["path"].(string)
 	if source == "" {
-		return nil, plainError("Queue asset requires its original staged source path")
+		return nil, protocol.PlainError("Queue asset requires its original staged source path")
 	}
 	extension := strings.ToLower(pathExtension(source))
 	if !slices.Contains(allowed, extension) {
-		return nil, plainError("Queue asset extension is outside the trusted adapter policy")
+		return nil, protocol.PlainError("Queue asset extension is outside the trusted adapter policy")
 	}
-	filename := filepath.Join(root, sha256Text(source)+extension)
+	filename := filepath.Join(root, protocol.Sha256Text(source)+extension)
 	if err := assertClaimArtifactFile(filename, root, handle, x.assignment); err != nil {
 		return nil, err
 	}
@@ -140,7 +142,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 	sum := sha256.Sum256(content)
 	digest := hex.EncodeToString(sum[:])
 	if value, ok := message["sha"]; ok && value != digest {
-		return nil, plainError("Queue asset staged content differs from its declared digest")
+		return nil, protocol.PlainError("Queue asset staged content differs from its declared digest")
 	}
 	assetPath := "claims/" + namespace + "/" + digest + extension
 	authority, err := resolveRepositoryTarget(ctx, x.rt.Env, x.client, object{"repository": repository, "ref": "refs/heads/" + branch, "path": assetPath})
@@ -155,7 +157,7 @@ func (x *claimExecution) executeUploadAsset(ctx context.Context, effect claimEff
 	} else if httpStatus(err) != http.StatusNotFound {
 		return nil, err
 	} else if !strings.HasPrefix(branch, "assets/") {
-		return nil, plainError("Only the approved assets/ namespace can create a new asset branch")
+		return nil, protocol.PlainError("Only the approved assets/ namespace can create a new asset branch")
 	}
 	baseTree := ""
 	if head != "" {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -86,7 +87,7 @@ func specStaleLines(source string) []string {
 func TestSpecDoc(t *testing.T) {
 	t.Run("documents the current work-queue tool in the generated frontmatter reference", func(t *testing.T) {
 		source := readSpecFile(t, "docs/src/content/docs/reference/frontmatter-full.md")
-		start := strings.Index(source, "  # Read the version-"+strconv.Itoa(Version)+" activation snapshot")
+		start := strings.Index(source, "  # Read the version-"+strconv.Itoa(protocol.Version)+" activation snapshot")
 		require.Greater(t, start, -1)
 		end := strings.Index(source[start:], "  # Cache memory MCP configuration")
 		require.Greater(t, end, -1)
@@ -100,37 +101,37 @@ func TestSpecDoc(t *testing.T) {
 
 	t.Run("keeps the specification tables in sync with the v6 replay contract", func(t *testing.T) {
 		spec := readSpecFile(t, specificationPath)
-		require.Equal(t, 6, Version)
+		require.Equal(t, 6, protocol.Version)
 		assert.Contains(t, spec, `{"version":6,`)
 
-		for kind, strategy := range operationKinds {
-			fields := strategy.shape
+		for kind, strategy := range protocol.OperationKindTable {
+			fields := strategy.Shape
 			cells := specTableRow(t, spec, kind)
-			assert.Equal(t, specSorted(fields.required), specSorted(specBackticks(cells[1])), "%s required fields", kind)
-			assert.Equal(t, specSorted(fields.optional), specSorted(specBackticks(cells[2])), "%s optional fields", kind)
+			assert.Equal(t, specSorted(fields.Required), specSorted(specBackticks(cells[1])), "%s required fields", kind)
+			assert.Equal(t, specSorted(fields.Optional), specSorted(specBackticks(cells[2])), "%s optional fields", kind)
 		}
 		for _, removed := range []string{"Policy", "PoolInstall", "Deployment", "Control", "Result", "DeliveryFailure"} {
-			assert.NotContains(t, operationKinds, removed)
+			assert.NotContains(t, protocol.OperationKindTable, removed)
 		}
 
-		for kind, request := range requestKinds {
+		for kind, request := range protocol.RequestKindTable {
 			cells := specTableRow(t, spec, kind)
-			assert.Equal(t, specSorted(request.operations), specSorted(specBackticks(cells[2])), "%s operations", kind)
-			assert.Subset(t, specBackticks(cells[1]), request.parameters, "%s parameters", kind)
+			assert.Equal(t, specSorted(request.Operations), specSorted(specBackticks(cells[2])), "%s operations", kind)
+			assert.Subset(t, specBackticks(cells[1]), request.Parameters, "%s parameters", kind)
 		}
 
 		reasonStart, reasonEnd := strings.Index(spec, "### 6.2 Reasons"), strings.Index(spec, "### 6.3 Roles")
 		require.True(t, reasonStart > -1 && reasonEnd > reasonStart)
 		reasonSection := spec[reasonStart:reasonEnd]
-		for kind, allowed := range map[string][]string{"ClaimCancellation": claimCancellationReasons, "WorkCancellation": WorkCancellationReasons, "Release": ReleaseReasons} {
+		for kind, allowed := range map[string][]string{"ClaimCancellation": protocol.ClaimCancellationReasons, "WorkCancellation": protocol.WorkCancellationReasons, "Release": protocol.ReleaseReasons} {
 			assert.Equal(t, specSorted(allowed), specSorted(specBackticks(specTableRow(t, reasonSection, kind)[1])), "%s reasons", kind)
 		}
 
 		roleEnd := strings.Index(spec, "## 7. Projection")
 		require.Greater(t, roleEnd, reasonEnd)
 		roleSection := spec[reasonEnd:roleEnd]
-		for kind, strategy := range operationKinds {
-			kindRoles := strategy.roles
+		for kind, strategy := range protocol.OperationKindTable {
+			kindRoles := strategy.Roles
 			var row string
 			for line := range strings.SplitSeq(roleSection, "\n") {
 				if strings.HasPrefix(line, "| ") && slices.Contains(specBackticks(strings.Split(line, "|")[1]), kind) {
@@ -141,7 +142,7 @@ func TestSpecDoc(t *testing.T) {
 			require.NotEmpty(t, row, "role row for %s", kind)
 			documented := []string{}
 			for _, value := range specBackticks(strings.Split(row, "|")[2]) {
-				if slices.Contains(roles, value) {
+				if slices.Contains(protocol.Roles, value) {
 					documented = append(documented, value)
 				}
 			}
@@ -149,8 +150,8 @@ func TestSpecDoc(t *testing.T) {
 		}
 
 		for name, value := range map[string]int{
-			"PAYLOAD_BYTES": payloadBytes, "OPERATIONS_PER_COMMIT": OperationsPerCommit, "GRAPH_NODES": graphNodes, "PREDECESSORS": predecessors,
-			"ASSIGNMENT_BYTES": assignmentBytes, "EFFECTS_BYTES": effectsBytes, "LEDGER_BYTES": LedgerBytes, "CHECKPOINT_AFTER_LINES": checkpointAfterLines, "MAX_PENDING_WORK": maxPendingWork,
+			"PAYLOAD_BYTES": protocol.PayloadBytes, "OPERATIONS_PER_COMMIT": protocol.OperationsPerCommit, "GRAPH_NODES": protocol.GraphNodes, "PREDECESSORS": protocol.Predecessors,
+			"ASSIGNMENT_BYTES": protocol.AssignmentBytes, "EFFECTS_BYTES": protocol.EffectsBytes, "LEDGER_BYTES": protocol.LedgerBytes, "CHECKPOINT_AFTER_LINES": protocol.CheckpointAfterLines, "MAX_PENDING_WORK": protocol.MaxPendingWork,
 		} {
 			assert.Equal(t, strconv.Itoa(value), strings.TrimSpace(specTableRow(t, spec, name)[1]), name)
 		}
@@ -171,7 +172,7 @@ func TestSpecDoc(t *testing.T) {
 			assert.Regexp(t, `(?m)^title: [^\n]+$`, frontmatter[1], file)
 			assert.Regexp(t, `(?m)^description: [^\n]+$`, frontmatter[1], file)
 		}
-		assert.FileExists(t, filepath.Join(specDocRoot, "specs/work-queue/WorkQueueV4.tla"))
+		assert.FileExists(t, filepath.Join(specDocRoot, "specs/work-queue/WorkQueueV6.tla"))
 		assert.NoFileExists(t, filepath.Join(specDocRoot, "specs/work-queue/transactions.tsp"))
 
 		instructions := readSpecFile(t, specInstructionsPath)

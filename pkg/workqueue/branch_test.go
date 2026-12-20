@@ -2,94 +2,25 @@ package workqueue
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // test-only object identities
-	"encoding/hex"
-	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
-// fakeLedgerStore is an in-memory queue branch. beforeWrite runs before each
-// write (a concurrent writer); ambiguousOnce loses one successful write response.
-type fakeLedgerStore struct {
-	commits       map[string]fakeCommit
-	headSHA       string
-	serial        int
-	writes        int
-	beforeWrite   func()
-	ambiguousOnce bool
+func testBranch(store *memoryLedgerStore) Branch {
+	return Branch{Remote: testRepository, Name: protocol.DefaultBranch, store: store}
 }
 
-type fakeCommit struct {
-	parent string
-	data   []byte
-}
-
-func newFakeLedgerStore() *fakeLedgerStore {
-	return &fakeLedgerStore{commits: map[string]fakeCommit{}}
-}
-
-func (s *fakeLedgerStore) install(data []byte) string {
-	s.serial++
-	sum := sha1.Sum(fmt.Appendf(nil, "commit-%d", s.serial)) //nolint:gosec // test-only object identities
-	sha := hex.EncodeToString(sum[:])
-	s.commits[sha] = fakeCommit{parent: s.headSHA, data: data}
-	s.headSHA = sha
-	return sha
-}
-
-func (s *fakeLedgerStore) head(context.Context) (string, error) { return s.headSHA, nil }
-
-func (s *fakeLedgerStore) read(_ context.Context, head string) ([]byte, string, error) {
-	commit, ok := s.commits[head]
-	if !ok {
-		return nil, "", errors.New("missing commit")
-	}
-	return commit.data, "tree-" + head, nil
-}
-
-func (s *fakeLedgerStore) write(_ context.Context, parent, _ string, content []byte, _ string) (string, error) {
-	if s.beforeWrite != nil {
-		hook := s.beforeWrite
-		s.beforeWrite = nil
-		hook()
-	}
-	if parent != s.headSHA {
-		return "", errLedgerConflict
-	}
-	s.writes++
-	sha := s.install(content)
-	if s.ambiguousOnce {
-		s.ambiguousOnce = false
-		return "", errors.New("connection reset")
-	}
-	return sha, nil
-}
-
-func (s *fakeLedgerStore) close() {}
-
-func (s *fakeLedgerStore) defaultBranch(context.Context) (string, error) { return "main", nil }
-
-func (s *fakeLedgerStore) advertisedRef(context.Context, string) (string, error) { return "", nil }
-
-func (s *fakeLedgerStore) deleteRef(context.Context, string, string) error {
-	return errors.New("fake ledger store has no other refs")
-}
-
-func testBranch(store *fakeLedgerStore) Branch {
-	return Branch{Remote: testRepository, Name: DefaultBranch, store: store}
-}
-
-func ledgerBytes(t *testing.T, log []QueueCommit) []byte {
+func ledgerBytes(t *testing.T, log []protocol.QueueCommit) []byte {
 	t.Helper()
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	return data
 }
 
-func submitOperations(t *testing.T, works ...WorkDefinition) (WorkIDsParameters, OperationsFor) {
+func submitOperations(t *testing.T, works ...protocol.WorkDefinition) (protocol.WorkIDsParameters, OperationsFor) {
 	t.Helper()
 	ids := []string{}
 	values := []any{}
@@ -98,11 +29,11 @@ func submitOperations(t *testing.T, works ...WorkDefinition) (WorkIDsParameters,
 		values = append(values, work)
 	}
 	operations := mustOps(t, values...)
-	return WorkIDsParameters{WorkIDs: ids}, func(Projection, Request) ([]Operation, error) { return operations, nil }
+	return protocol.WorkIDsParameters{WorkIDs: ids}, func(protocol.Projection, protocol.Request) ([]protocol.Operation, error) { return operations, nil }
 }
 
 func TestBranchReadsAbsentAndEmptyLedgerAsEmptyQueue(t *testing.T) {
-	store := newFakeLedgerStore()
+	store := newMemoryLedgerStore()
 	snapshot, err := testBranch(store).Read(context.Background())
 	require.NoError(t, err)
 	require.Empty(t, snapshot.Head)
@@ -116,7 +47,7 @@ func TestBranchReadsAbsentAndEmptyLedgerAsEmptyQueue(t *testing.T) {
 
 func TestBranchRejectsLegacyHeadWithResetGuidance(t *testing.T) {
 	for _, version := range []int{3, 4, 5} {
-		store := newFakeLedgerStore()
+		store := newMemoryLedgerStore()
 		store.install(fmt.Appendf(nil, `{"actor":{},"operations":[],"version":%d}`+"\n", version))
 		_, err := testBranch(store).Read(context.Background())
 		requireCode(t, err, "unsupported_protocol")
@@ -125,7 +56,7 @@ func TestBranchRejectsLegacyHeadWithResetGuidance(t *testing.T) {
 }
 
 func TestBranchPublishCreatesAndExtendsTheLog(t *testing.T) {
-	store := newFakeLedgerStore()
+	store := newMemoryLedgerStore()
 	branch := testBranch(store)
 	parameters, operationsFor := submitOperations(t, testWork(t, "a", nil))
 	published, err := branch.Publish(context.Background(), testAdministrator, "submit", parameters, operationsFor)
@@ -150,20 +81,20 @@ func TestBranchPublishCreatesAndExtendsTheLog(t *testing.T) {
 }
 
 func TestBranchPublishReplansAfterLostCompareAndSwap(t *testing.T) {
-	store := newFakeLedgerStore()
+	store := newMemoryLedgerStore()
 	store.install(ledgerBytes(t, testSubmit(t, nil, testWork(t, "a", nil), testWork(t, "b", nil))))
 	branch := testBranch(store)
-	concurrent := testDispatchParameters(func(parameters *DispatchParameters) { parameters.Concurrency = 1 })
+	concurrent := testDispatchParameters(func(parameters *protocol.DispatchParameters) { parameters.Concurrency = 1 })
 	store.beforeWrite = func() {
 		current, err := branch.Read(context.Background())
 		require.NoError(t, err)
-		log, _ := testDispatchNext(t, current.State.Transactions, testDispatchParameters(func(parameters *DispatchParameters) { parameters.Concurrency, parameters.MaxClaims = 1, 15 }))
+		log, _ := testDispatchNext(t, current.State.Transactions, testDispatchParameters(func(parameters *protocol.DispatchParameters) { parameters.Concurrency, parameters.MaxClaims = 1, 15 }))
 		store.install(ledgerBytes(t, log))
 	}
 	plans := 0
-	published, err := branch.Publish(context.Background(), testDispatcher, "dispatch_next", concurrent, func(state Projection, request Request) ([]Operation, error) {
+	published, err := branch.Publish(context.Background(), testDispatcher, "dispatch_next", concurrent, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
 		plans++
-		decision, err := PlanDispatch(state, concurrent, request.ID)
+		decision, err := protocol.PlanDispatch(state, concurrent, request.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -179,7 +110,7 @@ func TestBranchPublishReplansAfterLostCompareAndSwap(t *testing.T) {
 }
 
 func TestBranchPublishRecoversAmbiguousWriteAndExhaustsCompareAndSwap(t *testing.T) {
-	store := newFakeLedgerStore()
+	store := newMemoryLedgerStore()
 	store.ambiguousOnce = true
 	branch := testBranch(store)
 	parameters, operationsFor := submitOperations(t, testWork(t, "a", nil))
@@ -189,24 +120,24 @@ func TestBranchPublishRecoversAmbiguousWriteAndExhaustsCompareAndSwap(t *testing
 
 	conflicts := 0
 	parameters, operationsFor = submitOperations(t, testWork(t, "b", nil))
-	_, err = branch.Publish(context.Background(), testAdministrator, "submit", parameters, func(state Projection, request Request) ([]Operation, error) {
+	_, err = branch.Publish(context.Background(), testAdministrator, "submit", parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
 		conflicts++
 		store.beforeWrite = func() { store.install(store.commits[store.headSHA].data) }
 		return operationsFor(state, request)
 	})
 	requireCode(t, err, "cas_exhausted")
-	require.Equal(t, casAttempts, conflicts)
+	require.Equal(t, protocol.CasAttempts, conflicts)
 }
 
 func TestBranchPublishRejectsForeignActor(t *testing.T) {
 	parameters, operationsFor := submitOperations(t, testWork(t, "a", nil))
-	foreign := Actor{Role: "administrator", Repository: "other/repo"}
-	_, err := testBranch(newFakeLedgerStore()).Publish(context.Background(), foreign, "submit", parameters, operationsFor)
+	foreign := protocol.Actor{Role: "administrator", Repository: "other/repo"}
+	_, err := testBranch(newMemoryLedgerStore()).Publish(context.Background(), foreign, "submit", parameters, operationsFor)
 	requireCode(t, err, "actor_unauthorized")
 }
 
 func TestBranchCheckpointReplacesTheLog(t *testing.T) {
-	store := newFakeLedgerStore()
+	store := newMemoryLedgerStore()
 	log := testSubmit(t, nil, testWork(t, "a", nil))
 	log, _ = testDispatchNext(t, log, testDispatchParameters(nil))
 	store.install(ledgerBytes(t, log))
