@@ -250,6 +250,15 @@ describe("safe_outputs_mcp wrapped tool arguments", () => {
     expect(normalizeSafeOutputToolArguments("noop", { message: "", body: "Alias" }, undefined, noop.inputSchema)).toEqual({ message: "" });
   });
 
+  it("maps message to reason for the shipped report_incomplete schema", () => {
+    const tools = JSON.parse(fs.readFileSync(path.join(__dirname, "safe_outputs_tools.json"), "utf8"));
+    const reportIncomplete = tools.find(tool => tool.name === "report_incomplete");
+
+    expect(reportIncomplete.inputSchema.properties.reason.description).toContain("not message");
+    expect(normalizeSafeOutputToolArguments("report_incomplete", { message: "Tool call failed", details: "ENOENT" }, undefined, reportIncomplete.inputSchema)).toEqual({ reason: "Tool call failed", details: "ENOENT" });
+    expect(normalizeSafeOutputToolArguments("report_incomplete", { reason: "Canonical", message: "Alias" }, undefined, reportIncomplete.inputSchema)).toEqual({ reason: "Canonical" });
+  });
+
   it("accepts noop body through the published schema and records the canonical message", async () => {
     const configPath = path.join(tempDir, "config.json");
     const toolsPath = path.join(tempDir, "tools.json");
