@@ -75,6 +75,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
@@ -375,51 +376,10 @@ func expandDefaultToolset(toolsetsStr string) string { return model.ExpandDefaul
 // Returns the list of allowed tools, or nil if no allowed list is specified (which means all tools are allowed)
 func getGitHubAllowedTools(githubTool map[string]any) []string {
 	if allowedSetting, exists := githubTool["allowed"]; exists {
-		allowedTools, _ := parseGitHubAllowedToolsAndLimits(allowedSetting)
+		allowedTools, _ := toolconfig.GitHubAllowedToolsAndLimits(allowedSetting)
 		return allowedTools
 	}
 	return nil
-}
-
-// parseGitHubAllowedToolsAndLimits parses tools.github.allowed entries.
-// Supports string entries and object entries:
-// {name: "tool_name", max-calls: 1}.
-func parseGitHubAllowedToolsAndLimits(allowedSetting any) ([]string, map[string]int) {
-	allowedItems, ok := allowedSetting.([]any)
-	if !ok {
-		return safeoutputs.ParseStringSliceAny(allowedSetting, nil), nil
-	}
-
-	allowedTools := make([]string, 0)
-	toolCallLimits := make(map[string]int)
-
-	for _, item := range allowedItems {
-		switch entry := item.(type) {
-		case string:
-			toolName := strings.TrimSpace(entry)
-			if toolName == "" {
-				continue
-			}
-			allowedTools = append(allowedTools, toolName)
-		case map[string]any:
-			toolName, ok := entry["name"].(string)
-			toolName = strings.TrimSpace(toolName)
-			if !ok || toolName == "" {
-				continue
-			}
-			allowedTools = append(allowedTools, toolName)
-			if maxCalls, hasMax := entry["max-calls"]; hasMax {
-				if max, ok := typeutil.ParseIntValue(maxCalls); ok && max > 0 {
-					toolCallLimits[toolName] = max
-				}
-			}
-		}
-	}
-
-	if len(toolCallLimits) == 0 {
-		return allowedTools, nil
-	}
-	return allowedTools, toolCallLimits
 }
 
 // getGitHubGuardPolicies extracts guard policies from GitHub tool configuration.
@@ -436,7 +396,7 @@ func parseGitHubAllowedToolsAndLimits(allowedSetting any) ([]string, map[string]
 func getGitHubGuardPolicies(githubTool map[string]any) map[string]any {
 	var toolCallLimits map[string]int
 	if allowedSetting, exists := githubTool["allowed"]; exists {
-		_, toolCallLimits = parseGitHubAllowedToolsAndLimits(allowedSetting)
+		_, toolCallLimits = toolconfig.GitHubAllowedToolsAndLimits(allowedSetting)
 	}
 	hasToolCallLimits := len(toolCallLimits) > 0
 

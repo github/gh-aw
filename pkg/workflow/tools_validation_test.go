@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +110,7 @@ func TestParseBashToolWithBoolean(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := parseBashTool(tt.input)
+			result := toolconfig.Bash(tt.input)
 
 			if tt.expected == nil {
 				assert.Nil(t, result, "Expected nil result")

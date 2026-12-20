@@ -4,18 +4,6 @@
 // It extracts and validates tool configurations for all supported tools, converting
 // YAML-parsed maps into strongly-typed Go structs.
 //
-// # Organization Rationale
-//
-// All tool parsing functions are grouped in this file because they:
-//   - Share a common purpose (tool configuration parsing)
-//   - Follow similar parsing patterns (map[string]any -> struct)
-//   - Are called together during workflow compilation
-//   - Provide a single source of truth for tool configuration
-//
-// This follows established patterns where domain-specific parsing is grouped by
-// functionality rather than scattered across files. See skills/developer/SKILL.md
-// for code organization principles.
-//
 // # Supported Tools
 //
 // Built-in Tools:
@@ -50,37 +38,18 @@
 package workflow
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")
-
-// parseCommaSeparatedOrNewlineList splits a string by commas and/or newlines,
-// trims surrounding whitespace from each item, and discards empty items.
-func parseCommaSeparatedOrNewlineList(s string) []string {
-	// Normalize newlines to commas, then split on comma.
-	normalized := strings.ReplaceAll(s, "\n", ",")
-	parts := strings.Split(normalized, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	return result
-}
 
 func toAnySlice(ss []string) []any { return model.ToAnySlice(ss) }
 
@@ -116,10 +85,10 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 
 	// Extract and parse known tools
 	if val, exists := toolsMap["github"]; exists && !tools.IsDisabled("github") {
-		tools.GitHub = parseGitHubTool(val)
+		tools.GitHub = toolconfig.GitHub(val)
 	}
 	if val, exists := toolsMap["bash"]; exists {
-		tools.Bash = parseBashTool(val)
+		tools.Bash = toolconfig.Bash(val)
 		// Check if parsing returned nil - this indicates invalid configuration
 		if tools.Bash == nil {
 			tools.InvalidBash = true
@@ -136,7 +105,7 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		tools.Edit = parseEditTool(val)
 	}
 	if val, exists := toolsMap["playwright"]; exists && !tools.IsDisabled("playwright") {
-		tools.Playwright = parsePlaywrightTool(val)
+		tools.Playwright = toolconfig.Playwright(val)
 	}
 	if val, exists := toolsMap["agentic-workflows"]; exists {
 		tools.AgenticWorkflows = parseAgenticWorkflowsTool(val)
@@ -206,344 +175,6 @@ func addShadowedMCPServer(t *ToolsConfig, name string, server map[string]any) {
 		t.ShadowedMCPServers = make(map[string]MCPServerConfig)
 	}
 	t.ShadowedMCPServers[name] = mcpconfig.ReadDeclaration(server)
-}
-
-// parseGitHubTool converts raw github tool configuration to GitHubToolConfig
-func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing GitHub tool parsing remains centralized.
-	if val == nil {
-		toolsParserLog.Print("GitHub tool enabled with default configuration")
-		return &GitHubToolConfig{
-			ReadOnly: true, // default to read-only for security
-		}
-	}
-
-	// Handle string type (simple enable)
-	if _, ok := val.(string); ok {
-		toolsParserLog.Print("GitHub tool enabled with string configuration")
-		return &GitHubToolConfig{
-			ReadOnly: true, // default to read-only for security
-		}
-	}
-
-	// Handle map type (detailed configuration)
-	if configMap, ok := val.(map[string]any); ok {
-		toolsParserLog.Print("Parsing GitHub tool detailed configuration")
-		config := &GitHubToolConfig{
-			ReadOnly: true, // default to read-only for security
-		}
-		// An imported MCP server named github can shadow a built-in declaration.
-		for key, value := range configMap {
-			switch key {
-			case "allowed", "mode", "type", "version", "args", "read-only", "lockdown", "integrity-proxy",
-				"github-token", "token-broker", "toolsets", "toolset", "mounts", "allowed-repos", "repos",
-				"min-integrity", "blocked-users", "trusted-users", "approval-labels", "endorsement-reactions",
-				"disapproval-reactions", "disapproval-integrity", "endorser-min-integrity", "github-app",
-				"private-to-public-flows", "features":
-				continue
-			}
-			if config.Extensions == nil {
-				config.Extensions = make(map[string]any)
-			}
-			config.Extensions[key] = value
-		}
-
-		for _, field := range []string{"roles", "private-repos"} {
-			if _, ok := configMap[field]; ok {
-				config.UnsupportedAccessControlFields = append(config.UnsupportedAccessControlFields, field)
-			}
-		}
-
-		if allowedSetting, ok := configMap["allowed"]; ok {
-			allowedTools, limits := parseGitHubAllowedToolsAndLimits(allowedSetting)
-			config.ToolCallLimits = limits
-			config.Allowed = make(GitHubAllowedTools, 0, len(allowedTools))
-			for _, toolName := range allowedTools {
-				config.Allowed = append(config.Allowed, GitHubToolName(toolName))
-			}
-		}
-
-		if mode, ok := configMap["mode"].(string); ok {
-			config.Mode = GitHubMCPMode(mode)
-		}
-		if mcpType, ok := configMap["type"].(string); ok {
-			config.Type = mcpType
-		}
-
-		if version := configMap["version"]; version != nil {
-			config.Version = fmt.Sprint(version)
-		}
-		config.Args = safeoutputs.ParseStringSliceAny(configMap["args"], toolsParserLog)
-		config.Mounts = safeoutputs.ParseStringSliceAny(configMap["mounts"], toolsParserLog)
-		if features, ok := configMap["features"].(string); ok {
-			config.Features = &features
-		}
-		if proxy, ok := configMap["integrity-proxy"].(bool); ok {
-			config.IntegrityProxy = &proxy
-		}
-
-		if readOnly, ok := configMap["read-only"].(bool); ok {
-			config.ReadOnly = readOnly
-		} else if mcp, _ := hasMCPConfig(configMap); mcp {
-			// A custom server shadowing GitHub must not inherit built-in properties.
-			config.OmitReadOnly = true
-		}
-		// else: defaults to true (set above)
-
-		if token, ok := configMap["github-token"].(string); ok {
-			config.GitHubToken = token
-		}
-
-		// Check for both "toolset" and "toolsets" (plural is more common in user configs).
-		// Both fields accept either a single string (coerced to a one-element slice) or an
-		// array of strings, so that users can write either `toolsets: "default"` or
-		// `toolsets: [default]`.
-		toolsets, plural := configMap["toolsets"]
-		if !plural {
-			toolsets, config.SingularToolset = configMap["toolset"]
-		}
-		if name, ok := toolsets.(string); ok {
-			config.Toolset = GitHubToolsets{GitHubToolset(name)}
-		} else if names := safeoutputs.ParseStringSliceAny(toolsets, toolsParserLog); names != nil {
-			config.Toolset = make(GitHubToolsets, 0, len(names))
-			for _, name := range names {
-				config.Toolset = append(config.Toolset, GitHubToolset(name))
-			}
-		}
-		if lockdown, ok := configMap["lockdown"].(bool); ok {
-			config.Lockdown = lockdown
-			config.LockdownSet = true
-		}
-
-		// Parse app configuration for GitHub App token minting
-		config.TokenBroker = sectionTokenBrokerEnabled(configMap)
-		if rawApp, exists := configMap["github-app"]; exists {
-			if appMap, ok := rawApp.(map[string]any); ok {
-				config.GitHubApp = safeoutputs.ParseAppConfig(appMap)
-			}
-		}
-
-		// Parse guard policy fields directly under github.
-		if _, ok := configMap["repos"]; ok {
-			config.ReposParseErr = parser.ErrRemovedGitHubRepos
-		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
-			if _, scalar := allowedRepos.(string); scalar {
-				config.ScalarRepos = true
-			}
-			config.AllowedRepos, config.ReposParseErr = parseGitHubReposScope(allowedRepos)
-			if config.ReposParseErr != nil {
-				config.ReposParseErr = fmt.Errorf("github.allowed-repos: %w", config.ReposParseErr)
-			}
-		}
-
-		if integrity, ok := configMap["min-integrity"].(string); ok {
-			config.MinIntegrity = GitHubIntegrityLevel(integrity)
-		}
-		if blockedUsers, ok := configMap["blocked-users"].([]any); ok {
-			config.BlockedUsers = make([]string, 0, len(blockedUsers))
-			for _, item := range blockedUsers {
-				if str, ok := item.(string); ok {
-					config.BlockedUsers = append(config.BlockedUsers, str)
-				}
-			}
-		} else if blockedUsers, ok := configMap["blocked-users"].([]string); ok {
-			config.BlockedUsers = blockedUsers
-		} else if blockedUsersStr, ok := configMap["blocked-users"].(string); ok {
-			if conditions.HasExpressionMarker(blockedUsersStr) {
-				config.BlockedUsersExpr = blockedUsersStr
-			} else {
-				// Static comma/newline-separated string: parse at compile time.
-				config.BlockedUsers = parseCommaSeparatedOrNewlineList(blockedUsersStr)
-			}
-		}
-		if approvalLabels, ok := configMap["approval-labels"].([]any); ok {
-			config.ApprovalLabels = make([]string, 0, len(approvalLabels))
-			for _, item := range approvalLabels {
-				if str, ok := item.(string); ok {
-					config.ApprovalLabels = append(config.ApprovalLabels, str)
-				}
-			}
-		} else if approvalLabels, ok := configMap["approval-labels"].([]string); ok {
-			config.ApprovalLabels = approvalLabels
-		} else if approvalLabelsStr, ok := configMap["approval-labels"].(string); ok {
-			if conditions.HasExpressionMarker(approvalLabelsStr) {
-				config.ApprovalLabelsExpr = approvalLabelsStr
-			} else {
-				// Static comma/newline-separated string: parse at compile time.
-				config.ApprovalLabels = parseCommaSeparatedOrNewlineList(approvalLabelsStr)
-			}
-		}
-		if trustedUsers, ok := configMap["trusted-users"].([]any); ok {
-			config.TrustedUsers = make([]string, 0, len(trustedUsers))
-			for _, item := range trustedUsers {
-				if str, ok := item.(string); ok {
-					config.TrustedUsers = append(config.TrustedUsers, str)
-				}
-			}
-		} else if trustedUsers, ok := configMap["trusted-users"].([]string); ok {
-			config.TrustedUsers = trustedUsers
-		} else if trustedUsersStr, ok := configMap["trusted-users"].(string); ok {
-			if conditions.HasExpressionMarker(trustedUsersStr) {
-				config.TrustedUsersExpr = trustedUsersStr
-			} else {
-				// Static comma/newline-separated string: parse at compile time.
-				config.TrustedUsers = parseCommaSeparatedOrNewlineList(trustedUsersStr)
-			}
-		}
-
-		// Parse reaction-based integrity fields (requires integrity-reactions feature flag + MCPG >= v0.2.18)
-		if endorsementReactions, ok := configMap["endorsement-reactions"].([]any); ok {
-			config.EndorsementReactions = make([]string, 0, len(endorsementReactions))
-			for _, item := range endorsementReactions {
-				if str, ok := item.(string); ok {
-					config.EndorsementReactions = append(config.EndorsementReactions, str)
-				}
-			}
-		} else if endorsementReactions, ok := configMap["endorsement-reactions"].([]string); ok {
-			config.EndorsementReactions = endorsementReactions
-		}
-		if disapprovalReactions, ok := configMap["disapproval-reactions"].([]any); ok {
-			config.DisapprovalReactions = make([]string, 0, len(disapprovalReactions))
-			for _, item := range disapprovalReactions {
-				if str, ok := item.(string); ok {
-					config.DisapprovalReactions = append(config.DisapprovalReactions, str)
-				}
-			}
-		} else if disapprovalReactions, ok := configMap["disapproval-reactions"].([]string); ok {
-			config.DisapprovalReactions = disapprovalReactions
-		}
-		if disapprovalIntegrity, ok := configMap["disapproval-integrity"].(string); ok {
-			config.DisapprovalIntegrity = GitHubIntegrityLevel(disapprovalIntegrity)
-		}
-		if endorserMinIntegrity, ok := configMap["endorser-min-integrity"].(string); ok {
-			config.EndorserMinIntegrity = GitHubIntegrityLevel(endorserMinIntegrity)
-		}
-
-		// Parse private-to-public-flows: accepts "allow" (string) or []string of server IDs.
-		if rawPtP, ok := configMap["private-to-public-flows"]; ok {
-			switch v := rawPtP.(type) {
-			case string:
-				// "allow" is the only valid string value
-				config.PrivateToPublicFlows = v
-			case []any:
-				// Array of server ID strings
-				servers := make([]string, 0, len(v))
-				for _, item := range v {
-					if s, ok := item.(string); ok {
-						servers = append(servers, s)
-					}
-				}
-				config.PrivateToPublicFlows = servers
-			case []string:
-				config.PrivateToPublicFlows = v
-			default:
-				toolsParserLog.Printf("Warning: private-to-public-flows has unsupported type %T (expected string \"allow\" or array of server IDs), ignoring", rawPtP)
-			}
-		}
-
-		return config
-	}
-
-	return &GitHubToolConfig{
-		ReadOnly: true, // default to read-only for security
-	}
-}
-
-func parseBashTool(val any) *BashToolConfig {
-	if val == nil {
-		// nil is no longer supported - return nil to indicate invalid configuration
-		// The compiler will handle this as a validation error
-		toolsParserLog.Print("Bash tool configured with nil value (unsupported)")
-		return nil
-	}
-
-	// Handle boolean values
-	if boolVal, ok := val.(bool); ok {
-		if boolVal {
-			// bash: true means all commands allowed
-			toolsParserLog.Print("Bash tool enabled with all commands allowed")
-			return &BashToolConfig{}
-		}
-		// bash: false means explicitly disabled
-		toolsParserLog.Print("Bash tool explicitly disabled")
-		return &BashToolConfig{
-			AllowedCommands: []string{}, // Empty slice indicates explicitly disabled
-		}
-	}
-
-	// Handle array of allowed commands
-	if cmdArray, ok := val.([]any); ok {
-		config := &BashToolConfig{
-			AllowedCommands: make([]string, 0, len(cmdArray)),
-		}
-		for _, item := range cmdArray {
-			if str, ok := item.(string); ok {
-				config.AllowedCommands = append(config.AllowedCommands, str)
-			}
-		}
-		return config
-	}
-
-	// Invalid configuration
-	return nil
-}
-
-// parsePlaywrightTool converts raw playwright tool configuration to PlaywrightToolConfig
-func parsePlaywrightTool(val any) *PlaywrightToolConfig {
-	if val == nil {
-		toolsParserLog.Print("Playwright tool enabled with default configuration")
-		return &PlaywrightToolConfig{}
-	}
-	toolsParserLog.Print("Parsing playwright tool configuration")
-
-	if configMap, ok := val.(map[string]any); ok {
-		// A custom mcp-servers.playwright entry (command, url, container, or type) is
-		// merged into the same tools map under the "playwright" key. Don't misclassify
-		// it as the built-in CLI tool: leave tools.Playwright nil so it is handled as a
-		// regular custom MCP server instead.
-		if hasMcp, _ := hasMCPConfig(configMap); hasMcp {
-			toolsParserLog.Print("Playwright configuration has custom MCP fields; not treating as built-in CLI tool")
-			return nil
-		}
-
-		config := &PlaywrightToolConfig{}
-
-		// Handle version field - can be string or number
-		switch versionNum := configMap["version"].(type) {
-		case string:
-			config.Version = versionNum
-		case int:
-			config.Version = strconv.Itoa(versionNum)
-		case int64:
-			config.Version = strconv.FormatInt(versionNum, 10)
-		case uint:
-			config.Version = strconv.FormatUint(uint64(versionNum), 10)
-		case uint64:
-			config.Version = strconv.FormatUint(versionNum, 10)
-		case float64:
-			config.Version = fmt.Sprintf("%g", versionNum)
-		}
-
-		// Handle mode field
-		if mode, ok := configMap["mode"].(string); ok {
-			config.Mode = mode
-		}
-		config.Args = safeoutputs.ParseStringSliceAny(configMap["args"], toolsParserLog)
-		browsers := configMap["browsers"]
-		if entries, ok := browsers.([]any); ok {
-			for _, entry := range entries {
-				name, ok := entry.(string)
-				if !ok || normalizePlaywrightBrowser(name) == "" {
-					config.BrowserListError = invalidPlaywrightBrowser(fmt.Sprint(entry))
-					break
-				}
-			}
-		}
-		config.Browsers = safeoutputs.ParseStringSliceAny(browsers, toolsParserLog)
-
-		return config
-	}
-
-	return &PlaywrightToolConfig{}
 }
 
 // parseWebFetchTool converts raw web-fetch tool configuration

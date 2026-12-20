@@ -59,6 +59,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/goccy/go-yaml"
 )
 
@@ -357,7 +358,7 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine Codi
 // This function is used for compile-time validation and by the `gh aw fix` codemods.
 // See hasBashRestrictedAllowlist for the variant used in MCP CLI command injection.
 func HasBashExplicitRestriction(tools map[string]any) bool {
-	return tools["bash"] != nil && parseBashTool(tools["bash"]).Restricted()
+	return tools["bash"] != nil && toolconfig.Bash(tools["bash"]).Restricted()
 }
 
 // hasBashFullyDisabled reports true when the tools map's bash configuration represents a

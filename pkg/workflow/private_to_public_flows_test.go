@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,7 +52,7 @@ func TestParseGitHubToolPrivateToPublicFlows(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := parseGitHubTool(tt.input)
+			cfg := toolconfig.GitHub(tt.input)
 			require.NotNil(t, cfg, "parseGitHubTool should not return nil")
 			if tt.wantNil {
 				assert.Nil(t, cfg.PrivateToPublicFlows)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -279,7 +280,7 @@ func TestRenderGitHubGuardPoliciesDefersRuntimeExpressions(t *testing.T) {
 }
 
 func TestParseGitHubToolAllowedObjectEntries(t *testing.T) {
-	parsed := parseGitHubTool(map[string]any{
+	parsed := toolconfig.GitHub(map[string]any{
 		"allowed": []any{
 			map[string]any{"name": "issue_read", "max-calls": 1},
 			"list_labels",

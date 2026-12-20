@@ -67,10 +67,6 @@ const (
 
 type GitHubReposScope = model.GitHubReposScope
 
-func parseGitHubReposScope(value any) (GitHubReposScope, error) {
-	return model.ParseGitHubReposScope(value)
-}
-
 type (
 	GitHubToolConfig           = model.GitHubToolConfig
 	PlaywrightToolConfig       = model.PlaywrightToolConfig

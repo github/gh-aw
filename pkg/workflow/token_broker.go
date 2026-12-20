@@ -42,11 +42,6 @@ func isTokenBrokerEnabled(data *EngineRun) bool {
 	).Enabled()
 }
 
-func sectionTokenBrokerEnabled(config map[string]any) bool {
-	value, present := config["token-broker"]
-	return present && (value == nil || value == true)
-}
-
 func usesTokenBrokerInference(input engineInput) bool {
 	data := engineSettings(input)
 	if !tokenBrokerRequestEnabled(data) {

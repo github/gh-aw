@@ -30,6 +30,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var copilotEngineToolsLog = logger.New("workflow:copilot_engine_tools")
@@ -213,7 +214,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 					if allowedList, ok := allowed.([]any); ok {
 						// Process allowed list in a single pass
 						hasWildcard := false
-						names, _ := parseGitHubAllowedToolsAndLimits(allowedList)
+						names, _ := toolconfig.GitHubAllowedToolsAndLimits(allowedList)
 						for _, name := range names {
 							if name == "*" {
 								hasWildcard = true
