@@ -1,6 +1,6 @@
 # Run observability rule tests with the observability package
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-20
 - **PR:** [#90935](https://github.com/github/gh-aw/pull/90935)
@@ -22,7 +22,7 @@ No production behavior, CI scheduling, or telemetry semantics change in this PR.
 
 Move the standalone rule tests into `pkg/workflow/feature/observability` as `package observability_test`:
 
-- `observability_otlp_azure_test.go`, `observability_otlp_test.go`, and `otel_observability_formal_test.go` move from `pkg/workflow` to `pkg/workflow/feature/observability`.
+- Split `observability_otlp_azure_test.go`, `observability_otlp_test.go`, and `otel_observability_formal_test.go` by behavior. Only the standalone tests move to the feature package.
 - `TestGoogleWIFAudiences` moves from `pkg/workflow/setup_step_version_test.go` to the new observability suite.
 - Compiler-dependent checks (for example `TestInjectOTLPConfig*`, `TestFormal_ServiceNameFormation`, `TestFormal_InvalidIfMissingFallsBackToDefault`, and `TestOTLPEndpointErrorsAreActionableAndSafe`) stay in `pkg/workflow`.
 - `specs/otel-observability-spec.md` updates its coverage table so each endpoint, header, and fan-out requirement names the suite that now verifies it.
