@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -201,7 +202,7 @@ func applyConnectorInferenceToEngine(
 	if inference.Auth != nil {
 		authCopy := *inference.Auth
 		mainEngine.config.Auth = &authCopy
-		applyEngineAuthEnv(mainEngine.config)
+		engineconfig.ApplyAuthEnv(mainEngine.config)
 		inference.AuthExpanded = true
 	}
 	mainEngine.setting = "copilot"
@@ -301,7 +302,7 @@ func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources m
 		}
 		expected := &EngineConfig{Env: map[string]string{}, Auth: inference.Auth}
 		maps.Copy(expected.Env, inference.Env)
-		applyEngineAuthEnv(expected)
+		engineconfig.ApplyAuthEnv(expected)
 		for key, value := range engine.Env {
 			if want, allowed := expected.Env[key]; connectorInferenceEnvKey(key) && (!allowed || want != value) {
 				return fmt.Errorf("imported engine environment %s conflicts with connector-owned inference", key)

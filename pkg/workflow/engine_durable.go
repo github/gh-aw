@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -16,45 +15,11 @@ import (
 type DurableConfig = model.DurableConfig
 
 const durableStateDirectory = "/tmp/gh-aw/agent/durable"
-const defaultDurableRetentionDays = 7
 
 type DurableExecutionPlan struct {
 	Files             []string
 	InstallationSteps []GitHubActionStep
 	ExecutionSteps    []GitHubActionStep
-}
-
-func applyEngineDurableField(config *EngineConfig, options map[string]any) {
-	raw, exists := options["durable"]
-	if !exists {
-		return
-	}
-	object, ok := raw.(map[string]any)
-	if !ok {
-		config.DurableError = errors.New("engine.durable must be an object with optional retention-days (1-90)")
-		return
-	}
-	for field, value := range object {
-		if field != "retention-days" || value == nil {
-			config.DurableError = errors.New("engine.durable supports only retention-days (1-90); state is stored in a GitHub Actions artifact")
-			return
-		}
-	}
-	encoded, err := json.Marshal(object)
-	if err != nil {
-		config.DurableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
-		return
-	}
-	durable := &DurableConfig{RetentionDays: defaultDurableRetentionDays}
-	if err := json.Unmarshal(encoded, durable); err != nil {
-		config.DurableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
-		return
-	}
-	if durable.RetentionDays < 1 || durable.RetentionDays > 90 {
-		config.DurableError = errors.New("engine.durable.retention-days must be an integer from 1 to 90")
-		return
-	}
-	config.Durable = durable
 }
 
 func durableWorkflowID(input engineInput) string {

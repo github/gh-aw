@@ -4,6 +4,8 @@
 
 ## Overview
 
+**Package decision ([#90846](https://github.com/github/gh-aw/issues/90846)).** The main workflow and imported JSON readers use [engineconfig](./engineconfig) to decode one engine value into `model.EngineConfig` without loading or registering an engine. This includes provider, authentication, environment, driver, harness and installation settings. An explicit engine model wins over the supplied top-level model, then the inline provider supplies the fallback. The compiler still reads main-only `engine.models`, resolves ordered imports and reports field errors at the original validation stage.
+
 **Package decision ([#90579](https://github.com/github/gh-aw/issues/90579), [#90660](https://github.com/github/gh-aw/issues/90660)).** Register each built-in once in the [private catalog](./safeoutputs/safe_output_handlers.go). Keep decoding, selection, merging, validation, permissions, constraints and handler settings beside it. Run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler supplies resolved targets and protected files, emits diagnostics and constructs jobs. Custom and per-target tools are not static registrations.
 
 Decide access before supplying credentials. The catalog computes each selected handler's staged or live permissions. `safeoutputs` resolves inherited authorization and decides which grants apply to the job, shared App or handler App. An explicit token can fall back to the job token but must not expand the shared App's grant. Keep credential references, token minting and job-specific adjustments in the compiler.

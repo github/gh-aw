@@ -1,4 +1,4 @@
-package workflow
+package engineconfig
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 // parsePositiveIntValue parses a strictly-positive integer from raw.
@@ -46,7 +47,7 @@ func parseHarnessWatchdogTimeoutValue(raw any) string {
 	}
 	// GitHub Actions expressions do not support arithmetic operators; pass through
 	// unchanged. Callers using an expression must supply a value already in ms.
-	if _, ok := extractWrappedGitHubExpression(seconds); ok {
+	if conditions.IsExpression(seconds) {
 		return seconds
 	}
 	parsedSeconds, err := strconv.ParseInt(seconds, 10, 64)
@@ -86,19 +87,19 @@ func parseIntOrExpressionValue(raw any, minValue int, fieldName string) string {
 }
 
 // parseAuthDefinition converts a raw auth config map (from engine.provider.auth) into
-// an AuthDefinition. It is backward-compatible: a map with only a "secret" key produces
-// an AuthDefinition with Strategy="" and Secret set (callers normalise Strategy to api-key).
-func parseAuthDefinition(authObj map[string]any) *AuthDefinition {
-	def := &AuthDefinition{}
+// an model.AuthDefinition. It is backward-compatible: a map with only a "secret" key produces
+// an model.AuthDefinition with Strategy="" and Secret set (callers normalise Strategy to api-key).
+func parseAuthDefinition(authObj map[string]any) *model.AuthDefinition {
+	def := &model.AuthDefinition{}
 	if err := decodeEngineConfig(authObj, def); err != nil {
 		engineLog.Printf("Ignoring invalid engine provider auth configuration: %v", err)
 	}
 	return def
 }
 
-// parseEngineAuthConfig converts a raw engine.auth config map into EngineAuthConfig.
-func parseEngineAuthConfig(authObj map[string]any) *EngineAuthConfig {
-	auth := &EngineAuthConfig{}
+// parseEngineAuthConfig converts a raw engine.auth config map into model.EngineAuthConfig.
+func parseEngineAuthConfig(authObj map[string]any) *model.EngineAuthConfig {
+	auth := &model.EngineAuthConfig{}
 	if err := decodeEngineConfig(authObj, auth); err != nil {
 		engineLog.Printf("Ignoring invalid engine auth configuration: %v", err)
 	}
@@ -106,9 +107,9 @@ func parseEngineAuthConfig(authObj map[string]any) *EngineAuthConfig {
 }
 
 // parseRequestShape converts a raw request config map (from engine.provider.request) into
-// a RequestShape.
-func parseRequestShape(requestObj map[string]any) *RequestShape {
-	shape := &RequestShape{}
+// a model.RequestShape.
+func parseRequestShape(requestObj map[string]any) *model.RequestShape {
+	shape := &model.RequestShape{}
 	if err := decodeEngineConfig(requestObj, shape); err != nil {
 		engineLog.Printf("Ignoring invalid engine provider request configuration: %v", err)
 	}
@@ -142,7 +143,7 @@ func decodeEngineConfig(config map[string]any, target any) error {
 // rejectNullKnownFields explicitly rejects an explicit JSON null for any key that maps
 // to a recognized struct field (encoding/json otherwise silently accepts null for
 // scalar and map fields, turning them into zero values without an error). It also
-// checks one level of nested map values (e.g. RequestShape.Query / BodyInject) since
+// checks one level of nested map values (e.g. model.RequestShape.Query / BodyInject) since
 // those are declared as map[string]string and null entries would otherwise be dropped
 // silently as well. Unknown keys are left untouched for compatibility.
 func rejectNullKnownFields(config map[string]any, target any) error {
