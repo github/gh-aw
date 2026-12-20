@@ -6,7 +6,7 @@ import (
 )
 
 func advisoryWritePermissions() *model.Permissions {
-	return permissions.NewFromMap(map[model.PermissionScope]model.PermissionLevel{PermissionRepositoryAdvisories: model.PermissionWrite})
+	return permissions.NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionRepositoryAdvisories: model.PermissionWrite})
 }
 
 var createSecurityAdvisoryHandler = staticSafeOutput[model.CreateSecurityAdvisoryConfig]{

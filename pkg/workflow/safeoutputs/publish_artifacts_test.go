@@ -48,8 +48,8 @@ func TestParseUploadArtifactConfig(t *testing.T) {
 			},
 			expected: &model.UploadArtifactConfig{
 				MaxUploads:           3,
-				RetentionDays:        strPtr("30"),
-				SkipArchive:          strPtr("true"),
+				RetentionDays:        new("30"),
+				SkipArchive:          new("true"),
 				MaxSizeBytes:         52428800,
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{GitHubToken: "${{ secrets.MY_TOKEN }}"},
 			},
@@ -65,8 +65,8 @@ func TestParseUploadArtifactConfig(t *testing.T) {
 			expected: &model.UploadArtifactConfig{
 				MaxUploads:    defaultArtifactMaxUploads,
 				MaxSizeBytes:  defaultArtifactMaxSizeBytes,
-				RetentionDays: strPtr("${{ inputs.retention }}"),
-				SkipArchive:   strPtr("${{ inputs.skip }}"),
+				RetentionDays: new("${{ inputs.retention }}"),
+				SkipArchive:   new("${{ inputs.skip }}"),
 			},
 		},
 		{
@@ -128,7 +128,7 @@ func TestParseUploadArtifactConfig(t *testing.T) {
 			expected: &model.UploadArtifactConfig{
 				MaxUploads:           defaultArtifactMaxUploads,
 				MaxSizeBytes:         defaultArtifactMaxSizeBytes,
-				BaseSafeOutputConfig: model.BaseSafeOutputConfig{Max: strPtr("5")},
+				BaseSafeOutputConfig: model.BaseSafeOutputConfig{Max: new("5")},
 			},
 		},
 	}

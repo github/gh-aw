@@ -3,10 +3,19 @@
 package safeoutputs
 
 import (
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
+
+// testScaffoldConfig is a minimal config type used only in scaffold helper tests.
+type testScaffoldConfig struct {
+	Name    string   `yaml:"name,omitempty"`
+	Allowed []string `yaml:"allowed,omitempty"`
+}
+
+var testScaffoldLog = logger.New("workflow:test_scaffold")
 
 func TestParseConfigScaffold_KeyAbsent(t *testing.T) {
 	outputMap := map[string]any{

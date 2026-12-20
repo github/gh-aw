@@ -18,7 +18,15 @@ var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
 
 var githubExpressionWhitespaceReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
 
+// ========================================
+// GitHub App Configuration
+// ========================================
+
 type GitHubAppConfig = model.GitHubAppConfig
+
+// ========================================
+// App Configuration Parsing
+// ========================================
 
 // extractWrappedGitHubExpression returns the inner text for values wrapped as
 // `${{ ... }}` (for example, `${{ secrets.APP_ID }}` -> `secrets.APP_ID`).
@@ -208,6 +216,10 @@ func buildIgnoreIfMissingCondition(app *GitHubAppConfig) ignoreIfMissingGuard {
 	return guard
 }
 
+// ========================================
+// App Configuration Merging
+// ========================================
+
 // mergeAppFromIncludedConfigs merges app configuration from included safe-outputs configurations
 // If the top-level workflow has an app configured, it takes precedence
 // Otherwise, the first app configuration found in included configs is used
@@ -248,6 +260,10 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 	safeOutputsAppLog.Print("No app configuration found in included configs")
 	return nil, nil
 }
+
+// ========================================
+// GitHub App Token Steps Generation
+// ========================================
 
 // buildGitHubAppTokenMintStep generates the step to mint a GitHub App installation access token
 // Permissions are automatically computed from the safe output job requirements.
@@ -526,6 +542,10 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 
 	return fields
 }
+
+// ========================================
+// Activation Token Steps Generation
+// ========================================
 
 // v3.5+ falls back to OIDC when a configured key secret resolves empty.
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.

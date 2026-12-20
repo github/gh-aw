@@ -396,7 +396,7 @@ func TestHandlerManagerGitHubTokenIsolationAcrossSafeOutputHandlers(t *testing.T
 		"create_project":               true,
 	}
 
-	handlerNames := make([]string, 0, len(safeOutputHandlers)+1)
+	handlerNames := []string{}
 	for handlerName := range safeoutputs.RuntimeSafeOutputBuilders {
 		handlerNames = append(handlerNames, handlerName)
 	}

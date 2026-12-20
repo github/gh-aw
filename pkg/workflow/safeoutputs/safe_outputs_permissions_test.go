@@ -24,29 +24,29 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 		{key: "assign-to-agent", filterScope: model.PermissionIssues},
 		{key: "assign-to-user", filterScope: model.PermissionIssues},
 		{key: "unassign-from-user", filterScope: model.PermissionIssues},
-		{key: "assign-milestone", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}},
+		{key: "assign-milestone", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
 		{key: "add-reviewer", filterScope: model.PermissionIssues},
-		{key: "create-pull-request-review-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "create-pull-request-review-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
 		{key: "reply-to-pull-request-review-comment", filterScope: model.PermissionIssues},
 		{key: "dismiss-pull-request-review", filterScope: model.PermissionIssues},
-		{key: "submit-pull-request-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "submit-pull-request-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
 		{key: "set-issue-type", filterScope: model.PermissionIssues},
-		{key: "set-issue-status", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}},
+		{key: "set-issue-status", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
 		{key: "set-issue-field", filterScope: model.PermissionIssues},
-		{key: "close-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}},
-		{key: "link-sub-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}},
-		{key: "replace-label", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}},
-		{key: "close-pull-request", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionPullRequests: model.PermissionRead}},
-		{key: "close-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionDiscussions: model.PermissionRead}},
-		{key: "create-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionDiscussions: model.PermissionRead}},
-		{key: "create-project-status-update", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionOrganizationProj: model.PermissionRead}},
-		{key: "add-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "hide-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead, PermissionPullRequests: model.PermissionRead}},
-		{key: "resolve-pull-request-review-thread", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "mark-pull-request-as-ready-for-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "close-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
+		{key: "link-sub-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
+		{key: "replace-label", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
+		{key: "close-pull-request", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}},
+		{key: "close-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionDiscussions: model.PermissionRead}},
+		{key: "create-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionDiscussions: model.PermissionRead}},
+		{key: "create-project-status-update", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionOrganizationProj: model.PermissionRead}},
+		{key: "add-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "hide-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead, model.PermissionPullRequests: model.PermissionRead}},
+		{key: "resolve-pull-request-review-thread", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "mark-pull-request-as-ready-for-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
 		{key: "approve-workflow-run"},
 		{key: "merge-pull-request", unfiltered: map[model.PermissionScope]model.PermissionLevel{
-			PermissionPullRequests: model.PermissionRead, PermissionContents: model.PermissionRead, PermissionChecks: model.PermissionRead, PermissionAdministration: model.PermissionRead,
+			model.PermissionPullRequests: model.PermissionRead, model.PermissionContents: model.PermissionRead, model.PermissionChecks: model.PermissionRead, model.PermissionAdministration: model.PermissionRead,
 		}},
 	}
 	filters := []struct {
@@ -73,9 +73,9 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 					require.True(t, field.IsValid())
 					require.False(t, field.IsNil())
 					if globalStaged {
-						safeOutputs.Staged = templatableBoolPtr("true")
+						safeOutputs.Staged = new(model.TemplatableBool("true"))
 					} else {
-						field.Elem().FieldByName("Staged").Set(reflect.ValueOf(templatableBoolPtr("true")))
+						field.Elem().FieldByName("Staged").Set(reflect.ValueOf(new(model.TemplatableBool("true"))))
 					}
 					filterConfigured := false
 					if labels := field.Elem().FieldByName("RequiredLabels"); labels.IsValid() && filter.config["required-labels"] != nil {
@@ -118,15 +118,15 @@ func TestComputePermissionsForSafeOutputs_StagedAddCommentDiscussionOnly(t *test
 					RequiredLabels:      []string{"needs-triage"},
 					RequiredTitlePrefix: "[triage]",
 				},
-				Issues:       ptrBool(false),
-				PullRequests: ptrBool(false),
-				Discussions:  ptrBool(true),
+				Issues:       new(false),
+				PullRequests: new(false),
+				Discussions:  new(true),
 			},
 		}
 		if globalStaged {
-			safeOutputs.Staged = templatableBoolPtr("true")
+			safeOutputs.Staged = new(model.TemplatableBool("true"))
 		} else {
-			safeOutputs.AddComments.Staged = templatableBoolPtr("true")
+			safeOutputs.AddComments.Staged = new(model.TemplatableBool("true"))
 		}
 		assert.Empty(t, ComputePermissionsForSafeOutputs(safeOutputs).Permissions)
 		handler, ok := getSafeOutputHandlerByKey("add-comment")

@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/goccy/go-yaml"
 )
 
 var configHelpersLog = logger.New("workflow:config_helpers")

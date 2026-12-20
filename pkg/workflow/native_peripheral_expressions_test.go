@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"slices"
@@ -99,6 +100,19 @@ func TestNativePeripheralConditionalQuotedBraces(t *testing.T) {
 	warnings := detectMidlineTemplateSeparators("prefix " + strings.Split(source, "\n")[0])
 	require.Len(t, warnings, 1)
 	assert.Contains(t, warnings[0], strings.Split(source, "\n")[0])
+}
+
+func TestNativePeripheralWholeExpressionBoundaries(t *testing.T) {
+	assert.True(t, safeoutputs.IsGitHubExpression("${{ format('}}', inputs.value) }}"))
+	assert.False(t, safeoutputs.IsGitHubExpression("${{ inputs.one }}-${{ inputs.two }}"))
+	assert.False(t, safeoutputs.IsGitHubExpression("${{ inputs.one }}literal"))
+	assert.False(t, safeoutputs.IsGitHubExpression("${{ }}"))
+	job, ok := extractNeedsJobFromOutputExpression("${{ needs['build'].outputs['value'] }}")
+	assert.True(t, ok)
+	assert.Equal(t, "build", job)
+	_, ok = extractNeedsJobFromOutputExpression("${{ needs.build.result.value }}")
+	assert.False(t, ok)
+	assert.Equal(t, "${{ toJSON (needs['build'].outputs.value) }}", safeoutputs.WrapExpressionWithToJSON("${{ toJSON (needs['build'].outputs.value) }}"))
 }
 
 func TestNativePeripheralShellReferencePolicy(t *testing.T) {

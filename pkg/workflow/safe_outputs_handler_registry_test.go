@@ -2,10 +2,24 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 	"strings"
 	"testing"
 )
+
+func decodedConfig(raw map[string]any) *SafeOutputsConfig {
+	return NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": raw})
+}
+
+func runtimeSafeOutputBuilder(name string) func(*SafeOutputsConfig) map[string]any {
+	for key, builder := range safeoutputs.RuntimeSafeOutputBuilders {
+		if key == name {
+			return builder
+		}
+	}
+	return nil
+}
 
 func TestSafeOutputDecoderNotices(t *testing.T) {
 	for _, verbose := range []bool{false, true} {
@@ -34,11 +48,11 @@ func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
 		"dispatch_repository": map[string]any{"notify": map[string]any{"event_type": "notify", "max": 2}},
 	}})
 	require.Nil(t, cfg.MissingTool)
-	require.Equal(t, 3, reportMissingDataHandler.typed.build(cfg)["max"])
-	require.Equal(t, "dispatch-repository", safeOutputHandlersByKey["dispatch_repository"].Key)
+	require.Equal(t, 3, runtimeSafeOutputBuilder("report_missing_data")(cfg)["max"])
+	require.True(t, safeoutputs.HasSafeOutputType(cfg, "dispatch_repository"))
 	require.Equal(t, map[string]any{"tools": map[string]any{"notify": map[string]any{
 		"event_type": "notify", "max": 2,
-	}}}, dispatchRepositoryHandler.typed.build(cfg))
+	}}}, runtimeSafeOutputBuilder("dispatch_repository")(cfg))
 	require.Contains(t, buildSafeOutputsSections(diagnosticSink{}, cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
 }
 
@@ -51,7 +65,7 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 			}
 
 			config := &SafeOutputsConfig{
-				CreatePullRequests: new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{"create-pull-request": options}),
+				CreatePullRequests: decodedConfig(map[string]any{"create-pull-request": options}).CreatePullRequests,
 			}
 			if config.CreatePullRequests.InitialCommit != mode {
 				t.Fatalf("parsed initial-commit = %q, want %q", config.CreatePullRequests.InitialCommit, mode)

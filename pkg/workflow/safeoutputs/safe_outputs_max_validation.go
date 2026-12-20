@@ -1,11 +1,8 @@
 package safeoutputs
 
 import (
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
-
-var safeOutputsMaxValidationLog = logger.New("workflow:safe_outputs_max_validation")
 
 // validateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
 // Valid values are positive integers (n > 0) or -1 (unlimited per spec).

@@ -13,6 +13,10 @@ var safeOutputMessagesLog = logger.New("workflow:safe_outputs_config_messages")
 
 const disclosureHeaderDefaultSentinel = "true"
 
+// ========================================
+// Safe Output Messages Configuration
+// ========================================
+
 // parseMessagesConfig parses the messages configuration from safe-outputs frontmatter
 func parseMessagesConfig(messagesMap map[string]any) *SafeOutputMessagesConfig {
 	safeOutputMessagesLog.Printf("Parsing messages configuration with %d fields", len(messagesMap))

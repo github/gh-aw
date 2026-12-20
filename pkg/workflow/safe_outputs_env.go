@@ -15,6 +15,10 @@ import (
 
 var safeOutputsEnvLog = logger.New("workflow:safe_outputs_env")
 
+// ========================================
+// Trace Context Environment Variables
+// ========================================
+
 // applyTraceContextEnvToMap injects the W3C trace context (TRACEPARENT) into an engine
 // execution step environment map. The value is derived at runtime from
 // GITHUB_AW_OTEL_TRACE_ID and GITHUB_AW_OTEL_PARENT_SPAN_ID, which are written to
@@ -35,6 +39,10 @@ func applyTraceContextEnvToMap(env map[string]string) {
 	// ensures engines see an empty string rather than a malformed traceparent.
 	env["TRACEPARENT"] = "${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}"
 }
+
+// ========================================
+// Safe Output Environment Variables
+// ========================================
 
 // applySafeOutputEnvToMap adds safe-output related environment variables to an env map
 // This extracts the duplicated safe-output env setup logic across all engines (copilot, codex, claude, custom)
@@ -218,6 +226,10 @@ func buildModelRoutingOutputEnvVars(engineConfig *EngineConfig, mainJobName stri
 		fmt.Sprintf("          GH_AW_MODEL_ROUTING_STATUS: ${{ needs.%s.outputs.model_routing_status }}\n", mainJobName),
 	}
 }
+
+// ========================================
+// Safe Output Environment Helpers
+// ========================================
 
 // addCustomSafeOutputEnvVars adds custom environment variables to safe output job steps
 func (c *compilerInputs) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {

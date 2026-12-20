@@ -9,6 +9,10 @@ import (
 
 var safeOutputsJobsLog = logger.New("workflow:safe_outputs_jobs")
 
+// ========================================
+// Safe Output Job Configuration and Builder
+// ========================================
+
 // SafeOutputJobConfig holds configuration for building a safe output job
 // This config struct extracts the common parameters across all safe output job builders
 type SafeOutputJobConfig struct {

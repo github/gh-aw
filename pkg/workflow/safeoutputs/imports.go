@@ -32,3 +32,16 @@ func PreserveImportedSystemHandlers(config map[string]any) {
 		}
 	}
 }
+func MergeExclusions(result *model.SafeOutputsConfig, exclusions map[string][]string) {
+	for key, files := range exclusions {
+		if handler, ok := getSafeOutputHandlerByKey(key); ok && handler.typed.mergeExclusions != nil {
+			handler.typed.mergeExclusions(result, files)
+		}
+	}
+}
+
+func MergeHandlers(result, imported *model.SafeOutputsConfig, explicit map[string]struct{}) {
+	for _, handler := range safeOutputHandlers {
+		handler.typed.merge(result, imported, explicit)
+	}
+}

@@ -3,17 +3,15 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/require"
 )
 
 func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
@@ -92,10 +90,10 @@ func TestCompletionCommentPerToolStagedInputs(t *testing.T) {
 		"report-missing-tool": map[string]any{"staged": true},
 	}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
-		NoOp:             new(safeOutputDecoder).parseNoOpConfig(config),
-		ReportIncomplete: new(safeOutputDecoder).parseReportIncompleteConfig(config),
-		MissingData:      new(safeOutputDecoder).parseMissingDataConfig(config),
-		MissingTool:      new(safeOutputDecoder).parseMissingToolConfig(config),
+		NoOp:             decodedConfig(config).NoOp,
+		ReportIncomplete: decodedConfig(config).ReportIncomplete,
+		MissingData:      decodedConfig(config).MissingData,
+		MissingTool:      decodedConfig(config).MissingTool,
 	}}
 	env := strings.Join(compiler.buildConclusionSafeOutputPolicyEnvVars(data), "")
 	require.Contains(t, env, `GH_AW_COMPLETION_STAGED_NOOP: "true"`)

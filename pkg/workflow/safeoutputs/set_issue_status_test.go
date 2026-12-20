@@ -45,23 +45,3 @@ func TestSetIssueStatusConfig(t *testing.T) {
 	assert.Equal(t, false, defaults["allow_reopen"])
 	assert.NotContains(t, defaults, "allowed")
 }
-
-func TestCreateIssuePlanningStatusConfig(t *testing.T) {
-	for _, status := range []any{"In progress", 12} {
-		config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{"create-issue": map[string]any{
-			"planning-status": status, "allowed-statuses": []any{"In progress", 12},
-		}})
-		require.NotNil(t, config)
-		require.NotNil(t, config.PlanningStatus)
-		require.Len(t, config.AllowedStatuses, 2)
-		built := runtimeSafeOutputBuilder("create_issue")(&model.SafeOutputsConfig{CreateIssues: config})
-		assert.Equal(t, config.PlanningStatus, built["planning_status"])
-		assert.Equal(t, config.AllowedStatuses, built["allowed_statuses"])
-		description := enhanceToolDescription("create_issue", "Create issue.", &model.SafeOutputsConfig{CreateIssues: config})
-		assert.Contains(t, description, "Default native planning status:")
-		assert.Contains(t, description, "backlog, planned, or started")
-	}
-	built := runtimeSafeOutputBuilder("create_issue")(&model.SafeOutputsConfig{CreateIssues: &model.CreateIssuesConfig{}})
-	assert.NotContains(t, built, "planning_status")
-	assert.NotContains(t, built, "allowed_statuses")
-}

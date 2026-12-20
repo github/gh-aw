@@ -41,10 +41,8 @@ type safeOutputsHandlerOutputsAndActionState struct {
 // hasHandlerManagerTypes reports whether the workflow configures any safe-output type that is
 // processed by the consolidated handler manager step (as opposed to a dedicated job/step).
 func hasHandlerManagerTypes(data *WorkflowData) bool {
-	for _, handler := range safeOutputHandlers {
-		if !handler.typed.managerOptional && handler.typed.enabled(data.SafeOutputs) {
-			return true
-		}
+	if safeoutputs.NeedsManager(data.SafeOutputs) {
+		return true
 	}
 	return isWorkQueueParticipant(data) ||
 		safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
@@ -207,13 +205,8 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 
 func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
 
-	for _, h := range safeOutputHandlers {
-		if h.typed.outputs == nil || !h.typed.enabled(data.SafeOutputs) {
-			continue
-		}
-		for name, source := range h.typed.outputs {
-			outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
-		}
+	for name, source := range safeoutputs.NamedOutputs(data.SafeOutputs) {
+		outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
 	}
 	if exportsActivationCommentLinks(data) {
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"

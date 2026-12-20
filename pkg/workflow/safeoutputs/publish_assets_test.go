@@ -42,7 +42,7 @@ func TestParseUploadAssetConfig(t *testing.T) {
 				BranchName:           "assets/${{ github.workflow }}",
 				MaxSizeKB:            10240,
 				AllowedExts:          []string{".png", ".jpg", ".jpeg"},
-				BaseSafeOutputConfig: model.BaseSafeOutputConfig{Max: strPtr("5")},
+				BaseSafeOutputConfig: model.BaseSafeOutputConfig{Max: new("5")},
 			},
 		},
 		{

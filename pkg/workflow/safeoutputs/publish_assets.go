@@ -10,7 +10,7 @@ import (
 
 var publishAssetsLog = logger.New("workflow:publish_assets")
 
-func isGitHubExpression(value string) bool {
+func IsGitHubExpression(value string) bool {
 	_, ok := actionslanguageservice.WrappedExpression(value)
 	return ok
 }
@@ -20,7 +20,7 @@ func normalizeAllowedExtension(extension string) string {
 	if trimmed == "" {
 		return ""
 	}
-	if isGitHubExpression(trimmed) {
+	if IsGitHubExpression(trimmed) {
 		return trimmed
 	}
 	normalized := strings.ToLower(trimmed)

@@ -24,9 +24,9 @@ func TestParseUploadCodeCoverageConfig(t *testing.T) {
 				},
 			},
 			expected: &model.UploadCodeCoverageConfig{
-				FailOnError:              boolPtr(false),
+				FailOnError:              new(false),
 				WaitForProcessingTimeout: 60,
-				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{GitHubToken: "${{ secrets.CUSTOM_TOKEN }}", Max: strPtr("1")},
+				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{GitHubToken: "${{ secrets.CUSTOM_TOKEN }}", Max: new("1")},
 			},
 		},
 		{
@@ -35,9 +35,9 @@ func TestParseUploadCodeCoverageConfig(t *testing.T) {
 				"upload-code-coverage": map[string]any{},
 			},
 			expected: &model.UploadCodeCoverageConfig{
-				FailOnError:              boolPtr(true),
+				FailOnError:              new(true),
 				WaitForProcessingTimeout: defaultCodeCoverageWaitForProcessingTimeout,
-				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{Max: strPtr("1")},
+				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{Max: new("1")},
 			},
 		},
 		{
@@ -46,9 +46,9 @@ func TestParseUploadCodeCoverageConfig(t *testing.T) {
 				"upload-code-coverage": nil,
 			},
 			expected: &model.UploadCodeCoverageConfig{
-				FailOnError:              boolPtr(true),
+				FailOnError:              new(true),
 				WaitForProcessingTimeout: defaultCodeCoverageWaitForProcessingTimeout,
-				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{Max: strPtr("1")},
+				BaseSafeOutputConfig:     model.BaseSafeOutputConfig{Max: new("1")},
 			},
 		},
 		{

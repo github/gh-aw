@@ -19,10 +19,10 @@ func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {
 			safeOutputs := &SafeOutputsConfig{}
 			var handler string
 			if useInline {
-				safeOutputs.CreatePullRequestReviewComments = new(safeOutputDecoder).parsePullRequestReviewCommentsConfig(map[string]any{"create-pull-request-review-comment": config})
+				safeOutputs.CreatePullRequestReviewComments = decodedConfig(map[string]any{"create-pull-request-review-comment": config}).CreatePullRequestReviewComments
 				handler = "create_pull_request_review_comment"
 			} else {
-				safeOutputs.SubmitPullRequestReview = new(safeOutputDecoder).parseSubmitPullRequestReviewConfig(map[string]any{"submit-pull-request-review": config})
+				safeOutputs.SubmitPullRequestReview = decodedConfig(map[string]any{"submit-pull-request-review": config}).SubmitPullRequestReview
 				handler = "submit_pull_request_review"
 			}
 			runtimeConfig := runtimeSafeOutputBuilder(handler)(safeOutputs)

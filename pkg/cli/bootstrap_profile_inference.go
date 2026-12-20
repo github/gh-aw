@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var bootstrapInferenceLog = logger.New("cli:bootstrap_profile_inference")
@@ -69,7 +70,7 @@ func inferBootstrapGitHubAppRequirements(ctx context.Context, sources []string) 
 
 // bootstrapSafeOutputsConfigFromFrontmatter builds a minimal *workflow.SafeOutputsConfig
 // from a workflow's raw "safe-outputs" frontmatter map, using the handler key names
-// present (e.g. "create-issue", "add-comment"). This reuses workflow.SafeOutputsConfigFromKeys,
+// present (e.g. "create-issue", "add-comment"). This reuses safeoutputs.SafeOutputsConfigFromKeys,
 // the same helper the interactive workflow builder uses to compute safe-outputs-derived
 // permissions for newly generated .md workflows, so package workflows are scoped with the
 // same rules (e.g. an "issues: read" workflow with "create-issue" configured still yields
@@ -83,7 +84,7 @@ func bootstrapSafeOutputsConfigFromFrontmatter(frontmatter map[string]any) *work
 	for key := range safeOutputsRaw {
 		keys = append(keys, key)
 	}
-	config := workflow.SafeOutputsConfigFromKeys(keys)
+	config := safeoutputs.SafeOutputsConfigFromKeys(keys)
 	if config.CreateCodeScanningAlerts != nil {
 		globalStaged, _ := safeOutputsRaw["staged"].(bool)
 		scanning, _ := safeOutputsRaw["create-code-scanning-alert"].(map[string]any)

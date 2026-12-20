@@ -25,7 +25,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max: strPtr("2"),
+					Max: new("2"),
 				},
 			},
 		},
@@ -41,7 +41,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max:         strPtr("1"),
+					Max:         new("1"),
 					GitHubToken: "${{ secrets.PROJECTS_PAT }}",
 				},
 				TargetOwner: "myorg",
@@ -69,7 +69,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max: strPtr("1"),
+					Max: new("1"),
 				},
 				Views: []model.ProjectView{
 					{
@@ -103,7 +103,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max: strPtr("1"),
+					Max: new("1"),
 				},
 				Views: []model.ProjectView{
 					{
@@ -125,7 +125,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max: strPtr("1"),
+					Max: new("1"),
 				},
 				TargetOwner: "testorg",
 			},
@@ -165,7 +165,7 @@ func TestParseCreateProjectsConfig(t *testing.T) {
 			},
 			expectedConfig: &model.CreateProjectsConfig{
 				BaseSafeOutputConfig: model.BaseSafeOutputConfig{
-					Max: strPtr("1"),
+					Max: new("1"),
 				},
 				Views: []model.ProjectView{
 					{
@@ -224,7 +224,7 @@ func TestCreateProjectsConfig_DefaultMax(t *testing.T) {
 	require.NotNil(t, config)
 
 	// Default max should be 1 when not specified
-	assert.Equal(t, strPtr("1"), config.Max, "Default max should be 1")
+	assert.Equal(t, new("1"), config.Max, "Default max should be 1")
 }
 
 func TestCreateProjectsConfig_ViewsParsing(t *testing.T) {

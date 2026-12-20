@@ -17,7 +17,7 @@ import (
 // type is added to safeOutputFieldMapping the developer also adds a direct-access
 // check to validateSafeOutputsMax.
 func TestValidateSafeOutputsMaxFieldCoverage(t *testing.T) {
-	invalidMax := strPtr("0") // 0 is always an invalid max value
+	invalidMax := new("0") // 0 is always an invalid max value
 
 	for fieldName, toolName := range safeOutputFieldMapping {
 		if fieldName == "DispatchRepository" {

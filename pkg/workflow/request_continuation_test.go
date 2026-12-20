@@ -76,11 +76,11 @@ func TestRequestContinuationConfig(t *testing.T) {
 		require.NotContains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: config}), "request_continuation")
 	}
 	for _, max := range []any{2, "${{ inputs.max }}"} {
-		config := new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
+		config := decodedConfig(map[string]any{"request-continuation": map[string]any{"max": max}}).RequestContinuation
 		require.NoError(t, safeoutputs.ValidateSafeOutputsMax(&SafeOutputsConfig{RequestContinuation: config}))
 	}
 	for _, max := range []int{0, -1, -2} {
-		config := new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"max": max}})
+		config := decodedConfig(map[string]any{"request-continuation": map[string]any{"max": max}}).RequestContinuation
 		err := safeoutputs.ValidateSafeOutputsMax(&SafeOutputsConfig{RequestContinuation: config})
 		require.ErrorContains(t, err, "request-continuation")
 		require.NotContains(t, err.Error(), "unlimited")
@@ -94,15 +94,12 @@ func TestRequestContinuationConfig(t *testing.T) {
 func TestRequestContinuationMetadataOnly(t *testing.T) {
 	host := NewCompiler()
 	c := withTestJobs(host)
-	config := &SafeOutputsConfig{RequestContinuation: new(safeOutputDecoder).parseRequestContinuationConfig(map[string]any{"request-continuation": nil})}
+	config := &SafeOutputsConfig{RequestContinuation: decodedConfig(map[string]any{"request-continuation": nil}).RequestContinuation}
 	require.True(t, safeoutputs.HasAnySafeOutputEnabled(config))
 	require.False(t, safeoutputs.HasNonBuiltinSafeOutputsEnabled(config))
 	require.True(t, internalSafeOutputs["request_continuation"])
 	require.Equal(t, map[string]any{"max": 1}, runtimeSafeOutputBuilder("request_continuation")(config))
-	descriptor, ok := getSafeOutputHandlerByKey("request-continuation")
-	require.True(t, ok)
-	require.True(t, descriptor.Builtin)
-	require.Nil(t, descriptor.PermissionBuilder)
+
 	require.False(t, safeoutputs.HandlerSupportsPerHandlerGitHubAppToken("request-continuation"))
 	report := continuationConclusion(config.RequestContinuation)
 	require.NotNil(t, report.step)

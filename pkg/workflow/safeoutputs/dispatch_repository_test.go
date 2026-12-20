@@ -32,7 +32,7 @@ func TestParseDispatchRepositoryConfig_SingleTool(t *testing.T) {
 	assert.Equal(t, "ci.yml", tool.Workflow)
 	assert.Equal(t, "ci_trigger", tool.EventType)
 	assert.Equal(t, "org/target-repo", tool.Repository)
-	assert.Equal(t, strPtr("1"), tool.Max)
+	assert.Equal(t, new("1"), tool.Max)
 }
 
 // TestParseDispatchRepositoryConfig_MultipleTools tests parsing multiple tools
@@ -80,7 +80,7 @@ func TestParseDispatchRepositoryConfig_MultipleTools(t *testing.T) {
 	assert.Equal(t, "notify_event", notifyService.EventType)
 	assert.Equal(t, []string{"org/service-repo", "org/backup-repo"}, notifyService.AllowedRepositories)
 	assert.NotNil(t, notifyService.Inputs, "Inputs should be present")
-	assert.Equal(t, strPtr("2"), notifyService.Max)
+	assert.Equal(t, new("2"), notifyService.Max)
 }
 
 // TestParseDispatchRepositoryConfig_UnderscoreAlias tests that "dispatch_repository" (underscore) remains supported.
@@ -153,5 +153,5 @@ func TestParseDispatchRepositoryConfig_MaxCap(t *testing.T) {
 
 	config := new(safeOutputDecoder).parseDispatchRepositoryConfig(outputMap)
 	require.NotNil(t, config)
-	assert.Equal(t, strPtr("50"), config.Tools["trigger_ci"].Max, "Max should be capped at 50")
+	assert.Equal(t, new("50"), config.Tools["trigger_ci"].Max, "Max should be capped at 50")
 }

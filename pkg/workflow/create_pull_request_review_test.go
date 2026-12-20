@@ -23,12 +23,12 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			}
 			host := NewCompiler()
 			compiler := withTestJobs(host)
-			pr := new(safeOutputDecoder).parseCreatePullRequestsConfig(map[string]any{
+			pr := decodedConfig(map[string]any{
 				"create-pull-request": map[string]any{
 					"github-token": "${{ secrets.AUTHOR_TOKEN }}", "target-repo": "upstream/project",
 					"head-repo": "fork/project", "review": reviewMap,
 				},
-			})
+			}).CreatePullRequests
 			require.NotNil(t, pr.Review)
 			cfg := &SafeOutputsConfig{CreatePullRequests: pr}
 			require.NoError(t, validateCreatePullRequestReview(cfg))

@@ -14,6 +14,10 @@ func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {
 	assert.False(t, safeoutputs.HasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
 }
 
+// ========================================
+// SafeOutputsConfig YAML tag fixes
+// ========================================
+
 // TestSafeOutputsConfigYAMLTags verifies that SafeOutputsConfig uses singular YAML tags
 // matching the schema keys (not plural forms that would fail additionalProperties validation).
 func TestSafeOutputsConfigYAMLTags(t *testing.T) {
@@ -51,6 +55,10 @@ func TestSafeOutputsConfigYAMLTags(t *testing.T) {
 	assert.NotContains(t, yamlStr, "create-pull-request-review-comments:", "YAML must not use plural 'create-pull-request-review-comments'")
 	assert.NotContains(t, yamlStr, "update-issues:", "YAML must not use plural 'update-issues'")
 }
+
+// ========================================
+// Meta field merges in MergeSafeOutputs
+// ========================================
 
 // TestMergeSafeOutputsMetaFieldsUnit verifies that meta fields
 // (Footer, AllowGitHubReferences, GroupReports, MaxBotMentions, Mentions) are correctly

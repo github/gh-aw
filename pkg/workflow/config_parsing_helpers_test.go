@@ -191,6 +191,8 @@ func TestExtractTargetRepoFromMap(t *testing.T) {
 	}
 }
 
+// Integration tests to verify the helpers work correctly in the parser functions
+
 func TestParseSafeOutputsConfigWithSteer(t *testing.T) {
 	compiler := &Compiler{}
 	frontmatter := map[string]any{
@@ -210,6 +212,8 @@ func TestParseSafeOutputsConfigWithSteer(t *testing.T) {
 		t.Fatal("expected steer not to enable create-pull-request")
 	}
 }
+
+// Test wildcard target-repo is now allowed for all create/close handlers
 
 func TestParseBoolFromConfig(t *testing.T) {
 	tests := []struct {

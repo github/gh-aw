@@ -259,8 +259,8 @@ var approveRunHandler = staticSafeOutput[model.ApproveWorkflowRunConfig]{
 			pullRequestsLevel = model.PermissionWrite
 		}
 		return permissions.NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-			PermissionActions:      model.PermissionWrite,
-			PermissionPullRequests: pullRequestsLevel,
+			model.PermissionActions:      model.PermissionWrite,
+			model.PermissionPullRequests: pullRequestsLevel,
 		})
 	},
 	build: func(cfg *model.SafeOutputsConfig, c *model.ApproveWorkflowRunConfig) map[string]any {

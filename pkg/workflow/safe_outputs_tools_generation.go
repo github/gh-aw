@@ -11,6 +11,22 @@ import (
 	"slices"
 )
 
+// ========================================
+// Safe Output Tools Generation
+// ========================================
+//
+// This file handles tool JSON generation: it takes the full set of
+// safe-output tool definitions (from safe-output-tools.json) and produces a
+// filtered subset containing only those tools enabled by the workflow's
+// SafeOutputsConfig. Dynamic tools (dispatch-workflow, custom jobs) are also
+// generated here.
+//
+// generateToolsMetaJSON generates a small "meta" JSON (description suffixes,
+// repo params, dynamic tools) to be written at compile time. At runtime,
+// generate_safe_outputs_tools.cjs reads the source safe_outputs_tools.json
+// from the actions folder, applies the meta overrides, and writes the final
+// tools.json—avoiding inlining the entire file into the compiled workflow YAML.
+
 // generateDynamicTools generates MCP tool definitions for dynamic tools:
 // custom safe-jobs, dispatch_workflow targets, and call_workflow targets.
 // These tools are not in safe_outputs_tools.json and must be generated from

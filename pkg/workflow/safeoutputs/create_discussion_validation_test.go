@@ -160,7 +160,7 @@ func TestParseDiscussionsConfigFallbackToIssue(t *testing.T) {
 			config: map[string]any{
 				"category": "general",
 			},
-			expectedFallback: boolPtr(true),
+			expectedFallback: new(true),
 		},
 		{
 			name: "explicit fallback-to-issue true",
@@ -168,7 +168,7 @@ func TestParseDiscussionsConfigFallbackToIssue(t *testing.T) {
 				"category":          "general",
 				"fallback-to-issue": true,
 			},
-			expectedFallback: boolPtr(true),
+			expectedFallback: new(true),
 		},
 		{
 			name: "explicit fallback-to-issue false",
@@ -176,7 +176,7 @@ func TestParseDiscussionsConfigFallbackToIssue(t *testing.T) {
 				"category":          "general",
 				"fallback-to-issue": false,
 			},
-			expectedFallback: boolPtr(false),
+			expectedFallback: new(false),
 		},
 	}
 

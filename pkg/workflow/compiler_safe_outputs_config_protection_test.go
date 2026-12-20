@@ -16,6 +16,10 @@ import (
 	"testing"
 )
 
+// ========================================
+// Protected Files and Checkout Mapping Tests
+// ========================================
+
 func TestRepositoryProtectedFilesWorkerSnapshot(t *testing.T) {
 	for _, config := range []string{`{}`, `{"protected_files":{"exclude":["repo-only.md"]}}`} {
 		t.Run(config, func(t *testing.T) {

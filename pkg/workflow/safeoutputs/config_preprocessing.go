@@ -193,7 +193,7 @@ func preprocessExpiresField(configData map[string]any, debugLog *logger.Logger) 
 	return expiresDisabled
 }
 
-func normalizeTargetString(target string) string {
+func NormalizeTargetString(target string) string {
 	number := strings.TrimPrefix(target, "#")
 	if stringutil.IsPositiveInteger(number) {
 		return number
@@ -210,7 +210,7 @@ func extractTargetFromMap(m map[string]any, debugLog *logger.Logger) string {
 	if val, exists := m["target"]; exists && val != nil {
 		switch v := val.(type) {
 		case string:
-			v = normalizeTargetString(v)
+			v = NormalizeTargetString(v)
 			if debugLog != nil {
 				debugLog.Printf("Parsed target string: %s", v)
 			}
@@ -254,7 +254,7 @@ func preprocessTargetFieldAsString(configData map[string]any, debugLog *logger.L
 	if val, exists := configData["target"]; exists && val != nil {
 		switch v := val.(type) {
 		case string:
-			configData["target"] = normalizeTargetString(v)
+			configData["target"] = NormalizeTargetString(v)
 		case int:
 			configData["target"] = strconv.Itoa(v)
 			if debugLog != nil {

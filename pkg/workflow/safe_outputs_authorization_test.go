@@ -306,18 +306,18 @@ func TestSafeOutputAuthorizationCustomActionGate(t *testing.T) {
 }
 
 func TestSafeOutputAuthorizationNativeLocalConfiguration(t *testing.T) {
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" || handler.ToolName == "dispatch_repository" {
+	for key, tool := range safeoutputs.KnownSafeOutputTools {
+		if tool == "" || tool == "dispatch_repository" {
 			continue
 		}
-		t.Run(handler.Key, func(t *testing.T) {
+		t.Run(strings.ReplaceAll(key, "_", "-"), func(t *testing.T) {
 			config := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
-				handler.Key: map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
+				strings.ReplaceAll(key, "_", "-"): map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 			}})
 			require.NoError(t, safeoutputs.ResolveSafeOutputAuthorizations(config))
-			require.NotNil(t, config.AuthorizationRequirements[handler.ToolName], "local authorization must not be discarded by native extraction")
-			require.Equal(t, "local", config.AuthorizationRequirements[handler.ToolName].Source)
-			require.NotEmpty(t, config.AuthorizationCoverage[handler.ToolName])
+			require.NotNil(t, config.AuthorizationRequirements[tool], "local authorization must not be discarded by native extraction")
+			require.Equal(t, "local", config.AuthorizationRequirements[tool].Source)
+			require.NotEmpty(t, config.AuthorizationCoverage[tool])
 		})
 	}
 }
@@ -335,6 +335,21 @@ func TestSafeOutputAuthorizationWorkflowLaunchBinding(t *testing.T) {
 	bindings := target["call_workflow"].(map[string]any)["workflow-implementations"].(map[string]any)
 	require.Equal(t, "./.github/workflows/worker.yml", bindings["worker"].(map[string]any)["path"])
 	require.Equal(t, "${{ github.workflow_sha }}", bindings["worker"].(map[string]any)["revision"])
+}
+
+func TestSafeOutputAuthorizationNamedRepositoryDispatch(t *testing.T) {
+	config := authorizationTestConfig(t, map[string]any{
+		"dispatch-repository": map[string]any{
+			"authorization": authorizationTestAuthority("https://authority.example/a"),
+			"notify":        map[string]any{"event_type": "notify", "repository": "owner/repo"},
+		},
+	})
+	require.Equal(t, "local", config.AuthorizationRequirements["notify"].Source)
+	target := map[string]any{"dispatch_repository": runtimeSafeOutputBuilder("dispatch_repository")(config)}
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(target, config)
+	tool := target["dispatch_repository"].(map[string]any)["tools"].(map[string]any)["notify"].(map[string]any)
+	require.Equal(t, config.AuthorizationRequirements["notify"], tool["authorization"])
+	require.Equal(t, "manager", config.AuthorizationCoverage["notify"])
 }
 
 func TestSafeOutputAuthorizationImportCannotOverrideAuthority(t *testing.T) {

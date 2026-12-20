@@ -41,6 +41,10 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
+// NOTE: parseExpiresFromConfig and parseRelativeTimeSpec have been moved to time_delta.go
+// to consolidate all time parsing logic in a single location. These functions are used
+// for parsing expiration configurations in safe output jobs.
+
 // ParseBoolFromConfig is a generic helper that extracts and validates a boolean value from a map.
 // Returns the boolean value, or false if not present or invalid.
 // If log is provided, it will log the extracted value for debugging.

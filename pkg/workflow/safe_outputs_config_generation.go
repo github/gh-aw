@@ -10,6 +10,18 @@ import (
 	"strings"
 )
 
+// ========================================
+// Safe Output Configuration Generation
+// ========================================
+//
+// This file generates the GH_AW_SAFE_OUTPUTS_CONFIG_PATH (config.json) consumed
+// by the safe-outputs MCP server at startup and by the output ingestion step.
+//
+// Standard handler configuration is derived from the typed built-in handler
+// table. Non-handler global configuration (mentions, max_bot_mentions,
+// safe_jobs, safe_scripts, push_repo_memory) is generated here because it is
+// specific to config.json and not part of the handler table.
+
 // generateSafeOutputsConfig generates the JSON configuration for the safe-outputs
 // MCP server. Standard handler configs use the same builders as the manager so
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.

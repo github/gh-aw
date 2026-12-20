@@ -302,11 +302,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 		result.ReportIncomplete.CreateIssue = &recomputed
 	}
 
-	for key, files := range accumulatedExclude {
-		if handler, ok := getSafeOutputHandlerByKey(key); ok && handler.typed.mergeExclusions != nil {
-			handler.typed.mergeExclusions(result, files)
-		}
-	}
+	safeoutputs.MergeExclusions(result, accumulatedExclude)
 
 	importsLog.Printf("Successfully merged safe-outputs from imports")
 	return result, nil
@@ -337,9 +333,7 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 		result.CreateIssuesDisabled = true
 	}
 
-	for _, handler := range safeOutputHandlers {
-		handler.typed.merge(result, importedConfig, explicitSafeOutputs)
-	}
+	safeoutputs.MergeHandlers(result, importedConfig, explicitSafeOutputs)
 	// ThreatDetection is also auto-defaulted by extractSafeOutputsConfig; apply the same
 	// pattern — the import's explicit threat-detection key takes precedence over the result's
 	// auto-default empty struct (which is not user-authored). If the main workflow explicitly

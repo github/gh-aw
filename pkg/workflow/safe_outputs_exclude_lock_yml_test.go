@@ -1,9 +1,8 @@
 //go:build !integration
 
-package safeoutputs
+package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"testing"
@@ -23,13 +22,13 @@ func TestExcludeLockYmlConfig(t *testing.T) {
 					"excluded-files":   []any{"dist/**"},
 				},
 			}
-			create := new(safeOutputDecoder).parseCreatePullRequestsConfig(outputs)
-			push := new(safeOutputDecoder).parsePushToPullRequestBranchConfig(outputs)
+			create := decodedConfig(outputs).CreatePullRequests
+			push := decodedConfig(outputs).PushToPullRequestBranch
 			require.NotNil(t, create)
 			require.NotNil(t, push)
 			assert.Equal(t, enabled, create.ExcludeLockYml)
 			assert.Equal(t, enabled, push.ExcludeLockYml)
-			config := &model.SafeOutputsConfig{CreatePullRequests: create, PushToPullRequestBranch: push}
+			config := &SafeOutputsConfig{CreatePullRequests: create, PushToPullRequestBranch: push}
 			for _, handler := range []string{"create_pull_request", "push_to_pull_request_branch"} {
 				built := runtimeSafeOutputBuilder(handler)(config)
 				assert.Equal(t, []string{"dist/**"}, built["excluded_files"])

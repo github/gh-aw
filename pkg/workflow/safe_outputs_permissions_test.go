@@ -1458,9 +1458,7 @@ func TestCompileStagedHandlerReadPermissions(t *testing.T) {
 					data, err := compiler.ParseWorkflowFile(testFile)
 					require.NoError(t, err)
 					if app == "per-handler" {
-						descriptor, ok := getSafeOutputHandlerByKey(handler.key)
-						require.True(t, ok)
-						require.NotNil(t, safeoutputs.GetHandlerGitHubApp(data.SafeOutputs, descriptor.StructField))
+						require.True(t, safeoutputs.HasSafeOutputType(data.SafeOutputs, handler.key))
 					}
 					compiled, _, _, err := compiler.generateYAML(data, testFile)
 					require.NoError(t, err)

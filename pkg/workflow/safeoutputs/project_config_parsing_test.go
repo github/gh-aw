@@ -3,11 +3,14 @@
 package safeoutputs
 
 import (
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"testing"
 )
+
+var testLog = logger.New("workflow:test")
 
 // TestParseProjectViews verifies that parseProjectViews behaves identically
 // for the create-project and update-project call paths by using the shared

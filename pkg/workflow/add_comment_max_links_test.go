@@ -14,9 +14,9 @@ import (
 
 func TestAddCommentsCollapseData(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		config := new(safeOutputDecoder).parseCommentsConfig(map[string]any{
+		config := decodedConfig(map[string]any{
 			"add-comment": map[string]any{"collapse-data": enabled},
-		})
+		}).AddComments
 		require.NotNil(t, config)
 		require.NotNil(t, config.CollapseData)
 		assert.Equal(t, enabled, *config.CollapseData)
@@ -27,7 +27,7 @@ func TestAddCommentsCollapseData(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, generated, `"collapse_data":`+strconv.FormatBool(enabled))
 	}
-	config := new(safeOutputDecoder).parseCommentsConfig(map[string]any{"add-comment": map[string]any{}})
+	config := decodedConfig(map[string]any{"add-comment": map[string]any{}}).AddComments
 	require.NotNil(t, config)
 	assert.Nil(t, config.CollapseData)
 	assert.NotContains(t, runtimeSafeOutputBuilder("add_comment")(&SafeOutputsConfig{AddComments: config}), "collapse_data")

@@ -1,6 +1,7 @@
 package safeoutputs
 
 import (
+	"iter"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
@@ -9,6 +10,72 @@ import (
 )
 
 var safeOutputHandlerLog = logger.New("workflow:safe_output_handlers")
+
+func DecodeHandlers(config *model.SafeOutputsConfig, raw map[string]any) []Notice {
+	if enabled, ok := raw["create-issue"].(bool); ok {
+		config.CreateIssuesDisabled = !enabled
+	}
+	var decoder safeOutputDecoder
+	for _, handler := range safeOutputHandlers {
+		if handler.Key != reportIncompleteHandler.Key {
+			handler.typed.decode(&decoder, config, raw)
+		}
+	}
+	return decoder.notices
+}
+
+// DecodeReportIncomplete runs after the compiler supplies global connector settings.
+func DecodeReportIncomplete(config *model.SafeOutputsConfig, raw map[string]any) []Notice {
+	var decoder safeOutputDecoder
+	reportIncompleteHandler.typed.decode(&decoder, config, raw)
+	return decoder.notices
+}
+
+func IsHandlerKey(key string) bool {
+	_, ok := safeOutputHandlersByKey[key]
+	return ok
+}
+
+func IsHandlerTool(name string) bool {
+	_, ok := lookupSafeOutputTool(name)
+	return ok
+}
+
+func NeedsManager(config *model.SafeOutputsConfig) bool {
+	for _, handler := range safeOutputHandlers {
+		if !handler.typed.managerOptional && handler.typed.enabled(config) {
+			return true
+		}
+	}
+	return false
+}
+
+func NamedOutputs(config *model.SafeOutputsConfig) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, h := range safeOutputHandlers {
+			if h.typed.outputs == nil || !h.typed.enabled(config) {
+				continue
+			}
+			for name, source := range h.typed.outputs {
+				if !yield(name, source) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func PromptFile(config *model.SafeOutputsConfig, key string) string {
+	h, ok := getSafeOutputHandlerByKey(key)
+	if !ok || h.typed.base(config) == nil {
+		return ""
+	}
+	return h.typed.promptFile
+}
+
+func DispatchWorkflowSettings(config *model.SafeOutputsConfig) map[string]any {
+	return dispatchWorkflowHandler.typed.build(config)
+}
 
 type safeOutputHandlerDescriptor struct {
 	Key               string

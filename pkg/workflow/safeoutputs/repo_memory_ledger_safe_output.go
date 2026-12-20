@@ -8,6 +8,4 @@ package safeoutputs
 const (
 	// ledgerMutationHandlerKey is the safe-output type and handler key for ledger audit entries.
 	LedgerMutationHandlerKey = "ledger_mutation"
-	// LedgerMutationDefaultMax is the collector limit for ledger audit entries.
-	LedgerMutationDefaultMax = LedgerMutationDefaultMax
 )

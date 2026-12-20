@@ -21,16 +21,12 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	assert.True(t, HasSafeOutputsEnabled(outputs))
 	assert.True(t, safeoutputs.HasNonBuiltinSafeOutputsEnabled(outputs))
 	assert.Contains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: outputs}), "set_issue_status")
-	assert.Equal(t, "set_issue_status", safeOutputFieldMapping["SetIssueStatus"])
-	descriptor, ok := getSafeOutputHandlerByKey("set-issue-status")
-	require.True(t, ok)
-	assert.Equal(t, "SetIssueStatus", descriptor.StructField)
-	assert.NotNil(t, descriptor.NewConfig())
-	assert.Equal(t, permissions.NewIssuesWrite(), descriptor.PermissionBuilder(outputs))
+	assert.NotNil(t, safeoutputs.SafeOutputsConfigFromKeys([]string{"set-issue-status"}).SetIssueStatus)
+	assert.Equal(t, permissions.NewIssuesWrite(), safeoutputs.ComputePermissionsForSafeOutputs(outputs))
 	config.Staged = templatableBoolPtr("true")
 	stagedPermissions := permissions.New()
 	stagedPermissions.Set(PermissionIssues, PermissionRead)
-	assert.Equal(t, stagedPermissions, descriptor.PermissionBuilder(outputs))
+	assert.Equal(t, stagedPermissions, safeoutputs.ComputePermissionsForSafeOutputs(outputs))
 	config.Staged = nil
 
 	var prompt strings.Builder
@@ -52,6 +48,26 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	config.Target = ""
 	config.Max = strPtr("0")
 	assert.Error(t, safeoutputs.ValidateSafeOutputsMax(outputs))
+}
+
+func TestCreateIssuePlanningStatusConfig(t *testing.T) {
+	for _, status := range []any{"In progress", 12} {
+		config := decodedConfig(map[string]any{"create-issue": map[string]any{
+			"planning-status": status, "allowed-statuses": []any{"In progress", 12},
+		}}).CreateIssues
+		require.NotNil(t, config)
+		require.NotNil(t, config.PlanningStatus)
+		require.Len(t, config.AllowedStatuses, 2)
+		built := runtimeSafeOutputBuilder("create_issue")(&SafeOutputsConfig{CreateIssues: config})
+		assert.Equal(t, config.PlanningStatus, built["planning_status"])
+		assert.Equal(t, config.AllowedStatuses, built["allowed_statuses"])
+		description := enhanceToolDescription("create_issue", "Create issue.", &SafeOutputsConfig{CreateIssues: config})
+		assert.Contains(t, description, "Default native planning status:")
+		assert.Contains(t, description, "backlog, planned, or started")
+	}
+	built := runtimeSafeOutputBuilder("create_issue")(&SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}})
+	assert.NotContains(t, built, "planning_status")
+	assert.NotContains(t, built, "allowed_statuses")
 }
 
 func TestSetIssueStatusToolContract(t *testing.T) {

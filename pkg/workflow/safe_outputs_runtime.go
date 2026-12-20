@@ -9,6 +9,14 @@ import (
 
 var safeOutputsRuntimeLog = logger.New("workflow:safe_outputs_runtime")
 
+// ========================================
+// Safe Output Runtime Configuration
+// ========================================
+//
+// This file contains functions that determine the runtime environment
+// (runner images) for safe-outputs jobs and detect feature usage patterns
+// that affect job configuration.
+
 // formatFrameworkJobRunsOn returns the runs-on value for framework/generated jobs
 // (activation, pre-activation, safe-outputs, unlock, APM, etc.).
 //

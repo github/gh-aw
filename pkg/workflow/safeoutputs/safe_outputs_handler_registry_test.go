@@ -10,6 +10,13 @@ import (
 	"testing"
 )
 
+func decodedConfig(raw map[string]any) *model.SafeOutputsConfig {
+	cfg := &model.SafeOutputsConfig{}
+	DecodeHandlers(cfg, raw)
+	DecodeReportIncomplete(cfg, raw)
+	return cfg
+}
+
 func runtimeSafeOutputBuilder(name string) handlerBuilder {
 	for key, builder := range RuntimeSafeOutputBuilders {
 		if key == name {
@@ -93,7 +100,7 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 			"create-project", "update-project", "upload-asset", "dispatch-repository", "noop", "report-incomplete", "request-continuation":
 			wantManager = false
 		}
-		require.Equal(t, wantManager, hasHandlerManagerTypes(&model.Workflow{SafeOutputs: only}), key)
+		require.Equal(t, wantManager, NeedsManager(only), key)
 		require.NotNil(t, builder(cfg), key)
 		if key == "dispatch-repository" {
 			require.Nil(t, h.typed.base(cfg))
@@ -144,7 +151,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	require.Equal(t, "dismiss-pull-request-review", h.Key)
 	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
-	require.Equal(t, map[model.PermissionScope]model.PermissionLevel{PermissionIssues: model.PermissionRead}, perms.Permissions)
+	require.Equal(t, map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}, perms.Permissions)
 	runtime := dismissPullRequestReviewHandler.typed.build(cfg)
 	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }
@@ -174,7 +181,7 @@ func TestReportIncompleteIssueRuntimeBuilder(t *testing.T) {
 	builder := runtimeSafeOutputBuilder("create_report_incomplete_issue")
 	require.NotNil(t, builder)
 	require.Nil(t, builder(&model.SafeOutputsConfig{}))
-	cfg := &model.SafeOutputsConfig{ReportIncomplete: &model.ReportIncompleteConfig{CreateIssue: strPtr("true")}}
+	cfg := &model.SafeOutputsConfig{ReportIncomplete: &model.ReportIncompleteConfig{CreateIssue: new("true")}}
 	require.NotNil(t, builder(cfg))
 }
 
