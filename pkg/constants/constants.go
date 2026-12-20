@@ -601,6 +601,10 @@ const WorkQueueFinishIntentMount = WorkQueueFinishIntentDir + ":" + WorkQueueFin
 // WorkQueueSnapshotMount exposes the activation snapshot read-only to the queue MCP server.
 const WorkQueueSnapshotMount = WorkQueueSnapshotPath + ":" + WorkQueueSnapshotPath + ":ro"
 
+// WorkQueueCLIMount exposes only the gh-aw binary read-only to the safe-outputs
+// MCP server, whose queue client runs it for work-queue RPCs.
+const WorkQueueCLIMount = GhAwRootDirShell + "/gh-aw:" + GhAwRootDirShell + "/gh-aw:ro"
+
 // TmpGhAwDirSlash is TmpGhAwDir with a trailing slash.
 // Use for path prefix comparisons (e.g. strings.HasPrefix).
 const TmpGhAwDirSlash = TmpGhAwDir + "/"

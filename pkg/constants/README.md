@@ -263,7 +263,7 @@ contract values and should remain stable:
 `TmpPiAgentDir`, `TmpProxyLogsDir`, `TmpProxyTLSCACert`, `TmpProxyTLSDir`,
 `TmpRepoMemoryDir`, `TmpSandboxAgentLogsDir`, `TokenUsageFilename`,
 `UpdateCacheMemoryJobName`, `UpdateDriveMemoryJobName`, `UsageArtifactName`,
-`UsrLocalPrefix`, `WorkQueueBackoffOkOutput`, `WorkQueueClaimArtifactsPath`, `WorkQueueEffectsPath`,
+`UsrLocalPrefix`, `WorkQueueBackoffOkOutput`, `WorkQueueCLIMount`, `WorkQueueClaimArtifactsPath`, `WorkQueueEffectsPath`,
 `WorkQueueFinishIntentDir`,
 `WorkQueueFinishIntentMount`, `WorkQueueFinishIntentPath`, `WorkQueueIntentPath`,
 `WorkQueueSnapshotMount`, `WorkQueueSnapshotPath`, `WorkflowsDir`,
