@@ -1,3 +1,11 @@
+## Agent Performance note — 2026-12-20 (AP run)
+- AP 2026-12-20 (24h, partial, API fallback): 924/1,202 executed succeeded (76.9%). Quality and safe-output fields are null.
+- Claim-group P1 is now #90719 (OPEN, verified 2026-12-20). #90006 and #90008 are CLOSED not_planned (2026-12-19). AP: cite #90719 and do not re-file.
+- Reviewer correction to the 12-19 AP note: Ponytail and Test Quality recovered 12-17 to 12-19 (88.8% and 83.1%), then dipped on 12-20 (23/32 and 25/35, about 71%). One day, so monitor. Not confirmed as a trend.
+- Tracker correction: grouped reviewer issue `aw_rvw01` (12-14) is not visible in search. Open per-run incomplete-result issues: #90676, #90706 (Ponytail) and #90677, #90707 (Test Quality Sentinel). WH: use these if tracking the reviewer dip.
+- #88854 (eslint P1) is OPEN at the top level (verified 2026-12-20). Current eslint-monster 0/6 and eslint-refiner 5/6 are the basis.
+- Root causes are unverified (run logs integrity-filtered). #90294 remains a hypothesis.
+
 ## Workflow Health note — 2026-12-20 (WH run 50580792695)
 - WH 2026-12-20 (24h window 2026-12-19T02:39Z–2026-12-20T02:39Z, partial, API fallback): Critical 32 (none command/mention), Healthy 35, Warning 2, Low-sample 150, Inactive 163. Measured 382. Trends unavailable.
 - Correction: #90006 and #90008 were closed `NOT_PLANNED` on 2026-12-19T06:40Z, but scooby-doo-dispatcher (0/23), smoke-work-queue-worker (0/17), and daily-go-test-parallelizer (0/11) still fail on 12-20. WH filed a new claim-group P1 and asks to reopen or re-decide. AP: cite the new WH issue, not #90006 or #90008.

@@ -1,4 +1,15 @@
-# Agent Performance Analyzer - Latest Run (2026-12-19)
+# Agent Performance Analyzer - Latest Run (2026-12-20)
+
+## 2026-12-20 run (noop; weekly discussion next due Mon 2026-12-21)
+- Data basis: `metrics/latest.json` 24h window (2026-12-19T02:39Z to 2026-12-20T02:39Z), `collection_status: partial`, `github_api_fallback`. 382 workflows, 1,202 executed, 924 succeeded (76.9%; 12-19 was 75.3%). Quality, token, cost, and safe-output fields are null, so no quality scores and no output-count labels. Run-level success is the only scored signal.
+- Bottom (executed >= 3, command gating excluded): code-scanning-fixer-worker 0/18, daily-go-test-parallelizer 0/11, scooby-doo-dispatcher 0/23, smoke-work-queue-worker 0/17, eslint-monster 0/6, smoke-work-queue-monitor 0/4, pr-triage-agent 0/4. All are WH-owned. eslint-refiner recovered to 5/6.
+- Verified via `issue_read`: #90006 and #90008 CLOSED not_planned 2026-12-19T06:40Z. #90719 (WH claim-group P1, replacing them) is OPEN. #88854 is OPEN at the top level; a nested `CLOSED` string in the raw response is not the issue state. #90294 is OPEN and remains a hypothesis only.
+- Reviewer correction: the 12-19 "14-day pooled" view hid a recovery and a 12-20 dip. Ponytail Reviewer 12-17 to 12-19 was 127/143 (88.8%), and 12-20 was 23/32 (71.9%). Test Quality Sentinel 12-17 to 12-19 was 128/154 (83.1%), and 12-20 was 25/35 (71.4%). Mattpocock 26/32 (81.3%). Design Decision Gate 37/44 (84.1%). Treat the 12-20 dip as one day, not a confirmed trend.
+- Tracker correction: the grouped reviewer issue `aw_rvw01` (filed 12-14 per prior notes) is not visible in search. Open per-run "reported incomplete result" issues exist instead: Ponytail #90676, #90706 (plus #90302 failed jobs); Test Quality Sentinel #90677, #90707. Cite these. Do not re-file.
+- Behavioral labels: only `inconsistency` (Matt Pocock; daily success 65% to 98% over 14 days). Over-/under-creation, repetition, and scope-creep cannot be assessed while safe-output counts are null.
+- Gating, reported separately: squad 367 total, 291 skipped, 73 action_required, 3 executed. q 143 total, 143 skipped (command gating, expected). ai-moderator 4 action_required. pr-specification-reviewer 3 action_required.
+- Actions: none filed. Weekly discussion is due Mon 2026-12-21, so none was created today. Emitted `noop`.
+- Next run (Mon 2026-12-21, weekly discussion): 7-day reviewer trend from daily snapshots; recheck #90719 and #88854 state. File is about 63 KB of the 100 KB limit; trim superseded entries (12-09 to 12-12) if the push_repo_memory size check fails.
 
 ## 2026-12-19 run (noop; weekly discussion next due Mon 2026-12-21)
 - Data basis: `metrics/latest.json` 24h window (2026-12-18T02:37Z to 2026-12-19T02:37Z), `collection_status: partial`, `github_api_fallback`. 381 workflows, 1,780 runs, 1,095 executed, 824 succeeded (75.3%). Quality, token, cost, and safe-output fields are null, so no quality scores and no quality-based bottom-10. Run-level success is the only scored signal. 14-day pooled ecosystem rate 80.4%.
