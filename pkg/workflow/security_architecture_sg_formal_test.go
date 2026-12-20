@@ -48,6 +48,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -555,12 +556,12 @@ PM-11: verify the compiled pre_activation job contains the membership-check step
 //	  isHandlerStaged(true, _) ⟹ PermissionBuilder(_) = nil
 func TestFormalStaged_HandlerRequiresNoWritePerms(t *testing.T) {
 	// isHandlerStaged must return true when the global staged flag is set.
-	assert.True(t, isHandlerStaged(true, nil),
+	assert.True(t, safeoutputs.IsHandlerStaged(true, nil),
 		"StagedHandlerNoWritePerms: globally staged handler must report staged=true")
 
 	// A TemplatableBool set to "true" on the handler must also be staged.
 	trueVal := TemplatableBool("true")
-	assert.True(t, isHandlerStaged(false, &trueVal),
+	assert.True(t, safeoutputs.IsHandlerStaged(false, &trueVal),
 		"StagedHandlerNoWritePerms: per-handler staged=true must report staged=true")
 
 	// When the global safe-outputs config is staged, ComputePermissionsForSafeOutputs
@@ -570,7 +571,7 @@ func TestFormalStaged_HandlerRequiresNoWritePerms(t *testing.T) {
 		Staged:       &trueValBool,
 		CreateIssues: &CreateIssuesConfig{},
 	}
-	perms := ComputePermissionsForSafeOutputs(stagedConfig)
+	perms := safeoutputs.ComputePermissionsForSafeOutputs(stagedConfig)
 	require.NotNil(t, perms)
 	for _, scope := range permissions.TokenScopes() {
 		val, exists := perms.Get(scope)
@@ -603,7 +604,7 @@ func TestFormalIDToken_OIDCVaultActionsRequireWriteScope(t *testing.T) {
 			steps := []any{
 				map[string]any{"uses": action + "@v2"},
 			}
-			assert.True(t, stepsRequireIDToken(steps),
+			assert.True(t, safeoutputs.StepsRequireIDToken(steps),
 				"IDTokenRequirement: OIDC vault action %q must trigger stepsRequireIDToken=true", action)
 		})
 	}
@@ -612,11 +613,11 @@ func TestFormalIDToken_OIDCVaultActionsRequireWriteScope(t *testing.T) {
 	plainSteps := []any{
 		map[string]any{"uses": "actions/checkout@abc123"},
 	}
-	assert.False(t, stepsRequireIDToken(plainSteps),
+	assert.False(t, safeoutputs.StepsRequireIDToken(plainSteps),
 		"IDTokenRequirement: non-OIDC action must not trigger stepsRequireIDToken=true")
 
 	// An empty steps list must return false.
-	assert.False(t, stepsRequireIDToken(nil),
+	assert.False(t, safeoutputs.StepsRequireIDToken(nil),
 		"IDTokenRequirement: nil steps must return false")
 }
 
@@ -784,21 +785,21 @@ func TestFormalRS008_OutputTargetValidation(t *testing.T) {
 //	getPushFallbackAsPullRequest({FallbackAsPullRequest: nil}) = true
 func TestFormalPushFallback_DefaultsToTrue(t *testing.T) {
 	// Nil config must default to true.
-	assert.True(t, getPushFallbackAsPullRequest(nil),
+	assert.True(t, safeoutputs.GetPushFallbackAsPullRequest(nil),
 		"getPushFallbackAsPullRequest: nil config must default to true")
 
 	// Config with nil FallbackAsPullRequest must also default to true.
-	assert.True(t, getPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{}),
+	assert.True(t, safeoutputs.GetPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{}),
 		"getPushFallbackAsPullRequest: config with nil FallbackAsPullRequest must default to true")
 
 	// Explicit false must be respected.
 	falseVal := false
-	assert.False(t, getPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{FallbackAsPullRequest: &falseVal}),
+	assert.False(t, safeoutputs.GetPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{FallbackAsPullRequest: &falseVal}),
 		"getPushFallbackAsPullRequest: explicit false must be returned as false")
 
 	// Explicit true must be respected.
 	trueVal := true
-	assert.True(t, getPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{FallbackAsPullRequest: &trueVal}),
+	assert.True(t, safeoutputs.GetPushFallbackAsPullRequest(&PushToPullRequestBranchConfig{FallbackAsPullRequest: &trueVal}),
 		"getPushFallbackAsPullRequest: explicit true must be returned as true")
 }
 

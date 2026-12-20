@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,7 +68,7 @@ func TestCustomStagingMetadataWithoutAuthorization(t *testing.T) {
 				addSafeScriptsConfig(target, config.Scripts)
 				require.NoError(t, addSafeActionsConfig(target, config.Actions))
 			}
-			addSafeOutputAuthorizationRuntimeConfig(target, config)
+			safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(target, config)
 			for _, name := range []string{"send_mail", "notify"} {
 				entry := target[name].(map[string]any)
 				if staged == true {
@@ -102,7 +103,7 @@ func TestCustomJobAuthorizationMetadataPreservesToolDefinition(t *testing.T) {
 	})
 	target := make(map[string]any)
 	addSafeJobsConfig(target, config.Jobs)
-	addSafeOutputAuthorizationRuntimeConfig(target, config)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(target, config)
 	require.NotContains(t, target, "send_notification")
 	entry := target["send-notification"].(map[string]any)
 	require.Equal(t, "Send a notification", entry["description"])
@@ -123,7 +124,7 @@ func TestGlobalAuthorizationIsNotAnAgentTool(t *testing.T) {
 	require.NotContains(t, agentConfig, "authorization")
 	require.NotNil(t, agentConfig["add_comment"].(map[string]any)["authorization"])
 	managerConfig := make(map[string]any)
-	addSafeOutputAuthorizationRuntimeConfig(managerConfig, config)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(managerConfig, config)
 	require.Equal(t, config.Authorization, managerConfig["authorization"])
 }
 
@@ -153,7 +154,7 @@ func TestImportedCustomAuthorizationDoesNotEnableImplementations(t *testing.T) {
 			top := c.extractSafeOutputsConfig(map[string]any{"safe-outputs": raw})
 			merged, err := c.MergeSafeOutputs(top, []string{string(imported)}, raw)
 			require.NoError(t, err)
-			require.NoError(t, resolveSafeOutputAuthorizations(merged))
+			require.NoError(t, safeoutputs.ResolveSafeOutputAuthorizations(merged))
 			require.Len(t, merged.Scripts, 1)
 			require.Equal(t, "return () => ({local:true})", merged.Scripts["notify"].Script)
 			require.Len(t, merged.Actions, 1)
@@ -170,14 +171,14 @@ func TestImportedCustomAuthorizationDoesNotEnableImplementations(t *testing.T) {
 				managed := &SafeOutputAuthorization{FromEnvironment: true}
 				policy := &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"notify": {Authorization: managed}}}
 				selected := &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"notify": {Script: "return () => {}"}}}
-				require.NoError(t, mergeSafeOutputAuthorizations(selected, policy))
-				require.NoError(t, resolveSafeOutputAuthorizations(selected))
+				require.NoError(t, safeoutputs.MergeSafeOutputAuthorizations(selected, policy))
+				require.NoError(t, safeoutputs.ResolveSafeOutputAuthorizations(selected))
 				require.True(t, selected.AuthorizationRequirements["notify"].FromEnvironment)
 			}
 
 			onlyImports, err := c.MergeSafeOutputs(nil, []string{string(imported)}, nil)
 			require.NoError(t, err)
-			require.NoError(t, resolveSafeOutputAuthorizations(onlyImports))
+			require.NoError(t, safeoutputs.ResolveSafeOutputAuthorizations(onlyImports))
 			require.Empty(t, onlyImports.Scripts)
 			require.Empty(t, onlyImports.Actions)
 		})
@@ -201,7 +202,7 @@ func TestImportedCustomAuthorizationRejectsConflictingAuthorities(t *testing.T) 
 			require.NoError(t, err)
 			merged, err := c.MergeSafeOutputs(top, []string{string(imported)}, raw)
 			if err == nil {
-				err = resolveSafeOutputAuthorizations(merged)
+				err = safeoutputs.ResolveSafeOutputAuthorizations(merged)
 			}
 			require.ErrorContains(t, err, "conflicting")
 		})
@@ -234,7 +235,7 @@ func TestImportedCustomAuthorizationFollowsNormalizedToolIdentity(t *testing.T) 
 			require.NoError(t, err)
 			merged, err := compiler.MergeSafeOutputs(top, []string{string(imported)}, raw)
 			require.NoError(t, err)
-			err = resolveSafeOutputAuthorizations(merged)
+			err = safeoutputs.ResolveSafeOutputAuthorizations(merged)
 			if test.conflict {
 				require.ErrorContains(t, err, "conflicting")
 				return

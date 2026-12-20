@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -58,263 +57,12 @@ func validateRawSafeOutputAuthorizations(raw map[string]any) error {
 	return nil
 }
 
-func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
-	for _, handler := range safeOutputHandlers {
-		var requirement *SafeOutputAuthorization
-		keys := append([]string{handler.Key}, handler.Aliases...)
-		configured := 0
-		for _, key := range keys {
-			if _, exists := raw[key]; exists {
-				configured++
-			}
-			config, ok := raw[key].(map[string]any)
-			if !ok {
-				continue
-			}
-			auth, err := safeoutputs.ParseAuthorization(config["authorization"])
-			if err != nil {
-				return err
-			}
-			if !safeoutputs.CompatibleAuthorities(requirement, auth) {
-				return fmt.Errorf("conflicting authorization authorities for safe-output aliases of %q", handler.Key)
-			}
-			if auth != nil {
-				requirement = auth
-			}
-		}
-		if configured > 1 && (requirement != nil || raw["authorization"] != nil) {
-			return fmt.Errorf("safe-output %q authorization is configured through multiple aliases; use one canonical configuration", handler.Key)
-		}
-	}
-	return nil
-}
-
-func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
-	if auth := handler.typed.authorization(config); auth != nil {
-		return *auth
-	}
-	return nil
-}
-
-func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor, value *SafeOutputAuthorization) {
-	if auth := handler.typed.authorization(config); auth != nil {
-		*auth = value
-	}
-}
-
-func mergeSafeOutputAuthorizations(result, imported *SafeOutputsConfig) error {
-	safeOutputAuthorizationLog.Printf("Merging imported authorization: global=%t scripts=%d actions=%d jobs=%d", imported.Authorization != nil, len(imported.Scripts), len(imported.Actions), len(imported.Jobs))
-	if imported.AuthorizationParseError != nil {
-		safeOutputAuthorizationLog.Print("Imported authorization rejected: invalid_configuration")
-		return imported.AuthorizationParseError
-	}
-	if !safeoutputs.CompatibleAuthorities(result.Authorization, imported.Authorization) {
-		safeOutputAuthorizationLog.Print("Imported authorization rejected: conflicting_authorities")
-		return errors.New("conflicting safe-outputs authorization authorities across imports")
-	}
-	if result.Authorization == nil {
-		result.Authorization = imported.Authorization
-	}
-	for _, handler := range safeOutputHandlers {
-		a, b := nativeSafeOutputAuthorization(result, handler), nativeSafeOutputAuthorization(imported, handler)
-		if !safeoutputs.CompatibleAuthorities(a, b) {
-			return fmt.Errorf("conflicting authorization authorities for safe-output %q across imports", handler.Key)
-		}
-		if a == nil && b != nil {
-			setNativeSafeOutputAuthorization(result, handler, b)
-		}
-	}
-	if imported.DispatchRepository != nil {
-		for name, tool := range imported.DispatchRepository.Tools {
-			if err := mergeImportedCustomAuthorization(result, name, tool.Authorization); err != nil {
-				return err
-			}
-		}
-	}
-	for name, script := range imported.Scripts {
-		if err := mergeImportedCustomAuthorization(result, name, script.Authorization); err != nil {
-			return err
-		}
-	}
-	for name, action := range imported.Actions {
-		if err := mergeImportedCustomAuthorization(result, name, action.Authorization); err != nil {
-			return err
-		}
-	}
-	for name, job := range imported.Jobs {
-		if err := mergeImportedCustomAuthorization(result, name, job.Authorization); err != nil {
-			return err
-		}
-	}
-	for name, authority := range imported.ImportedCustomAuthorizations {
-		if err := mergeImportedCustomAuthorization(result, name, authority); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// Imported requirements must survive implementation overrides without enabling
-// author code that the ordinary import merge does not select. The normalized tool
-// identity remains protected even when the selected executor kind changes.
-func mergeImportedCustomAuthorization(result *SafeOutputsConfig, name string, authority *SafeOutputAuthorization) error {
-	if authority == nil {
-		return nil
-	}
-	if authority.ParseError != nil {
-		return authority.ParseError
-	}
-	if result.ImportedCustomAuthorizations == nil {
-		result.ImportedCustomAuthorizations = make(map[string]*SafeOutputAuthorization)
-	}
-	key := stringutil.NormalizeSafeOutputIdentifier(name)
-	if !safeoutputs.CompatibleAuthorities(result.ImportedCustomAuthorizations[key], authority) {
-		return fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
-	}
-	result.ImportedCustomAuthorizations[key] = authority
-	return nil
-}
-
-func importedCustomAuthorization(config *SafeOutputsConfig, name string, local *SafeOutputAuthorization) (*SafeOutputAuthorization, error) {
-	imported := config.ImportedCustomAuthorizations[stringutil.NormalizeSafeOutputIdentifier(name)]
-	if !safeoutputs.CompatibleAuthorities(imported, local) {
-		return nil, fmt.Errorf("conflicting authorization authorities for custom safe-output %q across imports", name)
-	}
-	if local != nil {
-		return local, nil
-	}
-	return imported, nil
-}
-
-func resolveSafeOutputAuthorizations(config *SafeOutputsConfig) error {
-	return resolveSafeOutputAuthorizationsForMode(config, false)
-}
-
-func resolveSafeOutputAuthorizationsForMode(config *SafeOutputsConfig, dryRun bool) error {
-	if config == nil {
-		return nil
-	}
-	if config.AuthorizationParseError != nil {
-		return config.AuthorizationParseError
-	}
-	config.AuthorizationRequirements = make(map[string]*SafeOutputAuthorization)
-	seen, err := resolveNativeSafeOutputAuthorizations(config)
-	if err != nil {
-		return err
-	}
-	if err := resolveCustomSafeOutputAuthorizations(config, seen); err != nil {
-		return err
-	}
-	if safeOutputAuthorizationEnabled(config) && len(config.Steps) != 0 {
-		return errors.New("safe-outputs.steps pre-output hooks are not supported with authorization; move reviewed steps into an authorized safe-output job")
-	}
-	if !dryRun && explicitlyDisablesAuthorizationOIDC(config) {
-		return errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
-	}
-	if err := buildSafeOutputAuthorizationCoverage(config); err != nil {
-		return err
-	}
-	safeOutputAuthorizationLog.Printf("Resolved authorization: global=%t outputs=%d coverage=%d", config.Authorization != nil, len(config.AuthorizationRequirements), len(config.AuthorizationCoverage))
-	return nil
-}
-
-// These settings share the safe-outputs namespace but are not handlers.
-var safeOutputMetadataKeys = []string{
-	"authorization", "steer", "threat-detection", "jobs", "scripts",
-	"claim-adapters", "github-app", "token-broker", "urls", "data",
-	"allowed-domains", "allowed-github-references", "staged", "require-agent-success", "env",
-	"github-token", "max-patch-size", "max-patch-files", "runs-on", "messages",
-	"mentions", "footer", "body-footer", "group-reports", "report-issues",
-	"report-failure-as-issue", "report-failed-jobs", "failure-issue-repo", "max-bot-mentions", "steps",
-	"id-token", "concurrency-group", "needs", "environment", "actions",
-	"timeout-minutes",
-}
-
-func resolveNativeSafeOutputAuthorizations(config *SafeOutputsConfig) (map[string]string, error) {
-	seen := map[string]string{"": "threat-detection"}
-	for _, key := range safeOutputMetadataKeys {
-		seen[stringutil.NormalizeSafeOutputIdentifier(key)] = key
-	}
-	for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey, "_token_broker", "raw_steps", "max_bot_mentions"} {
-		seen[name] = name
-	}
-	for _, handler := range safeOutputHandlers {
-		for _, name := range append([]string{handler.Key, handler.ToolName}, handler.Aliases...) {
-			seen[stringutil.NormalizeSafeOutputIdentifier(name)] = handler.Key
-		}
-		if !handler.typed.enabled(config) {
-			continue
-		}
-		requirement, err := safeoutputs.EffectiveAuthorization(config.Authorization, nativeSafeOutputAuthorization(config, handler), safeOutputHandlerBuiltin(config, handler))
-		if err != nil {
-			return nil, fmt.Errorf("safe-output %q: %w", handler.Key, err)
-		}
-		config.AuthorizationRequirements[handler.ToolName] = requirement
-	}
-	return seen, nil
-}
-
-func resolveCustomSafeOutputAuthorizations(config *SafeOutputsConfig, seen map[string]string) error {
-	add := func(name string, local *SafeOutputAuthorization) error {
-		normalized := stringutil.NormalizeSafeOutputIdentifier(name)
-		if previous, exists := seen[normalized]; exists {
-			return fmt.Errorf("custom safe-output %q collides with reserved or normalized name %q", name, previous)
-		}
-		seen[normalized] = name
-		local, err := importedCustomAuthorization(config, name, local)
-		if err != nil {
-			return err
-		}
-		requirement, err := safeoutputs.EffectiveAuthorization(config.Authorization, local, false)
-		if err != nil {
-			return fmt.Errorf("safe-output %q: %w", name, err)
-		}
-		config.AuthorizationRequirements[normalized] = requirement
-		return nil
-	}
-	for name, script := range config.Scripts {
-		if err := add(name, script.Authorization); err != nil {
-			return err
-		}
-	}
-	for name, action := range config.Actions {
-		if err := add(name, action.Authorization); err != nil {
-			return err
-		}
-	}
-	for name, job := range config.Jobs {
-		if err := add(name, job.Authorization); err != nil {
-			return err
-		}
-	}
-	if config.DispatchRepository != nil {
-		parent := config.AuthorizationRequirements["dispatch_repository"]
-		for name, tool := range config.DispatchRepository.Tools {
-			normalized := stringutil.NormalizeSafeOutputIdentifier(name)
-			if previous, exists := seen[normalized]; exists {
-				return fmt.Errorf("repository dispatch tool %q collides with reserved or normalized name %q", name, previous)
-			}
-			seen[normalized] = name
-			local, err := importedCustomAuthorization(config, name, tool.Authorization)
-			if err != nil {
-				return err
-			}
-			requirement, err := safeoutputs.EffectiveAuthorization(parent, local, false)
-			if err != nil {
-				return fmt.Errorf("repository dispatch tool %q: %w", name, err)
-			}
-			config.AuthorizationRequirements[normalized] = requirement
-		}
-	}
-	return nil
-}
-
 func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 	return resolveWorkflowSafeOutputAuthorizationsForMode(data, false)
 }
 
 func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun bool) error {
-	if err := resolveSafeOutputAuthorizationsForMode(data.SafeOutputs, dryRun); err != nil {
+	if err := safeoutputs.ResolveSafeOutputAuthorizationsForMode(data.SafeOutputs, dryRun); err != nil {
 		return err
 	}
 	config := data.SafeOutputs
@@ -332,16 +80,16 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 	if isQueueRoutedRequestContinuation(config) {
 		// Queue child admission is authorized independently by the worker finalizer.
 		coverage := config.AuthorizationCoverage["request_continuation"]
-		if coverage == authorizationExecutorManager {
-			coverage = safeOutputAuthorizationExecutor(requestContinuationAdmitAuthorization)
+		if coverage == safeoutputs.AuthorizationExecutorManager {
+			coverage = safeoutputs.SafeOutputAuthorizationExecutor(safeoutputs.RequestContinuationAdmitAuthorization)
 		}
-		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
+		config.AuthorizationCoverage[safeoutputs.RequestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
-		"ledger_append":                   data.EffectiveTools().Memory.Ledger.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
+		safeoutputs.CommentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		safeoutputs.LedgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
+		"ledger_append":                               data.EffectiveTools().Memory.Ledger.Enabled(),
+		safeoutputs.LedgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -355,9 +103,9 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 		requirement := *config.Authorization
 		requirement.Source = "global"
 		config.AuthorizationRequirements[name] = &requirement
-		config.AuthorizationCoverage[name] = authorizationExecutorManager
-		staged := templatableBoolIsTrue(config.Staged)
-		if name == commentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
+		config.AuthorizationCoverage[name] = safeoutputs.AuthorizationExecutorManager
+		staged := safeoutputs.TemplatableBoolIsTrue(config.Staged)
+		if name == safeoutputs.CommentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
 			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		if staged {
@@ -369,261 +117,19 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 	return nil
 }
 
-const (
-	authorizationExecutorManager    = "manager"
-	authorizationExecutorStandalone = "standalone"
-	authorizationExecutorWorkflow   = "workflow"
-	authorizationExecutorScript     = "script"
-	authorizationExecutorAction     = "action"
-	authorizationExecutorJob        = "job"
-	authorizationExecutorQueue      = "queue"
-)
-
 // IsRecognizedAuthorizationCoverage reports whether coverage names a compiler
 // executor or an explicit non-executing coverage state.
 func IsRecognizedAuthorizationCoverage(coverage, executor string) bool {
 	switch coverage {
-	case authorizationExecutorManager, authorizationExecutorStandalone, authorizationExecutorWorkflow,
-		authorizationExecutorScript, authorizationExecutorAction, authorizationExecutorJob,
+	case safeoutputs.AuthorizationExecutorManager, safeoutputs.AuthorizationExecutorStandalone, safeoutputs.AuthorizationExecutorWorkflow,
+		safeoutputs.AuthorizationExecutorScript, safeoutputs.AuthorizationExecutorAction, safeoutputs.AuthorizationExecutorJob,
 		safeoutputs.CoverageStaged, safeoutputs.CoverageBuiltinExempt, safeoutputs.CoverageUnconfigured:
 		return true
-	case authorizationExecutorQueue:
-		return executor == authorizationExecutorQueue
+	case safeoutputs.AuthorizationExecutorQueue:
+		return executor == safeoutputs.AuthorizationExecutorQueue
 	default:
 		return false
 	}
-}
-
-func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
-	config.AuthorizationCoverage = make(map[string]string)
-	add := func(name, executor string, builtin bool, staged *TemplatableBool) {
-		config.AuthorizationCoverage[name] = safeoutputs.AuthorizationCoverage(
-			config.AuthorizationRequirements[name] != nil, isHandlerStaged(templatableBoolIsTrue(config.Staged), staged),
-			config.Authorization != nil && builtin, executor)
-	}
-	for _, handler := range safeOutputHandlers {
-		if staged, enabled := handlerStaging(config, handler.StructField); enabled {
-			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), staged)
-		}
-	}
-	for name, script := range config.Scripts {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorScript, false, safeScriptAuthorizationStaged(script))
-	}
-	for name, action := range config.Actions {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorAction, false, action.Staged)
-	}
-	for name, job := range config.Jobs {
-		add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorJob, false, job.Staged)
-	}
-	if config.DispatchRepository != nil {
-		for name, tool := range config.DispatchRepository.Tools {
-			add(stringutil.NormalizeSafeOutputIdentifier(name), authorizationExecutorManager, false, tool.Staged)
-		}
-	}
-	for name, requirement := range config.AuthorizationRequirements {
-		if requirement != nil && config.AuthorizationCoverage[name] == "" {
-			return fmt.Errorf("safe-output %q has authorization but no authorization-capable executor", name)
-		}
-	}
-	return nil
-}
-
-func safeOutputAuthorizationEnabled(config *SafeOutputsConfig) bool {
-	if config == nil {
-		return false
-	}
-	if config.Authorization != nil {
-		return true
-	}
-	for _, requirement := range config.AuthorizationRequirements {
-		if requirement != nil {
-			return true
-		}
-	}
-	return false
-}
-
-func safeScriptAuthorizationStaged(script *SafeScriptConfig) *TemplatableBool {
-	if script.Staged != nil {
-		return script.Staged
-	}
-	if script.ConnectorOptions != nil {
-		return script.ConnectorOptions.Staged
-	}
-	return nil
-}
-
-func safeOutputsAuthorizationNeedsOIDC(config *SafeOutputsConfig) bool {
-	return safeOutputsAuthorizationNeedsOIDCForExecutor(config, true)
-}
-
-func safeOutputsAnyAuthorizationNeedsOIDC(config *SafeOutputsConfig) bool {
-	return safeOutputsAuthorizationNeedsOIDCForExecutor(config, false)
-}
-
-func explicitlyDisablesAuthorizationOIDC(config *SafeOutputsConfig) bool {
-	return config != nil && config.IDToken != nil && *config.IDToken == "none" && safeOutputsAnyAuthorizationNeedsOIDC(config)
-}
-
-func safeOutputsAuthorizationNeedsOIDCForExecutor(config *SafeOutputsConfig, consolidated bool) bool {
-	if config == nil || templatableBoolIsTrue(config.Staged) {
-		return false
-	}
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "dispatch_repository" {
-			continue
-		}
-		if consolidated && (handler.ToolName == "upload_asset" || handler.ToolName == "upload_code_coverage") {
-			continue
-		}
-		if config.AuthorizationRequirements[handler.ToolName] != nil && isSafeOutputHandlerEnabledAndUnstaged(config, handler.StructField) {
-			return true
-		}
-	}
-	for name, script := range config.Scripts {
-		if config.AuthorizationRequirements[stringutil.NormalizeSafeOutputIdentifier(name)] != nil && !templatableBoolIsTrue(safeScriptAuthorizationStaged(script)) {
-			return true
-		}
-	}
-	for name, action := range config.Actions {
-		if config.AuthorizationRequirements[stringutil.NormalizeSafeOutputIdentifier(name)] != nil && !templatableBoolIsTrue(action.Staged) {
-			return true
-		}
-	}
-	if !consolidated {
-		for name, job := range config.Jobs {
-			if config.AuthorizationRequirements[stringutil.NormalizeSafeOutputIdentifier(name)] != nil && !templatableBoolIsTrue(job.Staged) {
-				return true
-			}
-		}
-	}
-	if config.DispatchRepository != nil {
-		for name, tool := range config.DispatchRepository.Tools {
-			if config.AuthorizationRequirements[stringutil.NormalizeSafeOutputIdentifier(name)] != nil && !templatableBoolIsTrue(tool.Staged) {
-				return true
-			}
-		}
-	}
-	for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey} {
-		if config.AuthorizationRequirements[name] != nil && config.AuthorizationCoverage[name] != "staged" {
-			return true
-		}
-	}
-	return false
-}
-
-func safeOutputAuthorizationExecutor(name string) string {
-	switch name {
-	case "upload_asset", "upload_artifact", "upload_code_coverage":
-		return authorizationExecutorStandalone
-	case "call_workflow":
-		return authorizationExecutorWorkflow
-	case requestContinuationAdmitAuthorization:
-		return authorizationExecutorQueue
-	default:
-		return authorizationExecutorManager
-	}
-}
-
-func addSafeOutputAuthorizationRuntimeConfig(target map[string]any, config *SafeOutputsConfig) {
-	if config == nil {
-		return
-	}
-	if config.Authorization != nil {
-		target["authorization"] = config.Authorization
-	}
-	for _, handler := range safeOutputHandlers {
-		if entry, ok := target[handler.ToolName].(map[string]any); ok && safeOutputAuthorizationEnabled(config) {
-			entry["builtin"] = safeOutputHandlerBuiltin(config, handler)
-			entry["authorization_executor"] = safeOutputAuthorizationExecutor(handler.ToolName)
-			if requirement := config.AuthorizationRequirements[handler.ToolName]; requirement != nil {
-				entry["authorization"] = requirement
-			}
-		}
-	}
-	for name, script := range config.Scripts {
-		addCustomAuthorizationRuntimeConfig(target, config, name, "script", safeScriptAuthorizationStaged(script))
-	}
-	for name, action := range config.Actions {
-		addCustomAuthorizationRuntimeConfig(target, config, name, "action", action.Staged)
-	}
-	for name, job := range config.Jobs {
-		addCustomAuthorizationRuntimeConfig(target, config, name, "job", job.Staged)
-	}
-	if dispatch, ok := target["dispatch_repository"].(map[string]any); ok && config.DispatchRepository != nil && safeOutputAuthorizationEnabled(config) {
-		if tools, ok := dispatch["tools"].(map[string]any); ok {
-			for name := range config.DispatchRepository.Tools {
-				if entry, ok := tools[name].(map[string]any); ok {
-					entry["builtin"] = false
-					entry["authorization_executor"] = "manager"
-					if requirement := config.AuthorizationRequirements[stringutil.NormalizeSafeOutputIdentifier(name)]; requirement != nil {
-						entry["authorization"] = requirement
-					}
-				}
-			}
-		}
-	}
-	addWorkflowLaunchAuthorizationConfig(target, config)
-	for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey} {
-		if entry, ok := target[name].(map[string]any); ok && config.Authorization != nil {
-			requirement := *config.Authorization
-			requirement.Source = "global"
-			entry["authorization"] = &requirement
-			entry["builtin"] = false
-			entry["authorization_executor"] = "manager"
-		}
-	}
-}
-
-func addWorkflowLaunchAuthorizationConfig(target map[string]any, config *SafeOutputsConfig) {
-	if entry, ok := target["call_workflow"].(map[string]any); ok && config.CallWorkflow != nil && config.AuthorizationRequirements["call_workflow"] != nil {
-		implementations := make(map[string]any)
-		for _, name := range config.CallWorkflow.Workflows {
-			path := config.CallWorkflow.WorkflowFiles[name]
-			if path == "" {
-				path = "./.github/workflows/" + name + ".lock.yml"
-			}
-			implementations[name] = map[string]any{
-				"path":          path,
-				"revision":      "${{ github.workflow_sha }}",
-				"repository_id": "${{ github.repository_id }}",
-			}
-		}
-		entry["workflow-implementations"] = implementations
-	}
-}
-
-func addCustomAuthorizationRuntimeConfig(target map[string]any, config *SafeOutputsConfig, name, executor string, staged *TemplatableBool) {
-	if !safeOutputAuthorizationEnabled(config) && staged == nil {
-		return
-	}
-	normalized := stringutil.NormalizeSafeOutputIdentifier(name)
-	entry, ok := target[name].(map[string]any)
-	if !ok {
-		entry, ok = target[normalized].(map[string]any)
-		if !ok {
-			entry = make(map[string]any)
-			target[normalized] = entry
-		}
-	}
-	entry["builtin"] = false
-	entry["authorization_executor"] = executor
-	if requirement := config.AuthorizationRequirements[normalized]; requirement != nil {
-		entry["authorization"] = requirement
-	}
-	if staged != nil {
-		entry["staged"] = authorizationStagedValue(staged)
-	}
-}
-
-func authorizationStagedValue(staged *TemplatableBool) any {
-	if staged == nil {
-		return false
-	}
-	if conditions.IsExpression(string(*staged)) {
-		return "${{ format('{0}', " + conditions.StripExpressionWrapper(string(*staged)) + ") == 'true' }}"
-	}
-	return templatableBoolIsTrue(staged)
 }
 
 // authorizationImplementationDigest fingerprints compiler-time configuration for authorization binding. Inputs must never contain resolved secret values or other low-entropy secrets: this unsalted SHA-256 digest provides no confidentiality. The fingerprint supports correlation, not proof of integrity.
@@ -649,9 +155,9 @@ func authorizationGateConfig(config *SafeOutputsConfig, name, executor string, i
 		"staged":         false,
 	}
 	if staged != nil {
-		value["staged"] = authorizationStagedValue(staged)
+		value["staged"] = safeoutputs.AuthorizationStagedValue(staged)
 	}
-	if templatableBoolIsTrue(config.Staged) {
+	if safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		value["staged"] = true
 	}
 	if phase != "" {

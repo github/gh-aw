@@ -4,11 +4,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
@@ -178,7 +178,7 @@ func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []s
 		return tools
 	}
 
-	for name := range configuredTools(safeOutputs) {
+	for name := range safeoutputs.ConfiguredTools(safeOutputs) {
 		tools = append(tools, name)
 	}
 	tools = append(tools, normalizedMapKeys(safeOutputs.Jobs)...)

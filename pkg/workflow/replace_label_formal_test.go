@@ -422,7 +422,7 @@ func TestFormalReplaceLabelRL011_MaxExpressionPreservedForRuntime(t *testing.T) 
 		},
 	}
 
-	require.NoError(t, validateSafeOutputsMax(config))
+	require.NoError(t, safeoutputs.ValidateSafeOutputsMax(config))
 	assert.Equal(t, "${{ inputs.max }}", *config.ReplaceLabel.Max)
 }
 
@@ -457,18 +457,6 @@ func TestFormalReplaceLabelP7_RequiredLabelsGate(t *testing.T) {
 func TestFormalReplaceLabelP8_TitlePrefixGate(t *testing.T) {
 	assert.True(t, formalTitlePrefixSatisfied("[BUG] crash on startup", "[BUG]"))
 	assert.False(t, formalTitlePrefixSatisfied("crash on startup", "[BUG]"))
-}
-
-func TestFormalReplaceLabelP9_StagedFlagOnConfig(t *testing.T) {
-
-	cfg := new(safeOutputDecoder).parseReplaceLabelConfig(map[string]any{
-		"replace-label": map[string]any{
-			"staged": true,
-		},
-	})
-	require.NotNil(t, cfg)
-	require.NotNil(t, cfg.Staged)
-	assert.Equal(t, "true", string(*cfg.Staged))
 }
 
 func TestFormalReplaceLabelP9_StagedHandlerResult(t *testing.T) {
@@ -612,14 +600,6 @@ func TestFormalCountGate(t *testing.T) {
 func TestFormalLabelSetComputation(t *testing.T) {
 	assert.Equal(t, []string{"bug", "done"}, formalComputeNewLabelSet([]string{"in-progress", "bug", "bug"}, "in-progress", "done"))
 	assert.Equal(t, []string{"bug", "done"}, formalComputeNewLabelSet([]string{"bug"}, "in-progress", "done"))
-}
-
-func TestFormalStagedMode(t *testing.T) {
-
-	cfg := new(safeOutputDecoder).parseReplaceLabelConfig(map[string]any{"replace-label": map[string]any{"staged": true}})
-	require.NotNil(t, cfg)
-	require.NotNil(t, cfg.Staged)
-	assert.Equal(t, "true", string(*cfg.Staged))
 }
 
 type formalRunReplaceLabelOpts struct {

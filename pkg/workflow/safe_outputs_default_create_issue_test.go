@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,7 +121,7 @@ func TestHasNonBuiltinSafeOutputsEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := hasNonBuiltinSafeOutputsEnabled(tt.config)
+			result := safeoutputs.HasNonBuiltinSafeOutputsEnabled(tt.config)
 			assert.Equal(t, tt.expected, result, "hasNonBuiltinSafeOutputsEnabled(%v)", tt.config)
 		})
 	}

@@ -35,20 +35,20 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 			requirement = &copy
 		}
 		executor, staged := inspectAuthorizationCustomExecutor(config, base)
-		if name == requestContinuationAdmitAuthorization {
-			executor = safeOutputAuthorizationExecutor(name)
+		if name == safeoutputs.RequestContinuationAdmitAuthorization {
+			executor = safeoutputs.SafeOutputAuthorizationExecutor(name)
 		}
-		staged = staged || templatableBoolIsTrue(config.Staged) || coverage == safeoutputs.CoverageStaged
-		builtin, local := nativeAuthorizationStatus(config, base)
-		staged = staged || templatableBoolIsTrue(local)
+		staged = staged || safeoutputs.TemplatableBoolIsTrue(config.Staged) || coverage == safeoutputs.CoverageStaged
+		builtin, local := safeoutputs.NativeAuthorizationStatus(config, base)
+		staged = staged || safeoutputs.TemplatableBoolIsTrue(local)
 		if config.DispatchRepository != nil {
 			for name, tool := range config.DispatchRepository.Tools {
 				if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-					staged = staged || templatableBoolIsTrue(tool.Staged)
+					staged = staged || safeoutputs.TemplatableBoolIsTrue(tool.Staged)
 				}
 			}
 		}
-		if base == commentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
+		if base == safeoutputs.CommentMemoryHandlerKey && data.EffectiveTools().Memory.Comment != nil {
 			staged = staged || data.EffectiveTools().Memory.Comment.IsStaged()
 		}
 		routes = append(routes, AuthorizationRoute{
@@ -61,23 +61,23 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 }
 
 func inspectAuthorizationCustomExecutor(config *SafeOutputsConfig, base string) (executor string, staged bool) {
-	executor = safeOutputAuthorizationExecutor(base)
+	executor = safeoutputs.SafeOutputAuthorizationExecutor(base)
 	for name, script := range config.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = authorizationExecutorScript
-			staged = staged || templatableBoolIsTrue(safeScriptAuthorizationStaged(script))
+			executor = safeoutputs.AuthorizationExecutorScript
+			staged = staged || safeoutputs.TemplatableBoolIsTrue(safeoutputs.SafeScriptAuthorizationStaged(script))
 		}
 	}
 	for name, action := range config.Actions {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = authorizationExecutorAction
-			staged = staged || templatableBoolIsTrue(action.Staged)
+			executor = safeoutputs.AuthorizationExecutorAction
+			staged = staged || safeoutputs.TemplatableBoolIsTrue(action.Staged)
 		}
 	}
 	for name, job := range config.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(name) == base {
-			executor = authorizationExecutorJob
-			staged = staged || templatableBoolIsTrue(job.Staged)
+			executor = safeoutputs.AuthorizationExecutorJob
+			staged = staged || safeoutputs.TemplatableBoolIsTrue(job.Staged)
 		}
 	}
 	return executor, staged

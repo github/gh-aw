@@ -385,9 +385,9 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
 
-func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, h safeOutputHandlerDescriptor) []PromptSection {
-	if h.typed.base(cfg) != nil {
-		sections = append(sections, PromptSection{Content: h.typed.promptFile, IsFile: true})
+func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, key string) []PromptSection {
+	if file := safeoutputs.PromptFile(cfg, key); file != "" {
+		sections = append(sections, PromptSection{Content: file, IsFile: true})
 	}
 	return sections
 }
@@ -414,7 +414,7 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	for _, budget := range compactToolBudgets(safeOutputs) {
+	for _, budget := range safeoutputs.CompactToolBudgets(safeOutputs) {
 		if len(budget.Targets) == 0 {
 			tools = append(tools, toolWithMaxBudget(budget.Name, budget.Max))
 			continue
@@ -489,7 +489,7 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	})
 
 	// File sections for tools with multi-step instructions
-	sections = appendHandlerPrompt(sections, safeOutputs, createPullRequestHandler)
+	sections = appendHandlerPrompt(sections, safeOutputs, "create-pull-request")
 	if safeoutputs.SteeringEnabled(safeOutputs) {
 		steeringContent := "<issue-steering>\nThe steering issue for this run is #${{ needs.activation.outputs.steering_issue_number }}.\n"
 		extractor := newExpressionExtractor(sink)
@@ -503,14 +503,14 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 		sections = append(sections, PromptSection{Content: steeringContent, IsFile: false, EnvVars: envVars})
 		sections = append(sections, PromptSection{Content: safeOutputsSteeringIssueFile, IsFile: true})
 	}
-	sections = appendHandlerPrompt(sections, safeOutputs, pushToPullRequestBranchHandler)
+	sections = appendHandlerPrompt(sections, safeOutputs, "push-to-pull-request-branch")
 	if commentMemory != nil {
 		sections = append(sections, PromptSection{Content: safeOutputsCommentMemoryFile, IsFile: true})
 	}
-	switch requestContinuationRoute(safeOutputs) {
-	case RequestContinuationRouteWorkqueue, RequestContinuationRouteIssue:
+	switch safeoutputs.RequestContinuationRoute(safeOutputs) {
+	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationQueueFile, IsFile: true})
-	case RequestContinuationRouteDispatch:
+	case safeoutputs.RequestContinuationRouteDispatch:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationDispatchFile, IsFile: true})
 	}
 	if safeOutputs.UploadAssets != nil {
@@ -521,7 +521,7 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	}
 	// Auto-injected create_issue special notice
 	if safeOutputs.AutoInjectedCreateIssue {
-		sections = appendHandlerPrompt(sections, safeOutputs, createIssueHandler)
+		sections = appendHandlerPrompt(sections, safeOutputs, "create-issue")
 	}
 
 	// Inline closing tag

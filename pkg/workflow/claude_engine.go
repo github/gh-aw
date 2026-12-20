@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var claudeLog = logger.New("workflow:claude_engine")
@@ -605,11 +606,11 @@ func claudeCopilotAPIKeyExport() string {
 // applyClaudeTimeoutEnvVars sets MCP/Bash timeout env vars derived from workflow config.
 func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *EngineRun) {
 	startupTimeoutMs := int(constants.DefaultMCPStartupTimeout / time.Millisecond)
-	if n := templatableIntValue(new(workflowData.ToolsStartupTimeout())); n > 0 {
+	if n := safeoutputs.TemplatableIntValue(new(workflowData.ToolsStartupTimeout())); n > 0 {
 		startupTimeoutMs = n * 1000
 	}
 	timeoutMs := int(constants.DefaultToolTimeout / time.Millisecond)
-	if n := templatableIntValue(new(workflowData.ToolsTimeout())); n > 0 {
+	if n := safeoutputs.TemplatableIntValue(new(workflowData.ToolsTimeout())); n > 0 {
 		timeoutMs = n * 1000
 	}
 	env["MCP_TIMEOUT"] = strconv.Itoa(startupTimeoutMs)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -136,7 +137,7 @@ func TestAzureDevOpsConnectorRejectsLegacyAndUnsupportedCapabilities(t *testing.
 		"ado-create-work-item", "ado-update-work-item", "ado-comment-on-work-item",
 		"ado-assign-work-item", "ado-link-work-items", "ado-upload-workitem-attachment",
 	} {
-		_, registered := safeOutputHandlersByKey[key]
+		registered := safeoutputs.IsHandlerKey(key)
 		assert.False(t, registered, "legacy provider output must not remain registered: %s", key)
 	}
 	catalog, err := WebhookCatalog()

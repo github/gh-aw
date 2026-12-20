@@ -7,18 +7,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var publishCodeCoverageLog = logger.New("workflow:publish_code_coverage")
-
-// defaultCodeCoverageWaitForProcessingTimeout is the default number of seconds
-// actions/upload-code-coverage waits for GitHub to finish processing an upload
-// before failing the step. Matches the action's own documented default.
-const defaultCodeCoverageWaitForProcessingTimeout = 160
 
 // codeCoverageStagingDirExpr is the GitHub Actions expression form of the staging directory
 // where the agent stages the coverage report file before calling the upload_code_coverage tool.
@@ -36,54 +30,6 @@ const codeCoverageDownloadPath = "/tmp/gh-aw/upload-code-coverage/"
 const SafeOutputsUploadCodeCoverageStagingArtifactName = "safe-outputs-upload-code-coverage"
 
 type UploadCodeCoverageConfig = model.UploadCodeCoverageConfig
-
-// parseUploadCodeCoverageConfig handles upload-code-coverage configuration
-func (c *safeOutputDecoder) parseUploadCodeCoverageConfig(outputMap map[string]any) *UploadCodeCoverageConfig {
-	configData, exists := outputMap["upload-code-coverage"]
-	if !exists {
-		return nil
-	}
-
-	// Explicit false disables upload-code-coverage (e.g. when passed via import-inputs)
-	if b, ok := configData.(bool); ok && !b {
-		publishCodeCoverageLog.Print("upload-code-coverage explicitly set to false, skipping")
-		return nil
-	}
-
-	publishCodeCoverageLog.Print("Parsing upload-code-coverage configuration")
-	trueVal := true
-	config := &UploadCodeCoverageConfig{
-		FailOnError:              &trueVal,
-		WaitForProcessingTimeout: defaultCodeCoverageWaitForProcessingTimeout,
-	}
-
-	if configMap, ok := configData.(map[string]any); ok {
-		if target, ok := configMap["target-ref"].(string); ok {
-			config.TargetRef = target
-		}
-		if failOnError, exists := configMap["fail-on-error"]; exists {
-			if b, ok := failOnError.(bool); ok {
-				config.FailOnError = &b
-			}
-		}
-
-		if timeout, exists := configMap["wait-for-processing-timeout"]; exists {
-			if timeoutInt, ok := typeutil.ParseIntValue(timeout); ok && timeoutInt >= 0 {
-				config.WaitForProcessingTimeout = timeoutInt
-			}
-		}
-
-		// Parse common base fields with default max of 1 (single coverage report per run)
-		safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)
-	} else if configData == nil {
-		// Handle null case ("upload-code-coverage:" with no value): use defaults, max 1
-		config.Max = defaultIntStr(1)
-	}
-
-	publishCodeCoverageLog.Printf("Parsed upload-code-coverage config: fail_on_error=%v, wait_for_processing_timeout=%d",
-		*config.FailOnError, config.WaitForProcessingTimeout)
-	return config
-}
 
 // generateSafeOutputsCodeCoverageStagingUpload generates a step in the main agent job that
 // uploads the upload-code-coverage staging directory (containing the coverage report file
@@ -135,7 +81,7 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 	}
 	permissions := tokenperms.NewContentsReadCodeQualityWritePRRead()
 	if data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil &&
-		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
+		safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadCodeCoverage") {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
 	steps, err := c.buildUploadCodeCoverageSteps(in.engines, data, permissions)
@@ -146,7 +92,7 @@ func (c *compilation) buildUploadCodeCoverageJob(in outputJobInputs, data *Workf
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 	var jobEnv map[string]string
-	if safeOutputAuthorizationEnabled(data.SafeOutputs) {
+	if safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath)
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)

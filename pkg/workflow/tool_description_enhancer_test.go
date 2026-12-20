@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestEnhanceToolDescriptionCreateIssueAllowedFieldsWildcard(t *testing.T) {
@@ -116,7 +118,7 @@ func TestEnhanceToolDescriptionCloseIssueAllowBodyTrue(t *testing.T) {
 func TestEnhanceToolDescriptionCloseDiscussionTargetRepo(t *testing.T) {
 	description := enhanceToolDescription("close_discussion", "Close a discussion.", &SafeOutputsConfig{
 		CloseDiscussions: &CloseDiscussionsConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(5)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(5)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{TargetRepoSlug: "myorg/myrepo"},
 		},
 	})
@@ -129,7 +131,7 @@ func TestEnhanceToolDescriptionCloseDiscussionTargetRepo(t *testing.T) {
 func TestEnhanceToolDescriptionAssignMilestoneTargetRepo(t *testing.T) {
 	description := enhanceToolDescription("assign_milestone", "Assign a milestone.", &SafeOutputsConfig{
 		AssignMilestone: &AssignMilestoneConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(5)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(5)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{TargetRepoSlug: "myorg/myrepo"},
 		},
 	})
@@ -142,7 +144,7 @@ func TestEnhanceToolDescriptionAssignMilestoneTargetRepo(t *testing.T) {
 func TestEnhanceToolDescriptionLinkSubIssueTargetRepo(t *testing.T) {
 	description := enhanceToolDescription("link_sub_issue", "Link a sub-issue.", &SafeOutputsConfig{
 		LinkSubIssue: &LinkSubIssueConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(5)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(5)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{TargetRepoSlug: "myorg/myrepo"},
 		},
 	})
@@ -155,7 +157,7 @@ func TestEnhanceToolDescriptionLinkSubIssueTargetRepo(t *testing.T) {
 func TestEnhanceToolDescriptionLinkSubIssueAllowedRepos(t *testing.T) {
 	description := enhanceToolDescription("link_sub_issue", "Link a sub-issue.", &SafeOutputsConfig{
 		LinkSubIssue: &LinkSubIssueConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(5)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(5)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{AllowedRepos: []string{"myorg/repo-a", "myorg/repo-b"}},
 		},
 	})
@@ -168,7 +170,7 @@ func TestEnhanceToolDescriptionLinkSubIssueAllowedRepos(t *testing.T) {
 func TestEnhanceToolDescriptionMarkPRReadyForReviewTargetRepo(t *testing.T) {
 	description := enhanceToolDescription("mark_pull_request_as_ready_for_review", "Mark PR as ready.", &SafeOutputsConfig{
 		MarkPullRequestAsReadyForReview: &MarkPullRequestAsReadyForReviewConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(10)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(10)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{TargetRepoSlug: "myorg/myrepo"},
 		},
 	})
@@ -181,7 +183,7 @@ func TestEnhanceToolDescriptionMarkPRReadyForReviewTargetRepo(t *testing.T) {
 func TestEnhanceToolDescriptionMarkPRReadyForReviewMaxCount(t *testing.T) {
 	description := enhanceToolDescription("mark_pull_request_as_ready_for_review", "Mark PR as ready.", &SafeOutputsConfig{
 		MarkPullRequestAsReadyForReview: &MarkPullRequestAsReadyForReviewConfig{
-			BaseSafeOutputConfig: BaseSafeOutputConfig{Max: defaultIntStr(3)},
+			BaseSafeOutputConfig: BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(3)},
 		},
 	})
 
@@ -193,7 +195,7 @@ func TestEnhanceToolDescriptionMarkPRReadyForReviewMaxCount(t *testing.T) {
 func TestEnhanceToolDescriptionSubmitPullRequestReviewTarget(t *testing.T) {
 	description := enhanceToolDescription("submit_pull_request_review", "Submit a PR review.", &SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(1)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(1)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{Target: "*"},
 		},
 	})
@@ -206,7 +208,7 @@ func TestEnhanceToolDescriptionSubmitPullRequestReviewTarget(t *testing.T) {
 func TestEnhanceToolDescriptionSubmitPullRequestReviewTargetRepo(t *testing.T) {
 	description := enhanceToolDescription("submit_pull_request_review", "Submit a PR review.", &SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
-			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: defaultIntStr(1)},
+			BaseSafeOutputConfig:   BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(1)},
 			SafeOutputTargetConfig: SafeOutputTargetConfig{TargetRepoSlug: "myorg/myrepo"},
 		},
 	})
@@ -249,7 +251,7 @@ func TestEnhanceToolDescriptionSubmitPullRequestReviewAllowedEvents(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			description := enhanceToolDescription("submit_pull_request_review", "Submit a PR review.", &SafeOutputsConfig{
 				SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
-					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: defaultIntStr(1)},
+					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(1)},
 					AllowedEvents:        tt.allowedEvents,
 				},
 			})
@@ -314,7 +316,7 @@ func TestEnhanceToolDescriptionNormalizeClosingKeywordsFalseAddComment(t *testin
 func TestEnhanceToolDescriptionAddCommentDoesNotDuplicateConstraintsMarker(t *testing.T) {
 	description := enhanceToolDescription("add_comment", "Add a comment. CONSTRAINTS: Input is limited to 524288 characters.", &SafeOutputsConfig{
 		AddComments: &AddCommentsConfig{
-			BaseSafeOutputConfig: BaseSafeOutputConfig{Max: defaultIntStr(3)},
+			BaseSafeOutputConfig: BaseSafeOutputConfig{Max: safeoutputs.DefaultIntStr(3)},
 		},
 	})
 	if strings.Count(description, "CONSTRAINTS:") != 1 {
@@ -344,19 +346,5 @@ func TestEnhanceToolDescriptionNormalizeClosingKeywordsFalseCreatePullRequest(t 
 	})
 	if strings.Contains(description, "Backtick-wrapped issue-closing keyword references") {
 		t.Fatalf("did not expect normalize-closing-keywords note when disabled, got: %s", description)
-	}
-}
-
-func TestAddCommentConstraintsNilConfig(t *testing.T) {
-	constraints := addCommentConstraints(nil)
-
-	want := []string{"Supports reply_to_id for discussion threading."}
-	if len(constraints) != len(want) {
-		t.Fatalf("expected %d constraint(s), got %d: %v", len(want), len(constraints), constraints)
-	}
-	for i, expected := range want {
-		if constraints[i] != expected {
-			t.Fatalf("constraint %d: expected %q, got %q", i, expected, constraints[i])
-		}
 	}
 }

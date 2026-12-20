@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
@@ -386,7 +387,7 @@ func buildAgentFailureReportingPolicyVars(data *WorkflowData) []string {
 			appendReportFailureEnvVar(false)
 			shouldIncludeCategoryFilters = false
 		default:
-			envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_FAILURE_REPORT_AS_ISSUE", templatableBoolPtrToStringPtr(data.SafeOutputs.ReportFailureAsIssue))...)
+			envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_FAILURE_REPORT_AS_ISSUE", safeoutputs.TemplatableBoolPtrToStringPtr(data.SafeOutputs.ReportFailureAsIssue))...)
 			shouldIncludeCategoryFilters = false
 		}
 		if shouldIncludeCategoryFilters {
@@ -745,7 +746,7 @@ func (c *compilation) buildConclusionReportFailedJobsStep(markdownPath string, d
 	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailedJobs != nil {
-		envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_REPORT_FAILED_JOBS", templatableBoolPtrToStringPtr(data.SafeOutputs.ReportFailedJobs))...)
+		envVars = append(envVars, buildTemplatableBoolEnvVar("GH_AW_REPORT_FAILED_JOBS", safeoutputs.TemplatableBoolPtrToStringPtr(data.SafeOutputs.ReportFailedJobs))...)
 	} else {
 		envVars = append(envVars, "          GH_AW_REPORT_FAILED_JOBS: \"true\"\n")
 	}

@@ -4,13 +4,13 @@
 
 ## Overview
 
-**Package decision ([#90579](https://github.com/github/gh-aw/issues/90579)).** Keep field rules, structured data normalization and collector validation settings in [safeoutputs](./safeoutputs/) so contributors can run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler selects outputs and constructs jobs. The package uses the shared model and conditions, not compiler callbacks.
+**Package decision ([#90579](https://github.com/github/gh-aw/issues/90579), [#90660](https://github.com/github/gh-aw/issues/90660)).** Register each built-in once in the [private catalog](./safeoutputs/safe_output_handlers.go). Keep decoding, selection, merging, validation, permissions, constraints and handler settings beside it. Run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler supplies resolved targets and protected files, emits diagnostics and constructs jobs. Custom and per-target tools are not static registrations.
 
 Decide access before supplying credentials. The catalog computes each selected handler's staged or live permissions. `safeoutputs` resolves inherited authorization and decides which grants apply to the job, shared App or handler App. An explicit token can fall back to the job token but must not expand the shared App's grant. Keep credential references, token minting and job-specific adjustments in the compiler.
 
 Build agent and trusted settings independently from the catalog. The agent receives tool limits, schema adjustments and the continuation route, but not credential references, trusted review settings, private destinations or hop policy. Only its copy neutralizes references to unavailable jobs. The publishing job keeps those references, per-tool credentials and the publishing footer. The compiler resolves engine files, checkout paths, queue scope and dynamic targets, recording missing workflow lookups as well as successful ones.
 
-Register built-in parsers as methods of `safeOutputDecoder`. Use `safeoutputs.ParseBase` for shared options. To report a configuration notice, append a `safeOutputNotice` with the unformatted message to the decoder's `notices`. Set `verboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
+Register built-in parsers as methods of `safeOutputDecoder`. Use `ParseBase` for shared options. To report a configuration notice, append a `Notice` with the unformatted message to the decoder's `notices`. Set `VerboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
 
 Import discovery ends when the compiler or doctor supplies ordered settings to `MergeSafeOutputs`. Capture authored keys after normalizing aliases but before applying defaults. An explicit main choice (including `false`) wins; an explicit import can replace an implicit default, but two unshadowed imports cannot supply the same handler.
 
@@ -246,7 +246,7 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 | `permissions.NewParserFromValue` | `func(permissionsValue any) *permissions.Parser` | Creates a parser from parsed YAML value |
 | `ValidatePermissions` | `func(*Permissions, ValidatableTool) *PermissionsValidationResult` | Validates permissions for a given tool |
 | `FormatValidationMessage` | `func(*PermissionsValidationResult, bool) string` | Formats a validation result as a human-readable message |
-| `ComputePermissionsForSafeOutputs` | `func(*SafeOutputsConfig) *Permissions` | Computes required permissions for safe-output types |
+| `safeoutputs.ComputePermissionsForSafeOutputs` | `func(*SafeOutputsConfig) *Permissions` | Computes required permissions for safe-output types |
 | `permissions.SortScopes` | `func([]PermissionScope)` | Sorts permission scopes alphabetically |
 
 #### Permissions Factory (common combinations)
@@ -320,9 +320,9 @@ and lowers selected capabilities into the runtime plan described in the
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `HasSafeOutputsEnabled` | `func(*SafeOutputsConfig) bool` | Returns whether any safe-output type is enabled |
-| `ParseTargetConfig` | `func(map[string]any) (SafeOutputTargetConfig, bool)` | Parses a target configuration block |
-| `ParseFilterConfig` | `func(map[string]any) SafeOutputFilterConfig` | Parses a filter configuration block |
-| `SafeOutputsConfigFromKeys` | `func([]string) *SafeOutputsConfig` | Creates a config from a list of type keys |
+| `safeoutputs.ParseTargetConfig` | `func(map[string]any) (SafeOutputTargetConfig, bool)` | Parses a target configuration block |
+| `safeoutputs.ParseFilterConfig` | `func(map[string]any) SafeOutputFilterConfig` | Parses a filter configuration block |
+| `safeoutputs.SafeOutputsConfigFromKeys` | `func([]string) *SafeOutputsConfig` | Creates a config from a list of type keys |
 
 #### Safe Output Tool Configuration Types
 
@@ -775,7 +775,7 @@ if err == nil {
 ### Compute permissions for safe outputs
 
 ```go
-perms := workflow.ComputePermissionsForSafeOutputs(safeOutputsConfig)
+perms := safeoutputs.ComputePermissionsForSafeOutputs(safeOutputsConfig)
 ```
 
 ### Resolve a workflow name

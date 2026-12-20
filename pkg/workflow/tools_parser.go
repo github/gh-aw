@@ -61,6 +61,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")
@@ -271,8 +272,8 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		if version := configMap["version"]; version != nil {
 			config.Version = fmt.Sprint(version)
 		}
-		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
-		config.Mounts = parseStringSliceAny(configMap["mounts"], toolsParserLog)
+		config.Args = safeoutputs.ParseStringSliceAny(configMap["args"], toolsParserLog)
+		config.Mounts = safeoutputs.ParseStringSliceAny(configMap["mounts"], toolsParserLog)
 		if features, ok := configMap["features"].(string); ok {
 			config.Features = &features
 		}
@@ -302,7 +303,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		}
 		if name, ok := toolsets.(string); ok {
 			config.Toolset = GitHubToolsets{GitHubToolset(name)}
-		} else if names := parseStringSliceAny(toolsets, toolsParserLog); names != nil {
+		} else if names := safeoutputs.ParseStringSliceAny(toolsets, toolsParserLog); names != nil {
 			config.Toolset = make(GitHubToolsets, 0, len(names))
 			for _, name := range names {
 				config.Toolset = append(config.Toolset, GitHubToolset(name))
@@ -317,7 +318,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		config.TokenBroker = sectionTokenBrokerEnabled(configMap)
 		if rawApp, exists := configMap["github-app"]; exists {
 			if appMap, ok := rawApp.(map[string]any); ok {
-				config.GitHubApp = parseAppConfig(appMap)
+				config.GitHubApp = safeoutputs.ParseAppConfig(appMap)
 			}
 		}
 
@@ -526,7 +527,7 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 		if mode, ok := configMap["mode"].(string); ok {
 			config.Mode = mode
 		}
-		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
+		config.Args = safeoutputs.ParseStringSliceAny(configMap["args"], toolsParserLog)
 		browsers := configMap["browsers"]
 		if entries, ok := browsers.([]any); ok {
 			for _, entry := range entries {
@@ -537,7 +538,7 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 				}
 			}
 		}
-		config.Browsers = parseStringSliceAny(browsers, toolsParserLog)
+		config.Browsers = safeoutputs.ParseStringSliceAny(browsers, toolsParserLog)
 
 		return config
 	}

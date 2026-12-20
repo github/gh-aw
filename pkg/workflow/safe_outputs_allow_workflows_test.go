@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,7 +79,7 @@ func TestAllowWorkflowsPermission(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			permissions := ComputePermissionsForSafeOutputs(tt.safeOutputs)
+			permissions := safeoutputs.ComputePermissionsForSafeOutputs(tt.safeOutputs)
 			require.NotNil(t, permissions, "Permissions should not be nil")
 
 			level, ok := permissions.GetExplicit(PermissionWorkflows)

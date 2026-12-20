@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -270,7 +271,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 			handlerConfig, err := strconv.Unquote(strings.TrimSpace(quoted))
 			require.NoError(t, err)
 
-			wrappedExpression := wrapExpressionWithToJSON(expression)
+			wrappedExpression := safeoutputs.WrapExpressionWithToJSON(expression)
 			for name, configJSON := range map[string]string{"handler manager": handlerConfig, "MCP": mcpConfig} {
 				t.Run(name, func(t *testing.T) {
 					require.Contains(t, configJSON, `"protected_files_policy":`+wrappedExpression)

@@ -48,14 +48,14 @@ package workflow
 import (
 	"fmt"
 	"maps"
-	"strconv"
-
 	"slices"
+	"strconv"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var mcpEnvironmentLog = logger.New("workflow:mcp_environment")
@@ -99,7 +99,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 			mcpEnvironmentLog.Print("Using GitHub App token from agent job step for GitHub MCP server (overrides custom and default tokens)")
 			tokenExpression := "${{ steps.github-mcp-app-token.outputs.token }}"
 			if appMap, ok := toolConfig["github-app"].(map[string]any); ok {
-				if appConfig := parseAppConfig(appMap); appConfig.ShouldIgnoreMissingKey() {
+				if appConfig := safeoutputs.ParseAppConfig(appMap); appConfig.ShouldIgnoreMissingKey() {
 					customGitHubToken := getGitHubToken(toolConfig)
 					tokenExpression = combineTokenExpressions(tokenExpression, resolveGitHubToken(customGitHubToken))
 				}

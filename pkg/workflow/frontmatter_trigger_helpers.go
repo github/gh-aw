@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var frontmatterTriggerLog = logger.New("workflow:frontmatter_trigger_helpers")
@@ -38,7 +39,7 @@ func normalizeStringOrStringSlice(raw any) []string {
 	if s, ok := raw.(string); ok {
 		return []string{s}
 	}
-	return parseStringSliceAny(raw, nil)
+	return safeoutputs.ParseStringSliceAny(raw, nil)
 }
 
 // validDeploymentStatusStates is the exhaustive list of state values that GitHub

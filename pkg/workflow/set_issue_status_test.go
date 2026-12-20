@@ -16,59 +16,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSetIssueStatusConfig(t *testing.T) {
-	assert.Nil(t, new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{}))
-	config := new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{"set-issue-status": nil})
-	require.NotNil(t, config)
-	assert.False(t, config.AllowClose)
-	assert.False(t, config.AllowReopen)
-
-	config = new(safeOutputDecoder).parseSetIssueStatusConfig(map[string]any{"set-issue-status": map[string]any{
-		"allowed": []any{"In progress", 12}, "allow-close": true, "allow-reopen": true,
-		"target": "*", "target-repo": "owner/repo", "allowed-repos": []any{"other/repo"},
-		"required-labels": []any{"triaged"}, "required-title-prefix": "[work]", "max": 7,
-	}})
-	require.NotNil(t, config)
-	assert.Equal(t, []any{"In progress", uint64(12)}, config.Allowed)
-	assert.True(t, config.AllowClose)
-	assert.True(t, config.AllowReopen)
-	assert.Equal(t, "*", config.Target)
-	assert.Equal(t, "owner/repo", config.TargetRepoSlug)
-	assert.Equal(t, []string{"other/repo"}, config.AllowedRepos)
-	assert.Equal(t, []string{"triaged"}, config.RequiredLabels)
-	assert.Equal(t, "[work]", config.RequiredTitlePrefix)
-	assert.Equal(t, "7", *config.Max)
-
-	built := runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{SetIssueStatus: config})
-	assert.Equal(t, true, built["allow_close"])
-	assert.Equal(t, true, built["allow_reopen"])
-	assert.Equal(t, config.Allowed, built["allowed"])
-	assert.Equal(t, config.RequiredLabels, built["required_labels"])
-	assert.Equal(t, config.AllowedRepos, built["allowed_repos"])
-	assert.Equal(t, "owner/repo", built["target-repo"])
-	assert.Nil(t, runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{}))
-	defaults := runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{SetIssueStatus: &SetIssueStatusConfig{}})
-	assert.Equal(t, false, defaults["allow_close"])
-	assert.Equal(t, false, defaults["allow_reopen"])
-	assert.NotContains(t, defaults, "allowed")
-}
-
 func TestSetIssueStatusRegistration(t *testing.T) {
 	config := &SetIssueStatusConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("3")}}
 	outputs := &SafeOutputsConfig{SetIssueStatus: config}
 	assert.True(t, HasSafeOutputsEnabled(outputs))
-	assert.True(t, hasNonBuiltinSafeOutputsEnabled(outputs))
+	assert.True(t, safeoutputs.HasNonBuiltinSafeOutputsEnabled(outputs))
 	assert.Contains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: outputs}), "set_issue_status")
-	assert.Equal(t, "set_issue_status", safeOutputFieldMapping["SetIssueStatus"])
-	descriptor, ok := getSafeOutputHandlerByKey("set-issue-status")
-	require.True(t, ok)
-	assert.Equal(t, "SetIssueStatus", descriptor.StructField)
-	assert.NotNil(t, descriptor.NewConfig())
-	assert.Equal(t, permissions.NewIssuesWrite(), descriptor.PermissionBuilder(outputs))
+	assert.NotNil(t, safeoutputs.SafeOutputsConfigFromKeys([]string{"set-issue-status"}).SetIssueStatus)
+	assert.Equal(t, permissions.NewIssuesWrite(), safeoutputs.ComputePermissionsForSafeOutputs(outputs))
 	config.Staged = templatableBoolPtr("true")
 	stagedPermissions := permissions.New()
 	stagedPermissions.Set(PermissionIssues, PermissionRead)
-	assert.Equal(t, stagedPermissions, descriptor.PermissionBuilder(outputs))
+	assert.Equal(t, stagedPermissions, safeoutputs.ComputePermissionsForSafeOutputs(outputs))
 	config.Staged = nil
 
 	var prompt strings.Builder
@@ -89,14 +48,14 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	require.ErrorContains(t, validateSafeOutputsTarget(outputs), "set-issue-status")
 	config.Target = ""
 	config.Max = strPtr("0")
-	assert.Error(t, validateSafeOutputsMax(outputs))
+	assert.Error(t, safeoutputs.ValidateSafeOutputsMax(outputs))
 }
 
 func TestCreateIssuePlanningStatusConfig(t *testing.T) {
 	for _, status := range []any{"In progress", 12} {
-		config := new(safeOutputDecoder).parseCreateIssuesConfig(map[string]any{"create-issue": map[string]any{
+		config := decodedConfig(map[string]any{"create-issue": map[string]any{
 			"planning-status": status, "allowed-statuses": []any{"In progress", 12},
-		}})
+		}}).CreateIssues
 		require.NotNil(t, config)
 		require.NotNil(t, config.PlanningStatus)
 		require.Len(t, config.AllowedStatuses, 2)

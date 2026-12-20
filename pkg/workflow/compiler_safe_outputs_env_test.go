@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -547,7 +548,7 @@ func TestStagedFlagForAllHandlerTypes(t *testing.T) {
 
 	// One sub-test per field registered in safeOutputFieldMapping.
 	// Each sub-test sets staged:true + that one handler, and verifies the env var is emitted.
-	for fieldName := range safeOutputFieldMapping {
+	for _, fieldName := range safeoutputs.SortedFieldNames() {
 		t.Run(fieldName, func(t *testing.T) {
 			f, ok := soType.FieldByName(fieldName)
 			require.True(t, ok, "safeOutputFieldMapping references field %q which does not exist in SafeOutputsConfig", fieldName)

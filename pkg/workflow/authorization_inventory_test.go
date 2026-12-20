@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,16 +43,16 @@ func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 		}
 		for _, name := range []string{
 			"create_issue", "upload_asset", "call_workflow", "call_workflow:launch:worker",
-			"request_continuation", requestContinuationAdmitAuthorization,
+			"request_continuation", safeoutputs.RequestContinuationAdmitAuthorization,
 			"custom", "custom:prepare_claim_adapter", "publish", "notify",
-			commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey,
+			safeoutputs.CommentMemoryHandlerKey, safeoutputs.LedgerMutationHandlerKey, "ledger_append", safeoutputs.LedgerRequestCompactionHandlerKey,
 		} {
 			route, exists := routes[name]
 			require.True(t, exists, name)
 			require.False(t, route.Exempt, name)
 			require.Equal(t, authorized, route.Authorization != nil, name)
 		}
-		admission := routes[requestContinuationAdmitAuthorization]
+		admission := routes[safeoutputs.RequestContinuationAdmitAuthorization]
 		require.Equal(t, "queue", admission.Executor)
 		if authorized {
 			require.Equal(t, "queue", admission.Coverage)

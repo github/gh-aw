@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -501,7 +502,7 @@ func TestHasAnySafeOutputEnabledWithActions(t *testing.T) {
 			"my-action": {Uses: "owner/repo@v1"},
 		},
 	}
-	assert.True(t, hasAnySafeOutputEnabled(config), "Should detect actions as enabled safe outputs")
+	assert.True(t, safeoutputs.HasAnySafeOutputEnabled(config), "Should detect actions as enabled safe outputs")
 }
 
 // TestHasNonBuiltinSafeOutputsEnabledWithActions verifies Actions count as non-builtin
@@ -511,7 +512,7 @@ func TestHasNonBuiltinSafeOutputsEnabledWithActions(t *testing.T) {
 			"my-action": {Uses: "owner/repo@v1"},
 		},
 	}
-	assert.True(t, hasNonBuiltinSafeOutputsEnabled(config), "Actions should count as non-builtin safe outputs")
+	assert.True(t, safeoutputs.HasNonBuiltinSafeOutputsEnabled(config), "Actions should count as non-builtin safe outputs")
 }
 
 // TestActionOutputKey verifies the output key naming convention

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // generateRuntimeAndWorkspaceSetupSteps emits runtime setup steps, the gh-aw temp directory
@@ -363,7 +364,7 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 	// token directly via its `github-token:` input, so embedding it here would be redundant
 	// and could embed a secret or context expression into the YAML shell script body.
 	delete(cfg, "github-token")
-	configMap := map[string]any{commentMemoryHandlerKey: cfg}
+	configMap := map[string]any{safeoutputs.CommentMemoryHandlerKey: cfg}
 	jsonBytes, err := json.Marshal(configMap)
 	if err != nil {
 		compilerYamlLog.Printf("Warning: failed to marshal comment-memory config: %v", err)

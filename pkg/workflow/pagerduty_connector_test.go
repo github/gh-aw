@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,7 +49,7 @@ func TestPagerDutyConnectorLocalImportConsumer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			compiler, data, path, err := parsePagerDutySource(t, consumer)
 			require.NoError(t, err)
-			require.Equal(t, staged, templatableBoolIsTrue(data.SafeOutputs.Staged))
+			require.Equal(t, staged, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 			config := data.Connectors.Resolved["pagerduty"]
 			require.NotNil(t, config)
 			require.Nil(t, config.Context)

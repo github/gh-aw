@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -59,7 +60,7 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 			return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", name)
 		}
 	}
-	if _, builtin := lookupSafeOutputTool(config.Name); builtin || config.Name == reportIncompleteIssueHandlerName {
+	if safeoutputs.IsHandlerTool(config.Name) || config.Name == safeoutputs.ReportIncompleteIssueHandlerName {
 		return fmt.Errorf("tools.work-queue.memory.name: %q conflicts with a built-in output", config.Name)
 	}
 	script, adapter, err := buildWorkQueueMemoryPreparation(config)

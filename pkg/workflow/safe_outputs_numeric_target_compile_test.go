@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -110,13 +111,13 @@ strict: false
 
 func TestNormalizeTargetString(t *testing.T) {
 	for _, target := range []string{"123", "#123"} {
-		require.Equal(t, "123", normalizeTargetString(target))
+		require.Equal(t, "123", safeoutputs.NormalizeTargetString(target))
 	}
 	for _, target := range []string{"", "triggering", "*", "${{ inputs.pr_number }}"} {
-		require.Equal(t, target, normalizeTargetString(target))
+		require.Equal(t, target, safeoutputs.NormalizeTargetString(target))
 	}
 	for _, target := range []string{"#0", "#0123", "#123.5", "#triggering", "##123", "#123oops"} {
-		require.Equal(t, target, normalizeTargetString(target))
-		require.Error(t, validateTargetValue("push-to-pull-request-branch", normalizeTargetString(target)))
+		require.Equal(t, target, safeoutputs.NormalizeTargetString(target))
+		require.Error(t, validateTargetValue("push-to-pull-request-branch", safeoutputs.NormalizeTargetString(target)))
 	}
 }

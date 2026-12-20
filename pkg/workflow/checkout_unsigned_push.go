@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var literalPushRepository = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$`)
@@ -37,13 +38,13 @@ func unsignedPRPushTargets(outputs *SafeOutputsConfig) map[string]bool {
 		if pr.GitHubToken != "" {
 			return nil
 		}
-		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
+		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
 	}
 	if pr := outputs.PushToPullRequestBranch; pr != nil {
 		if pr.GitHubToken != "" {
 			return nil
 		}
-		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, isHandlerStaged(templatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
+		addTarget(pr.SignedCommits, pr.TargetRepoSlug, pr.HeadRepoSlug, pr.HeadGitHubToken, pr.AllowedRepos, safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(outputs.Staged), pr.Staged), pr.AllowWorkflows)
 	}
 	return targets
 }
