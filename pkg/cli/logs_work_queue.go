@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var workQueueControlSummaryPattern = regexp.MustCompile(`^Work queue controls: [a-z_]{1,32}; [0-9]{1,9} receipts$`)
@@ -55,7 +55,7 @@ func extractWorkQueueReport(runDir string) (*WorkQueueReport, error) {
 			Version int `json:"version"`
 		}
 		if err = json.Unmarshal(data, &header); err == nil {
-			if header.Version != workqueue.Version {
+			if header.Version != protocol.Version {
 				report.Snapshot = &WorkQueueSnapshot{Version: header.Version}
 			} else {
 				finishPath := filepath.Join(runDir, workQueueFinishFile)
@@ -66,7 +66,7 @@ func extractWorkQueueReport(runDir string) (*WorkQueueReport, error) {
 				defer cancel()
 				replay, replayErr := replayCurrentWorkQueueSnapshot(ctx, data, finishPath, nil)
 				if replayErr != nil {
-					if workqueue.ErrorCode(replayErr) == "finish_intents_invalid" {
+					if protocol.ErrorCode(replayErr) == "finish_intents_invalid" {
 						return nil, replayErr
 					}
 					return nil, fmt.Errorf("failed to read work queue snapshot: %w", replayErr)
@@ -101,7 +101,7 @@ func parseWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
 	if err := json.Unmarshal(data, &header); err != nil {
 		return nil, err
 	}
-	if header.Version != workqueue.Version {
+	if header.Version != protocol.Version {
 		return &WorkQueueSnapshot{Version: header.Version}, nil
 	}
 	return parseCurrentWorkQueueSnapshot(data)

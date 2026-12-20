@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -26,7 +27,7 @@ func rpcFailureNote(_ context.Context, runtime *runtime, request json.RawMessage
 	}
 	list, ok := input.Messages.Value.([]any)
 	if input.ClaimHandle == nil || !ok {
-		return nil, queueError("request_invalid", "finish.failure-note requires claim_handle and messages")
+		return nil, protocol.QueueError("request_invalid", "finish.failure-note requires claim_handle and messages")
 	}
 	staged, err := stageFailureNote(*input.ClaimHandle, list, cmp.Or(input.File, failureNotesPath(runtime.Env)))
 	return map[string]bool{"staged": staged}, err
@@ -58,7 +59,7 @@ func snapshotShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projection, err := SerializeProjection(snapshot.projection)
+			projection, err := protocol.SerializeProjection(snapshot.projection)
 			if err != nil {
 				return err
 			}
@@ -69,7 +70,7 @@ func snapshotShowCommand() *cobra.Command {
 			if snapshot.envelope.Worker != nil {
 				worker = snapshot.envelope.Worker
 			}
-			output, err := json.Marshal(map[string]any{"version": Version, "sha": sha, "role": snapshot.envelope.Role, "worker": worker, "projection": json.RawMessage(projection), "stats": snapshot.projection.Stats})
+			output, err := json.Marshal(map[string]any{"version": protocol.Version, "sha": sha, "role": snapshot.envelope.Role, "worker": worker, "projection": json.RawMessage(projection), "stats": snapshot.projection.Stats})
 			if err != nil {
 				return err
 			}

@@ -1,0 +1,530 @@
+{
+  "version": 6,
+  "fileName": "work-queue.jsonl",
+  "defaultBranch": "work-queue",
+  "limits": {
+    "payloadBytes": 16384,
+    "operationsPerCommit": 256,
+    "graphNodes": 4096,
+    "predecessors": 64,
+    "assignmentBytes": 49152,
+    "effectsBytes": 4096,
+    "ledgerBytes": 67108864,
+    "checkpointAfterLines": 512,
+    "maxPendingWork": 4096,
+    "retainedRequests": 4096,
+    "casAttempts": 8,
+    "deadlineMinutesMax": 525600,
+    "continuationMessageBytes": 16384,
+    "continuationRemainingMax": 15,
+    "steerMessageBytes": 1024,
+    "steerMessages": 8,
+    "cancellationMessageBytes": 1024,
+    "maxSafeInteger": 9007199254740991
+  },
+  "enums": {
+    "ClaimCancellationReason": [
+      "worker_failed",
+      "worker_terminated",
+      "launch_failed",
+      "run_terminal",
+      "run_missing",
+      "operator"
+    ],
+    "ContinuationRoute": [
+      "workqueue",
+      "issue"
+    ],
+    "IssueCondition": [
+      "completed",
+      "closed",
+      "approved"
+    ],
+    "ObservationState": [
+      "ready",
+      "waiting",
+      "failed",
+      "unknown"
+    ],
+    "OperationKind": [
+      "Work",
+      "Observation",
+      "Claim",
+      "Dispatch",
+      "Bound",
+      "Completion",
+      "ClaimCancellation",
+      "WorkCancellation",
+      "Release",
+      "Checkpoint",
+      "TrackerLink",
+      "TrackerUpdate",
+      "WorkSteer"
+    ],
+    "PullRequestCondition": [
+      "merged"
+    ],
+    "ReleaseReason": [
+      "launch_failed",
+      "worker_terminated",
+      "run_terminal",
+      "run_missing",
+      "operator"
+    ],
+    "RequestKind": [
+      "submit",
+      "dispatch_next",
+      "launch",
+      "bind",
+      "finish",
+      "release",
+      "cancel_work",
+      "checkpoint",
+      "tracker_link",
+      "migrate"
+    ],
+    "Role": [
+      "administrator",
+      "producer",
+      "dispatcher",
+      "worker",
+      "reconciler",
+      "projector",
+      "observer"
+    ],
+    "WorkCancellationReason": [
+      "attempts_exhausted",
+      "operator",
+      "tracker_closed",
+      "worker_contract_obsolete",
+      "deadline_exceeded",
+      "dependency_failed"
+    ]
+  },
+  "records": {
+    "Actor": {
+      "required": [
+        "role",
+        "repository"
+      ],
+      "optional": [
+        "workflow",
+        "run_id",
+        "run_attempt"
+      ]
+    },
+    "Assignment": {
+      "required": [
+        "dispatch_id",
+        "claims"
+      ],
+      "optional": []
+    },
+    "AssignmentClaim": {
+      "required": [
+        "handle",
+        "claim_id",
+        "work_id",
+        "work",
+        "result_refs"
+      ],
+      "optional": [
+        "continuation",
+        "steering"
+      ]
+    },
+    "BoundOperation": {
+      "required": [
+        "kind",
+        "dispatch_id",
+        "run_id",
+        "run_attempt"
+      ],
+      "optional": []
+    },
+    "CancelWorkParameters": {
+      "required": [
+        "work_ids",
+        "reason"
+      ],
+      "optional": []
+    },
+    "CheckpointOperation": {
+      "required": [
+        "kind",
+        "prior_tip",
+        "state"
+      ],
+      "optional": []
+    },
+    "CheckpointParameters": {
+      "required": [
+        "prior_tip"
+      ],
+      "optional": []
+    },
+    "ClaimCancellationOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "claim_id",
+        "reason"
+      ],
+      "optional": [
+        "message"
+      ]
+    },
+    "ClaimOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "claim_id",
+        "dispatch_id",
+        "handle"
+      ],
+      "optional": []
+    },
+    "ClaimState": {
+      "required": [
+        "claim_id",
+        "work_id",
+        "dispatch_id",
+        "handle",
+        "state",
+        "commit_id",
+        "request_id"
+      ],
+      "optional": [
+        "attempt",
+        "terminal_commit_id",
+        "cancellation_reason",
+        "cancellation_message",
+        "effects",
+        "tracker_update"
+      ]
+    },
+    "CompletionOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "claim_id",
+        "dispatch_id",
+        "claim_handle",
+        "effects"
+      ],
+      "optional": []
+    },
+    "Decision": {
+      "required": [
+        "operations",
+        "dispatches",
+        "reason"
+      ],
+      "optional": []
+    },
+    "DispatchIDParameters": {
+      "required": [
+        "dispatch_id"
+      ],
+      "optional": []
+    },
+    "DispatchOperation": {
+      "required": [
+        "kind",
+        "dispatch_id",
+        "state",
+        "run_id",
+        "revision"
+      ],
+      "optional": []
+    },
+    "DispatchParameters": {
+      "required": [
+        "pool",
+        "max_claims",
+        "max_dispatches",
+        "concurrency",
+        "profiles"
+      ],
+      "optional": []
+    },
+    "DispatchProfile": {
+      "required": [
+        "workflow"
+      ],
+      "optional": []
+    },
+    "DispatchState": {
+      "required": [
+        "dispatch_id",
+        "request_id",
+        "commit_id",
+        "pool",
+        "worker_profile",
+        "workflow",
+        "reserved_by",
+        "state",
+        "run",
+        "launch",
+        "claims"
+      ],
+      "optional": []
+    },
+    "ExternalEdge": {
+      "required": [
+        "kind",
+        "resource",
+        "condition"
+      ],
+      "optional": []
+    },
+    "LaunchRecord": {
+      "required": [
+        "run_id",
+        "revision"
+      ],
+      "optional": []
+    },
+    "ObservationOperation": {
+      "required": [
+        "kind",
+        "observation_id",
+        "resource",
+        "condition",
+        "state"
+      ],
+      "optional": [
+        "state_reason",
+        "merged",
+        "merge_commit",
+        "approved_by"
+      ]
+    },
+    "Position": {
+      "required": [
+        "commit",
+        "operation"
+      ],
+      "optional": []
+    },
+    "ProjectionRecord": {
+      "required": [
+        "repository",
+        "tip",
+        "commits",
+        "works",
+        "claims",
+        "dispatches",
+        "observations",
+        "requests",
+        "work_creators"
+      ],
+      "optional": []
+    },
+    "QueueCommit": {
+      "required": [
+        "version",
+        "id",
+        "previous",
+        "request",
+        "actor",
+        "at",
+        "operations"
+      ],
+      "optional": []
+    },
+    "ReleaseOperation": {
+      "required": [
+        "kind",
+        "dispatch_id",
+        "reason"
+      ],
+      "optional": []
+    },
+    "ReleaseParameters": {
+      "required": [
+        "dispatch_id",
+        "reason"
+      ],
+      "optional": []
+    },
+    "Replacement": {
+      "required": [
+        "work_id"
+      ],
+      "optional": []
+    },
+    "Request": {
+      "required": [
+        "id",
+        "kind",
+        "parameters"
+      ],
+      "optional": []
+    },
+    "Resource": {
+      "required": [
+        "kind",
+        "host",
+        "repository",
+        "repository_id",
+        "resource_id",
+        "number"
+      ],
+      "optional": []
+    },
+    "ResultReference": {
+      "required": [
+        "work_id",
+        "result_commit_id",
+        "descriptor"
+      ],
+      "optional": []
+    },
+    "RunBinding": {
+      "required": [
+        "run_id",
+        "run_attempt"
+      ],
+      "optional": []
+    },
+    "Stats": {
+      "required": [
+        "work",
+        "available",
+        "claimed",
+        "completed",
+        "cancelled",
+        "claims",
+        "dispatches",
+        "transactions",
+        "nodes"
+      ],
+      "optional": []
+    },
+    "TrackerLinkOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "tracker"
+      ],
+      "optional": [
+        "claim_id"
+      ]
+    },
+    "TrackerLinkParameters": {
+      "required": [
+        "operations"
+      ],
+      "optional": []
+    },
+    "TrackerUpdateOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "update_id"
+      ],
+      "optional": [
+        "claim_id"
+      ]
+    },
+    "WorkCancellationOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "reason"
+      ],
+      "optional": [
+        "claim_id"
+      ]
+    },
+    "WorkContinuation": {
+      "required": [
+        "route",
+        "message",
+        "remaining"
+      ],
+      "optional": []
+    },
+    "WorkDefinition": {
+      "required": [
+        "kind",
+        "work_id",
+        "graph_id",
+        "node_key",
+        "pool",
+        "priority",
+        "worker_profile",
+        "payload",
+        "depends_on"
+      ],
+      "optional": [
+        "subject",
+        "tracker",
+        "replacement_of",
+        "continuation",
+        "deadline"
+      ]
+    },
+    "WorkEdge": {
+      "required": [
+        "kind",
+        "work_id"
+      ],
+      "optional": []
+    },
+    "WorkIDsParameters": {
+      "required": [
+        "work_ids"
+      ],
+      "optional": []
+    },
+    "WorkState": {
+      "required": [
+        "kind",
+        "work_id",
+        "graph_id",
+        "node_key",
+        "pool",
+        "priority",
+        "worker_profile",
+        "payload",
+        "depends_on",
+        "state",
+        "position",
+        "attempts",
+        "admitted_at"
+      ],
+      "optional": [
+        "subject",
+        "tracker",
+        "replacement_of",
+        "continuation",
+        "deadline",
+        "claim_id",
+        "completion_id",
+        "effects",
+        "cancellation_reason",
+        "cancellation_commit_id",
+        "tracker_update",
+        "steering"
+      ]
+    },
+    "WorkSteerOperation": {
+      "required": [
+        "kind",
+        "work_id",
+        "comment_id",
+        "message"
+      ],
+      "optional": []
+    },
+    "WorkSteering": {
+      "required": [
+        "comment_id",
+        "message"
+      ],
+      "optional": []
+    }
+  }
+}

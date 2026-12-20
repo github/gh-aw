@@ -8,6 +8,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
@@ -107,8 +109,8 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	for name, pool := range wire.Pools {
 		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
 		if len(pool.Deadline) > 0 {
-			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > deadlineMinutesMax {
-				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, deadlineMinutesMax)
+			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > protocol.DeadlineMinutesMax {
+				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, protocol.DeadlineMinutesMax)
 			}
 		}
 		pools[name] = decoded
@@ -154,7 +156,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 			return errors.New("policy_invalid: orphaned_after_days must be an integer in 1..3650")
 		}
 	}
-	if !repositoryPattern.MatchString(env.EffectScope) {
+	if !protocol.RepositoryPattern.MatchString(env.EffectScope) {
 		return errors.New("policy_invalid: effect_scope must be owner/name")
 	}
 	if len(env.Workers) == 0 || len(env.Workers) > 256 {
@@ -184,8 +186,8 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.Mode != "" && pool.Mode != ModeProject {
 			return fmt.Errorf("policy_invalid: pool %s mode must be project when set", name)
 		}
-		if pool.Deadline < 0 || pool.Deadline > deadlineMinutesMax {
-			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, deadlineMinutesMax)
+		if pool.Deadline < 0 || pool.Deadline > protocol.DeadlineMinutesMax {
+			return fmt.Errorf("policy_invalid: pool %s deadline must be in 0..%d", name, protocol.DeadlineMinutesMax)
 		}
 	}
 	return nil
@@ -231,7 +233,7 @@ func poolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
 			return pool, nil
 		}
 	}
-	return PoolEnv{}, queueError("pool_invalid", "pool %s is not configured", name)
+	return PoolEnv{}, protocol.QueueError("pool_invalid", "pool %s is not configured", name)
 }
 
 // policyAllowsWorker reports whether policy still routes pool to worker id.

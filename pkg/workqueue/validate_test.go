@@ -3,6 +3,8 @@ package workqueue
 import (
 	"testing"
 	"unicode"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // TestIsSpaceMatchesBothFormerSets pins isSpace to the two white-space sets it
@@ -14,8 +16,8 @@ func TestIsSpaceMatchesBothFormerSets(t *testing.T) {
 		return r == '\uFEFF' || unicode.Is(unicode.Zs, r) || r == '\t' || r == '\n' || r == '\v' || r == '\f' || r == '\r' || r == '\u2028' || r == '\u2029'
 	}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if isSpace(r) != regexpSpace(r) || isSpace(r) != trimSpace(r) {
-			t.Fatalf("U+%04X: isSpace=%v, former sets %v and %v", r, isSpace(r), regexpSpace(r), trimSpace(r))
+		if protocol.IsSpace(r) != regexpSpace(r) || protocol.IsSpace(r) != trimSpace(r) {
+			t.Fatalf("U+%04X: isSpace=%v, former sets %v and %v", r, protocol.IsSpace(r), regexpSpace(r), trimSpace(r))
 		}
 	}
 }

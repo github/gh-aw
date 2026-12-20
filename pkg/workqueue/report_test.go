@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,31 +58,31 @@ var adversarialInputs = map[string]string{
 }
 
 // adversarialCards places one adversarial string in each ledger-origin field of a card.
-func adversarialCards(value string) map[string]func() (*WorkState, issueCardView) {
+func adversarialCards(value string) map[string]func() (*protocol.WorkState, issueCardView) {
 	view := issueCardView{Repository: "owner/repo", Branch: "work-queue", MaxAttempts: 3}
 	payload := func(field string) json.RawMessage {
 		data, _ := json.Marshal(map[string]string{field: value})
 		return data
 	}
-	return map[string]func() (*WorkState, issueCardView){
-		"title": func() (*WorkState, issueCardView) {
-			return issueTestWork(func(w *WorkState) { w.Payload = payload("title") }), view
+	return map[string]func() (*protocol.WorkState, issueCardView){
+		"title": func() (*protocol.WorkState, issueCardView) {
+			return issueTestWork(func(w *protocol.WorkState) { w.Payload = payload("title") }), view
 		},
-		"intent": func() (*WorkState, issueCardView) {
-			return issueTestWork(func(w *WorkState) { w.Payload = payload("task") }), view
+		"intent": func() (*protocol.WorkState, issueCardView) {
+			return issueTestWork(func(w *protocol.WorkState) { w.Payload = payload("task") }), view
 		},
-		"steering": func() (*WorkState, issueCardView) {
-			return issueTestWork(func(w *WorkState) { w.Steering = []WorkSteering{{CommentID: "1", Message: value}} }), view
+		"steering": func() (*protocol.WorkState, issueCardView) {
+			return issueTestWork(func(w *protocol.WorkState) { w.Steering = []protocol.WorkSteering{{CommentID: "1", Message: value}} }), view
 		},
-		"attempt": func() (*WorkState, issueCardView) {
+		"attempt": func() (*protocol.WorkState, issueCardView) {
 			attempts := view
 			attempts.Attempts = []issueEndedAttempt{{Number: 1, Reason: value, Message: new(value)}}
 			return issueTestWork(nil), attempts
 		},
-		"handoff": func() (*WorkState, issueCardView) {
-			return issueTestWork(func(w *WorkState) {
+		"handoff": func() (*protocol.WorkState, issueCardView) {
+			return issueTestWork(func(w *protocol.WorkState) {
 				w.NodeKey = issueContinuation + w.WorkID
-				w.Continuation = &WorkContinuation{Route: "queue", Message: value}
+				w.Continuation = &protocol.WorkContinuation{Route: "queue", Message: value}
 			}), view
 		},
 	}
@@ -144,9 +145,9 @@ func TestIssueCardFitsBodyLimit(t *testing.T) {
 	for number := 1; number <= 16; number++ {
 		view.Attempts = append(view.Attempts, issueEndedAttempt{Number: number, Reason: "run_terminal", Message: new(heavy)})
 	}
-	work := issueTestWork(func(w *WorkState) {
+	work := issueTestWork(func(w *protocol.WorkState) {
 		for index := range 8 {
-			w.Steering = append(w.Steering, WorkSteering{CommentID: string(rune('a' + index)), Message: heavy})
+			w.Steering = append(w.Steering, protocol.WorkSteering{CommentID: string(rune('a' + index)), Message: heavy})
 		}
 	})
 	_, body, err := documents.card(work, view, issueTestConfig)

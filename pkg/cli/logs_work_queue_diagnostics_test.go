@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -122,7 +122,7 @@ func TestWorkQueueCapturedDiagnosticsCacheAndLogs(t *testing.T) {
 	require.NoError(t, err)
 	current := *report.Snapshot.Current
 	current.Diagnostics = nil
-	cached := &WorkQueueReport{Snapshot: &WorkQueueSnapshot{Version: workqueue.Version, SHA: report.Snapshot.SHA, Current: &current}}
+	cached := &WorkQueueReport{Snapshot: &WorkQueueSnapshot{Version: protocol.Version, SHA: report.Snapshot.SHA, Current: &current}}
 	require.True(t, backfillWorkQueueReport(&cached, dir), "summaries without diagnostics need backfill")
 	require.NotNil(t, cached.Snapshot.Current.Diagnostics)
 	assert.False(t, backfillWorkQueueReport(&cached, dir), "identical diagnostic values must not repeatedly invalidate caches")

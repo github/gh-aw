@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +17,7 @@ func TestWorkClearConfirmationAndPreview(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			workClearEnvironment(t)
 			log, ids := workQueueMixedFixture(t)
-			ids["secret"] = log.submit(log.work("secret", func(work *workqueue.WorkDefinition) {
+			ids["secret"] = log.submit(log.work("secret", func(work *protocol.WorkDefinition) {
 				work.Payload = json.RawMessage(`{"task":"PAYLOAD-MUST-STAY-PRIVATE","token":"SECRET-MUST-STAY-PRIVATE"}`)
 			}))[0]
 			state := log.state()
@@ -38,7 +38,7 @@ func TestWorkClearConfirmationAndPreview(t *testing.T) {
 				confirmations++
 				text := preview.String()
 				for _, want := range []string{
-					`repository="owner/repo"`, "branch=" + workQueueText(workqueue.DefaultBranch), "Snapshot: " + workQueueText(state.Tip),
+					`repository="owner/repo"`, "branch=" + workQueueText(protocol.DefaultBranch), "Snapshot: " + workQueueText(state.Tip),
 					"Work: 5; available: 2; claimed: 1; completed: 1; cancelled: 1",
 					"Release 1 dispatches, then cancel 3 Work (reason operator).",
 					"RELEASE " + workQueueText(ids["running_dispatch"]) + " state=bound workflow=" + workQueueText(workQueueTestWorkerWorkflow),

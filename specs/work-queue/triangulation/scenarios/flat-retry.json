@@ -1,0 +1,12 @@
+{
+  "name": "flat-retry",
+  "description": "Two independent Work of one priority with two attempts each: launch failures, worker failures, terminations and maintenance releases until both settle.",
+  "constants": { "NumWorks": 2, "Priority": [3, 3], "Blockers": [[], []], "DispatchSlots": 4, "Concurrency": 2, "MaxAttempts": 2, "MaxRunAttempts": 2 },
+  "mute": [],
+  "require_actions": [],
+  "seed": 1,
+  "depth": 60,
+  "traces": 300,
+  "faults": { "conflict": 0.1, "ambiguous": 0.05 },
+  "mutations": 300
+}

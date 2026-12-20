@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -36,6 +37,7 @@ var rpcOps = map[string]rpcHandler{
 	"git.authorize-push":         rpcGitAuthorizePush,
 	"memory.prepare":             rpcMemoryPrepare,
 	"testing.build-ledger":       rpcBuildLedger,
+	"testing.oracle":             rpcOracle,
 }
 
 // rpcErrorFields carries the extra error properties the JavaScript caller
@@ -70,10 +72,10 @@ func rpcCommand() *cobra.Command {
 func serveRPC(ctx context.Context, runtime *runtime, op string, request []byte) map[string]any {
 	handler, ok := rpcOps[op]
 	if !ok {
-		return rpcFailure(&ProtocolError{Code: "rpc_unknown_operation", Message: "unknown work queue rpc operation " + strconv.Quote(op)})
+		return rpcFailure(&protocol.ProtocolError{Code: "rpc_unknown_operation", Message: "unknown work queue rpc operation " + strconv.Quote(op)})
 	}
 	if len(request) > maxRPCRequestBytes {
-		return rpcFailure(&ProtocolError{Code: "resource_limit", Message: "rpc request exceeds its bounded input limit"})
+		return rpcFailure(&protocol.ProtocolError{Code: "resource_limit", Message: "rpc request exceeds its bounded input limit"})
 	}
 	result, err := handler(ctx, runtime, request)
 	if err != nil {
@@ -83,7 +85,7 @@ func serveRPC(ctx context.Context, runtime *runtime, op string, request []byte) 
 }
 
 func rpcFailure(err error) map[string]any {
-	failure := rpcError{Code: ErrorCode(err), Message: err.Error()}
+	failure := rpcError{Code: protocol.ErrorCode(err), Message: err.Error()}
 	var fields rpcErrorFields
 	if errors.As(err, &fields) {
 		extra := fields.RPCFields()
@@ -99,13 +101,13 @@ func rpcFailure(err error) map[string]any {
 
 // decodeRPC strictly decodes a request into target.
 func decodeRPC(request json.RawMessage, target any) error {
-	if _, err := decodeStrict(request); err != nil {
+	if _, err := protocol.DecodeStrict(request); err != nil {
 		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(request))
 	decoder.UseNumber()
 	if err := decoder.Decode(target); err != nil {
-		return queueError("request_invalid", "invalid rpc request: %v", err)
+		return protocol.QueueError("request_invalid", "invalid rpc request: %v", err)
 	}
 	return nil
 }
@@ -118,7 +120,7 @@ type genericJSON struct {
 }
 
 func (g *genericJSON) UnmarshalJSON(data []byte) error {
-	value, err := decodeStrict(data)
+	value, err := protocol.DecodeStrict(data)
 	g.Value, g.Present = value, true
 	return err
 }
@@ -126,7 +128,7 @@ func (g *genericJSON) UnmarshalJSON(data []byte) error {
 // required is the member's value; an absent member fails as empty JSON does.
 func (g genericJSON) required() (any, error) {
 	if !g.Present {
-		return decodeStrict(nil)
+		return protocol.DecodeStrict(nil)
 	}
 	return g.Value, nil
 }

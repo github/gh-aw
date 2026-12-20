@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var issuesLog = logger.New("workqueue:issues")
@@ -36,10 +37,10 @@ type issueProjection struct {
 
 // issueEndedAttempts are, per Work, its cancelled Claims in attempt order,
 // numbered back from the Work's attempts.
-func issueEndedAttempts(state Projection) map[string][]issueEndedAttempt {
+func issueEndedAttempts(state protocol.Projection) map[string][]issueEndedAttempt {
 	type ended struct {
-		claim    *ClaimState
-		dispatch *DispatchState
+		claim    *protocol.ClaimState
+		dispatch *protocol.DispatchState
 	}
 	groups := map[string][]ended{}
 	for _, claim := range state.Claims {
@@ -53,7 +54,7 @@ func issueEndedAttempts(state Projection) map[string][]issueEndedAttempt {
 		}
 		return strings.Compare(a, b)
 	}
-	launched := func(dispatch *DispatchState) int {
+	launched := func(dispatch *protocol.DispatchState) int {
 		if dispatch.Launch != nil {
 			return 1
 		}
@@ -101,7 +102,7 @@ func issueEndedAttempts(state Projection) map[string][]issueEndedAttempt {
 }
 
 // issueDependencyBlocker is the first unmet dependency of work (JS dependencyStatus), or nil.
-func issueDependencyBlocker(state Projection, work *WorkState) *issueBlocker {
+func issueDependencyBlocker(state protocol.Projection, work *protocol.WorkState) *issueBlocker {
 	for _, edge := range work.DependsOn {
 		if edge.Kind == "work" {
 			parent := state.Works[edge.WorkID]
@@ -113,7 +114,7 @@ func issueDependencyBlocker(state Projection, work *WorkState) *issueBlocker {
 			}
 			continue
 		}
-		observation, ok := state.Observations[gateKey(*edge.Resource, edge.Condition)]
+		observation, ok := state.Observations[protocol.GateKey(*edge.Resource, edge.Condition)]
 		if !ok {
 			return &issueBlocker{Reason: "external_unobserved", Resource: edge.Resource, Condition: edge.Condition}
 		}
@@ -137,7 +138,7 @@ type issueProjector struct {
 	branch     string
 	result     *issueProjection
 
-	current Projection
+	current protocol.Projection
 	// version counts replacements of current (positions are recomputed per version).
 	version int
 
@@ -159,14 +160,14 @@ func (p *issueProjector) warn(text string) {
 }
 
 // link publishes one tracker_link operation unless absent no longer holds.
-func (p *issueProjector) link(value any, absent func(Projection) bool) error {
-	operation, err := Op(value)
+func (p *issueProjector) link(value any, absent func(protocol.Projection) bool) error {
+	operation, err := protocol.Op(value)
 	if err != nil {
 		return err
 	}
-	published, err := p.queue.Publish(p.ctx, "tracker_link", TrackerLinkParameters{Operations: []Operation{operation}}, func(latest Projection, _ Request) ([]Operation, error) {
+	published, err := p.queue.Publish(p.ctx, "tracker_link", protocol.TrackerLinkParameters{Operations: []protocol.Operation{operation}}, func(latest protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		if absent(latest) {
-			return []Operation{operation}, nil
+			return []protocol.Operation{operation}, nil
 		}
 		return nil, nil
 	})
@@ -204,7 +205,7 @@ func (p *issueProjector) localRepoID() (string, error) {
 }
 
 // syncStatus moves a card to the status category of its Work; it reports whether it wrote.
-func (p *issueProjector) syncStatus(issue issueRecord, work *WorkState) (bool, error) {
+func (p *issueProjector) syncStatus(issue issueRecord, work *protocol.WorkState) (bool, error) {
 	category := issueStatusCategory[work.State]
 	if issue.Status == nil || issue.statusCategory() == category {
 		return false, nil
@@ -234,7 +235,7 @@ func (p *issueProjector) lacksPoolLabel(issue issueRecord, pool string) bool {
 	return p.projectPool(pool) && !slices.Contains(issue.labelNames(), p.poolLabel(pool))
 }
 
-func (p *issueProjector) labelCard(issue issueRecord, work *WorkState) error {
+func (p *issueProjector) labelCard(issue issueRecord, work *protocol.WorkState) error {
 	if p.lacksPoolLabel(issue, work.Pool) {
 		return p.api.addLabels(p.ctx, issue.Number, []string{p.poolLabel(work.Pool)})
 	}
@@ -272,7 +273,7 @@ func (p *issueProjector) commentOnce(number int, resourceID, marker string, body
 	return comment, issue, nil
 }
 
-func (p *issueProjector) closeDuplicate(issue issueRecord, work *WorkState) error {
+func (p *issueProjector) closeDuplicate(issue issueRecord, work *protocol.WorkState) error {
 	if _, _, err := p.commentOnce(issue.Number, issue.ID.String(), issueCommentMarker(work.WorkID, "duplicate"), duplicateComment(work.WorkID, work.Tracker.Number)); err != nil {
 		return err
 	}
@@ -289,7 +290,7 @@ func (p *issueProjector) automated(issue issueRecord) bool {
 	return issue.User != nil && issue.User.Type == "Bot" || p.byProjector(issue.authorID())
 }
 
-func (p *issueProjector) localIssue(work *WorkState) *string {
+func (p *issueProjector) localIssue(work *protocol.WorkState) *string {
 	if work != nil && work.Tracker != nil && work.Tracker.Kind == "issue" && work.Tracker.Repository == p.repository {
 		return new(work.Tracker.Number)
 	}
@@ -297,7 +298,7 @@ func (p *issueProjector) localIssue(work *WorkState) *string {
 }
 
 // viewOf is the card view of work in the current projection.
-func (p *issueProjector) viewOf(work *WorkState) issueCardView {
+func (p *issueProjector) viewOf(work *protocol.WorkState) issueCardView {
 	if p.indexed != p.version {
 		p.indexed = p.version
 		p.positions = map[string]int{}
@@ -312,7 +313,7 @@ func (p *issueProjector) viewOf(work *WorkState) issueCardView {
 		}
 		p.endedByWID = issueEndedAttempts(p.current)
 	}
-	view := issueCardView{Repository: p.repository, Branch: p.branch, Position: p.positions[work.WorkID], MaxAttempts: maxAttemptsFor(p.policy, work.Pool), Attempts: p.endedByWID[work.WorkID]}
+	view := issueCardView{Repository: p.repository, Branch: p.branch, Position: p.positions[work.WorkID], MaxAttempts: attemptsOf(p.policy).For(work.Pool), Attempts: p.endedByWID[work.WorkID]}
 	if board, ok := p.boards[work.Pool]; ok {
 		view.Board = new(board.Number)
 	}
@@ -351,7 +352,7 @@ func (p *issueProjector) cardLabels(pool string) []string {
 }
 
 // writeCard creates (number 0) or rewrites a card, optionally closing it.
-func (p *issueProjector) writeCard(number int, work *WorkState, fields map[string]any) (issueRecord, error) {
+func (p *issueProjector) writeCard(number int, work *protocol.WorkState, fields map[string]any) (issueRecord, error) {
 	title, body, err := p.docs.card(work, p.viewOf(work), p.config)
 	if err != nil {
 		return issueRecord{}, err
@@ -393,7 +394,7 @@ func (p *issueProjector) publishBoard(pool string, number int) error {
 }
 
 // projection is the lifecycle task of work, or nil when it has none.
-func (p *issueProjector) projection(work *WorkState, marked map[string]issueRecord) func() error {
+func (p *issueProjector) projection(work *protocol.WorkState, marked map[string]issueRecord) func() error {
 	if work.Tracker == nil {
 		if work.State != "available" && work.State != "claimed" {
 			return nil
@@ -416,7 +417,7 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 				return err
 			}
 			resource := issueResourceOf(issue, host, p.repository, id)
-			if err := p.link(TrackerLinkOperation{Kind: "TrackerLink", WorkID: work.WorkID, Tracker: resource}, func(latest Projection) bool {
+			if err := p.link(protocol.TrackerLinkOperation{Kind: "TrackerLink", WorkID: work.WorkID, Tracker: resource}, func(latest protocol.Projection) bool {
 				current := latest.Works[work.WorkID]
 				return current == nil || current.Tracker == nil
 			}); err != nil {
@@ -446,11 +447,11 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			return nil
 		}
 		return func() error {
-			comment, _, err := p.commentOnce(number, resourceID, issueCommentMarker(work.WorkID, "claim-"+claim.ClaimID), claimComment(work, claim, dispatch, p.repository, maxAttemptsFor(p.policy, work.Pool)))
+			comment, _, err := p.commentOnce(number, resourceID, issueCommentMarker(work.WorkID, "claim-"+claim.ClaimID), claimComment(work, claim, dispatch, p.repository, attemptsOf(p.policy).For(work.Pool)))
 			if err != nil {
 				return err
 			}
-			return p.link(trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID, ClaimID: claim.ClaimID}, func(latest Projection) bool {
+			return p.link(protocol.TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID, ClaimID: claim.ClaimID}, func(latest protocol.Projection) bool {
 				current := latest.Claims[claim.ClaimID]
 				return current == nil || current.TrackerUpdate == ""
 			})
@@ -481,7 +482,7 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 			if issue.State == "open" {
 				p.result.Closed++
 			}
-			if err := p.link(trackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID}, func(latest Projection) bool {
+			if err := p.link(protocol.TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: work.WorkID, UpdateID: comment.ID}, func(latest protocol.Projection) bool {
 				current := latest.Works[work.WorkID]
 				return current == nil || current.TrackerUpdate == ""
 			}); err != nil {
@@ -500,21 +501,21 @@ func (p *issueProjector) projection(work *WorkState, marked map[string]issueReco
 }
 
 // sortedWorks are the Work of the configured pools in FIFO order.
-func (p *issueProjector) sortedWorks(keep func(*WorkState) bool) []*WorkState {
-	works := []*WorkState{}
+func (p *issueProjector) sortedWorks(keep func(*protocol.WorkState) bool) []*protocol.WorkState {
+	works := []*protocol.WorkState{}
 	for _, work := range p.current.Works {
 		if _, configured := p.policy.Pools[work.Pool]; configured && keep(work) {
 			works = append(works, work)
 		}
 	}
-	slices.SortFunc(works, func(a, b *WorkState) int { return FIFOCompare(a.Position, b.Position) })
+	slices.SortFunc(works, func(a, b *protocol.WorkState) int { return protocol.FIFOCompare(a.Position, b.Position) })
 	return works
 }
 
 // projectQueueIssues projects the queue onto Issues after a publication (best effort:
 // every failure becomes a warning). state is the published projection, or nil
 // to load the queue as the projector.
-func projectQueueIssues(ctx context.Context, runtime *runtime, client gitHub, policy *PolicyEnv, state *Projection) issueProjection {
+func projectQueueIssues(ctx context.Context, runtime *runtime, client gitHub, policy *PolicyEnv, state *protocol.Projection) issueProjection {
 	result := issueProjection{Warnings: []string{}}
 	if policy == nil || policy.Issues == nil {
 		return result
@@ -527,14 +528,14 @@ func projectQueueIssues(ctx context.Context, runtime *runtime, client gitHub, po
 	return result
 }
 
-func (p *issueProjector) run(client gitHub, state *Projection) error {
+func (p *issueProjector) run(client gitHub, state *protocol.Projection) error {
 	owner, repo, err := p.runtime.Repository()
 	if err != nil {
 		return err
 	}
 	p.api = issueAPI{client: client, owner: owner, repo: repo}
 	p.repository = owner + "/" + repo
-	p.branch = cmp.Or(p.runtime.branch, DefaultBranch)
+	p.branch = cmp.Or(p.runtime.branch, protocol.DefaultBranch)
 	environ := make([]string, 0, len(p.runtime.Env))
 	for name := range p.runtime.Env {
 		environ = append(environ, name)
@@ -606,11 +607,11 @@ func (p *issueProjector) run(client gitHub, state *Projection) error {
 	}
 
 	type task struct {
-		work *WorkState
+		work *protocol.WorkState
 		run  func() error
 	}
 	tasks := []task{}
-	for _, work := range p.sortedWorks(func(work *WorkState) bool { return work.Tracker == nil || work.Tracker.Kind == "issue" }) {
+	for _, work := range p.sortedWorks(func(work *protocol.WorkState) bool { return work.Tracker == nil || work.Tracker.Kind == "issue" }) {
 		run := p.projection(work, marked)
 		if run == nil {
 			continue
@@ -635,7 +636,7 @@ func (p *issueProjector) run(client gitHub, state *Projection) error {
 
 	// Card refresh spends what the lifecycle tasks left of the per-run budget, oldest first.
 	budget := issueMaxProjected - min(len(tasks), issueMaxProjected)
-	for _, work := range p.sortedWorks(func(*WorkState) bool { return true }) {
+	for _, work := range p.sortedWorks(func(*protocol.WorkState) bool { return true }) {
 		if budget <= 0 {
 			break
 		}
@@ -735,7 +736,7 @@ func (p *issueProjector) collectBoards(labelled []issueRecord) error {
 }
 
 // refreshCard rewrites a stale card body, moves its status and adds its pool label.
-func (p *issueProjector) refreshCard(issue issueRecord, work *WorkState, budget *int) error {
+func (p *issueProjector) refreshCard(issue issueRecord, work *protocol.WorkState, budget *int) error {
 	view := p.viewOf(work)
 	title, err := p.docs.text.issueTitle(work, p.config, p.docs.report)
 	if err != nil {

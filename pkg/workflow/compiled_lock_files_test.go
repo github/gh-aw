@@ -199,6 +199,7 @@ func TestTLARuntimeWorkflowContracts(t *testing.T) {
 		"daily-tlc-test-expert",
 		"daily-workflow-security-model",
 		"daily-work-queue-formal-verification",
+		"spec-triangulation",
 	} {
 		t.Run(name, func(t *testing.T) {
 			content, err := os.ReadFile(filepath.Join(workflowsDir, name+".lock.yml"))

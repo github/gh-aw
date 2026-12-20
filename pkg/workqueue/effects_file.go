@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // defaultEffectsPath is the effects file the finish step folds into Completions.
@@ -29,10 +30,10 @@ func effectsFilePath(env map[string]string) string {
 // {claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, claim_ref?, claim_ref_prefix?, commit?, status?}}.
 func effectLine(effect object) (object, error) {
 	resource := object{"repository": effect["repository"]}
-	if number, ok := memberInt(effect, "number"); ok && number != 0 {
+	if number, ok := protocol.MemberInt(effect, "number"); ok && number != 0 {
 		resource["number"] = effect["number"]
 	}
-	if id := scalarText(effect["id"]); id != "" && id != "0" {
+	if id := protocol.ScalarText(effect["id"]); id != "" && id != "0" {
 		resource["id"] = id
 	}
 	fields := []string{"commit", "status"}
@@ -40,7 +41,7 @@ func effectLine(effect object) (object, error) {
 		fields = []string{"claim_ref", "claim_ref_prefix", "commit", "status"}
 	}
 	for _, field := range fields {
-		if memberString(effect, field) != "" {
+		if protocol.MemberString(effect, field) != "" {
 			resource[field] = effect[field]
 		}
 	}
@@ -49,8 +50,8 @@ func effectLine(effect object) (object, error) {
 		kind = effect["output_type"]
 	}
 	// An absent member is not JSON data: canonical encoding rejects it.
-	if !has(effect, "claim_handle") || (!has(effect, "kind") && effect["output_type"] == nil) {
-		return nil, queueError("codec_invalid", "expected JSON data")
+	if !protocol.Has(effect, "claim_handle") || (!protocol.Has(effect, "kind") && effect["output_type"] == nil) {
+		return nil, protocol.QueueError("codec_invalid", "expected JSON data")
 	}
 	return object{"claim_handle": effect["claim_handle"], "kind": kind, "resource": resource}, nil
 }
@@ -67,7 +68,7 @@ func effectLines(effects []object) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		line, err := CanonicalValue(record)
+		line, err := protocol.CanonicalValue(record)
 		if err != nil {
 			return nil, err
 		}

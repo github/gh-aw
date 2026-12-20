@@ -1,0 +1,12 @@
+{
+  "name": "urgent-dependent",
+  "description": "Work 2 (urgent) waits for Work 1 (not urgent) and Work 3 is in between: Work 3 is claimed before Work 1, and Work 2 only after Work 1 completed.",
+  "constants": { "NumWorks": 3, "Priority": [3, 1, 2], "Blockers": [[], [1], []], "DispatchSlots": 6, "Concurrency": 2, "MaxAttempts": 2, "MaxRunAttempts": 2 },
+  "mute": ["CancelWork"],
+  "require_actions": ["Plan"],
+  "seed": 2,
+  "depth": 80,
+  "traces": 300,
+  "faults": { "conflict": 0.1, "ambiguous": 0.05 },
+  "mutations": 200
+}

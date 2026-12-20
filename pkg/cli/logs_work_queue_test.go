@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -273,7 +273,7 @@ esac
 			require.NoError(t, err)
 			require.NotNil(t, report.Snapshot)
 			require.NotNil(t, report.Snapshot.Current)
-			assert.Equal(t, workqueue.Version, report.Snapshot.Version)
+			assert.Equal(t, protocol.Version, report.Snapshot.Version)
 			assert.Equal(t, []WorkQueueFinishReceipt{{Handle: "h1", Outcome: "completed"}}, report.FinishIntents)
 			require.Len(t, report.Operations, 1)
 			assert.Equal(t, "Work queue finish: d_1 completed (committed)", report.Operations[0].Message)
@@ -381,9 +381,9 @@ func TestWorkQueueEscapesReportText(t *testing.T) {
 	t.Parallel()
 	sha := "sha\x1b[2J\rnew"
 	report := &WorkQueueReport{
-		Snapshot: &WorkQueueSnapshot{Version: workqueue.Version, SHA: &sha, Current: &WorkQueueCurrentSnapshot{
+		Snapshot: &WorkQueueSnapshot{Version: protocol.Version, SHA: &sha, Current: &WorkQueueCurrentSnapshot{
 			Role: "worker", Tip: "tip\nforged",
-			Assignment: &WorkQueueAssignmentReceipt{DispatchID: "d\x1b[31m", State: "bound", Run: &workqueue.RunBinding{RunID: "1\t", RunAttempt: 1},
+			Assignment: &WorkQueueAssignmentReceipt{DispatchID: "d\x1b[31m", State: "bound", Run: &protocol.RunBinding{RunID: "1\t", RunAttempt: 1},
 				Claims: []WorkQueueClaimReceipt{{Handle: "h1", ClaimID: "c", WorkID: "w\nforged=success", State: "open\r"}}},
 		}},
 		FinishIntents: []WorkQueueFinishReceipt{{Handle: "h1\tx", Outcome: "completed"}},

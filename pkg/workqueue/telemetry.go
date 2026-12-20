@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Queue operation spans: one span per outermost
@@ -39,10 +41,10 @@ var spanExporter = defaultSpanExporter
 
 // telemetryResult is what an observed operation reports about its verified result.
 type telemetryResult struct {
-	State     *Projection
+	State     *protocol.Projection
 	Committed bool
 	Recovered bool
-	Commit    *QueueCommit
+	Commit    *protocol.QueueCommit
 	// Outcome is a string result state (started, bound, …), Reason a dispatch reason.
 	Outcome string
 	Reason  string
@@ -52,7 +54,7 @@ type telemetryResult struct {
 type queueOperation struct {
 	names      []string
 	attributes map[string]any
-	snapshot   *Projection
+	snapshot   *protocol.Projection
 }
 
 type queueOperationKey struct{}
@@ -122,7 +124,7 @@ func containsString(values []string, value string) bool {
 }
 
 // snapshotAttributes are counts of the committed projection; never a decision input.
-func snapshotAttributes(state *Projection) []telemetryAttribute {
+func snapshotAttributes(state *protocol.Projection) []telemetryAttribute {
 	counts := map[string]int64{}
 	for _, work := range state.Works {
 		counts["work."+work.State]++
@@ -144,7 +146,7 @@ func snapshotAttributes(state *Projection) []telemetryAttribute {
 
 // telemetryErrorType is the queue error code of err, else its control classification.
 func telemetryErrorType(err error) string {
-	if code := ErrorCode(err); containsString(telemetryQueueErrors, code) {
+	if code := protocol.ErrorCode(err); containsString(telemetryQueueErrors, code) {
 		return code
 	}
 	return telemetryControlErrorType(err)

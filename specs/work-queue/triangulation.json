@@ -1,0 +1,30 @@
+{
+  "module": "work-queue",
+  "tla": {
+    "spec": "WorkQueueV6.tla",
+    "trace": "WorkQueueV6Trace.tla",
+    "invariants": ["TypeOK", "OneOpenClaimPerWork", "BoundRunOwnsCompletion", "CapacityBound", "AttemptsBound", "AdmissionOrder", "DependencyGate"]
+  },
+  "typespec": { "source": "protocol.tsp", "check": ["node", "specs/otel/generate_work_queue.mjs", "--check"] },
+  "drivers": {
+    "go": ["${GH_AW_BIN}", "work-queue", "rpc", "testing.oracle"],
+    "js": ["node", "specs/work-queue/triangulation/js_driver.cjs"]
+  },
+  "plugin": "triangulation/plugin.cjs",
+  "scenarios": "triangulation/scenarios",
+  "corpus": "triangulation/corpus",
+  "watch": ["pkg/workqueue/", "actions/setup/js/work_queue", "specs/work-queue/"],
+  "actions": {
+    "Submit": ["graph", "plan"],
+    "CancelWork": ["lifecycle", "plan"],
+    "CollectGarbage": ["garbage"],
+    "Plan": ["selection"],
+    "LaunchOK": ["plan", "lifecycle"],
+    "LaunchFail": ["plan", "lifecycle"],
+    "Bind": ["lifecycle", "plan"],
+    "Complete": ["lifecycle", "plan", "graph"],
+    "Fail": ["lifecycle", "plan"],
+    "Terminate": ["plan", "lifecycle"],
+    "MaintainRelease": ["plan", "lifecycle"]
+  }
+}

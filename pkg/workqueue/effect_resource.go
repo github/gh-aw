@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -31,9 +33,9 @@ var (
 
 // envServerHost is expectedGitHubHost of env, as a JavaScript Error.
 func envServerHost(env map[string]string) (string, error) {
-	host, err := expectedGitHubHost(env["GITHUB_SERVER_URL"])
+	host, err := protocol.ExpectedGitHubHost(env["GITHUB_SERVER_URL"])
 	if err != nil {
-		return "", plainError(err.Error())
+		return "", protocol.PlainError(err.Error())
 	}
 	return host, nil
 }
@@ -47,9 +49,9 @@ func envAPIBase(env map[string]string) string {
 // envAPITrusted is isTrustedGitHubApiUrl of env.
 func envAPITrusted(env map[string]string) (bool, error) {
 	apiURL := cmp.Or(env["GITHUB_API_URL"], "https://api.github.com")
-	trusted, err := trustedGitHubAPIURL(env["GITHUB_SERVER_URL"], apiURL)
+	trusted, err := protocol.TrustedGitHubAPIURL(env["GITHUB_SERVER_URL"], apiURL)
 	if err != nil {
-		return false, plainError(err.Error())
+		return false, protocol.PlainError(err.Error())
 	}
 	return trusted, nil
 }
@@ -79,7 +81,7 @@ func validateEffectResource(env map[string]string, resource any) (object, error)
 	record, ok := resource.(object)
 	repository, _ := record["repository"].(string)
 	if !ok || !canonicalRepositoryPattern.MatchString(repository) {
-		return nil, queueError("claim_scope_invalid", "effect target requires a canonical repository")
+		return nil, protocol.QueueError("claim_scope_invalid", "effect target requires a canonical repository")
 	}
 	validated := object{"repository": repository}
 	keys := make([]string, 0, len(record))
@@ -92,10 +94,10 @@ func validateEffectResource(env map[string]string, resource any) (object, error)
 	for _, field := range keys {
 		value, ok := record[field].(string)
 		if !slices.Contains(effectResourceFields, field) || !ok || value == "" || len(value) > 256 || invalidIdentityText(value) {
-			return nil, queueError("claim_scope_invalid", "effect target fields must be closed bounded nonempty identities")
+			return nil, protocol.QueueError("claim_scope_invalid", "effect target fields must be closed bounded nonempty identities")
 		}
-		if slices.Contains(effectDecimalFields, field) && !decimalPattern.MatchString(value) {
-			return nil, queueError("claim_scope_invalid", "effect resource IDs must be positive canonical decimals")
+		if slices.Contains(effectDecimalFields, field) && !protocol.DecimalPattern.MatchString(value) {
+			return nil, protocol.QueueError("claim_scope_invalid", "effect resource IDs must be positive canonical decimals")
 		}
 		if field == "host" {
 			host, err := envServerHost(env)
@@ -103,14 +105,14 @@ func validateEffectResource(env map[string]string, resource any) (object, error)
 				return nil, err
 			}
 			if value != host {
-				return nil, queueError("claim_scope_invalid", "effect target host is unsupported")
+				return nil, protocol.QueueError("claim_scope_invalid", "effect target host is unsupported")
 			}
 		}
 		if field == "kind" && value != "issue" && value != "pull_request" {
-			return nil, queueError("claim_scope_invalid", "effect target has an unknown resource kind")
+			return nil, protocol.QueueError("claim_scope_invalid", "effect target has an unknown resource kind")
 		}
 		if field == "path" && (strings.HasPrefix(value, "/") || strings.Contains(value, `\`) || slices.ContainsFunc(strings.Split(value, "/"), func(part string) bool { return part == "" || part == "." || part == ".." })) {
-			return nil, queueError("claim_scope_invalid", "effect paths must be exact nontraversing repository-relative paths")
+			return nil, protocol.QueueError("claim_scope_invalid", "effect paths must be exact nontraversing repository-relative paths")
 		}
 		validated[field] = value
 	}
@@ -120,12 +122,12 @@ func validateEffectResource(env map[string]string, resource any) (object, error)
 // nativeDecimalIdentity is a lossless positive native ID: a safe integer or a
 // canonical decimal string.
 func nativeDecimalIdentity(value any) (string, error) {
-	if number, ok := safeInteger(value); ok {
+	if number, ok := protocol.SafeInteger(value); ok {
 		value = strconv.FormatInt(number, 10)
 	}
 	text, ok := value.(string)
 	if !ok || !nativeDecimalPattern.MatchString(text) {
-		return "", plainError("Claim effect target requires a lossless positive native identity")
+		return "", protocol.PlainError("Claim effect target requires a lossless positive native identity")
 	}
 	return text, nil
 }
@@ -135,7 +137,7 @@ func nativeDecimalIdentity(value any) (string, error) {
 func canonicalResourceTarget(env map[string]string, resource any) (object, error) {
 	record, ok := resource.(object)
 	if !ok {
-		return nil, plainError("Claim effect target requires an independently resolved resource")
+		return nil, protocol.PlainError("Claim effect target requires an independently resolved resource")
 	}
 	target := object{}
 	keys := make([]string, 0, len(record))
@@ -153,7 +155,7 @@ func canonicalResourceTarget(env map[string]string, resource any) (object, error
 			key = "run_id"
 		}
 		if !slices.Contains(effectResourceFields, key) {
-			return nil, plainError("Unsupported Claim effect target field: " + field)
+			return nil, protocol.PlainError("Unsupported Claim effect target field: " + field)
 		}
 		if kind, ok := value.(string); key == "kind" && ok && slices.Contains(effectReceiptKinds, kind) {
 			continue
@@ -178,7 +180,7 @@ func canonicalResourceTarget(env map[string]string, resource any) (object, error
 				return nil, err
 			}
 			if existing, ok := target[field]; ok && existing != identity {
-				return nil, plainError("Claim effect target contains conflicting native identities")
+				return nil, protocol.PlainError("Claim effect target contains conflicting native identities")
 			}
 			target[field] = identity
 		}
@@ -215,7 +217,7 @@ func resolveRepositoryTarget(ctx context.Context, env map[string]string, client 
 		return nil, err
 	}
 	if !trusted {
-		return nil, plainError("Claim effect API endpoint does not match the configured GitHub server")
+		return nil, protocol.PlainError("Claim effect API endpoint does not match the configured GitHub server")
 	}
 	if target["host"], err = envServerHost(env); err != nil {
 		return nil, err
@@ -227,14 +229,14 @@ func resolveRepositoryTarget(ctx context.Context, env map[string]string, client 
 		return nil, err
 	}
 	if data == nil || data["full_name"] != repository {
-		return nil, plainError("Claim effect repository identity mismatch")
+		return nil, protocol.PlainError("Claim effect repository identity mismatch")
 	}
 	identity, err := nativeDecimalIdentity(data["id"])
 	if err != nil {
 		return nil, err
 	}
 	if existing, ok := target["repository_id"]; ok && existing != identity {
-		return nil, plainError("Claim effect repository identity changed")
+		return nil, protocol.PlainError("Claim effect repository identity changed")
 	}
 	target["repository_id"] = identity
 	return target, nil
@@ -252,14 +254,14 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 		return nil, err
 	}
 	if !same {
-		return nil, plainError("Claim effect parent identity mismatch")
+		return nil, protocol.PlainError("Claim effect parent identity mismatch")
 	}
 	kind := resource["kind"]
 	repository, _ := resource["repository"].(string)
 	if kind == "issue" && data["pull_request"] != nil {
 		pull, _ := data["pull_request"].(object)
 		if pull == nil || pull["url"] != envAPIBase(env)+"/repos/"+repository+"/pulls/"+number {
-			return nil, plainError("Claim Pull Request target cannot be independently resolved")
+			return nil, protocol.PlainError("Claim Pull Request target cannot be independently resolved")
 		}
 		owner, name := splitRepository(repository)
 		if data, err = restGet(ctx, client, "/repos/"+owner+"/"+name+"/pulls/"+number); err != nil {
@@ -270,7 +272,7 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 			return nil, err
 		}
 		if !same {
-			return nil, plainError("Claim Pull Request parent identity mismatch")
+			return nil, protocol.PlainError("Claim Pull Request parent identity mismatch")
 		}
 		kind = "pull_request"
 	}
@@ -289,14 +291,14 @@ func resolveParentResourceTarget(ctx context.Context, env map[string]string, cli
 		if base, ok := data["base"].(object); ok {
 			if repo, ok := base["repo"].(object); ok {
 				if repo["full_name"] != target["repository"] {
-					return nil, plainError("Claim Pull Request repository identity mismatch")
+					return nil, protocol.PlainError("Claim Pull Request repository identity mismatch")
 				}
 				identity, err := nativeDecimalIdentity(repo["id"])
 				if err != nil {
 					return nil, err
 				}
 				if existing, ok := target["repository_id"]; ok && existing != identity {
-					return nil, plainError("Claim Pull Request repository identity changed")
+					return nil, protocol.PlainError("Claim Pull Request repository identity changed")
 				}
 				target["repository_id"] = identity
 			}
@@ -311,31 +313,31 @@ func gitPushRepository(env map[string]string, remote string) (string, error) {
 	serverURL := cmp.Or(env["GITHUB_SERVER_URL"], "https://github.com")
 	expected, err := url.Parse(serverURL)
 	if err != nil {
-		return "", plainError("Invalid URL")
+		return "", protocol.PlainError("Invalid URL")
 	}
 	var hostname, pathname string
 	if gitRemoteURLPattern.MatchString(remote) {
 		parsed, err := url.Parse(remote)
 		if err != nil {
-			return "", plainError("Invalid URL")
+			return "", protocol.PlainError("Invalid URL")
 		}
 		hostname, pathname = parsed.Hostname(), parsed.EscapedPath()
 		if urlPort(parsed) != urlPort(expected) {
-			return "", plainError("Claim git push uses an unapproved server")
+			return "", protocol.PlainError("Claim git push uses an unapproved server")
 		}
 	} else {
 		match := scpRemotePattern.FindStringSubmatch(remote)
 		if match == nil {
-			return "", plainError("Claim git push target is not a canonical GitHub remote")
+			return "", protocol.PlainError("Claim git push target is not a canonical GitHub remote")
 		}
 		hostname, pathname = match[1], match[2]
 	}
 	if !strings.EqualFold(hostname, expected.Hostname()) {
-		return "", plainError("Claim git push uses an unapproved server")
+		return "", protocol.PlainError("Claim git push uses an unapproved server")
 	}
 	repository := strings.TrimSuffix(strings.TrimLeft(pathname, "/"), ".git")
 	if !canonicalRepositoryPattern.MatchString(repository) {
-		return "", plainError("Claim git push repository is invalid")
+		return "", protocol.PlainError("Claim git push repository is invalid")
 	}
 	return repository, nil
 }
@@ -387,7 +389,7 @@ func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, bran
 	remote = cmp.Or(remote, "origin")
 	direct := gitRemoteURLPattern.MatchString(remote) || strings.Contains(remote, ":")
 	if !direct && !gitRemoteAliasPattern.MatchString(remote) {
-		return nil, plainError("Claim git remote alias is invalid")
+		return nil, protocol.PlainError("Claim git remote alias is invalid")
 	}
 	suffix := make([]byte, 16)
 	_, _ = rand.Read(suffix)
@@ -400,11 +402,11 @@ func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, bran
 	command.Dir = cwd
 	output, err := command.Output()
 	if err != nil {
-		return nil, plainError("Failed to resolve Claim git remote: " + err.Error())
+		return nil, protocol.PlainError("Failed to resolve Claim git remote: " + err.Error())
 	}
 	resolved := string(output)
 	if len(resolved) > 8192 {
-		return nil, plainError("Claim git remote targets exceed the byte bound")
+		return nil, protocol.PlainError("Claim git remote targets exceed the byte bound")
 	}
 	urls := []string{}
 	if direct {
@@ -421,7 +423,7 @@ func (x *claimExecution) authorizeGitPush(ctx context.Context, remote, cwd, bran
 		}
 	}
 	if len(urls) == 0 || len(urls) > 128 {
-		return nil, plainError("Claim git remote targets exceed the count bound")
+		return nil, protocol.PlainError("Claim git remote targets exceed the count bound")
 	}
 	repositories := []string{}
 	for _, remoteURL := range urls {

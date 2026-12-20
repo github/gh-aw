@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -19,7 +20,7 @@ var (
 
 // ValidateMemorySchema checks an encoded declarative memory schema.
 func ValidateMemorySchema(data []byte) error {
-	schema, err := decodeStrict(data)
+	schema, err := protocol.DecodeStrict(data)
 	if err != nil {
 		return err
 	}
@@ -33,21 +34,21 @@ func compileMemorySchema(value any) (*jsonschema.Schema, error) {
 	if err := validateMemorySchema(value, 0); err != nil {
 		return nil, err
 	}
-	encoded, err := marshalJSON(value)
+	encoded, err := protocol.MarshalJSON(value)
 	if err != nil {
 		return nil, err
 	}
 	if schema, _ := value.(object); schema["type"] != "object" || len(encoded) > 16384 {
-		return nil, plainError("Memory requires a bounded object schema")
+		return nil, protocol.PlainError("Memory requires a bounded object schema")
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft2020)
 	if err := compiler.AddResource("inmem://memory.json", value); err != nil {
-		return nil, plainError("Memory schema is invalid: " + err.Error())
+		return nil, protocol.PlainError("Memory schema is invalid: " + err.Error())
 	}
 	compiled, err := compiler.Compile("inmem://memory.json")
 	if err != nil {
-		return nil, plainError("Memory schema is invalid: " + err.Error())
+		return nil, protocol.PlainError("Memory schema is invalid: " + err.Error())
 	}
 	return compiled, nil
 }
@@ -55,29 +56,29 @@ func compileMemorySchema(value any) (*jsonschema.Schema, error) {
 // validateMemorySchema checks the declarative JSON-schema subset of memory.
 func validateMemorySchema(value any, depth int) error {
 	if depth > 16 {
-		return plainError("Memory schema exceeds 16 nested schemas")
+		return protocol.PlainError("Memory schema exceeds 16 nested schemas")
 	}
-	schema, err := closed(value, []string{"type"}, memorySchemaOptional, "declarative memory schema", "ledger_invalid")
+	schema, err := protocol.Closed(value, []string{"type"}, memorySchemaOptional, "declarative memory schema", "ledger_invalid")
 	if err != nil {
 		return err
 	}
 	if kind, _ := schema["type"].(string); !slices.Contains(memorySchemaTypes, kind) {
-		return plainError("Memory schema requires one supported type")
+		return protocol.PlainError("Memory schema requires one supported type")
 	}
 	if description, ok := schema["description"]; ok {
 		if _, ok := description.(string); !ok {
-			return plainError("Memory schema description must be a string")
+			return protocol.PlainError("Memory schema description must be a string")
 		}
 	}
 	if additional, ok := schema["additionalProperties"]; ok {
 		if _, ok := additional.(bool); !ok {
-			return plainError("Memory additionalProperties must be boolean")
+			return protocol.PlainError("Memory additionalProperties must be boolean")
 		}
 	}
 	if properties, ok := schema["properties"]; ok {
 		record, ok := properties.(object)
 		if !ok {
-			return plainError("Memory properties must be an object")
+			return protocol.PlainError("Memory properties must be an object")
 		}
 		for _, key := range sliceutil.SortedKeys(record) {
 			if err := validateMemorySchema(record[key], depth+1); err != nil {
@@ -101,21 +102,21 @@ func validateMemorySchema(value any, depth int) error {
 			seen = append(seen, text)
 		}
 		if !ok {
-			return plainError("Memory required must contain unique property names")
+			return protocol.PlainError("Memory required must contain unique property names")
 		}
 	}
 	for _, key := range []string{"minLength", "maxLength", "minItems", "maxItems"} {
 		if bound, ok := schema[key]; ok {
-			number, isNumber := safeInteger(bound)
+			number, isNumber := protocol.SafeInteger(bound)
 			if !isNumber || number < 0 {
-				return plainError("Memory length bounds must be nonnegative integers")
+				return protocol.PlainError("Memory length bounds must be nonnegative integers")
 			}
 		}
 	}
 	for _, key := range []string{"minimum", "maximum"} {
 		if bound, ok := schema[key]; ok {
-			if _, isNumber := safeInteger(bound); !isNumber {
-				return plainError("Memory numeric bounds must be safe integers")
+			if _, isNumber := protocol.SafeInteger(bound); !isNumber {
+				return protocol.PlainError("Memory numeric bounds must be safe integers")
 			}
 		}
 	}
@@ -128,16 +129,16 @@ func validateMemorySchema(value any, depth int) error {
 			}
 			return true
 		}) {
-			return plainError("Memory enum requires scalar choices")
+			return protocol.PlainError("Memory enum requires scalar choices")
 		}
 		seen := []string{}
 		for _, choice := range list {
 			key := fmt.Sprintf("%T:%v", choice, choice)
-			if number, ok := safeInteger(choice); ok {
+			if number, ok := protocol.SafeInteger(choice); ok {
 				key = "number:" + strconv.FormatInt(number, 10)
 			}
 			if slices.Contains(seen, key) {
-				return plainError("Memory enum choices must be unique")
+				return protocol.PlainError("Memory enum choices must be unique")
 			}
 			seen = append(seen, key)
 		}
@@ -153,7 +154,7 @@ func validateMemoryValue(value any, schema *jsonschema.Schema) error {
 	if !errors.As(err, &validation) {
 		return err
 	}
-	return plainError(memoryViolation(validation))
+	return protocol.PlainError(memoryViolation(validation))
 }
 
 func memoryViolation(err *jsonschema.ValidationError) string {

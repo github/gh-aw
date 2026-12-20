@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -16,9 +16,9 @@ const workOperatorPrivatePayload = `{"task":"PAYLOAD-MUST-STAY-PRIVATE","token":
 func workOperatorFixture(t *testing.T, claimed bool) (*workQueueTestLog, []string) {
 	t.Helper()
 	log := newWorkQueueTestLog(t)
-	works := []workqueue.WorkDefinition{}
+	works := []protocol.WorkDefinition{}
 	for _, key := range []string{"compile", "analyze", "publish"} {
-		works = append(works, log.work(key, func(work *workqueue.WorkDefinition) {
+		works = append(works, log.work(key, func(work *protocol.WorkDefinition) {
 			work.GraphID = "factory"
 			work.Payload = json.RawMessage(workOperatorPrivatePayload)
 		}))
@@ -68,7 +68,7 @@ func TestWorkOperatorForestDetailsAndRedaction(t *testing.T) {
 	}
 
 	// A diamond is represented as two references, never duplicated ownership.
-	state.Works[ids[2]].DependsOn = []workqueue.Dependency{{Kind: "work", WorkID: ids[0]}, {Kind: "work", WorkID: ids[1]}}
+	state.Works[ids[2]].DependsOn = []protocol.Dependency{{Kind: "work", WorkID: ids[0]}, {Kind: "work", WorkID: ids[1]}}
 	inspection, err := workQueueInspect(state, "work-queue", workQueueRow{Kind: "work", ID: ids[2], WorkID: ids[2]})
 	require.NoError(t, err)
 	require.Contains(t, inspection.Details, "cross-references")

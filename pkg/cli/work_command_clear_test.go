@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +51,7 @@ func workClearExecute(t *testing.T, extra ...string) (workClearResult, error) {
 	return result, err
 }
 
-func workClearRead(t *testing.T, queue *workQueueGitRemote) workqueue.Projection {
+func workClearRead(t *testing.T, queue *workQueueGitRemote) protocol.Projection {
 	t.Helper()
 	state, err := workqueue.ReplayLog(t.Context(), []byte(queue.read(t)))
 	require.NoError(t, err)
@@ -58,7 +59,7 @@ func workClearRead(t *testing.T, queue *workQueueGitRemote) workqueue.Projection
 }
 
 // workClearTail returns the commits appended after prefix.
-func workClearTail(t *testing.T, queue *workQueueGitRemote, prefix string) []workqueue.QueueCommit {
+func workClearTail(t *testing.T, queue *workQueueGitRemote, prefix string) []protocol.QueueCommit {
 	t.Helper()
 	ledger := queue.read(t)
 	require.True(t, strings.HasPrefix(ledger, prefix), "clear rewrote ledger history")
@@ -66,7 +67,7 @@ func workClearTail(t *testing.T, queue *workQueueGitRemote, prefix string) []wor
 	return commits[strings.Count(prefix, "\n"):]
 }
 
-func workClearOperationKinds(t *testing.T, commit workqueue.QueueCommit) []string {
+func workClearOperationKinds(t *testing.T, commit protocol.QueueCommit) []string {
 	t.Helper()
 	kinds := make([]string, 0, len(commit.Operations))
 	for _, operation := range commit.Operations {
@@ -122,11 +123,11 @@ func TestWorkClearReleasesDispatchesThenCancelsUnfinishedWork(t *testing.T) {
 	for index, dispatchID := range preview.DispatchIDs {
 		commit := appended[index]
 		require.Equal(t, "release", commit.Request.Kind)
-		require.Equal(t, workqueue.Actor{Role: "administrator", Repository: workQueueTestRepository}, commit.Actor)
+		require.Equal(t, protocol.Actor{Role: "administrator", Repository: workQueueTestRepository}, commit.Actor)
 		require.Equal(t, []string{"Release"}, workClearOperationKinds(t, commit), "attempt 1 of 3 must not exhaust Work")
-		var release workqueue.ReleaseOperation
+		var release protocol.ReleaseOperation
 		require.NoError(t, json.Unmarshal(commit.Operations[0], &release))
-		require.Equal(t, workqueue.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"}, release)
+		require.Equal(t, protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"}, release)
 	}
 	require.Equal(t, "cancel_work", appended[2].Request.Kind)
 	require.Equal(t, []string{"WorkCancellation", "WorkCancellation", "WorkCancellation"}, workClearOperationKinds(t, appended[2]))
@@ -254,13 +255,13 @@ func TestWorkClearNoopAndRefusals(t *testing.T) {
 func TestWorkClearChunksCancellationsAtOperationLimit(t *testing.T) {
 	workClearEnvironment(t)
 	log := newWorkQueueTestLog(t)
-	total := workqueue.OperationsPerCommit + 1
-	works := make([]workqueue.WorkDefinition, 0, total)
+	total := protocol.OperationsPerCommit + 1
+	works := make([]protocol.WorkDefinition, 0, total)
 	for index := range total {
 		works = append(works, log.work(fmt.Sprintf("node-%03d", index), nil))
 	}
-	log.submit(works[:workqueue.OperationsPerCommit]...)
-	log.submit(works[workqueue.OperationsPerCommit:]...)
+	log.submit(works[:protocol.OperationsPerCommit]...)
+	log.submit(works[protocol.OperationsPerCommit:]...)
 	ledger := log.jsonl()
 	queue := newWorkQueueGitRemote(t, ledger)
 
@@ -270,7 +271,7 @@ func TestWorkClearChunksCancellationsAtOperationLimit(t *testing.T) {
 	require.Len(t, result.Requests, 2)
 	appended := workClearTail(t, queue, ledger)
 	require.Len(t, appended, 2)
-	require.Len(t, appended[0].Operations, workqueue.OperationsPerCommit)
+	require.Len(t, appended[0].Operations, protocol.OperationsPerCommit)
 	require.Len(t, appended[1].Operations, 1)
 	after := workClearRead(t, queue)
 	require.Equal(t, total, after.Stats.Cancelled)
