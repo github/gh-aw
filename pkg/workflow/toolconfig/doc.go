@@ -1,5 +1,8 @@
-// Package toolconfig reads individual built-in tool values into workflow model
-// types. Use GitHub, Bash or Playwright when inspecting a single declaration
+// Package toolconfig decodes tool declarations into workflow model types.
+// Decode records disabled and invalid settings without applying defaults.
+// The compiler checks engine support before adjusting tools, then decodes
+// effective settings separately from feature-owned memory, work queue and LSP.
+// Use GitHub, Bash or Playwright when inspecting a single declaration
 // before compiler defaults, engine adjustments or installation. The caller
 // distinguishes absent keys from explicit nulls and checks disabled tools.
 //

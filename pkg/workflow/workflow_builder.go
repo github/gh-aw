@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
@@ -136,7 +137,7 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	for _, name := range sliceTools {
 		delete(tools, name)
 	}
-	config := NewTools(tools)
+	config := toolconfig.Decode(tools)
 	config.LSP = result.lsp
 	config.ResolvedTimeout = result.toolsTimeout
 	config.ResolvedStartupTimeout = result.toolsStartupTimeout
@@ -144,12 +145,12 @@ func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
 	for _, name := range sliceTools {
 		if server, ok := result.tools[name].(map[string]any); ok {
 			if isMCP, _ := hasMCPConfig(server); isMCP {
-				addShadowedMCPServer(config, name, server)
+				toolconfig.AddShadowedMCPServer(config, name, server)
 			}
 		}
 	}
 	config.ExplicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
-	config.Disabled = collectExplicitlyDisabledTools(result.tools)
+	config.Disabled = toolconfig.Disabled(result.tools)
 	config.HasExplicitGitHubTool = result.hasExplicitGitHubTool
 	config.ResolvedMCPServers = mcpconfig.DecodeInventory(result.resolvedMCPServers)
 	return config

@@ -68,16 +68,6 @@ func isToolExplicitlyFalse(value any) bool {
 	return ok && !enabled
 }
 
-func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
-	disabled := make(map[string]struct{})
-	for name, value := range tools {
-		if enabled, ok := value.(bool); ok && !enabled {
-			disabled[name] = struct{}{}
-		}
-	}
-	return disabled
-}
-
 // applyDefaultOnSection sets data.Triggers.YAML when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
 func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {

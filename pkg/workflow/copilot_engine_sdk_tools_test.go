@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/goccy/go-yaml"
 )
 
@@ -27,8 +28,8 @@ func TestCollectExplicitlyDisabledTools(t *testing.T) {
 		"custom-mcp": map[string]any{"command": "server"},
 	}
 	expected := map[string]struct{}{"bash": {}, "github": {}}
-	if actual := collectExplicitlyDisabledTools(tools); !reflect.DeepEqual(actual, expected) {
-		t.Fatalf("collectExplicitlyDisabledTools() = %#v, want %#v", actual, expected)
+	if actual := toolconfig.Disabled(tools); !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("toolconfig.Disabled() = %#v, want %#v", actual, expected)
 	}
 }
 
