@@ -13,15 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func detectionReviewSteps(t *testing.T, content string) []map[string]any {
-	t.Helper()
-	var document struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+content), &document))
-	return document.Steps
-}
-
 func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, values map[string]string) bool {
 	t.Helper()
 	if and, ok := node.(*conditions.AndNode); ok {
