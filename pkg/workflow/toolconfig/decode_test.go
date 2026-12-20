@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +45,7 @@ func TestApplyDefaults(t *testing.T) {
 	want := append(slices.Clone(constants.DefaultBashTools), "make", "git status",
 		"git checkout:*", "git branch:*", "git switch:*", "git add:*", "git rm:*", "git commit:*", "git merge:*")
 	require.Equal(t, want, tools.Bash.AllowedCommands)
-	require.Equal(t, []string{"get_file_contents", "issue_read"}, tools.GitHub.Allowed)
+	require.Equal(t, model.GitHubAllowedTools{"get_file_contents", "issue_read"}, tools.GitHub.Allowed)
 	before := tools.ToMap()
 	ApplyDefaults(tools, required)
 	require.Equal(t, before, tools.ToMap())
