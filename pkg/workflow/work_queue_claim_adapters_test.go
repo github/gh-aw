@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -330,7 +331,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, strings.Repeat("a", 40), config.ClaimAdapters["code"].GitTree.BaseRevision)
 	adapterOnly := &SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}
-	permissions := computePermissionsForSafeOutputs(adapterOnly, false)
+	permissions := safeoutputs.PermissionsForTarget(adapterOnly, false)
 	level, _ := permissions.Get(PermissionContents)
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionPullRequests)
@@ -351,7 +352,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	adapter.GitTree.PullRequest = false
 	delete(adapter.FieldMap, "title")
 	require.NoError(t, validateWorkQueueConfiguration(data))
-	permissions = computePermissionsForSafeOutputs(adapterOnly, false)
+	permissions = safeoutputs.PermissionsForTarget(adapterOnly, false)
 	level, _ = permissions.Get(PermissionContents)
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionPullRequests)
@@ -390,7 +391,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	encoded, err := json.Marshal(runtime)
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"verifier-id":"DiscussionCreated.v1"`)
-	permissions := computePermissionsForSafeOutputs(&SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}, false)
+	permissions := safeoutputs.PermissionsForTarget(&SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}, false)
 	level, _ := permissions.Get(PermissionDiscussions)
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionIssues)

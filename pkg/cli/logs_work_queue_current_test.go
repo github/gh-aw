@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,25 +25,25 @@ const logsWQSnapshotSHA = "0123456789abcdef0123456789abcdef01234567"
 type logsWQFixture struct {
 	log        *workQueueTestLog
 	dispatchID string
-	worker     workqueue.Actor
-	assignment workqueue.Assignment
+	worker     protocol.Actor
+	assignment protocol.Assignment
 }
 
-func logsWQEnvelope(role string, origin any, worker *workqueue.Assignment, transactionLog string) map[string]any {
+func logsWQEnvelope(role string, origin any, worker *protocol.Assignment, transactionLog string) map[string]any {
 	return map[string]any{
-		"version": workqueue.Version, "sha": logsWQSnapshotSHA, "transactionLog": transactionLog,
+		"version": protocol.Version, "sha": logsWQSnapshotSHA, "transactionLog": transactionLog,
 		"origin": origin, "role": role, "worker": worker,
 	}
 }
 
-func logsWQObserver() workqueue.Actor {
-	return workqueue.Actor{Role: "observer", Repository: workQueueTestRepository, Workflow: ".github/workflows/monitor.lock.yml", RunID: "300", RunAttempt: 1}
+func logsWQObserver() protocol.Actor {
+	return protocol.Actor{Role: "observer", Repository: workQueueTestRepository, Workflow: ".github/workflows/monitor.lock.yml", RunID: "300", RunAttempt: 1}
 }
 
 func logsWQWorkerFixture(t *testing.T) (map[string]any, logsWQFixture) {
 	t.Helper()
 	log := newWorkQueueTestLog(t)
-	private := func(work *workqueue.WorkDefinition) {
+	private := func(work *protocol.WorkDefinition) {
 		work.Payload = json.RawMessage(`{"plan":"private-task-content"}`)
 	}
 	log.submit(log.work("a", private), log.work("b", private))
@@ -118,7 +118,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	report, err := extractWorkQueueReport(dir)
 	require.NoError(t, err)
 	require.NotNil(t, report.Snapshot.Current)
-	assert.Equal(t, workqueue.Version, report.Snapshot.Version)
+	assert.Equal(t, protocol.Version, report.Snapshot.Version)
 	assert.Equal(t, logsWQSnapshotSHA, *report.Snapshot.SHA, "Git HEAD is distinct from the causal QueueCommit identity")
 	current := report.Snapshot.Current
 	assert.Equal(t, "worker", current.Role)
@@ -126,7 +126,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	assert.Equal(t, workQueueParseCommits(t, fixture.log.jsonl())[3].ID, current.Tip)
 	member := fixture.assignment.Claims[0]
 	assert.Equal(t, &WorkQueueAssignmentReceipt{
-		DispatchID: fixture.dispatchID, State: "bound", Run: &workqueue.RunBinding{RunID: "201", RunAttempt: 1},
+		DispatchID: fixture.dispatchID, State: "bound", Run: &protocol.RunBinding{RunID: "201", RunAttempt: 1},
 		Claims: []WorkQueueClaimReceipt{{Handle: "h1", ClaimID: member.ClaimID, WorkID: member.WorkID, State: "open"}},
 	}, current.Assignment)
 	require.NotNil(t, current.Diagnostics)
@@ -270,33 +270,33 @@ func TestWorkQueueCurrentUnassignedSnapshotProvenance(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
 		role   any
-		mutate func(*workqueue.Actor)
+		mutate func(*protocol.Actor)
 		valid  bool
 	}{
-		{"dispatcher", "dispatcher", func(*workqueue.Actor) {}, true},
-		{"dispatcher-rerun", "dispatcher", func(a *workqueue.Actor) { a.RunAttempt = 2 }, true},
-		{"dispatcher-maximum-attempt", "dispatcher", func(a *workqueue.Actor) { a.RunAttempt = 4096 }, true},
-		{"dispatcher-over-bound-attempt", "dispatcher", func(a *workqueue.Actor) { a.RunAttempt = 4097 }, false},
-		{"dispatcher-zero-attempt", "dispatcher", func(a *workqueue.Actor) { a.RunAttempt = 0 }, false},
-		{"missing-run", "dispatcher", func(a *workqueue.Actor) { a.RunID = "" }, false},
-		{"leading-zero-run", "dispatcher", func(a *workqueue.Actor) { a.RunID = "00020" }, false},
-		{"maximum-run", "dispatcher", func(a *workqueue.Actor) { a.RunID = strings.Repeat("9", 256) }, true},
-		{"over-limit-run", "dispatcher", func(a *workqueue.Actor) { a.RunID = strings.Repeat("9", 257) }, false},
-		{"non-ascii-run", "dispatcher", func(a *workqueue.Actor) { a.RunID = "\uff11" }, false},
-		{"foreign-repository", "dispatcher", func(a *workqueue.Actor) { a.Repository = "foreign/repo" }, false},
-		{"non-workflow-path", "dispatcher", func(a *workqueue.Actor) { a.Workflow = "dispatcher.lock.yml" }, false},
-		{"observer", "observer", func(a *workqueue.Actor) { a.Role = "observer" }, true},
-		{"settled-worker", "worker", func(a *workqueue.Actor) { *a = workQueueTestWorker("201") }, true},
-		{"worker-without-workflow", "worker", func(a *workqueue.Actor) { *a = workQueueTestWorker("201"); a.Workflow = "" }, false},
-		{"role-mismatch", "observer", func(*workqueue.Actor) {}, false},
-		{"producer", "producer", func(a *workqueue.Actor) { a.Role = "producer" }, false},
-		{"administrator", "administrator", func(a *workqueue.Actor) { a.Role = "administrator" }, false},
-		{"reconciler", "reconciler", func(a *workqueue.Actor) { a.Role = "reconciler" }, false},
-		{"projector", "projector", func(a *workqueue.Actor) { a.Role = "projector" }, false},
-		{"unknown-role", "private-token-value", func(a *workqueue.Actor) { a.Role = "private-token-value" }, false},
-		{"null-role", nil, func(*workqueue.Actor) {}, false},
-		{"numeric-role", 3, func(*workqueue.Actor) {}, false},
-		{"object-role", map[string]any{}, func(*workqueue.Actor) {}, false},
+		{"dispatcher", "dispatcher", func(*protocol.Actor) {}, true},
+		{"dispatcher-rerun", "dispatcher", func(a *protocol.Actor) { a.RunAttempt = 2 }, true},
+		{"dispatcher-maximum-attempt", "dispatcher", func(a *protocol.Actor) { a.RunAttempt = 4096 }, true},
+		{"dispatcher-over-bound-attempt", "dispatcher", func(a *protocol.Actor) { a.RunAttempt = 4097 }, false},
+		{"dispatcher-zero-attempt", "dispatcher", func(a *protocol.Actor) { a.RunAttempt = 0 }, false},
+		{"missing-run", "dispatcher", func(a *protocol.Actor) { a.RunID = "" }, false},
+		{"leading-zero-run", "dispatcher", func(a *protocol.Actor) { a.RunID = "00020" }, false},
+		{"maximum-run", "dispatcher", func(a *protocol.Actor) { a.RunID = strings.Repeat("9", 256) }, true},
+		{"over-limit-run", "dispatcher", func(a *protocol.Actor) { a.RunID = strings.Repeat("9", 257) }, false},
+		{"non-ascii-run", "dispatcher", func(a *protocol.Actor) { a.RunID = "\uff11" }, false},
+		{"foreign-repository", "dispatcher", func(a *protocol.Actor) { a.Repository = "foreign/repo" }, false},
+		{"non-workflow-path", "dispatcher", func(a *protocol.Actor) { a.Workflow = "dispatcher.lock.yml" }, false},
+		{"observer", "observer", func(a *protocol.Actor) { a.Role = "observer" }, true},
+		{"settled-worker", "worker", func(a *protocol.Actor) { *a = workQueueTestWorker("201") }, true},
+		{"worker-without-workflow", "worker", func(a *protocol.Actor) { *a = workQueueTestWorker("201"); a.Workflow = "" }, false},
+		{"role-mismatch", "observer", func(*protocol.Actor) {}, false},
+		{"producer", "producer", func(a *protocol.Actor) { a.Role = "producer" }, false},
+		{"administrator", "administrator", func(a *protocol.Actor) { a.Role = "administrator" }, false},
+		{"reconciler", "reconciler", func(a *protocol.Actor) { a.Role = "reconciler" }, false},
+		{"projector", "projector", func(a *protocol.Actor) { a.Role = "projector" }, false},
+		{"unknown-role", "private-token-value", func(a *protocol.Actor) { a.Role = "private-token-value" }, false},
+		{"null-role", nil, func(*protocol.Actor) {}, false},
+		{"numeric-role", 3, func(*protocol.Actor) {}, false},
+		{"object-role", map[string]any{}, func(*protocol.Actor) {}, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			envelope, _ := logsWQWorkerFixture(t)
@@ -325,7 +325,7 @@ func TestWorkQueueCurrentUnassignedSnapshotProvenance(t *testing.T) {
 
 func TestWorkQueueCurrentEmptyQueueSnapshot(t *testing.T) {
 	t.Parallel()
-	for _, origin := range []workqueue.Actor{workQueueTestDispatcher, logsWQObserver()} {
+	for _, origin := range []protocol.Actor{workQueueTestDispatcher, logsWQObserver()} {
 		t.Run(origin.Role, func(t *testing.T) {
 			envelope := logsWQEnvelope(origin.Role, origin, nil, "")
 			envelope["sha"] = nil
@@ -482,7 +482,7 @@ func TestWorkQueueCurrentFinishIntents(t *testing.T) {
 
 func TestWorkQueueCurrentUnassignedSnapshotRejectsStagedFinish(t *testing.T) {
 	t.Parallel()
-	for _, origin := range []workqueue.Actor{logsWQObserver(), workQueueTestWorker("201")} {
+	for _, origin := range []protocol.Actor{logsWQObserver(), workQueueTestWorker("201")} {
 		t.Run(origin.Role, func(t *testing.T) {
 			envelope, _ := logsWQWorkerFixture(t)
 			envelope["role"], envelope["origin"], envelope["worker"] = origin.Role, origin, nil

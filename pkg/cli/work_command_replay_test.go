@@ -16,13 +16,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
 // workQueueReplayTestOrigin is the dispatcher run that captured the replay fixture.
-func workQueueReplayTestOrigin() workqueue.Actor {
+func workQueueReplayTestOrigin() protocol.Actor {
 	origin := workQueueTestDispatcher
 	origin.RunID = "10"
 	return origin
@@ -32,16 +32,16 @@ func workQueueReplayTestOrigin() workqueue.Actor {
 func workQueueReplayTestLog(t *testing.T) (*workQueueTestLog, []string) {
 	t.Helper()
 	log := newWorkQueueTestLog(t)
-	private := func(work *workqueue.WorkDefinition) {
+	private := func(work *protocol.WorkDefinition) {
 		work.Payload = json.RawMessage(`{"plan":"private-task-content"}`)
 	}
 	return log, log.submit(log.work("a", private), log.work("b", private))
 }
 
-func workQueueReplayTestEnvelope(t *testing.T, ledger, role string, origin workqueue.Actor, worker *workqueue.Assignment) []byte {
+func workQueueReplayTestEnvelope(t *testing.T, ledger, role string, origin protocol.Actor, worker *protocol.Assignment) []byte {
 	t.Helper()
 	data, err := json.Marshal(map[string]any{
-		"version": workqueue.Version, "sha": nil, "transactionLog": ledger,
+		"version": protocol.Version, "sha": nil, "transactionLog": ledger,
 		"origin": origin, "role": role, "worker": worker,
 	})
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestWorkQueueArtifactReplayLocalPredictsWithoutPublishingOrExposingPayloads
 		var result struct {
 			Status     string
 			RunID      string `json:"run_id"`
-			Stats      workqueue.Stats
+			Stats      protocol.Stats
 			Prediction workQueueReplayPrediction
 		}
 		require.NoError(t, json.Unmarshal(output.Bytes(), &result))
@@ -169,7 +169,7 @@ func TestWorkCommandFileReplayDoesNotRequireRepository(t *testing.T) {
 	root.SetOut(&stdout)
 	root.SetArgs([]string{"work-queue", "replay", "--file", file, "--json"})
 	require.NoError(t, root.Execute())
-	var result struct{ Stats workqueue.Stats }
+	var result struct{ Stats protocol.Stats }
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &result))
 	require.Equal(t, 2, result.Stats.Work)
 }

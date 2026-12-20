@@ -10,11 +10,15 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const systemPromptFeature = "system-prompt"
+
 const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
+
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
+
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
 func systemPromptMode(input engineInput) string {
@@ -298,7 +302,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	if !HasSafeOutputsEnabled(config) {
 		return nil
 	}
-	tools, shared := systemToolBudgets(config, collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger))
+	tools, shared := safeoutputs.SystemToolBudgets(config, collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger))
 	return map[string]any{
 		"tools":                       tools,
 		"shared-budgets":              shared,
@@ -306,7 +310,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		"push-to-pull-request-branch": config.PushToPullRequestBranch != nil,
 		"auto-create-issue":           config.CreateIssues != nil && config.AutoInjectedCreateIssue,
 		"steer":                       isSteeringIssueEnabled(data),
-		"continuation-route":          requestContinuationRoute(config),
+		"continuation-route":          safeoutputs.RequestContinuationRoute(config),
 	}
 }
 

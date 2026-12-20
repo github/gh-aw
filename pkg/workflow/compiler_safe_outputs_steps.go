@@ -64,7 +64,7 @@ func prHandlersUseGlobalApp(safeOutputs *SafeOutputsConfig) bool {
 		return false
 	}
 	for _, field := range []string{"CreatePullRequests", "PushToPullRequestBranch"} {
-		if getHandlerGitHubApp(safeOutputs, field) != nil || getHandlerGitHubToken(safeOutputs, field) != "" {
+		if safeoutputs.GetHandlerGitHubApp(safeOutputs, field) != nil || safeoutputs.GetHandlerGitHubToken(safeOutputs, field) != "" {
 			return false
 		}
 	}
@@ -162,7 +162,7 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 	steps = append(steps, "        env:\n")
 	// The job context is available at step scope, including reusable and matrix jobs.
 	steps = append(steps, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
-	if isRoutedRequestContinuation(data.SafeOutputs) {
+	if safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		// The manager routes only the agent output bound to the producing attempt.
 		steps = append(steps, "          GH_AW_CONTINUATION_EVIDENCE: "+continuationEvidenceExpression()+"\n")
 	}
@@ -192,7 +192,7 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 		outputs := data.SafeOutputs
 		create, push := outputs.CreatePullRequests, outputs.PushToPullRequestBranch
 		unsigned := func(signed *bool, headRepo, headToken string, staged *TemplatableBool) bool {
-			return signed != nil && !*signed && (headRepo == "" || strings.Contains(headRepo, "${{")) && (headToken == "" || strings.Contains(headToken, "${{")) && !isHandlerStaged(templatableBoolIsTrue(outputs.Staged), staged)
+			return signed != nil && !*signed && (headRepo == "" || strings.Contains(headRepo, "${{")) && (headToken == "" || strings.Contains(headToken, "${{")) && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(outputs.Staged), staged)
 		}
 		if (create != nil && unsigned(create.SignedCommits, create.HeadRepoSlug, create.HeadGitHubToken, create.Staged)) ||
 			(push != nil && unsigned(push.SignedCommits, push.HeadRepoSlug, push.HeadGitHubToken, push.Staged)) {
@@ -224,15 +224,15 @@ func (c *compilation) addAppTokenMintingSteps(data *WorkflowData) []string {
 
 	var steps []string
 
-	for grant := range handlerGrants(data.SafeOutputs, safeoutputs.HandlerApp) {
-		consolidatedSafeOutputsStepsLog.Printf("Adding per-handler GitHub App token minting step for %s", grant.key)
+	for grant := range safeoutputs.HandlerGrants(data.SafeOutputs, safeoutputs.HandlerApp) {
+		consolidatedSafeOutputsStepsLog.Printf("Adding per-handler GitHub App token minting step for %s", grant.Key)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			"safe_outputs", grant.app, grant.permissions, "", "",
-			fmt.Sprintf("Generate GitHub App token (%s)", grant.key), grant.key+"-app-token",
+			"safe_outputs", grant.App, grant.Permissions, "", "",
+			fmt.Sprintf("Generate GitHub App token (%s)", grant.Key), grant.Key+"-app-token",
 		)...)
 	}
 	if commentMemory := data.EffectiveTools().Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
-		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
+		!safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		fallbackRepoExpr, ownerSourceRepository := commentMemoryAppTokenRepository(data)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
@@ -263,7 +263,7 @@ func (c *compilation) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) [
 			if grant == nil {
 				continue
 			}
-			stepID := dispatchRepositoryToolAppTokenStepID(toolKey)
+			stepID := safeoutputs.DispatchRepositoryToolAppTokenStepID(toolKey)
 			consolidatedSafeOutputsStepsLog.Printf("Adding dispatch-repository GitHub App token minting step for %s", toolKey)
 			steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 				"safe_outputs",
@@ -302,7 +302,7 @@ func buildSafeOutputManifestUploadStep(prefix string, pinAction func(string) str
 	if claimArtifacts || includeMergeDecisions {
 		condition += " && " + secretRedactionSuccessCondition(data)
 	}
-	includeAuthorization := data != nil && data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs)
+	includeAuthorization := data != nil && data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs)
 	var steps []string
 	if includeAuthorization {
 		steps = append(steps, buildSafeOutputAuthorizationEvidenceStep(pinAction)...)

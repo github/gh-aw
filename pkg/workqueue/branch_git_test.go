@@ -9,11 +9,186 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
 // Git transport tests run the real Git plumbing against a local bare repository
 // reached through Branch.remoteURL.
+
+func TestBoundedDiagnosticDrainsOverflow(t *testing.T) {
+	output := &boundedDiagnostic{limit: 5}
+	for _, chunk := range []string{"abc", "defgh", "ijk"} {
+		n, err := output.Write([]byte(chunk))
+		require.NoError(t, err)
+		require.Equal(t, len(chunk), n)
+	}
+	require.Equal(t, "abcde", output.buffer.String())
+}
+
+func TestBranchGitStderrOverflow(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(`#!/bin/sh
+echo "$diagnostic" >&2
+head -c 1100000 /dev/zero | tr '\000' x >&2
+echo completed > "$marker"
+echo result
+exit "$status"
+`), 0o700))
+	for _, tc := range []struct {
+		name, diagnostic, status string
+		retry                    bool
+	}{
+		{"success", "private diagnostic", "0", false},
+		{"transient", "private diagnostic", "128", true},
+		{"permanent", "Authentication failed: private diagnostic", "128", false},
+		{"other exit", "private diagnostic", "17", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			marker := filepath.Join(t.TempDir(), "completed")
+			env := append(os.Environ(), "marker="+marker, "diagnostic="+tc.diagnostic, "status="+tc.status)
+			store := gitLedgerStore{dir: dir, networkEnv: env}
+			output, failure, err := store.gitAttempt(t.Context(), true, nil, "push", "private argument")
+			require.Equal(t, tc.retry, failure.retry)
+			require.FileExists(t, marker)
+			if tc.status == "0" {
+				require.NoError(t, err)
+				require.Equal(t, "result\n", string(output))
+			} else {
+				require.ErrorContains(t, err, "failed ("+tc.status+")")
+				require.NotContains(t, err.Error(), "private")
+				require.Empty(t, output)
+			}
+		})
+	}
+}
+
+func TestBranchGitPushLostResponse(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(`#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    check-ref-format) exit 0 ;;
+    push)
+      printf x >> "$attempts"
+      if [ "$(wc -c < "$attempts")" -eq 1 ]; then
+        printf '%s' "$actual" > "$state"
+        echo "$firstDiagnostic" >&2
+        exit "$firstStatus"
+      fi
+      echo "$secondDiagnostic" >&2
+      exit "$secondStatus"
+      ;;
+    ls-remote)
+      value=$(cat "$state")
+      [ -z "$value" ] || printf '%s\t%s\n' "$value" "$ref"
+      exit 0
+      ;;
+  esac
+done
+exit 2
+`), 0o700))
+	a, b, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	for _, tc := range []struct {
+		name, expected, desired, actual, result, firstStatus, secondStatus, firstDiagnostic, secondDiagnostic string
+	}{
+		{name: "update landed", expected: a, desired: b, actual: b, result: "success"},
+		{name: "creation landed", desired: b, actual: b, result: "success"},
+		{name: "deletion landed", expected: a, actual: "", result: "success"},
+		{name: "concurrent writer", expected: a, desired: b, actual: c, result: "conflict"},
+		{name: "update not landed", expected: a, desired: b, actual: a, result: "error"},
+		{name: "unchanged ref", expected: a, desired: a, actual: a, result: "error"},
+		{name: "already absent", result: "error"},
+		{name: "definitive rejection", expected: a, desired: b, actual: b, result: "conflict", firstStatus: "1"},
+		{name: "permanent failure", expected: a, desired: b, actual: b, result: "permanent", firstDiagnostic: "Authentication failed: private diagnostic"},
+		{name: "permanent after ambiguous failure", expected: a, desired: b, actual: b, result: "permanent", secondStatus: "128", secondDiagnostic: "Permission denied: private diagnostic"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := "refs/heads/claim"
+			state := filepath.Join(t.TempDir(), "state")
+			attempts := filepath.Join(t.TempDir(), "attempts")
+			require.NoError(t, os.WriteFile(state, []byte(tc.expected), 0o600))
+			firstStatus, secondStatus := tc.firstStatus, tc.secondStatus
+			if firstStatus == "" {
+				firstStatus = "128"
+			}
+			if secondStatus == "" {
+				secondStatus = "1"
+			}
+			env := append(os.Environ(), "state="+state, "attempts="+attempts, "actual="+tc.actual, "ref="+ref,
+				"firstStatus="+firstStatus, "secondStatus="+secondStatus,
+				"firstDiagnostic="+tc.firstDiagnostic, "secondDiagnostic="+tc.secondDiagnostic)
+			store := gitLedgerStore{dir: dir, ref: "refs/heads/queue", baseEnv: env, networkEnv: env}
+			err := store.push(t.Context(), ref, tc.desired, tc.expected)
+			switch tc.result {
+			case "success":
+				require.NoError(t, err)
+			case "conflict":
+				require.ErrorIs(t, err, errLedgerConflict)
+			case "permanent":
+				require.ErrorContains(t, err, "failed (128)")
+				require.NotContains(t, err.Error(), "private")
+			default:
+				require.ErrorContains(t, err, "failed (1)")
+				require.NotErrorIs(t, err, errLedgerConflict)
+			}
+			log, readErr := os.ReadFile(attempts)
+			require.NoError(t, readErr)
+			if tc.firstStatus == "1" || tc.firstDiagnostic != "" {
+				require.Equal(t, "x", string(log))
+			} else {
+				require.Equal(t, "xx", string(log))
+			}
+			if tc.result == "permanent" {
+				require.False(t, store.advertisedOnce)
+			} else {
+				require.True(t, store.advertisedOnce)
+				require.Equal(t, tc.actual, store.advertised[ref])
+			}
+		})
+	}
+}
+
+func TestBranchGitTransportRetries(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(`#!/bin/sh
+echo "$@" >> "$calls"
+if [ "$mode" = recover ] && [ "$(wc -l < "$calls")" -gt 1 ]; then
+  echo success
+  exit 0
+fi
+echo partial
+echo "private diagnostic: $mode" >&2
+exit 128
+`), 0o700))
+	for _, tc := range []struct {
+		command, mode string
+		attempts      int
+	}{
+		{"ls-remote", "recover", 2}, {"fetch", "recover", 2}, {"push", "recover", 2},
+		{"ls-remote", "connection reset", 4}, {"fetch", "Authentication failed", 1}, {"init", "local", 1},
+	} {
+		t.Run(tc.command+"/"+tc.mode, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			env := append(os.Environ(), "calls="+calls, "mode="+tc.mode)
+			store := gitLedgerStore{dir: dir, networkEnv: env, baseEnv: env}
+			output, err := store.git(t.Context(), tc.command != "init", nil, tc.command)
+			if tc.mode == "recover" {
+				require.NoError(t, err)
+				require.Equal(t, "success\n", string(output))
+			} else {
+				require.ErrorContains(t, err, "failed (128)")
+				require.NotContains(t, err.Error(), "private diagnostic")
+			}
+			log, err := os.ReadFile(calls)
+			require.NoError(t, err)
+			require.Equal(t, tc.attempts, strings.Count(string(log), "\n"))
+		})
+	}
+}
 
 func gitTestRun(t *testing.T, dir string, input string, args ...string) string {
 	t.Helper()
@@ -44,7 +219,7 @@ func gitTestRemote(t *testing.T) (string, string) {
 }
 
 func gitTestBranch(remote string) Branch {
-	return Branch{Remote: testRepository, Name: DefaultBranch, Host: "github.com", token: "test-token", remoteURL: remote}
+	return Branch{Remote: testRepository, Name: protocol.DefaultBranch, Host: "github.com", token: "test-token", remoteURL: remote}
 }
 
 func gitTestHook(t *testing.T, remote, script string) {
@@ -68,7 +243,7 @@ func TestBranchGitPublishesAndReadsTheLedger(t *testing.T) {
 	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, operationsFor)
 	require.NoError(t, err)
 	require.True(t, published.Committed)
-	require.Equal(t, published.Head, gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+DefaultBranch))
+	require.Equal(t, published.Head, gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+protocol.DefaultBranch))
 	require.Equal(t, "work queue: submit", gitTestRun(t, remote, "", "log", "-1", "--format=%B", published.Head))
 	require.Equal(t, "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>", gitTestRun(t, remote, "", "log", "-1", "--format=%an <%ae>", published.Head))
 	require.Equal(t, []string{"Work queue: committed submit (1 operations)"}, lines)
@@ -84,7 +259,7 @@ func TestBranchGitPublishesAndReadsTheLedger(t *testing.T) {
 	require.Len(t, snapshot.State.Transactions, 2)
 	at, err := gitTestBranch(remote).ReadAt(t.Context(), published.Head)
 	require.NoError(t, err)
-	first, err := ReplayLedger(at.Data)
+	first, err := protocol.ReplayLedger(at.Data)
 	require.NoError(t, err)
 	require.Len(t, first.Transactions, 1)
 	_, err = gitTestBranch(remote).ReadAt(t.Context(), strings.Repeat("f", 40))
@@ -107,7 +282,7 @@ func TestBranchGitReplansAfterLostCompareAndSwap(t *testing.T) {
 
 	plans := 0
 	parameters, operationsFor := submitOperations(t, testWork(t, "b", nil))
-	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, func(state Projection, request Request) ([]Operation, error) {
+	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, func(state protocol.Projection, request protocol.Request) ([]protocol.Operation, error) {
 		plans++
 		if plans == 1 {
 			// A concurrent writer moves the head after this attempt read it.
@@ -161,7 +336,7 @@ func TestBranchGitCheckpointKeepsPriorContentInHistory(t *testing.T) {
 		_, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, operationsFor)
 		require.NoError(t, err)
 	}
-	prior := gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+DefaultBranch)
+	prior := gitTestRun(t, remote, "", "rev-parse", "refs/heads/"+protocol.DefaultBranch)
 	var lines []string
 	branch.info = func(line string) { lines = append(lines, line) }
 	result, err := branch.Checkpoint(t.Context(), testReconciler, 1)
@@ -237,7 +412,7 @@ func TestBranchPublishEmitsOneQueueSpanWithNestedReads(t *testing.T) {
 		spans = append(spans, span{name, values, isError})
 	}
 	t.Cleanup(func() { spanExporter = previous })
-	branch := testBranch(newFakeLedgerStore())
+	branch := testBranch(newMemoryLedgerStore())
 	branch.getenv = func(name string) string {
 		if name == "GITHUB_AW_OTEL_TRACE_ID" {
 			return strings.Repeat("ab", 16)

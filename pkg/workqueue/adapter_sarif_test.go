@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +58,7 @@ func newNativeEffectRig(t *testing.T, env map[string]string) *nativeEffectRig {
 	sc := scenario{Ledger: fixture.ledger, Policy: claimScenarioPolicy()}
 	dir := t.TempDir()
 	prepareScenarioStep(t, step, dir)
-	rig := &nativeEffectRig{fake: newFakeGitHub(scenarioRepository, DefaultBranch, nil, fixture.ledger), dir: dir, handle: fixture.handle(t, "open"), overrides: map[string]func(apiRequest) (int, any){}}
+	rig := &nativeEffectRig{fake: newFakeGitHub(scenarioRepository, protocol.DefaultBranch, nil, fixture.ledger), dir: dir, handle: fixture.handle(t, "open"), overrides: map[string]func(apiRequest) (int, any){}}
 	rig.fake.scope = "claims"
 	rt := &runtime{
 		Env: scenarioEnv(t, sc, step, dir), Out: io.Discard, Err: io.Discard,
@@ -93,7 +94,7 @@ func (rig *nativeEffectRig) writes() []fakeWrite { return rig.fake.writes }
 // nativeEffectJSON decodes a JSON object with exact numbers.
 func nativeEffectJSON(t *testing.T, text string) object {
 	t.Helper()
-	value, err := decodeStrict([]byte(text))
+	value, err := protocol.DecodeStrict([]byte(text))
 	require.NoError(t, err)
 	record, ok := value.(object)
 	require.True(t, ok, "not an object: %s", text)
@@ -104,7 +105,7 @@ func nativeEffectJSON(t *testing.T, text string) object {
 func nativeEffectMessageError(t *testing.T, err error, message string) {
 	t.Helper()
 	require.EqualError(t, err, message)
-	assert.Empty(t, ErrorCode(err), "plain errors carry no protocol code")
+	assert.Empty(t, protocol.ErrorCode(err), "plain errors carry no protocol code")
 }
 
 func TestAdapterSarifConfigNumber(t *testing.T) {

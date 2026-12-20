@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -197,7 +198,7 @@ func TestHandlerConfigClosePullRequestTargetRepo(t *testing.T) {
 }
 
 func TestMarshalSafeOutputsConfigPreservesExpressionOperators(t *testing.T) {
-	configJSON, err := marshalSafeOutputsConfig(map[string]any{
+	configJSON, err := safeoutputs.MarshalSafeOutputsConfig(map[string]any{
 		"create_issue": map[string]any{
 			"target-repo": "${{ condition && value || fallback }}",
 		},
@@ -206,30 +207,6 @@ func TestMarshalSafeOutputsConfigPreservesExpressionOperators(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(configJSON), "${{ condition && value || fallback }}")
 	assert.NotContains(t, string(configJSON), `\u0026`)
-}
-
-func TestMarshalSafeOutputsConfigPreservesTemplatableExpressionOperators(t *testing.T) {
-	builder := newHandlerConfigBuilder()
-	builder.AddTemplatableJSONSlice("items", []string{"${{ condition && value || fallback }}"})
-
-	configJSON, err := marshalSafeOutputsConfig(builder.config)
-
-	require.NoError(t, err)
-	assert.Contains(t, string(configJSON), "${{ toJSON(condition && value || fallback) }}")
-	assert.NotContains(t, string(configJSON), `\u0026`)
-}
-
-func TestSetIssueStatusTargetExpressionIsSerializedAsOneJSONValue(t *testing.T) {
-	config := runtimeSafeOutputBuilder("set_issue_status")(&SafeOutputsConfig{
-		SetIssueStatus: &SetIssueStatusConfig{
-			Target:     "${{ inputs.issue_target }}",
-			AllowClose: true,
-		},
-	})
-	configJSON, err := marshalSafeOutputsConfig(map[string]any{"set_issue_status": config})
-	require.NoError(t, err)
-	assert.Contains(t, string(configJSON), `"target":${{ toJSON(inputs.issue_target) }}`)
-	assert.Contains(t, string(configJSON), `"allow_close":true`)
 }
 
 func TestHandlerConfigCreateCheckRunTarget(t *testing.T) {

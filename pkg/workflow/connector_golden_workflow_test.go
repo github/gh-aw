@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -185,7 +186,7 @@ func validateGoldenWorkflowSource(t *testing.T, scenario connectorCompilerScenar
 		case "noop", "report-missing-tool", "report-missing-data", "report-incomplete", "threat-detection":
 			continue
 		}
-		if _, known := getSafeOutputHandlerByKey(name); known || strings.HasPrefix(name, provider+"-") {
+		if safeoutputs.IsHandlerKey(name) || strings.HasPrefix(name, provider+"-") {
 			effects++
 			config, ok := value.(map[string]any)
 			require.True(t, ok)

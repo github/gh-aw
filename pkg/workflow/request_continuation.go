@@ -3,11 +3,8 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -19,24 +16,6 @@ import (
 )
 
 var requestContinuationLog = logger.New("workflow:request_continuation")
-
-// Continuation routes. A route turns an accepted request_continuation into one
-// trusted follow-up task; without a route the request is metadata only.
-const (
-	RequestContinuationRouteWorkqueue = "workqueue"
-	RequestContinuationRouteIssue     = safeoutputs.RouteIssue
-	RequestContinuationRouteDispatch  = safeoutputs.RouteDispatch
-
-	// requestContinuationMaxDepthLimit bounds the automatic hop budget of one chain.
-	requestContinuationMaxDepthLimit = 16
-	// RequestContinuationInputName is the workflow_dispatch input a dispatch receiver declares.
-	RequestContinuationInputName = "gh_aw_continuation"
-	// requestContinuationAdmitAuthorization is the logical authorization name for
-	// queue child admission at the worker finalizer.
-	requestContinuationAdmitAuthorization = "request_continuation:admit"
-)
-
-var requestContinuationWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 type RequestContinuationConfig = model.RequestContinuationConfig
 
@@ -53,150 +32,10 @@ func continuationConclusion(config *RequestContinuationConfig) conclusionReport 
 	}}
 }
 
-func (c *safeOutputDecoder) parseRequestContinuationConfig(outputMap map[string]any) *RequestContinuationConfig {
-	value, exists := outputMap["request-continuation"]
-	if !exists || value == false {
-		return nil
-	}
-	config := &RequestContinuationConfig{}
-	config.Max = defaultIntStr(1)
-	fields, ok := value.(map[string]any)
-	if !ok {
-		return config
-	}
-	safeoutputs.ParseBase(fields, &config.BaseSafeOutputConfig, 1)
-	config.ParseError = parseRequestContinuationRouteFields(fields, config)
-	return config
-}
-
-// parseRequestContinuationRouteFields reads the routed form's literal fields. Advisory
-// forms (no route, workflow or max-depth key) keep the metadata-only parsing above.
-func parseRequestContinuationRouteFields(fields map[string]any, config *RequestContinuationConfig) error {
-	_, hasRoute := fields["route"]
-	_, hasWorkflow := fields["workflow"]
-	_, hasDepth := fields["max-depth"]
-	if !hasRoute && !hasWorkflow && !hasDepth {
-		return nil
-	}
-	for _, key := range sortedMapKeys(fields) {
-		if !slices.Contains([]string{"route", "workflow", "max-depth", "max", "authorization"}, key) {
-			return fmt.Errorf("safe-outputs.request-continuation.%s: unknown field for a continuation route; allowed fields are route, workflow, max-depth and max", key)
-		}
-	}
-	if hasRoute {
-		route, ok := fields["route"].(string)
-		if !ok || strings.Contains(route, "${{") {
-			return errors.New("safe-outputs.request-continuation.route: must be a literal workqueue, issue or dispatch")
-		}
-		if route != RequestContinuationRouteWorkqueue && route != RequestContinuationRouteIssue && route != RequestContinuationRouteDispatch {
-			return fmt.Errorf("safe-outputs.request-continuation.route: unsupported route %q; use workqueue, issue or dispatch", route)
-		}
-		config.Route = route
-	}
-	if hasWorkflow {
-		workflow, ok := fields["workflow"].(string)
-		if !ok || !requestContinuationWorkflowIDPattern.MatchString(workflow) || strings.Contains(workflow, "..") || strings.HasSuffix(workflow, ".md") || strings.HasSuffix(workflow, ".yml") || strings.HasSuffix(workflow, ".yaml") {
-			return errors.New("safe-outputs.request-continuation.workflow: must be one literal workflow ID in this repository (a file basename without extension, not a path, pattern or expression)")
-		}
-		config.Workflow = workflow
-	}
-	if hasDepth {
-		depth, ok := literalInteger(fields["max-depth"])
-		if !ok || depth < 1 || depth > requestContinuationMaxDepthLimit {
-			return fmt.Errorf("safe-outputs.request-continuation.max-depth: must be a literal integer from 1 to %d", requestContinuationMaxDepthLimit)
-		}
-		config.MaxDepth = depth
-	}
-	if config.Route == "" {
-		if hasWorkflow {
-			return errors.New("safe-outputs.request-continuation.workflow: requires route: dispatch")
-		}
-		return errors.New("safe-outputs.request-continuation.max-depth: requires route: workqueue or dispatch")
-	}
-	if raw, present := fields["max"]; present {
-		if max, ok := literalInteger(raw); !ok || max != 1 {
-			return errors.New("safe-outputs.request-continuation.max: a routed continuation accepts exactly one request; omit max or set max: 1")
-		}
-	}
-	if hasWorkflow && config.Route != RequestContinuationRouteDispatch {
-		return fmt.Errorf("safe-outputs.request-continuation.workflow: is only valid with route: dispatch, not route: %s", config.Route)
-	}
-	if config.Route == RequestContinuationRouteDispatch && !hasWorkflow {
-		return errors.New("safe-outputs.request-continuation.workflow: route: dispatch requires the target workflow ID")
-	}
-	if hasDepth && config.Route == RequestContinuationRouteIssue {
-		return errors.New("safe-outputs.request-continuation.max-depth: is not valid with route: issue; every issue-gated successor needs its own approval")
-	}
-	if config.MaxDepth == 0 && config.Route != RequestContinuationRouteIssue {
-		config.MaxDepth = 1
-	}
-	return nil
-}
-
-// literalInteger accepts YAML/JSON integer literals (JSON imports decode as float64).
-func literalInteger(value any) (int, bool) {
-	switch v := value.(type) {
-	case int:
-		return v, true
-	case int64:
-		return int(v), v >= math.MinInt32 && v <= math.MaxInt32
-	case uint64:
-		return int(v), v <= math.MaxInt32
-	case float64:
-		return int(v), v == math.Trunc(v) && v >= math.MinInt32 && v <= math.MaxInt32
-	default:
-		return 0, false
-	}
-}
-
-func sortedMapKeys(values map[string]any) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
-// requestContinuationRoute returns the configured route, or "" for the advisory form.
-func requestContinuationRoute(config *SafeOutputsConfig) string {
-	if config == nil || config.RequestContinuation == nil {
-		return ""
-	}
-	return config.RequestContinuation.Route
-}
-
-// isRoutedRequestContinuation reports whether request_continuation hands off work.
-func isRoutedRequestContinuation(config *SafeOutputsConfig) bool {
-	return requestContinuationRoute(config) != ""
-}
-
 // isQueueRoutedRequestContinuation reports whether a worker queues its successor.
 func isQueueRoutedRequestContinuation(config *SafeOutputsConfig) bool {
-	route := requestContinuationRoute(config)
-	return route == RequestContinuationRouteWorkqueue || route == RequestContinuationRouteIssue
-}
-
-// requestContinuationMaxDepth is the compiled hop budget. Issue routes report the default
-// of 1 for the manager's depth check; their gated successors always carry remaining 0.
-func requestContinuationMaxDepth(config *RequestContinuationConfig) int {
-	if config == nil || config.Route == "" {
-		return 0
-	}
-	if config.MaxDepth > 0 {
-		return config.MaxDepth
-	}
-	return 1
-}
-
-// safeOutputHandlerBuiltin reports the effective builtin classification of a handler.
-// A routed request_continuation authorizes future execution, so it never receives
-// the advisory builtin exemption from global authorization.
-func safeOutputHandlerBuiltin(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) bool {
-	if handler.Key == "request-continuation" && isRoutedRequestContinuation(config) {
-		return false
-	}
-	return handler.Builtin
+	route := safeoutputs.RequestContinuationRoute(config)
+	return route == safeoutputs.RequestContinuationRouteWorkqueue || route == safeoutputs.RequestContinuationRouteIssue
 }
 
 // validateRequestContinuationRoute checks the effective (imported) route against the
@@ -212,11 +51,11 @@ func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, ma
 	switch config.Route {
 	case "":
 		return nil
-	case RequestContinuationRouteWorkqueue, RequestContinuationRouteIssue:
+	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
 		if !isWorkQueueEnabled(data) || !isWorkQueueWorker(data) {
 			return fmt.Errorf("safe-outputs.request-continuation.route: %s requires an assignment-bound work-queue worker (tools.work-queue.worker: true); ordinary workflows use route: dispatch", config.Route)
 		}
-	case RequestContinuationRouteDispatch:
+	case safeoutputs.RequestContinuationRouteDispatch:
 		if isWorkQueueEnabled(data) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch requires an ordinary workflow; work-queue participants use route: workqueue or issue")
 		}
@@ -235,7 +74,7 @@ func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, ma
 	if config.Max != nil && *config.Max != "1" {
 		return errors.New("safe-outputs.request-continuation.max: a routed continuation accepts exactly one request; omit max or set max: 1")
 	}
-	requestContinuationLog.Printf("Validated request-continuation route=%s max_depth=%d", config.Route, requestContinuationMaxDepth(config))
+	requestContinuationLog.Printf("Validated request-continuation route=%s max_depth=%d", config.Route, safeoutputs.RequestContinuationMaxDepth(config))
 	return nil
 }
 
@@ -244,7 +83,7 @@ func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, ma
 // checks it can be called with exactly gh_aw_continuation (plus compiler-filled aw_context).
 func resolveRequestContinuationDispatchTarget(reads *workflowReadRecorder, name, markdownPath string, caches ...*parser.ImportCache) (string, bool, error) {
 	field := "safe-outputs.request-continuation.workflow"
-	if name == "" || !requestContinuationWorkflowIDPattern.MatchString(name) || strings.Contains(name, "..") {
+	if name == "" || !safeoutputs.RequestContinuationWorkflowIDPattern.MatchString(name) || strings.Contains(name, "..") {
 		return "", false, fmt.Errorf("%s: must be one literal workflow ID in this repository", field)
 	}
 	if name == getCurrentWorkflowName(markdownPath) || name == GetWorkflowIDFromPath(markdownPath) {
@@ -358,22 +197,22 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 			return fmt.Errorf("accepts the work-queue input %q; queue workers cannot be dispatch continuation targets", reserved)
 		}
 	}
-	declared, ok := inputs[RequestContinuationInputName]
+	declared, ok := inputs[safeoutputs.RequestContinuationInputName]
 	if !ok {
-		return fmt.Errorf("must declare a workflow_dispatch string input %q to receive a continuation", RequestContinuationInputName)
+		return fmt.Errorf("must declare a workflow_dispatch string input %q to receive a continuation", safeoutputs.RequestContinuationInputName)
 	}
 	var definition map[string]any
 	if fields, isMap := declared.(map[string]any); isMap {
 		definition = fields
 	}
 	if kind, present := definition["type"]; present && kind != "string" {
-		return fmt.Errorf("must declare input %q with type: string", RequestContinuationInputName)
+		return fmt.Errorf("must declare input %q with type: string", safeoutputs.RequestContinuationInputName)
 	}
 	if value, present := definition["default"]; present && value != nil && value != "" {
-		return fmt.Errorf("must not give input %q a nonempty default", RequestContinuationInputName)
+		return fmt.Errorf("must not give input %q a nonempty default", safeoutputs.RequestContinuationInputName)
 	}
-	for _, name := range sortedMapKeys(inputs) {
-		if name == RequestContinuationInputName || name == AwContextInputName {
+	for _, name := range safeoutputs.SortedMapKeys(inputs) {
+		if name == safeoutputs.RequestContinuationInputName || name == AwContextInputName {
 			continue
 		}
 		definition, isMap := inputs[name].(map[string]any)
@@ -386,7 +225,7 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 		if value, present := definition["default"]; present && value != nil && value != "" {
 			continue
 		}
-		return fmt.Errorf("requires input %q without a default; a continuation sends only %q", name, RequestContinuationInputName)
+		return fmt.Errorf("requires input %q without a default; a continuation sends only %q", name, safeoutputs.RequestContinuationInputName)
 	}
 	return nil
 }
@@ -445,7 +284,7 @@ func continuationEvidenceExpression() string {
 // the agent output uploads, under the same redaction, envelope and protected-session
 // guards, so a later publisher can only route the attempt that produced the request.
 func (c *compilerInputs) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
-	if data.SafeOutputs == nil || !isRoutedRequestContinuation(data.SafeOutputs) {
+	if data.SafeOutputs == nil || !safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		return
 	}
 	outputPath := constants.TmpGhAwDirSlash + constants.AgentOutputFilename.String()
@@ -479,7 +318,7 @@ func (c *compilerInputs) workQueueContinuationFinishEnv(engines engineBinding, d
 		"          GH_AW_CONTINUATION_EVIDENCE: " + continuationEvidenceExpression() + "\n",
 		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
 		"          GH_AW_CONTINUATION_ROUTE: " + fmt.Sprintf("%q", config.Route) + "\n",
-		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(requestContinuationMaxDepth(config))) + "\n",
+		"          GH_AW_CONTINUATION_MAX_DEPTH: " + fmt.Sprintf("%q", strconv.Itoa(safeoutputs.RequestContinuationMaxDepth(config))) + "\n",
 	}
 	c.addBoundHandlerManagerConfigEnvVar(engines, &env, data)
 	return env

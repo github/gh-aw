@@ -14,7 +14,7 @@ func isSteeringIssueEnabled(data *WorkflowData) bool {
 }
 
 func isSteeringIssueStaged(data *WorkflowData) bool {
-	return templatableBoolIsTrue(data.SafeOutputs.Staged)
+	return safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 }
 
 func steeringIssueApp(data *WorkflowData) *GitHubAppConfig {

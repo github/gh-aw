@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,7 +56,7 @@ func TestNotionConnectorDocumentedConsumer(t *testing.T) {
 	require.Equal(t, []string{"NOTION_COMMENT_WRITE_TOKEN"}, config.SafeOutputs.Secrets())
 	require.Equal(t, []string{"get_page"}, config.Agent.ToolNames())
 	require.Equal(t, []string{"add-comment"}, config.SafeOutputs.SafeOutputNames())
-	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	agent, effects := connectorPhaseJobJSON(t, output)

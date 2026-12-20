@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,7 +141,7 @@ func TestAdapterGraphqlErrors(t *testing.T) {
 				return
 			}
 			if tc.error == "" {
-				require.Equal(t, tc.code, ErrorCode(err), err.Error())
+				require.Equal(t, tc.code, protocol.ErrorCode(err), err.Error())
 				return
 			}
 			apiAdapterRequireError(t, err, tc.code, tc.error)

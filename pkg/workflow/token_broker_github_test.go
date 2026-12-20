@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -435,7 +436,7 @@ func TestTokenBrokerGitHubCommentOverrideTargetLookup(t *testing.T) {
 			Issues:               new(false),
 			PullRequests:         new(true),
 		}}}
-		permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
+		permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 		level, ok := permissions.Get(PermissionIssues)
 		assert.True(t, ok)
 		assert.Equal(t, PermissionRead, level)

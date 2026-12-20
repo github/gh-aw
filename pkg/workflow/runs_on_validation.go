@@ -31,6 +31,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var runsOnValidationLog = logger.New("workflow:runs_on_validation")
@@ -154,10 +155,10 @@ func extractRunnerLabels(runsOn any) []string {
 	case []string:
 		labels = append(labels, v...)
 	case []any:
-		labels = parseStringSliceAny(v, nil)
+		labels = safeoutputs.ParseStringSliceAny(v, nil)
 	case map[string]any:
 		if labelsVal, ok := v["labels"]; ok {
-			labels = parseStringSliceAny(labelsVal, nil)
+			labels = safeoutputs.ParseStringSliceAny(labelsVal, nil)
 		}
 	}
 

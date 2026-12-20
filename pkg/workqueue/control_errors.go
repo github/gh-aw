@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 const legacyFieldRecovery = "Do not reset the queue for this error alone. Check the ledger version and the rejected record. If you confirm a v5 ledger with the retired fairness_key or per_account_limit protocol fields, follow the work-queue reference (Older ledgers)."
@@ -21,7 +22,7 @@ var controlErrorExplanations = map[string]string{
 	"request_invalid":                            "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy. " + legacyFieldRecovery,
 	"unauthorized_operation":                     "This job's queue role cannot publish the requested operation. Check the workflow's tools.work-queue role; dispatchers claim Work, workers settle only their own bound Claims.",
 	"actor_unauthorized":                         "The publishing job belongs to another repository than the queue. Queue writes come only from workflows of the queue's own repository.",
-	"unsupported_protocol":                       "Check the compiled policy version and the ledger head. Recompile and publish workflows with an outdated policy; do not reset a v6 ledger. " + olderLedgerRecovery,
+	"unsupported_protocol":                       "Check the compiled policy version and the ledger head. Recompile and publish workflows with an outdated policy; do not reset a v6 ledger. " + protocol.OlderLedgerRecovery,
 	"ledger_invalid":                             "The queue ledger failed validation. Inspect the work-queue branch history; do not delete the queue.",
 	"checkpoint_invalid":                         "The queue checkpoint failed validation. For a damaged v6 checkpoint, inspect the work-queue branch history and restore the last valid ledger from Git. " + legacyFieldRecovery,
 	"cas_exhausted":                              "The queue branch changed on every publication attempt. Concurrent writers are active; the next run re-plans against the new head.",
@@ -97,7 +98,7 @@ func gitHubRequestID(err error) string {
 
 // controlErrorCode classifies a queue control failure.
 func controlErrorCode(err error) string {
-	if code := ErrorCode(err); code != "" {
+	if code := protocol.ErrorCode(err); code != "" {
 		if _, ok := controlErrorExplanations[code]; ok {
 			return code
 		}
@@ -183,5 +184,5 @@ func controlHeaderInteger(value string) (int64, bool) {
 		return 0, false
 	}
 	parsed, err := strconv.ParseInt(value, 10, 64)
-	return parsed, err == nil && parsed <= maxSafeInteger
+	return parsed, err == nil && parsed <= protocol.MaxSafeInteger
 }

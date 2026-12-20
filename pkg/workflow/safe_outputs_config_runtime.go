@@ -66,28 +66,22 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	}
 
 	// Build configuration for each runtime handler.
-	for handlerName, builder := range runtimeSafeOutputBuilders {
-		handlerConfig := builder(safeOutputs)
-		// Include handler if:
-		// 1. It returns a non-nil config (explicitly enabled, even if empty)
-		// 2. For auto-enabled handlers, include even with empty config
-		if handlerConfig != nil {
-			handlerConfig = protection.TrustedHandler(handlerConfig, safeOutputs.BodyFooter)
-			injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
-			injectCheckoutMapping(handlerName, handlerConfig, data)
-			safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
-			config[handlerName] = handlerConfig
-		}
+	for handlerName, settings := range safeoutputs.RuntimeSettings(safeOutputs) {
+		handlerConfig := protection.TrustedHandler(settings, safeOutputs.BodyFooter)
+		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
+		injectCheckoutMapping(handlerName, handlerConfig, data)
+		safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
+		config[handlerName] = handlerConfig
 	}
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
-		config[commentMemoryHandlerKey] = handlerConfig
+		config[safeoutputs.CommentMemoryHandlerKey] = handlerConfig
 	}
 	if handlerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); handlerConfig != nil {
-		config[ledgerMutationHandlerKey] = handlerConfig
+		config[safeoutputs.LedgerMutationHandlerKey] = handlerConfig
 	}
 	addStandaloneLedgerConfigs(config, data.EffectiveTools().Memory.Ledger)
 	addConnectorThreatWarningPolicies(config, safeOutputs.Scripts)
-	addSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
 
 	// Include top-level mentions configuration so the handler manager can pass it to
 	// markdown-producing handlers that call sanitizeContent with allowed aliases.
@@ -101,7 +95,7 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	// Only add the env var if there are handlers to configure
 	if len(config) > 0 {
 		safeOutputsConfigLog.Printf("Marshaling handler config with %d handlers", len(config))
-		configJSON, err := marshalSafeOutputsConfig(config)
+		configJSON, err := safeoutputs.MarshalSafeOutputsConfig(config)
 		if err != nil {
 			safeOutputsConfigLog.Printf("Failed to marshal handler config: %v", err)
 			return
@@ -136,7 +130,7 @@ func buildMentionsHandlerConfig(m *MentionsConfig) map[string]any {
 		cfg["allowedTeams"] = m.AllowedTeams
 	}
 	if m.Max != nil {
-		if n := templatableIntValue(m.Max); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(m.Max); n > 0 {
 			cfg["max"] = n
 		} else {
 			cfg["max"] = *m.Max

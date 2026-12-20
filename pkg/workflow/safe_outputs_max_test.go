@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestSafeOutputsMaxConfiguration(t *testing.T) {
@@ -27,28 +29,28 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.CreateIssues == nil {
 			t.Fatal("Expected CreateIssues to be parsed")
 		}
-		if templatableIntValue(config.CreateIssues.Max) != 1 {
+		if safeoutputs.TemplatableIntValue(config.CreateIssues.Max) != 1 {
 			t.Errorf("Expected CreateIssues.Max to be 1 by default, got %v", config.CreateIssues.Max)
 		}
 
 		if config.AddComments == nil {
 			t.Fatal("Expected AddComments to be parsed")
 		}
-		if templatableIntValue(config.AddComments.Max) != 1 {
+		if safeoutputs.TemplatableIntValue(config.AddComments.Max) != 1 {
 			t.Errorf("Expected AddComments.Max to be 1 by default, got %v", config.AddComments.Max)
 		}
 
 		if config.CreatePullRequests == nil {
 			t.Fatal("Expected CreatePullRequests to be parsed")
 		}
-		if templatableIntValue(config.CreatePullRequests.Max) != 1 {
+		if safeoutputs.TemplatableIntValue(config.CreatePullRequests.Max) != 1 {
 			t.Errorf("Expected CreatePullRequests.Max to be 1 by default, got %v", config.CreatePullRequests.Max)
 		}
 
 		if config.UpdateIssues == nil {
 			t.Fatal("Expected UpdateIssues to be parsed")
 		}
-		if templatableIntValue(config.UpdateIssues.Max) != 1 {
+		if safeoutputs.TemplatableIntValue(config.UpdateIssues.Max) != 1 {
 			t.Errorf("Expected UpdateIssues.Max to be 1 by default, got %v", config.UpdateIssues.Max)
 		}
 	})
@@ -80,28 +82,28 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.CreateIssues == nil {
 			t.Fatal("Expected CreateIssues to be parsed")
 		}
-		if templatableIntValue(config.CreateIssues.Max) != 3 {
+		if safeoutputs.TemplatableIntValue(config.CreateIssues.Max) != 3 {
 			t.Errorf("Expected CreateIssues.Max to be 3, got %v", config.CreateIssues.Max)
 		}
 
 		if config.AddComments == nil {
 			t.Fatal("Expected AddComments to be parsed")
 		}
-		if templatableIntValue(config.AddComments.Max) != 5 {
+		if safeoutputs.TemplatableIntValue(config.AddComments.Max) != 5 {
 			t.Errorf("Expected AddComments.Max to be 5, got %v", config.AddComments.Max)
 		}
 
 		if config.CreatePullRequests == nil {
 			t.Fatal("Expected CreatePullRequests to be parsed")
 		}
-		if templatableIntValue(config.CreatePullRequests.Max) != 2 {
+		if safeoutputs.TemplatableIntValue(config.CreatePullRequests.Max) != 2 {
 			t.Errorf("Expected CreatePullRequests.Max to be 2, got %v", config.CreatePullRequests.Max)
 		}
 
 		if config.UpdateIssues == nil {
 			t.Fatal("Expected UpdateIssues to be parsed")
 		}
-		if templatableIntValue(config.UpdateIssues.Max) != 4 {
+		if safeoutputs.TemplatableIntValue(config.UpdateIssues.Max) != 4 {
 			t.Errorf("Expected UpdateIssues.Max to be 4, got %v", config.UpdateIssues.Max)
 		}
 	})
@@ -142,7 +144,7 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.CreateIssues == nil {
 			t.Fatal("Expected CreateIssues to be parsed")
 		}
-		if templatableIntValue(config.CreateIssues.Max) != 2 {
+		if safeoutputs.TemplatableIntValue(config.CreateIssues.Max) != 2 {
 			t.Errorf("Expected CreateIssues.Max to be 2, got %v", config.CreateIssues.Max)
 		}
 		if config.CreateIssues.TitlePrefix != "[Auto] " {
@@ -156,7 +158,7 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.AddComments == nil {
 			t.Fatal("Expected AddComments to be parsed")
 		}
-		if templatableIntValue(config.AddComments.Max) != 3 {
+		if safeoutputs.TemplatableIntValue(config.AddComments.Max) != 3 {
 			t.Errorf("Expected AddComments.Max to be 3, got %v", config.AddComments.Max)
 		}
 		if config.AddComments.Target != "*" {
@@ -167,7 +169,7 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.CreatePullRequests == nil {
 			t.Fatal("Expected CreatePullRequests to be parsed")
 		}
-		if templatableIntValue(config.CreatePullRequests.Max) != 1 {
+		if safeoutputs.TemplatableIntValue(config.CreatePullRequests.Max) != 1 {
 			t.Errorf("Expected CreatePullRequests.Max to be 1, got %v", config.CreatePullRequests.Max)
 		}
 		if config.CreatePullRequests.TitlePrefix != "[Fix] " {
@@ -184,7 +186,7 @@ func TestSafeOutputsMaxConfiguration(t *testing.T) {
 		if config.UpdateIssues == nil {
 			t.Fatal("Expected UpdateIssues to be parsed")
 		}
-		if templatableIntValue(config.UpdateIssues.Max) != 2 {
+		if safeoutputs.TemplatableIntValue(config.UpdateIssues.Max) != 2 {
 			t.Errorf("Expected UpdateIssues.Max to be 2, got %v", config.UpdateIssues.Max)
 		}
 		if config.UpdateIssues.Target != "456" {

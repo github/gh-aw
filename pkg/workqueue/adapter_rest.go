@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (
@@ -20,29 +21,29 @@ var (
 func restRouteFields(route any) ([]string, error) {
 	text, ok := route.(string)
 	if !ok || !RESTRoutePattern.MatchString(text) || strings.Contains(text, "..") || strings.Contains(text, "//") {
-		return nil, plainError("E001: Trusted REST adapter requires a fixed repository-relative route")
+		return nil, protocol.PlainError("E001: Trusted REST adapter requires a fixed repository-relative route")
 	}
 	fields := []string{}
 	for _, match := range RouteTemplateField.FindAllStringSubmatch(text, -1) {
 		fields = append(fields, match[1])
 	}
 	if strings.ContainsAny(RouteTemplateField.ReplaceAllString(text, ""), "{}") {
-		return nil, plainError("Malformed trusted REST adapter route")
+		return nil, protocol.PlainError("Malformed trusted REST adapter route")
 	}
 	return fields, nil
 }
 
 // validateRESTAdapter checks a github_rest adapter's fixed request.
 func validateRESTAdapter(adapter object) error {
-	request, err := closed(adapter["request"], []string{"method", "route", "permission"}, nil, "trusted REST adapter request", "ledger_invalid")
+	request, err := protocol.Closed(adapter["request"], []string{"method", "route", "permission"}, nil, "trusted REST adapter request", "ledger_invalid")
 	if err != nil {
 		return err
 	}
 	if method, _ := request["method"].(string); !slices.Contains(RESTAdapterMethods, method) {
-		return plainError("Trusted REST adapter requires an explicit supported mutation method")
+		return protocol.PlainError("Trusted REST adapter requires an explicit supported mutation method")
 	}
 	if permission, _ := request["permission"].(string); !slices.Contains(AdapterWritePermissions, permission) {
-		return plainError("Trusted REST adapter requires an explicit native write permission")
+		return protocol.PlainError("Trusted REST adapter requires an explicit native write permission")
 	}
 	fields, err := restRouteFields(request["route"])
 	if err != nil {
@@ -52,11 +53,11 @@ func validateRESTAdapter(adapter object) error {
 	if len(declared) == 0 || len(declared) > 64 || slices.ContainsFunc(declared, func(field string) bool {
 		return !AdapterFieldPattern.MatchString(field) || slices.Contains(RESTReservedFields, field)
 	}) {
-		return plainError("Trusted REST adapter has invalid or reserved effect fields")
+		return protocol.PlainError("Trusted REST adapter has invalid or reserved effect fields")
 	}
 	for _, field := range fields {
 		if field != "owner" && field != "repo" && !slices.Contains(declared, field) {
-			return plainError("Trusted REST route contains an unbound selector")
+			return protocol.PlainError("Trusted REST route contains an unbound selector")
 		}
 	}
 	return nil
@@ -72,7 +73,7 @@ func adapterStagedResult(handle string) object {
 // with its preview result.
 func (x *claimExecution) authorizeEffect(ctx context.Context, message object, repository, conflict string, staged bool) (object, object, error) {
 	if value, ok := message["repo"]; ok && value != repository {
-		return nil, nil, plainError(conflict)
+		return nil, nil, protocol.PlainError(conflict)
 	}
 	authorized, err := x.assertAuthorized(ctx, withField(message, "repo", repository), !staged)
 	if err != nil || !staged {
@@ -88,7 +89,7 @@ func (x *claimExecution) authorizeEffect(ctx context.Context, message object, re
 func (x *claimExecution) openAdapter(ctx context.Context, effect claimEffectRequest, kind string, validate func(object) error, staged bool) (object, object, object, error) {
 	adapter, ok := jsonClone(effect.Adapter).(object)
 	if !ok {
-		return nil, nil, nil, queueError("request_invalid", "Claim adapter must be an object")
+		return nil, nil, nil, protocol.QueueError("request_invalid", "Claim adapter must be an object")
 	}
 	if err := validate(adapter); err != nil {
 		return nil, nil, nil, err
@@ -107,14 +108,14 @@ func (x *claimExecution) openAdapter(ctx context.Context, effect claimEffectRequ
 		for _, field := range sliceutil.SortedKeys(fieldMap) {
 			value, ok := effect.Message[field]
 			if !ok {
-				return nil, nil, nil, plainError("Trusted " + kind + " adapter is missing a declared input field")
+				return nil, nil, nil, protocol.PlainError("Trusted " + kind + " adapter is missing a declared input field")
 			}
 			fields[field] = value
 		}
 	}
-	if err := boundedBytes(fields, maxAdapterInputBytes, "adapter input"); err != nil {
-		if ErrorCode(err) == "resource_limit" {
-			return nil, nil, nil, plainError("Trusted " + kind + " effect input exceeds its byte ceiling")
+	if err := protocol.BoundedBytes(fields, maxAdapterInputBytes, "adapter input"); err != nil {
+		if protocol.ErrorCode(err) == "resource_limit" {
+			return nil, nil, nil, protocol.PlainError("Trusted " + kind + " effect input exceeds its byte ceiling")
 		}
 		return nil, nil, nil, err
 	}
@@ -136,11 +137,11 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, effect claimEff
 	route := RouteTemplateField.ReplaceAllStringFunc(template, func(field string) string {
 		value := values[field[1:len(field)-1]]
 		text, isText := value.(string)
-		if number, isNumber := safeInteger(value); isNumber {
+		if number, isNumber := protocol.SafeInteger(value); isNumber {
 			text, isText = strconv.FormatInt(number, 10), true
 		}
-		if !isText || utf16Length(text) > 256 || !repositoryPartPattern.MatchString(text) || text == "." || text == ".." {
-			failure = plainError("Trusted REST route requires a bounded concrete selector")
+		if !isText || utf16Length(text) > 256 || !protocol.RepositoryPartPattern.MatchString(text) || text == "." || text == ".." {
+			failure = protocol.PlainError("Trusted REST route requires a bounded concrete selector")
 			return ""
 		}
 		return encodeURIComponent(text)
@@ -166,7 +167,7 @@ func (x *claimExecution) executeRESTAdapter(ctx context.Context, effect claimEff
 	}
 	id, err := nativeDecimalIdentity(data["id"])
 	if err != nil {
-		return nil, plainError("Trusted REST response has no lossless native resource identity")
+		return nil, protocol.PlainError("Trusted REST response has no lossless native resource identity")
 	}
 	return object{"success": true, "repo": target, "id": id}, nil
 }

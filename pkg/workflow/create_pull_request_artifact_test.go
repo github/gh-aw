@@ -106,7 +106,7 @@ func TestCreatePullRequestArtifactWildcard(t *testing.T) {
 	cfg := &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{Target: "*"}}
 	const tool = "create_pull_request_artifact"
 	assert.Equal(t, []string{"pull_request_number"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])
-	assert.Nil(t, computeRepoParamForTool(tool, cfg))
+	assert.Nil(t, safeoutputs.ComputeRepoParamForTool(tool, cfg))
 
 	cfg.CreatePullRequestArtifact.AllowedTypes = []string{"embedded_html"}
 	assert.ElementsMatch(t, []string{"pull_request_number", "artifact_type"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])

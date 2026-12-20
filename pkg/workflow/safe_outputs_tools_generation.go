@@ -365,7 +365,7 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 		if suffix := enhanceToolDescription(toolName, "", data.SafeOutputs); suffix != "" {
 			meta.DescriptionSuffixes[toolName] = suffix
 		}
-		if param := computeRepoParamForTool(toolName, data.SafeOutputs); param != nil {
+		if param := safeoutputs.ComputeRepoParamForTool(toolName, data.SafeOutputs); param != nil {
 			meta.RepoParams[toolName] = param
 		}
 	}

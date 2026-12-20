@@ -121,7 +121,7 @@ surface; consumers should use the named values rather than duplicate paths.
 `AWFCloudHypervisorMinVersion`, `AWFCloudHypervisorModelRoutingMinVersion`,
 `AWFCloudHypervisorPrimaryEnclaveMinVersion`,
 `AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
-`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingLearningMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
+`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
 `AWFCopilotProviderHostAllowlistMinVersion`,
 `AWFConfigFilePath`,
 `AWFConfigFilePathExpr`, `AWFContainerImagesMinVersion`,

@@ -4,6 +4,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsRuntimeLog = logger.New("workflow:safe_outputs_runtime")
@@ -46,8 +47,8 @@ func usesPatchesAndCheckouts(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false
 	}
-	createPRNeedsCheckout := safeOutputs.CreatePullRequests != nil && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreatePullRequests.Staged)
-	pushToPRNeedsCheckout := safeOutputs.PushToPullRequestBranch != nil && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.PushToPullRequestBranch.Staged)
+	createPRNeedsCheckout := safeOutputs.CreatePullRequests != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreatePullRequests.Staged)
+	pushToPRNeedsCheckout := safeOutputs.PushToPullRequestBranch != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged), safeOutputs.PushToPullRequestBranch.Staged)
 	result := createPRNeedsCheckout || pushToPRNeedsCheckout
 	safeOutputsRuntimeLog.Printf("usesPatchesAndCheckouts: createPR=%v(needsCheckout=%v), pushToPRBranch=%v(needsCheckout=%v), result=%v",
 		safeOutputs.CreatePullRequests != nil, createPRNeedsCheckout,

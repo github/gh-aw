@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,7 +83,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
 	assert.True(t, data.ModelPolicy.AdaptiveSetting.Enabled)
 	assert.True(t, result.Tools.GitHub.ReadOnly)
-	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
+	assert.True(t, safeoutputs.TemplatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	var steps strings.Builder

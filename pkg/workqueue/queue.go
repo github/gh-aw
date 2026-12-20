@@ -2,12 +2,16 @@
 
 package workqueue
 
-import "context"
+import (
+	"context"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
+)
 
 // queue is one job's view of the queue branch, publishing as one role.
 type queue struct {
 	Branch Branch
-	Actor  Actor
+	Actor  protocol.Actor
 	Policy *PolicyEnv
 	// runtime prints the store's step-visible lines (JS core); nil prints none.
 	runtime *runtime
@@ -63,13 +67,13 @@ func (q queue) Checkpoint(ctx context.Context, minimumLines int, before BeforeCh
 // ReleaseAssignment releases a non-closed Dispatch as reconciler while stillApplies
 // holds (re-checked on every retry); replay cancels its open Claim with reason and
 // Work whose attempts are exhausted is cancelled in the same commit.
-func (q queue) ReleaseAssignment(ctx context.Context, dispatchID, reason string, stillApplies func(Projection) bool) (Publication, error) {
+func (q queue) ReleaseAssignment(ctx context.Context, dispatchID, reason string, stillApplies func(protocol.Projection) bool) (Publication, error) {
 	reconciler := q
 	reconciler.Actor.Role = "reconciler"
-	return reconciler.Publish(ctx, "release", ReleaseParameters{DispatchID: dispatchID, Reason: reason}, func(state Projection, _ Request) ([]Operation, error) {
+	return reconciler.Publish(ctx, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: reason}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
 		if stillApplies != nil && !stillApplies(state) {
 			return nil, nil
 		}
-		return releaseOperations(state, dispatchID, reason, q.Policy), nil
+		return protocol.ReleaseOperations(state, dispatchID, reason, attemptsOf(q.Policy)), nil
 	})
 }

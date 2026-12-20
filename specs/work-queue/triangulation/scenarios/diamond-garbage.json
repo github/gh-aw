@@ -1,0 +1,11 @@
+{
+  "name": "diamond-garbage",
+  "description": "A diamond of four Work: a cancelled or exhausted predecessor leaves its dependents unreachable for garbage collection.",
+  "constants": { "NumWorks": 4, "Priority": [2, 2, 2, 2], "Blockers": [[], [1], [1], [2, 3]], "DispatchSlots": 8, "Concurrency": 2, "MaxAttempts": 2, "MaxRunAttempts": 1 },
+  "mute": ["LaunchFail", "Terminate"],
+  "require_actions": ["CollectGarbage"],
+  "seed": 3,
+  "depth": 100,
+  "traces": 300,
+  "mutations": 100
+}

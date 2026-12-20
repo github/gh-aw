@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Agent intent collection (`gh aw work-queue step collect-intents`): the agent job copies
@@ -29,7 +30,7 @@ type intentCollection struct {
 // copyIntentFile copies one bounded staged intent file without following links.
 func copyIntentFile(source, destination string) (int, error) {
 	if info, err := os.Lstat(source); err != nil || !info.Mode().IsRegular() {
-		return 0, errors.Join(plainError("work_queue_collection_source_invalid"), err)
+		return 0, errors.Join(protocol.PlainError("work_queue_collection_source_invalid"), err)
 	}
 	input, err := openIntentSource(source)
 	if err != nil {
@@ -38,7 +39,7 @@ func copyIntentFile(source, destination string) (int, error) {
 	defer input.Close()
 	info, err := input.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxIntentBytes {
-		return 0, errors.Join(plainError("work_queue_collection_limit"), err)
+		return 0, errors.Join(protocol.PlainError("work_queue_collection_limit"), err)
 	}
 	data, err := io.ReadAll(io.LimitReader(input, maxIntentBytes+1))
 	if err != nil {
@@ -46,12 +47,12 @@ func copyIntentFile(source, destination string) (int, error) {
 	}
 	nonblank := 0
 	for line := range strings.SplitSeq(strings.ToValidUTF8(string(data), "\uFFFD"), "\n") {
-		if !isBlank(line) {
+		if !protocol.IsBlank(line) {
 			nonblank++
 		}
 	}
 	if len(data) > maxIntentBytes || nonblank > maxIntents {
-		return 0, plainError("work_queue_collection_limit")
+		return 0, protocol.PlainError("work_queue_collection_limit")
 	}
 	output, err := openIntentDestination(destination)
 	if err != nil {
@@ -60,7 +61,7 @@ func copyIntentFile(source, destination string) (int, error) {
 	defer output.Close()
 	outputInfo, err := output.Stat()
 	if err != nil || !outputInfo.Mode().IsRegular() || intentFileLinks(outputInfo) != 1 {
-		return 0, errors.Join(plainError("work_queue_collection_destination_invalid"), err)
+		return 0, errors.Join(protocol.PlainError("work_queue_collection_destination_invalid"), err)
 	}
 	if err := output.Truncate(0); err != nil {
 		return 0, err
@@ -77,7 +78,7 @@ func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentColl
 		return nil, err
 	}
 	if info, err := os.Lstat(outputDir); err != nil || !info.IsDir() {
-		return nil, errors.Join(plainError("work_queue_collection_destination_invalid"), err)
+		return nil, errors.Join(protocol.PlainError("work_queue_collection_destination_invalid"), err)
 	}
 	results := []intentCollection{}
 	failed := false
@@ -88,7 +89,7 @@ func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentColl
 		}
 		bytes, err := func() (int, error) {
 			if info, err := os.Lstat(sourceDir); err != nil || !info.IsDir() {
-				return 0, plainError("work_queue_collection_source_invalid")
+				return 0, protocol.PlainError("work_queue_collection_source_invalid")
 			}
 			return copyIntentFile(source, filepath.Join(outputDir, filename))
 		}()
@@ -110,7 +111,7 @@ func collectIntents(runtime *runtime, sourceDir, outputDir string) ([]intentColl
 // ${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue to /tmp/gh-aw.
 func runCollectIntentsStep(runtime *runtime) error {
 	if runtime.Getenv("RUNNER_TEMP") == "" {
-		return plainError("work_queue_collection_runner_temp_missing")
+		return protocol.PlainError("work_queue_collection_runner_temp_missing")
 	}
 	_, err := collectIntents(runtime, stagedIntentPath(runtime.Env, ""), "/tmp/gh-aw")
 	return err

@@ -3,6 +3,9 @@ package cli
 import (
 	"math"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOutcomeMetadataInt(t *testing.T) {
@@ -33,12 +36,8 @@ func TestOutcomeMetadataInt(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			got := metadataInt(map[string]any{"id": test.raw}, "id")
-			if got != test.want {
-				t.Fatalf("metadataInt(%v) = %d, want %d", test.raw, got, test.want)
-			}
+			assert.Equal(t, test.want, got, "metadataInt(%v)", test.raw)
 		})
 	}
-	if metadataInt(nil, "id") != 0 {
-		t.Fatal("missing metadata must not supply an execution identity")
-	}
+	require.Zero(t, metadataInt(nil, "id"), "missing metadata must not supply an execution identity")
 }

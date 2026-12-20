@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // maxAssignmentBytes bounds a snapshot assignment: its Claim's payload plus
 // predecessor effects.
-const maxAssignmentBytes = assignmentBytes + 16*1024
+const maxAssignmentBytes = protocol.AssignmentBytes + 16*1024
 
 var (
 	assignmentKeys      = []string{"dispatch_id", "claims"}
@@ -28,7 +30,7 @@ func claimScopeError(message string) error {
 
 // messageError carries a protocol code whose message, unlike a
 // queueError's, does not repeat the code.
-type messageError struct{ ProtocolError }
+type messageError struct{ protocol.ProtocolError }
 
 func (e *messageError) Error() string { return e.Message }
 
@@ -36,7 +38,7 @@ func (e *messageError) Error() string { return e.Message }
 func (e *messageError) Unwrap() error { return &e.ProtocolError }
 
 func codedError(code, message string) error {
-	return &messageError{ProtocolError{Code: code, Message: message}}
+	return &messageError{protocol.ProtocolError{Code: code, Message: message}}
 }
 
 // normalizeAssignment validates a snapshot assignment {dispatch_id, claims:[one
@@ -50,7 +52,7 @@ func normalizeAssignment(value any) (object, error) {
 	if !ok || len(claims) != 1 {
 		return nil, claimScopeError("work queue assignment requires exactly one open Claim")
 	}
-	data, err := canonicalGeneric(assignment)
+	data, err := protocol.CanonicalGeneric(assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -62,18 +64,18 @@ func normalizeAssignment(value any) (object, error) {
 			return nil, claimScopeError("assignment fields must be exactly dispatch_id and claims")
 		}
 	}
-	if !has(assignment, "dispatch_id") {
+	if !protocol.Has(assignment, "dispatch_id") {
 		return nil, claimScopeError("assignment fields must be exactly dispatch_id and claims")
 	}
-	if _, err := identity(assignment["dispatch_id"], "dispatch_id"); err != nil {
+	if _, err := protocol.Identity(assignment["dispatch_id"], "dispatch_id"); err != nil {
 		return nil, err
 	}
 	member, ok := claims[0].(object)
-	if !ok || !plainObject(member["work"]) {
+	if !ok || !protocol.PlainObject(member["work"]) {
 		return nil, claimScopeError("the Claim must include its Work payload and bounded predecessor results")
 	}
 	references, ok := member["result_refs"].([]any)
-	if !ok || len(references) > predecessors {
+	if !ok || len(references) > protocol.Predecessors {
 		return nil, claimScopeError("the Claim must include its Work payload and bounded predecessor results")
 	}
 	for key := range member {
@@ -81,14 +83,14 @@ func normalizeAssignment(value any) (object, error) {
 			return nil, claimScopeError("unknown assignment Claim field")
 		}
 	}
-	if has(member, "continuation") && validateContinuationValue(member["continuation"]) != nil {
+	if protocol.Has(member, "continuation") && protocol.ValidateContinuationValue(member["continuation"]) != nil {
 		return nil, claimScopeError("invalid assignment continuation")
 	}
-	if has(member, "steering") && validateSteeringValue(member["steering"]) != nil {
+	if protocol.Has(member, "steering") && protocol.ValidateSteeringValue(member["steering"]) != nil {
 		return nil, claimScopeError("invalid assignment steering")
 	}
 	for _, field := range []string{"handle", "claim_id", "work_id"} {
-		if _, err := identity(member[field], field); err != nil {
+		if _, err := protocol.Identity(member[field], field); err != nil {
 			return nil, err
 		}
 	}
@@ -102,15 +104,15 @@ func normalizeAssignment(value any) (object, error) {
 			return nil, claimScopeError("invalid predecessor result reference")
 		}
 		for _, key := range resultReferenceKeys {
-			if !has(reference, key) {
+			if !protocol.Has(reference, key) {
 				return nil, claimScopeError("invalid predecessor result reference")
 			}
 		}
-		workID, err := identity(reference["work_id"], "result work_id")
+		workID, err := protocol.Identity(reference["work_id"], "result work_id")
 		if err != nil {
 			return nil, err
 		}
-		if _, err := identity(reference["result_commit_id"], "result_commit_id"); err != nil {
+		if _, err := protocol.Identity(reference["result_commit_id"], "result_commit_id"); err != nil {
 			return nil, err
 		}
 		if _, repeated := dependencies[workID]; repeated {
@@ -118,7 +120,7 @@ func normalizeAssignment(value any) (object, error) {
 		}
 		dependencies[workID] = struct{}{}
 	}
-	copied, err := decodeStrict(data)
+	copied, err := protocol.DecodeStrict(data)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +141,7 @@ type claimIdentityRecord struct {
 
 // claimIdentityOf returns the identity of handle in a normalized assignment.
 func claimIdentityOf(handle string, assignment object) (claimIdentityRecord, error) {
-	if _, err := identity(handle, "claim_handle"); err != nil {
+	if _, err := protocol.Identity(handle, "claim_handle"); err != nil {
 		return claimIdentityRecord{}, err
 	}
 	if assignment == nil {
@@ -158,8 +160,8 @@ func claimIdentityOf(handle string, assignment object) (claimIdentityRecord, err
 // claimNamespace is the SHA-256 of a Claim identity's canonical JSON; it names
 // the Claim's artifact directory and Claim branches.
 func claimNamespace(identity claimIdentityRecord) string {
-	data, _ := CanonicalValue(identity)
-	return hashBytes(data)
+	data, _ := protocol.CanonicalValue(identity)
+	return protocol.HashBytes(data)
 }
 
 // claimAuthorityFields are message fields only trusted runtime context may set.
@@ -196,8 +198,8 @@ func normalizeClaimScope(message any, assignment any) (object, error) {
 		return nil, err
 	}
 	member := assignmentMember(normalized)
-	if has(record, "claim_handle") {
-		handle, err := identity(record["claim_handle"], "claim_handle")
+	if protocol.Has(record, "claim_handle") {
+		handle, err := protocol.Identity(record["claim_handle"], "claim_handle")
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +208,7 @@ func normalizeClaimScope(message any, assignment any) (object, error) {
 		}
 	}
 	for _, field := range []string{"claim_id", "work_id"} {
-		if !has(record, field) {
+		if !protocol.Has(record, field) {
 			continue
 		}
 		if value, ok := record[field].(string); !ok || value != member[field] {
@@ -218,7 +220,7 @@ func normalizeClaimScope(message any, assignment any) (object, error) {
 		if field == "run_id" && record["type"] == "approve_workflow_run" {
 			continue
 		}
-		if has(record, field) {
+		if protocol.Has(record, field) {
 			return nil, claimScopeError("agent-supplied " + field + " cannot replace trusted authority")
 		}
 	}
@@ -354,7 +356,7 @@ func checkClaimProof(proof claimProof, handle string) error {
 		case "failed":
 			reason, code = "Claim finish intent is not completed; scoped effects are suppressed", "claim_failed"
 		}
-		return &claimDeniedError{messageError: messageError{ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
+		return &claimDeniedError{messageError: messageError{protocol.ProtocolError{Code: code, Message: claimScopeError(reason).Error()}}, State: proof.State, Suppressed: suppressed}
 	}
 	if !proof.Authorized || proof.ClaimHandle != handle {
 		return claimScopeError("same-Claim ownership, run binding, or repository scope is not authorized")

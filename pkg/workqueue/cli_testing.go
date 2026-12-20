@@ -5,6 +5,8 @@ package workqueue
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // rpc testing.build-ledger: valid ledgers for the JavaScript residue tests,
@@ -14,7 +16,7 @@ import (
 // operations, a planned dispatch_next when plan is set, or (kind "checkpoint")
 // a checkpoint commit that replaces the ledger built so far.
 type buildLedgerStep struct {
-	Actor      Actor             `json:"actor"`
+	Actor      protocol.Actor    `json:"actor"`
 	Kind       string            `json:"kind"`
 	Parameters json.RawMessage   `json:"parameters"`
 	Operations []json.RawMessage `json:"operations"`
@@ -47,10 +49,10 @@ func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any
 	if err := decodeRPC(request, &input); err != nil {
 		return nil, err
 	}
-	state := NewProjection()
+	state := protocol.NewProjection()
 	if input.Ledger != "" {
 		var err error
-		if state, err = ReplayLedger([]byte(input.Ledger)); err != nil {
+		if state, err = protocol.ReplayLedger([]byte(input.Ledger)); err != nil {
 			return nil, err
 		}
 	}
@@ -58,39 +60,39 @@ func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any
 	ids := make([]buildLedgerIDs, 0, len(input.Steps))
 	for _, step := range input.Steps {
 		if step.Kind == "checkpoint" {
-			commit, err := CheckpointCommit(state, step.Actor, step.At)
+			commit, err := protocol.CheckpointCommit(state, step.Actor, step.At)
 			if err != nil {
 				return nil, err
 			}
-			line, err := CanonicalValue(commit)
+			line, err := protocol.CanonicalValue(commit)
 			if err != nil {
 				return nil, err
 			}
 			ledger = append(line, '\n')
-			if state, err = ReplayLedger(ledger); err != nil {
+			if state, err = protocol.ReplayLedger(ledger); err != nil {
 				return nil, err
 			}
 			ids = append(ids, buildLedgerIDs{CommitID: commit.ID, RequestID: commit.Request.ID, Dispatches: []string{}})
 			continue
 		}
-		request, err := NewRequest(step.Kind, step.Actor, step.Parameters)
+		request, err := protocol.NewRequest(step.Kind, step.Actor, step.Parameters)
 		if err != nil {
 			return nil, err
 		}
-		operations := make([]Operation, 0, len(step.Operations))
+		operations := make([]protocol.Operation, 0, len(step.Operations))
 		operations = append(operations, step.Operations...)
 		planned := []string{}
 		if step.Plan {
-			var dispatch DispatchParameters
+			var dispatch protocol.DispatchParameters
 			if err := json.Unmarshal(step.Parameters, &dispatch); err != nil {
-				return nil, queueError("request_invalid", "invalid dispatch_next parameters")
+				return nil, protocol.QueueError("request_invalid", "invalid dispatch_next parameters")
 			}
-			decision, err := PlanDispatch(state, dispatch, request.ID)
+			decision, err := protocol.PlanDispatch(state, dispatch, request.ID)
 			if err != nil {
 				return nil, err
 			}
 			for _, claim := range decision.Operations {
-				operation, err := Op(claim)
+				operation, err := protocol.Op(claim)
 				if err != nil {
 					return nil, err
 				}
@@ -98,11 +100,11 @@ func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any
 			}
 			planned = append(planned, decision.Dispatches...)
 		}
-		commit := BuildCommit(state, step.Actor, request, operations, step.At)
-		if state, err = AppendCommit(state, commit); err != nil {
+		commit := protocol.BuildCommit(state, step.Actor, request, operations, step.At)
+		if state, err = protocol.AppendCommit(state, commit); err != nil {
 			return nil, err
 		}
-		line, err := CanonicalValue(commit)
+		line, err := protocol.CanonicalValue(commit)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +113,7 @@ func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any
 	}
 	result := map[string]any{"ledger": string(ledger), "ids": ids}
 	if input.Snapshot != nil {
-		assignment, err := AssignmentForDispatch(state, input.Snapshot.DispatchID)
+		assignment, err := protocol.AssignmentForDispatch(state, input.Snapshot.DispatchID)
 		if err != nil {
 			return nil, err
 		}
@@ -120,13 +122,13 @@ func rpcBuildLedger(_ context.Context, _ *runtime, request json.RawMessage) (any
 			origin = object{"role": "worker", "repository": state.Repository}
 		}
 		head := commitHead(state)
-		result["snapshot"] = map[string]any{"version": Version, "sha": head, "transactionLog": string(ledger), "origin": origin, "role": "worker", "worker": assignment}
+		result["snapshot"] = map[string]any{"version": protocol.Version, "sha": head, "transactionLog": string(ledger), "origin": origin, "role": "worker", "worker": assignment}
 	}
 	return result, nil
 }
 
 // commitHead is the ledger tip a built snapshot names (nil for an empty ledger).
-func commitHead(state Projection) any {
+func commitHead(state protocol.Projection) any {
 	if state.Tip == "" {
 		return nil
 	}

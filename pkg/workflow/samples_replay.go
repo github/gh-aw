@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // SampleEntry is the per-call payload consumed by apply_samples.cjs.
@@ -102,7 +103,7 @@ func collectSampleEntries(config *SafeOutputsConfig) []SampleEntry {
 	}
 
 	var entries []SampleEntry
-	for toolName, samples := range sampleTools(config) {
+	for toolName, samples := range safeoutputs.SampleTools(config) {
 		sidecarKeys := sampleSidecarFields[toolName]
 		for _, sample := range samples {
 			if dynamicEntry, ok := buildDynamicWorkflowSampleEntry(toolName, sample); ok {
@@ -340,33 +341,4 @@ func generateSamplesReplayStep(yaml *strings.Builder, data *WorkflowData, logFil
 	yaml.WriteString("          set -euo pipefail\n")
 	yaml.WriteString("          mkdir -p \"$(dirname \"$GH_AW_AGENT_STDIO_LOG\")\"\n")
 	yaml.WriteString("          node \"${RUNNER_TEMP}/gh-aw/actions/apply_samples.cjs\"\n")
-}
-
-// safeOutputsMissingSamples returns the frontmatter keys of enabled,
-// non-builtin safe outputs that declare no `samples:` entries. Under samples
-// replay these handlers are never exercised: the agent is replaced by the
-// deterministic driver, so a handler without samples silently produces no
-// output at all. The keys are returned in a deterministic (sorted) order.
-func safeOutputsMissingSamples(config *SafeOutputsConfig) []string {
-	if config == nil {
-		return nil
-	}
-	var keys []string
-	for _, handler := range safeOutputHandlers {
-		if handler.Builtin || handler.Key == "" || handler.StructField == "" || handler.ToolName == "" {
-			continue
-		}
-		base := extractBaseSafeOutputConfig(config, handler.StructField)
-		if base == nil || len(base.Samples) > 0 {
-			continue
-		}
-		keys = append(keys, toolDisplayKey(handler.Key))
-	}
-	for name, script := range config.Scripts {
-		if script != nil && script.ConnectorOptions != nil && len(script.ConnectorOptions.Samples) == 0 {
-			keys = append(keys, name)
-		}
-	}
-	slices.Sort(keys)
-	return keys
 }

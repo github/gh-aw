@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -108,7 +109,7 @@ func (c *compilerInputs) workQueueApprovalReads(markdownPath string, workers []s
 		if err != nil {
 			return false, fmt.Errorf("work-queue: resolve request-continuation route of worker %s: %w", worker, err)
 		}
-		if route == RequestContinuationRouteIssue {
+		if route == safeoutputs.RequestContinuationRouteIssue {
 			workQueueRepoConfigLog.Printf("Worker %s uses issue-gated continuations; dispatcher reads approval Issues", worker)
 			return true, nil
 		}

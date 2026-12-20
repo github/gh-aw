@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestAllowedDomainsParsing(t *testing.T) {
@@ -348,7 +350,7 @@ func TestCreateDiscussionConfigParsing(t *testing.T) {
 				t.Errorf("Expected category %q, but got %q", tt.expectedCategory, discussionConfig.Category)
 			}
 
-			if templatableIntValue(discussionConfig.Max) != tt.expectedMax {
+			if safeoutputs.TemplatableIntValue(discussionConfig.Max) != tt.expectedMax {
 				t.Errorf("Expected max %d, but got %v", tt.expectedMax, discussionConfig.Max)
 			}
 		})

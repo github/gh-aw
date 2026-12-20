@@ -74,6 +74,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
@@ -355,7 +356,7 @@ func hasGitHubLockdownExplicitlySet(githubTool map[string]any) bool {
 func getGitHubToolsets(githubTool map[string]any) string {
 	if toolsetsSetting, exists := githubTool["toolsets"]; exists {
 		// Handle array format only
-		if toolsets := parseStringSliceAny(toolsetsSetting, githubConfigLog); toolsets != nil {
+		if toolsets := safeoutputs.ParseStringSliceAny(toolsetsSetting, githubConfigLog); toolsets != nil {
 			toolsetsStr := strings.Join(toolsets, ",")
 			// Expand "default" to individual toolsets for action-friendly compatibility
 			resolved := expandDefaultToolset(toolsetsStr)
@@ -386,7 +387,7 @@ func getGitHubAllowedTools(githubTool map[string]any) []string {
 func parseGitHubAllowedToolsAndLimits(allowedSetting any) ([]string, map[string]int) {
 	allowedItems, ok := allowedSetting.([]any)
 	if !ok {
-		return parseStringSliceAny(allowedSetting, nil), nil
+		return safeoutputs.ParseStringSliceAny(allowedSetting, nil), nil
 	}
 
 	allowedTools := make([]string, 0)

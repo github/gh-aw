@@ -17,6 +17,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,7 +28,7 @@ import (
 // worker run 500, d[1] launched as run 501, d[2] launched as run 502 and d[3]
 // reserved; plus a completed Work with an issue-free continuation child.
 type lifecycleFixture struct {
-	log        []QueueCommit
+	log        []protocol.QueueCommit
 	ledger     string
 	dispatches []string
 	handles    []string
@@ -35,7 +36,7 @@ type lifecycleFixture struct {
 }
 
 func buildLifecycleFixture(t testing.TB) lifecycleFixture {
-	works := []WorkDefinition{testWork(t, "a", nil), testWork(t, "b", nil), testWork(t, "c", nil), testWork(t, "d", nil)}
+	works := []protocol.WorkDefinition{testWork(t, "a", nil), testWork(t, "b", nil), testWork(t, "c", nil), testWork(t, "d", nil)}
 	log := testSubmit(t, nil, works...)
 	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
 	log = testLaunch(t, log, decision.Dispatches[0], "500")
@@ -45,10 +46,10 @@ func buildLifecycleFixture(t testing.TB) lifecycleFixture {
 	return newLifecycleFixture(t, log, decision.Dispatches)
 }
 
-func newLifecycleFixture(t testing.TB, log []QueueCommit, dispatches []string) lifecycleFixture {
-	state, err := replay(log)
+func newLifecycleFixture(t testing.TB, log []protocol.QueueCommit, dispatches []string) lifecycleFixture {
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
-	data, err := Serialize(log)
+	data, err := protocol.Serialize(log)
 	require.NoError(t, err)
 	fixture := lifecycleFixture{log: log, ledger: string(data), dispatches: dispatches}
 	for _, id := range dispatches {
@@ -64,12 +65,12 @@ func lifecyclePolicy(pendingLimit, maxAttempts int, prune bool) string {
 	return fmt.Sprintf(`{"version":6,"pending_limit":%d,"issues":false,"effect_scope":"owner/repo","workers":["worker"],"pools":{"default":{"concurrency":4,"max_attempts":%d}}%s}`, pendingLimit, maxAttempts, map[bool]string{true: `,"prune_claim_branches":true`, false: ""}[prune])
 }
 
-func lifecycleReplay(t *testing.T, ledger string) Projection {
+func lifecycleReplay(t *testing.T, ledger string) protocol.Projection {
 	t.Helper()
 	if ledger == "" {
-		return NewProjection()
+		return protocol.NewProjection()
 	}
-	state, err := ReplayLedger([]byte(ledger))
+	state, err := protocol.ReplayLedger([]byte(ledger))
 	require.NoError(t, err)
 	return state
 }
@@ -89,14 +90,14 @@ func genericOf(t *testing.T, value any) any {
 	t.Helper()
 	data, err := json.Marshal(value)
 	require.NoError(t, err)
-	generic, err := decodeStrict(data)
+	generic, err := protocol.DecodeStrict(data)
 	require.NoError(t, err)
 	return generic
 }
 
-func operationsValue(operations []Operation) []Operation {
+func operationsValue(operations []protocol.Operation) []protocol.Operation {
 	if operations == nil {
-		return []Operation{}
+		return []protocol.Operation{}
 	}
 	return operations
 }
@@ -115,7 +116,7 @@ func runLifecycleDifferential[T any](t *testing.T, op, golden string, labels []s
 func TestDifferentialLifecycleSnapshotEnvelope(t *testing.T) {
 	fixture := buildLifecycleFixture(t)
 	state := lifecycleReplay(t, fixture.ledger)
-	assignment, err := AssignmentForDispatch(state, fixture.dispatches[0])
+	assignment, err := protocol.AssignmentForDispatch(state, fixture.dispatches[0])
 	require.NoError(t, err)
 	worker := genericOf(t, assignment)
 	origin := map[string]any{"role": "worker", "repository": "owner/repo"}
@@ -204,7 +205,7 @@ type lifecycleContinuationArg struct {
 
 func TestDifferentialLifecycleLedgerOperations(t *testing.T) {
 	fixture := buildLifecycleFixture(t)
-	finished := appendTestCommit(t, fixture.log, testWorker("500", 1), "finish", DispatchIDParameters{DispatchID: fixture.dispatches[0]}, testFinishOperations(t, fixture.log, fixture.dispatches[0]))
+	finished := appendTestCommit(t, fixture.log, testWorker("500", 1), "finish", protocol.DispatchIDParameters{DispatchID: fixture.dispatches[0]}, testFinishOperations(t, fixture.log, fixture.dispatches[0]))
 	closedLedger := newLifecycleFixture(t, finished, fixture.dispatches).ledger
 	policy := lifecyclePolicy(16, 1, false)
 	labels := []string{"bound", "launched", "reserved", "unknown", "closed", "empty ledger", "exhausted"}
@@ -218,10 +219,10 @@ func TestDifferentialLifecycleLedgerOperations(t *testing.T) {
 		{Ledger: fixture.ledger, DispatchID: fixture.dispatches[0], Reason: "worker_terminated", Policy: &policy},
 	}
 	runLifecycleDifferential(t, "releaseOperations", "cases", labels, inputs, func(input lifecycleLedgerInput) (any, error) {
-		return operationsValue(releaseOperations(lifecycleReplay(t, input.Ledger), input.DispatchID, input.Reason, lifecyclePolicyOf(t, input.Policy))), nil
+		return operationsValue(protocol.ReleaseOperations(lifecycleReplay(t, input.Ledger), input.DispatchID, input.Reason, attemptsOf(lifecyclePolicyOf(t, input.Policy)))), nil
 	})
 	runLifecycleDifferential(t, "assignmentForDispatch", "cases", labels, inputs, func(input lifecycleLedgerInput) (any, error) {
-		return AssignmentForDispatch(lifecycleReplay(t, input.Ledger), input.DispatchID)
+		return protocol.AssignmentForDispatch(lifecycleReplay(t, input.Ledger), input.DispatchID)
 	})
 }
 
@@ -413,16 +414,16 @@ func TestDifferentialLifecycleContinuationRoutes(t *testing.T) {
 	})
 
 	output := `{"items":[{"type":"request_continuation","message":"Audit page 2"}],"errors":[]}`
-	outputSHA := sha256Text(output)
+	outputSHA := protocol.Sha256Text(output)
 	reads := []map[string]any{
 		{"content": output, "evidence": "500:1:" + outputSHA, "run_id": "500", "run_attempt": 1},
 		{"content": output, "evidence": "500:2:" + outputSHA, "run_id": "500", "run_attempt": 1},
 		{"content": output, "evidence": "501:1:" + outputSHA, "run_id": "500", "run_attempt": 1},
 		{"content": output, "evidence": "500:1:" + sha, "run_id": "500", "run_attempt": 1},
 		{"evidence": "500:1:" + outputSHA, "run_id": "500", "run_attempt": 1},
-		{"content": `{"items":[],"errors":["x"]}`, "evidence": "500:1:" + sha256Text(`{"items":[],"errors":["x"]}`), "run_id": "500", "run_attempt": 1},
-		{"content": `{"items":{}}`, "evidence": "500:1:" + sha256Text(`{"items":{}}`), "run_id": "500", "run_attempt": 1},
-		{"content": `nope`, "evidence": "500:1:" + sha256Text(`nope`), "run_id": "500", "run_attempt": 1},
+		{"content": `{"items":[],"errors":["x"]}`, "evidence": "500:1:" + protocol.Sha256Text(`{"items":[],"errors":["x"]}`), "run_id": "500", "run_attempt": 1},
+		{"content": `{"items":{}}`, "evidence": "500:1:" + protocol.Sha256Text(`{"items":{}}`), "run_id": "500", "run_attempt": 1},
+		{"content": `nope`, "evidence": "500:1:" + protocol.Sha256Text(`nope`), "run_id": "500", "run_attempt": 1},
 	}
 	runLifecycleDifferential(t, "continuation.readBoundAgentOutput", "cases", indexLabels(len(reads)), reads, func(input map[string]any) (any, error) {
 		path := filepath.Join(t.TempDir(), "agent_output.json")
@@ -569,11 +570,11 @@ func lifecycleSnapshots(t *testing.T) map[string]string {
 	t.Helper()
 	fixture := buildLifecycleFixture(t)
 	state := lifecycleReplay(t, fixture.ledger)
-	assignment, err := AssignmentForDispatch(state, fixture.dispatches[0])
+	assignment, err := protocol.AssignmentForDispatch(state, fixture.dispatches[0])
 	require.NoError(t, err)
 	parent := continuationParentFixture(t)
 	childState := lifecycleReplay(t, parent.ledger)
-	childAssignment, err := AssignmentForDispatch(childState, parent.dispatches[0])
+	childAssignment, err := protocol.AssignmentForDispatch(childState, parent.dispatches[0])
 	require.NoError(t, err)
 	envelope := func(role, ledger string, worker any, visible []string) string {
 		record := map[string]any{"version": 6, "sha": strings.Repeat("a", 40), "transactionLog": ledger, "origin": map[string]any{"role": role, "repository": "owner/repo"}, "role": role, "worker": worker}
@@ -586,7 +587,7 @@ func lifecycleSnapshots(t *testing.T) map[string]string {
 	}
 	return map[string]string{
 		"observer":   envelope("observer", fixture.ledger, nil, nil),
-		"visible":    envelope("observer", fixture.ledger, nil, []string{NodeID("graph", "b"), NodeID("graph", "d")}),
+		"visible":    envelope("observer", fixture.ledger, nil, []string{protocol.NodeID("graph", "b"), protocol.NodeID("graph", "d")}),
 		"dispatcher": envelope("dispatcher", fixture.ledger, nil, nil),
 		"worker":     envelope("worker", fixture.ledger, assignment, nil),
 		"child":      envelope("worker", parent.ledger, childAssignment, nil),
@@ -603,11 +604,11 @@ func continuationParentFixture(t testing.TB) lifecycleFixture {
 	log, decision := testDispatchNext(t, log, testDispatchParameters(nil))
 	log = testLaunch(t, log, decision.Dispatches[0], "590")
 	log = testBind(t, log, decision.Dispatches[0], testWorker("590", 1))
-	child, err := continuationChild(parent, WorkContinuation{Route: "workqueue", Message: "Audit page 2 of the docs", Remaining: 0}, nil)
+	child, err := protocol.ContinuationChild(parent, protocol.WorkContinuation{Route: "workqueue", Message: "Audit page 2 of the docs", Remaining: 0}, nil)
 	require.NoError(t, err)
 	operations := append(testFinishOperations(t, log, decision.Dispatches[0]), mustOps(t, child)...)
-	log = appendTestCommit(t, log, testWorker("590", 1), "finish", DispatchIDParameters{DispatchID: decision.Dispatches[0]}, operations)
-	log, next := testDispatchNext(t, log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.MaxClaims = 15 }))
+	log = appendTestCommit(t, log, testWorker("590", 1), "finish", protocol.DispatchIDParameters{DispatchID: decision.Dispatches[0]}, operations)
+	log, next := testDispatchNext(t, log, testDispatchParameters(func(parameters *protocol.DispatchParameters) { parameters.MaxClaims = 15 }))
 	log = testLaunch(t, log, next.Dispatches[0], "600")
 	log = testBind(t, log, next.Dispatches[0], testWorker("600", 1))
 	return newLifecycleFixture(t, log, next.Dispatches)
@@ -631,7 +632,7 @@ func TestDifferentialLifecycleMCP(t *testing.T) {
 		{"observer read page", "observer", nil, nil, "work_queue_read", map[string]any{"limit": 1, "offset": 1}},
 		{"observer read sorted", "observer", nil, nil, "work_queue_read", map[string]any{"sort": []any{map[string]any{"key": "priority", "direction": "desc"}, map[string]any{"key": "id", "direction": "asc"}}}},
 		{"observer read position desc", "observer", nil, nil, "work_queue_read", map[string]any{"sort": []any{map[string]any{"key": "position", "direction": "desc"}}}},
-		{"observer read work", "observer", nil, nil, "work_queue_read", map[string]any{"work": NodeID("graph", "c")}},
+		{"observer read work", "observer", nil, nil, "work_queue_read", map[string]any{"work": protocol.NodeID("graph", "c")}},
 		{"observer read absent work", "observer", nil, nil, "work_queue_read", map[string]any{"work": "w_missing"}},
 		{"observer read other pool", "observer", nil, nil, "work_queue_read", map[string]any{"pool": "other"}},
 		{"observer read null pool", "observer", nil, nil, "work_queue_read", map[string]any{"pool": nil, "limit": nil}},

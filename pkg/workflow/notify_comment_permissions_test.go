@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -102,7 +103,7 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 				},
 			}
 			jobPerms, _ := safeOutputsJobPermissions(data)
-			appPerms := computePermissionsForSafeOutputs(data.SafeOutputs, true)
+			appPerms := safeoutputs.PermissionsForTarget(data.SafeOutputs, true)
 			addPRLifecycleReadPermission(data, appPerms)
 			for name, perms := range map[string]*Permissions{
 				"safe outputs job": jobPerms,
@@ -124,7 +125,7 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 			}
 
 			data.SafeOutputs.CreatePullRequests = &CreatePullRequestsConfig{}
-			for _, perms := range []*Permissions{ComputePermissionsForSafeOutputs(data.SafeOutputs), computeConclusionJobPermissions(data)} {
+			for _, perms := range []*Permissions{safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs), computeConclusionJobPermissions(data)} {
 				level, ok := perms.Get(PermissionPullRequests)
 				require.True(t, ok)
 				require.Equal(t, PermissionWrite, level, "independent PR outputs must retain their permissions")

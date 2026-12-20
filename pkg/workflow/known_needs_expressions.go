@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var knownNeedsLog = logger.New("workflow:known_needs")
@@ -247,7 +248,7 @@ func parseNeedsField(needsField any) []string {
 	if s, ok := needsField.(string); ok {
 		return []string{s}
 	}
-	result := parseStringSliceAny(needsField, nil)
+	result := safeoutputs.ParseStringSliceAny(needsField, nil)
 	if result == nil {
 		return []string{}
 	}

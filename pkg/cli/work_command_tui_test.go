@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
@@ -117,7 +118,7 @@ func TestWorkTUICancelIsScopedToAvailableWorkAndConfirmed(t *testing.T) {
 		log.cancel(workIDs...)
 		return workqueue.Publication{Committed: true, RequestID: "request:cancel"}, nil
 	}
-	m.service.read = func() (workqueue.Projection, error) { return log.state(), nil }
+	m.service.read = func() (protocol.Projection, error) { return log.state(), nil }
 	m, _ = tuiKey(t, m, " ")
 	require.Len(t, m.selected, 1)
 	m, command := tuiKey(t, m, "c")
@@ -165,13 +166,13 @@ func TestWorkTUIReleaseTargetsTheSelectedClaimsDispatch(t *testing.T) {
 		require.NotNil(t, dispatch)
 		claim := state.Claims[dispatch.Claims[0]]
 		require.NotNil(t, claim)
-		log.append(workQueueTestAdmin, "release", workqueue.ReleaseParameters{DispatchID: dispatchID, Reason: "operator"},
-			workqueue.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"},
-			workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: claim.WorkID, Reason: "attempts_exhausted", ClaimID: claim.ClaimID})
+		log.append(workQueueTestAdmin, "release", protocol.ReleaseParameters{DispatchID: dispatchID, Reason: "operator"},
+			protocol.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"},
+			protocol.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: claim.WorkID, Reason: "attempts_exhausted", ClaimID: claim.ClaimID})
 		released = append(released, dispatchID)
 		return workqueue.Publication{Committed: true, RequestID: "request:" + dispatchID}, nil
 	}
-	m.service.read = func() (workqueue.Projection, error) { return log.state(), nil }
+	m.service.read = func() (protocol.Projection, error) { return log.state(), nil }
 	m, _ = tuiKey(t, m, "x")
 	require.Equal(t, "release", m.mode)
 	require.Equal(t, []string{claim.DispatchID}, m.targets)

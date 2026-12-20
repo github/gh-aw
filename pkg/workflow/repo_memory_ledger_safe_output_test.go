@@ -17,7 +17,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 
 	assert.Nil(t, buildLedgerMutationHandlerConfig(nil))
 	assert.Nil(t, buildLedgerMutationHandlerConfig(withoutLedger))
-	assert.Equal(t, map[string]any{"max": LedgerMutationDefaultMax}, buildLedgerMutationHandlerConfig(withLedger))
+	assert.Equal(t, map[string]any{"max": safeoutputs.LedgerMutationDefaultMax}, buildLedgerMutationHandlerConfig(withLedger))
 
 	configJSON, err := generateSafeOutputsConfig(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
@@ -56,7 +56,7 @@ func TestLedgerMutationHandlerManagerConfig(t *testing.T) {
 func TestLedgerMutationValidationConfig(t *testing.T) {
 	config, ok := safeoutputs.ValidationConfig["ledger_mutation"]
 	require.True(t, ok)
-	assert.Equal(t, LedgerMutationDefaultMax, config.DefaultMax)
+	assert.Equal(t, safeoutputs.LedgerMutationDefaultMax, config.DefaultMax)
 	assert.True(t, config.Fields["operation"].Required)
 	assert.Equal(t, []string{"append"}, config.Fields["operation"].Enum)
 	assert.True(t, config.Fields["record"].Required)

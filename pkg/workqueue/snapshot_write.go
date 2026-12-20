@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -28,29 +29,15 @@ func snapshotPath(env map[string]string) string {
 	return cmp.Or(env["GH_AW_WORK_QUEUE_SNAPSHOT"], defaultSnapshotPath)
 }
 
-// bindOperations binds a Dispatch with an open Claim to this run attempt; none
-// when it has no open Claim or is already bound to this attempt.
-func bindOperations(state Projection, dispatchID string, run RunBinding) []Operation {
-	dispatch := state.Dispatches[dispatchID]
-	if dispatch == nil || state.OpenClaim(dispatch) == nil {
-		return nil
-	}
-	if dispatch.State == "bound" && dispatch.Run != nil && dispatch.Run.RunID == run.RunID && dispatch.Run.RunAttempt == run.RunAttempt {
-		return nil
-	}
-	operation, _ := Op(BoundOperation{Kind: "Bound", DispatchID: dispatchID, RunID: run.RunID, RunAttempt: run.RunAttempt})
-	return []Operation{operation}
-}
-
 // verifyRunProvenance checks that this run is the workflow_dispatch run the
 // dispatcher recorded launching for the Dispatch, at the recorded revision.
-func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *DispatchState) error {
+func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *protocol.DispatchState) error {
 	runID, err := runtime.RunID()
 	if err != nil {
 		return err
 	}
 	if dispatch.Launch == nil || dispatch.Launch.RunID != runID {
-		return queueError(launchUnverified, "this run is not the run the dispatcher recorded launching")
+		return protocol.QueueError(launchUnverified, "this run is not the run the dispatcher recorded launching")
 	}
 	owner, repo, err := runtime.Repository()
 	if err != nil {
@@ -68,17 +55,17 @@ func verifyRunProvenance(ctx context.Context, runtime *runtime, dispatch *Dispat
 		return err
 	}
 	if runtime.Getenv("GITHUB_SHA") != dispatch.Launch.Revision {
-		return queueError(launchUnverified, "this job is not running the revision the dispatcher launched")
+		return protocol.QueueError(launchUnverified, "this job is not running the revision the dispatcher launched")
 	}
 	return nil
 }
 
 // serializeLedger is the canonical transaction log of a projection.
-func serializeLedger(state Projection) (string, error) {
+func serializeLedger(state protocol.Projection) (string, error) {
 	if len(state.Transactions) == 0 {
 		return "", nil
 	}
-	data, err := Serialize(state.Transactions)
+	data, err := protocol.Serialize(state.Transactions)
 	return string(data), err
 }
 
@@ -106,7 +93,7 @@ func readVisibleWorkIDs(path string) ([]string, error) {
 	}
 	var ids []string
 	if err := json.Unmarshal(data, &ids); err != nil || ids == nil {
-		return nil, plainError("work queue snapshot visibility is invalid")
+		return nil, protocol.PlainError("work queue snapshot visibility is invalid")
 	}
 	return ids, nil
 }
@@ -138,10 +125,10 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		dispatchID := resolved.Assignment.DispatchID
 		dispatch := latest.State.Dispatches[dispatchID]
 		if dispatch == nil {
-			return queueError("work_queue_assignment_unknown", "Dispatch %s is not in the work queue ledger", dispatchID)
+			return protocol.QueueError("work_queue_assignment_unknown", "Dispatch %s is not in the work queue ledger", dispatchID)
 		}
 		if dispatch.State == "reserved" {
-			return queueError(launchUnverified, "Dispatch %s has no recorded launch; this run cannot bind it", dispatchID)
+			return protocol.QueueError(launchUnverified, "Dispatch %s has no recorded launch; this run cannot bind it", dispatchID)
 		}
 		if latest.State.OpenClaim(dispatch) != nil {
 			if err := verifyRunProvenance(ctx, runtime, dispatch); err != nil {
@@ -156,11 +143,11 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 				if err != nil {
 					return err
 				}
-				run := RunBinding{RunID: runID, RunAttempt: runAttempt}
+				run := protocol.RunBinding{RunID: runID, RunAttempt: runAttempt}
 				workerQueue := queue
 				workerQueue.Actor.Role = "worker"
-				published, err := workerQueue.Publish(ctx, "bind", DispatchIDParameters{DispatchID: dispatchID}, func(state Projection, _ Request) ([]Operation, error) {
-					return bindOperations(state, dispatchID, run), nil
+				published, err := workerQueue.Publish(ctx, "bind", protocol.DispatchIDParameters{DispatchID: dispatchID}, func(state protocol.Projection, _ protocol.Request) ([]protocol.Operation, error) {
+					return protocol.BindOperations(state, dispatchID, run), nil
 				})
 				if err != nil {
 					return err
@@ -172,7 +159,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 				}
 			}
 		}
-		assignment, err := AssignmentForDispatch(latest.State, dispatchID)
+		assignment, err := protocol.AssignmentForDispatch(latest.State, dispatchID)
 		if err != nil {
 			return err
 		}
@@ -202,7 +189,7 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 	if latest.Head != "" {
 		sha = latest.Head
 	}
-	snapshot := snapshotDocument{Version: Version, SHA: sha, TransactionLog: log, Origin: origin, Role: resolved.Role, Worker: worker}
+	snapshot := snapshotDocument{Version: protocol.Version, SHA: sha, TransactionLog: log, Origin: origin, Role: resolved.Role, Worker: worker}
 	if visiblePath != "" {
 		ids, err := readVisibleWorkIDs(visiblePath)
 		if err != nil {
@@ -210,18 +197,18 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 		}
 		snapshot.VisibleWorkIDs = &ids
 	}
-	encoded, err := marshalJSON(snapshot)
+	encoded, err := protocol.MarshalJSON(snapshot)
 	if err != nil {
 		return err
 	}
 	encoded = append(encoded, '\n')
 	if len(encoded) > maxSnapshotParseBytes {
-		return plainError("work queue snapshot exceeds its bounded input limit")
+		return protocol.PlainError("work queue snapshot exceeds its bounded input limit")
 	}
 	if err := writeSnapshotFile(outputPath, encoded); err != nil {
 		return err
 	}
-	originJSON, err := CanonicalValue(origin)
+	originJSON, err := protocol.CanonicalValue(origin)
 	if err != nil {
 		return err
 	}
@@ -233,11 +220,11 @@ func runSnapshotStep(ctx context.Context, runtime *runtime, cmd *cobra.Command) 
 
 // snapshotDocument is the activation snapshot, members in document order.
 type snapshotDocument struct {
-	Version        int       `json:"version"`
-	SHA            any       `json:"sha"`
-	TransactionLog string    `json:"transactionLog"`
-	Origin         Actor     `json:"origin"`
-	Role           string    `json:"role"`
-	Worker         any       `json:"worker"`
-	VisibleWorkIDs *[]string `json:"visible_work_ids,omitempty"`
+	Version        int            `json:"version"`
+	SHA            any            `json:"sha"`
+	TransactionLog string         `json:"transactionLog"`
+	Origin         protocol.Actor `json:"origin"`
+	Role           string         `json:"role"`
+	Worker         any            `json:"worker"`
+	VisibleWorkIDs *[]string      `json:"visible_work_ids,omitempty"`
 }

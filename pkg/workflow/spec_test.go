@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -64,7 +65,7 @@ func TestSpec_SafeOutputs_SafeOutputsConfigFromKeys(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := workflow.SafeOutputsConfigFromKeys(tt.keys)
+			cfg := safeoutputs.SafeOutputsConfigFromKeys(tt.keys)
 			tt.validate(t, cfg)
 		})
 	}
@@ -85,7 +86,7 @@ func TestSpec_SafeOutputs_HasSafeOutputsEnabled(t *testing.T) {
 	})
 
 	t.Run("config built from a key reports safe outputs enabled", func(t *testing.T) {
-		cfg := workflow.SafeOutputsConfigFromKeys([]string{"add-comment"})
+		cfg := safeoutputs.SafeOutputsConfigFromKeys([]string{"add-comment"})
 		assert.True(t, workflow.HasSafeOutputsEnabled(cfg),
 			"a config with an enabled output must report safe outputs enabled")
 	})

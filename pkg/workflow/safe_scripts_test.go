@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -387,7 +388,7 @@ func TestHasAnySafeOutputEnabledWithScripts(t *testing.T) {
 			},
 		},
 	}
-	assert.True(t, hasAnySafeOutputEnabled(config), "Should detect scripts as enabled safe outputs")
+	assert.True(t, safeoutputs.HasAnySafeOutputEnabled(config), "Should detect scripts as enabled safe outputs")
 }
 
 // TestHasNonBuiltinSafeOutputsEnabledWithScripts verifies Scripts count as non-builtin
@@ -399,7 +400,7 @@ func TestHasNonBuiltinSafeOutputsEnabledWithScripts(t *testing.T) {
 			},
 		},
 	}
-	assert.True(t, hasNonBuiltinSafeOutputsEnabled(config), "Scripts should count as non-builtin safe outputs")
+	assert.True(t, safeoutputs.HasNonBuiltinSafeOutputsEnabled(config), "Scripts should count as non-builtin safe outputs")
 }
 
 // TestIsSafeScriptName verifies path traversal detection in script names

@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // buildSafeOutputsHandlerOutputsAndActionSteps builds the handler-manager step (if needed),
@@ -41,13 +42,11 @@ type safeOutputsHandlerOutputsAndActionState struct {
 // hasHandlerManagerTypes reports whether the workflow configures any safe-output type that is
 // processed by the consolidated handler manager step (as opposed to a dedicated job/step).
 func hasHandlerManagerTypes(data *WorkflowData) bool {
-	for _, handler := range safeOutputHandlers {
-		if !handler.typed.managerOptional && handler.typed.enabled(data.SafeOutputs) {
-			return true
-		}
+	if safeoutputs.NeedsManager(data.SafeOutputs) {
+		return true
 	}
 	return isWorkQueueParticipant(data) ||
-		isRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
+		safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
 		(data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled())
@@ -137,7 +136,7 @@ func (c *compilation) appendHandlerManagerStep(engines engineBinding, data *Work
 // handler manager, when create_code_scanning_alert is configured and not staged, and exposes its
 // sarif_file output for the downstream upload_code_scanning_sarif job.
 func (c *compilerInputs) appendSarifArtifactUploadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
-	if !isWorkQueueParticipant(data) && data.SafeOutputs.CreateCodeScanningAlerts != nil && !isHandlerStaged(c.trialMode || templatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
+	if !isWorkQueueParticipant(data) && data.SafeOutputs.CreateCodeScanningAlerts != nil && !safeoutputs.IsHandlerStaged(c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
 		consolidatedSafeOutputsJobLog.Print("Exposing sarif_file output for upload_code_scanning_sarif job")
 		state.outputs["sarif_file"] = "${{ steps.process_safe_outputs.outputs.sarif_file }}"
 		state.steps = append(state.steps, buildSarifArtifactUploadStep(agentArtifactPrefix, c.getActionPin)...)
@@ -207,13 +206,8 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 
 func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
 
-	for _, h := range safeOutputHandlers {
-		if h.typed.outputs == nil || !h.typed.enabled(data.SafeOutputs) {
-			continue
-		}
-		for name, source := range h.typed.outputs {
-			outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
-		}
+	for name, source := range safeoutputs.NamedOutputs(data.SafeOutputs) {
+		outputs[name] = "${{ steps.process_safe_outputs.outputs." + source + " }}"
 	}
 	if exportsActivationCommentLinks(data) {
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"

@@ -10,10 +10,10 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
 # Exercise TYPE-020 against the live handler and fixtures with weakened file-count and duplicate-filename guards.
 (
     fixture="$FIXTURE_ROOT/type020"
-    mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow"
+    mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow/safeoutputs"
     cp "$REPO_ROOT/actions/setup/js/merge_pull_request.cjs" "$fixture/actions/setup/js/merge_pull_request.cjs"
     printf "must be 'blocked', 'allowed'\n" >"$fixture/pkg/workflow/merge_pull_request.go"
-    printf 'AddDefault("protected_files_policy", "blocked")\n' >"$fixture/pkg/workflow/safe_outputs_handler_registry_pull_requests.go"
+    printf 'AddDefault("protected_files_policy", "blocked")\n' >"$fixture/pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     cd "$fixture"
 
     log_high() { echo "HIGH: $1"; }
@@ -163,7 +163,7 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
 (
     fixture="$FIXTURE_ROOT/sec012"
     mkdir -p "$fixture/pkg/workflow/safeoutputs"
-    cp "$REPO_ROOT"/pkg/workflow/safe_outputs_{permissions,access}.go "$fixture/pkg/workflow/"
+    cp "$REPO_ROOT"/pkg/workflow/safeoutputs/safe_outputs_{permissions,access}.go "$fixture/pkg/workflow/safeoutputs/"
     cp "$REPO_ROOT/pkg/workflow/safeoutputs/access.go" "$fixture/pkg/workflow/safeoutputs/"
     cd "$fixture"
     log_high() { echo "HIGH: $1"; }
@@ -184,7 +184,7 @@ trap 'rm -f "$OUTPUT"; rm -rf "$FIXTURE_ROOT"' EXIT
     cp "$REPO_ROOT/pkg/workflow/safeoutputs/base.go" "$fixture/pkg/workflow/safeoutputs/base.go"
     printf '#### Safe-output invocation authorization\n' >"$fixture/docs/src/content/docs/specs/safe-outputs-specification.md"
     : >"$fixture/docs/src/content/docs/specs/safe-output-authorization.tsp"
-    cp "$REPO_ROOT/pkg/workflow/safe_outputs_authorization.go" "$fixture/pkg/workflow/safe_outputs_authorization.go"
+    cp "$REPO_ROOT/pkg/workflow/safeoutputs/safe_outputs_authorization.go" "$fixture/pkg/workflow/safeoutputs/safe_outputs_authorization.go"
     cp "$REPO_ROOT/pkg/workflow/safeoutputs/authorization.go" "$fixture/pkg/workflow/safeoutputs/"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization.cjs" "$fixture/actions/setup/js/safe_output_authorization.cjs"
     cp "$REPO_ROOT/actions/setup/js/safe_output_authorization_gate.cjs" "$fixture/actions/setup/js/safe_output_authorization_gate.cjs"
@@ -382,7 +382,7 @@ PY
     for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs pr_review_snapshot.cjs pr_review_buffer.cjs comment_memory.cjs comment_memory_helpers.cjs setup_comment_memory_files.cjs; do
         cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
     done
-    for file in compiler_safe_outputs_steps.go compiler_validators.go create_project_status_update.go safeoutputs/validation.go create_pr_review_comment.go submit_pr_review.go compiler_builtin_job_augmentation.go; do
+    for file in compiler_safe_outputs_steps.go compiler_validators.go safeoutputs/create_project_status_update.go safeoutputs/validation.go safeoutputs/create_pr_review_comment.go safeoutputs/submit_pr_review.go compiler_builtin_job_augmentation.go; do
         cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
     done
     cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"
@@ -450,7 +450,7 @@ PY
     (cd "$fixture" && check_issue_intent_opt_in >"$OUTPUT")
     grep -q '^HIGH: TYPE-024:' "$OUTPUT"
     rm "$fixture/actions/setup/js/explicit_opt_out.cjs"
-    assert_regression check_project_status_update_default_max pkg/workflow/create_project_status_update.go 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' 'safeoutputs.ParseBase(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
+    assert_regression check_project_status_update_default_max pkg/workflow/safeoutputs/create_project_status_update.go 'ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' 'ParseBase(configMap, &config.BaseSafeOutputConfig, 10)' 'MEDIUM: TYPE-025:'
     assert_regression check_project_status_update_default_max pkg/workflow/safeoutputs/validation.go $'"create_project_status_update": {\n\t\tDefaultMax: 1,' $'"create_project_status_update": {\n\t\tDefaultMax: 10,' 'MEDIUM: TYPE-025: Runtime validation config'
     assert_regression check_project_status_update_default_max actions/setup/js/create_project_status_update.cjs 'config.max || 1;' 'config.max || 10;' 'MEDIUM: TYPE-025:'
     failure=actions/setup/js/handle_agent_failure.cjs

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -185,10 +186,10 @@ func TestAdapterCoverageErrors(t *testing.T) {
 				nativeEffectMessageError(t, err, tt.want)
 			case tt.want == "":
 				require.Error(t, err)
-				assert.Equal(t, tt.code, ErrorCode(err), "error: %v", err)
+				assert.Equal(t, tt.code, protocol.ErrorCode(err), "error: %v", err)
 			default:
 				require.EqualError(t, err, tt.want)
-				assert.Equal(t, tt.code, ErrorCode(err))
+				assert.Equal(t, tt.code, protocol.ErrorCode(err))
 			}
 			assert.Len(t, rig.writes(), tt.writes)
 		})

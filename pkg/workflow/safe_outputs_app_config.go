@@ -10,12 +10,13 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
+
 var githubExpressionWhitespaceReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
 
 // ========================================
@@ -27,11 +28,6 @@ type GitHubAppConfig = model.GitHubAppConfig
 // ========================================
 // App Configuration Parsing
 // ========================================
-
-// parseAppConfig parses the app configuration from a map.
-func parseAppConfig(appMap map[string]any) *GitHubAppConfig {
-	return githubapp.Parse(appMap)
-}
 
 // extractWrappedGitHubExpression returns the inner text for values wrapped as
 // `${{ ... }}` (for example, `${{ secrets.APP_ID }}` -> `secrets.APP_ID`).
@@ -251,7 +247,7 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 		// Extract app from the safe-outputs.github-app field
 		if appData, exists := safeOutputsConfig["github-app"]; exists {
 			if appMap, ok := appData.(map[string]any); ok {
-				appConfig := parseAppConfig(appMap)
+				appConfig := safeoutputs.ParseAppConfig(appMap)
 
 				// Return first valid app configuration found
 				if appConfig.HasRequiredCredentials() {

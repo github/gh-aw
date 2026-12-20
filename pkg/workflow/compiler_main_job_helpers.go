@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // buildMainJobCondition computes the if-condition string for the main agent job.
@@ -265,7 +266,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 		}
 		outputs["output_types"] = "${{ steps.collect_output.outputs.output_types }}"
 		outputs["has_patch"] = "${{ steps.collect_output.outputs.has_patch }}"
-		if isRoutedRequestContinuation(data.SafeOutputs) {
+		if safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 			outputs["continuation_evidence"] = "${{ steps." + continuationEvidenceStepID + ".outputs.continuation_evidence }}"
 		}
 	}

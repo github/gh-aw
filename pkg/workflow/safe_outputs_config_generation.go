@@ -42,7 +42,7 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 	addStandardHandlerConfigs(safeOutputsConfig, data, exclusions)
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
-		safeOutputsConfig[commentMemoryHandlerKey] = handlerConfig
+		safeOutputsConfig[safeoutputs.CommentMemoryHandlerKey] = handlerConfig
 	}
 
 	addSafeJobsConfig(safeOutputsConfig, data.SafeOutputs.Jobs)
@@ -56,11 +56,11 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 	addMentionsConfig(safeOutputsConfig, data.SafeOutputs)
 	addPushRepoMemoryConfig(safeOutputsConfig, data.EffectiveTools().Memory.Repo)
 	if ledgerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); ledgerConfig != nil {
-		safeOutputsConfig[ledgerMutationHandlerKey] = ledgerConfig
+		safeOutputsConfig[safeoutputs.LedgerMutationHandlerKey] = ledgerConfig
 		safeOutputsConfigLog.Print("Added ledger_mutation config so ledger audit entries are ingested")
 	}
 	addStandaloneLedgerConfigs(safeOutputsConfig, data.EffectiveTools().Memory.Ledger)
-	addSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, data.SafeOutputs)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, data.SafeOutputs)
 	// Global authority is handler-manager metadata, not an agent-callable tool.
 	delete(safeOutputsConfig, "authorization")
 
@@ -77,7 +77,7 @@ func generateSafeOutputsConfig(data *WorkflowData, exclusions []string, agentJob
 		}
 	}
 	safeoutputs.SanitizeAgentConfig(safeOutputsConfig, unresolvableJobs)
-	configJSON, err := marshalSafeOutputsConfig(safeOutputsConfig)
+	configJSON, err := safeoutputs.MarshalSafeOutputsConfig(safeOutputsConfig)
 	if err != nil {
 		return "", fmt.Errorf("marshaling safe-outputs config: %w", err)
 	}
@@ -105,7 +105,7 @@ func addStandaloneLedgerConfigs(safeOutputsConfig map[string]any, config *Ledger
 		safeOutputsConfig["ledger_append"] = map[string]any{"max": 100, "ledgers": ledgerConfigs}
 	}
 	if handlerConfig := buildLedgerRequestCompactionHandlerConfig(config); handlerConfig != nil {
-		safeOutputsConfig[ledgerRequestCompactionHandlerKey] = handlerConfig
+		safeOutputsConfig[safeoutputs.LedgerRequestCompactionHandlerKey] = handlerConfig
 	}
 }
 
@@ -117,12 +117,8 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 	protection := safeoutputs.ProtectedFiles{
 		Files: getAllManifestFiles(engineManifestFiles...), Prefixes: getProtectedPathPrefixes(engineManifestPathPrefixes...), Exclusions: exclusions,
 	}
-	for handlerName, builder := range runtimeSafeOutputBuilders {
-		handlerCfg := builder(data.SafeOutputs)
-		if handlerCfg == nil {
-			continue
-		}
-		handlerCfg = protection.AgentHandler(handlerName, handlerCfg, data.SafeOutputs)
+	for handlerName, settings := range safeoutputs.RuntimeSettings(data.SafeOutputs) {
+		handlerCfg := protection.AgentHandler(handlerName, settings, data.SafeOutputs)
 		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerCfg, data)
 		injectCheckoutMapping(handlerName, handlerCfg, data)
 		safeOutputsConfig[handlerName] = handlerCfg
@@ -144,7 +140,7 @@ func addMentionsConfig(safeOutputsConfig map[string]any, safeOutputs *SafeOutput
 	// Store as integer when possible (matching original behavior), or as expression string.
 	if safeOutputs.MaxBotMentions != nil {
 		v := *safeOutputs.MaxBotMentions
-		if n := templatableIntValue(safeOutputs.MaxBotMentions); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(safeOutputs.MaxBotMentions); n > 0 {
 			safeOutputsConfig["max_bot_mentions"] = n
 		} else if strings.HasPrefix(v, "${{") {
 			safeOutputsConfig["max_bot_mentions"] = v
@@ -213,7 +209,7 @@ func addConnectorThreatWarningPolicies(config map[string]any, scripts map[string
 					// An arbitrary expression result must not inject policy fields.
 					handler["staged"] = "${{ format('{0}', " + conditions.StripExpressionWrapper(staged.String()) + ") == 'true' }}"
 				} else {
-					handler["staged"] = templatableBoolIsTrue(staged)
+					handler["staged"] = safeoutputs.TemplatableBoolIsTrue(staged)
 				}
 			}
 		}

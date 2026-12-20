@@ -4,14 +4,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 
 func TestRenderPool(t *testing.T) {
-	require.Equal(t, "No tasks in pool `missing`.\n", renderPool(NewProjection(), "missing"))
+	require.Equal(t, "No tasks in pool `missing`.\n", renderPool(protocol.NewProjection(), "missing"))
 
 	log, works := pruningLedger(t)
-	state, err := replay(log)
+	state, err := protocol.Replay(log)
 	require.NoError(t, err)
 	id := func(key string) string { return works[key].WorkID[:8] }
 	expected := strings.Join([]string{

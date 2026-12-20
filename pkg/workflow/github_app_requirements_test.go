@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestGitHubAppManifestPermissionKey(t *testing.T) {
@@ -70,19 +72,19 @@ func TestComputeGitHubAppManifestPermissions(t *testing.T) {
 		{
 			name:        "safe-outputs derive write permissions even when top-level is read-only",
 			permissions: map[string]any{"issues": "read"},
-			safeOutputs: SafeOutputsConfigFromKeys([]string{"create-issue"}),
+			safeOutputs: safeoutputs.SafeOutputsConfigFromKeys([]string{"create-issue"}),
 			want:        map[string]string{"issues": "write"},
 		},
 		{
 			name:        "code scanning includes SARIF upload permissions",
 			permissions: map[string]any{"contents": "read"},
-			safeOutputs: SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
+			safeOutputs: safeoutputs.SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
 			want:        map[string]string{"contents": "read", "security_events": "write", "actions": "read"},
 		},
 		{
 			name:        "code scanning preserves stronger actions permission",
 			permissions: map[string]any{"contents": "read", "actions": "write"},
-			safeOutputs: SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
+			safeOutputs: safeoutputs.SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}),
 			want:        map[string]string{"contents": "read", "security_events": "write", "actions": "write"},
 		},
 		{
@@ -126,7 +128,7 @@ func TestComputeGitHubAppManifestPermissionsWriteAllShorthandExcludesAppOnlyScop
 }
 
 func TestComputeGitHubAppManifestPermissionsCodeScanningWriteAll(t *testing.T) {
-	got := ComputeGitHubAppManifestPermissions("write-all", SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}))
+	got := ComputeGitHubAppManifestPermissions("write-all", safeoutputs.SafeOutputsConfigFromKeys([]string{"create-code-scanning-alert"}))
 	if got["actions"] != "write" || got["contents"] != "write" || got["security_events"] != "write" {
 		t.Fatalf("code scanning must preserve write-all grants, got %v", got)
 	}

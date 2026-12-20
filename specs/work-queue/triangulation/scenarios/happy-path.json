@@ -1,0 +1,11 @@
+{
+  "name": "happy-path",
+  "description": "Three independent Work that launch, bind and complete, admitting continuation successors.",
+  "constants": { "NumWorks": 3, "Priority": [3, 3, 3], "Blockers": [[], [], []], "DispatchSlots": 6, "Concurrency": 2, "MaxAttempts": 2, "MaxRunAttempts": 2 },
+  "mute": ["CancelWork", "LaunchFail", "Terminate", "RunComplete", "Rerun"],
+  "require_actions": ["Complete"],
+  "seed": 4,
+  "depth": 80,
+  "traces": 300,
+  "mutations": 100
+}
