@@ -287,6 +287,28 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 	})
 }
 
+// The safe-outputs queue client runs the gh-aw binary for work-queue RPCs
+// (request_continuation, report_incomplete); without the mount it fails ENOENT.
+func TestRenderSafeOutputsMCPMountsWorkQueueCLI(t *testing.T) {
+	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
+	plain := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
+	for _, options := range []MCPRendererOptions{{Format: "json", IncludeCopilotFields: true, IsLast: true}, {Format: "toml"}} {
+		t.Run(options.Format, func(t *testing.T) {
+			render := func(data *WorkflowData) string {
+				var output strings.Builder
+				NewMCPConfigRenderer(options).RenderSafeOutputsMCP(&output, data)
+				return output.String()
+			}
+			if rendered := render(worker); !strings.Contains(rendered, workQueueCLIMount) {
+				t.Fatalf("work-queue safe-outputs server must mount the gh-aw binary: %s", rendered)
+			}
+			if rendered := render(plain); strings.Contains(rendered, workQueueCLIMount) {
+				t.Fatalf("safe-outputs server without a work queue must not mount the gh-aw binary: %s", rendered)
+			}
+		})
+	}
+}
+
 func TestRenderWorkQueueMCPGuardPolicies(t *testing.T) {
 	type sink struct {
 		Accept         []string `json:"accept" toml:"accept"`
