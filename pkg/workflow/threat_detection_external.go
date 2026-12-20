@@ -250,7 +250,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 	threatLog.Printf("Pre-pulling %d AWF container image(s) for detection job", len(images))
 
 	var b strings.Builder
-	generateDownloadDockerImagesStep(&b, images, dockerImagePullPolicy(data))
+	generateDownloadDockerImagesStep(&b, images, dockerImagePullPolicy(data), authoritativeMicroVMProbeImage(detectionData, pins))
 	if b.Len() == 0 {
 		return nil
 	}

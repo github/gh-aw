@@ -170,7 +170,10 @@ func TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData(t *test
 }
 
 func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
-	const expectedImage = "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+	const (
+		probeImage    = "mirror.gcr.io/library/busybox:latest"
+		expectedImage = probeImage + "@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+	)
 
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
 		t.Run(string(runtime), func(t *testing.T) {
@@ -184,11 +187,43 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 			require.Contains(t, images, expectedImage)
 
 			var yaml strings.Builder
-			generateDownloadDockerImagesStep(&yaml, images, "never")
+			generateDownloadDockerImagesStep(&yaml, images, "never", authoritativeMicroVMProbeImage(data, actionPinServices{}))
 			assert.Contains(t, yaml.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never")
+			assert.Contains(t, yaml.String(), `GH_AW_BUSYBOX_PROBE_IMAGE: "`+expectedImage+`"`)
 			assert.Contains(t, yaml.String(), expectedImage)
 		})
 	}
+
+	t.Run("authoritative probe ignores workflow mappings while normal BusyBox consumers stay unchanged", func(t *testing.T) {
+		data := &WorkflowData{
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}},
+		}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			probeImage: "registry.example.com/custom/busybox:latest@sha256:" + strings.Repeat("b", 64),
+		}}}
+		tools := map[string]any{
+			"custom": map[string]any{
+				"type":      "stdio",
+				"container": "busybox:latest",
+			},
+			"custom-mirror": map[string]any{
+				"type":      "stdio",
+				"container": probeImage,
+			},
+		}
+
+		images, imagePins := collectDockerImagesWithInventory(tools, data, ActionModeRelease, pins)
+
+		assert.Contains(t, images, expectedImage)
+		assert.Contains(t, images, "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4")
+		assert.Contains(t, images, "registry.example.com/custom/busybox:latest@sha256:"+strings.Repeat("b", 64),
+			"a custom MCP using the same source reference should still receive its configured mapping")
+		assert.Contains(t, imagePins, lockmanifest.Container{
+			Image:       probeImage,
+			Digest:      "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+			PinnedImage: expectedImage,
+		})
+	})
 
 	data := &WorkflowData{
 		Sandbox: SandboxConfig{
@@ -196,6 +231,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
+	var yaml strings.Builder
+	generateDownloadDockerImagesStep(&yaml, []string{expectedImage}, "always", authoritativeMicroVMProbeImage(data, actionPinServices{}))
+	assert.NotContains(t, yaml.String(), "GH_AW_BUSYBOX_PROBE_IMAGE")
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
