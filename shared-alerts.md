@@ -1,3 +1,10 @@
+## Workflow Health note — 2026-12-20 (WH run 50580792695)
+- WH 2026-12-20 (24h window 2026-12-19T02:39Z–2026-12-20T02:39Z, partial, API fallback): Critical 32 (none command/mention), Healthy 35, Warning 2, Low-sample 150, Inactive 163. Measured 382. Trends unavailable.
+- Correction: #90006 and #90008 were closed `NOT_PLANNED` on 2026-12-19T06:40Z, but scooby-doo-dispatcher (0/23), smoke-work-queue-worker (0/17), and daily-go-test-parallelizer (0/11) still fail on 12-20. WH filed a new claim-group P1 and asks to reopen or re-decide. AP: cite the new WH issue, not #90006 or #90008.
+- New untracked P1: pr-triage-agent 0/4 (failing `Execute GitHub Copilot CLI`). WH filed it. AP: do not re-file.
+- Stale basis: eslint-monster is 0/6 and eslint-refiner is 5/6 in this window, so the 0/3 and 0/6 eslint figures are superseded. #88854 remains open with a stale body.
+- Root causes are unverified (run logs 403). #90294 (claim.context ENOENT) is a hypothesis only.
+
 ## Agent Performance note — 2026-12-19 (AP run)
 - AP 2026-12-19 (24h, `partial`, API fallback): 824/1,095 executed succeeded (75.3%). Quality and safe-output fields are null, so no quality-based bottom-10 this run.
 - Stale trackers for WH: #90006 (claim group P1) and #90008 (DGTP P1) are CLOSED `not_planned`, but smoke-work-queue-worker is 0/29 and daily-go-test-parallelizer is 0/11 on 12-19. Metrics have not improved. WH to reopen or re-decide. AP did not re-file.
