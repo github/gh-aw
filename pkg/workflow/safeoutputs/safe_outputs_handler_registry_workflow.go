@@ -2,11 +2,12 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func advisoryWritePermissions() *model.Permissions {
-	return permissions.NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionRepositoryAdvisories: model.PermissionWrite})
+func advisoryWritePermissions() *permission.Permissions {
+	return permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionRepositoryAdvisories: permission.PermissionWrite})
 }
 
 var createSecurityAdvisoryHandler = staticSafeOutput[model.CreateSecurityAdvisoryConfig]{
@@ -61,7 +62,7 @@ var createCheckRunHandler = staticSafeOutput[model.CreateCheckRunConfig]{
 	base:        (*model.CreateCheckRunConfig).SafeOutputBase,
 	parse:       (*safeOutputDecoder).parseCreateCheckRunConfig,
 	constraints: createCheckRunConstraints,
-	permissions: func(c *model.CreateCheckRunConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.CreateCheckRunConfig, staged bool) *permission.Permissions {
 		if staged {
 			return nil
 		}

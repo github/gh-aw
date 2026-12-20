@@ -28,6 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/goccy/go-yaml"
 )
 
@@ -166,7 +167,7 @@ type Workflow struct {
 	Prompt                  PromptConfig
 	Triggers                TriggerSummary
 	Connectors              ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
-	Permissions             *Permissions
+	Permissions             *permission.Permissions
 	GitHubApp               *GitHubAppConfig // Fallback for sections without their own credentials
 	Concurrency             string           // workflow-level concurrency configuration
 	RunName                 string

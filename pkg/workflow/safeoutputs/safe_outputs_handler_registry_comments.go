@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -15,7 +16,7 @@ var addCommentHandler = staticSafeOutput[model.AddCommentsConfig]{
 	repoTarget: func(c *model.AddCommentsConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: func(c *model.AddCommentsConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.AddCommentsConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(AddCommentTargetsEnabled(c))
 		}
@@ -50,12 +51,12 @@ var hideCommentHandler = staticSafeOutput[model.HideCommentConfig]{
 	base:       (*model.HideCommentConfig).SafeOutputBase,
 	parse:      (*safeOutputDecoder).parseHideCommentConfig,
 	repoTarget: (*model.HideCommentConfig).RepoTarget,
-	permissions: func(c *model.HideCommentConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.HideCommentConfig, staged bool) *permission.Permissions {
 		if staged {
 			if c.Discussions != nil && *c.Discussions {
-				return stagedReads(model.PermissionIssues, model.PermissionPullRequests, model.PermissionDiscussions)
+				return stagedReads(permission.PermissionIssues, permission.PermissionPullRequests, permission.PermissionDiscussions)
 			}
-			return stagedReads(model.PermissionIssues, model.PermissionPullRequests)
+			return stagedReads(permission.PermissionIssues, permission.PermissionPullRequests)
 		}
 		if c.Discussions != nil && *c.Discussions {
 			return permissions.NewIssuesWriteDiscussionsWrite()

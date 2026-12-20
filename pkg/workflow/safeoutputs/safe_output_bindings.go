@@ -4,6 +4,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -53,7 +54,7 @@ type staticSafeOutput[T any] struct {
 	runtimeOnly     bool
 	outputs         map[string]string
 	promptFile      string
-	permissions     func(*T, bool) *model.Permissions
+	permissions     func(*T, bool) *permission.Permissions
 	build           func(*model.SafeOutputsConfig, *T) map[string]any
 	constraints     func(*T) []string
 	repoTarget      func(*T) *model.SafeOutputTargetConfig
@@ -172,7 +173,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 	}
 	// Only handlers with their own permission builder support per-handler App tokens.
 	if s.permissions != nil {
-		handler.PermissionBuilder = func(cfg *model.SafeOutputsConfig) *model.Permissions {
+		handler.PermissionBuilder = func(cfg *model.SafeOutputsConfig) *permission.Permissions {
 			if cfg == nil || *s.field(cfg) == nil {
 				return nil
 			}
@@ -183,26 +184,26 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 	return handler
 }
 
-func stagedReads(scopes ...model.PermissionScope) *model.Permissions {
+func stagedReads(scopes ...permission.PermissionScope) *permission.Permissions {
 	if len(scopes) == 0 {
 		return nil
 	}
 	p := permissions.New()
 	for _, scope := range scopes {
-		p.Set(scope, model.PermissionRead)
+		p.Set(scope, permission.PermissionRead)
 	}
 	return p
 }
 
-func stagedFilterReads(filtered bool, scopes ...model.PermissionScope) *model.Permissions {
+func stagedFilterReads(filtered bool, scopes ...permission.PermissionScope) *permission.Permissions {
 	if filtered {
-		scopes = append([]model.PermissionScope{model.PermissionIssues}, scopes...)
+		scopes = append([]permission.PermissionScope{permission.PermissionIssues}, scopes...)
 	}
 	return stagedReads(scopes...)
 }
 
-func fixedPermissions[T any](write func() *model.Permissions, reads ...model.PermissionScope) func(*T, bool) *model.Permissions {
-	return func(_ *T, staged bool) *model.Permissions {
+func fixedPermissions[T any](write func() *permission.Permissions, reads ...permission.PermissionScope) func(*T, bool) *permission.Permissions {
+	return func(_ *T, staged bool) *permission.Permissions {
 		if staged {
 			return stagedReads(reads...)
 		}
@@ -210,8 +211,8 @@ func fixedPermissions[T any](write func() *model.Permissions, reads ...model.Per
 	}
 }
 
-func filteredPermissions[T any](write func() *model.Permissions, filtered func(*T) bool, reads ...model.PermissionScope) func(*T, bool) *model.Permissions {
-	return func(c *T, staged bool) *model.Permissions {
+func filteredPermissions[T any](write func() *permission.Permissions, filtered func(*T) bool, reads ...permission.PermissionScope) func(*T, bool) *permission.Permissions {
+	return func(c *T, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(filtered(c), reads...)
 		}
@@ -227,7 +228,7 @@ var markReadyHandler = staticSafeOutput[model.MarkPullRequestAsReadyForReviewCon
 	},
 	base:        (*model.MarkPullRequestAsReadyForReviewConfig).SafeOutputBase,
 	parse:       (*safeOutputDecoder).parseMarkPullRequestAsReadyForReviewConfig,
-	permissions: filteredPermissions(permissions.NewPRWrite, (*model.MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, model.PermissionPullRequests),
+	permissions: filteredPermissions(permissions.NewPRWrite, (*model.MarkPullRequestAsReadyForReviewConfig).HasIssueFilters, permission.PermissionPullRequests),
 	constraints: markPullRequestAsReadyForReviewConstraints,
 	repoTarget:  (*model.MarkPullRequestAsReadyForReviewConfig).RepoTarget,
 	build: func(_ *model.SafeOutputsConfig, c *model.MarkPullRequestAsReadyForReviewConfig) map[string]any {
@@ -250,17 +251,17 @@ var approveRunHandler = staticSafeOutput[model.ApproveWorkflowRunConfig]{
 	field:     func(cfg *model.SafeOutputsConfig) **model.ApproveWorkflowRunConfig { return &cfg.ApproveWorkflowRun },
 	base:      func(c *model.ApproveWorkflowRunConfig) *model.BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
 	parse:     (*safeOutputDecoder).parseApproveWorkflowRunConfig,
-	permissions: func(c *model.ApproveWorkflowRunConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.ApproveWorkflowRunConfig, staged bool) *permission.Permissions {
 		if staged {
 			return nil
 		}
-		pullRequestsLevel := model.PermissionRead
+		pullRequestsLevel := permission.PermissionRead
 		if c.Comment {
-			pullRequestsLevel = model.PermissionWrite
+			pullRequestsLevel = permission.PermissionWrite
 		}
-		return permissions.NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-			model.PermissionActions:      model.PermissionWrite,
-			model.PermissionPullRequests: pullRequestsLevel,
+		return permissions.NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+			permission.PermissionActions:      permission.PermissionWrite,
+			permission.PermissionPullRequests: pullRequestsLevel,
 		})
 	},
 	build: func(cfg *model.SafeOutputsConfig, c *model.ApproveWorkflowRunConfig) map[string]any {

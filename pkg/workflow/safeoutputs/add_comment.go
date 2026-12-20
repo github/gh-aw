@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -117,16 +118,16 @@ func preprocessHideOlderCommentsConfig(configData map[string]any, debugLog *logg
 // Issues: nil or true → issues:write (default: true)
 // PullRequests: nil or true → pull-requests:write (default: true)
 // Discussions: true → discussions:write (default: false)
-func buildAddCommentPermissions(config *model.AddCommentsConfig) *model.Permissions {
-	permMap := map[model.PermissionScope]model.PermissionLevel{}
+func buildAddCommentPermissions(config *model.AddCommentsConfig) *permission.Permissions {
+	permMap := map[permission.PermissionScope]permission.PermissionLevel{}
 	if config == nil || config.Issues == nil || *config.Issues {
-		permMap[model.PermissionIssues] = model.PermissionWrite
+		permMap[permission.PermissionIssues] = permission.PermissionWrite
 	}
 	if config == nil || config.PullRequests == nil || *config.PullRequests {
-		permMap[model.PermissionPullRequests] = model.PermissionWrite
+		permMap[permission.PermissionPullRequests] = permission.PermissionWrite
 	}
 	if config != nil && config.Discussions != nil && *config.Discussions {
-		permMap[model.PermissionDiscussions] = model.PermissionWrite
+		permMap[permission.PermissionDiscussions] = permission.PermissionWrite
 	}
 	return permissions.NewFromMap(permMap)
 }

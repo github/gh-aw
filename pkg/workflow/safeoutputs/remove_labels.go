@@ -3,6 +3,7 @@ package safeoutputs
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -27,13 +28,13 @@ func (c *safeOutputDecoder) parseRemoveLabelsConfig(outputMap map[string]any) *m
 }
 
 // buildRemoveLabelsPermissions computes the permissions for remove_labels based on config.
-func buildRemoveLabelsPermissions(config *model.RemoveLabelsConfig) *model.Permissions {
-	permMap := map[model.PermissionScope]model.PermissionLevel{}
+func buildRemoveLabelsPermissions(config *model.RemoveLabelsConfig) *permission.Permissions {
+	permMap := map[permission.PermissionScope]permission.PermissionLevel{}
 	if config == nil || config.Issues == nil || *config.Issues {
-		permMap[model.PermissionIssues] = model.PermissionWrite
+		permMap[permission.PermissionIssues] = permission.PermissionWrite
 	}
 	if config == nil || config.PullRequests == nil || *config.PullRequests {
-		permMap[model.PermissionPullRequests] = model.PermissionWrite
+		permMap[permission.PermissionPullRequests] = permission.PermissionWrite
 	}
 	return permissions.NewFromMap(permMap)
 }

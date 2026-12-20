@@ -6,7 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/goccy/go-yaml"
 )
 
@@ -319,7 +319,7 @@ func NewParserFromValue(permissionsValue any) *Parser {
 }
 
 // ToPermissions converts a Parser to a Permissions object
-func (p *Parser) ToPermissions() *model.Permissions {
+func (p *Parser) ToPermissions() *permission.Permissions {
 	if p == nil {
 		return New()
 	}
@@ -355,7 +355,7 @@ func (p *Parser) ToPermissions() *model.Permissions {
 			}
 			scope := ParseScope(key)
 			if scope != "" {
-				perms.Set(scope, model.PermissionLevel(value))
+				perms.Set(scope, permission.PermissionLevel(value))
 			}
 		}
 
@@ -363,14 +363,14 @@ func (p *Parser) ToPermissions() *model.Permissions {
 	}
 
 	// Handle explicit permissions map
-	permsMap := make(map[model.PermissionScope]model.PermissionLevel)
+	permsMap := make(map[permission.PermissionScope]permission.PermissionLevel)
 	for key, value := range p.parsedPerms {
 		if key == "all" {
 			continue // Skip the "all" key
 		}
 		scope := ParseScope(key)
 		if scope != "" {
-			permsMap[scope] = model.PermissionLevel(value)
+			permsMap[scope] = permission.PermissionLevel(value)
 		}
 	}
 
@@ -378,7 +378,7 @@ func (p *Parser) ToPermissions() *model.Permissions {
 }
 
 // FromActivationHooks converts decoded on.permissions, preserving omitted and explicit empty values.
-func FromActivationHooks(perms *activationhooks.Permissions) *model.Permissions {
+func FromActivationHooks(perms *activationhooks.Permissions) *permission.Permissions {
 	if perms == nil {
 		return nil
 	}

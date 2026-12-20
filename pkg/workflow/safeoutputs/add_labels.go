@@ -3,6 +3,7 @@ package safeoutputs
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -28,13 +29,13 @@ func (c *safeOutputDecoder) parseAddLabelsConfig(outputMap map[string]any) *mode
 // buildAddLabelsPermissions computes the permissions for add_labels based on config.
 // Issues: nil or true → issues:write (default: true)
 // PullRequests: nil or true → pull-requests:write (default: true)
-func buildAddLabelsPermissions(config *model.AddLabelsConfig) *model.Permissions {
-	permMap := map[model.PermissionScope]model.PermissionLevel{}
+func buildAddLabelsPermissions(config *model.AddLabelsConfig) *permission.Permissions {
+	permMap := map[permission.PermissionScope]permission.PermissionLevel{}
 	if config == nil || config.Issues == nil || *config.Issues {
-		permMap[model.PermissionIssues] = model.PermissionWrite
+		permMap[permission.PermissionIssues] = permission.PermissionWrite
 	}
 	if config == nil || config.PullRequests == nil || *config.PullRequests {
-		permMap[model.PermissionPullRequests] = model.PermissionWrite
+		permMap[permission.PermissionPullRequests] = permission.PermissionWrite
 	}
 	return permissions.NewFromMap(permMap)
 }

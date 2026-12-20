@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -610,19 +610,19 @@ func TestActivationHooksPermissionsConversion(t *testing.T) {
 
 	readAll := FromActivationHooks(&activationhooks.Permissions{Shorthand: "read-all"})
 	require.NotNil(t, readAll)
-	level, ok := readAll.Get(model.PermissionIssues)
+	level, ok := readAll.Get(permission.PermissionIssues)
 	assert.True(t, ok)
-	assert.Equal(t, model.PermissionRead, level)
+	assert.Equal(t, permission.PermissionRead, level)
 
 	allReadOverride := FromActivationHooks(&activationhooks.Permissions{
 		All:    "read",
 		Scopes: map[string]string{"issues": "write"},
 	})
 	require.NotNil(t, allReadOverride)
-	level, ok = allReadOverride.Get(model.PermissionIssues)
+	level, ok = allReadOverride.Get(permission.PermissionIssues)
 	assert.True(t, ok)
-	assert.Equal(t, model.PermissionWrite, level)
-	prLevel, ok := allReadOverride.Get(model.PermissionPullRequests)
+	assert.Equal(t, permission.PermissionWrite, level)
+	prLevel, ok := allReadOverride.Get(permission.PermissionPullRequests)
 	assert.True(t, ok)
-	assert.Equal(t, model.PermissionRead, prLevel)
+	assert.Equal(t, permission.PermissionRead, prLevel)
 }

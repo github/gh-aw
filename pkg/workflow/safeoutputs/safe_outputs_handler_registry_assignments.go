@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -17,7 +18,7 @@ var assignToAgentHandler = staticSafeOutput[model.AssignToAgentConfig]{
 	},
 	constraints: assignToAgentConstraints,
 	repoTarget:  (*model.AssignToAgentConfig).RepoTarget,
-	permissions: func(c *model.AssignToAgentConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.AssignToAgentConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(len(c.RequiredLabels) > 0)
 		}

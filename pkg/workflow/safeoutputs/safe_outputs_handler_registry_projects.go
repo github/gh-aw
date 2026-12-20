@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -65,7 +66,7 @@ var createProjectStatusUpdateHandler = staticSafeOutput[model.CreateProjectStatu
 	},
 	base:        (*model.CreateProjectStatusUpdateConfig).SafeOutputBase,
 	parse:       (*safeOutputDecoder).parseCreateProjectStatusUpdateConfig,
-	permissions: fixedPermissions[model.CreateProjectStatusUpdateConfig](permissions.NewOrganizationProjWrite, model.PermissionOrganizationProj),
+	permissions: fixedPermissions[model.CreateProjectStatusUpdateConfig](permissions.NewOrganizationProjWrite, permission.PermissionOrganizationProj),
 	constraints: createProjectStatusUpdateConstraints,
 	build: func(_ *model.SafeOutputsConfig, c *model.CreateProjectStatusUpdateConfig) map[string]any {
 		return NewHandlerConfigBuilder().
