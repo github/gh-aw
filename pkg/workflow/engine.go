@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
@@ -190,9 +191,20 @@ func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *Eng
 	return decoded.setting, decoded.config, decoded.model
 }
 
+func decodeEngineValue(value any, topLevelModel string) (string, *EngineConfig, string) {
+	setting, config, choice := engineconfig.Decode(value, topLevelModel)
+	// Preserve the public error type without reporting the error before validation.
+	if config != nil {
+		if err, ok := errors.AsType[validationerror.ValidationError](config.CooldownError); ok {
+			config.CooldownError = NewValidationError(err.ValidationField(), err.ValidationValue(), err.ValidationReason(), err.ValidationSuggestion())
+		}
+	}
+	return setting, config, choice
+}
+
 func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string) decodedMainEngine {
 	engine, exists := frontmatter["engine"]
-	setting, config, model := engineconfig.Decode(engine, topLevelModel)
+	setting, config, model := decodeEngineValue(engine, topLevelModel)
 	_, _, authoredAuto := authoredAutoModelPath(engine, topLevelModel)
 	if !exists {
 		return decodedMainEngine{
@@ -513,7 +525,7 @@ func (c *Compiler) extractEngineConfigFromJSON(engineJSON string) (*EngineConfig
 		return nil, "", fmt.Errorf("engine configuration must contain valid JSON: %w", err)
 	}
 
-	_, config, model := engineconfig.Decode(engineData, "")
+	_, config, model := decodeEngineValue(engineData, "")
 	// Strict policy is validated after merging, using the main workflow's mode.
 	if err := validateEngineCooldown(config); err != nil {
 		return nil, "", err

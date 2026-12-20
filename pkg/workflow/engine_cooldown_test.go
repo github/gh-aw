@@ -44,7 +44,11 @@ func TestEngineCooldownParsingAndValidation(t *testing.T) {
 				_, config, _ := NewCompiler().ExtractEngineConfig(map[string]any{"engine": obj})
 				err := validateEngineCooldown(config)
 				if !test.valid {
-					require.Error(t, err)
+					var fieldErr *WorkflowValidationError
+					require.ErrorAs(t, config.CooldownError, &fieldErr)
+					assert.Same(t, fieldErr, err)
+					assert.Equal(t, SeverityMedium, fieldErr.Severity)
+					assert.Equal(t, "configuration", fieldErr.Category)
 					return
 				}
 				require.NoError(t, err)

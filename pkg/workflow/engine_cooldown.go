@@ -1,10 +1,6 @@
 package workflow
 
-import (
-	"strconv"
-
-	"github.com/github/gh-aw/pkg/validationerror"
-)
+import "strconv"
 
 // resolveEngineCooldownDays applies the compiler-managed engine installation policy.
 func resolveEngineCooldownDays(input engineInput) int {
@@ -27,9 +23,6 @@ func validateEngineCooldown(config *EngineConfig) error {
 		return nil
 	}
 	if config.CooldownError != nil {
-		if err, ok := config.CooldownError.(validationerror.ValidationError); ok {
-			return NewValidationError(err.ValidationField(), err.ValidationValue(), err.ValidationReason(), err.ValidationSuggestion())
-		}
 		return config.CooldownError
 	}
 	if config.Cooldown != nil && *config.Cooldown < 0 {
