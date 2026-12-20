@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"go.yaml.in/yaml/v3"
 )
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
