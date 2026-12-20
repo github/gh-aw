@@ -1,6 +1,6 @@
 # Apply built-in tool defaults from explicit requirements
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-20
 - **PR:** [#90892](https://github.com/github/gh-aw/pull/90892)
@@ -28,7 +28,7 @@ Move the defaulting rules into `pkg/workflow/toolconfig/defaults.go`:
 - `toolconfig.ApplyDefaults(*model.ToolsConfig, Requirements)` updates validated settings in place. A `DefaultsApplied` guard makes later calls no-ops.
 - `applyToolsDefaults` in `pkg/workflow/tools.go` maps the workflow's outputs to `Requirements` and delegates. It does not add any rules of its own.
 
-The moved branches match the previous compiler implementation. The PR body states that effective permissions do not change. Defaults still run after validation and do not change which safe outputs need Git, who can steer, token permissions, or how engines enforce restrictions.
+Defaults still run after validation and do not change which safe outputs need Git, who can steer, token permissions, or how engines enforce restrictions.
 
 ## Alternatives Considered
 
@@ -48,4 +48,7 @@ The moved branches match the previous compiler implementation. The PR body state
 
 - The `DefaultsApplied` guard silently ignores later calls, even with different `Requirements`. Callers must choose requirements before the first call.
 - `ApplyDefaults` mutates the model in place. Callers that need the pre-default view must copy it first.
-- ADR-90881 says defaults stay in the compiler. That is now true only for choosing the requirements. Its text needs a follow-up note.
+
+This decision supersedes ADR-90881 only for applying defaults. The compiler still chooses the requirements.
+
+This decision was reviewed by the PR author.

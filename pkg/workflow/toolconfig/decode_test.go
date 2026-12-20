@@ -28,15 +28,21 @@ func TestApplyDefaults(t *testing.T) {
 	require.True(t, tools.BashDisabled)
 	require.Nil(t, tools.Edit)
 
-	required := Requirements{Sandbox: true, Steering: true, GitCommands: true}
 	tools = Decode(refused)
-	ApplyDefaults(tools, required)
+	ApplyDefaults(tools, Requirements{Steering: true})
 	require.True(t, tools.GitHub.ReadOnly)
+	require.True(t, tools.BashDisabled)
+	require.Nil(t, tools.Bash)
+
+	tools = Decode(refused)
+	ApplyDefaults(tools, Requirements{GitCommands: true})
+	require.Nil(t, tools.GitHub)
 	require.Nil(t, tools.Edit)
 	require.False(t, tools.BashDisabled)
 	require.True(t, tools.Bash.Restricted())
 	require.Contains(t, tools.Bash.AllowedCommands, "git commit:*")
 
+	required := Requirements{Sandbox: true, Steering: true, GitCommands: true}
 	tools = Decode(map[string]any{
 		"github": map[string]any{"allowed": []any{"get_file_contents"}},
 		"bash":   []any{"make", "git status"},
@@ -50,6 +56,19 @@ func TestApplyDefaults(t *testing.T) {
 	ApplyDefaults(tools, required)
 	require.Equal(t, before, tools.ToMap())
 	require.Equal(t, want, tools.Bash.AllowedCommands)
+}
+
+func TestInvalidBashDefaultsWithoutCompilerValidation(t *testing.T) {
+	input := map[string]any{"bash": nil}
+	tools := Decode(input)
+	ApplyDefaults(tools, Requirements{})
+	require.False(t, tools.InvalidBash)
+	require.Equal(t, constants.DefaultBashTools, tools.Bash.AllowedCommands)
+
+	tools = Decode(input)
+	ApplyDefaults(tools, Requirements{GitCommands: true})
+	require.True(t, tools.InvalidBash)
+	require.Nil(t, tools.Bash)
 }
 
 func TestDecodeToolStates(t *testing.T) {
