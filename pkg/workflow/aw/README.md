@@ -18,6 +18,8 @@ Schema validation, import resolution, and typed workflow configuration remain th
 | `JobDependencyGraph`, `StatusOnlyViolation` | Transitive job dependency graph and structured status-only validation diagnostic. |
 | `Parse` | Parses authored Markdown into a `Document`. |
 | `Emit` | Emits a `Document`, retaining unchanged source and deterministically serializing edits. |
+| `Document.Clone`, `SourceLocation.Clone` | Copy the document or source-location data for independent edits. |
+| `CloneYAMLValue` | Clones supported YAML values recursively. |
 | `ParseActionsExpression` | Parses exactly one nonempty Actions expression into its syntax tree without semantic validation. |
 | `ExecutionBlocks` | Extracts execution blocks from an authored document for workflow analysis. |
 | `AuthoredJobDependencies` | Builds the dependency graph for authored custom jobs. |

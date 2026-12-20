@@ -159,11 +159,41 @@ type claimAuthorizationRequest struct {
 	RequireCompletion bool
 }
 
+// claimLedger holds one effect's Git store and last successful replay, not an authorization.
+type claimLedger struct {
+	branch   Branch
+	cleanup  func()
+	previous Snapshot
+}
+
+func (x *claimExecution) loadClaimLedger(ctx context.Context) (Snapshot, error) {
+	ledger := x.ledger
+	if ledger == nil || ledger.cleanup == nil {
+		queue, err := x.rt.OpenQueue("worker", nil)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if ledger == nil {
+			return queue.Load(ctx)
+		}
+		ledger.branch, ledger.cleanup, err = queue.branch().open(ctx)
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	snapshot, err := ledger.branch.snapshotWithPrevious(ctx, &ledger.previous)
+	if err == nil {
+		ledger.previous = snapshot
+	}
+	return snapshot, err
+}
+
 // authorizeWorkerClaim proves one Claim-scoped output: the Claim is open, its
 // Dispatch is bound to this run attempt, the compiled policy still routes its pool
 // to its worker, every target repository equals the policy's effect scope and,
 // when completion is required, the finish intent for its handle is completed.
-func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthorizationRequest) (claimProof, error) {
+func (x *claimExecution) authorizeWorkerClaim(ctx context.Context, request claimAuthorizationRequest) (claimProof, error) {
+	rt := x.rt
 	assignment, err := normalizeAssignment(request.Assignment)
 	if err != nil {
 		return claimProof{}, err
@@ -183,11 +213,7 @@ func authorizeWorkerClaim(ctx context.Context, rt *runtime, request claimAuthori
 		return claimProof{}, protocol.PlainError("work_queue_claim_scope_invalid")
 	}
 	member := assignmentMember(assignment)
-	queue, err := rt.OpenQueue("worker", nil)
-	if err != nil {
-		return claimProof{}, err
-	}
-	snapshot, err := queue.Load(ctx)
+	snapshot, err := x.loadClaimLedger(ctx)
 	if err != nil {
 		return claimProof{}, err
 	}
@@ -262,6 +288,7 @@ type claimResourceScope struct {
 // JavaScript AsyncLocalStorage execution with its effect inventory.
 type claimExecution struct {
 	rt         *runtime
+	ledger     *claimLedger
 	assignment object
 	identity   claimIdentityRecord
 	// staged is a read-only preview: resource effects are refused.
@@ -335,7 +362,7 @@ func (x *claimExecution) authorize(ctx context.Context, message any, options cla
 		}
 	}
 	handle, _ := normalized["claim_handle"].(string)
-	proof, err := authorizeWorkerClaim(ctx, x.rt, claimAuthorizationRequest{Assignment: x.assignment, ClaimHandle: &handle, Message: normalized, HasMessage: true, Resource: options.resource, HasResource: options.hasResource, RequireCompletion: options.requireCompletion})
+	proof, err := x.authorizeWorkerClaim(ctx, claimAuthorizationRequest{Assignment: x.assignment, ClaimHandle: &handle, Message: normalized, HasMessage: true, Resource: options.resource, HasResource: options.hasResource, RequireCompletion: options.requireCompletion})
 	if err != nil {
 		return nil, claimProof{}, err
 	}

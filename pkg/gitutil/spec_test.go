@@ -390,6 +390,20 @@ func TestSpec_Variables_ErrNotGitRepository(t *testing.T) {
 		"FindGitRootFrom should return the documented sentinel without wrapping")
 }
 
+// TestSpec_PublicAPI_FindGitRoot_NoRepository derives from the README's
+// unwrapped sentinel contract for discovery from the current working directory.
+func TestSpec_PublicAPI_FindGitRoot_NoRepository(t *testing.T) {
+	isolated := t.TempDir()
+	_, err := gitutil.FindGitRootFrom(isolated)
+	require.Same(t, gitutil.ErrNotGitRepository, err,
+		"the fixture must be outside a repository to exercise the missing-repository contract")
+	t.Chdir(isolated)
+
+	_, err = gitutil.FindGitRoot()
+	assert.Same(t, gitutil.ErrNotGitRepository, err,
+		"FindGitRoot should return the documented sentinel without wrapping")
+}
+
 // TestSpec_PublicAPI_FindGitRootFrom_Markers validates the README contract for
 // repository directories and valid worktree marker files.
 func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
@@ -555,6 +569,30 @@ func TestSpec_PublicAPI_ReadFileFromHEAD_LiteralCommittedContent(t *testing.T) {
 			assert.Equal(t, file.content, got, "ReadFileFromHEAD should return committed bytes for %q", file.name)
 		})
 	}
+
+	t.Run("concurrent reads return committed contents", func(t *testing.T) {
+		type readResult struct {
+			name, expected, actual string
+			err                    error
+		}
+		results := make(chan readResult, len(files)*8)
+		var workers sync.WaitGroup
+		for _, file := range files {
+			for range 8 {
+				workers.Go(func() {
+					got, err := gitutil.ReadFileFromHEAD(filepath.Join(root, file.name), root)
+					results <- readResult{name: file.name, expected: file.content, actual: got, err: err}
+				})
+			}
+		}
+		workers.Wait()
+		close(results)
+		for result := range results {
+			require.NoError(t, result.err, "concurrent HEAD reading should succeed for %q", result.name)
+			assert.Equal(t, result.expected, result.actual,
+				"concurrent HEAD reading should return committed bytes for %q", result.name)
+		}
+	})
 }
 
 // TestSpec_ThreadSafety_FindGitRootFrom derives from the README Thread Safety

@@ -58,6 +58,8 @@ Resolution supports two modes:
 | `ApplyContainerPinMapping` | `func(image string, ctx *PinContext) string` | Applies `PinContext.ContainerMappings` to a container image reference; rejects replacements without a valid SHA-256 digest |
 | `ApplyResolvedActionPinPrefix` | `func(repo, pinnedRef string, ctx *PinContext) string` | Applies an action repository mapping to an already-resolved reference while retaining its pinned SHA and version label. |
 | `ResolveGHESActionPin` | `func(repo string) (string, bool)` | Returns a GHES-compatible pin for a repository when one is required. |
+| `ResetContainerMappingNotices` | `func(warnings map[string]bool)` | Clears container mapping notices from the supplied warning map. |
+| `PinContext.WarnOnce` | `func(key, msg string)` | Emits a warning once per key through the pin context. |
 
 ## Usage Examples
 

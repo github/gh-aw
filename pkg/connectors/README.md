@@ -43,6 +43,14 @@ that contract as the source of truth when adding or changing connector behavior.
 `Plan.ValidateContext`, `ValidateEventPredicate`, and
 `EvaluateEventPredicate` provide strict document loading, editor schema
 generation, context checks, and event-rule validation.
+`LoadSpecFromRoot`, `LoadServiceSpecFromCompiled`, and `NewServiceFromCompiled`
+load or construct services from rooted or compiled declarations.
+`ConnectorSpec.ValidateDeclaration` validates a declaration, while
+`Trigger.ValidateConfig` validates selected trigger configuration.
+`WireTypes` exposes the connector wire-type registry.
+`MaxTriggerConfigSchemaBytes`, `MaxTriggerConfigBytes`,
+`MaxTriggerRemediationBytes`, and `MaxTriggerConfigViolations` bound trigger
+schemas, configuration, remediation text, and diagnostics.
 `Plan.Encode`, `Plan.EncodeJSON`, and `DecodePlan` freeze or verify plan
 snapshots; `MaxDocumentBytes` and `MaxEncodedPlanBytes` bound their inputs.
 `Plan.PrepareSafeOutputIntent` and `Plan.ExecuteCreatedSafeOutput` handle
