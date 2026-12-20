@@ -1,5 +1,20 @@
 package workflow
 
+import (
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+)
+
+func (c *Compiler) emitSafeOutputNotices(notices []safeoutputs.Notice) {
+	for _, notice := range notices {
+		if !notice.VerboseWarning {
+			c.emitDiagnostic(formatCompilerMessage(c.markdownPath, "info", notice.Message))
+		} else if c.verbose {
+			c.emitDiagnostic(console.FormatWarningMessage(notice.Message))
+		}
+	}
+}
+
 // ========================================
 // Safe Output Configuration Extraction
 // ========================================
@@ -49,11 +64,11 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 
 	if output, exists := frontmatter["safe-outputs"]; exists {
 		if outputMap, ok := output.(map[string]any); ok {
-			authorizationAliasError := validateSafeOutputAuthorizationAliases(outputMap)
-			outputMap = normalizeMissingReportKeys(outputMap)
+			authorizationAliasError := safeoutputs.ValidateSafeOutputAuthorizationAliases(outputMap)
+			outputMap = safeoutputs.NormalizeMissingReportKeys(outputMap)
 			safeOutputsConfigLog.Printf("Processing safe-outputs configuration with %d top-level keys", len(outputMap))
-			config = &SafeOutputsConfig{Authored: captureSafeOutputMergePresence(outputMap)}
-			config.Authorization, config.AuthorizationParseError = parseSafeOutputAuthorization(outputMap["authorization"])
+			config = &SafeOutputsConfig{Authored: safeoutputs.Authored(outputMap)}
+			config.Authorization, config.AuthorizationParseError = safeoutputs.ParseAuthorization(outputMap["authorization"])
 			if err := validateRawSafeOutputAuthorizations(outputMap); err != nil {
 				config.AuthorizationParseError = err
 			}
@@ -64,18 +79,10 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				config.ClaimAdapters, config.ClaimAdaptersParseError = parseWorkQueueClaimAdapters(adapters)
 			}
 
-			// Handle create-issue
-			if enabled, ok := outputMap["create-issue"].(bool); ok {
-				config.CreateIssuesDisabled = !enabled
-			}
-			for _, handler := range safeOutputHandlers {
-				if handler.Key != reportIncompleteHandler.Key {
-					handler.typed.decode(c, config, outputMap)
-				}
-			}
+			c.emitSafeOutputNotices(safeoutputs.DecodeHandlers(config, outputMap))
 			c.extractGlobalConfigFields(outputMap, config)
 			// The implicit report-incomplete policy depends on connectors and routed continuations.
-			reportIncompleteHandler.typed.decode(c, config, outputMap)
+			c.emitSafeOutputNotices(safeoutputs.DecodeReportIncomplete(config, outputMap))
 		}
 	}
 

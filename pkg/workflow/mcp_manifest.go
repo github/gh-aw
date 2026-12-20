@@ -7,7 +7,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
@@ -46,18 +47,18 @@ func ManifestMCPDeclarations(data *WorkflowData) (tools, servers map[string]any)
 	return tools, servers
 }
 
-func manifestInventory(data *WorkflowData, useSamples ...bool) []GHAWManifestMCPServer {
+func manifestInventory(data *WorkflowData, useSamples ...bool) []lockmanifest.MCPServer {
 	if data == nil {
-		return []GHAWManifestMCPServer{}
+		return []lockmanifest.MCPServer{}
 	}
 	setup := gatewaySetupServers(data)
-	serversByName := make(map[string]GHAWManifestMCPServer)
+	serversByName := make(map[string]lockmanifest.MCPServer)
 	add := func(name string, tools []string) {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			return
 		}
-		serversByName[name] = GHAWManifestMCPServer{
+		serversByName[name] = lockmanifest.MCPServer{
 			Name:  name,
 			Tools: tools,
 		}
@@ -77,7 +78,7 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []GHAWManifestMCP
 			}
 		case "github":
 			tools, source := collectGitHubMCPManifestTools(setup.tools["github"])
-			serversByName[toolName] = GHAWManifestMCPServer{Name: toolName, Tools: tools, ToolsSource: source}
+			serversByName[toolName] = lockmanifest.MCPServer{Name: toolName, Tools: tools, ToolsSource: source}
 		case "agentic-workflows":
 			add(constants.AgenticWorkflowsMCPServerID.String(), []string{"*"})
 		case "safe-outputs":
@@ -102,7 +103,7 @@ func manifestInventory(data *WorkflowData, useSamples ...bool) []GHAWManifestMCP
 	}
 
 	names := sliceutil.SortedKeys(serversByName)
-	servers := make([]GHAWManifestMCPServer, 0, len(names))
+	servers := make([]lockmanifest.MCPServer, 0, len(names))
 	for _, name := range names {
 		server := serversByName[name]
 		server.Tools = normalizeManifestToolNames(server.Tools)
@@ -158,7 +159,7 @@ func collectGenericMCPManifestTools(toolConfig map[string]any) []string {
 }
 
 func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
-	tools := computeEnabledToolNames(&WorkflowData{Tools: &ToolsConfig{Memory: memory.Config{Ledger: ledgerConfig}}})
+	tools := ledgerToolNames(ledgerConfig)
 	if ledgerConfig.Enabled() {
 		for _, ledger := range ledgerConfig.Ledgers {
 			switch ledger.Type {
@@ -185,10 +186,8 @@ func collectSafeOutputsManifestTools(data *WorkflowData, useSamples ...bool) []s
 		return tools
 	}
 
-	for fieldName, toolName := range safeOutputFieldMapping {
-		if hasSafeOutputFieldSet(safeOutputs, fieldName) {
-			tools = append(tools, toolName)
-		}
+	for name := range safeoutputs.ConfiguredTools(safeOutputs) {
+		tools = append(tools, name)
 	}
 	tools = append(tools, normalizedMapKeys(safeOutputs.Jobs)...)
 	tools = append(tools, normalizedMapKeys(safeOutputs.Scripts)...)

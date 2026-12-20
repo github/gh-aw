@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -29,7 +31,7 @@ const activationRunInfoSlot = "activation-run-info"
 // the step generating run info reads the catalog, and it needs no callee
 // repository token. Repository agent records are omitted: activation recovers
 // them from the checkout's lock headers after checking out .github.
-func (jm *JobManager) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadata) error {
+func (jm *JobManager) embedActivationMarkdownMetadata(metadata *lockmanifest.MarkdownMetadata) error {
 	metadata = nonEmptyMarkdownMetadata(metadata)
 	if len(metadata.Records) == 0 {
 		return nil
@@ -107,8 +109,8 @@ func inertJSON(encoded []byte) string {
 
 // The runtime reads a missing record as empty metadata, matching the lock
 // header's agent_metadata, so empty error-free records are redundant.
-func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetadata {
-	result := &GHAWMarkdownMetadata{Version: metadata.Version, Records: make([]GHAWMarkdownMetadataRecord, 0, len(metadata.Records))}
+func nonEmptyMarkdownMetadata(metadata *lockmanifest.MarkdownMetadata) *lockmanifest.MarkdownMetadata {
+	result := &lockmanifest.MarkdownMetadata{Version: metadata.Version, Records: make([]lockmanifest.MarkdownMetadataRecord, 0, len(metadata.Records))}
 	for _, record := range metadata.Records {
 		if record.Error == "" && len(record.References) == 0 {
 			switch string(bytes.TrimSpace(record.Value)) {
@@ -506,7 +508,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}, nil
 }
 
-func (s *compileState) headerInventory(data *WorkflowData, markdown GHAWMarkdownMetadata) headerInventory {
+func (s *compileState) headerInventory(data *WorkflowData, markdown lockmanifest.MarkdownMetadata) headerInventory {
 	pins := s.pinInventory()
 	return headerInventory{
 		markdown:                markdown,

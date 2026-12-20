@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -110,15 +111,15 @@ func TestValidateSafeOutputsMergePullRequestAllowedBranchesValidation(t *testing
 }
 
 func TestMergePullRequestExplicitPolicies(t *testing.T) {
-	compiler := NewCompiler()
-	cfg := compiler.parseMergePullRequestConfig(map[string]any{
+
+	cfg := decodedConfig(map[string]any{
 		"merge-pull-request": map[string]any{
 			"allowed-base-branches": []any{"agent-work/*"},
 			"required-checks":       []any{"ci/test", "ci/lint"},
 			"required-approvers":    []any{"maintainer"},
 			"required-check-apps":   map[string]any{"ci/test": 123},
 		},
-	})
+	}).MergePullRequest
 	require.NotNil(t, cfg)
 	assert.Equal(t, []string{"ci/test", "ci/lint"}, cfg.RequiredChecks)
 	assert.Equal(t, []string{"maintainer"}, cfg.RequiredApprovers)
@@ -132,15 +133,15 @@ func TestMergePullRequestExplicitPolicies(t *testing.T) {
 	assert.Equal(t, []string{"maintainer"}, handler["required_approvers"])
 	assert.Equal(t, []string{"agent-work/*"}, handler["allowed_base_branches"])
 	assert.Equal(t, map[string]int64{"ci/test": 123}, handler["required_check_apps"])
-	checkPermission, ok := ComputePermissionsForSafeOutputs(config).Get(PermissionChecks)
+	checkPermission, ok := safeoutputs.ComputePermissionsForSafeOutputs(config).Get(PermissionChecks)
 	require.True(t, ok)
 	assert.Equal(t, PermissionRead, checkPermission)
 
 	for _, field := range []string{"required-checks", "required-approvers"} {
 		t.Run(field, func(t *testing.T) {
-			invalid := compiler.parseMergePullRequestConfig(map[string]any{
+			invalid := decodedConfig(map[string]any{
 				"merge-pull-request": map[string]any{"allowed-base-branches": []any{"agent-work/*"}, field: []any{"   "}},
-			})
+			}).MergePullRequest
 			err := validateMergePullRequestPolicies(&SafeOutputsConfig{MergePullRequest: invalid}, "Test Workflow")
 			require.ErrorContains(t, err, field+"[0] cannot be empty")
 		})
@@ -171,19 +172,22 @@ func TestMergePullRequestProtectedFiles(t *testing.T) {
 			}
 			configMap["allowed-base-branches"] = []any{"agent-work/*"}
 			tc.config = configMap
-			cfg := NewCompiler().parseMergePullRequestConfig(map[string]any{"merge-pull-request": tc.config})
+			cfg := decodedConfig(map[string]any{"merge-pull-request": tc.config}).MergePullRequest
 			require.NotNil(t, cfg)
 			config := &SafeOutputsConfig{MergePullRequest: cfg}
 			require.NoError(t, validateMergePullRequestPolicies(config, "Test"))
 			handler := runtimeSafeOutputBuilder("merge_pull_request")(config)
 			if conditions.IsExpression(tc.policy) {
-				expression, ok := handler["protected_files_policy"].(templatableJSONExpression)
+				expression, ok := handler["protected_files_policy"].(interface{ ExpressionText() string })
 				require.True(t, ok)
-				assert.Equal(t, "${{ toJSON(inputs.policy) }}", expression.expr)
+				assert.Equal(t, "${{ toJSON(inputs.policy) }}", expression.ExpressionText())
 			} else {
 				assert.Equal(t, tc.policy, handler["protected_files_policy"])
 			}
-			assert.Contains(t, handler["protected_files"], "package.json")
+			protection := safeoutputs.ProtectedFiles{Files: getAllManifestFiles(), Prefixes: getProtectedPathPrefixes()}
+			trusted := protection.TrustedHandler(handler, "")
+			assert.Contains(t, trusted["protected_files"], "package.json")
+			assert.NotContains(t, trusted["protected_files"], "CHANGELOG.md")
 			assert.Equal(t, true, handler["protect_top_level_dot_folders"])
 			assert.Contains(t, handler["_protected_files_exclude"], "CHANGELOG.md")
 			if tc.name == "exclusions" {
@@ -221,13 +225,13 @@ func TestMergePullRequestCheckProducers(t *testing.T) {
 
 func TestMergePullRequestCheckAppParsing(t *testing.T) {
 	for _, value := range []any{123, int64(9007199254740991), uint64(9007199254740991), float64(9007199254740991), 1.5, "123", uint64(9007199254740992)} {
-		cfg := NewCompiler().parseMergePullRequestConfig(map[string]any{
+		cfg := decodedConfig(map[string]any{
 			"merge-pull-request": map[string]any{
 				"allowed-base-branches": []any{"agent-work/*"},
 				"required-checks":       []any{"ci"},
 				"required-check-apps":   map[string]any{"ci": value},
 			},
-		})
+		}).MergePullRequest
 		err := validateMergePullRequestPolicies(&SafeOutputsConfig{MergePullRequest: cfg}, "Workflow")
 		switch value {
 		case 1.5, "123", uint64(9007199254740992):
@@ -317,7 +321,7 @@ func TestMergePullRequestAllowedBaseBranches(t *testing.T) {
 			}
 		})
 	}
-	cfg := NewCompiler().parseMergePullRequestConfig(map[string]any{"merge-pull-request": nil})
+	cfg := decodedConfig(map[string]any{"merge-pull-request": nil}).MergePullRequest
 	require.ErrorContains(t, validateMergePullRequestPolicies(&SafeOutputsConfig{MergePullRequest: cfg}, "Test"), "allowed-base-branches is required")
 }
 

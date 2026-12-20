@@ -89,7 +89,7 @@ func TestValidationConfigCoversInjectedToolProperties(t *testing.T) {
 
 	for name, safeOutputs := range configs {
 		t.Run(name, func(t *testing.T) {
-			injections := computePropertyInjections(safeOutputs)
+			injections := safeoutputs.NewToolsMeta(safeOutputs).PropertyInjections
 			for toolName, properties := range injections {
 				for propertyName := range properties {
 					if _, ok := safeoutputs.ValidationConfig[toolName].Fields[propertyName]; !ok {

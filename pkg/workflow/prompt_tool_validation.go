@@ -7,19 +7,29 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var promptToolImperative = regexp.MustCompile(`(?i)^(?:please\s+|you must\s+|must\s+)?(use|call|run)\s+(?:the\s+)?(?:tool\s+)?(.+)$`)
+
 var promptQualifiedTool = regexp.MustCompile(`^(mcp__([A-Za-z0-9_-]+)__([A-Za-z0-9_-]+)|([A-Za-z0-9_-]+)\(([A-Za-z0-9_-]+)\))(?:$|[^A-Za-z0-9_])`)
+
 var promptToolListSeparator = regexp.MustCompile("(?i)^`?\\s*(?:,\\s*(?:(?:and|or)\\s+)?|(?:and|or)\\s+)`?")
+
 var promptMCPToolPhrase = regexp.MustCompile(`(?i)^(?:the\s+)?\x60?([a-z][a-z0-9_-]*)\x60?\s+(?:tool\s+)?(?:of|from)\s+(?:the\s+)?\x60?([a-z][a-z0-9_-]*)\x60?\s+MCP\s+server\b`)
+
 var promptBareTool = regexp.MustCompile(`^([a-z][a-z0-9_]+)(?:$|[\s\x60.,(])`)
+
 var promptListPrefix = regexp.MustCompile(`^(?:[-*+]\s+|\d+[.)]\s+)`)
+
 var promptExecutable = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
+
 var promptGenericShell = regexp.MustCompile(`(?i)^(?:bash|shell)\x60?(?:\s+tool)?[.!]?$`)
+
 var promptShellTaskIntro = regexp.MustCompile(`(?i)^(?:please\s+|you must\s+)?(?:find|list|count|inspect|check|query)\b`)
+
 var promptShellNonInstruction = regexp.MustCompile(`(?i)\b(?:examples?|never|not|forbidden|avoid|without)\b`)
+
 var promptNativeRead = regexp.MustCompile(`(?i)^read\([^()\n]+\)(?:$|[\s\x60.,])`)
 
 type promptToolRequirement struct {
@@ -100,15 +110,8 @@ func promptKnownTools() map[string]promptToolRequirement {
 	for name := range gitHubTools {
 		knownTools[name] = promptToolRequirement{server: "github", tool: name}
 	}
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" {
-			continue
-		}
-		requirement := promptToolRequirement{server: "safeoutputs", tool: handler.ToolName}
-		knownTools[handler.ToolName] = requirement
-		for _, alias := range handler.Aliases {
-			knownTools[stringutil.NormalizeSafeOutputIdentifier(alias)] = requirement
-		}
+	for name, canonical := range safeoutputs.KnownSafeOutputTools {
+		knownTools[name] = promptToolRequirement{server: "safeoutputs", tool: canonical}
 	}
 	return knownTools
 }
@@ -429,7 +432,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 		return true
 	}
 	if allowed, restricted := config["allowed"]; restricted {
-		list := parseStringSliceAny(allowed, nil)
+		list := safeoutputs.ParseStringSliceAny(allowed, nil)
 		if server == "github" {
 			list = getGitHubAllowedTools(config)
 		}

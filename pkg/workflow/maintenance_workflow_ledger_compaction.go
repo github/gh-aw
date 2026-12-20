@@ -257,10 +257,6 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
 `)
 }
 
-// ledgerRequestCompactionHandlerKey is the safe-output type that asks Agentic Maintenance to
-// compact a ledger. It only dispatches maintenance; it never compacts directly.
-const ledgerRequestCompactionHandlerKey = "ledger_request_compaction"
-
 // buildLedgerRequestCompactionHandlerConfig returns the handler configuration for
 // ledger_request_compaction, or nil when no ledger has compaction enabled.
 func buildLedgerRequestCompactionHandlerConfig(config *LedgerToolConfig) map[string]any {

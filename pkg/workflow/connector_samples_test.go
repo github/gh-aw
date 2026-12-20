@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -60,8 +61,8 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				originalTools, err := generateDynamicTools(new(workflowReadRecorder), baseline, path)
 				require.NoError(t, err)
 				assert.Equal(t, originalTools, tools, "samples must not change advertised tools or their input schemas")
-				assert.NotContains(t, safeOutputsMissingSamples(data.SafeOutputs), "tracker-add-comment")
-				assert.Contains(t, safeOutputsMissingSamples(baseline.SafeOutputs), "tracker-add-comment")
+				assert.NotContains(t, safeoutputs.SafeOutputsMissingSamples(data.SafeOutputs), "tracker-add-comment")
+				assert.Contains(t, safeoutputs.SafeOutputsMissingSamples(baseline.SafeOutputs), "tracker-add-comment")
 				entries[0].Arguments["text"] = "Changed copy"
 				assert.Equal(t, "Example", data.SafeOutputs.Scripts["tracker-add-comment"].ConnectorOptions.Samples[0]["text"])
 			})
@@ -206,11 +207,11 @@ Review.
 `, filepath.Join(root, "samples.md"))
 	require.NoError(t, err)
 	require.Empty(t, collectSampleEntries(data.SafeOutputs))
-	require.Contains(t, safeOutputsMissingSamples(data.SafeOutputs), "tracker-add-comment")
+	require.Contains(t, safeoutputs.SafeOutputsMissingSamples(data.SafeOutputs), "tracker-add-comment")
 	unselected, err := c.ParseWorkflowString(awConnectorHeader+awConnectorSource(t)+"---\nReview.\n", filepath.Join(root, "unselected.md"))
 	require.NoError(t, err)
 	require.Empty(t, collectSampleEntries(unselected.SafeOutputs))
-	require.NotContains(t, safeOutputsMissingSamples(unselected.SafeOutputs), "tracker-add-comment")
+	require.NotContains(t, safeoutputs.SafeOutputsMissingSamples(unselected.SafeOutputs), "tracker-add-comment")
 }
 
 func TestConnectorSamplesDoNotGrantResources(t *testing.T) {

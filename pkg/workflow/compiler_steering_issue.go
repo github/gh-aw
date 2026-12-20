@@ -4,19 +4,17 @@ import (
 	"fmt"
 
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const steeringIssueAppTokenStepID = "steering-issue-app-token"
 
 func isSteeringIssueEnabled(data *WorkflowData) bool {
-	if data == nil || data.SafeOutputs == nil || !data.SafeOutputs.Steer {
-		return false
-	}
-	return !isSteeringIssueStaged(data)
+	return data != nil && safeoutputs.SteeringEnabled(data.SafeOutputs)
 }
 
 func isSteeringIssueStaged(data *WorkflowData) bool {
-	return templatableBoolIsTrue(data.SafeOutputs.Staged)
+	return safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 }
 
 func steeringIssueApp(data *WorkflowData) *GitHubAppConfig {

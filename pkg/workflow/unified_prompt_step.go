@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var unifiedPromptLog = logger.New("workflow:unified_prompt_step")
@@ -384,21 +385,9 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
 
-func appendStaticSafeOutputTools(tools []string, cfg *SafeOutputsConfig, diagnostics bool) []string {
-	for _, h := range safeOutputsPromptOrder {
-		if h.promptOrder == 0 || h.Builtin != diagnostics {
-			continue
-		}
-		if base := h.typed.base(cfg); base != nil {
-			tools = append(tools, toolWithMaxBudget(h.ToolName, base.Max))
-		}
-	}
-	return tools
-}
-
-func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, h safeOutputHandlerDescriptor) []PromptSection {
-	if h.typed.base(cfg) != nil {
-		sections = append(sections, PromptSection{Content: h.typed.promptFile, IsFile: true})
+func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, key string) []PromptSection {
+	if file := safeoutputs.PromptFile(cfg, key); file != "" {
+		sections = append(sections, PromptSection{Content: file, IsFile: true})
 	}
 	return sections
 }
@@ -425,41 +414,14 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	tools = appendStaticSafeOutputTools(tools, safeOutputs, false)
-	if safeOutputs.DispatchWorkflow != nil {
-		if len(safeOutputs.DispatchWorkflow.Workflows) == 0 {
-			tools = append(tools, toolWithMaxBudget("dispatch_workflow", safeOutputs.DispatchWorkflow.Max))
-		} else {
-			workflowTools := make([]string, 0, len(safeOutputs.DispatchWorkflow.Workflows))
-			for _, workflowName := range safeOutputs.DispatchWorkflow.Workflows {
-				workflowTools = append(workflowTools, stringutil.NormalizeSafeOutputIdentifier(workflowName))
-			}
-			tools = append(tools, workflowTools...)
-			sharedBudgets = append(sharedBudgets, sharedToolBudget("dispatch-workflow", workflowTools, safeOutputs.DispatchWorkflow.Max))
+	for _, budget := range safeoutputs.CompactToolBudgets(safeOutputs) {
+		if len(budget.Targets) == 0 {
+			tools = append(tools, toolWithMaxBudget(budget.Name, budget.Max))
+			continue
 		}
+		tools = append(tools, budget.Targets...)
+		sharedBudgets = append(sharedBudgets, sharedToolBudget(budget.Name, budget.Targets, budget.Max))
 	}
-	if safeOutputs.DispatchRepository != nil {
-		if len(safeOutputs.DispatchRepository.Tools) == 0 {
-			tools = append(tools, "dispatch_repository")
-		} else {
-			for _, toolName := range sliceutil.SortedKeys(safeOutputs.DispatchRepository.Tools) {
-				tools = append(tools, toolWithMaxBudget(stringutil.NormalizeSafeOutputIdentifier(toolName), safeOutputs.DispatchRepository.Tools[toolName].Max))
-			}
-		}
-	}
-	if safeOutputs.CallWorkflow != nil {
-		if len(safeOutputs.CallWorkflow.Workflows) == 0 {
-			tools = append(tools, toolWithMaxBudget("call_workflow", safeOutputs.CallWorkflow.Max))
-		} else {
-			workflowTools := make([]string, 0, len(safeOutputs.CallWorkflow.Workflows))
-			for _, workflowName := range safeOutputs.CallWorkflow.Workflows {
-				workflowTools = append(workflowTools, stringutil.NormalizeSafeOutputIdentifier(workflowName))
-			}
-			tools = append(tools, workflowTools...)
-			sharedBudgets = append(sharedBudgets, sharedToolBudget("call-workflow", workflowTools, safeOutputs.CallWorkflow.Max))
-		}
-	}
-	tools = appendStaticSafeOutputTools(tools, safeOutputs, true)
 
 	tools = append(tools, collectLedgerSafeOutputToolNames(ledgerConfig)...)
 
@@ -527,8 +489,8 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	})
 
 	// File sections for tools with multi-step instructions
-	sections = appendHandlerPrompt(sections, safeOutputs, createPullRequestHandler)
-	if isSteeringIssueEnabled(&WorkflowData{SafeOutputs: safeOutputs}) {
+	sections = appendHandlerPrompt(sections, safeOutputs, "create-pull-request")
+	if safeoutputs.SteeringEnabled(safeOutputs) {
 		steeringContent := "<issue-steering>\nThe steering issue for this run is #${{ needs.activation.outputs.steering_issue_number }}.\n"
 		extractor := newExpressionExtractor(sink)
 		envVars := map[string]string{}
@@ -541,14 +503,14 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 		sections = append(sections, PromptSection{Content: steeringContent, IsFile: false, EnvVars: envVars})
 		sections = append(sections, PromptSection{Content: safeOutputsSteeringIssueFile, IsFile: true})
 	}
-	sections = appendHandlerPrompt(sections, safeOutputs, pushToPullRequestBranchHandler)
+	sections = appendHandlerPrompt(sections, safeOutputs, "push-to-pull-request-branch")
 	if commentMemory != nil {
 		sections = append(sections, PromptSection{Content: safeOutputsCommentMemoryFile, IsFile: true})
 	}
-	switch requestContinuationRoute(safeOutputs) {
-	case RequestContinuationRouteWorkqueue, RequestContinuationRouteIssue:
+	switch safeoutputs.RequestContinuationRoute(safeOutputs) {
+	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationQueueFile, IsFile: true})
-	case RequestContinuationRouteDispatch:
+	case safeoutputs.RequestContinuationRouteDispatch:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationDispatchFile, IsFile: true})
 	}
 	if safeOutputs.UploadAssets != nil {
@@ -559,7 +521,7 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	}
 	// Auto-injected create_issue special notice
 	if safeOutputs.AutoInjectedCreateIssue {
-		sections = appendHandlerPrompt(sections, safeOutputs, createIssueHandler)
+		sections = appendHandlerPrompt(sections, safeOutputs, "create-issue")
 	}
 
 	// Inline closing tag

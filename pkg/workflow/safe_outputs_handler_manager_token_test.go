@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -396,9 +397,11 @@ func TestHandlerManagerGitHubTokenIsolationAcrossSafeOutputHandlers(t *testing.T
 		"create_project":               true,
 	}
 
-	handlerNames := make([]string, 0, len(safeOutputHandlers)+1)
-	for handlerName := range runtimeSafeOutputBuilders {
-		handlerNames = append(handlerNames, handlerName)
+	handlerNames := []string{safeoutputs.ReportIncompleteIssueHandlerName}
+	for name, canonical := range safeoutputs.KnownSafeOutputTools {
+		if name == canonical {
+			handlerNames = append(handlerNames, name)
+		}
 	}
 	sort.Strings(handlerNames)
 

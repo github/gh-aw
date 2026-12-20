@@ -1,47 +1,39 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+)
 
 var safeOutputsToolsComputationLog = logger.New("workflow:safe_outputs_tools_computation")
 
-// computeEnabledToolNames returns the set of predefined tool names that are enabled
-// by the workflow's SafeOutputsConfig. Dynamic tools (dispatch-workflow, custom jobs,
-// call-workflow) are excluded because they are generated separately.
+func ledgerToolNames(ledger *LedgerToolConfig) map[string]struct{} {
+	tools := make(map[string]struct{})
+	if ledger.Enabled() {
+		if ledger.HasGeneralAppendTool() {
+			tools["ledger_append"] = struct{}{}
+		}
+		if len(ledger.CompactionEnabledLedgers()) > 0 {
+			tools[safeoutputs.LedgerRequestCompactionHandlerKey] = struct{}{}
+		}
+	}
+	return tools
+}
+
 func computeEnabledToolNames(data *WorkflowData) map[string]struct{} {
-	enabledTools := make(map[string]struct{})
+	memory := data.EffectiveTools().Memory
+	tools := ledgerToolNames(memory.Ledger)
 	if data.SafeOutputs == nil {
-		if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
-			if data.EffectiveTools().Memory.Ledger.HasGeneralAppendTool() {
-				enabledTools["ledger_append"] = struct{}{}
-			}
-			if len(data.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0 {
-				enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
-			}
-		}
-		safeOutputsToolsComputationLog.Print("No safe outputs configuration, returning empty tool set")
-		return enabledTools
+		return tools
 	}
-
-	for _, handler := range safeOutputHandlers {
-		if !handler.typed.runtimeOnly && handler.typed.enabled(data.SafeOutputs) {
-			enabledTools[handler.ToolName] = struct{}{}
+	for name, runtimeOnly := range safeoutputs.ConfiguredTools(data.SafeOutputs) {
+		if !runtimeOnly {
+			tools[name] = struct{}{}
 		}
 	}
-
-	// Add push_repo_memory tool if repo-memory is configured
-	if data.EffectiveTools().Memory.Repo != nil && len(data.EffectiveTools().Memory.Repo.Memories) > 0 {
-		enabledTools["push_repo_memory"] = struct {
-		}{}
+	if memory.Repo != nil && len(memory.Repo.Memories) > 0 {
+		tools["push_repo_memory"] = struct{}{}
 	}
-	if data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled() {
-		if data.EffectiveTools().Memory.Ledger.HasGeneralAppendTool() {
-			enabledTools["ledger_append"] = struct{}{}
-		}
-		if len(data.EffectiveTools().Memory.Ledger.CompactionEnabledLedgers()) > 0 {
-			enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
-		}
-	}
-
-	safeOutputsToolsComputationLog.Printf("Computed %d enabled safe output tool names", len(enabledTools))
-	return enabledTools
+	safeOutputsToolsComputationLog.Printf("Computed %d enabled safe output tool names", len(tools))
+	return tools
 }

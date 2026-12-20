@@ -15,29 +15,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
 )
-
-type GHAWMarkdownMetadataRecord struct {
-	SHA256     string            `json:"sha256"`
-	Kind       string            `json:"kind"`
-	Value      json.RawMessage   `json:"value"`
-	References map[string]string `json:"references,omitempty"`
-	Error      string            `json:"error,omitempty"`
-}
-
-type GHAWMarkdownMetadata struct {
-	Version int                          `json:"version"`
-	Records []GHAWMarkdownMetadataRecord `json:"records"`
-}
 
 // collectMarkdownMetadataCatalogs scans workflow content once and returns the
 // full catalog and the workflow-only catalog. The workflow-only catalog omits
 // repository agents that the workflow does not reference; they live in the
 // checkout and its compiled lock headers.
-func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
-	records := map[string]GHAWMarkdownMetadataRecord{}
+func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *lockmanifest.MarkdownMetadata) {
+	records := map[string]lockmanifest.MarkdownMetadataRecord{}
 	includeInlineSkillDescriptions := data.Engine != nil && data.Engine.ID == "pi"
 	scan := func(content, documentKind string) {
 		scanMarkdownMetadata(records, content, documentKind, includeInlineSkillDescriptions)
@@ -62,20 +51,20 @@ func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full,
 	return sortedMarkdownMetadata(records), workflow
 }
 
-func sortedMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord) *GHAWMarkdownMetadata {
+func sortedMarkdownMetadata(records map[string]lockmanifest.MarkdownMetadataRecord) *lockmanifest.MarkdownMetadata {
 	keys := make([]string, 0, len(records))
 	for key := range records {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	result := &GHAWMarkdownMetadata{Version: 2, Records: make([]GHAWMarkdownMetadataRecord, 0, len(keys))}
+	result := &lockmanifest.MarkdownMetadata{Version: 2, Records: make([]lockmanifest.MarkdownMetadataRecord, 0, len(keys))}
 	for _, key := range keys {
 		result.Records = append(result.Records, records[key])
 	}
 	return result
 }
 
-func addMarkdownMetadataRecord(records map[string]GHAWMarkdownMetadataRecord, source, kind string) {
+func addMarkdownMetadataRecord(records map[string]lockmanifest.MarkdownMetadataRecord, source, kind string) {
 	source = strings.ReplaceAll(source, "\r\n", "\n")
 	hash := sha256.Sum256([]byte(source))
 	digest := hex.EncodeToString(hash[:])
@@ -91,7 +80,7 @@ func addMarkdownMetadataRecord(records map[string]GHAWMarkdownMetadataRecord, so
 		value, err = parser.CompileMarkdownMetadata(source)
 	}
 	encoded, encodeErr := json.Marshal(value)
-	record := GHAWMarkdownMetadataRecord{SHA256: digest, Kind: kind, Value: encoded}
+	record := lockmanifest.MarkdownMetadataRecord{SHA256: digest, Kind: kind, Value: encoded}
 	if err != nil {
 		record.Error = err.Error()
 	} else if encodeErr != nil {
@@ -100,7 +89,7 @@ func addMarkdownMetadataRecord(records map[string]GHAWMarkdownMetadataRecord, so
 	records[key] = record
 }
 
-func scanMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord, content, documentKind string, includeInlineSkillDescriptions bool) {
+func scanMarkdownMetadata(records map[string]lockmanifest.MarkdownMetadataRecord, content, documentKind string, includeInlineSkillDescriptions bool) {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	for _, block := range parser.ExtractMarkdownMetadataBlocks(content) {
 		if block.Skill {
@@ -130,7 +119,7 @@ func scanMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord, content
 	}
 }
 
-func addInlineSkillDescription(records map[string]GHAWMarkdownMetadataRecord, source string) {
+func addInlineSkillDescription(records map[string]lockmanifest.MarkdownMetadataRecord, source string) {
 	// Separate skill projections from agent records even for identical frontmatter.
 	hash := sha256.Sum256([]byte("inline-skill\x00" + source))
 	digest := hex.EncodeToString(hash[:])
@@ -151,7 +140,7 @@ func addInlineSkillDescription(records map[string]GHAWMarkdownMetadataRecord, so
 		return
 	}
 	encoded, _ := json.Marshal(map[string]string{"skill_description": description}) //nolint:jsonmarshalignoredeerror // A string-only map cannot fail.
-	records[key] = GHAWMarkdownMetadataRecord{SHA256: digest, Kind: "artifact", Value: encoded}
+	records[key] = lockmanifest.MarkdownMetadataRecord{SHA256: digest, Kind: "artifact", Value: encoded}
 }
 
 func markdownMetadataRoot(markdownPath string) string {

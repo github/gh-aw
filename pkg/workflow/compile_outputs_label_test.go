@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
-
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestOutputLabelConfigParsing(t *testing.T) {
@@ -464,10 +464,10 @@ This workflow tests the output labels max configuration parsing.
 
 	// Verify max
 	expectedMaxCount := 5
-	if templatableIntValue(workflowData.SafeOutputs.AddLabels.Max) != expectedMaxCount {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.AddLabels.Max) != expectedMaxCount {
 		t.Errorf("Expected max to be %d, got %v", expectedMaxCount, workflowData.SafeOutputs.AddLabels.Max)
 	}
-	if got := templatableIntValue(workflowData.SafeOutputs.AddLabels.MaxLabels); got != 25 {
+	if got := safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.AddLabels.MaxLabels); got != 25 {
 		t.Errorf("Expected max-labels to be 25, got %d", got)
 	}
 }

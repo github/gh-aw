@@ -108,6 +108,102 @@ func TestAdapterGitTreeMemorySuccess(t *testing.T) {
 	require.Equal(t, 1, marked, "the created Claim ref is recorded for pruning")
 }
 
+func TestAdapterGitTreeMemoryPublicationRecovery(t *testing.T) {
+	t.Parallel()
+	h := newAPIAdapterHarness(t, nil)
+	h.x.outputType = "persist_memory"
+	adapter := gitTreeAdapterWith(t, gitTreeAdapterMemoryJSON, nil)
+	message := object{"type": "git_tree", "files": []any{object{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}
+	request := claimEffectRequest{Kind: "git_tree", Adapter: adapter, Message: message}
+	first, err := h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.NoError(t, err)
+	commit := first["commit"].(string)
+	branch := gitTreeAdapterBranch(h, "memory/claims-test")
+
+	// A replay runs in a fresh RPC and therefore has no record of the first
+	// attempt's effect inventory, even though its ref publication succeeded.
+	h.x.effects = nil
+	requestStart := len(h.writes(t))
+	recovered, err := h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.NoError(t, err)
+	require.Equal(t, first, recovered)
+	require.Empty(t, h.writes(t)[requestStart:], "recovery must not mutate the existing publication")
+	records := h.x.effectRecords()
+	require.Len(t, records, 1)
+	require.Equal(t, "git_ref", records[0]["kind"])
+	require.Equal(t, "succeeded", records[0]["outcome"])
+	require.Equal(t, commit, records[0]["id"])
+	require.Equal(t, "persist_memory", records[0]["output_type"])
+	require.Equal(t, "refs/heads/"+branch, records[0]["claim_ref"])
+	require.Equal(t, "memory/claims-test", records[0]["claim_ref_prefix"])
+}
+
+func TestAdapterGitTreeMemoryPublicationRecoveryRejectsDifferentSnapshot(t *testing.T) {
+	t.Parallel()
+	h := newAPIAdapterHarness(t, nil)
+	adapter := gitTreeAdapterWith(t, gitTreeAdapterMemoryJSON, nil)
+	request := claimEffectRequest{Kind: "git_tree", Adapter: adapter, Message: object{"type": "git_tree", "files": []any{object{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}}
+	_, err := h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.NoError(t, err)
+	h.x.effects = nil
+	request.Message = object{"type": "git_tree", "files": []any{object{"path": "memory.json", "content": "{\"notes\":[\"different\"]}\n"}}}
+
+	requestStart := len(h.writes(t))
+	_, err = h.x.executeGitTreeAdapter(t.Context(), request, false)
+	apiAdapterRequireError(t, err, "", "Memory snapshot tree differs from the prepared file")
+	require.Empty(t, h.writes(t)[requestStart:])
+	require.Empty(t, h.x.effectRecords(), "a mismatched publication must not be recorded as this effect")
+}
+
+func TestAdapterGitTreeMemoryPublicationRecoveryRejectsChangedRef(t *testing.T) {
+	t.Parallel()
+	h := newAPIAdapterHarness(t, nil)
+	adapter := gitTreeAdapterWith(t, gitTreeAdapterMemoryJSON, nil)
+	request := claimEffectRequest{Kind: "git_tree", Adapter: adapter, Message: object{"type": "git_tree", "files": []any{object{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}}
+	published, err := h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.NoError(t, err)
+	h.x.effects = nil
+	ref := "refs/heads/" + gitTreeAdapterBranch(h, "memory/claims-test")
+	refPath := "/repos/owner/repo/git/ref/" + encodeURIComponent(ref[len("refs/"):])
+	reads := 0
+	h.intercept = func(request apiRequest) (int, any, bool) {
+		if request.Method != http.MethodGet || request.Path != refPath {
+			return 0, nil, false
+		}
+		reads++
+		sha := published["commit"]
+		if reads > 2 {
+			sha = strings.Repeat("f", 40)
+		}
+		return http.StatusOK, object{"ref": ref, "object": object{"type": "commit", "sha": sha}}, true
+	}
+
+	requestStart := len(h.writes(t))
+	_, err = h.x.executeGitTreeAdapter(t.Context(), request, false)
+	apiAdapterRequireError(t, err, "", "Memory snapshot ref differs from the verified root commit")
+	require.Equal(t, 3, reads, "the replacement is observed only at the post-verification ref check")
+	require.Empty(t, h.writes(t)[requestStart:])
+	require.Empty(t, h.x.effectRecords())
+}
+
+func TestAdapterGitTreeMemoryPublicationRecoveryRechecksAuthorization(t *testing.T) {
+	t.Parallel()
+	h := newAPIAdapterHarness(t, nil)
+	adapter := gitTreeAdapterWith(t, gitTreeAdapterMemoryJSON, nil)
+	request := claimEffectRequest{Kind: "git_tree", Adapter: adapter, Message: object{"type": "git_tree", "files": []any{object{"path": "memory.json", "content": "{\"notes\":[]}\n"}}}}
+	_, err := h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.NoError(t, err)
+	h.x.effects = nil
+	h.x.rt.Env["GITHUB_RUN_ATTEMPT"] = "2"
+
+	requestStart := len(h.writes(t))
+	_, err = h.x.executeGitTreeAdapter(t.Context(), request, false)
+	require.Error(t, err)
+	require.Equal(t, "claim_not_authorized", ErrorCode(err))
+	require.Empty(t, h.writes(t)[requestStart:])
+	require.Empty(t, h.x.effectRecords())
+}
+
 func TestAdapterGitTreeCodePullRequestSuccess(t *testing.T) {
 	t.Parallel()
 	h := newGitTreeAdapterHarness(t, nil)
@@ -239,6 +335,7 @@ func TestAdapterGitTreeErrors(t *testing.T) {
 		message   object
 		env       map[string]string
 		existing  bool
+		prefix    string
 		intercept func(request apiRequest) (int, any, bool)
 		code      string
 		error     string
@@ -278,7 +375,7 @@ func TestAdapterGitTreeErrors(t *testing.T) {
 		{name: "pull request without title", adapter: code(nil), message: object{"type": "git_tree", "files": apiAdapterJSON(t, file)}, error: "Prepared code pull request requires bounded declared title and body"},
 		{name: "pull request with a non-string body", adapter: code(nil), message: object{"type": "git_tree", "title": "T", "body": 1, "files": apiAdapterJSON(t, file)}, error: "Prepared code pull request requires bounded declared title and body"},
 		{name: "repository identity mismatch", adapter: mem(nil), files: memory, intercept: gitTreeAdapterOn(http.MethodGet, "/repos/owner/repo", http.StatusOK, object{"id": 1, "full_name": "other/repo"}), error: "Claim effect repository identity mismatch"},
-		{name: "existing Claim branch", adapter: mem(nil), files: memory, existing: true, error: "Code adapter cannot overwrite an existing Claim branch"},
+		{name: "existing code Claim branch", adapter: code(nil), files: file, existing: true, prefix: "code/agent", error: "Code adapter cannot overwrite an existing Claim branch"},
 		{name: "Claim branch read fails", adapter: mem(nil), files: memory, intercept: gitTreeAdapterOn(http.MethodGet, "/repos/owner/repo/git/ref/", http.StatusBadGateway, object{"message": "down"}), status: http.StatusBadGateway},
 		{name: "blob creation fails", adapter: mem(nil), files: memory, intercept: gitTreeAdapterOn(http.MethodPost, "/repos/owner/repo/git/blobs", http.StatusForbidden, object{"message": "denied"}), status: http.StatusForbidden},
 		{name: "blob without identity", adapter: mem(nil), files: memory, intercept: gitTreeAdapterOn(http.MethodPost, "/repos/owner/repo/git/blobs", http.StatusCreated, object{"sha": "x"}), error: "Native code blob has no immutable identity"},
@@ -300,7 +397,7 @@ func TestAdapterGitTreeErrors(t *testing.T) {
 			h := newGitTreeAdapterHarness(t, tc.env)
 			h.intercept = tc.intercept
 			if tc.existing {
-				h.fake.refs["heads/"+gitTreeAdapterBranch(h, "memory/claims-test")] = strings.Repeat("f", 40)
+				h.fake.refs["heads/"+gitTreeAdapterBranch(h, tc.prefix)] = strings.Repeat("f", 40)
 			}
 			message := tc.message
 			if message == nil {

@@ -10,11 +10,15 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const systemPromptFeature = "system-prompt"
+
 const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
+
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
+
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
 func systemPromptMode(input engineInput) string {
@@ -298,43 +302,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	if !HasSafeOutputsEnabled(config) {
 		return nil
 	}
-	tools := make(map[string]any)
-	for _, row := range safeOutputHandlers {
-		if handler := row.typed.build(config); handler != nil {
-			name := row.ToolName
-			tools[name] = handler["max"]
-		}
-	}
-	for name := range config.Jobs {
-		tools[name] = 1
-	}
-	for name := range config.Actions {
-		tools[name] = 1
-	}
-	for name := range config.Scripts {
-		tools[name] = 1
-	}
-	for _, name := range collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger) {
-		tools[name] = 1
-	}
-	shared := make(map[string]any)
-	for _, row := range []safeOutputHandlerDescriptor{dispatchWorkflowHandler, callWorkflowHandler} {
-		family := row.ToolName
-		handler := row.typed.build(config)
-		if workflows, ok := handler["workflows"].([]string); ok && len(workflows) > 0 {
-			delete(tools, family)
-			for _, name := range workflows {
-				tools[name] = nil
-			}
-			shared[family] = map[string]any{"tools": workflows, "max": handler["max"]}
-		}
-	}
-	if config.DispatchRepository != nil && len(config.DispatchRepository.Tools) > 0 {
-		delete(tools, "dispatch_repository")
-		for name, dispatch := range config.DispatchRepository.Tools {
-			tools[name] = dispatch.Max
-		}
-	}
+	tools, shared := safeoutputs.SystemToolBudgets(config, collectLedgerSafeOutputToolNames(data.EffectiveTools().Memory.Ledger))
 	return map[string]any{
 		"tools":                       tools,
 		"shared-budgets":              shared,
@@ -342,7 +310,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		"push-to-pull-request-branch": config.PushToPullRequestBranch != nil,
 		"auto-create-issue":           config.CreateIssues != nil && config.AutoInjectedCreateIssue,
 		"steer":                       isSteeringIssueEnabled(data),
-		"continuation-route":          requestContinuationRoute(config),
+		"continuation-route":          safeoutputs.RequestContinuationRoute(config),
 	}
 }
 

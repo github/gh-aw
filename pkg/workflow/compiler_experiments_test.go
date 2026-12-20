@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
@@ -410,8 +412,11 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 		assert.Equal(t, "steps.pick-experiment.outputs.subagent_model", mappings[0].Content)
 		compiler.compileState.compiledPromptMarkdown = []string{prompt}
 		full, _ := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{})
-		manifest := &GHAWManifest{MarkdownMetadata: full}
-		require.NoError(t, populateManifestMetadata(manifest))
+		line, err := (lockmanifest.Manifest{}).Header("", full.Records)
+		require.NoError(t, err)
+		manifest, err := lockmanifest.Extract(line)
+		require.NoError(t, err)
+		require.NotNil(t, manifest)
 		require.Len(t, manifest.AgentMetadata, 1)
 		metadataDir := filepath.Join(workspace, "runtime")
 		require.NoError(t, os.MkdirAll(metadataDir, 0700))

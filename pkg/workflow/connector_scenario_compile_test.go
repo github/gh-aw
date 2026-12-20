@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	yamlparser "github.com/goccy/go-yaml/parser"
 	"github.com/stretchr/testify/require"
@@ -90,7 +91,7 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 	require.Nil(t, connector.Context)
 	require.Empty(t, data.Connectors.WebhookSubscriptions)
 	require.NotNil(t, data.SafeOutputs)
-	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
 	switch scenario.kind {
 	case connectorNoop:

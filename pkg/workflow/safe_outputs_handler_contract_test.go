@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -57,7 +58,7 @@ Process the release.
 			jobs := lockJobs(t, string(lock))
 			handlerConfig := stepEnv(t, jobs["safe_outputs"], "process_safe_outputs")["GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"].(string)
 			// Resolve the default branch expression as GitHub Actions would.
-			handlerConfig = strings.ReplaceAll(handlerConfig, defaultDispatchWorkflowAllowedRef, "refs/heads/main")
+			handlerConfig = strings.ReplaceAll(handlerConfig, safeoutputs.DefaultDispatchWorkflowAllowedRef, "refs/heads/main")
 			var toolsMeta string
 			for _, step := range jobs["agent"]["steps"].([]any) {
 				if env, ok := step.(map[string]any)["env"].(map[string]any); ok {

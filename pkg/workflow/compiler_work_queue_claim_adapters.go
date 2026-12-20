@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // workQueuePreparedJobName names an adapter's sole preparer. The `_0` suffix is the
@@ -81,7 +82,7 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any, *TemplatableBool, error) {
 	for rawName, config := range data.SafeOutputs.Scripts {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			return config, safeScriptAuthorizationStaged(config), nil
+			return config, safeoutputs.SafeScriptAuthorizationStaged(config), nil
 		}
 	}
 	for rawName, config := range data.SafeOutputs.Actions {
@@ -91,7 +92,7 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	}
 	for rawName, config := range data.SafeOutputs.Jobs {
 		if stringutil.NormalizeSafeOutputIdentifier(rawName) == name {
-			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
+			if data.SafeOutputs.AuthorizationRequirements[name] != nil && (config.Permissions["id-token"] == "none" || config.RawPermissions == "read-all") && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), config.Staged) {
 				return nil, nil, fmt.Errorf("safe-output job %q authorization requires id-token: write", name)
 			}
 			return config, config.Staged, nil
@@ -112,13 +113,13 @@ func (c *compilerInputs) buildWorkQueuePreparedAuthorization(data *WorkflowData,
 		return nil, err
 	}
 	if staged != nil || data.SafeOutputs.AuthorizationRequirements[name] != nil {
-		job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(authorizationStagedValue(staged)))
+		job.Env["GH_AW_CLAIM_ADAPTER_STAGED"] = fmt.Sprintf("%q", fmt.Sprint(safeoutputs.AuthorizationStagedValue(staged)))
 	}
 	if data.SafeOutputs.AuthorizationRequirements[name] == nil {
 		return nil, nil
 	}
 	implementation["configuration"] = configuration
-	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
+	if !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
 		job.Permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	return c.buildAuthorizationGateStep(data, name, "job", implementation, staged, authorizationGateOptions{

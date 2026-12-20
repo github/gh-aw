@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -55,13 +56,13 @@ func renderCustomMCPEnvVars(env map[string]string, tomlFormat bool) map[string]s
 	for envKey, envValue := range env {
 		if tomlFormat {
 			secrets := ExtractSecretsFromValue(envValue)
-			envValue = replaceEnvExpressionsWithPrefixedEnvVars(envValue, "${")
+			envValue = conditions.ReplaceEnvExpressionsWithPrefix(envValue, "${")
 			envValue = ReplaceSecretsWithShellEnvVars(envValue, secrets)
 			envValue = strings.ReplaceAll(envValue, "${{ github.workspace }}", "${GITHUB_WORKSPACE}")
 		} else {
 			envKey = normalizeMCPHeredocEscapes(envKey)
-			envValue, _ = replaceMCPExpressions(envValue, true)
-			envValue = normalizeMCPHeredocEscapes(normalizeMCPShellReferences(envValue))
+			envValue, _ = mcpconfig.ReplaceExpressions(envValue, true)
+			envValue = normalizeMCPHeredocEscapes(mcpconfig.NormalizeShellReferences(envValue))
 		}
 		renderedEnv[envKey] = envValue
 	}
@@ -155,8 +156,8 @@ type mcpGatewayAuth struct {
 }
 
 func mcpGatewayValue(value string) string {
-	value, _ = replaceMCPExpressions(value, false)
-	return normalizeMCPHeredocEscapes(normalizeMCPShellReferences(value))
+	value, _ = mcpconfig.ReplaceExpressions(value, false)
+	return normalizeMCPHeredocEscapes(mcpconfig.NormalizeShellReferences(value))
 }
 
 func customGatewayServer(config *parser.RegistryMCPServerConfig, renderer MCPConfigRenderer, headerSecrets map[string]string) mcpGatewayServer {
@@ -188,7 +189,7 @@ func customGatewayServer(config *parser.RegistryMCPServerConfig, renderer MCPCon
 		return server
 	}
 	server.URL = mcpGatewayValue(customMCPURL(config.URL, renderer))
-	server.CACertFile = normalizeMCPHeredocEscapes(normalizeMCPShellReferences(replaceMCPCACertFileExpressions(config.CACertFile)))
+	server.CACertFile = normalizeMCPHeredocEscapes(mcpconfig.NormalizeShellReferences(mcpconfig.CertificatePath(config.CACertFile)))
 	server.Headers = renderCustomMCPEnvVars(config.Headers, false)
 	if auth := config.Auth; auth != nil {
 		server.Auth = &mcpGatewayAuth{
@@ -216,7 +217,7 @@ func renderCustomMCPTOML(yaml *strings.Builder, config *parser.RegistryMCPServer
 	}
 	if config.Type == "http" {
 		scalar("url", customMCPURL(config.URL, renderer))
-		scalar("ca_cert_file", replaceMCPCACertFileExpressions(config.CACertFile))
+		scalar("ca_cert_file", mcpconfig.CertificatePath(config.CACertFile))
 		if len(config.Headers) > 0 {
 			writeTOMLInlineStringMapSection(yaml, renderer.IndentLevel, "http_headers", renderCustomMCPHeadersTOML(config.Headers, headerSecrets))
 		}
@@ -271,7 +272,7 @@ func renderCustomMCPHeadersTOML(headers map[string]string, headerSecrets map[str
 	renderedHeaders := make(map[string]string, len(headers))
 	for headerKey, headerValue := range headers {
 		headerValue = ReplaceSecretsWithShellEnvVars(headerValue, headerSecrets)
-		renderedHeaders[headerKey] = replaceEnvExpressionsWithPrefixedEnvVars(headerValue, "${")
+		renderedHeaders[headerKey] = conditions.ReplaceEnvExpressionsWithPrefix(headerValue, "${")
 	}
 	return renderedHeaders
 }

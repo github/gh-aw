@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 func TestClaudeEngineWithToolsTimeout(t *testing.T) {
@@ -57,7 +59,7 @@ func TestClaudeEngineWithToolsTimeout(t *testing.T) {
 			// Determine expected timeouts in milliseconds (only for literal values)
 			toolTimeoutMs := 60000     // default for tool operations
 			startupTimeoutMs := 120000 // default for startup
-			if n := templatableIntValue(&tt.toolsTimeout); n > 0 {
+			if n := safeoutputs.TemplatableIntValue(&tt.toolsTimeout); n > 0 {
 				toolTimeoutMs = n * 1000
 			}
 

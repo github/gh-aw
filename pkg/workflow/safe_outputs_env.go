@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsEnvLog = logger.New("workflow:safe_outputs_env")
@@ -381,7 +382,7 @@ func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *Wo
 	// Add the global staged env var once when resolveSafeOutputsStagedValue determines
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
-	if hasAnySafeOutputEnabled(data.SafeOutputs) {
+	if safeoutputs.HasAnySafeOutputEnabled(data.SafeOutputs) {
 		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 			*steps = append(*steps, buildTemplatableBoolEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", value)...)
 			safeOutputsEnvLog.Print("Added staged flag")

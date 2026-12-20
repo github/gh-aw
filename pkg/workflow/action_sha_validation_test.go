@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 
@@ -113,7 +115,7 @@ func TestCompileWorkflowPreservesUnknownSHALabel(t *testing.T) {
 				if strings.Contains(string(lock), "uses: Swatinem/rust-cache@"+sha+" # "+sha) {
 					t.Fatal("lock file uses SHA as version comment")
 				}
-				manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+				manifest, err := lockmanifest.Extract(string(lock))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -223,7 +225,7 @@ Import steps.
 			t.Errorf("lock file missing %q", reference)
 		}
 	}
-	manifest, err := ExtractGHAWManifestFromLockFile(lockContent)
+	manifest, err := lockmanifest.Extract(lockContent)
 	if err != nil {
 		t.Fatal(err)
 	}

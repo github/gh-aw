@@ -5,14 +5,15 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {
-	assert.True(t, hasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))
-	assert.False(t, hasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
+	assert.True(t, safeoutputs.HasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))
+	assert.False(t, safeoutputs.HasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
 }
 
 // ========================================

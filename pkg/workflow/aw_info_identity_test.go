@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
@@ -161,7 +163,7 @@ func TestAwInfoCheckedInLocalSetupMetadata(t *testing.T) {
 			}
 			checked[filepath.Base(file)] = true
 
-			manifest, err := ExtractGHAWManifestFromLockFile(string(content))
+			manifest, err := lockmanifest.Extract(string(content))
 			require.NoError(t, err)
 			require.NotNil(t, manifest, "local setup requires compiler metadata; recompile this workflow")
 			assert.NotNil(t, manifest.AgentMetadata, "local setup requires compiler Markdown metadata; recompile this workflow")

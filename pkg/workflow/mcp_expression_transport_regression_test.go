@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,7 +104,7 @@ func TestReviewBatchMCPFieldsTransportAcrossEngines(t *testing.T) {
 			}
 			bindings := step["env"].(map[string]any)
 			for expression := range values {
-				_, expected := replaceMCPExpressions(expression, false)
+				_, expected := mcpconfig.ReplaceExpressions(expression, false)
 				for name := range expected {
 					assert.Equal(t, expression, bindings[name])
 					assert.Contains(t, step["run"], " -e "+name)
@@ -135,7 +136,7 @@ func TestReviewBatchMCPEscapedLiteralComputations(t *testing.T) {
 		{"`printf literal`", "`printf literal`"},
 	} {
 		t.Run(test.authored, func(t *testing.T) {
-			command := exec.Command("bash", "-eu", "-c", "cat <<EOF\n"+marshalMCPHeredocString(normalizeMCPShellReferences(test.authored))+"\nEOF")
+			command := exec.Command("bash", "-eu", "-c", "cat <<EOF\n"+marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(test.authored))+"\nEOF")
 			command.Env = append(os.Environ(), "TOKEN=must-not-expand")
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)
@@ -153,7 +154,7 @@ func TestReviewBatchMCPUnsupportedFieldExpressions(t *testing.T) {
 			if field == "proxy-args" || field == "allowed" {
 				value = []any{value}
 			}
-			warnings, err := mcpConfigExpressionDiagnostics("example", map[string]any{field: value})
+			warnings, err := mcpconfig.ExpressionDiagnostics("mcp-servers.example", map[string]any{field: value})
 			if field == "ca-cert-file" {
 				require.ErrorContains(t, err, "mcp-servers.example.ca-cert-file: unsupported Actions expression")
 				assert.NotContains(t, err.Error(), "PRIVATE_VALUE")
@@ -163,7 +164,7 @@ func TestReviewBatchMCPUnsupportedFieldExpressions(t *testing.T) {
 			}
 		})
 	}
-	_, err := mcpConfigExpressionDiagnostics("example", map[string]any{
+	_, err := mcpconfig.ExpressionDiagnostics("mcp-servers.example", map[string]any{
 		"entrypoint": `${{ env.PRIVATE_VALUE }}:\${GATEWAY_VALUE}`,
 	})
 	require.ErrorContains(t, err, "mcp-servers.example.entrypoint: cannot mix transported")
@@ -243,8 +244,8 @@ func TestReviewBatchMCPMountAllowlistDataParity(t *testing.T) {
 					}
 					output, err := command.CombinedOutput()
 					require.NoError(t, err, "%s", output)
-					rendered, _ := replaceMCPExpressions(mount, false)
-					encoded := marshalMCPHeredocString(normalizeMCPShellReferences(rendered))
+					rendered, _ := mcpconfig.ReplaceExpressions(mount, false)
+					encoded := marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(rendered))
 					command = exec.Command("bash", "-eu", "-c", "cat <<EOF\n"+encoded+"\nEOF")
 					data, err := command.CombinedOutput()
 					require.NoError(t, err, "%s", data)
@@ -272,7 +273,7 @@ func TestReviewBatchMCPBuiltinVolumeBindings(t *testing.T) {
     toolsets: [repos]
     args: ['--volume', '${{ env.DATA_DIR }}:/data:ro', '\$(printf literal)']
 `)
-			_, bindings := replaceMCPExpressions("${{ env.DATA_DIR }}", false)
+			_, bindings := mcpconfig.ReplaceExpressions("${{ env.DATA_DIR }}", false)
 			for name, expression := range bindings {
 				assert.Equal(t, expression, step["env"].(map[string]any)[name])
 				assert.Contains(t, step["run"], " -e "+name)

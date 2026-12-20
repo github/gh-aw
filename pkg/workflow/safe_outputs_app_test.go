@@ -5,7 +5,6 @@ package workflow
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -1136,45 +1135,6 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchRepository(t *testing.T) {
 	assert.Contains(t, stepsStr, "steps.dispatch-repository-trigger_ci-app-token.outputs.token")
 }
 
-func TestGetHandlerGitHubAppRegisteredHandlers(t *testing.T) {
-	config := &SafeOutputsConfig{}
-	configValue := reflect.ValueOf(config).Elem()
-	appFieldType := reflect.TypeFor[*GitHubAppConfig]()
-
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField == "" {
-			continue
-		}
-
-		field := configValue.FieldByName(handler.StructField)
-		if !field.IsValid() || field.Kind() != reflect.Pointer || !field.CanSet() {
-			continue
-		}
-
-		handlerValue := reflect.New(field.Type().Elem())
-		inner := handlerValue.Elem()
-		expected := &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"}
-
-		switch {
-		case inner.FieldByName("GitHubApp").IsValid() && inner.FieldByName("GitHubApp").Type() == appFieldType:
-			inner.FieldByName("GitHubApp").Set(reflect.ValueOf(expected))
-		case inner.FieldByName("BaseSafeOutputConfig").IsValid():
-			baseField := inner.FieldByName("BaseSafeOutputConfig")
-			appField := baseField.FieldByName("GitHubApp")
-			if !appField.IsValid() || appField.Type() != appFieldType {
-				continue
-			}
-			appField.Set(reflect.ValueOf(expected))
-		default:
-			continue
-		}
-
-		field.Set(handlerValue)
-		assert.Same(t, expected, getHandlerGitHubApp(config, handler.StructField), handler.StructField)
-		field.Set(reflect.Zero(field.Type()))
-	}
-}
-
 // TestSafeOutputsPerHandlerGitHubAppAddLabels tests that add-labels with its own nested
 // github-app mints a dedicated token step with issues:write and pull-requests:write (defaults),
 // and the handler config references that per-handler token (not the global token).
@@ -1342,31 +1302,6 @@ Test workflow
 	// Handler config must reference the per-handler token step
 	assert.Contains(t, stepsStr, "steps.add-labels-app-token.outputs.token",
 		"Handler config must reference the per-handler token step output")
-}
-
-func TestResolveHandlerGitHubTokenFallbackForHandlersWithoutPerHandlerMinting(t *testing.T) {
-	app := &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"}
-	const fallback = "${{ secrets.FALLBACK_TOKEN }}"
-
-	for _, handlerKey := range []string{"missing-tool", "missing-data", "upload-asset", "upload-artifact"} {
-		t.Run(handlerKey, func(t *testing.T) {
-			assert.Equal(t, fallback, resolveHandlerGitHubToken(app, handlerKey, fallback))
-			assert.Empty(t, resolveHandlerGitHubToken(app, handlerKey, ""))
-		})
-	}
-}
-
-func TestResolveHandlerGitHubTokenUsesDedicatedMintStepForSupportedHandlers(t *testing.T) {
-	app := &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"}
-
-	assert.Equal(t,
-		"${{ steps.report-incomplete-app-token.outputs.token }}",
-		resolveHandlerGitHubToken(app, "report-incomplete", "${{ secrets.FALLBACK_TOKEN }}"),
-	)
-	assert.Equal(t,
-		"${{ steps.close-issue-app-token.outputs.token }}",
-		resolveHandlerGitHubToken(app, "close-issue", "${{ secrets.FALLBACK_TOKEN }}"),
-	)
 }
 
 // TestStagedSafeOutputsWithGitHubAppDoesNotEmitDanglingAppTokenReference verifies that a

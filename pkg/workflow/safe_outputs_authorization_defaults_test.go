@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +33,7 @@ func TestSafeOutputAuthorizationRepoDefaults(t *testing.T) {
 				require.Equal(t, "global", data.SafeOutputs.AuthorizationRequirements[name].Source)
 			}
 			require.Nil(t, data.SafeOutputs.AuthorizationRequirements["noop"])
-			require.Contains(t, ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
+			require.Contains(t, safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
 			environment := compiler.buildJobLevelSafeOutputEnvVars(data, "workflow")
 			require.Contains(t, environment["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"], "authorization")
 			steps, err := compiler.buildActionSteps(data)
@@ -94,7 +95,7 @@ func TestSafeOutputAuthorizationRepoStagingAndValidation(t *testing.T) {
 	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(data))
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 	require.Equal(t, "staged", config.AuthorizationCoverage["add_comment"])
-	require.NotContains(t, ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
+	require.NotContains(t, safeoutputs.ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
 	empty := &WorkflowData{}
 	require.NoError(t, compiler.applyRepoSafeOutputAuthorization(empty))
 	require.Nil(t, empty.SafeOutputs, "repository policy must not enable outputs")

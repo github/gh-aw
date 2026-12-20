@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 type ConnectorToken struct {
@@ -48,7 +49,7 @@ func connectorMintCondition(c *compilation, data *WorkflowData, phase string) (s
 	if phase != "safe-output" {
 		return "", true
 	}
-	if c.dryRun || c.trialMode || c.forceStaged || templatableBoolIsTrue(data.SafeOutputs.Staged) {
+	if c.dryRun || c.trialMode || c.forceStaged || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged) {
 		return "", false
 	}
 	if templatableBoolEnvVarValue(data.SafeOutputs.Staged) != nil {

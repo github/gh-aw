@@ -44,7 +44,7 @@ func TestUpdateIssueArtifactLimits(t *testing.T) {
 			if err := yaml.Unmarshal([]byte("update-issue:\n    "+tc.config+"\n"), &outputMap); err != nil {
 				t.Fatal(err)
 			}
-			cfg := NewCompiler().parseUpdateIssuesConfig(outputMap)
+			cfg := decodedConfig(outputMap).UpdateIssues
 			if cfg == nil || cfg.ArtifactSizeParseError != nil {
 				t.Fatalf("Expected valid update-issue configuration, got %+v", cfg)
 			}
@@ -144,26 +144,13 @@ func TestUpdateIssueArtifactLimitsRejectInvalid(t *testing.T) {
 	}
 }
 
-func TestUpdateIssueArtifactSizeParseError(t *testing.T) {
-	cfg := NewCompiler().parseUpdateIssuesConfig(map[string]any{
-		"update-issue": map[string]any{"max-issue-artifact-size": "0.1kb"},
-	})
-	if cfg == nil || cfg.ArtifactSizeParseError == nil {
-		t.Fatal("Invalid human size must retain a parse error")
-	}
-	err := validateSafeOutputsMax(&SafeOutputsConfig{UpdateIssues: cfg})
-	if err == nil || !strings.Contains(err.Error(), "safe-outputs.update-issue.max-issue-artifact-size") {
-		t.Fatalf("Expected qualified artifact-size validation error, got %v", err)
-	}
-}
-
 func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
-	cfg := NewCompiler().parseUpdateIssuesConfig(map[string]any{
+	cfg := decodedConfig(map[string]any{
 		"update-issue": map[string]any{
 			"body":                false,
 			"max-issue-artifacts": 2,
 		},
-	})
+	}).UpdateIssues
 	if cfg == nil || cfg.Title != nil || cfg.Status != nil || cfg.Body == nil || *cfg.Body {
 		t.Fatalf("Expected title/status/body updates disabled, got %+v", cfg)
 	}

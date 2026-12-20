@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
@@ -168,7 +170,10 @@ func TestCollectDockerImages_RecordsInventoryWithoutMutatingWorkflowData(t *test
 }
 
 func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
-	const expectedImage = "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+	const (
+		probeImage    = "mirror.gcr.io/library/busybox:latest"
+		expectedImage = probeImage + "@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+	)
 
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
 		t.Run(string(runtime), func(t *testing.T) {
@@ -182,11 +187,43 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 			require.Contains(t, images, expectedImage)
 
 			var yaml strings.Builder
-			generateDownloadDockerImagesStep(&yaml, images, "never")
+			generateDownloadDockerImagesStep(&yaml, images, "never", authoritativeMicroVMProbeImage(data, actionPinServices{}))
 			assert.Contains(t, yaml.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never")
+			assert.Contains(t, yaml.String(), `GH_AW_BUSYBOX_PROBE_IMAGE: "`+expectedImage+`"`)
 			assert.Contains(t, yaml.String(), expectedImage)
 		})
 	}
+
+	t.Run("authoritative probe ignores workflow mappings while normal BusyBox consumers stay unchanged", func(t *testing.T) {
+		data := &WorkflowData{
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}},
+		}
+		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+			probeImage: "registry.example.com/custom/busybox:latest@sha256:" + strings.Repeat("b", 64),
+		}}}
+		tools := map[string]any{
+			"custom": map[string]any{
+				"type":      "stdio",
+				"container": "busybox:latest",
+			},
+			"custom-mirror": map[string]any{
+				"type":      "stdio",
+				"container": probeImage,
+			},
+		}
+
+		images, imagePins := collectDockerImagesWithInventory(tools, data, ActionModeRelease, pins)
+
+		assert.Contains(t, images, expectedImage)
+		assert.Contains(t, images, "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4")
+		assert.Contains(t, images, "registry.example.com/custom/busybox:latest@sha256:"+strings.Repeat("b", 64),
+			"a custom MCP using the same source reference should still receive its configured mapping")
+		assert.Contains(t, imagePins, lockmanifest.Container{
+			Image:       probeImage,
+			Digest:      "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+			PinnedImage: expectedImage,
+		})
+	})
 
 	data := &WorkflowData{
 		Sandbox: SandboxConfig{
@@ -194,6 +231,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
+	var yaml strings.Builder
+	generateDownloadDockerImagesStep(&yaml, []string{expectedImage}, "always", authoritativeMicroVMProbeImage(data, actionPinServices{}))
+	assert.NotContains(t, yaml.String(), "GH_AW_BUSYBOX_PROBE_IMAGE")
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
@@ -202,7 +242,7 @@ func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
 	images, imagePins := collectDockerImagesWithInventory(map[string]any{}, workflowData, ActionModeRelease, actionPinServices{})
 
 	assert.Contains(t, images, isolatedLSPImage)
-	assert.Contains(t, imagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, lockmanifest.Container{
 		Image:       "node:24-bookworm-slim",
 		PinnedImage: isolatedLSPImage,
 	})
@@ -251,10 +291,10 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	assert.NotContains(t, images, mappedSquid, "project mapping must not replace an authoritative AWF manifest role")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/squid:0.28.4", "default squid image should not be collected when overridden")
 	assert.NotContains(t, images, constants.DefaultFirewallRegistry+"/agent:0.28.4", "default agent image should not be collected when overridden")
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAgent})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedAPIProxy})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedAlpine})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedSquid})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedAgent})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedAPIProxy})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: mappedAlpine})
 }
 
 func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *testing.T) {
@@ -287,8 +327,8 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 
 	assert.Contains(t, images, pinnedSquid, "AWF must predownload its authoritative manifest reference")
 	assert.Contains(t, images, mappedMCP, "the colliding non-AWF container must still use its project mapping")
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: pinnedSquid})
-	assert.Contains(t, imagePins, GHAWManifestContainer{Image: mappedMCP})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: pinnedSquid})
+	assert.Contains(t, imagePins, lockmanifest.Container{Image: mappedMCP})
 }
 
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
@@ -366,7 +406,7 @@ func TestCollectDockerImages_SafeOutputsAddsGhAwNodeImage(t *testing.T) {
 	assert.Contains(t, images, pinnedGhAwNodeImage,
 		"safe-outputs should add the gh-aw-node container image to the Docker pull list")
 	require.NotEmpty(t, imagePins, "DockerImagePins should be collected")
-	assert.Contains(t, imagePins, GHAWManifestContainer{
+	assert.Contains(t, imagePins, lockmanifest.Container{
 		Image:       constants.DefaultGhAwNodeImage,
 		Digest:      ghAwNodePin.Digest,
 		PinnedImage: ghAwNodePin.PinnedImage,
@@ -388,13 +428,13 @@ func TestMergeDockerImages(t *testing.T) {
 	assert.Equal(t, []string{"image-a", "image-b", "image-c"}, result, "deduplicated merge")
 }
 
-// TestMergeDockerImagePins verifies deduplication when merging two GHAWManifestContainer slices.
+// TestMergeDockerImagePins verifies deduplication when merging two lockmanifest.Container slices.
 func TestMergeDockerImagePins(t *testing.T) {
-	existing := []GHAWManifestContainer{
+	existing := []lockmanifest.Container{
 		{Image: "image-a", Digest: "sha256:aaa"},
 		{Image: "image-b"},
 	}
-	newPins := []GHAWManifestContainer{
+	newPins := []lockmanifest.Container{
 		{Image: "image-b", Digest: "sha256:bbb"}, // duplicate — should not replace existing
 		{Image: "image-c", Digest: "sha256:ccc"},
 	}

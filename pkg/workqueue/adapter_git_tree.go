@@ -264,28 +264,11 @@ func (x *claimExecution) readGitBase(ctx context.Context, owner, repo string, re
 
 // publishMemoryRoot publishes a verified parentless memory commit and reads its ref back.
 func (x *claimExecution) publishMemoryRoot(ctx context.Context, owner, repo, ref, sha, treeSHA string, entry gitTreeLeaf) (object, error) {
-	commit, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/commits/"+sha)
-	if err != nil {
+	if err := x.verifyMemoryRoot(ctx, owner, repo, sha, treeSHA, entry); err != nil {
 		return nil, err
-	}
-	tree, _ := commit["tree"].(object)
-	parents, ok := commit["parents"].([]any)
-	if commit["sha"] != sha || tree["sha"] != treeSHA || !ok || len(parents) != 0 {
-		return nil, plainError("Memory snapshot is not the expected root commit")
-	}
-	data, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/trees/"+treeSHA+"?recursive=1")
-	if err != nil {
-		return nil, err
-	}
-	leaves, _, err := gitTreeLeaves(data, treeSHA)
-	if err != nil {
-		return nil, err
-	}
-	if leaf, ok := leaves[entry.Path]; len(leaves) != 1 || !ok || leaf != entry {
-		return nil, plainError("Memory snapshot tree differs from the prepared file")
 	}
 	var created object
-	err = x.withBatch(func() error {
+	err := x.withBatch(func() error {
 		var err error
 		if created, err = x.restCall(ctx, []string{"rest", "git", "createRef"}, http.MethodPost, "/repos/{owner}/{repo}/git/refs", object{"owner": owner, "repo": repo, "ref": ref, "sha": sha}); err != nil {
 			return err
@@ -302,6 +285,60 @@ func (x *claimExecution) publishMemoryRoot(ctx context.Context, owner, repo, ref
 		return nil
 	})
 	return created, err
+}
+
+// verifyMemoryRoot confirms that sha is a parentless commit whose complete tree
+// contains only the exact prepared memory file.
+func (x *claimExecution) verifyMemoryRoot(ctx context.Context, owner, repo, sha, expectedTreeSHA string, entry gitTreeLeaf) error {
+	commit, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/commits/"+sha)
+	if err != nil {
+		return err
+	}
+	tree, _ := commit["tree"].(object)
+	treeSHA, _ := tree["sha"].(string)
+	parents, ok := commit["parents"].([]any)
+	if commit["sha"] != sha || !GitRevisionPattern.MatchString(treeSHA) || (expectedTreeSHA != "" && treeSHA != expectedTreeSHA) || !ok || len(parents) != 0 {
+		return plainError("Memory snapshot is not the expected root commit")
+	}
+	data, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/trees/"+treeSHA+"?recursive=1")
+	if err != nil {
+		return err
+	}
+	leaves, _, err := gitTreeLeaves(data, treeSHA)
+	if err != nil {
+		return err
+	}
+	if leaf, ok := leaves[entry.Path]; len(leaves) != 1 || !ok || leaf != entry {
+		return plainError("Memory snapshot tree differs from the prepared file")
+	}
+	return nil
+}
+
+// recoverMemoryRoot accepts only an existing Claim ref that points to the exact
+// prepared snapshot. The caller has already rechecked Claim and resource scope.
+func (x *claimExecution) recoverMemoryRoot(ctx context.Context, owner, repo, ref, path string, content []byte) (string, error) {
+	actual, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent(ref[len("refs/"):]))
+	if err != nil {
+		return "", err
+	}
+	actualObject, _ := actual["object"].(object)
+	sha := gitShaOf(actualObject)
+	if actual["ref"] != ref || actualObject["type"] != "commit" || sha == "" {
+		return "", plainError("Memory snapshot ref differs from the verified root commit")
+	}
+	entry := gitTreeLeaf{Path: path, Mode: "100644", Type: "blob", SHA: gitBlobIdentity(content, sha)}
+	if err := x.verifyMemoryRoot(ctx, owner, repo, sha, "", entry); err != nil {
+		return "", err
+	}
+	verified, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent(ref[len("refs/"):]))
+	if err != nil {
+		return "", err
+	}
+	verifiedObject, _ := verified["object"].(object)
+	if verified["ref"] != ref || verifiedObject["type"] != "commit" || verifiedObject["sha"] != sha {
+		return "", plainError("Memory snapshot ref differs from the verified root commit")
+	}
+	return sha, nil
 }
 
 // executeGitTreeAdapter delivers prepared files as one immutable Claim branch
@@ -356,17 +393,30 @@ func (x *claimExecution) executeGitTreeAdapter(ctx context.Context, effect claim
 		}
 		authority = append(authority, target)
 	}
-	if _, err := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent("heads/"+branch)); err == nil {
-		return nil, plainError("Code adapter cannot overwrite an existing Claim branch")
-	} else if httpStatus(err) != http.StatusNotFound {
-		return nil, err
-	}
 	operations := slices.Clone(gitTreeWriteOps)
 	if memberBool(config, "pull-request") {
 		operations = append(operations, "rest.pulls.create")
 	}
 	var result object
 	err = x.withResourceEffects(ctx, authority, operations, func() error {
+		if _, refErr := restGet(ctx, x.client, "/repos/"+owner+"/"+repo+"/git/ref/"+encodeURIComponent("heads/"+branch)); refErr == nil {
+			if memoryPath == "" {
+				return plainError("Code adapter cannot overwrite an existing Claim branch")
+			}
+			commitSHA, err := x.recoverMemoryRoot(ctx, owner, repo, ref, memoryPath, files[0].content)
+			if err != nil {
+				return err
+			}
+			x.record(object{"repository": repository, "number": nil, "kind": "git_ref", "expected": object{"ref": ref, "sha": commitSHA}, "outcome": "succeeded", "id": commitSHA})
+			x.mark("git_ref", object{"claim_ref": ref, "claim_ref_prefix": config["branch-prefix"]}, func(effect object) bool {
+				expected, _ := effect["expected"].(object)
+				return effect["repository"] == repository && expected["ref"] == ref && effect["id"] == commitSHA
+			})
+			result = object{"success": true, "repo": repository, "branch": branch, "commit": commitSHA}
+			return nil
+		} else if httpStatus(refErr) != http.StatusNotFound {
+			return refErr
+		}
 		tree := []any{}
 		for _, file := range files {
 			if file.deleted {

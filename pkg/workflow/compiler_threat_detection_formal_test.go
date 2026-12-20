@@ -5,6 +5,8 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -21,7 +23,7 @@ func TestFormal_CTR016_NilManifestSkipsEnforcement(t *testing.T) {
 
 func TestFormal_CTR016_EmptyManifestRejectsNewSecret(t *testing.T) {
 	err := EnforceSafeUpdate(SafeUpdateOptions{
-		Manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+		Manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 		SecretNames: []string{"MY_SECRET"},
 	})
 	require.Error(t, err)
@@ -30,7 +32,7 @@ func TestFormal_CTR016_EmptyManifestRejectsNewSecret(t *testing.T) {
 
 func TestFormal_CTR016_GitHubTokenExempt_BareForm(t *testing.T) {
 	err := EnforceSafeUpdate(SafeUpdateOptions{
-		Manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+		Manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 		SecretNames: []string{"GITHUB_TOKEN"},
 	})
 	require.NoError(t, err)
@@ -38,7 +40,7 @@ func TestFormal_CTR016_GitHubTokenExempt_BareForm(t *testing.T) {
 
 func TestFormal_CTR016_GitHubTokenExempt_PrefixedForm(t *testing.T) {
 	err := EnforceSafeUpdate(SafeUpdateOptions{
-		Manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+		Manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 		SecretNames: []string{"secrets.GITHUB_TOKEN"},
 	})
 	require.NoError(t, err)
@@ -46,14 +48,14 @@ func TestFormal_CTR016_GitHubTokenExempt_PrefixedForm(t *testing.T) {
 
 func TestFormal_CTR016_GhAwInternalSecretExempt(t *testing.T) {
 	err := EnforceSafeUpdate(SafeUpdateOptions{
-		Manifest:    &GHAWManifest{Version: currentGHAWManifestVersion},
+		Manifest:    &lockmanifest.Manifest{Version: lockmanifest.Version},
 		SecretNames: []string{"GH_AW_GITHUB_TOKEN"},
 	})
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR016_SecretPrefixNormalization(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Secrets: []string{"MY_SECRET"}}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Secrets: []string{"MY_SECRET"}}
 	err := EnforceSafeUpdate(SafeUpdateOptions{
 		Manifest:    manifest,
 		SecretNames: []string{"secrets.MY_SECRET"},
@@ -62,7 +64,7 @@ func TestFormal_CTR016_SecretPrefixNormalization(t *testing.T) {
 }
 
 func TestFormal_CTR016_NewActionDriftRejected(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Actions: []GHAWManifestAction{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}}}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Actions: []lockmanifest.Action{{Repo: "actions/checkout", SHA: "abc1234", Version: "v4"}}}
 	err := EnforceSafeUpdate(SafeUpdateOptions{
 		Manifest:   manifest,
 		ActionRefs: []string{"actions/checkout@abc1234 # v4", "evil-org/steal@deadbeef # v1"},
@@ -72,7 +74,7 @@ func TestFormal_CTR016_NewActionDriftRejected(t *testing.T) {
 }
 
 func TestFormal_CTR016_RemovedActionDriftRejected(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Actions: []GHAWManifestAction{{Repo: "my-org/approved-action", SHA: "abc1234", Version: "v1"}}}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Actions: []lockmanifest.Action{{Repo: "my-org/approved-action", SHA: "abc1234", Version: "v1"}}}
 	err := EnforceSafeUpdate(SafeUpdateOptions{Manifest: manifest})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "Previously-approved action")
@@ -80,7 +82,7 @@ func TestFormal_CTR016_RemovedActionDriftRejected(t *testing.T) {
 }
 
 func TestFormal_CTR016_KnownActionPinUpdateAllowed(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Actions: []GHAWManifestAction{{Repo: "my-org/action", SHA: "abc1234", Version: "v1"}}}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Actions: []lockmanifest.Action{{Repo: "my-org/action", SHA: "abc1234", Version: "v1"}}}
 	err := EnforceSafeUpdate(SafeUpdateOptions{
 		Manifest:   manifest,
 		ActionRefs: []string{"my-org/action@def5678 # v2"},
@@ -89,7 +91,7 @@ func TestFormal_CTR016_KnownActionPinUpdateAllowed(t *testing.T) {
 }
 
 func TestFormal_CTR016_RedirectWhitespaceNormalization(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Redirect: "owner/repo/workflows/new.md@main"}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Redirect: "owner/repo/workflows/new.md@main"}
 	err := EnforceSafeUpdate(SafeUpdateOptions{
 		Manifest:        manifest,
 		CurrentRedirect: "  owner/repo/workflows/new.md@main  ",
@@ -98,7 +100,7 @@ func TestFormal_CTR016_RedirectWhitespaceNormalization(t *testing.T) {
 }
 
 func TestFormal_CTR016_RedirectChangeRejected(t *testing.T) {
-	manifest := &GHAWManifest{Version: currentGHAWManifestVersion, Redirect: "owner/repo/workflows/old.md@main"}
+	manifest := &lockmanifest.Manifest{Version: lockmanifest.Version, Redirect: "owner/repo/workflows/old.md@main"}
 	err := EnforceSafeUpdate(SafeUpdateOptions{
 		Manifest:        manifest,
 		CurrentRedirect: "owner/repo/workflows/new.md@main",

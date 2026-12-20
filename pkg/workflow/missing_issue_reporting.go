@@ -3,20 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
-	"strconv"
 
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
-
-var missingDataLog = logger.New("workflow:missing_data")
-var missingToolLog = logger.New("workflow:missing_tool")
-var reportIncompleteLog = logger.New("workflow:report_incomplete")
 
 type IssueReportingConfig = model.IssueReportingConfig
 
 type MissingDataConfig = model.MissingDataConfig
+
 type MissingToolConfig = model.MissingToolConfig
 
 type ReportIncompleteConfig = model.ReportIncompleteConfig
@@ -74,119 +68,4 @@ func incompleteConclusion(config *IssueReportingConfig, metadata []string) concl
 			"incomplete_count": "${{ steps.report_incomplete.outputs.incomplete_count }}",
 		},
 	}
-}
-
-func (c *Compiler) parseMissingDataConfig(outputMap map[string]any) *MissingDataConfig {
-	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-data", "[missing data]", false, true, missingDataLog)
-}
-
-func (c *Compiler) parseMissingToolConfig(outputMap map[string]any) *MissingToolConfig {
-	return c.parseIssueReportingConfig(normalizeMissingReportKeys(outputMap), "report-missing-tool", "[missing tool]", false, true, missingToolLog)
-}
-
-func normalizeMissingReportKeys(outputMap map[string]any) map[string]any {
-	if outputMap == nil {
-		return nil
-	}
-	normalized := maps.Clone(outputMap)
-	for _, kind := range []string{"tool", "data"} {
-		legacy, canonical := "missing-"+kind, "report-missing-"+kind
-		if value, exists := normalized[legacy]; exists {
-			if _, canonicalExists := normalized[canonical]; !canonicalExists {
-				normalized[canonical] = value
-			}
-			delete(normalized, legacy)
-		}
-	}
-	return normalized
-}
-
-// parseReportIncompleteConfig handles report_incomplete configuration.
-func (c *Compiler) parseReportIncompleteConfig(outputMap map[string]any) *ReportIncompleteConfig {
-	return c.parseIssueReportingConfig(outputMap, "report-incomplete", "[incomplete]", true, false, reportIncompleteLog)
-}
-
-func (c *Compiler) parseIssueReportingConfig(outputMap map[string]any, yamlKey, defaultTitle string, defaultCreateIssue bool, parseReportAsFailure bool, debugLog *logger.Logger) *IssueReportingConfig {
-	configData, exists := outputMap[yamlKey]
-	if !exists {
-		return nil
-	}
-
-	// Explicitly disabled: missing-data: false
-	if configBool, ok := configData.(bool); ok && !configBool {
-		debugLog.Printf("%s configuration explicitly disabled", yamlKey)
-		return nil
-	}
-
-	cfg := &IssueReportingConfig{}
-
-	// Enabled with no value: missing-data: (nil)
-	if configData == nil {
-		debugLog.Printf("%s configuration enabled with defaults", yamlKey)
-		createIssueStr := strconv.FormatBool(defaultCreateIssue)
-		cfg.CreateIssue = &createIssueStr
-		if parseReportAsFailure {
-			trueVal := "true"
-			cfg.ReportAsFailure = &trueVal
-		}
-		cfg.TitlePrefix = defaultTitle
-		cfg.Labels = []string{}
-		return cfg
-	}
-
-	if configMap, ok := configData.(map[string]any); ok {
-		debugLog.Printf("Parsing %s configuration from map", yamlKey)
-		c.parseBaseSafeOutputConfig(configMap, &cfg.BaseSafeOutputConfig, 0)
-
-		// Pre-process create-issue to support literal booleans and GitHub Actions expressions.
-		if err := preprocessBoolFieldAsString(configMap, "create-issue", debugLog); err != nil {
-			debugLog.Printf("Invalid create-issue value for %s: %v", yamlKey, err)
-			return nil
-		}
-
-		if createIssueVal, exists := configMap["create-issue"]; exists {
-			if createIssueStr, ok := createIssueVal.(string); ok {
-				cfg.CreateIssue = &createIssueStr
-				debugLog.Printf("create-issue: %s", createIssueStr)
-			}
-		} else {
-			createIssueStr := strconv.FormatBool(defaultCreateIssue)
-			cfg.CreateIssue = &createIssueStr
-		}
-
-		// Parse report-as-failure field (only for missing-tool and missing-data, not report-incomplete)
-		if parseReportAsFailure {
-			if err := preprocessBoolFieldAsString(configMap, "report-as-failure", debugLog); err != nil {
-				debugLog.Printf("Invalid report-as-failure value for %s: %v", yamlKey, err)
-				return nil
-			}
-			if reportAsFailureVal, exists := configMap["report-as-failure"]; exists {
-				if reportAsFailureStr, ok := reportAsFailureVal.(string); ok {
-					cfg.ReportAsFailure = &reportAsFailureStr
-					debugLog.Printf("report-as-failure: %s", reportAsFailureStr)
-				}
-			} else {
-				trueVal := "true"
-				cfg.ReportAsFailure = &trueVal
-			}
-		}
-
-		if titlePrefix, exists := configMap["title-prefix"]; exists {
-			if titlePrefixStr, ok := titlePrefix.(string); ok {
-				cfg.TitlePrefix = titlePrefixStr
-				debugLog.Printf("title-prefix: %s", titlePrefixStr)
-			}
-		} else {
-			cfg.TitlePrefix = defaultTitle
-		}
-
-		if _, exists := configMap["labels"]; exists {
-			cfg.Labels = ParseStringArrayFromConfig(configMap, "labels", debugLog)
-			debugLog.Printf("labels: %v", cfg.Labels)
-		} else {
-			cfg.Labels = []string{}
-		}
-	}
-
-	return cfg
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"os/exec"
@@ -63,6 +64,21 @@ func (output *limitedOutput) Write(data []byte) (int, error) {
 		return 0, errors.New("queue Git output exceeds size limit")
 	}
 	return output.buffer.Write(data)
+}
+
+// boundedDiagnostic retains a prefix for retry classification but drains stderr.
+type boundedDiagnostic struct {
+	buffer bytes.Buffer
+	limit  int
+}
+
+func (output *boundedDiagnostic) Write(data []byte) (int, error) {
+	n := len(data)
+	remaining := output.limit - output.buffer.Len()
+	if remaining > 0 {
+		_, _ = output.buffer.Write(data[:min(len(data), remaining)])
+	}
+	return n, nil
 }
 
 func newGitLedgerStore(ctx context.Context, b Branch) (*gitLedgerStore, error) {
@@ -122,18 +138,59 @@ func (s *gitLedgerStore) close() {
 
 // git runs one Git command; failures never carry Git's arguments, environment or stderr.
 func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, args ...string) ([]byte, error) {
+	output, _, err := s.gitWithFailure(ctx, network, input, args...)
+	return output, err
+}
+
+type gitFailure struct {
+	retry, ambiguous, permanent bool
+}
+
+func (s *gitLedgerStore) gitWithFailure(ctx context.Context, network bool, input []byte, args ...string) ([]byte, gitFailure, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitCommandTimeout)
 	defer cancel()
+	var timer *time.Timer
+	var ambiguous bool
+	for attempt := 0; ; attempt++ {
+		// Repeat only the same transport operation, including the original push lease.
+		output, failure, err := s.gitAttempt(ctx, network, input, args...)
+		ambiguous = ambiguous || failure.ambiguous
+		failure.ambiguous = ambiguous
+		if !failure.retry || attempt >= 3 {
+			return output, failure, err
+		}
+		delay := (250 * time.Millisecond) << attempt
+		delay += rand.N(delay) //nolint:gosec // Non-cryptographic retry jitter.
+		if timer == nil {
+			timer = time.NewTimer(delay)
+		} else {
+			timer.Reset(delay)
+		}
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, failure, err
+		case <-timer.C:
+		}
+	}
+}
+
+func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []byte, args ...string) ([]byte, gitFailure, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	output := &limitedOutput{limit: gitOutputBytes, cancel: cancel}
+	diagnostic := &boundedDiagnostic{limit: 1024 * 1024}
 	base := []string{"-c", "credential.helper=", "-c", "core.hooksPath=" + os.DevNull, "-c", "http.followRedirects=false",
 		"-c", "fetch.fsckObjects=true", "--git-dir", s.dir}
 	command := exec.CommandContext(ctx, "git", append(base, args...)...)
 	command.Env = s.baseEnv
+	command.Stderr = io.Discard
 	if network {
 		command.Env = s.networkEnv
+		command.Stderr = diagnostic
 	}
 	command.Stdin = bytes.NewReader(input)
-	command.Stdout, command.Stderr = output, io.Discard
+	command.Stdout = output
 	command.WaitDelay = time.Second
 	if err := command.Run(); err != nil || output.exceeded {
 		status := "transport"
@@ -141,9 +198,22 @@ func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, ar
 		if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 && ctx.Err() == nil && !output.exceeded {
 			status = strconv.Itoa(exitErr.ExitCode())
 		}
-		return nil, queueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
+		permanent := network && status == "128" && permanentGitFailure(diagnostic.buffer.String())
+		retry := network && status == "128" && !permanent
+		failure := gitFailure{retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
+		return nil, failure, queueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
 	}
-	return output.buffer.Bytes(), nil
+	return output.buffer.Bytes(), gitFailure{}, nil
+}
+
+func permanentGitFailure(stderr string) bool {
+	message := strings.ToLower(stderr)
+	for _, marker := range []string{"authentication failed", "permission denied", "repository not found", "could not read username", "returned error: 401", "returned error: 403", "returned error: 404", "access denied", "write access to repository not granted"} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // advertise refreshes the default branch and every advertised branch head.
@@ -474,11 +544,19 @@ func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) er
 			return queueError("repository_unavailable", "queue publication requires a readable, separate default branch")
 		}
 	}
-	if _, err := s.git(ctx, true, nil, "push", "--quiet", "--porcelain", "--force-with-lease="+ref+":"+expected, s.remote, sha+":"+ref); err != nil {
-		// Classify a proven race only; an unknown or lost push response stays
-		// ambiguous so the caller recovers the original stable request.
+	if _, failure, err := s.gitWithFailure(ctx, true, nil, "push", "--quiet", "--porcelain", "--force-with-lease="+ref+":"+expected, s.remote, sha+":"+ref); err != nil {
+		if failure.permanent {
+			return err
+		}
+		// Resolve a lost response only when the desired change is visible;
+		// otherwise classify a proven race or keep the failure ambiguous.
 		if advertiseErr := s.advertise(ctx); advertiseErr != nil {
 			return advertiseErr
+		}
+		// A lost response followed by a failed lease retry can still leave the
+		// requested change in place. An unchanged request proves nothing.
+		if failure.ambiguous && sha != expected && s.advertised[ref] == sha {
+			return nil
 		}
 		if s.advertised[ref] != expected {
 			return errLedgerConflict

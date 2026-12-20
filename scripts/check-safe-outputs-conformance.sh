@@ -387,9 +387,9 @@ check_handler_registration
 echo "Running IMP-002: Permission Computation Accuracy..."
 check_permission_computation() {
     # Check if permission computation file exists and is well-formed
-    if [ -f "pkg/workflow/safe_outputs_permissions.go" ]; then
+    if [ -f "pkg/workflow/safeoutputs/safe_outputs_permissions.go" ]; then
         # Basic check that it defines ComputePermissionsForSafeOutputs
-        if grep -q "ComputePermissionsForSafeOutputs" "pkg/workflow/safe_outputs_permissions.go"; then
+        if grep -q "ComputePermissionsForSafeOutputs" "pkg/workflow/safeoutputs/safe_outputs_permissions.go"; then
             log_pass "IMP-002: Permission computation function exists"
         else
             log_high "IMP-002: Permission computation function not found"
@@ -1825,7 +1825,7 @@ check_add_comment_status_target
 echo "Running TYPE-006: push_to_pull_request_branch base-branch Parameter..."
 check_push_to_pr_branch_base_branch() {
     local handler="actions/setup/js/push_to_pull_request_branch.cjs"
-    local go_config="pkg/workflow/push_to_pull_request_branch.go"
+    local go_config="pkg/workflow/safeoutputs/push_to_pull_request_branch.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.22.0): push_to_pull_request_branch MUST support a
@@ -1908,8 +1908,8 @@ check_git_hang_safety
 echo "Running TYPE-008: create_check_run Handler and Dual-Permission Profile..."
 check_create_check_run_handler() {
     local handler="actions/setup/js/create_check_run.cjs"
-    local go_config="pkg/workflow/create_check_run.go"
-    local handler_registry="pkg/workflow/safe_outputs_handler_registry_workflow.go"
+    local go_config="pkg/workflow/safeoutputs/create_check_run.go"
+    local handler_registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_workflow.go"
     local failed=0
 
     # Per spec Section 7.3 (v1.23.0): create_check_run handler must exist
@@ -1976,7 +1976,7 @@ echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
     local go_config="pkg/workflow/model/safe_outputs.go"
     local tools_json="actions/setup/js/safe_outputs_tools.json"
-    local handler_registry="pkg/workflow/safe_outputs_handler_registry_comments.go"
+    local handler_registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_comments.go"
     local failed=0
 
     # Per spec Section 7.1 (v1.24.0): discussions:write permission is opt-in for add_comment.
@@ -2070,7 +2070,7 @@ check_wildcard_target_requirements
 echo "Running TYPE-011: close_entity allow-body Enforcement..."
 check_close_entity_allow_body() {
     local helpers_file="actions/setup/js/close_entity_helpers.cjs"
-    local go_tools_gen="pkg/workflow/safe_outputs_tools_generation.go"
+    local go_tools_gen="pkg/workflow/safeoutputs/metadata.go"
     local failed=0
 
     # Per spec Section 7.3 (close_issue, close_discussion): When allow-body: false is configured:
@@ -2186,7 +2186,7 @@ check_fork_backed_pr_semantics() {
     local compiler_head_app_files=(
         "$compiler_job"
         "pkg/workflow/compiler_safe_outputs_job_conditions.go"
-        "pkg/workflow/safe_outputs_handler_registry_pull_requests.go"
+        "pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     )
     if [ -f "$compiler_job" ]; then
         if ! grep -qE "HeadGitHubApp|head.github.app|headGithubApp" "${compiler_head_app_files[@]}" 2>/dev/null; then
@@ -2427,7 +2427,7 @@ echo "Running TYPE-014: Protected-File Exact-Path Exclusions..."
 check_protected_file_exact_path_exclusions() {
     local helpers="actions/setup/js/manifest_file_helpers.cjs"
     local patch_paths="actions/setup/js/patch_path_helpers.cjs"
-    local config_go="pkg/workflow/safe_outputs_config_generation.go"
+    local config_go="pkg/workflow/safeoutputs/runtime.go"
     local failed=0
 
     if [ ! -f "$config_go" ] || ! grep -qE "func splitProtectedFilesExcludes" "$config_go" || ! sed -n '/^func splitProtectedFilesExcludes/,/^}/p' "$config_go" | grep -qE 'CutPrefix\(exclude, "/"\)'; then
@@ -3228,17 +3228,26 @@ check_issue_relationship_authorization
 # safe-outputs.dispatch-repository.<tool>.github-token overrides.
 echo "Running SEC-012: Handler Tokens and Global App Permissions..."
 check_handler_token_global_app_exclusion() {
-    local perms="pkg/workflow/safe_outputs_permissions.go"
+    local perms="pkg/workflow/safeoutputs/safe_outputs_permissions.go"
+    local handlers="pkg/workflow/safeoutputs/safe_outputs_access.go"
+    local rules="pkg/workflow/safeoutputs/access.go"
     local dispatch_handler="actions/setup/js/dispatch_repository.cjs"
     local failed=0
 
-    if [ ! -f "$perms" ]; then
-        log_high "SEC-012: Safe outputs permission computation missing: $perms"
+    if [ ! -f "$perms" ] || [ ! -f "$handlers" ] || [ ! -f "$rules" ]; then
+        log_high "SEC-012: Safe outputs permission computation missing"
         return
     fi
 
+    if ! grep -qF 'target = SharedApp' "$perms" ||
+        ! sed -n '/case SharedApp:/,/default:/p' "$rules" | grep -qE '^[[:space:]]*return !ownApp && !explicitToken$'; then
+        log_high "SEC-012: Shared App grants must exclude both handler Apps and explicit tokens"
+        failed=1
+    fi
+
     # GP5b rule 1: handler github-token overrides are excluded from the global App mint
-    if ! grep -qE 'getHandlerGitHubToken\(safeOutputs, handler\.StructField\) != ""' "$perms"; then
+    if ! grep -qF 'HandlerGrants(safeOutputs, target)' "$perms" ||
+        ! sed -n '/^func HandlerGrants(/,/^}/p' "$handlers" | grep -qF '!target.Includes(brokered, base.GitHubApp != nil, base.GitHubToken != "")'; then
         log_high "SEC-012: Handler github-token overrides are not excluded from the global App mint (GP5b rule 1)"
         failed=1
     fi
@@ -3247,7 +3256,9 @@ check_handler_token_global_app_exclusion() {
     # Excluding them is only safe when the runtime handler actually authenticates each tool with
     # its own per-tool credential (GP5b rule 4: an override alone MUST NOT remove permissions for
     # an operation that still uses the global credential), so both sides are checked.
-    if ! sed -n '/^func computeDispatchRepositoryPermissions/,/^}/p' "$perms" | grep -qE 'tool\.GitHubToken != ""'; then
+    if ! grep -qF 'DispatchPermissions(safeOutputs, target)' "$perms" ||
+        ! grep -qF 'DispatchToolPermissions(config, tool, target)' "$rules" ||
+        ! sed -n '/^func DispatchToolPermissions(/,/^}/p' "$rules" | grep -qF '!target.Includes(config.TokenBroker, tool.GitHubApp != nil, tool.GitHubToken != "")'; then
         log_high "SEC-012: dispatch-repository.<tool>.github-token overrides still contribute to the global App mint (GP5b rule 1)"
         failed=1
     fi
@@ -3571,7 +3582,7 @@ echo "Running TYPE-020: merge_pull_request Protected Changed Files..."
 check_merge_pull_request_protected_files() {
     local handler="actions/setup/js/merge_pull_request.cjs"
     local go_config="pkg/workflow/merge_pull_request.go"
-    local registry="pkg/workflow/safe_outputs_handler_registry_pull_requests.go"
+    local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
     local failed=0
 
     if [ ! -f "$handler" ]; then
@@ -3740,8 +3751,8 @@ check_imported_config_precedence
 # enabled and a body is supplied.
 echo "Running TYPE-021: update_issue Workflow-Configured Body Operation..."
 check_update_issue_default_operation() {
-    local go_config="pkg/workflow/update_issue.go"
-    local registry="pkg/workflow/safe_outputs_handler_registry_issues.go"
+    local go_config="pkg/workflow/safeoutputs/update_issue.go"
+    local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_issues.go"
     local schema="pkg/parser/schemas/main_workflow_schema.json"
     local handler="actions/setup/js/update_issue.cjs"
     local helpers="actions/setup/js/update_entity_helpers.cjs"
@@ -3812,7 +3823,9 @@ check_update_issue_default_operation
 echo "Running SEC-014: Fail-Closed Safe-Output Invocation Authorization..."
 check_safe_output_invocation_authorization() {
     local spec="docs/src/content/docs/specs/safe-outputs-specification.md"
-    local compiler="pkg/workflow/safe_outputs_authorization.go"
+    local compiler="pkg/workflow/safeoutputs/safe_outputs_authorization.go"
+    local rules="pkg/workflow/safeoutputs/authorization.go"
+    local parser="pkg/workflow/safeoutputs/base.go"
     local client="actions/setup/js/safe_output_authorization.cjs"
     local gate="actions/setup/js/safe_output_authorization_gate.cjs"
     local correlation="actions/setup/js/service_correlation.cjs"
@@ -3825,7 +3838,7 @@ check_safe_output_invocation_authorization() {
         log_high "SEC-014: Specification is missing the safe-output invocation authorization section"
         failed=1
     fi
-    for f in "$compiler" "$client" "$gate" "$correlation"; do
+    for f in "$compiler" "$rules" "$parser" "$client" "$gate" "$correlation"; do
         if [ ! -f "$f" ]; then
             log_critical "SEC-014: Safe-output authorization implementation file missing: $f"
             failed=1
@@ -3841,15 +3854,15 @@ check_safe_output_invocation_authorization() {
     fi
 
     # Compiler: HTTPS-only endpoint without credentials/query/fragment, conflicts fail compilation, builtin exemption
-    if ! grep -qF 'u.Scheme != "https"' "$compiler" || ! grep -qF 'u.User != nil' "$compiler" || ! grep -qF 'u.Fragment != ""' "$compiler"; then
+    if ! grep -qF 'u.Scheme != "https"' "$parser" || ! grep -qF 'u.User != nil' "$parser" || ! grep -qF 'u.Fragment != ""' "$parser"; then
         log_critical "SEC-014: Compiler does not reject non-HTTPS authorization endpoints or endpoints with credentials/fragments"
         failed=1
     fi
-    if ! grep -qF 'conflicting safe-outputs authorization authorities across imports' "$compiler" || ! grep -qF 'local authorization conflicts with inherited global authority' "$compiler"; then
+    if ! grep -qF 'conflicting safe-outputs authorization authorities across imports' "$compiler" || ! grep -qF 'local authorization conflicts with inherited global authority' "$rules"; then
         log_critical "SEC-014: Conflicting global/local/imported authorization authorities do not fail compilation"
         failed=1
     fi
-    if ! grep -qF 'builtin-exempt' "$compiler"; then
+    if ! grep -qF 'builtin-exempt' "$rules"; then
         log_high "SEC-014: Builtin diagnostics are not classified separately from global authorization inheritance"
         failed=1
     fi
@@ -4261,8 +4274,8 @@ check_issue_intent_opt_in
 echo "Running TYPE-025: create_project_status_update Default Max..."
 check_project_status_update_default_max() {
     local failed=0
-    if ! grep -qF 'config.Max = defaultIntStr(1)' pkg/workflow/create_project_status_update.go 2>/dev/null ||
-        ! grep -qF 'c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/create_project_status_update.go 2>/dev/null; then
+    if ! grep -qF 'config.Max = DefaultIntStr(1)' pkg/workflow/safeoutputs/create_project_status_update.go 2>/dev/null ||
+        ! grep -qF 'ParseBase(configMap, &config.BaseSafeOutputConfig, 1)' pkg/workflow/safeoutputs/create_project_status_update.go 2>/dev/null; then
         log_medium "TYPE-025: Config parser does not default create-project-status-update max to 1"
         failed=1
     fi
@@ -4673,7 +4686,7 @@ check_fresh_review_snapshot() {
     fi
 
     # RFS-001: opt-in configuration for both review handlers
-    for cfg in pkg/workflow/create_pr_review_comment.go pkg/workflow/submit_pr_review.go; do
+    for cfg in pkg/workflow/safeoutputs/create_pr_review_comment.go pkg/workflow/safeoutputs/submit_pr_review.go; do
         if [ ! -f "$cfg" ] || ! grep -q 'require-fresh-snapshot' "$cfg"; then
             log_medium "TYPE-029: $cfg does not parse require-fresh-snapshot (RFS-001)"
             failed=1

@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // ValidateSafeOutputAuthorization validates a literal authority without acquiring credentials.
 func ValidateSafeOutputAuthorization(endpoint, audience string) error {
-	_, err := parseSafeOutputAuthorization(map[string]any{"endpoint": endpoint, "audience": audience})
+	_, err := safeoutputs.ParseAuthorization(map[string]any{"endpoint": endpoint, "audience": audience})
 	return err
 }
 
@@ -28,7 +29,7 @@ func parseRepoSafeOutputAuthorization(raw json.RawMessage) (*SafeOutputAuthoriza
 	if value == nil {
 		return nil, errors.New("safe_output_authorization must be true or an endpoint/audience object")
 	}
-	config, err := parseSafeOutputAuthorization(value)
+	config, err := safeoutputs.ParseAuthorization(value)
 	if err != nil {
 		return nil, fmt.Errorf("safe_output_authorization: %w", err)
 	}
@@ -45,7 +46,7 @@ func (c *Compiler) applyRepoSafeOutputAuthorization(data *WorkflowData) error {
 	if repo == nil || repo.SafeOutputAuthorization == nil || data.SafeOutputs == nil {
 		return nil
 	}
-	if !sameSafeOutputAuthority(repo.SafeOutputAuthorization, data.SafeOutputs.Authorization) {
+	if !safeoutputs.CompatibleAuthorities(repo.SafeOutputAuthorization, data.SafeOutputs.Authorization) {
 		return errors.New("safe-outputs authorization conflicts with aw.json safe_output_authorization")
 	}
 	if data.SafeOutputs.Authorization == nil {

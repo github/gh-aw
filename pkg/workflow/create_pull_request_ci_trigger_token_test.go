@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -291,7 +293,7 @@ This workflow tests that GH_AW_CI_TRIGGER_TOKEN is omitted when disabled.
 			assert.NotContains(t, lockContentStr, "GH_AW_CI_TRIGGER_TOKEN",
 				"GH_AW_CI_TRIGGER_TOKEN should not appear anywhere in the lock file when disabled")
 
-			manifest, err := ExtractGHAWManifestFromLockFile(lockContentStr)
+			manifest, err := lockmanifest.Extract(lockContentStr)
 			require.NoError(t, err)
 			require.NotNil(t, manifest)
 			assert.NotContains(t, manifest.Secrets, "secrets.GH_AW_CI_TRIGGER_TOKEN",

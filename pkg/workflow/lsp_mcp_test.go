@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -161,7 +163,7 @@ func TestLSPMCPRefactorOptIn(t *testing.T) {
 			assert.Equal(t, tt.writable, *readLSPMCPPolicy(t, agent).MutationsAllowed)
 			assert.Equal(t, tt.writable, strings.Contains(agent, `_WORKSPACE}:/workspace:rw"`))
 			assert.Equal(t, tt.writable, strings.Contains(agent, `"refactor"`))
-			manifest, err := ExtractGHAWManifestFromLockFile(lock)
+			manifest, err := lockmanifest.Extract(lock)
 			require.NoError(t, err)
 			require.NotNil(t, manifest)
 			var advertisedTools []string
@@ -513,10 +515,10 @@ Inspect symbols.
 	assert.Contains(t, agent, "https://example.com/mcp")
 	assert.NotContains(t, agent, "Snapshot source for LSP MCP")
 
-	manifest, err := ExtractGHAWManifestFromLockFile(lock)
+	manifest, err := lockmanifest.Extract(lock)
 	require.NoError(t, err)
 	require.NotNil(t, manifest)
-	assert.Contains(t, manifest.MCPServers, GHAWManifestMCPServer{Name: "lsp", Tools: []string{"search_custom"}})
+	assert.Contains(t, manifest.MCPServers, lockmanifest.MCPServer{Name: "lsp", Tools: []string{"search_custom"}})
 }
 
 func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {

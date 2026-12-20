@@ -3,10 +3,10 @@
 package workflow
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,18 +24,18 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			}
 			host := NewCompiler()
 			compiler := withTestJobs(host)
-			pr := host.parseCreatePullRequestsConfig(map[string]any{
+			pr := decodedConfig(map[string]any{
 				"create-pull-request": map[string]any{
 					"github-token": "${{ secrets.AUTHOR_TOKEN }}", "target-repo": "upstream/project",
 					"head-repo": "fork/project", "review": reviewMap,
 				},
-			})
+			}).CreatePullRequests
 			require.NotNil(t, pr.Review)
 			cfg := &SafeOutputsConfig{CreatePullRequests: pr}
 			require.NoError(t, validateCreatePullRequestReview(cfg))
 			handler := runtimeSafeOutputBuilder("create_pull_request")(cfg)
-			reviewToken := handler["review"].(map[string]any)["github-token"].(templatableJSONExpression)
-			assert.Equal(t, wrapExpressionWithToJSON(expected), reviewToken.expr)
+			reviewToken := handler["review"].(map[string]any)["github-token"].(interface{ ExpressionText() string })
+			assert.Equal(t, safeoutputs.WrapExpressionWithToJSON(expected), reviewToken.ExpressionText())
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", handler["github-token"])
 			checkoutToken, _ := resolvePRCheckoutToken(cfg, nil)
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", checkoutToken)
@@ -44,9 +44,9 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			require.NoError(t, err)
 			assert.NotContains(t, agentConfig, expected)
 			assert.NotContains(t, agentConfig, `"review"`)
-			configJSON, err := marshalSafeOutputsConfig(map[string]any{"create_pull_request": handler})
+			configJSON, err := safeoutputs.MarshalSafeOutputsConfig(map[string]any{"create_pull_request": handler})
 			require.NoError(t, err)
-			assert.Contains(t, string(configJSON), `"github-token":`+wrapExpressionWithToJSON(expected))
+			assert.Contains(t, string(configJSON), `"github-token":`+safeoutputs.WrapExpressionWithToJSON(expected))
 			steps := strings.Join(compiler.buildPreambleTokenSteps(data, map[string]string{}), "")
 			if useApp {
 				assert.Contains(t, steps, "id: create-pull-request-review-app-token")
@@ -63,25 +63,9 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			}
 			var trustedSteps []string
 			compiler.addHandlerManagerConfigEnvVar(&trustedSteps, data)
-			assert.Contains(t, strings.Join(trustedSteps, ""), wrapExpressionWithToJSON(expected))
+			assert.Contains(t, strings.Join(trustedSteps, ""), safeoutputs.WrapExpressionWithToJSON(expected))
 		})
 	}
-}
-
-func TestCreatePullRequestReviewTokenJSONEncoding(t *testing.T) {
-	cfg := &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
-		Review: &CreatePullRequestReviewConfig{GitHubToken: "${{ secrets.REVIEW_TOKEN }}"},
-	}}
-	raw, err := marshalSafeOutputsConfig(map[string]any{"create_pull_request": runtimeSafeOutputBuilder("create_pull_request")(cfg)})
-	require.NoError(t, err)
-	token := "quote\" slash\\ newline\n"
-	encoded, err := json.Marshal(token)
-	require.NoError(t, err)
-	rendered := strings.ReplaceAll(string(raw), "${{ toJSON(secrets.REVIEW_TOKEN) }}", string(encoded))
-	var decoded map[string]any
-	require.NoError(t, json.Unmarshal([]byte(rendered), &decoded))
-	review := decoded["create_pull_request"].(map[string]any)["review"].(map[string]any)
-	assert.Equal(t, token, review["github-token"])
 }
 
 func TestCreatePullRequestReviewValidation(t *testing.T) {

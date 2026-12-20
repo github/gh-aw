@@ -52,6 +52,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var mcpGatewayConfigLog = logger.New("workflow:mcp_gateway_config")
@@ -192,7 +193,7 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 	// slightly late. GitHub Actions expressions (non-numeric strings) fall back to the default.
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
 	if run.ToolsStartupTimeout() != "" {
-		if n := templatableIntValue(new(run.ToolsStartupTimeout())); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(new(run.ToolsStartupTimeout())); n > 0 {
 			startupTimeout = n
 		}
 	}

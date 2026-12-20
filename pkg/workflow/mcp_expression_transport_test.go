@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,7 +16,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,7 +56,7 @@ func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
 	assert.Contains(t, compiled, `if: always() && steps.azure-mcp-oidc.outputs.token-dir != ''`)
 	assert.Contains(t, compiled, `"AZURE_TOKEN_CREDENTIALS": "WorkloadIdentityCredential"`)
 	assert.Contains(t, example, `entrypointArgs: ["--read-only", "--tool", "subscription_list", "--tool", "group_list"]`)
-	placeholder, env := replaceMCPExpressions("${{ steps.azure-mcp-oidc.outputs.token-dir }}", false)
+	placeholder, env := mcpconfig.ReplaceExpressions("${{ steps.azure-mcp-oidc.outputs.token-dir }}", false)
 	require.Len(t, env, 1)
 	assert.Contains(t, compiled, placeholder+`:/run/azure-oidc:ro`)
 	for key := range env {
@@ -205,7 +204,7 @@ Inspect configured tools.
 				"${{ github.run_id }}",
 				"${{ secrets.MCP_TOKEN }}",
 			} {
-				placeholder, env := replaceMCPExpressions(expression, false)
+				placeholder, env := mcpconfig.ReplaceExpressions(expression, false)
 				assert.Contains(t, run, placeholder)
 				for name, value := range env {
 					assert.Equal(t, value, bindings[name])
@@ -232,12 +231,12 @@ Inspect configured tools.
 
 func TestMCPNormalizeLegacyShellReferences(t *testing.T) {
 	assert.Equal(t, `http://host.docker.internal:\${GH_AW_MCP_ENV_GH_AW_MCP_SCRIPTS_PORT}`,
-		normalizeMCPShellReferences("http://host.docker.internal:$GH_AW_MCP_SCRIPTS_PORT"))
+		mcpconfig.NormalizeShellReferences("http://host.docker.internal:$GH_AW_MCP_SCRIPTS_PORT"))
 	assert.Equal(t, `\${GH_AW_MCP_ENV_GITHUB_WORKSPACE}/\${GH_AW_MCP_ENV_RUNNER_TEMP}`,
-		normalizeMCPShellReferences("${GITHUB_WORKSPACE}/$RUNNER_TEMP"))
-	assert.Equal(t, `\${TOKEN}`, normalizeMCPShellReferences(`\${TOKEN}`))
-	assert.Equal(t, `$TOKEN`, normalizeMCPShellReferences(`\$TOKEN`))
-	command := exec.Command("bash", "-c", "cat <<EOF\n"+marshalMCPHeredocString(normalizeMCPShellReferences(`\$TOKEN`))+"\nEOF")
+		mcpconfig.NormalizeShellReferences("${GITHUB_WORKSPACE}/$RUNNER_TEMP"))
+	assert.Equal(t, `\${TOKEN}`, mcpconfig.NormalizeShellReferences(`\${TOKEN}`))
+	assert.Equal(t, `$TOKEN`, mcpconfig.NormalizeShellReferences(`\$TOKEN`))
+	command := exec.Command("bash", "-c", "cat <<EOF\n"+marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(`\$TOKEN`))+"\nEOF")
 	command.Env = append(os.Environ(), "TOKEN=must-not-expand")
 	output, err := command.Output()
 	require.NoError(t, err)
@@ -245,23 +244,7 @@ func TestMCPNormalizeLegacyShellReferences(t *testing.T) {
 	require.NoError(t, json.Unmarshal(output, &decoded))
 	assert.Equal(t, "$TOKEN", decoded)
 	placeholder := `\${GH_AW_MCP_EXPR_` + strings.Repeat("A", 64) + "}"
-	assert.Equal(t, placeholder, normalizeMCPShellReferences(placeholder))
-}
-
-func TestMCPExpressionBindingNormalization(t *testing.T) {
-	config := &parser.RegistryMCPServerConfig{
-		Headers: map[string]string{"X-Spaced": "${{ github.ref }}", "X-Compact": "${{github.ref}}"},
-		Env:     map[string]string{"SPACED": "${{  github.ref  }}", "COMPACT": "${{github.ref}}"},
-	}
-	placeholder, expected := replaceMCPExpressions("${{ github.ref }}", false)
-	for range 100 {
-		assert.Equal(t, expected, collectMCPConfigExpressionBindings(config))
-	}
-	for _, expression := range []string{"${{github.ref}}", "${{  github.ref  }}", "${{\tgithub.ref\t}}"} {
-		actualPlaceholder, actual := replaceMCPExpressions(expression, false)
-		assert.Equal(t, placeholder, actualPlaceholder)
-		assert.Equal(t, expected, actual)
-	}
+	assert.Equal(t, placeholder, mcpconfig.NormalizeShellReferences(placeholder))
 }
 
 func TestMCPExpressionMountAllowlistUsesTransport(t *testing.T) {
@@ -276,7 +259,7 @@ func TestMCPExpressionMountAllowlistUsesTransport(t *testing.T) {
 	command := exec.Command("bash", "-c", `printf '%s' "`+roots+`"`)
 	command.Env = os.Environ()
 	value := "/srv/\"$(printf executed)`printf also-executed`"
-	_, bindings := replaceMCPExpressions(expression, false)
+	_, bindings := mcpconfig.ReplaceExpressions(expression, false)
 	for name := range bindings {
 		command.Env = append(command.Env, name+"="+value)
 	}
@@ -297,8 +280,8 @@ func TestMCPMixedLegacyExpressions(t *testing.T) {
 		{"${{ env.MCP_TOKEN }}:${GITHUB_RUN_ID}", "token:123"},
 	} {
 		t.Run(test.value, func(t *testing.T) {
-			rendered, bindings := replaceMCPExpressions(test.value, true)
-			command := exec.Command("bash", "-c", "cat <<EOF\n"+marshalMCPHeredocString(normalizeMCPShellReferences(rendered))+"\nEOF")
+			rendered, bindings := mcpconfig.ReplaceExpressions(test.value, true)
+			command := exec.Command("bash", "-c", "cat <<EOF\n"+marshalMCPHeredocString(mcpconfig.NormalizeShellReferences(rendered))+"\nEOF")
 			output, err := command.Output()
 			require.NoError(t, err)
 			command = nodejstest.Command(t, nodejstest.Fixture(t, "mcp_expression_transport_mcp_mixed_legacy_expressions.cjs"))
@@ -323,18 +306,6 @@ func TestMCPMixedLegacyExpressions(t *testing.T) {
 			require.NoError(t, json.Unmarshal(resolved, &decoded))
 			assert.Equal(t, test.want, decoded)
 		})
-	}
-}
-
-func TestMCPExpressionBindingsUseFullDigest(t *testing.T) {
-	for _, expression := range []string{"github.ref", "steps.setup.outputs.port", "format('{0}: {1}', github.ref, steps.setup.outputs.port)"} {
-		full := "${{ " + expression + " }}"
-		placeholder, bindings := replaceMCPExpressions(full, false)
-		name := fmt.Sprintf("%s%X", mcpExpressionEnvPrefix, sha256.Sum256([]byte(expression)))
-		require.Len(t, bindings, 1)
-		assert.Equal(t, full, bindings[name])
-		assert.Equal(t, `\${`+name+"}", placeholder)
-		assert.Len(t, name, len(mcpExpressionEnvPrefix)+64)
 	}
 }
 

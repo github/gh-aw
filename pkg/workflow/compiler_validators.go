@@ -257,7 +257,7 @@ func isUnsupportedDaybreakBlueVersion(version string) bool {
 // permission requirement, and dispatch/call-workflow configurations.
 // workflowPermissions is the *Permissions value returned by validatePermissions.
 func (c *compilerInputs) validateToolConfiguration(engines engineBinding, workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
-	if !c.dryRun && explicitlyDisablesAuthorizationOIDC(workflowData.SafeOutputs) {
+	if !c.dryRun && safeoutputs.ExplicitlyDisablesAuthorizationOIDC(workflowData.SafeOutputs) {
 		err := errors.New("safe-output authorization requires id-token: write; remove safe-outputs.id-token: none")
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -351,8 +351,8 @@ func (c *compilerInputs) validateCoreToolConfiguration(engines engineBinding, wo
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs required authors", validateFn: func() error { return validateSafeOutputsRequiredAuthors(workflowData.SafeOutputs) }},
-		{logMessage: "Validating safe-outputs max fields", validateFn: func() error { return validateSafeOutputsMax(workflowData.SafeOutputs) }},
-		{logMessage: "Validating request-continuation authorization", validateFn: func() error { return validateRequestContinuationAuthorization(workflowData.SafeOutputs) }},
+		{logMessage: "Validating safe-outputs max fields", validateFn: func() error { return safeoutputs.ValidateSafeOutputsMax(workflowData.SafeOutputs) }},
+		{logMessage: "Validating request-continuation authorization", validateFn: func() error { return safeoutputs.ValidateRequestContinuationAuthorization(workflowData.SafeOutputs) }},
 		{logMessage: "Validating steering issue configuration", validateFn: func() error { return validateSteeringIssue(workflowData) }},
 		{logMessage: "Validating safe-outputs data schema", validateFn: func() error { return safeoutputs.ValidateDataSchema(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs samples entries against MCP tool schemas", validateFn: func() error { return validateSafeOutputsSamples(workflowData.SafeOutputs) }},
@@ -633,7 +633,7 @@ func hasIssueIntentEnabled(w *WorkflowData) bool {
 	if so.SetIssueField != nil {
 		toggles = append(toggles, so.SetIssueField.IssueIntent)
 	}
-	return slices.ContainsFunc(toggles, issueIntentRequired)
+	return slices.ContainsFunc(toggles, safeoutputs.IssueIntentRequired)
 }
 
 func hasWebhookSubscriptionEvent(workflowData *WorkflowData, event string) bool {
@@ -1107,7 +1107,7 @@ func (c *compilerInputs) emitSamplesCoverageWarnings(workflowData *WorkflowData,
 	if workflowData == nil || !c.effectiveUseSamples(workflowData) {
 		return
 	}
-	missing := safeOutputsMissingSamples(workflowData.SafeOutputs)
+	missing := safeoutputs.SafeOutputsMissingSamples(workflowData.SafeOutputs)
 	if len(missing) == 0 {
 		return
 	}

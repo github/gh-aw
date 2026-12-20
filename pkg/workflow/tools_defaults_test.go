@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,7 +74,7 @@ func TestEffectiveToolProjections(t *testing.T) {
 	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(data))
 	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(data)["bash"])
 	require.Equal(t, []string{"docs", "github"}, gatewaySetupServers(data).names)
-	require.Equal(t, []GHAWManifestMCPServer{
+	require.Equal(t, []lockmanifest.MCPServer{
 		{Name: "docs", Tools: []string{"search"}},
 		{Name: "github", Tools: []string{"issue_read"}, ToolsSource: "allowed"},
 		{Name: "web-fetch", Tools: []string{"web_fetch"}},

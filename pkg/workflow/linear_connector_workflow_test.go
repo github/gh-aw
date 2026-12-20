@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -80,7 +81,7 @@ func TestLinearConnectorWorkflowCompilation(t *testing.T) {
 	require.Equal(t, []string{"add-comment", "create-issue", "update-issue"}, config.SafeOutputs.SafeOutputNames())
 	require.Nil(t, data.SafeOutputs.CreateIssues)
 	require.Equal(t, "false", *data.SafeOutputs.ReportIncomplete.CreateIssue)
-	require.Empty(t, computePermissionsForSafeOutputs(data.SafeOutputs, false).Permissions)
+	require.Empty(t, safeoutputs.PermissionsForTarget(data.SafeOutputs, false).Permissions)
 	data.SafeOutputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"}
 	require.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(data, map[string]string{}))
 	output, err := compiler.CompileToYAML(data, path)

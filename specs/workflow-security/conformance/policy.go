@@ -3,11 +3,11 @@ package conformance
 import (
 	"slices"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
-func effectivePolicy(doc document, profile string) (*workflow.GHAWManifestDetectionPolicy, []string) {
-	required := &workflow.GHAWManifestDetectionPolicy{Mode: "enabled"}
+func effectivePolicy(doc document, profile string) (*lockmanifest.DetectionPolicy, []string) {
+	required := &lockmanifest.DetectionPolicy{Mode: "enabled"}
 	if profile != "compiled" {
 		return required, nil
 	}
@@ -26,7 +26,7 @@ func effectivePolicy(doc document, profile string) (*workflow.GHAWManifestDetect
 	return doc.Policy, nil
 }
 
-func checkGraph(doc document, policy *workflow.GHAWManifestDetectionPolicy) []string {
+func checkGraph(doc document, policy *lockmanifest.DetectionPolicy) []string {
 	var violations []string
 	required := []string{"activation", "agent", "safe_outputs"}
 	prerequisites := map[string][]string{"agent": {"activation"}, "safe_outputs": {"agent"}}
@@ -58,7 +58,7 @@ func checkGraph(doc document, policy *workflow.GHAWManifestDetectionPolicy) []st
 	return violations
 }
 
-func checkDetectionGate(doc document, policy *workflow.GHAWManifestDetectionPolicy) []string {
+func checkDetectionGate(doc document, policy *lockmanifest.DetectionPolicy) []string {
 	if policy.Mode == "disabled" {
 		return nil
 	}

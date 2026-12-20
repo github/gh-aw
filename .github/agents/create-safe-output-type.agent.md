@@ -9,7 +9,7 @@ This guide covers adding a new safe output type to process AI agent outputs in J
 
 ## Implementation Steps
 
-Register each built-in handler once in the typed table in `pkg/workflow/safe_output_handlers.go`. Its row owns config decoding, limits, permissions, runtime configuration, and prompt metadata. The coverage test checks authored config fields and embedded static MCP tool schemas against this table.
+Register each built-in handler once in the private typed table in `pkg/workflow/safeoutputs/safe_output_handlers.go`. Its row owns config decoding, limits, permissions, runtime configuration, and prompt metadata. The coverage test checks authored config fields and embedded static MCP tool schemas against this table.
 
 Custom safe jobs, inline scripts, and custom actions use their own extension paths. Dispatch and call handlers register runtime configuration in the table, but generate their per-target MCP tools separately.
 
@@ -216,11 +216,11 @@ case "your-new-type":
 
 **Patterns**: Check required fields first, use `sanitizeContent()` for strings, use validation helpers for numbers, continue loop on errors.
 
-### 6. Register the Built-in Handler (`pkg/workflow/safe_output_handlers.go`)
+### 6. Register the Built-in Handler (`pkg/workflow/safeoutputs/safe_output_handlers.go`)
 
 Add the config field to `SafeOutputsConfig` and bind it to a typed row with its canonical YAML key, MCP tool name, and parser. Register that row in `builtinSafeOutputHandlers` with `orderedSafeOutput`: use a unique positive `maxOrder` and, for prompt-listed tools, a unique nonzero `promptOrder`. Use `0` for `promptOrder` when the tool is not prompt-listed. Preserve the relative order of existing handlers.
 
-The compiler derives static tool enablement from the row. Do not add a per-handler tool filter.
+Keep the decoder, settings builder and their tests in `pkg/workflow/safeoutputs`. Run `go test ./pkg/workflow/safeoutputs` to check the registration. Do not add a compiler-side filter or register custom or per-target tools.
 
 ### 7. Create Handler Implementation (`actions/setup/js/your_new_type.cjs`)
 
@@ -492,14 +492,14 @@ type YourNewTypeConfig struct {
 
 ```go
 // parseYourNewTypeConfig handles your-new-type configuration
-func (c *Compiler) parseYourNewTypeConfig(outputMap map[string]any) *YourNewTypeConfig {
+func (c *safeOutputDecoder) parseYourNewTypeConfig(outputMap map[string]any) *YourNewTypeConfig {
 	if configData, exists := outputMap["your-new-type"]; exists {
 		yourNewTypeConfig := &YourNewTypeConfig{}
 		yourNewTypeConfig.Max = 1 // Default max is 1
 
 		if configMap, ok := configData.(map[string]any); ok {
 			// Parse common base fields
-			c.parseBaseSafeOutputConfig(configMap, &yourNewTypeConfig.BaseSafeOutputConfig)
+			safeoutputs.ParseBase(configMap, &yourNewTypeConfig.BaseSafeOutputConfig, 1)
 
 			// Parse custom fields
 			yourNewTypeConfig.CustomOption = ParseStringFromConfig(configMap, "custom-option")
@@ -598,7 +598,7 @@ const STANDALONE_STEP_TYPES = new Set([
 **Parsers**:
 - `ParseStringFromConfig()` - Parse string field
 - `ParseTargetConfig()` - Parse target/target-repo
-- `parseBaseSafeOutputConfig()` - Parse base fields
+- `safeoutputs.ParseBase()` - Parse base fields
 
 **Handler Helpers** (in `actions/setup/js/`):
 - `load_agent_output.cjs` - Load and parse agent output

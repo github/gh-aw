@@ -19,7 +19,7 @@ case "$1" in
     cat "$MOCK_DIGESTS"
     ;;
   tag)
-    [[ "${MOCK_TAG_FAIL:-}" != 1 ]]
+    [[ "${MOCK_TAG_FAIL:-}" != 1 && ( "${MOCK_TAG_FAIL:-}" != busybox || "$3" != busybox:latest ) ]]
     ;;
   pull)
     [[ "${MOCK_PULL_FAIL:-}" != 1 ]]
@@ -103,4 +103,71 @@ for policy in '' sometimes; do
   fi
   [[ ! -s "$DOCKER_LOG" ]]
 done
-echo "Local-only Docker image tests passed"
+probe="mirror.gcr.io/library/busybox:latest@sha256:$a"
+mirror="$probe"
+: > "$DOCKER_LOG"
+GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" "$probe" > "$WORKDIR/output" 2>&1
+grep -Fxq "pull --quiet $mirror" "$DOCKER_LOG"
+grep -Fxq "tag $mirror busybox:latest" "$DOCKER_LOG"
+[[ $(grep -c '^pull ' "$DOCKER_LOG") == 1 ]]
+
+# Ordinary BusyBox consumers keep their original registry, and custom mirror
+# BusyBox containers are not treated as the compiler-owned probe.
+: > "$DOCKER_LOG"
+env -u GH_AW_BUSYBOX_PROBE_IMAGE GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" "busybox:latest@sha256:$a" > "$WORKDIR/output" 2>&1
+grep -Fxq "pull --quiet busybox:latest@sha256:$a" "$DOCKER_LOG"
+! grep -q '^pull --quiet mirror.gcr.io/library/busybox' "$DOCKER_LOG"
+: > "$DOCKER_LOG"
+env -u GH_AW_BUSYBOX_PROBE_IMAGE GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" \
+  "mirror.gcr.io/library/busybox:latest@sha256:$b" > "$WORKDIR/output" 2>&1
+! grep -q '^tag .* busybox:latest$' "$DOCKER_LOG"
+
+# Reject canonical aliases before any pull or tag.
+for conflict_alias in "busybox:latest" "library/busybox:latest" "docker.io/library/busybox:latest"; do
+  : > "$DOCKER_LOG"
+  if GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" \
+      "$probe" "$conflict_alias@sha256:$b" > "$WORKDIR/output" 2>&1; then
+    echo "Expected BusyBox alias conflict for $conflict_alias" >&2
+    exit 1
+  fi
+  if grep -Eq '^(pull|tag) ' "$DOCKER_LOG"; then
+    echo "BusyBox alias conflict was detected after a pull or tag" >&2
+    exit 1
+  fi
+done
+for conflict_alias in busybox library/busybox docker.io/library/busybox; do
+  : > "$DOCKER_LOG"
+  if GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" \
+      "$probe" "$conflict_alias" > "$WORKDIR/output" 2>&1; then
+    echo "Expected untagged BusyBox alias conflict for $conflict_alias" >&2
+    exit 1
+  fi
+  [[ ! -s "$DOCKER_LOG" ]]
+done
+
+if MOCK_TAG_FAIL=busybox GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=always bash "$SCRIPT_DIR/download_docker_images.sh" "$probe" > "$WORKDIR/output" 2>&1; then
+  echo "Expected probe alias failure" >&2
+  exit 1
+fi
+: > "$DOCKER_LOG"
+printf 'mirror.gcr.io/library/busybox@sha256:%s\n' "$a" > "$MOCK_DIGESTS"
+GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=never bash "$SCRIPT_DIR/download_docker_images.sh" "$mirror" > "$WORKDIR/output" 2>&1
+grep -Fxq "tag $mirror busybox:latest" "$DOCKER_LOG"
+
+# Local-only alias conflicts are found before even inspecting the images.
+: > "$DOCKER_LOG"
+if GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=never bash "$SCRIPT_DIR/download_docker_images.sh" \
+    "$probe" "docker.io/library/busybox:latest@sha256:$b" > "$WORKDIR/output" 2>&1; then
+  echo "Expected local-only canonical BusyBox alias conflict" >&2
+  exit 1
+fi
+[[ ! -s "$DOCKER_LOG" ]]
+
+: > "$DOCKER_LOG"
+if MOCK_TAG_FAIL=busybox GH_AW_BUSYBOX_PROBE_IMAGE="$probe" GH_AW_DOCKER_IMAGE_PULL_POLICY=never bash "$SCRIPT_DIR/download_docker_images.sh" "$probe" > "$WORKDIR/output" 2>&1; then
+  echo "Expected local-only probe alias failure" >&2
+  exit 1
+fi
+grep -Fxq "tag $probe mirror.gcr.io/library/busybox:latest" "$DOCKER_LOG"
+grep -Fxq "tag $probe busybox:latest" "$DOCKER_LOG"
+echo "Local-only and mirrored Docker image tests passed"

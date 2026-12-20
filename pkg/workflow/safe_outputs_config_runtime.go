@@ -3,8 +3,8 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 // SafeOutputStepConfig holds configuration for building a single safe output step
@@ -47,8 +47,9 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	// These are merged with the global runtime-derived lists so that engine-specific
 	// instruction files (e.g. CLAUDE.md, .claude/, AGENTS.md) are automatically protected.
 	extraManifestFiles, extraPathPrefixes := engines.getEngineAgentFileInfo(data)
-	fullManifestFiles := getAllManifestFiles(extraManifestFiles...)
-	fullPathPrefixes := getProtectedPathPrefixes(extraPathPrefixes...)
+	protection := safeoutputs.ProtectedFiles{
+		Files: getAllManifestFiles(extraManifestFiles...), Prefixes: getProtectedPathPrefixes(extraPathPrefixes...), Exclusions: c.protectedFileExclusions(),
+	}
 
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the
 	// dispatch_workflow handler config so dispatch targets the host repo, not the caller's.
@@ -65,59 +66,22 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	}
 
 	// Build configuration for each runtime handler.
-	for handlerName, builder := range runtimeSafeOutputBuilders {
-		handlerConfig := builder(safeOutputs)
-		// Include handler if:
-		// 1. It returns a non-nil config (explicitly enabled, even if empty)
-		// 2. For auto-enabled handlers, include even with empty config
-		if handlerConfig != nil {
-			if safeOutputs.BodyFooter != "" {
-				handlerBodyFooter, isString := handlerConfig["body_footer"].(string)
-				if !isString {
-					handlerBodyFooter = ""
-				}
-				handlerConfig["body_footer"] = appendBodyFooters(handlerBodyFooter, safeOutputs.BodyFooter)
-			}
-			injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
-			injectCheckoutMapping(handlerName, handlerConfig, data)
-			// Augment protected-files protection with engine-specific files for handlers that use it.
-			if _, hasProtected := handlerConfig["protected_files"]; hasProtected {
-				// Extract per-handler exclusions set by the handler builder (sentinel key).
-				// These are compile-time overrides and must not be forwarded to the runtime.
-				excludeFiles := ParseStringArrayFromConfig(handlerConfig, "_protected_files_exclude", nil)
-				delete(handlerConfig, "_protected_files_exclude")
-
-				excludeNames, excludePaths := splitProtectedFilesExcludes(excludeFiles)
-				excludePaths = append(excludePaths, c.protectedFileExclusions()...)
-				handlerConfig["protected_files"] = sliceutil.Exclude(fullManifestFiles, excludeNames...)
-				if len(excludePaths) > 0 {
-					handlerConfig["protected_files_path_exclude"] = excludePaths
-				}
-				filteredPrefixes := sliceutil.Exclude(fullPathPrefixes, excludeNames...)
-				if len(filteredPrefixes) > 0 {
-					handlerConfig["protected_path_prefixes"] = filteredPrefixes
-				} else {
-					delete(handlerConfig, "protected_path_prefixes")
-				}
-				// Compute which top-level dot-folder prefixes are excluded so the runtime
-				// dot-folder check can skip them.
-				if dotFolderExcludes := getDotFolderExcludes(excludeNames); len(dotFolderExcludes) > 0 {
-					handlerConfig["protected_dot_folder_excludes"] = dotFolderExcludes
-				}
-			}
-			safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
-			config[handlerName] = handlerConfig
-		}
+	for handlerName, settings := range safeoutputs.RuntimeSettings(safeOutputs) {
+		handlerConfig := protection.TrustedHandler(settings, safeOutputs.BodyFooter)
+		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
+		injectCheckoutMapping(handlerName, handlerConfig, data)
+		safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
+		config[handlerName] = handlerConfig
 	}
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
-		config[commentMemoryHandlerKey] = handlerConfig
+		config[safeoutputs.CommentMemoryHandlerKey] = handlerConfig
 	}
 	if handlerConfig := buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo); handlerConfig != nil {
-		config[ledgerMutationHandlerKey] = handlerConfig
+		config[safeoutputs.LedgerMutationHandlerKey] = handlerConfig
 	}
 	addStandaloneLedgerConfigs(config, data.EffectiveTools().Memory.Ledger)
 	addConnectorThreatWarningPolicies(config, safeOutputs.Scripts)
-	addSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
+	safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(config, safeOutputs)
 
 	// Include top-level mentions configuration so the handler manager can pass it to
 	// markdown-producing handlers that call sanitizeContent with allowed aliases.
@@ -131,7 +95,7 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	// Only add the env var if there are handlers to configure
 	if len(config) > 0 {
 		safeOutputsConfigLog.Printf("Marshaling handler config with %d handlers", len(config))
-		configJSON, err := marshalSafeOutputsConfig(config)
+		configJSON, err := safeoutputs.MarshalSafeOutputsConfig(config)
 		if err != nil {
 			safeOutputsConfigLog.Printf("Failed to marshal handler config: %v", err)
 			return
@@ -166,7 +130,7 @@ func buildMentionsHandlerConfig(m *MentionsConfig) map[string]any {
 		cfg["allowedTeams"] = m.AllowedTeams
 	}
 	if m.Max != nil {
-		if n := templatableIntValue(m.Max); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(m.Max); n > 0 {
 			cfg["max"] = n
 		} else {
 			cfg["max"] = *m.Max

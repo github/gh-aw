@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -29,7 +30,7 @@ func prepareSplitWorkflow(data *WorkflowData) (*WorkflowData, error) {
 	if data.ModelPolicy.AdaptiveSetting.Enabled {
 		return nil, errors.New("split compilation does not support model-routing.adaptive because each caller numbers its own runs; set adaptive: false")
 	}
-	if requestContinuationRoute(data.SafeOutputs) == RequestContinuationRouteDispatch {
+	if safeoutputs.RequestContinuationRoute(data.SafeOutputs) == safeoutputs.RequestContinuationRouteDispatch {
 		return nil, errors.New("split compilation does not support safe-outputs.request-continuation.route: dispatch because the target would run in the consumer repository; use request-continuation: true for an advisory continuation")
 	}
 	if feature := unsupportedSplitFeature(data); feature != "" {

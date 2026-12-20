@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -295,15 +297,15 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 		t.Fatalf("generateWorkflowHeader() error = %v", err)
 	}
 
-	manifest, err := ExtractGHAWManifestFromLockFile(yaml.String())
+	manifest, err := lockmanifest.Extract(yaml.String())
 	if err != nil {
-		t.Fatalf("ExtractGHAWManifestFromLockFile() error = %v", err)
+		t.Fatalf("lockmanifest.Extract() error = %v", err)
 	}
 	if manifest == nil {
 		t.Fatal("expected gh-aw-manifest in generated header")
 	}
 
-	expected := []GHAWManifestMCPServer{
+	expected := []lockmanifest.MCPServer{
 		{Name: "custom-api", Tools: []string{"search"}},
 		{Name: "github", Tools: []string{"list_issues"}},
 	}

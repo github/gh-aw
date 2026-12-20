@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsStepTokenValidationLog = logger.New("workflow:safe_outputs_step_token_validation")
@@ -25,27 +26,11 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 		return ids
 	}
 
-	collect := func(token string) {
+	for token := range safeoutputs.SafeOutputTokenReferences(config) {
 		for _, path := range conditions.InterpolationReferences(token) {
 			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && strings.EqualFold(path[2], "outputs") {
 				ids[path[1]] = struct{}{}
 			}
-		}
-	}
-
-	collect(config.GitHubToken)
-	if config.Mentions != nil {
-		collect(config.Mentions.GitHubToken)
-	}
-	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil {
-		collect(config.CreatePullRequests.Review.GitHubToken)
-	}
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField == "" {
-			continue
-		}
-		if base := extractBaseSafeOutputConfig(config, handler.StructField); base != nil {
-			collect(base.GitHubToken)
 		}
 	}
 

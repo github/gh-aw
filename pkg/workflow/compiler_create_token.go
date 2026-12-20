@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"go.yaml.in/yaml/v3"
-
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"go.yaml.in/yaml/v3"
 )
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
@@ -234,17 +234,8 @@ func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) 
 	if config == nil || token == "" {
 		return false
 	}
-	if config.GitHubToken == token {
-		return true
-	}
-	if config.Mentions != nil && config.Mentions.GitHubToken == token {
-		return true
-	}
-	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil && config.CreatePullRequests.Review.GitHubToken == token {
-		return true
-	}
-	for _, handler := range safeOutputHandlers {
-		if handler.StructField != "" && getHandlerGitHubToken(config, handler.StructField) == token {
+	for value := range safeoutputs.SafeOutputTokenReferences(config) {
+		if value == token {
 			return true
 		}
 	}

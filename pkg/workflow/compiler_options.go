@@ -5,6 +5,8 @@ import (
 	"io"
 	"maps"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
@@ -86,7 +88,7 @@ type CompilerOptions struct {
 	ActionTag, ActionsRepo                                               string
 	RepositorySlug                                                       string
 	RepositorySlugLocked                                                 bool
-	PriorManifests                                                       map[string]*GHAWManifest
+	PriorManifests                                                       map[string]*lockmanifest.Manifest
 	FileTracker                                                          FileCreationTracker
 	ActionAdvisoryChecker                                                *actioncache.ActionAdvisoryChecker
 	ConfiguredModelValidator                                             func(*WorkflowData) []string
@@ -153,12 +155,12 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 }
 
 // Hosts and workers own their bookkeeping, even when they share lookup services.
-func (c *Compiler) initLocalState(prior map[string]*GHAWManifest) {
+func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 	c.batchState = newBatchState()
 	c.actionPinWarnings = make(map[string]bool)
 	c.permissionWarningShown = make(map[string]string)
 	c.allowedDomainsCache = make(map[string]allowedDomain)
-	c.priorManifests = make(map[string]*GHAWManifest, len(prior))
+	c.priorManifests = make(map[string]*lockmanifest.Manifest, len(prior))
 	maps.Copy(c.priorManifests, prior)
 }
 

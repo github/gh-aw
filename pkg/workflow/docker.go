@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -13,7 +15,7 @@ import (
 
 var dockerLog = logger.New("workflow:docker")
 
-const defaultMicroVMProbeImage = "busybox:latest"
+const defaultMicroVMProbeImage = "mirror.gcr.io/library/busybox:latest"
 
 // collectDockerImages collects all Docker images used in MCP configurations.
 // When container pins are available (embedded or in the compiler's action cache),
@@ -27,7 +29,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	return collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
 }
 
-func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+func collectDockerImagesWithInventory(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) ([]string, []lockmanifest.Container) {
 	var inventory pinEvidence
 	pins.recordDockerImages = inventory.recordDockerImages
 	collectRunDockerImages(tools, pins.settings(workflowData), workflowData, actionMode, pins)
@@ -37,12 +39,12 @@ func collectDockerImagesWithInventory(tools map[string]any, workflowData *Workfl
 func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
+	var authoritativeProbeImages []string
 	var authoritativeAWFImages []string
 	authoritativeAWFImageSet := make(map[string]struct{})
 
 	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
-		images = append(images, defaultMicroVMProbeImage)
-		imageSet[defaultMicroVMProbeImage] = struct{}{}
+		authoritativeProbeImages = append(authoritativeProbeImages, defaultMicroVMProbeImage)
 	}
 
 	// Check for GitHub tool (uses Docker image)
@@ -210,22 +212,27 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	// Each pinned ref replaces the bare tag with "tag@sha256:…" so that the pull
 	// is bound to a specific immutable manifest and not just to a mutable tag.
 	pinnedImages, imagePins := applyContainerPinsWithPins(images, workflowData, pins)
+	// The DinD probe is compiler-owned and uses its pinned mirror regardless of
+	// workflow mappings that apply to other container images.
+	probeImages, probePins := applyContainerPinsWithPins(authoritativeProbeImages, nil, pins)
+	pinnedImages = mergeDockerImages(pinnedImages, probeImages)
+	imagePins = mergeDockerImagePins(imagePins, probePins)
 
 	// Closed AWF manifest references are already literal digest pins and must
 	// remain unchanged. Keep them separate from normal image mapping so a non-AWF
 	// container using the same source reference can still be redirected and both
 	// runtime images are predownloaded.
 	pinnedImages = mergeDockerImages(pinnedImages, authoritativeAWFImages)
-	authoritativePins := make([]GHAWManifestContainer, 0, len(authoritativeAWFImages))
+	authoritativePins := make([]lockmanifest.Container, 0, len(authoritativeAWFImages))
 	for _, image := range authoritativeAWFImages {
-		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
+		authoritativePins = append(authoritativePins, lockmanifest.Container{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
 	if tools := workflowData.EffectiveTools(); tools.LSP.MCPEnabled() || tools.LSP.StructuralDiffs {
 		pinned := workflowLSPImage(inventory)
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
-		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
+		imagePins = mergeDockerImagePins(imagePins, []lockmanifest.Container{{Image: image, PinnedImage: pinned}})
 	}
 
 	// Record pinned image refs and full pin info on the compile phase owner so they
@@ -240,15 +247,15 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 // applyContainerPins substitutes cached digest-pinned references for any image
 // tags that have an entry in the provided action cache's ContainerPins.
 // Images without a cached pin are returned unchanged.
-// Returns both the resolved image strings (for script args) and full GHAWManifestContainer
+// Returns both the resolved image strings (for script args) and full lockmanifest.Container
 // entries (for the manifest).
-func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, []GHAWManifestContainer) {
+func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, []lockmanifest.Container) {
 	return applyContainerPinsWithPins(images, workflowData, actionPinServices{})
 }
 
-func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []lockmanifest.Container) {
 	result := make([]string, 0, len(images))
-	pinsOut := make([]GHAWManifestContainer, 0, len(images))
+	pinsOut := make([]lockmanifest.Container, 0, len(images))
 
 	cache := pins.effectiveCache()
 
@@ -258,12 +265,12 @@ func applyContainerPinsWithPins(images []string, workflowData engineInput, pins 
 		img = applyContainerPinMappingWithPins(img, workflowData, pins)
 		if pin, ok := lookupContainerPin(img, cache); ok && pin.PinnedImage != "" {
 			result = append(result, pin.PinnedImage)
-			pinsOut = append(pinsOut, GHAWManifestContainer(pin))
+			pinsOut = append(pinsOut, lockmanifest.Container(pin))
 			dockerLog.Printf("Pinned container image: %s -> %s", img, pin.PinnedImage)
 			continue
 		}
 		result = append(result, img)
-		pinsOut = append(pinsOut, GHAWManifestContainer{Image: img})
+		pinsOut = append(pinsOut, lockmanifest.Container{Image: img})
 
 		// gh-aw-firewall images that fail to resolve a digest pin are the most
 		// security-load-bearing containers (they confine the agent sandbox), so
@@ -312,7 +319,7 @@ func mergeDockerImages(existing, newImages []string) []string {
 
 // mergeDockerImagePins appends any pin entries from newPins that are not already present
 // in existing (keyed by Image), preserving order for stability.
-func mergeDockerImagePins(existing, newPins []GHAWManifestContainer) []GHAWManifestContainer {
+func mergeDockerImagePins(existing, newPins []lockmanifest.Container) []lockmanifest.Container {
 	seen := make(map[string]struct {
 	}, len(existing))
 	for _, p := range existing {
@@ -338,17 +345,38 @@ func dockerImagePullPolicy(data *WorkflowData) string {
 	return string(data.Sandbox.DockerImagePullPolicy)
 }
 
+func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) string {
+	if !isCloudHypervisorRuntime(input) && !isNVXRuntime(input) {
+		return ""
+	}
+	images, _ := applyContainerPinsWithPins([]string{defaultMicroVMProbeImage}, nil, pins)
+	if len(images) == 0 {
+		return ""
+	}
+	return images[0]
+}
+
 // generateDownloadDockerImagesStep generates the step to download Docker images
-func generateDownloadDockerImagesStep(yaml *strings.Builder, dockerImages []string, pullPolicy string) {
+func generateDownloadDockerImagesStep(yaml *strings.Builder, dockerImages []string, pullPolicy string, probeImage ...string) {
 	if len(dockerImages) == 0 {
 		return
 	}
 
 	yaml.WriteString("      - name: Download container images\n")
-	if pullPolicy == "always" || pullPolicy == "never" {
-		yaml.WriteString("        env:\n          GH_AW_DOCKER_IMAGE_PULL_POLICY: ")
-		yaml.WriteString(pullPolicy)
-		yaml.WriteString("\n")
+	busyboxProbe := ""
+	if len(probeImage) > 0 {
+		busyboxProbe = probeImage[0]
+	}
+	if pullPolicy == "always" || pullPolicy == "never" || busyboxProbe != "" {
+		yaml.WriteString("        env:\n")
+		if pullPolicy == "always" || pullPolicy == "never" {
+			yaml.WriteString("          GH_AW_DOCKER_IMAGE_PULL_POLICY: ")
+			yaml.WriteString(pullPolicy)
+			yaml.WriteString("\n")
+		}
+		if busyboxProbe != "" {
+			writeYAMLEnv(yaml, "          ", "GH_AW_BUSYBOX_PROBE_IMAGE", busyboxProbe)
+		}
 	}
 	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh\"")
 	for _, image := range dockerImages {

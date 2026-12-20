@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -160,10 +161,10 @@ func codexNativeServerDefaults(workflowData *EngineRun, mcpTools []string) map[s
 			"tool_timeout_sec":    int(constants.DefaultToolTimeout / time.Second),
 		}
 		if workflowData != nil {
-			if timeout := templatableIntValue(new(workflowData.ToolsStartupTimeout())); timeout > 0 {
+			if timeout := safeoutputs.TemplatableIntValue(new(workflowData.ToolsStartupTimeout())); timeout > 0 {
 				server["startup_timeout_sec"] = timeout
 			}
-			if timeout := templatableIntValue(new(workflowData.ToolsTimeout())); timeout > 0 {
+			if timeout := safeoutputs.TemplatableIntValue(new(workflowData.ToolsTimeout())); timeout > 0 {
 				server["tool_timeout_sec"] = timeout
 			}
 		}

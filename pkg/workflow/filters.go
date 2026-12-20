@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var filtersLog = logger.New("workflow:filters")
@@ -125,7 +126,7 @@ func (c *Compiler) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 		case string, []any, []string:
 			allowedForks = normalizeStringOrStringSlice(forks)
 		case map[string]any:
-			allowedAssociations = parseStringSliceAny(forks["author-association"], filtersLog)
+			allowedAssociations = safeoutputs.ParseStringSliceAny(forks["author-association"], filtersLog)
 		default:
 			return
 		}
@@ -319,7 +320,7 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 			continue
 		}
 		names := normalizeStringOrStringSlice(config["names"])
-		types := parseStringSliceAny(config["types"], filtersLog)
+		types := safeoutputs.ParseStringSliceAny(config["types"], filtersLog)
 		labeled, unlabeled := slices.Contains(types, "labeled"), slices.Contains(types, "unlabeled")
 		if len(names) > 0 && (labeled || unlabeled) {
 			filters = append(filters, labelFilter{Event: event, Names: names, Labeled: labeled, Unlabeled: unlabeled})
