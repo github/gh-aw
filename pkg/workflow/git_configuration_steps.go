@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
