@@ -367,6 +367,59 @@ func TestCompileWorkflows_WorkflowDirValidation(t *testing.T) {
 	}
 }
 
+// TestCompileWorkflowDataWithValidation_NoEmit tests validation without emission
+func TestCompileWorkflowDataWithValidation_NoEmit(t *testing.T) {
+	// Create a temporary directory for testing
+	tmpDir := testutil.TempDir(t, "test-*")
+	testFile := filepath.Join(tmpDir, "test.md")
+
+	// Create a simple test workflow
+	workflowContent := `---
+on: push
+permissions:
+  contents: read
+---
+
+# Test Workflow
+
+This is a test workflow.
+`
+	if err := os.WriteFile(testFile, []byte(workflowContent), 0644); err != nil {
+		t.Fatalf("Failed to create test file: %v", err)
+	}
+
+	// Create compiler with noEmit flag
+	compiler := workflow.NewCompiler(
+		workflow.WithNoEmit(true),
+	)
+
+	// Parse the workflow
+	workflowData, err := compiler.ParseWorkflowFile(testFile)
+	if err != nil {
+		t.Fatalf("Failed to parse workflow: %v", err)
+	}
+
+	// Compile without emitting
+	err = CompileWorkflowDataWithValidation(
+		context.Background(),
+		compiler,
+		workflowData,
+		testFile,
+		CompileValidationOptions{},
+	)
+
+	// Should complete without error
+	if err != nil {
+		t.Errorf("Unexpected error with noEmit: %v", err)
+	}
+
+	// Verify lock file was not created
+	lockFile := stringutil.MarkdownToLockFile(testFile)
+	if _, err := os.Stat(lockFile); !os.IsNotExist(err) {
+		t.Error("Lock file should not exist with noEmit flag")
+	}
+}
+
 // TestCompileWorkflowWithValidation_YAMLValidation tests YAML validation
 func TestCompileWorkflowWithValidation_YAMLValidation(t *testing.T) {
 	// Create a temporary directory for testing

@@ -14,10 +14,13 @@ import (
 func TestCompileValidation_NoEmitIgnoresStaleLock(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
+		parsed   bool
 		explicit bool
 	}{
-		{"file", true},
-		{"file-compiler-mode", false},
+		{"file", false, true},
+		{"parsed", true, true},
+		{"file-compiler-mode", false, false},
+		{"parsed-compiler-mode", true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "test.md")
@@ -29,7 +32,13 @@ func TestCompileValidation_NoEmitIgnoresStaleLock(t *testing.T) {
 
 			compiler := workflow.NewCompiler(workflow.WithNoEmit(true))
 			opts := CompileValidationOptions{NoEmit: tt.explicit}
-			require.NoError(t, CompileWorkflowWithValidation(context.Background(), compiler, path, opts))
+			if tt.parsed {
+				data, err := compiler.ParseWorkflowFile(path)
+				require.NoError(t, err)
+				require.NoError(t, CompileWorkflowDataWithValidation(context.Background(), compiler, data, path, opts))
+			} else {
+				require.NoError(t, CompileWorkflowWithValidation(context.Background(), compiler, path, opts))
+			}
 			got, err := os.ReadFile(lockPath)
 			require.NoError(t, err)
 			require.Equal(t, staleLock, got)
