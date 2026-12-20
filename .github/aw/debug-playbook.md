@@ -255,7 +255,7 @@ or bypass profiles/effect scope.
 | `repository_unavailable`, `repository_scope_invalid`, `branch_invalid`, `git_transport_failed`|Repo/branch, credentials, Git failure.|Restore transport; reread tip.|
 | `actor_unauthorized`, `unauthorized_operation`, `resource_unauthorized`|Actor repository, role vs operation, effect scope.|Use the role that owns the operation.|
 | `cas_exhausted`, `publication_conflict`, `publication_invalid`|8 CAS attempts lost to writers.|Rerun; reread first, publication may have committed.|
-| `request_invalid`, `request_reused`, `reason_invalid`|Kind/parameters/operations, request ID, reason enum.|Fix request; same intent retries are idempotent.|
+| `request_invalid`, `request_reused`, `reason_invalid`, `usage`|Kind/params/ops, request ID, reason enum, argv.|Fix request; same intent retries are idempotent.|
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
