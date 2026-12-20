@@ -11,9 +11,10 @@
 //   run (--all | --module <name>) --out <abs dir> [--scenario <file>]… [--seed-offset <int>]
 //   recent --out <file>
 //
+// A --scenario file must live under the module's scenarios directory or under
+// /tmp/gh-aw/agent/spec-triangulation/scenarios.
+//
 // Exit codes of run: 0 passed, 1 findings, 2 tool_error or setup_incomplete.
-// A driver argv of the manifest can be replaced with the environment variable
-// SPEC_TRIANGULATION_DRIVER_<NAME> (upper-cased driver name) holding a JSON array.
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -22,6 +23,8 @@ const { spawnSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const OTEL = path.join(ROOT, "specs/otel");
+const TARGETED_SCENARIOS = "/tmp/gh-aw/agent/spec-triangulation/scenarios";
+const SIGNATURE_PATTERN = /^[0-9a-f]{12}$/;
 const SCRIPT = path.relative(ROOT, __filename);
 const TLC_TIMEOUT_MS = 5 * 60 * 1000;
 const DRIVER_TIMEOUT_MS = 20 * 60 * 1000;
@@ -383,27 +386,12 @@ function onPath(command, env) {
   return false;
 }
 
-/** Driver argv by name, with SPEC_TRIANGULATION_DRIVER_<NAME> overrides. */
+/** Driver argv by name, as declared in the manifest. */
 function resolveDrivers(manifest, env, reasons) {
   const drivers = {};
-  const overrides = {};
   for (const [name, argv] of Object.entries(manifest.drivers)) {
-    const variable = `SPEC_TRIANGULATION_DRIVER_${name.toUpperCase()}`;
-    let resolved = argv;
-    if (env[variable]) {
-      try {
-        resolved = JSON.parse(env[variable]);
-      } catch {
-        resolved = null;
-      }
-      if (!Array.isArray(resolved) || resolved.length === 0 || !resolved.every(arg => typeof arg === "string")) {
-        reasons.push(`${variable} must be a JSON array of strings`);
-        continue;
-      }
-      overrides[name] = resolved;
-    }
     const missing = [];
-    const expanded = resolved.map(arg => expandArg(arg, env, missing));
+    const expanded = argv.map(arg => expandArg(arg, env, missing));
     reasons.push(...missing.map(text => `driver ${name}: ${text}`));
     const program = expanded[0];
     if (program.includes("/") ? !fs.existsSync(path.resolve(ROOT, program)) : !onPath(program, env)) reasons.push(`driver ${name}: ${program} not found`);
@@ -413,7 +401,7 @@ function resolveDrivers(manifest, env, reasons) {
     drivers[name] = expanded;
   }
   if (Object.keys(manifest.drivers).length !== 2) reasons.push("a manifest needs exactly two drivers");
-  return { drivers, overrides };
+  return drivers;
 }
 
 /** Checks the toolchain; returns the reasons the run cannot start. */
@@ -444,9 +432,9 @@ function checkSetup(manifest, env) {
   ]) {
     if (!fs.existsSync(path.join(manifest.dir, file))) reasons.push(`${label} ${path.relative(ROOT, path.join(manifest.dir, file))} is missing`);
   }
-  const { drivers, overrides } = resolveDrivers(manifest, env, reasons);
+  const drivers = resolveDrivers(manifest, env, reasons);
   const javaLine = (javaVersion.stderr || "").split("\n")[0].trim();
-  return { reasons, drivers, overrides, java, jar, jarSha256, javaVersion: javaLine };
+  return { reasons, drivers, java, jar, jarSha256, javaVersion: javaLine };
 }
 
 /**
@@ -744,10 +732,20 @@ function newFindings(context) {
   return { findings, add };
 }
 
+/** Resolves a --scenario file, refusing paths outside the allowed scenario roots. */
+function scenarioPath(manifest, file) {
+  const realRoots = [path.join(manifest.dir, manifest.scenarios), TARGETED_SCENARIOS].flatMap(root => (fs.existsSync(root) ? [fs.realpathSync(root)] : []));
+  const real = fs.existsSync(file) ? fs.realpathSync(file) : null;
+  if (!real || !realRoots.some(root => real.startsWith(root + path.sep))) {
+    throw new ScenarioError(`${path.basename(file)}: --scenario must be an existing file under ${path.relative(ROOT, path.join(manifest.dir, manifest.scenarios))} or ${TARGETED_SCENARIOS}`);
+  }
+  return real;
+}
+
 function loadScenarioFiles(manifest, options) {
   const files =
     options.scenarios.length > 0
-      ? options.scenarios
+      ? options.scenarios.map(file => scenarioPath(manifest, file))
       : fs
           .readdirSync(path.join(manifest.dir, manifest.scenarios))
           .filter(file => file.endsWith(".json"))
@@ -757,8 +755,8 @@ function loadScenarioFiles(manifest, options) {
     let raw;
     try {
       raw = JSON.parse(fs.readFileSync(file, "utf8"));
-    } catch (error) {
-      throw new ScenarioError(`${file}: ${error.message}`);
+    } catch {
+      throw new ScenarioError(`${path.basename(file)}: not a readable JSON file`);
     }
     try {
       return { ...validateScenario(raw), file: path.relative(ROOT, file).startsWith("..") ? file : path.relative(ROOT, file), path: file };
@@ -985,6 +983,11 @@ function runCorpus(context, findings, legs) {
     .sort()
     .map(file => ({ file, finding: JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) }))
     .filter(entry => isObject(entry.finding.case));
+  for (const entry of stored) {
+    if (typeof entry.finding.signature !== "string" || !SIGNATURE_PATTERN.test(entry.finding.signature)) {
+      throw new ToolError(`corpus ${entry.file}: signature must be 12 lowercase hex digits`);
+    }
+  }
   const cases = stored.map(entry => entry.finding.case);
   const left = callDriver(leftName, setup.drivers[leftName], cases, record);
   const right = callDriver(rightName, setup.drivers[rightName], cases, record);
@@ -1033,7 +1036,6 @@ function runModule(manifest, options, env) {
 
   const setup = checkSetup(manifest, env);
   result.drivers = setup.drivers;
-  result.driver_overrides = setup.overrides;
   if (setup.reasons.length > 0) {
     result.reason = setup.reasons[0];
     result.reasons = setup.reasons;
