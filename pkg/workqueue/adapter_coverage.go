@@ -7,10 +7,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"path/filepath"
 	"regexp"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var coverageReceiptPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)

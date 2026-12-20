@@ -2,12 +2,12 @@ package workqueue
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 

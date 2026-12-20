@@ -2,10 +2,11 @@ package workqueue
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // BenchmarkQueueColdReplay measures cold parsing and replay of a queue log, not Git

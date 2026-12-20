@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"io/fs"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )

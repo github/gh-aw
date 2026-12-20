@@ -8,10 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Issue card, board and comment documents.

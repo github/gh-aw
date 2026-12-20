@@ -5,12 +5,13 @@ package workqueue
 import (
 	"context"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"maps"
 	"os"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // maxClaimSnapshotFileBytes bounds the snapshot file a Claim context reads.

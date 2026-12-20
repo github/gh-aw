@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"os"
 	"regexp"
@@ -14,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workqueue"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 

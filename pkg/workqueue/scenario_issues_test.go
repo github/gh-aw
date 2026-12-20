@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 

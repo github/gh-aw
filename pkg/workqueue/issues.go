@@ -5,13 +5,13 @@ package workqueue
 import (
 	"cmp"
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var issuesLog = logger.New("workqueue:issues")

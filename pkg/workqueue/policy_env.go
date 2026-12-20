@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.

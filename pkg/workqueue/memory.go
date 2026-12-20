@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"os"
 	"path"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var memoryLog = logger.New("workqueue:memory")

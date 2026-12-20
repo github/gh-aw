@@ -5,12 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Queue operation spans: one span per outermost

@@ -2,10 +2,11 @@ package workqueue
 
 import (
 	"cmp"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // renderBoardRows bounds the card rows of each kanban column, keeping the board readable

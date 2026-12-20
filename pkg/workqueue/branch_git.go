@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"math/rand/v2"
 	"net/url"
@@ -22,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // gitLedgerStore is the Git transport of the queue ledger: ref advertisement

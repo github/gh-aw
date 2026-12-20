@@ -4,10 +4,11 @@ package workqueue
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // adapterRepositoryQuery resolves the node ID of a GraphQL adapter's repository.

@@ -4,9 +4,10 @@ package workqueue
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Trusted Issue events (`gh aw work-queue step issue-event`): a closed tracking Issue cancels its Work, a writer's

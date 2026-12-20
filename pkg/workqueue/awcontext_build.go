@@ -4,10 +4,11 @@ package workqueue
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // The aw_context input of a worker launch (aw_context.cjs#buildAwContext as the

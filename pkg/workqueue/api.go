@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // maxInputJSONBytes bounds operator-supplied payload and graph files.

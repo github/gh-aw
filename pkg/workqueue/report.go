@@ -3,13 +3,13 @@ package workqueue
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"golang.org/x/text/unicode/norm"
 )
 

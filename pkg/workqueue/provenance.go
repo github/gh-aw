@@ -2,10 +2,11 @@ package workqueue
 
 import (
 	"cmp"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Execution provenance of published Issues and comments (execution_provenance.cjs,

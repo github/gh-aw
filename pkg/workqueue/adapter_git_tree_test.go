@@ -4,12 +4,12 @@ package workqueue
 
 import (
 	"encoding/base64"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 

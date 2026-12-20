@@ -2,9 +2,10 @@ package cli
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 type workQueuePoolStats struct {

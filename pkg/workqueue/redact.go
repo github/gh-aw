@@ -2,10 +2,11 @@ package workqueue
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Secret redaction of rendered Issue text and diagnostics (redact_secrets.cjs as

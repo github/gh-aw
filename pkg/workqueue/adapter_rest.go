@@ -4,13 +4,13 @@ package workqueue
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (

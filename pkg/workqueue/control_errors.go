@@ -5,13 +5,13 @@ package workqueue
 import (
 	"cmp"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 const legacyFieldRecovery = "Do not reset the queue for this error alone. Check the ledger version and the rejected record. If you confirm a v5 ledger with the retired fairness_key or per_account_limit protocol fields, follow the work-queue reference (Older ledgers)."

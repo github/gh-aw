@@ -2,13 +2,13 @@ package workqueue
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"maps"
 	"os/exec"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 

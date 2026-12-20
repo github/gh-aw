@@ -5,12 +5,13 @@ package workqueue
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Step-summary rendering of queue state and updates.

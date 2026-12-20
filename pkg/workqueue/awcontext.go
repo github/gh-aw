@@ -2,8 +2,9 @@ package workqueue
 
 import (
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // workQueueAssignmentInput is the dispatched worker input `work_queue_assignment`:

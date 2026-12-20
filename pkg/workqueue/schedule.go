@@ -4,10 +4,11 @@ package workqueue
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Scheduled queue workers (`gh aw work-queue step schedule`): a scheduled run of a queue

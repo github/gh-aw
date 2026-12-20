@@ -3,13 +3,13 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // defaultEffectsPath is the effects file the finish step folds into Completions.

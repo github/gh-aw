@@ -2,12 +2,13 @@ package cli
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 type workQueueGitRemote struct {

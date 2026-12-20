@@ -6,13 +6,14 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (

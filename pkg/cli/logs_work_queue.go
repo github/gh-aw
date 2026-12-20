@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var workQueueControlSummaryPattern = regexp.MustCompile(`^Work queue controls: [a-z_]{1,32}; [0-9]{1,9} receipts$`)

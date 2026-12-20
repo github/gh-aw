@@ -7,12 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"maps"
 	"os"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 )
 

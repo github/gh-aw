@@ -1,13 +1,13 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"golang.org/x/text/unicode/norm"
 )
 

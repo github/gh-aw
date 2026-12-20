@@ -1,9 +1,10 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 type fieldsOfBase struct {

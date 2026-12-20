@@ -3,13 +3,13 @@ package workqueue
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

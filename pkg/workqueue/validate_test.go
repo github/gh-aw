@@ -1,9 +1,10 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"testing"
 	"unicode"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // TestIsSpaceMatchesBothFormerSets pins isSpace to the two white-space sets it

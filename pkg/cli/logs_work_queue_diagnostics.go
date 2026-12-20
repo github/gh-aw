@@ -2,10 +2,11 @@ package cli
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 type WorkQueueDiagnostics struct {

@@ -22,10 +22,26 @@ function compileSchemas() {
   try {
     copyFileSync(source, path.join(staging, "protocol.tsp"));
     const tsp = path.join(project, "node_modules/.bin/tsp");
-    execFileSync(tsp, ["compile", path.join(staging, "protocol.tsp"), "--emit", "@typespec/json-schema", "--option", "@typespec/json-schema.file-type=json", "--option", "@typespec/json-schema.seal-object-schemas=true", "--output-dir", outputDir, "--warn-as-error"], {
-      cwd: project,
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    execFileSync(
+      tsp,
+      [
+        "compile",
+        path.join(staging, "protocol.tsp"),
+        "--emit",
+        "@typespec/json-schema",
+        "--option",
+        "@typespec/json-schema.file-type=json",
+        "--option",
+        "@typespec/json-schema.seal-object-schemas=true",
+        "--output-dir",
+        outputDir,
+        "--warn-as-error",
+      ],
+      {
+        cwd: project,
+        stdio: ["ignore", "ignore", "inherit"],
+      }
+    );
     const dir = path.join(outputDir, "@typespec/json-schema");
     const schemas = new Map();
     for (const file of readdirSync(dir).sort()) {
@@ -59,8 +75,16 @@ function classify(schemas) {
   const scalars = new Map();
   for (const [name, schema] of schemas) {
     if (isObjectModel(schema)) models.set(name, schema);
-    else if (isStringUnion(schema)) stringUnions.set(name, schema.anyOf.map(variant => variant.const));
-    else if (isModelUnion(schema)) modelUnions.set(name, schema.anyOf.map(variant => refName(variant.$ref)));
+    else if (isStringUnion(schema))
+      stringUnions.set(
+        name,
+        schema.anyOf.map(variant => variant.const)
+      );
+    else if (isModelUnion(schema))
+      modelUnions.set(
+        name,
+        schema.anyOf.map(variant => refName(variant.$ref))
+      );
     else scalars.set(name, schema);
   }
   for (const name of ["Protocol", "Limits", "ProjectionRecord"]) {

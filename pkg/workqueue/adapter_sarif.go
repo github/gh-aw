@@ -8,12 +8,13 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 var (

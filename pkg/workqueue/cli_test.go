@@ -6,11 +6,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"maps"
 	"slices"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )

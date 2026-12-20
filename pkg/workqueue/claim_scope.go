@@ -2,13 +2,14 @@ package workqueue
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // maxAssignmentBytes bounds a snapshot assignment: its Claim's payload plus

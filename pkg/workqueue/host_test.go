@@ -1,10 +1,10 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/stretchr/testify/require"
 )
 

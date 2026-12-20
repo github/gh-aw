@@ -5,6 +5,7 @@ package workqueue
 import (
 	"context"
 	"encoding/json"
+
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 

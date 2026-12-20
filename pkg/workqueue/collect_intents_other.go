@@ -3,8 +3,9 @@
 package workqueue
 
 import (
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"os"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Without O_NOFOLLOW every staged file is rejected.

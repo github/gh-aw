@@ -4,9 +4,10 @@ package workqueue
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // launchReceipt is the launch outcome of one committed Dispatch.

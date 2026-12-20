@@ -4,13 +4,13 @@ package workqueue
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
 // Agent intent collection (`gh aw work-queue step collect-intents`): the agent job copies
