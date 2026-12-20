@@ -1,10 +1,10 @@
 package workflow
 
 import (
-	"strings"
-
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"strings"
 )
 
 const (
@@ -82,7 +82,7 @@ func commentMemoryGitHubToken(data *WorkflowData, stepID string) string {
 	if comment.GitHubApp == nil {
 		return fallback
 	}
-	token := resolveHandlerGitHubTokenWithStepID(comment.GitHubApp, stepID, fallback)
+	token := safeoutputs.ResolveHandlerGitHubTokenWithStepID(comment.GitHubApp, stepID, fallback)
 	if comment.GitHubApp.ShouldIgnoreMissingKey() {
 		return combineTokenExpressions(token, fallback)
 	}

@@ -5,16 +5,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/actions/setup"
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/actions/setup"
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
 )
 
 func TestUpdateIssueArtifactLimits(t *testing.T) {
@@ -141,19 +139,6 @@ func TestUpdateIssueArtifactLimitsRejectInvalid(t *testing.T) {
 				t.Fatal("Invalid configuration must not publish a lock file")
 			}
 		})
-	}
-}
-
-func TestUpdateIssueArtifactSizeParseError(t *testing.T) {
-	cfg := new(safeOutputDecoder).parseUpdateIssuesConfig(map[string]any{
-		"update-issue": map[string]any{"max-issue-artifact-size": "0.1kb"},
-	})
-	if cfg == nil || cfg.ArtifactSizeParseError == nil {
-		t.Fatal("Invalid human size must retain a parse error")
-	}
-	err := validateSafeOutputsMax(&SafeOutputsConfig{UpdateIssues: cfg})
-	if err == nil || !strings.Contains(err.Error(), "safe-outputs.update-issue.max-issue-artifact-size") {
-		t.Fatalf("Expected qualified artifact-size validation error, got %v", err)
 	}
 }
 

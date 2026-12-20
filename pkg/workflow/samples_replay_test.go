@@ -4,13 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestUseSamplesReplacesAgentStep verifies that compiling with
@@ -888,14 +888,14 @@ Replace-label workflow replayed deterministically from samples.
 // with an empty GH_AW_SAMPLES and left the fixture untouched.
 func TestSafeOutputsMissingSamples(t *testing.T) {
 	t.Run("nil config", func(t *testing.T) {
-		if got := safeOutputsMissingSamples(nil); got != nil {
+		if got := safeoutputs.SafeOutputsMissingSamples(nil); got != nil {
 			t.Fatalf("expected nil for nil config, got %v", got)
 		}
 	})
 
 	t.Run("enabled handler without samples is reported", func(t *testing.T) {
 		config := &SafeOutputsConfig{ReplaceLabel: &ReplaceLabelConfig{}}
-		got := safeOutputsMissingSamples(config)
+		got := safeoutputs.SafeOutputsMissingSamples(config)
 		if len(got) != 1 || got[0] != "replace-label" {
 			t.Fatalf("expected [replace-label], got %v", got)
 		}
@@ -907,7 +907,7 @@ func TestSafeOutputsMissingSamples(t *testing.T) {
 				Samples: []map[string]any{{"item_number": 1, "label_to_remove": "old", "label_to_add": "new"}},
 			},
 		}}
-		if got := safeOutputsMissingSamples(config); len(got) != 0 {
+		if got := safeoutputs.SafeOutputsMissingSamples(config); len(got) != 0 {
 			t.Fatalf("expected no missing samples, got %v", got)
 		}
 	})

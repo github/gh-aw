@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
 )
 
 type IssueStatusFilterConfig = model.IssueStatusFilterConfig
@@ -53,7 +53,7 @@ func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterCon
 			return nil, fmt.Errorf("invalid on.issues.status-categories value %q", category)
 		}
 	}
-	types := parseStringSliceAny(issues["types"], filtersLog)
+	types := safeoutputs.ParseStringSliceAny(issues["types"], filtersLog)
 	if !slices.Contains(types, "status_changed") {
 		return nil, errors.New("on.issues status filters require explicit types including status_changed")
 	}

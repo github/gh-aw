@@ -7,17 +7,17 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/connectors"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type jiraDocumentationExample struct {
@@ -93,7 +93,7 @@ func TestJiraDocumentationConsumers(t *testing.T) {
 			t.Run(example.ID+"/"+name, func(t *testing.T) {
 				require.NotEmpty(t, example.Prompt)
 				c, data, path := parseJiraDocumentationConsumer(t, example, local)
-				require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+				require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 				config := data.Connectors.Resolved["jira"]
 				require.NotNil(t, config)
 				require.NotNil(t, config.Agent)

@@ -3,15 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
+	"strings"
 )
 
 var unifiedPromptLog = logger.New("workflow:unified_prompt_step")
@@ -414,7 +413,7 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	for _, budget := range compactToolBudgets(safeOutputs) {
+	for _, budget := range safeoutputs.CompactToolBudgets(safeOutputs) {
 		if len(budget.Targets) == 0 {
 			tools = append(tools, toolWithMaxBudget(budget.Name, budget.Max))
 			continue
@@ -507,10 +506,10 @@ func buildSafeOutputsSections(sink diagnosticSink, safeOutputs *SafeOutputsConfi
 	if commentMemory != nil {
 		sections = append(sections, PromptSection{Content: safeOutputsCommentMemoryFile, IsFile: true})
 	}
-	switch requestContinuationRoute(safeOutputs) {
-	case RequestContinuationRouteWorkqueue, RequestContinuationRouteIssue:
+	switch safeoutputs.RequestContinuationRoute(safeOutputs) {
+	case safeoutputs.RequestContinuationRouteWorkqueue, safeoutputs.RequestContinuationRouteIssue:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationQueueFile, IsFile: true})
-	case RequestContinuationRouteDispatch:
+	case safeoutputs.RequestContinuationRouteDispatch:
 		sections = append(sections, PromptSection{Content: safeOutputsContinuationDispatchFile, IsFile: true})
 	}
 	if safeOutputs.UploadAssets != nil {

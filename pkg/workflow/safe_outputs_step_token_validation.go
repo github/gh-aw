@@ -2,14 +2,14 @@ package workflow
 
 import (
 	"fmt"
-	"regexp"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"regexp"
+	"strings"
 )
 
 var safeOutputsStepTokenValidationLog = logger.New("workflow:safe_outputs_step_token_validation")
@@ -25,7 +25,7 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 		return ids
 	}
 
-	for token := range safeOutputTokenReferences(config) {
+	for token := range safeoutputs.SafeOutputTokenReferences(config) {
 		for _, path := range conditions.InterpolationReferences(token) {
 			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && strings.EqualFold(path[2], "outputs") {
 				ids[path[1]] = struct{}{}

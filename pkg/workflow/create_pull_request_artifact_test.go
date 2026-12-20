@@ -3,16 +3,14 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCreatePullRequestArtifactCompilation(t *testing.T) {
@@ -106,7 +104,7 @@ func TestCreatePullRequestArtifactWildcard(t *testing.T) {
 	cfg := &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{Target: "*"}}
 	const tool = "create_pull_request_artifact"
 	assert.Equal(t, []string{"pull_request_number"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])
-	assert.Nil(t, computeRepoParamForTool(tool, cfg))
+	assert.Nil(t, safeoutputs.ComputeRepoParamForTool(tool, cfg))
 
 	cfg.CreatePullRequestArtifact.AllowedTypes = []string{"embedded_html"}
 	assert.ElementsMatch(t, []string{"pull_request_number", "artifact_type"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])

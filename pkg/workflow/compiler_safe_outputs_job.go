@@ -2,9 +2,9 @@ package workflow
 
 import (
 	"fmt"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var consolidatedSafeOutputsJobLog = logger.New("workflow:compiler_safe_outputs_job")
@@ -78,7 +78,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 }
 
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
-	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
+	permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
 	if hasOTLPGitHubOIDCAuth(data) {
@@ -89,11 +89,11 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 		permissions.Set(PermissionActions, PermissionWrite)
 	}
 	if isWorkQueueParticipant(data) {
-		if safeOutputsAnyAuthorizationNeedsOIDC(data.SafeOutputs) {
+		if safeoutputs.SafeOutputsAnyAuthorizationNeedsOIDC(data.SafeOutputs) {
 			permissions.Set(PermissionIdToken, PermissionWrite)
 		}
 		permissions.Set(PermissionActions, PermissionWrite)
-		if data.SafeOutputs != nil && data.SafeOutputs.UploadCodeCoverage != nil && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
+		if data.SafeOutputs != nil && data.SafeOutputs.UploadCodeCoverage != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
 			permissions.Set(PermissionCodeQuality, PermissionWrite)
 		}
 		permissions.Set(PermissionContents, PermissionWrite)

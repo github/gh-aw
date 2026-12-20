@@ -4,22 +4,17 @@ package workflow
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
-	"testing"
-
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
 )
-
-// ========================================
-// Protected Files and Checkout Mapping Tests
-// ========================================
 
 func TestRepositoryProtectedFilesWorkerSnapshot(t *testing.T) {
 	for _, config := range []string{`{}`, `{"protected_files":{"exclude":["repo-only.md"]}}`} {
@@ -109,10 +104,10 @@ Update changesets.
 			require.NotNil(t, cfg)
 			assert.Equal(t, cfg["protected_files"], runtimeConfig[name]["protected_files"])
 			assert.Equal(t, cfg["protected_files_path_exclude"], runtimeConfig[name]["protected_files_path_exclude"])
-			assert.Equal(t, []string{"pyproject.toml", ".changeset/*.md", "README.md"}, ParseStringArrayFromConfig(cfg, "protected_files_path_exclude", nil))
-			assert.NotContains(t, ParseStringArrayFromConfig(cfg, "protected_files", nil), "AGENTS.md")
-			assert.Contains(t, ParseStringArrayFromConfig(cfg, "protected_files", nil), "README.md", "repo paths must not remove matching basenames globally")
-			assert.Contains(t, ParseStringArrayFromConfig(cfg, "protected_files", nil), "package.json")
+			assert.Equal(t, []string{"pyproject.toml", ".changeset/*.md", "README.md"}, safeoutputs.ParseStringArrayFromConfig(cfg, "protected_files_path_exclude", nil))
+			assert.NotContains(t, safeoutputs.ParseStringArrayFromConfig(cfg, "protected_files", nil), "AGENTS.md")
+			assert.Contains(t, safeoutputs.ParseStringArrayFromConfig(cfg, "protected_files", nil), "README.md", "repo paths must not remove matching basenames globally")
+			assert.Contains(t, safeoutputs.ParseStringArrayFromConfig(cfg, "protected_files", nil), "package.json")
 			if name == "merge_pull_request" {
 				assert.Equal(t, mcpConfig["create_pull_request"]["protected_files"], cfg["protected_files"])
 				assert.Equal(t, mcpConfig["create_pull_request"]["protected_dot_folder_excludes"], cfg["protected_dot_folder_excludes"])
@@ -224,7 +219,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 					"non-excluded file %q should still appear in protected_files", present)
 			}
 			if len(tt.wantPathExcludes) > 0 {
-				assert.Equal(t, tt.wantPathExcludes, ParseStringArrayFromConfig(prConfig, "protected_files_path_exclude", nil))
+				assert.Equal(t, tt.wantPathExcludes, safeoutputs.ParseStringArrayFromConfig(prConfig, "protected_files_path_exclude", nil))
 			} else {
 				assert.NotContains(t, prConfig, "protected_files_path_exclude")
 			}
@@ -291,7 +286,7 @@ func TestProtectedFilesExcludePushToPRBranch(t *testing.T) {
 	assert.NotContains(t, pfStrings, "CHANGELOG.md", "CHANGELOG.md should be excluded by default from protected_files")
 	assert.Contains(t, pfStrings, "package.json", "package.json should still be in protected_files")
 	assert.Contains(t, pfStrings, "pyproject.toml", "nested pyproject.toml files must stay protected")
-	assert.Equal(t, []string{"pyproject.toml"}, ParseStringArrayFromConfig(pushConfig, "protected_files_path_exclude", nil))
+	assert.Equal(t, []string{"pyproject.toml"}, safeoutputs.ParseStringArrayFromConfig(pushConfig, "protected_files_path_exclude", nil))
 
 	// Dot-folder prefixes are no longer in protected_path_prefixes — they are
 	// covered by the general protect_top_level_dot_folders rule.

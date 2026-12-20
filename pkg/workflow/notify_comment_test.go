@@ -4,12 +4,6 @@ package workflow
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-	"testing"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -17,8 +11,14 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
 )
 
 func TestConclusionReportContributions(t *testing.T) {
@@ -2608,7 +2608,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				assert.Contains(t, stepContent, "github-token: ${{ steps.safe-outputs-app-token.outputs.token || github.token }}", "%s must have a runtime token fallback", stepID)
 			}
 			assert.Equal(t, tt.wantIssuesWrite, strings.Contains(job.Permissions.RenderToYAML(), "issues: write"))
-			_, safeOutputIssues := ComputePermissionsForSafeOutputs(workflowData.SafeOutputs).Get(PermissionIssues)
+			_, safeOutputIssues := safeoutputs.ComputePermissionsForSafeOutputs(workflowData.SafeOutputs).Get(PermissionIssues)
 			assert.False(t, safeOutputIssues, "conclusion reports must not broaden safe-output execution permissions")
 			if tt.threatDetection != nil {
 				assert.Equal(t, tt.wantIssuesWrite, strings.Contains(steps, "id: detection_runs"))

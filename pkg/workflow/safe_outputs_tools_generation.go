@@ -3,30 +3,13 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"slices"
-
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"path/filepath"
+	"slices"
 )
-
-// ========================================
-// Safe Output Tools Generation
-// ========================================
-//
-// This file handles tool JSON generation: it takes the full set of
-// safe-output tool definitions (from safe-output-tools.json) and produces a
-// filtered subset containing only those tools enabled by the workflow's
-// SafeOutputsConfig. Dynamic tools (dispatch-workflow, custom jobs) are also
-// generated here.
-//
-// generateToolsMetaJSON generates a small "meta" JSON (description suffixes,
-// repo params, dynamic tools) to be written at compile time. At runtime,
-// generate_safe_outputs_tools.cjs reads the source safe_outputs_tools.json
-// from the actions folder, applies the meta overrides, and writes the final
-// tools.json—avoiding inlining the entire file into the compiled workflow YAML.
 
 // generateDynamicTools generates MCP tool definitions for dynamic tools:
 // custom safe-jobs, dispatch_workflow targets, and call_workflow targets.
@@ -365,7 +348,7 @@ func generateToolsMetaJSON(reads *workflowReadRecorder, data *WorkflowData, mark
 		if suffix := enhanceToolDescription(toolName, "", data.SafeOutputs); suffix != "" {
 			meta.DescriptionSuffixes[toolName] = suffix
 		}
-		if param := computeRepoParamForTool(toolName, data.SafeOutputs); param != nil {
+		if param := safeoutputs.ComputeRepoParamForTool(toolName, data.SafeOutputs); param != nil {
 			meta.RepoParams[toolName] = param
 		}
 	}

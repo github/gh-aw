@@ -3,11 +3,11 @@ package workflow
 import (
 	"errors"
 	"fmt"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
@@ -160,7 +160,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 	// interfering with other safe-output operations in the consolidated safe_outputs job.
 	if data.SafeOutputs != nil && data.SafeOutputs.CreateCodeScanningAlerts != nil &&
 		!isWorkQueueParticipant(data) &&
-		!isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
+		!safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_code_scanning_sarif job")
 		codeScanningJob, err := c.buildCodeScanningUploadJob(data)
 		if err != nil {
@@ -180,7 +180,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 	// operations in the consolidated safe_outputs job.
 	if data.SafeOutputs != nil && data.SafeOutputs.UploadCodeCoverage != nil &&
 		!isWorkQueueParticipant(data) &&
-		!isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
+		!safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.UploadCodeCoverage.Staged) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_code_coverage job")
 		codeCoverageJob, err := c.buildUploadCodeCoverageJob(in, data, jobName)
 		if err != nil {

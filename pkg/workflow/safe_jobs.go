@@ -2,11 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"maps"
-	"slices"
-	"strings"
-	"unicode"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -14,6 +9,10 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
+	"slices"
+	"strings"
+	"unicode"
 )
 
 var safeJobsLog = logger.New("workflow:safe_jobs")
@@ -122,7 +121,7 @@ func (c *Compiler) parseSafeJobsConfig(jobsMap map[string]any) map[string]*SafeJ
 		}
 
 		if app, ok := jobConfig["github-app"].(map[string]any); ok {
-			safeJob.GitHubApp = parseAppConfig(app)
+			safeJob.GitHubApp = safeoutputs.ParseAppConfig(app)
 		}
 
 		// Parse github-token
@@ -437,7 +436,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 				"GH_AW_AGENT_OUTPUT": SafeJobsDownloadDirExpr + constants.AgentOutputFilename.String(),
 			}
 			if mintApp {
-				token := resolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
+				token := safeoutputs.ResolveHandlerGitHubTokenWithStepID(jobConfig.GitHubApp, "safe-job-app-token", "")
 				if jobConfig.GitHubApp.ShouldIgnoreMissingKey() {
 					token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(jobConfig.GitHubToken))
 				}
@@ -504,7 +503,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		}
 		job.Steps = steps
 
-		if authorizationRequired && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
+		if authorizationRequired && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
 			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
 				return nil, fmt.Errorf("safe-output job %q authorization requires id-token: write; remove the conflicting permission restriction", normalizedJobName)
 			}
@@ -527,7 +526,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 func safeJobUnstagedCondition(global, local *TemplatableBool) string {
 	var conditions []string
 	for _, staged := range []*TemplatableBool{global, local} {
-		if templatableBoolIsTrue(staged) {
+		if safeoutputs.TemplatableBoolIsTrue(staged) {
 			return "false"
 		}
 		if isTemplatableStagedExpression(staged) {

@@ -3,19 +3,15 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"strings"
 )
 
 var safeOutputMessagesLog = logger.New("workflow:safe_outputs_config_messages")
 
 const disclosureHeaderDefaultSentinel = "true"
-
-// ========================================
-// Safe Output Messages Configuration
-// ========================================
 
 // parseMessagesConfig parses the messages configuration from safe-outputs frontmatter
 func parseMessagesConfig(messagesMap map[string]any) *SafeOutputMessagesConfig {
@@ -29,22 +25,22 @@ func parseMessagesConfig(messagesMap map[string]any) *SafeOutputMessagesConfig {
 		}
 	}
 
-	config.Footer = extractStringFromMap(messagesMap, "footer", nil)
-	config.FooterInstall = extractStringFromMap(messagesMap, "footer-install", nil)
-	config.FooterWorkflowRecompile = extractStringFromMap(messagesMap, "footer-workflow-recompile", nil)
-	config.FooterWorkflowRecompileComment = extractStringFromMap(messagesMap, "footer-workflow-recompile-comment", nil)
-	config.StagedTitle = extractStringFromMap(messagesMap, "staged-title", nil)
-	config.StagedDescription = extractStringFromMap(messagesMap, "staged-description", nil)
-	config.RunStarted = extractStringFromMap(messagesMap, "run-started", nil)
-	config.RunSuccess = extractStringFromMap(messagesMap, "run-success", nil)
-	config.RunFailure = extractStringFromMap(messagesMap, "run-failure", nil)
-	config.DetectionFailure = extractStringFromMap(messagesMap, "detection-failure", nil)
-	config.PullRequestCreated = extractStringFromMap(messagesMap, "pull-request-created", nil)
-	config.IssueCreated = extractStringFromMap(messagesMap, "issue-created", nil)
-	config.CommitPushed = extractStringFromMap(messagesMap, "commit-pushed", nil)
-	config.AgentFailureIssue = extractStringFromMap(messagesMap, "agent-failure-issue", nil)
-	config.AgentFailureComment = extractStringFromMap(messagesMap, "agent-failure-comment", nil)
-	config.BodyHeader = extractStringFromMap(messagesMap, "body-header", nil)
+	config.Footer = safeoutputs.ExtractStringFromMap(messagesMap, "footer", nil)
+	config.FooterInstall = safeoutputs.ExtractStringFromMap(messagesMap, "footer-install", nil)
+	config.FooterWorkflowRecompile = safeoutputs.ExtractStringFromMap(messagesMap, "footer-workflow-recompile", nil)
+	config.FooterWorkflowRecompileComment = safeoutputs.ExtractStringFromMap(messagesMap, "footer-workflow-recompile-comment", nil)
+	config.StagedTitle = safeoutputs.ExtractStringFromMap(messagesMap, "staged-title", nil)
+	config.StagedDescription = safeoutputs.ExtractStringFromMap(messagesMap, "staged-description", nil)
+	config.RunStarted = safeoutputs.ExtractStringFromMap(messagesMap, "run-started", nil)
+	config.RunSuccess = safeoutputs.ExtractStringFromMap(messagesMap, "run-success", nil)
+	config.RunFailure = safeoutputs.ExtractStringFromMap(messagesMap, "run-failure", nil)
+	config.DetectionFailure = safeoutputs.ExtractStringFromMap(messagesMap, "detection-failure", nil)
+	config.PullRequestCreated = safeoutputs.ExtractStringFromMap(messagesMap, "pull-request-created", nil)
+	config.IssueCreated = safeoutputs.ExtractStringFromMap(messagesMap, "issue-created", nil)
+	config.CommitPushed = safeoutputs.ExtractStringFromMap(messagesMap, "commit-pushed", nil)
+	config.AgentFailureIssue = safeoutputs.ExtractStringFromMap(messagesMap, "agent-failure-issue", nil)
+	config.AgentFailureComment = safeoutputs.ExtractStringFromMap(messagesMap, "agent-failure-comment", nil)
+	config.BodyHeader = safeoutputs.ExtractStringFromMap(messagesMap, "body-header", nil)
 
 	// Handle disclosure-header: can be bool (true for default built-in text) or custom string
 	if dh, exists := messagesMap["disclosure-header"]; exists {
@@ -79,9 +75,9 @@ func parseMentionsConfig(mentions any) *MentionsConfig {
 
 	// Handle object configuration
 	if mentionsMap, ok := mentions.(map[string]any); ok {
-		config.GitHubToken = extractStringFromMap(mentionsMap, "github-token", nil)
+		config.GitHubToken = safeoutputs.ExtractStringFromMap(mentionsMap, "github-token", nil)
 		if app, ok := mentionsMap["github-app"].(map[string]any); ok {
-			config.GitHubApp = parseAppConfig(app)
+			config.GitHubApp = safeoutputs.ParseAppConfig(app)
 		}
 		// Parse allowed-collaborators (preferred) with fallback to deprecated allow-team-members
 		if allowedCollaborators, exists := mentionsMap["allowed-collaborators"]; exists {
@@ -107,11 +103,11 @@ func parseMentionsConfig(mentions any) *MentionsConfig {
 		config.AllowedTeams = parseMentionNames(mentionsMap["allowed-teams"])
 
 		// Parse max as a templatable integer.
-		if err := preprocessIntFieldAsString(mentionsMap, "max", safeOutputMessagesLog); err != nil {
+		if err := safeoutputs.PreprocessIntFieldAsString(mentionsMap, "max", safeOutputMessagesLog); err != nil {
 			safeOutputMessagesLog.Printf("mentions.max: %v", err)
 		} else if maxValue, exists := mentionsMap["max"]; exists {
 			if max, ok := maxValue.(string); ok {
-				if templatableIntValue(&max) >= 1 || conditions.IsExpression(max) {
+				if safeoutputs.TemplatableIntValue(&max) >= 1 || conditions.IsExpression(max) {
 					config.Max = &max
 				} else {
 					safeOutputMessagesLog.Printf("mentions.max must be at least 1, got %q", max)

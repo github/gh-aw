@@ -4,13 +4,13 @@ package workflow
 
 import (
 	"encoding/xml"
+	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/connectors"
-	"github.com/stretchr/testify/require"
 )
 
 const notionPageID = "11111111-2222-4333-8444-555555555555"
@@ -55,7 +55,7 @@ func TestNotionConnectorDocumentedConsumer(t *testing.T) {
 	require.Equal(t, []string{"NOTION_COMMENT_WRITE_TOKEN"}, config.SafeOutputs.Secrets())
 	require.Equal(t, []string{"get_page"}, config.Agent.ToolNames())
 	require.Equal(t, []string{"add-comment"}, config.SafeOutputs.SafeOutputNames())
-	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	agent, effects := connectorPhaseJobJSON(t, output)

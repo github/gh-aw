@@ -4,13 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestHandlerManagerGitHubTokenEnvVarForCrossRepo verifies that GITHUB_TOKEN is exposed as
@@ -397,7 +397,7 @@ func TestHandlerManagerGitHubTokenIsolationAcrossSafeOutputHandlers(t *testing.T
 	}
 
 	handlerNames := make([]string, 0, len(safeOutputHandlers)+1)
-	for handlerName := range runtimeSafeOutputBuilders {
+	for handlerName := range safeoutputs.RuntimeSafeOutputBuilders {
 		handlerNames = append(handlerNames, handlerName)
 	}
 	sort.Strings(handlerNames)

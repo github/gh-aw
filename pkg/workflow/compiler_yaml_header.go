@@ -2,16 +2,15 @@ package workflow
 
 import (
 	"fmt"
-	"path/filepath"
-	"slices"
-	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"path/filepath"
+	"slices"
+	"strings"
 )
 
 var compilerYAMLHeaderLog = logger.New("workflow:compiler_yaml_header")
@@ -161,7 +160,7 @@ func generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory
 	manifest.MCPServers = manifestInventory(data, useSamples)
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
 	manifest.Admission = inventory.admission
-	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
+	if data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
 	manifest.WebhookSubscriptions = data.Connectors.WebhookSubscriptions

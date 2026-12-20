@@ -4,15 +4,14 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestReportIssuesImports(t *testing.T) {
@@ -619,7 +618,7 @@ func TestMergeSafeOutputsUnit(t *testing.T) {
 
 			// Verify expected types are present
 			for _, expectedType := range tt.expectedTypes {
-				assert.True(t, hasSafeOutputType(result, expectedType), "Expected %s to be present", expectedType)
+				assert.True(t, safeoutputs.HasSafeOutputType(result, expectedType), "Expected %s to be present", expectedType)
 			}
 		})
 	}
@@ -999,7 +998,7 @@ This workflow uses the imported meta configuration.
 
 	// Verify imported meta fields
 	assert.Equal(t, []string{"example.com", "api.example.com"}, workflowData.SafeOutputs.AllowedDomains, "AllowedDomains should be imported")
-	assert.True(t, templatableBoolIsTrue(workflowData.SafeOutputs.Staged), "Staged should be imported and set to true")
+	assert.True(t, safeoutputs.TemplatableBoolIsTrue(workflowData.SafeOutputs.Staged), "Staged should be imported and set to true")
 	assert.Equal(t, map[string]string{"TEST_VAR": "test_value"}, workflowData.SafeOutputs.Env, "Env should be imported")
 	assert.Equal(t, "${{ secrets.CUSTOM_TOKEN }}", workflowData.SafeOutputs.GitHubToken, "GitHubToken should be imported")
 	require.NotNil(t, workflowData.SafeOutputs.ReportFailureAsIssue, "ReportFailureAsIssue should be imported")
@@ -1157,7 +1156,7 @@ This workflow uses only imported safe-outputs configuration.
 	assert.Equal(t, []string{"import.example.com"}, workflowData.SafeOutputs.AllowedDomains, "AllowedDomains should be imported")
 	assert.Equal(t, "${{ secrets.IMPORT_TOKEN }}", workflowData.SafeOutputs.GitHubToken, "GitHubToken should be imported")
 	assert.Equal(t, 4096, workflowData.SafeOutputs.MaximumPatchSize, "MaximumPatchSize should be imported")
-	assert.True(t, templatableBoolIsTrue(workflowData.SafeOutputs.Staged), "Staged should be imported and set to true")
+	assert.True(t, safeoutputs.TemplatableBoolIsTrue(workflowData.SafeOutputs.Staged), "Staged should be imported and set to true")
 	assert.Equal(t, "runs-on: ubuntu-22.04", workflowData.SafeOutputs.RunsOn, "RunsOn should be imported")
 }
 
@@ -2933,5 +2932,5 @@ safe-outputs:
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete)
 	require.NotNil(t, workflowData.SafeOutputs.ReportIncomplete.CreateIssue)
 	assert.Equal(t, "false", *workflowData.SafeOutputs.ReportIncomplete.CreateIssue, "ReportIncomplete.CreateIssue should be recomputed to false after merging the imported Linear-only handler")
-	assert.Empty(t, computePermissionsForSafeOutputs(workflowData.SafeOutputs, false).Permissions, "Linear-only merged configuration should not request GitHub write permissions")
+	assert.Empty(t, safeoutputs.PermissionsForTarget(workflowData.SafeOutputs, false).Permissions, "Linear-only merged configuration should not request GitHub write permissions")
 }

@@ -4,14 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
+	"slices"
+	"strings"
 )
 
 var notifyCommentLog = logger.New("workflow:notify_comment")
@@ -319,7 +319,7 @@ func configuredUsageSafeJobNames(data *WorkflowData) []string {
 // session job-duration collection, and any issue-creating conclusion mechanism.
 func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 	data = withoutConclusionIssueReporting(data)
-	conclusionPerms := ComputePermissionsForSafeOutputs(data.SafeOutputs)
+	conclusionPerms := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addReactionCleanupJobPermissions(data, conclusionPerms)
 	// Session job-duration collection is always enabled, independently of failure
 	// reporting, and reads the current run attempt's Actions jobs.

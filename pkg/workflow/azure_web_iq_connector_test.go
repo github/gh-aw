@@ -6,20 +6,21 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/connectors"
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/stretchr/testify/require"
 )
 
 const webIQQuery = "Microsoft Web IQ availability"
+
 const webIQURL = "https://learn.microsoft.com/en-us/web-iq/overview"
 
 func webIQPlan(t *testing.T, methods ...string) *connectors.Plan {
@@ -333,7 +334,7 @@ func TestAzureWebIQConnectorXMLConsumer(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"search__web"}, data.Connectors.Resolved["azure-web-iq"].Agent.ToolNames())
 	require.Nil(t, data.Connectors.Resolved["azure-web-iq"].SafeOutputs)
-	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	_, effects := connectorPhaseJobJSON(t, output)

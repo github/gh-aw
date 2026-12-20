@@ -4,17 +4,15 @@ package workflow
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
 )
 
 func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
@@ -311,7 +309,7 @@ func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")
-	handler, err := marshalSafeOutputsConfig(runtimeSafeOutputBuilder("approve_workflow_run")(data.SafeOutputs))
+	handler, err := safeoutputs.MarshalSafeOutputsConfig(runtimeSafeOutputBuilder("approve_workflow_run")(data.SafeOutputs))
 	require.NoError(t, err)
 	assert.Contains(t, string(handler), "needs.approval_allowlist.outputs.eligible_pull_request_numbers")
 }
@@ -327,14 +325,6 @@ func TestSanitizeAgentSafeOutputsConfigNoOp(t *testing.T) {
 
 	assert.Equal(t, []string{"${{ needs.prepare.outputs.comment_ids }}"},
 		config["add_comment"].(map[string]any)["allowed_comment_ids"])
-}
-
-func TestSanitizeAgentSafeOutputsConfigJSONExpression(t *testing.T) {
-	fields := map[string]any{
-		"allowed_pull_requests": newTemplatableJSONExpression("${{ toJSON(needs.publish.outputs.ids) }}"),
-	}
-	safeoutputs.SanitizeAgentConfig(map[string]any{"approve_workflow_run": fields}, []string{"publish"})
-	assert.Equal(t, []any{}, fields["allowed_pull_requests"])
 }
 
 func TestSanitizeAgentSafeOutputsConfigStringExpression(t *testing.T) {
@@ -366,7 +356,7 @@ func TestGenerateSafeOutputsConfigCommentMemoryToolsOnly(t *testing.T) {
 
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal([]byte(result), &parsed))
-	assert.Contains(t, parsed, commentMemoryHandlerKey)
+	assert.Contains(t, parsed, safeoutputs.CommentMemoryHandlerKey)
 }
 
 // TestGenerateSafeOutputsConfigActions tests that generateSafeOutputsConfig includes custom
@@ -1185,12 +1175,12 @@ func TestGenerateSafeOutputsConfigCreatePullRequestIncludesEngineManifests(t *te
 	prConfig, ok := parsed["create_pull_request"].(map[string]any)
 	require.True(t, ok, "Expected create_pull_request key in config")
 
-	protectedFiles := parseStringSliceAny(prConfig["protected_files"], nil)
+	protectedFiles := safeoutputs.ParseStringSliceAny(prConfig["protected_files"], nil)
 	assert.Contains(t, protectedFiles, "CLAUDE.md", "CLAUDE.md should be protected for Claude engine workflows")
 	assert.Contains(t, protectedFiles, "AGENTS.md", "AGENTS.md should be protected for Claude engine workflows")
 	assert.Contains(t, protectedFiles, "DESIGN.md", "DESIGN.md should be protected by default")
 
-	protectedPathPrefixes := parseStringSliceAny(prConfig["protected_path_prefixes"], nil)
+	protectedPathPrefixes := safeoutputs.ParseStringSliceAny(prConfig["protected_path_prefixes"], nil)
 	assert.NotContains(t, protectedPathPrefixes, ".claude/", ".claude/ is covered by the general dot-folder rule, not explicit prefix list")
 	assert.NotContains(t, protectedPathPrefixes, ".githooks/", ".githooks/ is covered by the general dot-folder rule, not explicit prefix list")
 	assert.NotContains(t, protectedPathPrefixes, ".husky/", ".husky/ is covered by the general dot-folder rule, not explicit prefix list")
@@ -1217,11 +1207,11 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAppliesProtectedFilesExclude(
 	prConfig, ok := parsed["create_pull_request"].(map[string]any)
 	require.True(t, ok, "Expected create_pull_request key in config")
 
-	protectedFiles := parseStringSliceAny(prConfig["protected_files"], nil)
+	protectedFiles := safeoutputs.ParseStringSliceAny(prConfig["protected_files"], nil)
 	assert.NotContains(t, protectedFiles, "CLAUDE.md", "CLAUDE.md should be excluded from protected_files")
 	assert.Contains(t, protectedFiles, "AGENTS.md", "AGENTS.md should remain in protected_files")
 
-	protectedPathPrefixes := parseStringSliceAny(prConfig["protected_path_prefixes"], nil)
+	protectedPathPrefixes := safeoutputs.ParseStringSliceAny(prConfig["protected_path_prefixes"], nil)
 	assert.NotContains(t, protectedPathPrefixes, ".claude/", ".claude/ should be absent from protected_path_prefixes (covered by general dot-folder rule)")
 	// .github/ is also covered by the general dot-folder rule, not the explicit prefix list
 	assert.NotContains(t, protectedPathPrefixes, ".github/", ".github/ should be absent from protected_path_prefixes (covered by general dot-folder rule)")

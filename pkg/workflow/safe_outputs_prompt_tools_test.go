@@ -3,15 +3,15 @@
 package workflow
 
 import (
-	"slices"
-	"strings"
-	"testing"
-
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"slices"
+	"strings"
+	"testing"
 )
 
 func TestBuildSafeOutputsSectionsSecurityAdvisories(t *testing.T) {
@@ -308,7 +308,7 @@ func TestSafeOutputToolConsumers(t *testing.T) {
 	assert.Equal(t, map[string]struct{}{"noop": {}}, computeEnabledToolNames(data))
 	assert.ElementsMatch(t, []string{"dispatch_workflow", "first_run", "second_run", "noop"}, collectSafeOutputsManifestTools(data, false))
 	assert.Equal(t, []string{"noop"}, collectSafeOutputsManifestTools(data, true))
-	tools, shared := systemToolBudgets(cfg, nil)
+	tools, shared := safeoutputs.SystemToolBudgets(cfg, nil)
 	assert.Contains(t, tools, "first-run")
 	assert.Contains(t, tools, "second-run")
 	assert.NotContains(t, tools, "dispatch_workflow")

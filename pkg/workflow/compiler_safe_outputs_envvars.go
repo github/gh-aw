@@ -3,12 +3,12 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
 )
 
 var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outputs_envvars")
@@ -26,11 +26,11 @@ func (c *compilerInputs) buildJobLevelSafeOutputEnvVars(data *WorkflowData, mark
 	if data.SafeOutputs != nil && data.SafeOutputs.RequiresFreshReviewSnapshot() {
 		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
 	}
-	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
+	if data.SafeOutputs != nil && safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		maps.Copy(envVars, safeOutputAuthorizationDefaultEnv(data.SafeOutputs))
 		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.Document.FrontmatterHash+":"+data.Document.BodyHash)
 		config := make(map[string]any)
-		for name, builder := range runtimeSafeOutputBuilders {
+		for name, builder := range safeoutputs.RuntimeSafeOutputBuilders {
 			if builder(data.SafeOutputs) != nil {
 				config[name] = make(map[string]any)
 			}
@@ -42,7 +42,7 @@ func (c *compilerInputs) buildJobLevelSafeOutputEnvVars(data *WorkflowData, mark
 			}
 			config["dispatch_repository"] = map[string]any{"tools": tools}
 		}
-		addSafeOutputAuthorizationRuntimeConfig(config, data.SafeOutputs)
+		safeoutputs.AddSafeOutputAuthorizationRuntimeConfig(config, data.SafeOutputs)
 		if encoded, err := json.Marshal(config); err == nil {
 			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"] = fmt.Sprintf("%q", string(encoded))
 		}

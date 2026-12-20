@@ -2,21 +2,8 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-)
-
-// Ledger mutations are audited, not requested. The trusted ledger MCP server appends
-// one redacted `ledger_mutation` entry to the safe-output transaction log after each
-// durable agent append. Declaring the type here lets the ingestion step accept those
-// entries and lets the log-only handler report them in the safe-outputs job, so
-// ledger writes are reviewable next to every other safe output.
-const (
-	// ledgerMutationHandlerKey is the safe-output type and handler key for ledger audit entries.
-	ledgerMutationHandlerKey = "ledger_mutation"
-	// LedgerMutationDefaultMax is the collector limit for ledger audit entries.
-	LedgerMutationDefaultMax = safeoutputs.LedgerMutationDefaultMax
+	"strings"
 )
 
 // repoMemoryLedgerEnabled reports whether any repo-memory entry enables the ledger.
@@ -38,7 +25,7 @@ func buildLedgerMutationHandlerConfig(repoMemoryConfig *RepoMemoryConfig) map[st
 	if !repoMemoryLedgerEnabled(repoMemoryConfig) {
 		return nil
 	}
-	return map[string]any{"max": LedgerMutationDefaultMax}
+	return map[string]any{"max": safeoutputs.LedgerMutationDefaultMax}
 }
 
 // generateLedgerAuditMergeStep merges the redacted ledger transaction log written by the

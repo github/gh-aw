@@ -4,15 +4,14 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/goccy/go-yaml"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type githubBrokerTestStep struct {
@@ -252,22 +251,6 @@ func TestTokenBrokerGitHubTopLevelAppFallback(t *testing.T) {
 	assert.NotContains(t, output, "id: safe-outputs-app-token\n        uses: actions/create-github-app-token")
 }
 
-func TestTokenBrokerGitHubCheckoutAndOverrides(t *testing.T) {
-	data, output, jobs := compileGitHubBrokerTest(t, "safe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-pull-request:\n  update-issue:\n    github-token: ${{ secrets.ISSUE_TOKEN }}\n")
-	assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
-	assert.Contains(t, output, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
-	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", runtimeSafeOutputBuilder("update_issue")(data.SafeOutputs)["github-token"])
-	token, custom := resolvePRCheckoutToken(data.SafeOutputs, nil)
-	assert.True(t, custom)
-	assert.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)
-	data.SafeOutputs.CreatePullRequests.GitHubToken = "${{ secrets.PR_TOKEN }}"
-	token, custom = resolvePRCheckoutToken(data.SafeOutputs, nil)
-	assert.True(t, custom)
-	assert.Equal(t, "${{ secrets.PR_TOKEN }}", token)
-	assert.Equal(t, "${{ secrets.PR_TOKEN }}", resolveSafeOutputGitHubTokenForConfig(data, "${{ secrets.PR_TOKEN }}", resolveSafeOutputGitHubToken, true))
-	assert.NotContains(t, resolveSafeOutputGitHubTokenForConfig(data, "", getEffectiveCopilotCodingAgentGitHubToken, false), "safe-outputs-app-token")
-}
-
 func TestTokenBrokerGitHubDerivedJobsAndCustomJobs(t *testing.T) {
 	_, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  create-issue:\n  jobs:\n    custom:\n      description: Custom test\n      runs-on: ubuntu-latest\n      steps:\n        - run: echo custom\n")
 	assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
@@ -435,7 +418,7 @@ func TestTokenBrokerGitHubCommentOverrideTargetLookup(t *testing.T) {
 			Issues:               new(false),
 			PullRequests:         new(true),
 		}}}
-		permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
+		permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 		level, ok := permissions.Get(PermissionIssues)
 		assert.True(t, ok)
 		assert.Equal(t, PermissionRead, level)

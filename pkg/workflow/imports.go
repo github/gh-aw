@@ -3,15 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
+	"strings"
 )
 
 var importsLog = logger.New("workflow:imports")
@@ -163,7 +162,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	if topSafeOutputs != nil {
 		for _, key := range typeKeys {
 			_, chosen := authored.Keys[key]
-			if chosen || (authored.Keys == nil && hasSafeOutputType(topSafeOutputs, key)) {
+			if chosen || (authored.Keys == nil && safeoutputs.HasSafeOutputType(topSafeOutputs, key)) {
 				topDefinedTypes[key] = struct{}{}
 			}
 		}
@@ -193,7 +192,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			importsLog.Printf("Skipping malformed safe-outputs config: %v", err)
 			continue
 		}
-		if err := validateSafeOutputAuthorizationAliases(config); err != nil {
+		if err := safeoutputs.ValidateSafeOutputAuthorizationAliases(config); err != nil {
 			return nil, err
 		}
 		// Native extraction preprocesses templatable fields in place. Keep its
@@ -223,7 +222,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 		for key, value := range shadowed {
 			handler, _ := value.(map[string]any)
 			protected, _ := handler["protected-files"].(map[string]any)
-			if files := parseStringSliceAny(protected["exclude"], importsLog); len(files) > 0 {
+			if files := safeoutputs.ParseStringSliceAny(protected["exclude"], importsLog); len(files) > 0 {
 				accumulatedExclude[key] = sliceutil.MergeUnique(accumulatedExclude[key], files...)
 			}
 		}
@@ -250,7 +249,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	// remove handler configurations shadowed by the main workflow.
 	for _, imported := range importedAuthorizationConfigs {
 		if imported != nil {
-			if err := mergeSafeOutputAuthorizations(result, imported); err != nil {
+			if err := safeoutputs.MergeSafeOutputAuthorizations(result, imported); err != nil {
 				return nil, err
 			}
 		}
@@ -299,7 +298,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	// could inherit an implicit `create-issue: true` default meant for
 	// a GitHub-only configuration, even though the merged result is connector-only.
 	if result.ReportIncomplete != nil && result.ReportIncomplete.Implicit {
-		recomputed := defaultReportIncompleteCreateIssue(result)
+		recomputed := safeoutputs.DefaultReportIncompleteCreateIssue(result)
 		result.ReportIncomplete.CreateIssue = &recomputed
 	}
 
@@ -313,41 +312,12 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	return result, nil
 }
 
-// hasSafeOutputType checks if a SafeOutputsConfig has a specific safe output type defined
-func hasSafeOutputType(config *SafeOutputsConfig, key string) bool {
-	if config == nil {
-		return false
-	}
-
-	if key == "threat-detection" {
-		return config.ThreatDetection != nil
-	}
-	handler, ok := getSafeOutputHandlerByKey(key)
-	if !ok {
-		return false
-	}
-
-	return handler.typed.enabled(config)
-}
-
-// Mandatory handlers interpret an imported false as disabling only issue creation.
-func preserveImportedSystemHandlers(config map[string]any) {
-	for key, value := range config {
-		if enabled, ok := value.(bool); !ok || enabled {
-			continue
-		}
-		if handler, ok := getSafeOutputHandlerByKey(key); ok && handler.typed.issueField != "" {
-			config[key] = map[string]any{handler.typed.issueField: false}
-		}
-	}
-}
-
 // mergeSafeOutputConfig merges a single imported config map into the result SafeOutputsConfig
 //
 //nolint:largefunc // Existing meta-field merge flow remains centralized for consistent import semantics.
 func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, explicitSafeOutputs map[string]struct{}, c *Compiler) (*SafeOutputsConfig, error) {
 	config = safeoutputs.NormalizeMissingReportKeys(config)
-	preserveImportedSystemHandlers(config)
+	safeoutputs.PreserveImportedSystemHandlers(config)
 	importsLog.Printf("Merging imported safe-output config: key_count=%d", len(config))
 	// Create a frontmatter-like structure for extractSafeOutputsConfig
 	frontmatter := map[string]any{
@@ -360,7 +330,7 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 		importsLog.Print("Imported safe-output config extracted no fields, skipping merge")
 		return result, nil
 	}
-	if err := mergeSafeOutputAuthorizations(result, importedConfig); err != nil {
+	if err := safeoutputs.MergeSafeOutputAuthorizations(result, importedConfig); err != nil {
 		return nil, err
 	}
 	if importedConfig.CreateIssuesDisabled {

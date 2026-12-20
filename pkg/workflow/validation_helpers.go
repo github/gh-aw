@@ -25,11 +25,8 @@ package workflow
 
 import (
 	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"strings"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")
@@ -78,45 +75,6 @@ func validateIntRange(value, min, max int, fieldName string) error {
 			fieldName, min, max, value, nestedYAMLExample(fieldName, min))
 	}
 	return nil
-}
-
-// validateStringEnumField checks that a config field, if present, contains one
-// of the allowed string values. Non-string values and unrecognised strings are
-// removed from the map (treated as absent) and a warning is logged. Use this
-// for fields that are pure string enums with no boolean shorthand.
-//
-// GitHub Actions expression strings (e.g. "${{ inputs.policy }}") are accepted
-// without enum validation and passed through unchanged; the resolved value is
-// validated at runtime by the safe-output handler.
-func validateStringEnumField(configData map[string]any, fieldName string, allowed []string, debugLog *logger.Logger) {
-	if configData == nil {
-		return
-	}
-	val, exists := configData[fieldName]
-	if !exists || val == nil {
-		return
-	}
-	strVal, ok := val.(string)
-	if !ok {
-		if debugLog != nil {
-			debugLog.Printf("Invalid %s value %v (must be one of %v), ignoring", fieldName, val, allowed)
-		}
-		delete(configData, fieldName)
-		return
-	}
-	// GitHub Actions expressions are validated at runtime by the handler.
-	if conditions.ContainsExpression(strVal) {
-		if debugLog != nil {
-			debugLog.Printf("%s value is a GitHub Actions expression, skipping compile-time enum validation", fieldName)
-		}
-		return
-	}
-	if !slices.Contains(allowed, strVal) {
-		if debugLog != nil {
-			debugLog.Printf("Invalid %s value %v (must be one of %v), ignoring", fieldName, val, allowed)
-		}
-		delete(configData, fieldName)
-	}
 }
 
 // containsTrigger reports whether the given 'on:' section value includes

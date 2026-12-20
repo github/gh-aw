@@ -47,9 +47,9 @@ package workflow
 
 import (
 	"fmt"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"strings"
 )
 
 var compilerFiltersValidationLog = logger.New("workflow:compiler_filters_validation")
@@ -249,7 +249,7 @@ func validateGlobList(eventMap map[string]any, eventName, filterKey string, isPa
 		return nil
 	}
 
-	patterns := parseStringSliceAny(val, nil)
+	patterns := safeoutputs.ParseStringSliceAny(val, nil)
 	if len(patterns) == 0 {
 		// Skip when the value is absent, empty, or a non-list type.
 		// parseStringSliceAny returns nil for unrecognised types (e.g., int, bool);

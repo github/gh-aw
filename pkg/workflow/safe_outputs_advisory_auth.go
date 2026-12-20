@@ -2,27 +2,18 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"regexp"
 	"strings"
 )
 
 var defaultActionsAdvisoryTokenPattern = regexp.MustCompile(`(?i)(github\s*(\.\s*token\b|\[\s*['"]token['"]\s*\])|secrets\s*(\.\s*github_token\b|\[\s*['"]github_token['"]\s*\]))`)
 
-func resolveSecurityAdvisoryGitHubToken(config *SafeOutputsConfig, key string, handler *BaseSafeOutputConfig) string {
-	if token := resolveHandlerGitHubToken(handler.GitHubApp, key, handler.GitHubToken); token != "" {
-		return token
-	}
-	if config.GitHubApp != nil || config.TokenBroker {
-		return "${{ steps.safe-outputs-app-token.outputs.token }}"
-	}
-	return config.GitHubToken
-}
-
 func validateSecurityAdvisoryAuthentication(config *SafeOutputsConfig, key string, handler *BaseSafeOutputConfig) error {
-	if isHandlerStaged(templatableBoolIsTrue(config.Staged), handler.Staged) {
+	if safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(config.Staged), handler.Staged) {
 		return nil
 	}
-	token := resolveSecurityAdvisoryGitHubToken(config, key, handler)
+	token := safeoutputs.ResolveSecurityAdvisoryGitHubToken(config, key, handler)
 	if strings.TrimSpace(token) != "" && !defaultActionsAdvisoryTokenPattern.MatchString(token) {
 		return nil
 	}

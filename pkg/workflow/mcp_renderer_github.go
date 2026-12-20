@@ -2,14 +2,14 @@ package workflow
 
 import (
 	"fmt"
-	"strconv"
-	"strings"
-	"time"
-
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // RenderGitHubMCP generates the GitHub MCP server configuration
@@ -148,7 +148,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
 	if workflowData != nil && workflowData.EffectiveTools().ResolvedStartupTimeout != "" {
-		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedStartupTimeout); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(&workflowData.EffectiveTools().ResolvedStartupTimeout); n > 0 {
 			startupTimeout = n
 		}
 	}
@@ -158,7 +158,7 @@ func (r *MCPConfigRendererUnified) renderGitHubTOML(yaml *strings.Builder, githu
 	// For GitHub Actions expressions, fall back to default (TOML format doesn't support expressions)
 	toolTimeout := int(constants.DefaultToolTimeout / time.Second)
 	if workflowData != nil && workflowData.EffectiveTools().ResolvedTimeout != "" {
-		if n := templatableIntValue(&workflowData.EffectiveTools().ResolvedTimeout); n > 0 {
+		if n := safeoutputs.TemplatableIntValue(&workflowData.EffectiveTools().ResolvedTimeout); n > 0 {
 			toolTimeout = n
 		}
 	}

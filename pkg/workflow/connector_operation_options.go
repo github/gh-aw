@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
+	"strings"
 )
 
 const (
@@ -110,7 +109,7 @@ func connectorOperationSecrets(plan *connectors.Plan) (map[string][]string, erro
 // An empty condition means always live; false means no selected live consumer.
 // Expressions compare their string value exactly as isStagedMode does.
 func connectorCredentialLiveCondition(config *WorkflowConnector, secret string, global *TemplatableBool, forced bool) (string, bool, error) {
-	if forced || templatableBoolIsTrue(global) {
+	if forced || safeoutputs.TemplatableBoolIsTrue(global) {
 		return "", false, nil
 	}
 	operations, err := connectorOperationSecrets(config.SafeOutputs)
@@ -124,7 +123,7 @@ func connectorCredentialLiveCondition(config *WorkflowConnector, secret string, 
 			continue
 		}
 		staged := config.OperationOptions(operation).Staged
-		if templatableBoolIsTrue(staged) {
+		if safeoutputs.TemplatableBoolIsTrue(staged) {
 			continue
 		}
 		if staged == nil || !conditions.IsExpression(staged.String()) {

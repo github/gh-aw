@@ -4,17 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
-
-// ========================================
-// Pull Request Policy and Fork-Backed PR Tests
-// ========================================
 
 // TestCreateReportIncompleteIssueTemplatableBool tests that create-issue in report-incomplete
 // correctly handles literal booleans and GitHub Actions expressions.
@@ -270,7 +266,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 			handlerConfig, err := strconv.Unquote(strings.TrimSpace(quoted))
 			require.NoError(t, err)
 
-			wrappedExpression := wrapExpressionWithToJSON(expression)
+			wrappedExpression := safeoutputs.WrapExpressionWithToJSON(expression)
 			for name, configJSON := range map[string]string{"handler manager": handlerConfig, "MCP": mcpConfig} {
 				t.Run(name, func(t *testing.T) {
 					require.Contains(t, configJSON, `"protected_files_policy":`+wrappedExpression)

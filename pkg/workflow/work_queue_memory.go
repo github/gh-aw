@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"io"
 	"maps"
 	"path"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workqueue"
 )
 
 // WorkQueueMemoryConfig declares data preparation; installed Claim scope remains authoritative.
@@ -59,7 +59,7 @@ func configureWorkQueueMemory(data *WorkflowData) error {
 			return fmt.Errorf("tools.work-queue.memory.name: %q is reserved", name)
 		}
 	}
-	if _, builtin := lookupSafeOutputTool(config.Name); builtin || config.Name == reportIncompleteIssueHandlerName {
+	if _, builtin := lookupSafeOutputTool(config.Name); builtin || config.Name == safeoutputs.ReportIncompleteIssueHandlerName {
 		return fmt.Errorf("tools.work-queue.memory.name: %q conflicts with a built-in output", config.Name)
 	}
 	script, adapter, err := buildWorkQueueMemoryPreparation(config)

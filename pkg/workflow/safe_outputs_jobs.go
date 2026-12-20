@@ -2,16 +2,12 @@ package workflow
 
 import (
 	"fmt"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsJobsLog = logger.New("workflow:safe_outputs_jobs")
-
-// ========================================
-// Safe Output Job Configuration and Builder
-// ========================================
 
 // SafeOutputJobConfig holds configuration for building a safe output job
 // This config struct extracts the common parameters across all safe output job builders
@@ -57,7 +53,7 @@ func (c *compilation) buildSafeOutputJob(markdownPath string, data *WorkflowData
 	safeOutputsJobsLog.Printf("Building safe output job: %s (actionMode=%s)", config.JobName, c.GetActionMode())
 	var steps []string
 	if config.JobName == "upload_assets" && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil &&
-		isSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadAssets") {
+		safeoutputs.IsSafeOutputHandlerEnabledAndUnstaged(data.SafeOutputs, "UploadAssets") {
 		config.Permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
 
@@ -211,7 +207,7 @@ func (c *compilation) buildSafeOutputJob(markdownPath string, data *WorkflowData
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 	var jobEnv map[string]string
-	if safeOutputAuthorizationEnabled(data.SafeOutputs) {
+	if safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) {
 		jobEnv = c.buildJobLevelSafeOutputEnvVars(data, markdownPath)
 		if config.JobName == "upload_assets" && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil {
 			steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, config.JobName)...)

@@ -2,10 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"slices"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
 )
 
 func (c *compilerInputs) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
@@ -112,7 +112,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	// The launch credential reaches the CLI as its own variable, not inside the config.
 	dispatchToken, _ := config["github-token"].(string)
 	delete(config, "github-token")
-	encoded, err := marshalSafeOutputsConfig(config)
+	encoded, err := safeoutputs.MarshalSafeOutputsConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: serialize protected control configuration: %w", err)
 	}
@@ -151,7 +151,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 
 func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {
 	return isWorkQueueParticipant(data) && workQueueIssuesConfig(data) != nil &&
-		!c.trialMode && (data.SafeOutputs == nil || !templatableBoolIsTrue(data.SafeOutputs.Staged))
+		!c.trialMode && (data.SafeOutputs == nil || !safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 }
 
 func workQueueControlWorkflows(data *WorkflowData) []string {

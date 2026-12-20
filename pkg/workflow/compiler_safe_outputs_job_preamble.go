@@ -2,11 +2,11 @@ package workflow
 
 import (
 	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
+	"strings"
 )
 
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
@@ -26,7 +26,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubBrokerTokenStep(data, "safe-outputs-app-token")...)
 	}
 	if data.SafeOutputs.GitHubApp != nil {
-		appPermissions := computePermissionsForSafeOutputs(data.SafeOutputs, true)
+		appPermissions := safeoutputs.PermissionsForTarget(data.SafeOutputs, true)
 		if !globalAppTokenNeededForPermissions(appPermissions) {
 			// No enabled handler (e.g. a connector-only configuration) consumes GitHub
 			// permissions from this global app, so skip minting an unrelated
@@ -160,7 +160,7 @@ func (c *compilation) calculatePreambleInsertIndex(engines engineBinding, steps 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
 func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, steps []string, agentArtifactPrefix string) []string {
-	isStaged := c.trialMode || templatableBoolIsTrue(data.SafeOutputs.Staged)
+	isStaged := c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
 		claimArtifacts := isWorkQueueWorker(data)

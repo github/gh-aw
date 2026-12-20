@@ -3,14 +3,13 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"os"
 	"path"
 	"reflect"
 	"slices"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/console"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 // maintenanceCompactLedgerOperation is the Agentic Maintenance operation used for both
@@ -256,10 +255,6 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
         run: exit 1
 `)
 }
-
-// ledgerRequestCompactionHandlerKey is the safe-output type that asks Agentic Maintenance to
-// compact a ledger. It only dispatches maintenance; it never compacts directly.
-const ledgerRequestCompactionHandlerKey = "ledger_request_compaction"
 
 // buildLedgerRequestCompactionHandlerConfig returns the handler configuration for
 // ledger_request_compaction, or nil when no ledger has compaction enabled.

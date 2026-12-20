@@ -1,0 +1,30 @@
+package safeoutputs
+
+import (
+	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"maps"
+)
+
+func (c *safeOutputDecoder) parseCreateIssueArtifactConfig(outputMap map[string]any) *model.CreateIssueArtifactConfig {
+	value, exists := outputMap["create-issue-artifact"]
+	if !exists {
+		return nil
+	}
+	cfg := &model.CreateIssueArtifactConfig{MaxSize: defaultMaxIssueArtifactSize}
+	configMap, _ := value.(map[string]any)
+	ParseBase(maps.Clone(configMap), &cfg.BaseSafeOutputConfig, 1)
+	cfg.SafeOutputTargetConfig, _ = ParseTargetConfig(configMap)
+	cfg.AllowedTypes = ParseStringArrayFromConfig(configMap, "allowed-types", safeOutputsConfigLog)
+	if size, ok := configMap["max-size"].(string); ok {
+		bytes, err := ParseIssueArtifactSize(size)
+		if err != nil {
+			cfg.ArtifactSizeParseError = fmt.Errorf("safe-outputs.create-issue-artifact.max-size: %w", err)
+		} else {
+			cfg.MaxSize = bytes
+		}
+	} else if size := parseOptionalIssueArtifactLimit(configMap["max-size"]); size != nil {
+		cfg.MaxSize = *size
+	}
+	return cfg
+}

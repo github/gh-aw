@@ -4,12 +4,12 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestUpdateIssueOperation(t *testing.T) {
@@ -126,7 +126,7 @@ This workflow tests the update-issue configuration parsing.
 	}
 
 	// Check defaults
-	if templatableIntValue(workflowData.SafeOutputs.UpdateIssues.Max) != 1 {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.UpdateIssues.Max) != 1 {
 		t.Fatalf("Expected max to be 1, got %v", workflowData.SafeOutputs.UpdateIssues.Max)
 	}
 
@@ -199,7 +199,7 @@ This workflow tests the update-issue configuration with all options.
 	}
 
 	// Check all options
-	if templatableIntValue(workflowData.SafeOutputs.UpdateIssues.Max) != 3 {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.UpdateIssues.Max) != 3 {
 		t.Fatalf("Expected max to be 3, got %v", workflowData.SafeOutputs.UpdateIssues.Max)
 	}
 

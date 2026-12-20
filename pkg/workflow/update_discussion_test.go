@@ -3,11 +3,11 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestUpdateDiscussionConfigParsing(t *testing.T) {
@@ -56,7 +56,7 @@ This workflow tests the update-discussion configuration parsing.
 	}
 
 	// Check defaults
-	if templatableIntValue(workflowData.SafeOutputs.UpdateDiscussions.Max) != 1 {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.UpdateDiscussions.Max) != 1 {
 		t.Fatalf("Expected max to be 1, got %v", workflowData.SafeOutputs.UpdateDiscussions.Max)
 	}
 
@@ -133,7 +133,7 @@ This workflow tests the update-discussion configuration with all options.
 	}
 
 	// Check all options
-	if templatableIntValue(workflowData.SafeOutputs.UpdateDiscussions.Max) != 3 {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.UpdateDiscussions.Max) != 3 {
 		t.Fatalf("Expected max to be 3, got %v", workflowData.SafeOutputs.UpdateDiscussions.Max)
 	}
 

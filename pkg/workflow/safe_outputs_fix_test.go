@@ -3,21 +3,16 @@
 package workflow
 
 import (
-	"testing"
-
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"testing"
 )
 
 func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {
-	assert.True(t, hasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))
-	assert.False(t, hasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
+	assert.True(t, safeoutputs.HasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))
+	assert.False(t, safeoutputs.HasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
 }
-
-// ========================================
-// SafeOutputsConfig YAML tag fixes
-// ========================================
 
 // TestSafeOutputsConfigYAMLTags verifies that SafeOutputsConfig uses singular YAML tags
 // matching the schema keys (not plural forms that would fail additionalProperties validation).
@@ -56,10 +51,6 @@ func TestSafeOutputsConfigYAMLTags(t *testing.T) {
 	assert.NotContains(t, yamlStr, "create-pull-request-review-comments:", "YAML must not use plural 'create-pull-request-review-comments'")
 	assert.NotContains(t, yamlStr, "update-issues:", "YAML must not use plural 'update-issues'")
 }
-
-// ========================================
-// Meta field merges in MergeSafeOutputs
-// ========================================
 
 // TestMergeSafeOutputsMetaFieldsUnit verifies that meta fields
 // (Footer, AllowGitHubReferences, GroupReports, MaxBotMentions, Mentions) are correctly

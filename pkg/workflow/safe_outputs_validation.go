@@ -3,13 +3,13 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"path"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"path"
+	"strings"
 )
 
 var safeOutputsDomainsValidationLog = logger.New("workflow:safe_outputs_domains_validation")
@@ -397,7 +397,7 @@ func validateSafeOutputsApproveWorkflowRun(safeOutputs *SafeOutputsConfig) error
 			return fmt.Errorf("safe-outputs.approve-workflow-run.allowed-workflows: invalid wildcard pattern %q: %w", pattern, err)
 		}
 	}
-	if templatableBoolIsTrue(safeOutputs.Staged) || templatableBoolIsTrue(config.Staged) {
+	if safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged) || safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		return nil
 	}
 	if config.GitHubToken != "" || config.GitHubApp != nil || safeOutputs.GitHubToken != "" || safeOutputs.GitHubApp != nil || safeOutputs.TokenBroker {

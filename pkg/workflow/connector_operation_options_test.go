@@ -5,19 +5,18 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/nodejs"
-	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 )
 
 func TestConnectorOperationOptionsParsing(t *testing.T) {
@@ -269,7 +268,7 @@ Review.
 `
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
+	require.True(t, safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 	assert.Empty(t, data.SafeOutputs.Env)
 	assert.Empty(t, c.standaloneSteps().connectorGitHubAppSteps(data, "safe-output"))
 	assert.Equal(t, 3, data.SafeOutputs.Scripts["tracker-add-comment"].Max)

@@ -4,17 +4,10 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsRuntimeLog = logger.New("workflow:safe_outputs_runtime")
-
-// ========================================
-// Safe Output Runtime Configuration
-// ========================================
-//
-// This file contains functions that determine the runtime environment
-// (runner images) for safe-outputs jobs and detect feature usage patterns
-// that affect job configuration.
 
 // formatFrameworkJobRunsOn returns the runs-on value for framework/generated jobs
 // (activation, pre-activation, safe-outputs, unlock, APM, etc.).
@@ -46,8 +39,8 @@ func usesPatchesAndCheckouts(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false
 	}
-	createPRNeedsCheckout := safeOutputs.CreatePullRequests != nil && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreatePullRequests.Staged)
-	pushToPRNeedsCheckout := safeOutputs.PushToPullRequestBranch != nil && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.PushToPullRequestBranch.Staged)
+	createPRNeedsCheckout := safeOutputs.CreatePullRequests != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreatePullRequests.Staged)
+	pushToPRNeedsCheckout := safeOutputs.PushToPullRequestBranch != nil && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged), safeOutputs.PushToPullRequestBranch.Staged)
 	result := createPRNeedsCheckout || pushToPRNeedsCheckout
 	safeOutputsRuntimeLog.Printf("usesPatchesAndCheckouts: createPR=%v(needsCheckout=%v), pushToPRBranch=%v(needsCheckout=%v), result=%v",
 		safeOutputs.CreatePullRequests != nil, createPRNeedsCheckout,

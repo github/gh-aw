@@ -2,14 +2,14 @@ package workflow
 
 import (
 	"fmt"
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"slices"
+	"strings"
 )
 
 var safeJobsNeedsValidationLog = logger.New("workflow:safe_jobs_needs_validation")
@@ -152,7 +152,7 @@ func consolidatedSafeOutputsJobWillExist(safeOutputs *SafeOutputsConfig) bool {
 	stripped.Scripts = nil
 	stripped.Actions = nil
 	stripped.Steps = nil
-	return hasAnySafeOutputEnabled(&stripped)
+	return safeoutputs.HasAnySafeOutputEnabled(&stripped)
 }
 
 // formatValidNeedsTargets returns a human-readable, sorted list of valid need targets.

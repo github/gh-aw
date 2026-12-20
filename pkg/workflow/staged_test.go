@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestStagedFlag(t *testing.T) {
 		t.Fatal("Expected config to be parsed")
 	}
 
-	if !templatableBoolIsTrue(config.Staged) {
+	if !safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		t.Fatal("Expected staged flag to be true")
 	}
 
@@ -76,7 +77,7 @@ func TestStagedFlagFalse(t *testing.T) {
 		t.Fatal("Expected config to be parsed")
 	}
 
-	if templatableBoolIsTrue(config.Staged) {
+	if safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		t.Fatal("Expected staged flag to be false")
 	}
 }
@@ -93,7 +94,7 @@ func TestStagedFlagForcedByCompiler(t *testing.T) {
 	if config == nil {
 		t.Fatal("Expected config to be parsed")
 	}
-	if !templatableBoolIsTrue(config.Staged) {
+	if !safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		t.Fatal("Expected compiler force-staged flag to override frontmatter staged: false")
 	}
 }
@@ -109,7 +110,7 @@ func TestStagedFlagForcedByCompilerWhenUnset(t *testing.T) {
 	if config == nil {
 		t.Fatal("Expected config to be parsed")
 	}
-	if !templatableBoolIsTrue(config.Staged) {
+	if !safeoutputs.TemplatableBoolIsTrue(config.Staged) {
 		t.Fatal("Expected compiler force-staged flag to set staged mode when frontmatter omits it")
 	}
 }

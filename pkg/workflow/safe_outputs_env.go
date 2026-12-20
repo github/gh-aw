@@ -3,21 +3,17 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
-	"strconv"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"maps"
+	"strconv"
+	"strings"
 )
 
 var safeOutputsEnvLog = logger.New("workflow:safe_outputs_env")
-
-// ========================================
-// Trace Context Environment Variables
-// ========================================
 
 // applyTraceContextEnvToMap injects the W3C trace context (TRACEPARENT) into an engine
 // execution step environment map. The value is derived at runtime from
@@ -39,10 +35,6 @@ func applyTraceContextEnvToMap(env map[string]string) {
 	// ensures engines see an empty string rather than a malformed traceparent.
 	env["TRACEPARENT"] = "${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}"
 }
-
-// ========================================
-// Safe Output Environment Variables
-// ========================================
 
 // applySafeOutputEnvToMap adds safe-output related environment variables to an env map
 // This extracts the duplicated safe-output env setup logic across all engines (copilot, codex, claude, custom)
@@ -227,10 +219,6 @@ func buildModelRoutingOutputEnvVars(engineConfig *EngineConfig, mainJobName stri
 	}
 }
 
-// ========================================
-// Safe Output Environment Helpers
-// ========================================
-
 // addCustomSafeOutputEnvVars adds custom environment variables to safe output job steps
 func (c *compilerInputs) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
 	c.addSafeOutputEnvVars(steps, data, true)
@@ -381,7 +369,7 @@ func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *Wo
 	// Add the global staged env var once when resolveSafeOutputsStagedValue determines
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
-	if hasAnySafeOutputEnabled(data.SafeOutputs) {
+	if safeoutputs.HasAnySafeOutputEnabled(data.SafeOutputs) {
 		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 			*steps = append(*steps, buildTemplatableBoolEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", value)...)
 			safeOutputsEnvLog.Print("Added staged flag")

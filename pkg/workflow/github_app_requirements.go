@@ -8,12 +8,12 @@
 package workflow
 
 import (
-	"slices"
-	"strings"
-
 	"github.com/github/gh-aw/pkg/logger"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
+	"slices"
+	"strings"
 )
 
 var githubAppRequirementsLog = logger.New("workflow:github_app_requirements")
@@ -54,7 +54,7 @@ func GitHubAppManifestPermissionKey(scope PermissionScope) (string, bool) {
 func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs *SafeOutputsConfig) map[string]string {
 	permissions := tokenperms.NewParserFromValue(frontmatterPermissions).ToPermissions()
 	scanningUpload := safeOutputs != nil && safeOutputs.CreateCodeScanningAlerts != nil &&
-		!isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreateCodeScanningAlerts.Staged)
+		!safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(safeOutputs.Staged), safeOutputs.CreateCodeScanningAlerts.Staged)
 	if scanningUpload && permissions.Shorthand != "" {
 		if level, ok := permissions.Get(PermissionActions); ok {
 			permissions.Set(PermissionActions, level)
@@ -63,7 +63,7 @@ func ComputeGitHubAppManifestPermissions(frontmatterPermissions any, safeOutputs
 	// Merge() treats an explicit permissions map (even an empty one) as authoritative
 	// and clears any read-all/write-all shorthand on the receiver, so only merge when
 	// the safe-outputs config actually contributes permission scopes.
-	if safeOutputsPermissions := ComputePermissionsForSafeOutputs(safeOutputs); len(safeOutputsPermissions.Permissions) > 0 {
+	if safeOutputsPermissions := safeoutputs.ComputePermissionsForSafeOutputs(safeOutputs); len(safeOutputsPermissions.Permissions) > 0 {
 		permissions.Merge(safeOutputsPermissions)
 	}
 	if scanningUpload {

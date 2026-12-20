@@ -3,12 +3,12 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestOutputCommentConfigParsing(t *testing.T) {
@@ -205,7 +205,7 @@ This workflow tests the add-comment max and target configuration parsing.
 		t.Fatal("Expected issue_comment configuration to be parsed")
 	}
 
-	if templatableIntValue(workflowData.SafeOutputs.AddComments.Max) != 3 {
+	if safeoutputs.TemplatableIntValue(workflowData.SafeOutputs.AddComments.Max) != 3 {
 		t.Fatalf("Expected max to be 3, got %v", workflowData.SafeOutputs.AddComments.Max)
 	}
 
