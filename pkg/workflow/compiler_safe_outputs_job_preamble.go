@@ -178,7 +178,12 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(data)...)
 	}
 	if c.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
-		steps = append(steps, c.generateRestoreActionsSetupStep())
+		var restorePaths []string
+		if isWorkQueueEnabled(data) && c.workQueueCLIBuildsFromSource(data) {
+			// The post step of the Build gh-aw CLI composite action needs its action.yml after the restore.
+			restorePaths = append(restorePaths, workQueueCLIBuildAction)
+		}
+		steps = append(steps, c.generateRestoreActionsSetupStep(restorePaths...))
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
 	if c.GetActionMode().IsScript() {

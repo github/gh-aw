@@ -111,8 +111,12 @@ func scriptModeActionsSourcePath() string {
 // The step is guarded by `if: always()` so it runs even if prior steps fail, ensuring
 // the post-step cleanup can always complete.
 //
+// extraPaths lists further local action directories whose post steps must still find their
+// action.yml (for example the composite action that builds the gh-aw CLI): the restore resets
+// the sparse checkout, so any directory not listed here is removed from the workspace.
+//
 // Returns the YAML for the step as a single string (for inclusion in a []string steps slice).
-func (c *compilerInputs) generateRestoreActionsSetupStep() string {
+func (c *compilerInputs) generateRestoreActionsSetupStep(extraPaths ...string) string {
 	compilerYamlStepGenerationLog.Print("Generating restore actions setup step")
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
@@ -122,6 +126,9 @@ func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")
 	step.WriteString("            actions/setup\n")
+	for _, extraPath := range extraPaths {
+		step.WriteString("            " + extraPath + "\n")
+	}
 	step.WriteString("          sparse-checkout-cone-mode: true\n")
 	step.WriteString("          fetch-depth: 1\n")
 	step.WriteString("          clean: false\n")

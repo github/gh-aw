@@ -2921,3 +2921,35 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 	assert.Less(t, controls, checkout)
 	assert.Less(t, checkout, finish)
 }
+
+// A dev-mode queue worker builds the gh-aw CLI with a local composite action; the sparse restore
+// after patch checkouts must keep that action's action.yml so its post step can run.
+func TestDevModeRestoreActionsFolderKeepsWorkQueueCLIBuildAction(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		queue     any
+		wantBuild bool
+	}{
+		{name: "work-queue-worker", queue: map[string]any{"worker": true}, wantBuild: true},
+		{name: "no-work-queue"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler := newJobBuilderCompiler()
+			compiler.actionMode = ActionModeDev
+			data := &WorkflowData{
+				SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
+				Tools:       NewTools(map[string]any{}),
+			}
+			if test.queue != nil {
+				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
+				require.NoError(t, err)
+				data.Tools.WorkQueue = wq
+			}
+
+			content := strings.Join(compiler.appendFinalSafeOutputSteps(NewStepOrderTracker(), data, nil, ""), "")
+			require.Contains(t, content, "Restore actions folder")
+			require.Contains(t, content, "            actions/setup\n")
+			assert.Equal(t, test.wantBuild, strings.Contains(content, "            "+workQueueCLIBuildAction+"\n"))
+		})
+	}
+}
