@@ -28,7 +28,7 @@ const templatableJSONExpressionPrefix = "__GH_AW_TEMPLATABLE_JSON_EXPRESSION__"
 // two-pass marshalling in marshalSafeOutputsConfig, so that a placeholder can never
 // collide with user-controlled expression text (which would otherwise corrupt
 // unrelated values in the same config payload).
-var templatableJSONExpressionCounter uint64
+var templatableJSONExpressionCounter atomic.Uint64
 
 // templatableJSONExpression is a marker type that causes marshalSafeOutputsConfig to
 // splice the raw (unquoted) expression text into the JSON output instead of a quoted
@@ -42,7 +42,7 @@ type templatableJSONExpression struct {
 // newTemplatableJSONExpression wraps expr with a unique id so that its placeholder
 // cannot collide with any user-supplied content elsewhere in the config.
 func newTemplatableJSONExpression(expr string) templatableJSONExpression {
-	id := atomic.AddUint64(&templatableJSONExpressionCounter, 1)
+	id := templatableJSONExpressionCounter.Add(1)
 	return templatableJSONExpression{expr: expr, id: id}
 }
 
