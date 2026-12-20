@@ -3,6 +3,7 @@
 package workqueue
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"regexp"
@@ -71,6 +72,59 @@ func gitTreeAdapterPull(status int, body any) func(request apiRequest) (int, any
 func gitTreeAdapterFiles(t *testing.T, files string) object {
 	t.Helper()
 	return apiAdapterObject(t, `{"type":"git_tree","title":"Change","body":"Body","files":`+files+`}`)
+}
+
+type countedClaimStore struct {
+	ledgerStore
+	opens, heads, reads int
+}
+
+func (s *countedClaimStore) head(ctx context.Context) (string, error) {
+	s.heads++
+	return s.ledgerStore.head(ctx)
+}
+
+func (s *countedClaimStore) read(ctx context.Context, head string) ([]byte, string, error) {
+	s.reads++
+	return s.ledgerStore.read(ctx, head)
+}
+
+func TestMemoryEffectLedgerReuse(t *testing.T) {
+	t.Parallel()
+	for _, change := range []bool{false, true} {
+		h := newAPIAdapterHarness(t, nil)
+		store := &countedClaimStore{ledgerStore: h.fake.store()}
+		h.x.rt.openStore = func(context.Context, string, string, string) (ledgerStore, error) {
+			store.opens++
+			return store, nil
+		}
+		if change {
+			h.intercept = func(request apiRequest) (int, any, bool) {
+				if request.Path == "/repos/owner/repo/git/blobs" {
+					head, err := store.ledgerStore.head(t.Context())
+					require.NoError(t, err)
+					_, err = store.write(t.Context(), head, "", nil, "empty queue")
+					require.NoError(t, err)
+				}
+				return 0, nil, false
+			}
+		}
+		_, err := h.x.executeClaimEffect(t.Context(), claimEffectRequest{
+			Kind: "git_tree", Adapter: gitTreeAdapterWith(t, gitTreeAdapterMemoryJSON, nil),
+			Message: gitTreeAdapterFiles(t, `[{"path":"memory.json","content":"{}"}]`),
+		})
+		require.Nil(t, h.x.ledger)
+		require.Equal(t, 1, store.opens)
+		if change {
+			require.ErrorContains(t, err, "work_queue_claim_ownership_invalid")
+			require.Equal(t, 2, store.reads)
+			require.Len(t, h.writes(t), 1)
+		} else {
+			require.NoError(t, err)
+			require.Equal(t, 1, store.reads)
+			require.Equal(t, 6, store.heads, "entry, resource scope and four writes")
+		}
+	}
 }
 
 func TestAdapterGitTreeMemorySuccess(t *testing.T) {

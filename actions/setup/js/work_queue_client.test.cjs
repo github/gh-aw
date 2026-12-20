@@ -55,9 +55,15 @@ describe("Claim memory RPC transport", () => {
     expect(inputs).toHaveLength(3);
   });
 
-  it("does not retry SIGPIPE from a killed child", async () => {
+  it("reports a timeout instead of retrying a killed child's SIGPIPE", async () => {
     const inputs = [];
-    await expect(execute([{ signal: "SIGPIPE", killed: true }], inputs)).rejects.toThrow("signal SIGPIPE");
+    await expect(execute([{ signal: "SIGPIPE", killed: true }], inputs)).rejects.toThrow("effect.execute timed out after 120000 ms");
+    expect(inputs).toHaveLength(1);
+  });
+
+  it("does not misreport a buffer limit as a timeout", async () => {
+    const inputs = [];
+    await expect(execute([{ killed: true, code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", message: "stdout maxBuffer exceeded" }], inputs)).rejects.toThrow("stdout maxBuffer exceeded");
     expect(inputs).toHaveLength(1);
   });
 

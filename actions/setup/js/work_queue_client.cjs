@@ -18,7 +18,7 @@ const { promisify } = require("util");
 const { execFile, spawnSync } = require("child_process");
 const { AsyncLocalStorage } = require("async_hooks");
 const { canonical, digest, identity, parseStrictJSON } = require("./strict_json.cjs");
-const { ERR_WORK_QUEUE_CLAIM_SCOPE, SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
+const { ERR_SYSTEM, ERR_WORK_QUEUE_CLAIM_SCOPE, SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
 const log = require("./github_request_log.cjs").createRequestLogger("effects");
 
@@ -105,6 +105,16 @@ function rpcEnv(extra = {}) {
   return { ...process.env, ...extra };
 }
 
+/** @param {string} op @param {unknown} cause */
+function checkRpcTimeout(op, cause) {
+  if (!cause || typeof cause !== "object") return;
+  const code = "code" in cause ? cause.code : undefined;
+  // execFile kills the child for both timeouts and output buffer overflows.
+  if (code === "ETIMEDOUT" || ("killed" in cause && cause.killed && code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")) {
+    throw new Error(`${ERR_SYSTEM}: Work queue rpc ${op} timed out after ${RPC_TIMEOUT_MS} ms`, { cause });
+  }
+}
+
 /**
  * Run one rpc synchronously (operations without GitHub access).
  * @param {string} op @param {Record<string, unknown>} request
@@ -112,6 +122,7 @@ function rpcEnv(extra = {}) {
 function rpcSync(op, request) {
   const child = spawnSync(cliPath(), ["work-queue", "rpc", op], { input: JSON.stringify(request), env: rpcEnv(), encoding: "utf8", maxBuffer: RPC_MAX_BUFFER, timeout: RPC_TIMEOUT_MS });
   if (child.stderr) process.stderr.write(child.stderr);
+  checkRpcTimeout(op, child.error);
   if (child.error) throw new Error(`Work queue rpc ${op} could not run the gh-aw binary: ${child.error.message}`, { cause: child.error });
   if (child.status !== 0) throw new Error(`Work queue rpc ${op} failed (${child.status === null ? `signal ${child.signal}` : `exit ${child.status}`})`);
   return rpcResult(op, child.stdout);
@@ -164,6 +175,7 @@ async function rpcAsync(op, request, { client, env = {} } = {}) {
       result = await pending;
     } catch (error) {
       if (typeof error?.stderr === "string" && error.stderr) process.stderr.write(error.stderr);
+      checkRpcTimeout(op, error);
       if (retryPipe && !error?.killed && attempt < 2 && (error?.signal === "SIGPIPE" || (!error?.signal && (error?.code === "EPIPE" || writeError?.code === "EPIPE")))) {
         const delay = 250 * 2 ** attempt;
         await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay));
