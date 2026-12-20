@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-20",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/feature-flags.md",
+      "docs/src/content/docs/engines/claude.md"
+    ],
+    "cli": ["gh aw compile (help output)"],
+    "messages": [
+      ".github/workflows/smoke-gemini.md",
+      ".github/workflows/smoke-checkout-pr-dispatch.md"
+    ],
+    "validation": ["pkg/workflow/github_toolset_validation_error.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "claude.md: task-first page with runnable example and explicit unsupported-auth statement",
+    "feature-flags.md: action-mode table states what each mode generates and when to use it",
+    "compile help: action-mode/action-tag/gh-aw-ref combination rules explained; script mode intentionally absent from CLI (compile_validation.go:206)",
+    "smoke-checkout-pr-dispatch.md: plain, consistent status messages"
+  ],
+  "single_file_improvements": [
+    {
+      "file": ".github/workflows/smoke-gemini.md",
+      "priority": "high",
+      "issue": "Lines 80-82 theatrical messages, run-failure no next step; line 4 says twice daily but line 6 schedules every 2 days. Recompile after edit"
+    },
+    {
+      "file": "pkg/workflow/github_toolset_validation_error.go",
+      "priority": "high",
+      "issue": "Lines 55-67 suggested fix lists hardcoded default plus missing toolsets, reads as replacement of existing toolsets. Keep ERROR and Suggested fix substrings asserted in github_tool_to_toolset_test.go 229-290"
+    },
+    {
+      "file": "docs/src/content/docs/reference/feature-flags.md",
+      "priority": "medium",
+      "issue": "System Prompt Mode section ~1500 words; move evaluation tables/UAS guidance to collapsible or separate page"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "priority": "medium",
+      "issue": "--dry-run flag help is a >100-word run-on sentence; scanner flags embed full image digests"
+    }
+  ],
+  "other_observations": [
+    "create_issue via safeoutputs Bash call was denied this run; report not filed",
+    "Previous unfiled tasks (footers.md, safe_outputs_needs_validation.go) remain pending"
+  ],
+  "issue_filed": null
+}

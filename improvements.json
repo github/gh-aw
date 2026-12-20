@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-19",
+  "last_updated": "2026-12-20",
   "pending_tasks": [
+    {
+      "file": ".github/workflows/smoke-gemini.md",
+      "created": "2026-12-20",
+      "status": "pending",
+      "issue": "NOT YET FILED (create_issue denied). Task 1 of 2026-12-20 report. Lines 80-82 theatrical messages, run-failure no next step; line 4 says twice daily but line 6 is every 2 days. Proposed: 'started on this {event_type}.', 'completed. See the smoke test issue for per-check results.', '{status}. Review the run logs for the failing check.' Recompile after edit"
+    },
+    {
+      "file": "pkg/workflow/github_toolset_validation_error.go",
+      "created": "2026-12-20",
+      "status": "pending",
+      "issue": "NOT YET FILED (see above). Task 2 of 2026-12-20 report. Lines 55-67 suggested fix hardcodes default and reads as replacing existing toolsets; reword to add to existing list, drop default. Keep ERROR and Suggested fix substrings (github_tool_to_toolset_test.go 229-290). Run make fmt"
+    },
     {
       "file": "docs/src/content/docs/reference/serena.md",
       "created": "2026-12-19",
