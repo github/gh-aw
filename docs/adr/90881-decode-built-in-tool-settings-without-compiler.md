@@ -27,7 +27,7 @@ Per-tool readers already live in `pkg/workflow/toolconfig` (ADR-90847). This PR 
 Move tools-map decoding into `toolconfig`:
 
 - `toolconfig.Decode(map[string]any) *model.Tools` decodes built-in declarations, feature-owned memory and ledger settings, timeouts, `cli-proxy`, and custom MCP declarations into the existing `model` types. It does not apply compiler defaults or engine adjustments.
-- `toolconfig.Disabled` replaces `collectExplicitlyDisabledTools`. `toolconfig.AddShadowedMCPServer` keeps custom servers that share a built-in or feature name, so they do not select built-in behavior.
+- `toolconfig.Disabled` replaces `collectExplicitlyDisabledTools`. `toolconfig.AddShadowedMCPServer` retains custom declarations that share a built-in or feature name. Each tool still determines how that name affects its own settings.
 - `workflow.NewTools` remains as a compatibility wrapper that calls `toolconfig.Decode`.
 - The compiler calls the package at three points:
   - `processToolsAndMarkdown` records authored refusals with `toolconfig.Disabled` before resolution;
@@ -48,7 +48,7 @@ Import ordering, defaults, engine capability checks and server validation stay i
 
 - One decoder defines built-in tool interpretation for engine validation and workflow preparation.
 - Missing, explicitly disabled and invalid settings are tested in `toolconfig` (`decode_test.go`) without compiler initialization.
-- Custom servers named after built-ins or features (for example `lsp` or `playwright`) keep their declarations and do not select built-in behavior.
+- A custom `lsp` server does not request built-in language servers. A custom `playwright` server does not select the Playwright CLI.
 
 **Negative**
 
