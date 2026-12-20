@@ -1,6 +1,8 @@
 package safeoutputs
 
 import (
+	"iter"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -56,12 +58,17 @@ func HandlerSupportsPerHandlerGitHubAppToken(handlerKey string) bool {
 
 const ReportIncompleteIssueHandlerName = "create_report_incomplete_issue"
 
-func RuntimeSafeOutputBuilders(yield func(string, handlerBuilder) bool) {
-	for _, handler := range safeOutputHandlers {
-		if !yield(handler.ToolName, handler.typed.build) {
-			return
+// RuntimeSettings yields enabled handlers in registration order, including empty settings.
+func RuntimeSettings(config *model.SafeOutputsConfig) iter.Seq2[string, map[string]any] {
+	return func(yield func(string, map[string]any) bool) {
+		for _, handler := range safeOutputHandlers {
+			if settings := handler.typed.build(config); settings != nil && !yield(handler.ToolName, settings) {
+				return
+			}
+		}
+		// This downstream action belongs to report-incomplete, not a separate tool.
+		if settings := buildReportIncompleteIssue(config); settings != nil {
+			yield(ReportIncompleteIssueHandlerName, settings)
 		}
 	}
-	// This downstream action belongs to report-incomplete, not a separate tool.
-	yield(ReportIncompleteIssueHandlerName, buildReportIncompleteIssue)
 }

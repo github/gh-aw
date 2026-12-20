@@ -66,18 +66,12 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	}
 
 	// Build configuration for each runtime handler.
-	for handlerName, builder := range safeoutputs.RuntimeSafeOutputBuilders {
-		handlerConfig := builder(safeOutputs)
-		// Include handler if:
-		// 1. It returns a non-nil config (explicitly enabled, even if empty)
-		// 2. For auto-enabled handlers, include even with empty config
-		if handlerConfig != nil {
-			handlerConfig = protection.TrustedHandler(handlerConfig, safeOutputs.BodyFooter)
-			injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
-			injectCheckoutMapping(handlerName, handlerConfig, data)
-			safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
-			config[handlerName] = handlerConfig
-		}
+	for handlerName, settings := range safeoutputs.RuntimeSettings(safeOutputs) {
+		handlerConfig := protection.TrustedHandler(settings, safeOutputs.BodyFooter)
+		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
+		injectCheckoutMapping(handlerName, handlerConfig, data)
+		safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
+		config[handlerName] = handlerConfig
 	}
 	if handlerConfig := buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, safeOutputs.Footer, safeOutputs.BodyFooter); handlerConfig != nil {
 		config[safeoutputs.CommentMemoryHandlerKey] = handlerConfig

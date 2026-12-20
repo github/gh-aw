@@ -246,7 +246,7 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 | `permissions.NewParserFromValue` | `func(permissionsValue any) *permissions.Parser` | Creates a parser from parsed YAML value |
 | `ValidatePermissions` | `func(*Permissions, ValidatableTool) *PermissionsValidationResult` | Validates permissions for a given tool |
 | `FormatValidationMessage` | `func(*PermissionsValidationResult, bool) string` | Formats a validation result as a human-readable message |
-| `ComputePermissionsForSafeOutputs` | `func(*SafeOutputsConfig) *Permissions` | Computes required permissions for safe-output types |
+| `safeoutputs.ComputePermissionsForSafeOutputs` | `func(*SafeOutputsConfig) *Permissions` | Computes required permissions for safe-output types |
 | `permissions.SortScopes` | `func([]PermissionScope)` | Sorts permission scopes alphabetically |
 
 #### Permissions Factory (common combinations)
@@ -320,9 +320,9 @@ and lowers selected capabilities into the runtime plan described in the
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `HasSafeOutputsEnabled` | `func(*SafeOutputsConfig) bool` | Returns whether any safe-output type is enabled |
-| `ParseTargetConfig` | `func(map[string]any) (SafeOutputTargetConfig, bool)` | Parses a target configuration block |
-| `ParseFilterConfig` | `func(map[string]any) SafeOutputFilterConfig` | Parses a filter configuration block |
-| `SafeOutputsConfigFromKeys` | `func([]string) *SafeOutputsConfig` | Creates a config from a list of type keys |
+| `safeoutputs.ParseTargetConfig` | `func(map[string]any) (SafeOutputTargetConfig, bool)` | Parses a target configuration block |
+| `safeoutputs.ParseFilterConfig` | `func(map[string]any) SafeOutputFilterConfig` | Parses a filter configuration block |
+| `safeoutputs.SafeOutputsConfigFromKeys` | `func([]string) *SafeOutputsConfig` | Creates a config from a list of type keys |
 
 #### Safe Output Tool Configuration Types
 
@@ -775,7 +775,7 @@ if err == nil {
 ### Compute permissions for safe outputs
 
 ```go
-perms := workflow.ComputePermissionsForSafeOutputs(safeOutputsConfig)
+perms := safeoutputs.ComputePermissionsForSafeOutputs(safeOutputsConfig)
 ```
 
 ### Resolve a workflow name

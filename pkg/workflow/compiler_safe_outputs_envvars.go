@@ -31,10 +31,8 @@ func (c *compilerInputs) buildJobLevelSafeOutputEnvVars(data *WorkflowData, mark
 		maps.Copy(envVars, safeOutputAuthorizationDefaultEnv(data.SafeOutputs))
 		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.Document.FrontmatterHash+":"+data.Document.BodyHash)
 		config := make(map[string]any)
-		for name, builder := range safeoutputs.RuntimeSafeOutputBuilders {
-			if builder(data.SafeOutputs) != nil {
-				config[name] = make(map[string]any)
-			}
+		for name := range safeoutputs.RuntimeSettings(data.SafeOutputs) {
+			config[name] = make(map[string]any)
 		}
 		if data.SafeOutputs.DispatchRepository != nil {
 			tools := make(map[string]any)

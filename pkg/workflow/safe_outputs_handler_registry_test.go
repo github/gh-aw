@@ -14,12 +14,14 @@ func decodedConfig(raw map[string]any) *SafeOutputsConfig {
 }
 
 func runtimeSafeOutputBuilder(name string) func(*SafeOutputsConfig) map[string]any {
-	for key, builder := range safeoutputs.RuntimeSafeOutputBuilders {
-		if key == name {
-			return builder
+	return func(config *SafeOutputsConfig) map[string]any {
+		for key, settings := range safeoutputs.RuntimeSettings(config) {
+			if key == name {
+				return settings
+			}
 		}
+		return nil
 	}
-	return nil
 }
 
 func TestSafeOutputDecoderNotices(t *testing.T) {

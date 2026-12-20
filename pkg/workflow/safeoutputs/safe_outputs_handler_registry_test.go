@@ -19,10 +19,11 @@ func decodedConfig(raw map[string]any) *model.SafeOutputsConfig {
 }
 
 func runtimeSafeOutputBuilder(name string) handlerBuilder {
-	for key, builder := range RuntimeSafeOutputBuilders {
-		if key == name {
-			return builder
-		}
+	if name == ReportIncompleteIssueHandlerName {
+		return buildReportIncompleteIssue
+	}
+	if handler, ok := lookupSafeOutputTool(name); ok {
+		return handler.typed.build
 	}
 	return nil
 }
