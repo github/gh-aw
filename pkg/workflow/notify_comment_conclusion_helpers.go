@@ -478,7 +478,7 @@ func (c *compilerInputs) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool 
 	}
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	override := checkoutMgr.GetDefaultCheckoutOverride()
-	return override == nil || (!override.key.wiki && override.key.repository == "" && override.ref == "")
+	return override == nil || (!override.Wiki && override.Repository == "" && override.Ref == "")
 }
 
 // buildConclusionScriptEnvVars builds environment variables for the completion status script.

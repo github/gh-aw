@@ -31,8 +31,8 @@ func TestNewCheckoutManager(t *testing.T) {
 		// HasUserCheckouts removed (dead code)
 		override := cm.GetDefaultCheckoutOverride()
 		require.NotNil(t, override, "should have default override")
-		require.NotNil(t, override.fetchDepth, "fetch depth should be set")
-		assert.Equal(t, 0, *override.fetchDepth, "fetch depth should be 0")
+		require.NotNil(t, override.FetchDepth, "fetch depth should be set")
+		assert.Equal(t, 0, *override.FetchDepth, "fetch depth should be 0")
 	})
 
 	t.Run("custom github-token on default checkout", func(t *testing.T) {
@@ -41,7 +41,7 @@ func TestNewCheckoutManager(t *testing.T) {
 		})
 		override := cm.GetDefaultCheckoutOverride()
 		require.NotNil(t, override, "should have default override")
-		assert.Equal(t, "${{ secrets.MY_TOKEN }}", override.token, "github-token should be set")
+		assert.Equal(t, "${{ secrets.MY_TOKEN }}", override.Token, "github-token should be set")
 	})
 }
 
@@ -54,10 +54,10 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{FetchDepth: &depth1},
 			{FetchDepth: &depth10},
 		})
-		assert.Len(t, cm.ordered, 1, "should have merged into a single entry")
+		assert.Len(t, cm.merged.Ordered, 1, "should have merged into a single entry")
 		override := cm.GetDefaultCheckoutOverride()
-		require.NotNil(t, override.fetchDepth, "fetch depth should be set after merge")
-		assert.Equal(t, 10, *override.fetchDepth, "should use deeper fetch-depth (10 > 1)")
+		require.NotNil(t, override.FetchDepth, "fetch depth should be set after merge")
+		assert.Equal(t, 10, *override.FetchDepth, "should use deeper fetch-depth (10 > 1)")
 	})
 
 	t.Run("zero fetch-depth wins over any positive value", func(t *testing.T) {
@@ -68,8 +68,8 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{FetchDepth: &depth0},
 		})
 		override := cm.GetDefaultCheckoutOverride()
-		require.NotNil(t, override.fetchDepth, "fetch depth should be set")
-		assert.Equal(t, 0, *override.fetchDepth, "0 (full history) should win")
+		require.NotNil(t, override.FetchDepth, "fetch depth should be set")
+		assert.Equal(t, 0, *override.FetchDepth, "0 (full history) should win")
 	})
 
 	t.Run("sparse-checkout patterns are merged", func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{Path: "./workspace", SparseCheckout: ".github/"},
 			{Path: "./workspace", SparseCheckout: "src/"},
 		})
-		assert.Len(t, cm.ordered, 1, "should have merged into a single entry")
+		assert.Len(t, cm.merged.Ordered, 1, "should have merged into a single entry")
 		additional := cm.GenerateAdditionalCheckoutSteps(func(s string) string { return s })
 		combined := strings.Join(additional, "")
 		assert.Contains(t, combined, ".github/", "should contain first sparse pattern")
@@ -89,7 +89,7 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{Path: "./workspace1"},
 			{Path: "./workspace2"},
 		})
-		assert.Len(t, cm.ordered, 2, "different paths should not be merged")
+		assert.Len(t, cm.merged.Ordered, 2, "different paths should not be merged")
 	})
 
 	t.Run("different repos produce separate checkouts", func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{Repository: "owner/repo1", Path: "./r1"},
 			{Repository: "owner/repo2", Path: "./r2"},
 		})
-		assert.Len(t, cm.ordered, 2, "different repos should not be merged")
+		assert.Len(t, cm.merged.Ordered, 2, "different repos should not be merged")
 	})
 
 	t.Run("same path with different refs merges to first ref", func(t *testing.T) {
@@ -105,8 +105,8 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{Path: "./workspace", Ref: "main"},
 			{Path: "./workspace", Ref: "develop"},
 		})
-		assert.Len(t, cm.ordered, 1, "same path should be merged")
-		assert.Equal(t, "main", cm.ordered[0].ref, "first-seen ref should win")
+		assert.Len(t, cm.merged.Ordered, 1, "same path should be merged")
+		assert.Equal(t, "main", cm.merged.Ordered[0].Ref, "first-seen ref should win")
 	})
 
 	t.Run("path dot and empty path are normalized to the same root checkout", func(t *testing.T) {
@@ -115,10 +115,10 @@ func TestCheckoutManagerMerging(t *testing.T) {
 			{Path: ".", FetchDepth: nil},
 			{Path: "", FetchDepth: &depth0},
 		})
-		assert.Len(t, cm.ordered, 1, "path '.' and '' should merge as the same root checkout")
-		assert.Empty(t, cm.ordered[0].key.path, "normalized path should be empty string")
-		require.NotNil(t, cm.ordered[0].fetchDepth, "fetch depth should be set from second config")
-		assert.Equal(t, 0, *cm.ordered[0].fetchDepth, "fetch depth 0 should win")
+		assert.Len(t, cm.merged.Ordered, 1, "path '.' and '' should merge as the same root checkout")
+		assert.Empty(t, cm.merged.Ordered[0].Path, "normalized path should be empty string")
+		require.NotNil(t, cm.merged.Ordered[0].FetchDepth, "fetch depth should be set from second config")
+		assert.Equal(t, 0, *cm.merged.Ordered[0].FetchDepth, "fetch depth 0 should win")
 	})
 }
 
@@ -629,60 +629,6 @@ func TestParseCheckoutConfigs(t *testing.T) {
 	})
 }
 
-// TestDeeperFetchDepth tests the fetch-depth comparison logic.
-func TestDeeperFetchDepth(t *testing.T) {
-	ptr := func(n int) *int { return &n }
-
-	tests := []struct {
-		name     string
-		a, b     *int
-		expected *int
-	}{
-		{"both nil returns nil", nil, nil, nil},
-		{"a nil returns b", nil, ptr(5), ptr(5)},
-		{"b nil returns a", ptr(5), nil, ptr(5)},
-		{"0 beats positive", ptr(0), ptr(5), ptr(0)},
-		{"positive beats 0 (reversed)", ptr(5), ptr(0), ptr(0)},
-		{"larger positive wins", ptr(3), ptr(10), ptr(10)},
-		{"smaller positive loses", ptr(10), ptr(3), ptr(10)},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := deeperFetchDepth(tt.a, tt.b)
-			if tt.expected == nil {
-				assert.Nil(t, result, "should be nil")
-			} else {
-				require.NotNil(t, result, "should not be nil")
-				assert.Equal(t, *tt.expected, *result, "should return correct value")
-			}
-		})
-	}
-}
-
-// TestMergeSparsePatterns tests pattern deduplication and merging.
-func TestMergeSparsePatterns(t *testing.T) {
-	t.Run("merges unique patterns", func(t *testing.T) {
-		result := mergeSparsePatterns([]string{".github/"}, "src/\ndocs/")
-		assert.Equal(t, []string{".github/", "src/", "docs/"}, result, "should contain all unique patterns")
-	})
-
-	t.Run("deduplicates patterns", func(t *testing.T) {
-		result := mergeSparsePatterns([]string{".github/"}, ".github/\nsrc/")
-		assert.Equal(t, []string{".github/", "src/"}, result, "should deduplicate .github/")
-	})
-
-	t.Run("nil existing with new patterns", func(t *testing.T) {
-		result := mergeSparsePatterns(nil, "src/\ndocs/")
-		assert.Equal(t, []string{"src/", "docs/"}, result, "should return new patterns")
-	})
-
-	t.Run("empty new patterns preserves existing", func(t *testing.T) {
-		result := mergeSparsePatterns([]string{"src/"}, "")
-		assert.Equal(t, []string{"src/"}, result, "should preserve existing patterns")
-	})
-}
-
 // TestCheckoutCurrentFlag verifies the current: true checkout flag behavior.
 func TestCheckoutCurrentFlag(t *testing.T) {
 	t.Run("parse current: true from single object", func(t *testing.T) {
@@ -939,24 +885,6 @@ func TestFetchRefToRefspec(t *testing.T) {
 	}
 }
 
-// TestMergeFetchRefs verifies that fetch ref lists are properly unioned.
-func TestMergeFetchRefs(t *testing.T) {
-	t.Run("union of two disjoint sets", func(t *testing.T) {
-		result := mergeFetchRefs([]string{"*"}, []string{"refs/pulls/open/*"})
-		assert.Equal(t, []string{"*", "refs/pulls/open/*"}, result)
-	})
-
-	t.Run("removes duplicate refs", func(t *testing.T) {
-		result := mergeFetchRefs([]string{"main"}, []string{"main", "develop"})
-		assert.Equal(t, []string{"main", "develop"}, result)
-	})
-
-	t.Run("nil existing returns new refs", func(t *testing.T) {
-		result := mergeFetchRefs(nil, []string{"*"})
-		assert.Equal(t, []string{"*"}, result)
-	})
-}
-
 // TestGenerateFetchStep verifies that the git fetch YAML step is generated correctly.
 func TestGenerateFetchStep(t *testing.T) {
 	t.Run("no fetch refs returns empty string", func(t *testing.T) {
@@ -967,7 +895,7 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("fetch all branches uses star refspec", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"*"},
+			FetchRefs: []string{"*"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs", "should include step name")
@@ -982,7 +910,7 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("fetch refs/pulls/open/* uses PR refspec", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"refs/pulls/open/*"},
+			FetchRefs: []string{"refs/pulls/open/*"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "+refs/pull/*/head:refs/remotes/origin/pull/*/head", "should include PR refspec")
@@ -990,8 +918,8 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("custom token is used in fetch step", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"main"},
-			token:     "${{ secrets.MY_PAT }}",
+			FetchRefs: []string{"main"},
+			Token:     "${{ secrets.MY_PAT }}",
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "${{ secrets.MY_PAT }}", "should use custom token from checkout config")
@@ -1000,8 +928,8 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("repository name used in step name", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			key:       checkoutKey{repository: "owner/side-repo"},
-			fetchRefs: []string{"main"},
+			Target:    checkoutKey{Repository: "owner/side-repo"},
+			FetchRefs: []string{"main"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs for owner/side-repo", "should include repo in step name")
@@ -1009,8 +937,8 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("non-root path uses -C flag", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			key:       checkoutKey{path: "libs/other"},
-			fetchRefs: []string{"main"},
+			Target:    checkoutKey{Path: "libs/other"},
+			FetchRefs: []string{"main"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, `-C "${{ github.workspace }}/libs/other"`, "should use -C flag for non-root path")
@@ -1018,7 +946,7 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("root path does not add -C flag", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"main"},
+			FetchRefs: []string{"main"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.NotContains(t, got, "-C ", "root checkout should not use -C flag")
@@ -1026,7 +954,7 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("multiple refspecs are checked and fetched independently", func(t *testing.T) {
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"*", "refs/pulls/open/*"},
+			FetchRefs: []string{"*", "refs/pulls/open/*"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "+refs/heads/*:refs/remotes/origin/*", "should include branches refspec")
@@ -1040,7 +968,7 @@ func TestGenerateFetchStep(t *testing.T) {
 
 	t.Run("expression refspecs are passed as environment data", func(t *testing.T) {
 		got := generateFetchStepLines(&resolvedCheckout{
-			fetchRefs: []string{"main", "${{ github.head_ref }}"},
+			FetchRefs: []string{"main", "${{ github.head_ref }}"},
 		}, 0)
 		assert.Contains(t, got, `GH_AW_FETCH_REFSPEC_1: "+refs/heads/${{ github.head_ref }}:refs/remotes/origin/${{ github.head_ref }}"`)
 		assert.Contains(t, got, `"$GH_AW_FETCH_REFSPEC_1"`)
@@ -1052,7 +980,7 @@ func TestGenerateFetchStep(t *testing.T) {
 	t.Run("default depth adds --depth=1 to prevent full-history fetch", func(t *testing.T) {
 		// nil fetchDepth = default shallow clone (depth 1); fetch must not expand history
 		entry := &resolvedCheckout{
-			fetchRefs: []string{"main"},
+			FetchRefs: []string{"main"},
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=1", "default shallow checkout should pass --depth=1 to git fetch")
@@ -1061,8 +989,8 @@ func TestGenerateFetchStep(t *testing.T) {
 	t.Run("explicit depth=1 adds --depth=1", func(t *testing.T) {
 		depth := 1
 		entry := &resolvedCheckout{
-			fetchRefs:  []string{"main"},
-			fetchDepth: &depth,
+			FetchRefs:  []string{"main"},
+			FetchDepth: &depth,
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=1", "explicit fetch-depth: 1 should pass --depth=1 to git fetch")
@@ -1071,8 +999,8 @@ func TestGenerateFetchStep(t *testing.T) {
 	t.Run("explicit depth=0 (full history) omits --depth flag", func(t *testing.T) {
 		depth := 0
 		entry := &resolvedCheckout{
-			fetchRefs:  []string{"main"},
-			fetchDepth: &depth,
+			FetchRefs:  []string{"main"},
+			FetchDepth: &depth,
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.NotContains(t, got, "--depth", "fetch-depth: 0 (full history) should not add --depth flag to git fetch")
@@ -1081,8 +1009,8 @@ func TestGenerateFetchStep(t *testing.T) {
 	t.Run("explicit depth=N adds --depth=N", func(t *testing.T) {
 		depth := 10
 		entry := &resolvedCheckout{
-			fetchRefs:  []string{"main"},
-			fetchDepth: &depth,
+			FetchRefs:  []string{"main"},
+			FetchDepth: &depth,
 		}
 		got := generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=10", "fetch-depth: 10 should pass --depth=10 to git fetch")
@@ -1103,7 +1031,7 @@ func TestGenerateFetchStepSyntax(t *testing.T) {
 			var steps []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{fetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			for _, check := range []struct {
 				name string
@@ -1178,7 +1106,7 @@ func TestGenerateFetchStepExecution(t *testing.T) {
 				Run string            `yaml:"run"`
 				Env map[string]string `yaml:"env"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{fetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", steps[0].Run)
 			cmd.Dir = dir
@@ -1211,15 +1139,15 @@ func TestCheckoutManagerFetchMerging(t *testing.T) {
 			{Repository: "owner/repo", Path: "./r", Fetch: []string{"main"}},
 			{Repository: "owner/repo", Path: "./r", Fetch: []string{"develop"}},
 		})
-		require.Len(t, cm.ordered, 1, "same (repo, path) should merge")
-		assert.Equal(t, []string{"main", "develop"}, cm.ordered[0].fetchRefs, "fetch refs should be unioned")
+		require.Len(t, cm.merged.Ordered, 1, "same (repo, path) should merge")
+		assert.Equal(t, []string{"main", "develop"}, cm.merged.Ordered[0].FetchRefs, "fetch refs should be unioned")
 	})
 
 	t.Run("fetch refs preserved when no merge", func(t *testing.T) {
 		cm := NewCheckoutManager([]*CheckoutConfig{
 			{Repository: "owner/repo", Path: "./r", Fetch: []string{"*", "refs/pulls/open/*"}},
 		})
-		assert.Equal(t, []string{"*", "refs/pulls/open/*"}, cm.ordered[0].fetchRefs)
+		assert.Equal(t, []string{"*", "refs/pulls/open/*"}, cm.merged.Ordered[0].FetchRefs)
 	})
 }
 
@@ -1654,7 +1582,7 @@ func TestWikiCheckout(t *testing.T) {
 			{Repository: "owner/repo", Path: "./wiki", Wiki: true},
 			{Repository: "owner/repo", Path: "./wiki", Wiki: false},
 		})
-		assert.Len(t, cm.ordered, 2, "wiki and non-wiki checkouts must remain separate even with same repo and path")
+		assert.Len(t, cm.merged.Ordered, 2, "wiki and non-wiki checkouts must remain separate even with same repo and path")
 	})
 
 	t.Run("two wiki checkouts of same repo and path are merged", func(t *testing.T) {
@@ -1663,9 +1591,9 @@ func TestWikiCheckout(t *testing.T) {
 			{Repository: "owner/repo", Path: "./wiki", Wiki: true},
 			{Repository: "owner/repo", Path: "./wiki", Wiki: true, FetchDepth: &depth0},
 		})
-		assert.Len(t, cm.ordered, 1, "two wiki checkouts with same key should be merged")
-		require.NotNil(t, cm.ordered[0].fetchDepth, "fetch depth should be merged")
-		assert.Equal(t, 0, *cm.ordered[0].fetchDepth, "deeper fetch depth should win")
+		assert.Len(t, cm.merged.Ordered, 1, "two wiki checkouts with same key should be merged")
+		require.NotNil(t, cm.merged.Ordered[0].FetchDepth, "fetch depth should be merged")
+		assert.Equal(t, 0, *cm.merged.Ordered[0].FetchDepth, "deeper fetch depth should win")
 	})
 
 	t.Run("additional checkout step uses .wiki repository", func(t *testing.T) {
@@ -1712,12 +1640,12 @@ func TestWikiCheckout(t *testing.T) {
 			{Repository: "owner/repo", Path: "./wiki", Wiki: true},
 			{Repository: "owner/repo.wiki", Path: "./wiki", Wiki: true, FetchDepth: &depth0},
 		})
-		assert.Len(t, cm.ordered, 1, "explicit .wiki suffix should be normalized and merged with the non-suffix wiki checkout")
-		require.NotNil(t, cm.ordered[0].fetchDepth, "fetch depth should be merged from second config")
-		assert.Equal(t, 0, *cm.ordered[0].fetchDepth, "deeper fetch depth should win")
+		assert.Len(t, cm.merged.Ordered, 1, "explicit .wiki suffix should be normalized and merged with the non-suffix wiki checkout")
+		require.NotNil(t, cm.merged.Ordered[0].FetchDepth, "fetch depth should be merged from second config")
+		assert.Equal(t, 0, *cm.merged.Ordered[0].FetchDepth, "deeper fetch depth should win")
 		// The stored key should use the normalized (no-suffix) repo name
-		assert.Equal(t, "owner/repo", cm.ordered[0].key.repository, "key should store normalized repo without .wiki suffix")
-		assert.True(t, cm.ordered[0].key.wiki, "key should have wiki=true")
+		assert.Equal(t, "owner/repo", cm.merged.Ordered[0].Repository, "key should store normalized repo without .wiki suffix")
+		assert.True(t, cm.merged.Ordered[0].Wiki, "key should have wiki=true")
 	})
 
 	t.Run("wiki prompt content includes .wiki suffix annotation", func(t *testing.T) {

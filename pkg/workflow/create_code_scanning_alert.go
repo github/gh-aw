@@ -53,14 +53,14 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 	// Check if the default checkout uses GitHub App auth. If so, mint a fresh token
 	// in this job — activation/safe_outputs app tokens have expired by this point.
 	defaultOverride := checkoutMgr.GetDefaultCheckoutOverride()
-	if defaultOverride != nil && defaultOverride.githubApp != nil {
+	if defaultOverride != nil && defaultOverride.GitHubApp != nil {
 		permissions := tokenperms.NewContentsRead()
 		if uploadFallsBackToRestoreToken {
 			permissions = tokenperms.NewContentsReadSecurityEventsWrite()
 		}
 		tokenMintSteps = append(tokenMintSteps, c.buildGitHubAppTokenMintStepForJob(
 			string(constants.UploadCodeScanningJobName),
-			defaultOverride.githubApp,
+			defaultOverride.GitHubApp,
 			permissions,
 			"",
 			"",

@@ -197,8 +197,8 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 		if (create != nil && unsigned(create.SignedCommits, create.HeadRepoSlug, create.HeadGitHubToken, create.Staged)) ||
 			(push != nil && unsigned(push.SignedCommits, push.HeadRepoSlug, push.HeadGitHubToken, push.Staged)) {
 			checkouts := NewCheckoutManager(data.Checkout.Entries)
-			if slices.ContainsFunc(checkouts.ordered, func(entry *resolvedCheckout) bool {
-				return !entry.key.wiki && (entry.key.multi || strings.Contains(entry.key.repository, "${{"))
+			if slices.ContainsFunc(checkouts.merged.Ordered, func(entry *resolvedCheckout) bool {
+				return !entry.Wiki && (entry.Multi || strings.Contains(entry.Repository, "${{"))
 			}) {
 				steps = append(steps, fmt.Sprintf("          GH_AW_PR_API_TOKEN: %s\n", apiToken))
 			}

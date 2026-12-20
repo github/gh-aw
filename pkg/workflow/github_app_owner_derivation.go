@@ -25,17 +25,17 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	var repository string
-	for _, entry := range checkoutMgr.ordered {
-		if entry.key.repository == "" {
+	for _, entry := range checkoutMgr.merged.Ordered {
+		if entry.Repository == "" {
 			continue
 		}
 		if repository == "" {
-			githubAppOwnerDerivationLog.Printf("Using checkout.repository %q as GitHub App owner source candidate", entry.key.repository)
-			repository = entry.key.repository
+			githubAppOwnerDerivationLog.Printf("Using checkout.repository %q as GitHub App owner source candidate", entry.Repository)
+			repository = entry.Repository
 			continue
 		}
-		if entry.key.repository != repository {
-			githubAppOwnerDerivationLog.Printf("Cannot infer a single GitHub App owner source: found multiple checkout repositories (%q, %q)", repository, entry.key.repository)
+		if entry.Repository != repository {
+			githubAppOwnerDerivationLog.Printf("Cannot infer a single GitHub App owner source: found multiple checkout repositories (%q, %q)", repository, entry.Repository)
 			return ""
 		}
 	}

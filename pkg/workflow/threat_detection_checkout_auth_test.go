@@ -229,11 +229,11 @@ func TestDetectionCheckoutAuthMergeAndRuntimeSelection(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, entries, 1)
 		if firstApp {
-			require.Same(t, app, entries[0].entry.githubApp)
-			require.Empty(t, entries[0].entry.token)
+			require.Same(t, app, entries[0].entry.GitHubApp)
+			require.Empty(t, entries[0].entry.Token)
 		} else {
-			require.Equal(t, "${{ secrets.DETECTOR }}", entries[0].entry.token)
-			require.Nil(t, entries[0].entry.githubApp)
+			require.Equal(t, "${{ secrets.DETECTOR }}", entries[0].entry.Token)
+			require.Nil(t, entries[0].entry.GitHubApp)
 		}
 	}
 	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{

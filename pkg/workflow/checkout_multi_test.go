@@ -112,7 +112,7 @@ func TestCheckoutModesDoNotMerge(t *testing.T) {
 		{Repository: "${{ vars.REPOS }}", Path: "targets"},
 		{Repository: "${{ vars.REPOS }}", Path: "targets", Multi: true, AllowedRepos: []string{"org/*"}},
 	})
-	require.Len(t, manager.ordered, 2)
-	assert.False(t, manager.ordered[0].key.multi)
-	assert.True(t, manager.ordered[1].key.multi)
+	require.Len(t, manager.merged.Ordered, 2)
+	assert.False(t, manager.merged.Ordered[0].Multi)
+	assert.True(t, manager.merged.Ordered[1].Multi)
 }

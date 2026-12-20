@@ -56,16 +56,16 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 	cm.unsignedPushRepositories = nil
 	cm.unsignedPushWorkflows = nil
 	selected := make(map[string]bool)
-	for i, entry := range cm.ordered {
-		if entry.safeOutputApp == nil || entry.key.wiki {
+	for i, entry := range cm.merged.Ordered {
+		if entry.SafeOutputApp == nil || entry.Wiki {
 			continue
 		}
-		repo := strings.ToLower(entry.key.repository)
-		if entry.key.multi {
-			if len(entry.allowedRepos) != 1 || !literalPushRepository.MatchString(entry.allowedRepos[0]) {
+		repo := strings.ToLower(entry.Repository)
+		if entry.Multi {
+			if len(entry.AllowedRepos) != 1 || !literalPushRepository.MatchString(entry.AllowedRepos[0]) {
 				continue
 			}
-			repo = strings.ToLower(entry.allowedRepos[0])
+			repo = strings.ToLower(entry.AllowedRepos[0])
 		}
 		matches, allowWorkflows := unsignedPushTargetMatches(repo, targets)
 		if !matches {
@@ -75,18 +75,18 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 			continue
 		}
 		checkoutPath, knownPath := knownCheckoutPushPath(entry)
-		if !knownPath || slices.ContainsFunc(cm.ordered[i+1:], func(later *resolvedCheckout) bool {
+		if !knownPath || slices.ContainsFunc(cm.merged.Ordered[i+1:], func(later *resolvedCheckout) bool {
 			// Default checkout is emitted before every additional checkout,
 			// regardless of its position in the authored list.
-			if later.isDefault() {
+			if later.IsDefault() {
 				return false
 			}
 			laterPath, known := knownCheckoutPushPath(later)
 			if !known {
-				if strings.Contains(later.key.path, "${{") {
+				if strings.Contains(later.Path, "${{") {
 					return true
 				}
-				laterPath = path.Clean(later.key.path)
+				laterPath = path.Clean(later.Path)
 			}
 			return laterPath == "." || laterPath == checkoutPath ||
 				strings.HasPrefix(checkoutPath, laterPath+"/")
@@ -96,12 +96,12 @@ func (cm *CheckoutManager) resolveUnsignedCheckoutPushes(outputs *SafeOutputsCon
 		}
 		// actions/checkout shares its input token with submodule and LFS
 		// operations. Do not supply a write token to either of those paths.
-		if (entry.submodules != "" && entry.submodules != "false") || entry.lfs {
+		if (entry.Submodules != "" && entry.Submodules != "false") || entry.LFS {
 			nestedCheckoutAuth = true
 			continue
 		}
-		if !checkoutAppIncludesPushRepository(entry.safeOutputApp, repo) {
-			limitedDynamicScope = limitedDynamicScope || entry.key.multi
+		if !checkoutAppIncludesPushRepository(entry.SafeOutputApp, repo) {
+			limitedDynamicScope = limitedDynamicScope || entry.Multi
 			continue
 		}
 		if cm.unsignedPushRepositories == nil {
@@ -137,27 +137,27 @@ func unsignedPushTargetMatches(repo string, targets map[string]bool) (matches, a
 }
 
 func (cm *CheckoutManager) unsignedPushCheckoutPath(index int) string {
-	checkoutPath, _ := knownCheckoutPushPath(cm.ordered[index])
+	checkoutPath, _ := knownCheckoutPushPath(cm.merged.Ordered[index])
 	return checkoutPath
 }
 
 func knownCheckoutPushPath(entry *resolvedCheckout) (string, bool) {
-	if strings.Contains(entry.key.path, "${{") {
+	if strings.Contains(entry.Path, "${{") {
 		return "", false
 	}
-	checkoutPath := path.Clean(entry.key.path)
-	if entry.key.multi {
-		if len(entry.allowedRepos) != 1 || !literalPushRepository.MatchString(entry.allowedRepos[0]) {
+	checkoutPath := path.Clean(entry.Path)
+	if entry.Multi {
+		if len(entry.AllowedRepos) != 1 || !literalPushRepository.MatchString(entry.AllowedRepos[0]) {
 			return "", false
 		}
-		checkoutPath = path.Join(checkoutPath, strings.ToLower(entry.allowedRepos[0]))
+		checkoutPath = path.Join(checkoutPath, strings.ToLower(entry.AllowedRepos[0]))
 	}
 	return checkoutPath, true
 }
 
 func (cm *CheckoutManager) unsignedPushCheckoutPaths() []string {
 	var paths []string
-	for index := range cm.ordered {
+	for index := range cm.merged.Ordered {
 		if cm.unsignedPushRepositories[index] != "" {
 			paths = append(paths, cm.unsignedPushCheckoutPath(index))
 		}

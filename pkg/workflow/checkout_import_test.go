@@ -121,11 +121,11 @@ This workflow overrides the checkout from the shared workflow.
 
 	cm := NewCheckoutManager(data.Checkout.Entries)
 	// After deduplication there should be exactly one resolved entry for (org/target-repo, target-repo).
-	require.Len(t, cm.ordered, 1, "Duplicate (repository, path) entries should be merged into one")
-	entry := cm.ordered[0]
-	assert.Equal(t, "org/target-repo", entry.key.repository, "Repository should be org/target-repo")
-	assert.Equal(t, "target-repo", entry.key.path, "Path should be target-repo")
-	assert.Equal(t, "feature-branch", entry.ref, "Main workflow's ref should take precedence over imported ref")
+	require.Len(t, cm.merged.Ordered, 1, "Duplicate (repository, path) entries should be merged into one")
+	entry := cm.merged.Ordered[0]
+	assert.Equal(t, "org/target-repo", entry.Repository, "Repository should be org/target-repo")
+	assert.Equal(t, "target-repo", entry.Path, "Path should be target-repo")
+	assert.Equal(t, "feature-branch", entry.Ref, "Main workflow's ref should take precedence over imported ref")
 }
 
 // TestCheckoutImportDisabledByMainWorkflow tests that checkout: false in the main workflow
@@ -289,11 +289,11 @@ checkout:
 	require.NoError(t, err)
 
 	cm := NewCheckoutManager(data.Checkout.Entries)
-	require.Len(t, cm.ordered, 1, "Should have one merged entry for the duplicate (repository, path)")
-	entry := cm.ordered[0]
-	assert.Equal(t, "${{ secrets.MY_PAT }}", entry.token, "Main workflow's github-token must be preserved")
-	assert.Nil(t, entry.githubApp, "Imported github-app must not override main workflow's github-token")
-	assert.Equal(t, "feature-branch", entry.ref, "Main workflow's ref should take precedence")
+	require.Len(t, cm.merged.Ordered, 1, "Should have one merged entry for the duplicate (repository, path)")
+	entry := cm.merged.Ordered[0]
+	assert.Equal(t, "${{ secrets.MY_PAT }}", entry.Token, "Main workflow's github-token must be preserved")
+	assert.Nil(t, entry.GitHubApp, "Imported github-app must not override main workflow's github-token")
+	assert.Equal(t, "feature-branch", entry.Ref, "Main workflow's ref should take precedence")
 	assert.False(t, cm.HasAppAuth(), "Checkout manager should report no app auth (main token takes precedence)")
 }
 

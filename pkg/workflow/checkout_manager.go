@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
@@ -15,54 +14,12 @@ var checkoutManagerLog = logger.New("workflow:checkout_manager")
 // CheckoutConfig is an alias for checkout.Entry used across checkout builders and helpers.
 type CheckoutConfig = checkout.Entry
 
-// checkoutKey uniquely identifies a checkout target used for grouping/deduplication.
-// Repository, path, wiki, and multi are key fields — ref and token are settings
-// that can be merged across configs targeting the same target and checkout mode.
-// Wiki is included because a wiki checkout and a regular checkout of the same repository
-// at the same path must remain as separate steps.
-type checkoutKey struct {
-	repository string
-	path       string
-	wiki       bool
-	multi      bool
-}
+type checkoutKey = checkout.Target
+type resolvedCheckout = checkout.Effective
 
-// resolvedCheckout is an internal merged checkout entry used by CheckoutManager.
-type resolvedCheckout struct {
-	key               checkoutKey
-	ref               string           // last non-empty ref wins
-	dataOnly          bool             // every merged entry must explicitly acknowledge data-only use
-	token             string           // last non-empty github-token wins
-	githubApp         *GitHubAppConfig // GitHub App config (first non-nil wins)
-	safeOutputApp     *GitHubAppConfig // safe_outputs-only GitHub App config (first non-nil wins)
-	detectionToken    string           // detection-only auth (first token/app wins)
-	detectionApp      *GitHubAppConfig
-	fetchDepth        *int     // nil means use default (1)
-	sparsePatterns    []string // merged sparse-checkout patterns
-	submodules        string
-	lfs               bool
-	current           bool     // true if this checkout is the logical current repository
-	fetchRefs         []string // merged fetch ref patterns (see CheckoutConfig.Fetch)
-	cleanCreds        bool     // true enables persist-credentials + injected cleanup step
-	allowedRepos      []string // first-seen runtime repository allowlist
-	maxRepos          int      // smallest effective runtime repository limit
-	allowPrivateRepos bool     // every merged entry must explicitly opt in
-	// wiki is intentionally not stored here; use entry.key.wiki instead.
-}
-
-// CheckoutManager collects checkout requests and merges them to minimize
-// the number of actions/checkout steps emitted.
-//
-// Merging rules:
-//   - Checkouts with the same (repository, ref, path, token) are merged into one.
-//   - The deepest fetch-depth wins: 0 (full history) overrides any shallower value.
-//   - Sparse-checkout patterns are unioned across merged configs.
-//   - LFS and submodules are OR-ed (if any request enables them, the result enables them).
+// CheckoutManager renders effective checkouts with job-specific settings.
 type CheckoutManager struct {
-	// ordered preserves insertion order for deterministic output
-	ordered []*resolvedCheckout
-	// index maps checkoutKey to the position in ordered
-	index map[checkoutKey]int
+	merged checkout.Merged
 	// crossRepoTargetRepo holds the platform (host) repository to use when performing
 	// .github/.agents sparse checkout steps for cross-repo workflow_call invocations.
 	//
@@ -127,13 +84,7 @@ func (cm *CheckoutManager) SetSkipDefaultCheckout(skip bool) {
 // CheckoutConfig entries from the frontmatter.
 func NewCheckoutManager(userCheckouts []*CheckoutConfig) *CheckoutManager {
 	checkoutManagerLog.Printf("Creating checkout manager with %d user checkout config(s)", len(userCheckouts))
-	cm := &CheckoutManager{
-		index: make(map[checkoutKey]int),
-	}
-	for _, cfg := range userCheckouts {
-		cm.add(cfg)
-	}
-	return cm
+	return &CheckoutManager{merged: checkout.Merge(userCheckouts)}
 }
 
 // SetCrossRepoTargetRepo stores the platform (host) repository expression used for
@@ -203,133 +154,18 @@ func (cm *CheckoutManager) SetDynamicPushToken(token string) {
 	cm.dynamicPushToken = token
 }
 
-// add processes a single CheckoutConfig and either creates a new entry or merges
-// it into an existing entry with the same key.
-func (cm *CheckoutManager) add(cfg *CheckoutConfig) {
-	if cfg == nil {
-		return
-	}
-
-	// Normalize path: "." and "" both refer to the workspace root.
-	normalizedPath := cfg.Path
-	if normalizedPath == "." {
-		normalizedPath = ""
-	}
-	// Normalize repository for wiki checkouts: strip a trailing ".wiki" suffix so that
-	// "owner/repo" and "owner/repo.wiki" with Wiki:true resolve to the same deduplication key.
-	normalizedRepo := cfg.Repository
-	if cfg.Wiki && strings.HasSuffix(normalizedRepo, ".wiki") {
-		normalizedRepo = strings.TrimSuffix(normalizedRepo, ".wiki")
-	}
-	key := checkoutKey{
-		repository: normalizedRepo,
-		path:       normalizedPath,
-		wiki:       cfg.Wiki,
-		multi:      cfg.Multi,
-	}
-	maxRepos := defaultCheckoutMaxRepos
-	if cfg.MaxRepos != nil {
-		maxRepos = *cfg.MaxRepos
-	}
-	allowPrivateRepos := cfg.AllowPrivateRepos != nil && *cfg.AllowPrivateRepos
-
-	if idx, exists := cm.index[key]; exists {
-		// Merge into existing entry; first-seen wins for ref and token/app (auth is mutually exclusive:
-		// once either github-token or github-app is set for an entry, the other method is not added
-		// even if a later config provides it — this preserves the main workflow's auth choice).
-		entry := cm.ordered[idx]
-		entry.dataOnly = entry.dataOnly && cfg.DataOnly
-		entry.maxRepos = min(entry.maxRepos, maxRepos)
-		entry.allowPrivateRepos = entry.allowPrivateRepos && allowPrivateRepos
-		entry.fetchDepth = deeperFetchDepth(entry.fetchDepth, cfg.FetchDepth)
-		if cfg.Ref != "" && entry.ref == "" {
-			entry.ref = cfg.Ref // first-seen ref wins
-		}
-		if cfg.GitHubToken != "" && entry.token == "" && entry.githubApp == nil {
-			entry.token = cfg.GitHubToken // first-seen auth wins (mutually exclusive with github-app)
-		}
-		if cfg.GitHubApp != nil && entry.githubApp == nil && entry.token == "" {
-			entry.githubApp = cfg.GitHubApp // first-seen auth wins (mutually exclusive with github-token)
-		}
-		if cfg.SafeOutputGitHubApp != nil && entry.safeOutputApp == nil {
-			entry.safeOutputApp = cfg.SafeOutputGitHubApp // first-seen safe_outputs auth wins
-		}
-		if entry.detectionToken == "" && entry.detectionApp == nil {
-			entry.detectionToken = cfg.DetectionGitHubToken
-			entry.detectionApp = cfg.DetectionGitHubApp
-		}
-		if cfg.SparseCheckout != "" {
-			entry.sparsePatterns = mergeSparsePatterns(entry.sparsePatterns, cfg.SparseCheckout)
-		}
-		if cfg.LFS {
-			entry.lfs = true
-		}
-		if cfg.Current {
-			entry.current = true
-		}
-		if cfg.Submodules != "" && entry.submodules == "" {
-			entry.submodules = cfg.Submodules
-		}
-		if len(cfg.Fetch) > 0 {
-			entry.fetchRefs = mergeFetchRefs(entry.fetchRefs, cfg.Fetch)
-		}
-		if cfg.CleanGitCredentials {
-			entry.cleanCreds = true
-		}
-		checkoutManagerLog.Printf("Merged checkout for path=%q repository=%q", key.path, key.repository)
-	} else {
-		entry := &resolvedCheckout{
-			key:               key,
-			ref:               cfg.Ref,
-			dataOnly:          cfg.DataOnly,
-			token:             cfg.GitHubToken,
-			githubApp:         cfg.GitHubApp,
-			safeOutputApp:     cfg.SafeOutputGitHubApp,
-			detectionToken:    cfg.DetectionGitHubToken,
-			detectionApp:      cfg.DetectionGitHubApp,
-			fetchDepth:        cfg.FetchDepth,
-			submodules:        cfg.Submodules,
-			lfs:               cfg.LFS,
-			current:           cfg.Current,
-			cleanCreds:        cfg.CleanGitCredentials,
-			allowedRepos:      cfg.AllowedRepos,
-			maxRepos:          maxRepos,
-			allowPrivateRepos: allowPrivateRepos,
-		}
-		if cfg.SparseCheckout != "" {
-			entry.sparsePatterns = mergeSparsePatterns(nil, cfg.SparseCheckout)
-		}
-		if len(cfg.Fetch) > 0 {
-			entry.fetchRefs = mergeFetchRefs(nil, cfg.Fetch)
-		}
-		cm.index[key] = len(cm.ordered)
-		cm.ordered = append(cm.ordered, entry)
-		checkoutManagerLog.Printf("Added checkout for path=%q repository=%q", key.path, key.repository)
-	}
-}
-
-// GetDefaultCheckoutOverride returns the resolved checkout for the default workspace
-// (empty path, empty repository). Returns nil if the user did not configure one.
-// Checks both wiki=false and wiki=true variants so that a wiki default checkout
-// is also returned when the user sets wiki: true at the root.
+// GetDefaultCheckoutOverride returns the selected workspace override, if any.
 func (cm *CheckoutManager) GetDefaultCheckoutOverride() *resolvedCheckout {
-	// Non-wiki default checkout takes precedence.
-	key := checkoutKey{}
-	if idx, ok := cm.index[key]; ok {
-		return cm.ordered[idx]
+	if len(cm.merged.Ordered) == 0 || cm.merged.DefaultIndex < 0 {
+		return nil
 	}
-	// Fall back to wiki=true default checkout (empty path and empty repository).
-	wikiKey := checkoutKey{wiki: true}
-	if idx, ok := cm.index[wikiKey]; ok {
-		return cm.ordered[idx]
-	}
-	return nil
+	return cm.merged.Ordered[cm.merged.DefaultIndex]
 }
 
 // HasAppAuth returns true if any checkout entry uses GitHub App authentication.
 func (cm *CheckoutManager) HasAppAuth() bool {
-	for _, entry := range cm.ordered {
-		if entry.githubApp != nil {
+	for _, entry := range cm.merged.Ordered {
+		if entry.GitHubApp != nil {
 			return true
 		}
 	}
@@ -339,8 +175,8 @@ func (cm *CheckoutManager) HasAppAuth() bool {
 // HasSafeOutputAppAuth returns true if any checkout entry uses safe_outputs-only
 // GitHub App authentication.
 func (cm *CheckoutManager) HasSafeOutputAppAuth() bool {
-	for _, entry := range cm.ordered {
-		if entry.safeOutputApp != nil {
+	for _, entry := range cm.merged.Ordered {
+		if entry.SafeOutputApp != nil {
 			return true
 		}
 	}
@@ -357,29 +193,27 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 	findSafeOutputAppCheckoutIndex := func() int {
 		targetRepo = strings.TrimSpace(targetRepo)
 		if targetRepo != "" && targetRepo != "*" {
-			for idx, entry := range cm.ordered {
-				if entry.key.wiki || entry.safeOutputApp == nil {
+			for idx, entry := range cm.merged.Ordered {
+				if entry.Wiki || entry.SafeOutputApp == nil {
 					continue
 				}
-				if entry.key.repository == targetRepo {
+				if entry.Repository == targetRepo {
 					return idx
 				}
 			}
 		}
 
-		for idx, entry := range cm.ordered {
-			if entry.key.wiki || entry.safeOutputApp == nil {
+		for idx, entry := range cm.merged.Ordered {
+			if entry.Wiki || entry.SafeOutputApp == nil {
 				continue
 			}
-			if entry.current {
+			if entry.Current {
 				return idx
 			}
 		}
 
-		if override := cm.GetDefaultCheckoutOverride(); override != nil && !override.key.wiki && override.safeOutputApp != nil {
-			if idx, ok := cm.index[override.key]; ok {
-				return idx
-			}
+		if override := cm.GetDefaultCheckoutOverride(); override != nil && !override.Wiki && override.SafeOutputApp != nil {
+			return cm.merged.DefaultIndex
 		}
 		return -1
 	}
@@ -391,7 +225,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 
 	//nolint:gosec // G101: False positive - this is a GitHub Actions expression template placeholder, not a hardcoded credential
 	token := fmt.Sprintf("${{ steps.checkout-safe-output-app-token-%d.outputs.token }}", idx)
-	app := cm.ordered[idx].safeOutputApp
+	app := cm.merged.Ordered[idx].SafeOutputApp
 	if app != nil && app.ShouldIgnoreMissingKey() {
 		token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(""))
 	}
@@ -419,12 +253,12 @@ func (c *compilerInputs) resolveCheckoutAppTokenPermissions(data *WorkflowData) 
 // string when no current checkout is configured or when a non-wiki current
 // checkout targets the workflow repository.
 func (cm *CheckoutManager) GetCurrentRepository() string {
-	for _, entry := range cm.ordered {
-		if entry.current {
-			if entry.key.wiki {
-				return wikiRepository(entry.key.repository)
+	for _, entry := range cm.merged.Ordered {
+		if entry.Current {
+			if entry.Wiki {
+				return wikiRepository(entry.Repository)
 			}
-			return entry.key.repository
+			return entry.Repository
 		}
 	}
 	return ""
@@ -435,11 +269,11 @@ func (cm *CheckoutManager) GetCurrentRepository() string {
 // current checkout is configured or when the current checkout is at workspace
 // root.
 func (cm *CheckoutManager) GetCurrentCheckoutPath() string {
-	for _, entry := range cm.ordered {
-		if !entry.current {
+	for _, entry := range cm.merged.Ordered {
+		if !entry.Current {
 			continue
 		}
-		path := strings.TrimSpace(strings.TrimPrefix(entry.key.path, "./"))
+		path := strings.TrimSpace(strings.TrimPrefix(entry.Path, "./"))
 		if path == "." || path == "" {
 			return ""
 		}
@@ -454,91 +288,11 @@ func (cm *CheckoutManager) GetCurrentCheckoutPath() string {
 // repository content, which removes any locally-checked-out actions/setup directory.
 // In dev mode, a "Restore actions folder" step must be added after such checkouts so
 // the runner's post-step for the Setup Scripts action can find action.yml.
-//
-// Note: the "." path is normalized to "" in add(), so both "" and "." are covered
-// by the entry.key.path == "" check.
 func (cm *CheckoutManager) HasExternalRootCheckout() bool {
-	for _, entry := range cm.ordered {
-		if entry.key.repository != "" && entry.key.path == "" {
+	for _, entry := range cm.merged.Ordered {
+		if entry.Repository != "" && entry.Path == "" {
 			return true
 		}
 	}
 	return false
-}
-
-// deeperFetchDepth returns the deeper of two fetch-depth values.
-// 0 means full history and is always "deepest"; otherwise lower positive values
-// are shallower. nil means "use default".
-func deeperFetchDepth(a, b *int) *int {
-	if a == nil && b == nil {
-		return nil
-	}
-	if a == nil {
-		return b
-	}
-	if b == nil {
-		return a
-	}
-	// 0 = full history = deepest
-	if *a == 0 || *b == 0 {
-		zero := 0
-		return &zero
-	}
-	// For positive depths, larger value = more history = deeper
-	if *a > *b {
-		return a
-	}
-	return b
-}
-
-// mergeSparsePatterns parses and unions sparse-checkout patterns.
-// Patterns can be newline-separated.
-func mergeSparsePatterns(existing []string, newPatterns string) []string {
-	seen := make(map[string]struct {
-	}, len(existing))
-	result := make([]string, 0, len(existing))
-
-	for _, p := range existing {
-		p = strings.TrimSpace(p)
-		if p != "" && !setutil.Contains(seen, p) {
-			seen[p] = struct {
-			}{}
-			result = append(result, p)
-		}
-	}
-
-	for p := range strings.SplitSeq(newPatterns, "\n") {
-		p = strings.TrimSpace(p)
-		if p != "" && !setutil.Contains(seen, p) {
-			seen[p] = struct {
-			}{}
-			result = append(result, p)
-		}
-	}
-
-	return result
-}
-
-// mergeFetchRefs unions two sets of fetch ref patterns preserving insertion order.
-func mergeFetchRefs(existing []string, newRefs []string) []string {
-	seen := make(map[string]struct {
-	}, len(existing))
-	result := make([]string, 0)
-	for _, r := range existing {
-		r = strings.TrimSpace(r)
-		if r != "" && !setutil.Contains(seen, r) {
-			seen[r] = struct {
-			}{}
-			result = append(result, r)
-		}
-	}
-	for _, r := range newRefs {
-		r = strings.TrimSpace(r)
-		if r != "" && !setutil.Contains(seen, r) {
-			seen[r] = struct {
-			}{}
-			result = append(result, r)
-		}
-	}
-	return result
 }

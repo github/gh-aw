@@ -30,7 +30,7 @@ func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, va
 }
 
 func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
-	entry := &resolvedCheckout{key: checkoutKey{multi: true, path: "targets"}}
+	entry := &resolvedCheckout{Target: checkoutKey{Multi: true, Path: "targets"}}
 	before := *entry
 	pin := NewCompiler().getActionPin
 	steps := detectionReviewSteps(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{detectionState: "[]"}, pin), ""))
@@ -85,8 +85,8 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 	} {
 		replay, err := parseDetectionAuthoredCheckout(inputs)
 		require.NoError(t, err)
-		require.Equal(t, 0, *replay.entry.fetchDepth)
-		require.False(t, replay.entry.lfs)
+		require.Equal(t, 0, *replay.entry.FetchDepth)
+		require.False(t, replay.entry.LFS)
 		require.NotNil(t, replay.sparseConeMode)
 		require.False(t, *replay.sparseConeMode)
 		before := *replay.entry
@@ -98,7 +98,7 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 	}
 	replay, err := parseDetectionAuthoredCheckout(map[string]any{"lfs": "true", "sparse-checkout-cone-mode": "true"})
 	require.NoError(t, err)
-	require.True(t, replay.entry.lfs)
+	require.True(t, replay.entry.LFS)
 	require.True(t, *replay.sparseConeMode)
 	replay, err = parseDetectionAuthoredCheckout(nil)
 	require.NoError(t, err)

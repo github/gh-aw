@@ -251,8 +251,8 @@ func resolvePRCheckoutTargetRepo(safeOutputs *SafeOutputsConfig) string {
 func resolveStaticCheckoutToken(safeOutputs *SafeOutputsConfig, checkoutMgr *CheckoutManager) string {
 	if checkoutMgr != nil {
 		override := checkoutMgr.GetDefaultCheckoutOverride()
-		if override != nil && override.token != "" {
-			return resolveSafeOutputGitHubToken(override.token)
+		if override != nil && override.Token != "" {
+			return resolveSafeOutputGitHubToken(override.Token)
 		}
 	}
 

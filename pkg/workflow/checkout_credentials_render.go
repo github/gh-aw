@@ -18,15 +18,15 @@ type credentialSubrepository struct {
 
 func (cm *CheckoutManager) effectiveRootCheckoutRepository() string {
 	root := "${{ github.repository }}"
-	if override := cm.GetDefaultCheckoutOverride(); override != nil && override.key.wiki {
-		root = wikiRepository(override.key.repository)
+	if override := cm.GetDefaultCheckoutOverride(); override != nil && override.Wiki {
+		root = wikiRepository(override.Repository)
 	}
-	for _, entry := range cm.ordered {
-		if entry.key.path == "" && entry.key.repository != "" {
-			if entry.key.wiki {
-				root = wikiRepository(entry.key.repository)
+	for _, entry := range cm.merged.Ordered {
+		if entry.Path == "" && entry.Repository != "" {
+			if entry.Wiki {
+				root = wikiRepository(entry.Repository)
 			} else {
-				root = entry.key.repository
+				root = entry.Repository
 			}
 		}
 	}
@@ -35,14 +35,14 @@ func (cm *CheckoutManager) effectiveRootCheckoutRepository() string {
 
 func (cm *CheckoutManager) credentialSubrepositories() []credentialSubrepository {
 	var repositories []credentialSubrepository
-	for _, entry := range cm.ordered {
-		if entry.key.repository == "" || entry.key.path == "" || entry.key.wiki || entry.key.multi {
+	for _, entry := range cm.merged.Ordered {
+		if entry.Repository == "" || entry.Path == "" || entry.Wiki || entry.Multi {
 			continue
 		}
 		index := len(repositories)
 		repo := credentialSubrepository{
-			repository: entry.key.repository,
-			path:       entry.key.path,
+			repository: entry.Repository,
+			path:       entry.Path,
 			envVarName: fmt.Sprintf("GH_AW_SUBREPO_%d", index),
 		}
 		if strings.Contains(repo.path, "${{") {
@@ -55,8 +55,8 @@ func (cm *CheckoutManager) credentialSubrepositories() []credentialSubrepository
 
 func (cm *CheckoutManager) runtimeRootCandidates() []credentialSubrepository {
 	hasRuntimePath := false
-	for _, entry := range cm.ordered {
-		hasRuntimePath = hasRuntimePath || (!entry.key.multi && strings.Contains(entry.key.path, "${{"))
+	for _, entry := range cm.merged.Ordered {
+		hasRuntimePath = hasRuntimePath || (!entry.Multi && strings.Contains(entry.Path, "${{"))
 	}
 	if !hasRuntimePath {
 		checkoutCredentialsLog.Print("Runtime root identity resolution not required")
@@ -64,19 +64,19 @@ func (cm *CheckoutManager) runtimeRootCandidates() []credentialSubrepository {
 	}
 	var candidates []credentialSubrepository
 	// Include literal paths too: a later literal root can supersede a runtime root.
-	for _, entry := range cm.ordered {
-		if entry.isDefault() || entry.key.multi {
+	for _, entry := range cm.merged.Ordered {
+		if entry.IsDefault() || entry.Multi {
 			continue
 		}
-		repository := entry.key.repository
-		if entry.key.wiki {
+		repository := entry.Repository
+		if entry.Wiki {
 			repository = wikiRepository(repository)
 		} else if repository == "" {
 			repository = "${{ github.repository }}"
 		}
 		index := len(candidates)
 		candidates = append(candidates, credentialSubrepository{
-			repository: repository, path: entry.key.path,
+			repository: repository, path: entry.Path,
 			envVarName:     fmt.Sprintf("GH_AW_ROOT_REPO_%d", index),
 			pathEnvVarName: fmt.Sprintf("GH_AW_ROOT_PATH_%d", index),
 		})
