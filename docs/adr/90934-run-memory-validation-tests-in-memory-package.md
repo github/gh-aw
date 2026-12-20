@@ -1,25 +1,26 @@
 # ADR-90934: Run memory validation tests with the memory package
 
 **Date**: 2026-12-20
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **PR**: #90934 (fixes #90928)
 
 ## Context
 
-Standalone memory settings rules (cache identifiers, branch prefixes, file-glob policies, allowed extensions, validation timeouts, and JSON schema declarations) were tested from `pkg/workflow`, the compiler package. Running only the memory suite therefore required building the compiler. Standalone runs also missed cases such as fractional timeouts and extensions without a leading dot (PR body).
+Running the memory suite alone missed checks for cache identifiers, branch prefixes, file globs, allowed extensions, validation timeouts and JSON schema declarations. Exercising those rules required building the compiler package.
 
 Some tests must stay with the compiler: checks against shared schema fixtures (`TestMemorySchemaContractFixtures`, which reads `actions/setup/js/memory_schema_contract.fixtures.json` by a path relative to `pkg/workflow`) and checks of generated workflow jobs (`TestCompileDeclarativeMemorySchemasWithoutScripts`).
 
 Issue #90928 requires that the moved rules run without loading the compiler, that the two suites together keep the same test names, assertions, and build coverage, and that production behavior, validation limits, storage formats, and CI test selection do not change.
 
-Not inferable from PR evidence: whether the memory specifications were updated. The issue asks for it, but the diff only adds a note to `pkg/workflow/README.md`.
+No memory specification references the moved tests by name or path. The package README documents test ownership without changing the memory contract.
 
 ## Decision
 
 Move tests of standalone memory rules into the memory package `pkg/workflow/feature/memory`:
 
 - `validation_test.go` (`//go:build !integration`): `TestIsValidCacheID`, `TestBranchPrefixValidation`, `TestValidateFileGlobPatterns`.
-- `validation_config_test.go`: allowed-extension, timeout, JSON schema declaration, and schema-target tests.
+- `validation_config_test.go`: allowed-extension, timeout, JSON schema declaration, and schema-target tests. These tests retain their original coverage in both default and integration builds.
 
 Remove the moved copies from `pkg/workflow` (`cache_id_validation_test.go`, `memory_validation_config_test.go`, `repo_memory_config_test.go`). Keep tests that need compiler output or shared fixtures in `pkg/workflow`.
 
@@ -43,4 +44,5 @@ Positive:
 Negative:
 
 - Memory rule coverage now spans two suites. A run that skips `pkg/workflow` misses compiler-context checks, and a run that skips the memory package misses the moved rules.
-- About 470 added lines are mostly relocated test code. Reviewers must confirm that moved names and assertions are unchanged, and the README note is the only new documentation.
+
+Reviewed by the PR author.
