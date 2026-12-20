@@ -8,9 +8,9 @@ sidebar:
 
 # Checkout Behavior Specification
 
-**Version**: 1.5.0<br>
+**Version**: 1.5.1<br>
 **Status**: Working Draft  
-**Publication Date**: 2026-12-19<br>
+**Publication Date**: 2026-12-20<br>
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [checkout-behavior-specification](/gh-aw/specs/checkout-behavior-specification/)  
 **Latest Published Version**: This document
@@ -217,6 +217,14 @@ silently turn a single entry into a repository list:
 - **Agent job** MUST generate default checkout plus additional checkouts from `CheckoutManager`, with `persist-credentials: false` by default.
 - **safe_outputs job** MUST reuse the same checkout generators but set keep-credentials mode for push/fetch use and inject a `Configure Git credentials` step.
 
+When dev mode is enabled and a work-queue job builds the gh-aw CLI from
+source, activation sparse-checkout generation MUST include
+`actions/setup-cli/dev` in addition to `actions/setup`. If the `safe_outputs`
+job emits the dev-mode `Restore actions folder` checkout, that sparse checkout
+MUST likewise include `actions/setup-cli/dev`. This preserves the local
+composite action required by the CLI build post step when a later cone-mode
+sparse checkout replaces the workspace sparse set.
+
 For activation checkouts, the compiler MUST select `github.event.pull_request.base.sha` when the active event is `pull_request`, `pull_request_review`, or `pull_request_review_comment`, provided the pull-request payload exists. The expression MUST guard access to the pull-request payload by event name and nullability. Trigger detection MUST match exact names: `pull_request_target` alone MUST NOT enable this pin. On other events, including non-PR events in a mixed-trigger workflow, checkout MUST retain its existing ref (`github.sha` for the standard activation checkout or the resolved callee checkout SHA for `workflow_call`). This checkout occurs before runtime imports and skills are loaded; restoring agent configuration after the PR checkout is not a substitute for pinning activation.
 
 When the workflow sets `on.activation-context: current`, the compiler MUST NOT emit this base-SHA pin. The activation checkout MUST then use the run's own ref: the resolved callee checkout SHA when `workflow_call` requires a callee repository checkout (inlined imports disabled, or the Copilot SDK engine), and otherwise the standard activation checkout of the run's repository at `github.sha`, which GitHub sets to the pull-request merge commit. A non-SDK workflow that declares `workflow_call` with inlined imports uses the standard checkout, so with `current` both the loaded configuration and the saved configuration snapshot come from the caller's repository and commit, not the callee's. `on.activation-context` MUST default to `base`, MUST accept only `base` or `current`, and MUST NOT affect other events. With `current`, the pull-request author controls the loaded instructions and the configuration snapshot saved for agent-job restoration, matching the trust GitHub Actions already gives the workflow file on these events.
@@ -399,6 +407,11 @@ When sparse checkout is configured, compiler-generated checkout steps MUST emit:
 
 This avoids blobless partial-clone behavior that would require later authenticated lazy fetches in agent contexts.
 
+When dev mode is enabled and a work-queue job builds the gh-aw CLI from source,
+any compiler-generated activation sparse checkout or dev-mode `safe_outputs`
+restore checkout that replaces the sparse set MUST retain both
+`actions/setup` and `actions/setup-cli/dev`.
+
 ### 5.3 Activation Symlink Handling
 
 Activation sparse checkout path expansion MUST detect tracked or non-ignored symlinks under sparse checkout paths in the compile-time tree and include in-repo targets. The runtime ref can differ from the compile-time tree.
@@ -475,7 +488,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 - **T-CHK-002**: Merge behavior by `(repository,path,wiki)` key
 - **T-CHK-003**: Agent job emits `persist-credentials: false` by default
 - **T-CHK-004**: safe_outputs PR checkout paths retain credentials and configure git remotes, while optimized unsigned destination checkouts do not install workspace-wide or default-handler credentials
-- **T-CHK-005**: Sparse checkout emits blob-limit filter and partial-clone reset step
+- **T-CHK-005**: Sparse checkout emits the blob-limit filter and partial-clone reset step; dev-mode work-queue activation and safe_outputs restore checkouts retain `actions/setup-cli/dev` when the CLI is built from source
 - **T-CHK-006**: Additional `fetch:` emits depth-mirrored fetch with `http.extraheader`
 - **T-CHK-007**: Manifest path resolution rejects absolute/out-of-workspace paths
 - **T-CHK-008**: Trial mode repository/token override behavior
@@ -500,7 +513,7 @@ When `GH_AW_TARGET_REPO_SLUG` is set but equals `GITHUB_REPOSITORY`, the impleme
 |---|---|---|---|
 | Checkout parse + merge semantics | T-CHK-001, T-CHK-002 | C1 | Required |
 | Agent vs safe_outputs credential lifecycle and scoped unsigned destination credentials | T-CHK-003, T-CHK-004 | C1/C2 | Required |
-| Sparse/shallow/fetch semantics | T-CHK-005, T-CHK-006 | C1 | Required |
+| Sparse/shallow/fetch semantics and dev-mode local-action preservation | T-CHK-005, T-CHK-006 | C1 | Required |
 | Independent fetch patterns and unmatched-ref handling | T-CHK-021 | C1/C2 | Required |
 | Manifest path safety | T-CHK-007 | C2 | Required |
 | Trial and side-repo behavior | T-CHK-008, T-CHK-009 | C1 | Required |
@@ -569,6 +582,12 @@ The following MUST-level norms govern credential and token safety during checkou
 ---
 
 ## 9. Change Log
+
+### Version 1.5.1 (Working Draft)
+
+- **Changed**: Clarified that dev-mode work-queue source builds MUST retain
+  `actions/setup-cli/dev` in activation and safe_outputs restore sparse
+  checkouts; extended T-CHK-005 coverage.
 
 ### Version 1.5.0 (Working Draft)
 
