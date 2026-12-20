@@ -262,7 +262,13 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 The compiler checks engine restrictions before removing unsupported tools. It decodes
 the effective map again without memory and work queue fields, restores custom servers
 with those names, and attaches resolved LSP settings separately. Authored refusals
-remain distinct from effective disables after imports. Defaults run later.
+remain distinct from effective disables after imports.
+
+After validation, `toolconfig.ApplyDefaults` takes the resolved sandbox, steering
+and Git command requirements. GitHub defaults to read-only. Sandboxing enables
+omitted Bash and edit tools, but respects explicit refusals. Active steering
+requires issue read access even with `github: false`. When Git is required,
+`bash: false` gets the basic commands and required Git commands, not a wildcard.
 
 | Type | Kind | Description |
 |------|------|-------------|
