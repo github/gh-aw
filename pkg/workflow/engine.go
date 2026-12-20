@@ -77,25 +77,6 @@ type EngineNetworkConfig struct {
 	Network *NetworkPermissions
 }
 
-// decodedMainEngine holds the main workflow's engine configuration alongside
-// authored metadata captured during the single engine decode so downstream
-// compiler passes never re-read frontmatter["engine"].
-type decodedMainEngine struct {
-	setting                     string
-	config                      *EngineConfig
-	model                       string
-	authoredEnv                 map[string]string
-	hasObject                   bool
-	isStringForm                bool
-	selectsEngine               bool
-	disablesModelRouting        bool
-	declaresModelChoice         bool
-	canPinGitHubProviderLocally bool
-	authoredAutoModelLocally    bool
-	modelCatalogExplicit        *bool
-	inferenceConflictField      string
-}
-
 // importedEnginePrefFact records preference-only engine.model / choice facts
 // for one imported Markdown workflow in original breadth-first import order.
 type importedEnginePrefFact struct {
@@ -188,164 +169,23 @@ func ExtractEngineNames(frontmatter map[string]any) []string {
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
 	decoded := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return decoded.setting, decoded.config, decoded.model
+	return decoded.Setting, decoded.Config, decoded.Model
 }
 
-func decodeEngineValue(value any, topLevelModel string) (string, *EngineConfig, string) {
-	setting, config, choice := engineconfig.Decode(value, topLevelModel)
-	// Preserve the public error type without reporting the error before validation.
-	if config != nil {
-		if err, ok := errors.AsType[validationerror.ValidationError](config.CooldownError); ok {
-			config.CooldownError = NewValidationError(err.ValidationField(), err.ValidationValue(), err.ValidationReason(), err.ValidationSuggestion())
-		}
-	}
-	return setting, config, choice
+func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string) engineconfig.Declaration {
+	d := engineconfig.DecodeMain(frontmatter, topLevelModel)
+	restoreCooldownError(d.Config)
+	return d
 }
 
-func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string) decodedMainEngine {
-	engine, exists := frontmatter["engine"]
-	setting, config, model := decodeEngineValue(engine, topLevelModel)
-	_, _, authoredAuto := authoredAutoModelPath(engine, topLevelModel)
-	if !exists {
-		return decodedMainEngine{
-			setting:                  setting,
-			config:                   config,
-			model:                    model,
-			authoredAutoModelLocally: authoredAuto,
-		}
+// Preserve the public error type without reporting the error before validation.
+func restoreCooldownError(config *EngineConfig) {
+	if config == nil {
+		return
 	}
-	engineLog.Print("Extracting engine configuration from frontmatter")
-	if engineStr, ok := engine.(string); ok {
-		return decodedMainEngine{
-			setting:                     setting,
-			config:                      config,
-			model:                       model,
-			isStringForm:                true,
-			selectsEngine:               true,
-			canPinGitHubProviderLocally: strings.TrimSpace(engineStr) != "",
-			authoredAutoModelLocally:    authoredAuto,
-		}
+	if err, ok := errors.AsType[validationerror.ValidationError](config.CooldownError); ok {
+		config.CooldownError = NewValidationError(err.ValidationField(), err.ValidationValue(), err.ValidationReason(), err.ValidationSuggestion())
 	}
-	if engineObj, ok := engine.(map[string]any); ok {
-		normalized := normalizedEngineObject(engineObj)
-		if config != nil {
-			applyEngineModelsField(config, normalized)
-		}
-		decoded := decodedMainEngine{
-			setting:                  setting,
-			config:                   config,
-			model:                    model,
-			authoredEnv:              engineconfig.AuthoredEnv(normalized),
-			hasObject:                true,
-			selectsEngine:            !isPreferenceOnlyEngineObject(engineObj),
-			disablesModelRouting:     engineObjectDisablesModelRouting(engineObj),
-			declaresModelChoice:      engineObjectDeclaresModelChoice(engineObj),
-			authoredAutoModelLocally: authoredAuto,
-		}
-		if id, ok := engineObj["id"].(string); ok && strings.TrimSpace(id) != "" {
-			decoded.canPinGitHubProviderLocally = true
-		}
-		if catalog, ok := engineObj["model-catalog"].(bool); ok {
-			v := catalog
-			decoded.modelCatalogExplicit = &v
-		}
-		for _, field := range connectorInferenceConflictFields {
-			if _, conflict := engineObj[field]; conflict {
-				decoded.inferenceConflictField = field
-				break
-			}
-		}
-		return decoded
-	}
-	return decodedMainEngine{
-		setting:                  setting,
-		config:                   config,
-		model:                    model,
-		selectsEngine:            true,
-		authoredAutoModelLocally: authoredAuto,
-	}
-}
-
-// authoredAutoModelPath returns the YAML mapping path and value when an engine
-// section or top-level model statically authors `auto` or `copilot/auto`
-// (following engine.pi.model > engine.model > top-level model precedence).
-func authoredAutoModelPath(engineVal any, topLevelModel string) ([]string, string, bool) {
-	if engineObj, ok := engineVal.(map[string]any); ok {
-		if piObj, ok := engineObj["pi"].(map[string]any); ok {
-			if raw, exists := piObj["model"]; exists {
-				if model, ok := raw.(string); ok && strings.TrimSpace(model) != "" {
-					if m, isAuto := isAuthoredAutoModelValue(model); isAuto {
-						return []string{"engine", "pi", "model"}, m, true
-					}
-					return nil, "", false
-				}
-			}
-		}
-		if raw, exists := engineObj["model"]; exists {
-			if model, ok := raw.(string); ok && strings.TrimSpace(model) != "" {
-				if m, isAuto := isAuthoredAutoModelValue(model); isAuto {
-					return []string{"engine", "model"}, m, true
-				}
-				return nil, "", false
-			}
-		}
-	}
-	if m, isAuto := isAuthoredAutoModelValue(topLevelModel); isAuto {
-		return []string{"model"}, m, true
-	}
-	return nil, "", false
-}
-
-// normalizedEngineObject returns the engine options of an engine object,
-// unwrapping the `engine.pi` form the same way engine extraction does.
-func normalizedEngineObject(engineObj map[string]any) map[string]any {
-	if pi, ok := engineObj["pi"].(map[string]any); ok {
-		return pi
-	}
-	return engineObj
-}
-
-func engineObjectDisablesModelRouting(engineObj map[string]any) bool {
-	disabled, ok := normalizedEngineObject(engineObj)["model-routing"].(bool)
-	return ok && !disabled
-}
-
-func engineObjectDeclaresModelChoice(engineObj map[string]any) bool {
-	engineObj = normalizedEngineObject(engineObj)
-	for _, key := range []string{"model", "model-routing", "fallback-models"} {
-		if _, ok := engineObj[key]; ok {
-			return true
-		}
-	}
-	if env, ok := engineObj["env"].(map[string]any); ok {
-		for key := range env {
-			if isModelRoutingOverrideEnvKey(key) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// isPreferenceOnlyEngineObject reports whether an `engine:` object only expresses
-// model/MCP preferences without selecting an engine.
-func isPreferenceOnlyEngineObject(engineObj map[string]any) bool {
-	if _, hasID := engineObj["id"]; hasID {
-		return false
-	}
-	if _, hasRuntime := engineObj["runtime"]; hasRuntime {
-		return false
-	}
-	hasPreference := false
-	for k := range engineObj {
-		switch k {
-		case "model", "mcp":
-			hasPreference = true
-		default:
-			return false
-		}
-	}
-	return hasPreference
 }
 
 // extractImportedEngineSummary extracts engine specifications, first-wins MCP
@@ -446,26 +286,6 @@ func foldImportedEngineModelPreferences(prefs []importedEnginePrefFact, facts []
 	return mergedModel, choiceDeclared
 }
 
-func applyEngineModelsField(config *EngineConfig, engineObj map[string]any) {
-	models, ok := engineObj["models"].(map[string]any)
-	if !ok {
-		return
-	}
-	if defaultModel, ok := models["default"].(string); ok {
-		config.Models.Default = defaultModel
-	}
-	switch supported := models["supported"].(type) {
-	case []any:
-		for _, entry := range supported {
-			if text, ok := entry.(string); ok {
-				config.Models.Supported = append(config.Models.Supported, text)
-			}
-		}
-	case []string:
-		config.Models.Supported = append(config.Models.Supported, supported...)
-	}
-}
-
 // getAgenticEngine returns the agentic engine for the given engine setting
 func (c engineBinding) getAgenticEngine(engineSetting string) (CodingAgentEngine, error) {
 	if engineSetting == "" {
@@ -525,7 +345,8 @@ func (c *Compiler) extractEngineConfigFromJSON(engineJSON string) (*EngineConfig
 		return nil, "", fmt.Errorf("engine configuration must contain valid JSON: %w", err)
 	}
 
-	_, config, model := decodeEngineValue(engineData, "")
+	_, config, model := engineconfig.Decode(engineData, "")
+	restoreCooldownError(config)
 	// Strict policy is validated after merging, using the main workflow's mode.
 	if err := validateEngineCooldown(config); err != nil {
 		return nil, "", err

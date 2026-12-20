@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -1290,7 +1291,7 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		resolvedPolicy, _, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
 		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
-		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)
+		explicitChoice := declaresModelOrRoutingChoice(mainEngine.DeclaresModelChoice, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
 		if guarded && strings.Contains(lock, "GH_AW_MODEL_SELECTOR:") {
@@ -1409,7 +1410,7 @@ func TestCompileDefaultModelRouting_PiOptOutBeatsImportedRouting(t *testing.T) {
 	})
 	requireNoDefaultRouting(t, compiled)
 	require.True(t, compiled.data.Engine.ModelRoutingDisabled)
-	require.True(t, engineObjectDisablesModelRouting(map[string]any{"pi": map[string]any{"model-routing": false}}))
+	require.True(t, engineconfig.DecodeMain(map[string]any{"engine": map[string]any{"pi": map[string]any{"model-routing": false}}}, "").DisablesModelRouting)
 }
 
 // TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow emits the notice

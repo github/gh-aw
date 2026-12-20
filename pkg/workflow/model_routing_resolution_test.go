@@ -100,7 +100,7 @@ func TestModelRoutingResolution(t *testing.T) {
 						workflowData: data,
 						engineSetup:  &engineSetupResult{engineConfig: config, modelChoiceDeclared: path.model != ""},
 					}
-					ctx.engineSetup.mainEngine.authoredAutoModelLocally = true
+					ctx.engineSetup.mainEngine.AuthoredAutoModelLocally = true
 					wantConfig, wantModel := *config, path.model
 					accepted := trial.blocked == nil
 					if accepted {

@@ -274,7 +274,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	// Validate authored restrictions before capability normalization can discard them.
-	if err := c.validateEngineToolRequirements(setup.mainEngine.config, agenticEngine, tools); err != nil {
+	if err := c.validateEngineToolRequirements(setup.mainEngine.Config, agenticEngine, tools); err != nil {
 		return nil, err
 	}
 	tools = c.adjustToolsForEngineCapabilities(hasTools, agenticEngine, tools)

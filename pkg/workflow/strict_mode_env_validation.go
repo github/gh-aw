@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
@@ -65,13 +66,13 @@ func (c *Compiler) validateEarlyEnvSecrets(frontmatter map[string]any) error {
 	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
 }
 
-func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine decodedMainEngine) error {
+func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
 	if frontmatterDeclaresImports(frontmatter) {
 		// Validate the full top-level env after imported values have been merged.
 		return nil
 	}
-	if mainEngine.config != nil && len(mainEngine.config.FallbackModels) > 0 {
-		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.config.FallbackModels))
+	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
+		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
 		return c.validateEnvSecretsSection(frontmatter, "env", nil)
 	}
@@ -90,25 +91,25 @@ func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, mode
 	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(mainEngine, models)
 }
 
-func (c engineResolution) validateEngineEnvSecrets(mainEngine decodedMainEngine, models map[string][]string) error {
-	if len(mainEngine.authoredEnv) == 0 {
+func (c engineResolution) validateEngineEnvSecrets(mainEngine engineconfig.Declaration, models map[string][]string) error {
+	if len(mainEngine.AuthoredEnv) == 0 {
 		return nil
 	}
 	// Determine which env var keys may carry secrets: those that the engine itself
 	// requires (e.g. COPILOT_GITHUB_TOKEN for the copilot engine).
-	allowedEnvVarKeys := c.engines.getEngineBaseEnvVarKeys(mainEngine.setting)
-	if mainEngine.config != nil && len(mainEngine.config.FallbackModels) > 0 {
+	allowedEnvVarKeys := c.engines.getEngineBaseEnvVarKeys(mainEngine.Setting)
+	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		// Snapshot EngineConfig with the authored engine setting so post-resolution
 		// defaulting of engineConfig.ID does not alter the authored allowlist lookup.
-		authoredConfig := *mainEngine.config
-		authoredConfig.ID = mainEngine.setting
+		authoredConfig := *mainEngine.Config
+		authoredConfig.ID = mainEngine.Setting
 		data := &WorkflowData{
 			Engine:            &authoredConfig,
-			Model:             mainEngine.model,
+			Model:             mainEngine.Model,
 			EngineDefinitions: EngineDefinitions{ByID: c.engines.engineCatalog.definitions},
 			ModelPolicy:       modelpolicy.Resolved{Aliases: models},
 		}
-		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.setting)
+		strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", mainEngine.Setting)
 		for _, name := range fallbackProviderSecretNames(c.enginePins().settings(data)) {
 			if allowedEnvVarKeys == nil {
 				allowedEnvVarKeys = make(map[string]struct{})
@@ -116,7 +117,7 @@ func (c engineResolution) validateEngineEnvSecrets(mainEngine decodedMainEngine,
 			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-	return c.validateEnvSecretsMap(mainEngine.authoredEnv, "engine.env", allowedEnvVarKeys)
+	return c.validateEnvSecretsMap(mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {

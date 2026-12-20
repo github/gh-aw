@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
@@ -25,7 +26,7 @@ type engineSetupResult struct {
 	engineSetting    string
 	model            string
 	engineConfig     *EngineConfig
-	mainEngine       decodedMainEngine
+	mainEngine       engineconfig.Declaration
 	agenticEngine    CodingAgentEngine
 	networkSlice     network.Config
 	sandboxSlice     sandbox.Config
@@ -80,7 +81,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 	if err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig, model := mainEngine.setting, mainEngine.config, mainEngine.model
+	engineSetting, engineConfig, model := mainEngine.Setting, mainEngine.Config, mainEngine.Model
 	mainNetwork, err := decodeMainNetwork(result.Frontmatter)
 	if err != nil {
 		return nil, err
@@ -90,7 +91,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 		return nil, err
 	}
 	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
-	engineSetting, engineConfig, selectsEngine := c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, mainEngine.isStringForm, mainEngine.selectsEngine, engineSetting, engineConfig)
+	engineSetting, engineConfig, selectsEngine := c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, mainEngine.IsStringForm, mainEngine.SelectsEngine, engineSetting, engineConfig)
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
@@ -108,7 +109,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 		markdownDir,
 		importedSummary.engines,
 		selectsEngine,
-		mainEngine.disablesModelRouting,
+		mainEngine.DisablesModelRouting,
 		engineSetting,
 		engineConfig,
 		model,
@@ -121,7 +122,7 @@ func (c engineResolution) setupEngineAndImportsWithConnectors(
 		return nil, err
 	}
 	mergedImportedModel, importedModelChoice := foldImportedEngineModelPreferences(importedSummary.perImportPrefs, modelPolicy.ImportFacts)
-	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
+	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.DeclaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
 	var engineMaxTurns string
 	if engineConfig != nil {
 		engineMaxTurns = engineConfig.DeprecatedMaxTurns
@@ -180,18 +181,18 @@ func (c engineResolution) decodeAndValidateMainEngine(
 	mainModelPolicy modelpolicy.Config,
 	connectorConfigs map[string]*WorkflowConnector,
 	strict bool,
-) (decodedMainEngine, error) {
+) (engineconfig.Declaration, error) {
 	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model)
 	if err := applyWorkflowConnectorInference(&decoded, frontmatter["env"], mainModelPolicy, connectorConfigs); err != nil {
-		return decodedMainEngine{}, err
+		return engineconfig.Declaration{}, err
 	}
 	if err := c.withStrictMode(strict, func() error {
-		return validateEngineCooldown(decoded.config)
+		return validateEngineCooldown(decoded.Config)
 	}); err != nil {
-		return decodedMainEngine{}, err
+		return engineconfig.Declaration{}, err
 	}
-	if err := c.engines.validateAndRegisterInlineEngineConfig(decoded.config); err != nil {
-		return decodedMainEngine{}, err
+	if err := c.engines.validateAndRegisterInlineEngineConfig(decoded.Config); err != nil {
+		return engineconfig.Declaration{}, err
 	}
 	return decoded, nil
 }
@@ -267,7 +268,7 @@ func (c engineBinding) validateAndRegisterInlineEngineConfig(engineConfig *Engin
 	return nil
 }
 
-func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine decodedMainEngine, strict bool, features map[string]any) error {
+func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine engineconfig.Declaration, strict bool, features map[string]any) error {
 	return c.withStrictMode(strict, func() error {
 		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.effectiveStrictMode())
 		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
@@ -565,7 +566,7 @@ func (c engineResolution) mergeImportedEngineConfig(
 // main workflow (cooldown and preference-only `engine.mcp` settings) onto an
 // engine config extracted from an import. Budget limits are resolved separately
 // by the budgets slice and applied afterward. The copied fields must stay in
-// sync with the preference keys accepted by isPreferenceOnlyEngineObject
+// sync with the preference keys accepted by engineconfig.IsPreferenceOnly
 // (currently `model`, handled via the returned model, and `mcp`).
 func applyMainWorkflowEngineOverrides(engineConfig, overrides *EngineConfig) {
 	if engineConfig == nil || overrides == nil {

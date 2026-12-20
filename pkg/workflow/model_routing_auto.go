@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
@@ -31,7 +32,7 @@ type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
 // statically authors `auto` or `copilot/auto` as its effective main-agent model
 // (following engine.pi.model > engine.model > top-level model precedence).
 func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
-	return authoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return engineconfig.AuthoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 }
 
 // isAuthoredAutoModelValue reports whether model is an exact bare `auto` or
@@ -57,8 +58,8 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
-	fromImport := !ctx.engineSetup.mainEngine.authoredAutoModelLocally
-	canPinLocalProvider := ctx.engineSetup.mainEngine.canPinGitHubProviderLocally
+	fromImport := !ctx.engineSetup.mainEngine.AuthoredAutoModelLocally
+	canPinLocalProvider := ctx.engineSetup.mainEngine.CanPinGitHubProviderLocally
 	if data.Engine == nil {
 		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
 		data.ModelPolicy.AutoRouting = outcome

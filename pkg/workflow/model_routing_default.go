@@ -22,6 +22,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 )
@@ -176,7 +177,7 @@ func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineS
 		if err := decodeModelRoutingJSONDocument(spec, &engine); err != nil {
 			return true
 		}
-		if engineObj, ok := engine.(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {
+		if engineObj, ok := engine.(map[string]any); ok && engineconfig.DeclaresModelChoice(engineObj) {
 			return true
 		}
 	}
@@ -333,7 +334,7 @@ func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
 func envMayChooseModel(env map[string]string) bool {
 	for key := range env {
 		upperKey := strings.ToUpper(key)
-		if isModelRoutingOverrideEnvKey(key) || strings.Contains(upperKey, "BASE_URL") ||
+		if engineconfig.IsModelRoutingOverrideEnvKey(key) || strings.Contains(upperKey, "BASE_URL") ||
 			strings.Contains(upperKey, "EFFORT") || strings.Contains(upperKey, "THINKING") || strings.HasPrefix(upperKey, "COPILOT_PROVIDER_") {
 			return true
 		}

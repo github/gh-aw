@@ -164,7 +164,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.Requested == "" {
-		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.config, engineSetup.mainEngine.model, engineSetup.agenticEngine); err != nil {
+		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.Config, engineSetup.mainEngine.Model, engineSetup.agenticEngine); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}

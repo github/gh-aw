@@ -12,7 +12,7 @@ The main workflow and imported engine definitions both read the same authored `e
 
 Issue #90846 asks that one reader interpret an engine setting without loading the compiler or registering an engine. Acceptance criteria require that `engine.model` still overrides a top-level model, that an inline runtime's provider model is the fallback, that explicit `engine.env` entries still win over authentication-derived `AWF_AUTH_*` values, and that invalid fields such as a negative cooldown keep their error details and are reported at the same stage as before.
 
-Engine selection, registration, import order, release checks and execution are out of scope.
+Effective engine resolution, registration, import order, release checks and execution are out of scope.
 
 ## Decision
 
@@ -21,9 +21,9 @@ Add a `pkg/workflow/engineconfig` package that decodes one authored engine value
 - `engineconfig.Decode(value, topLevelModel)` returns the engine setting, the decoded config and the resolved model. It handles engine names, object form, inline `runtime` definitions and `engine.pi` shorthand.
 - `engineconfig.AuthoredEnv` and `engineconfig.ApplyAuthEnv` hold the shared environment rules. Explicit environment entries take precedence over authentication defaults.
 - The field readers that were private to `pkg/workflow` move into this package (`decode.go`, `fields.go`).
-- The main-workflow decoder and the imported JSON reader both call `decodeEngineValue`. It restores the public `WorkflowValidationError` type and classification for cooldown errors without reporting them early.
+- Both compiler paths call `restoreCooldownError` to restore the public `WorkflowValidationError` type and classification without reporting errors early.
 
-The compiler keeps the parts that need workflow context: main-only `engine.models`, resolution of ordered imports, credential references, job construction and the point at which field errors are reported.
+**Follow-up ([#90880](https://github.com/github/gh-aw/pull/90880), issue #90875).** `engineconfig.DecodeMain` builds on `Decode` to read main-only `engine.models` and classify the author's selection. A nonempty object containing only `model` or `mcp` preferences does not replace an imported engine. Imported JSON still uses `Decode` directly. The compiler decides which engine runs after resolving ordered imports, connectors and overrides. It retains credential references, job construction and the point at which field errors are reported.
 
 ## Alternatives Considered
 
@@ -41,8 +41,8 @@ The compiler keeps the parts that need workflow context: main-only `engine.model
 
 **Negative**
 
-- Validation errors cross a package boundary and are converted in `decodeEngineValue`. A future change that skips this conversion would alter error types.
-- Main-only settings (`engine.models`) must stay in the compiler. Readers must keep that split, or imported definitions could start accepting settings they should reject.
+- Validation errors cross a package boundary. Skipping `restoreCooldownError` would alter error types.
+- Imported definitions must not use `DecodeMain`, or they could start accepting main-only settings.
 
 ## Verification
 
