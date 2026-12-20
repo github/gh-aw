@@ -14,7 +14,19 @@ const { openClaim, dispatchOrder } = require("./work_queue_projection.cjs");
 const { validateWorkValue, continuationChild } = require("./work_queue_graph.cjs");
 const { dispatchParametersRecord, assignmentForDispatch } = require("./work_queue_selection.cjs");
 const { garbageWork } = require("./work_queue_garbage.cjs");
-const { buildWork, submitOperations, cancelOperations, planDispatchWithObservations, launchOperations, bindOperations, finishOperations, releaseOperations, garbageOperations } = require("./work_queue_plan.cjs");
+const {
+  placedByBlocker,
+  placeBlockedWork,
+  buildWork,
+  submitOperations,
+  cancelOperations,
+  planDispatchWithObservations,
+  launchOperations,
+  bindOperations,
+  finishOperations,
+  releaseOperations,
+  garbageOperations,
+} = require("./work_queue_plan.cjs");
 const { createQueueStore } = require("./work_queue_store.cjs");
 
 /**
@@ -188,7 +200,12 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
   async function submitWork(request, options) {
     const payload = payloadBytes(request.payload);
     boundedInput(payload, "request_invalid");
-    const work = buildWork({ ...request, payload });
+    /** @type {NewWorkRequest} */
+    let placed = { ...request, payload };
+    if (placedByBlocker(placed)) {
+      placed = placeBlockedWork((await queueStore.read()).state, placed);
+    }
+    const work = buildWork(placed);
     return submitValues(actorFor(options), [genericValue(work)]);
   }
 

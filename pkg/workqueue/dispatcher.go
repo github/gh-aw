@@ -154,7 +154,7 @@ func dispatcherWorkflowConfig(workers []string) object {
 	return object{"workflows": names, "work_queue_workflows": names, "aw_context_workflows": names, "workflow_files": files}
 }
 
-// dispatchTasks claims up to `parallel` Work of the pool (priority, then FIFO)
+// dispatchTasks claims up to `parallel` Work of the pool in turn order
 // and launches a worker per Dispatch; `retry` bounds the attempts of
 // launch_failed releases.
 // It emits one work_queue.dispatch span of counts only: no Work, Dispatch or payload.

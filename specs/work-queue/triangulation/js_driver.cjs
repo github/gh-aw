@@ -232,7 +232,7 @@ const STEP_TYPES = Object.freeze({
   now: "number",
   minimum_lines: "number",
 });
-const REQUEST_TYPES = Object.freeze({ graph_id: "string", node_key: "string", pool: "string", worker_profile: "string", priority: "number" });
+const REQUEST_TYPES = Object.freeze({ graph_id: "string", node_key: "string", pool: "string", worker_profile: "string", priority: "number", blocked_by: "array" });
 const PARAMETER_TYPES = Object.freeze({ pool: "string", max_claims: "number", max_dispatches: "number", concurrency: "number", profiles: "object" });
 const CONTINUATION_TYPES = Object.freeze({ route: "string", message: "string", remaining: "number" });
 const OBSERVATION_TYPES = Object.freeze({
@@ -340,6 +340,7 @@ async function oracleTrace(value) {
           pool: request.pool ?? "",
           worker_profile: request.worker_profile ?? "",
           priority: request.priority ?? 0,
+          blocked_by: request.blocked_by ?? null,
         });
         return { publication, minted: [] };
       }

@@ -1,8 +1,8 @@
 // @ts-check
 "use strict";
 
-// Dispatch selection: priority-then-FIFO order, pool occupancy and the dispatch_next
-// plan; worker assignments. Mirrors pkg/workqueue/protocol/selection.go.
+// Dispatch selection: turn order, pool occupancy and the dispatch_next plan;
+// worker assignments. Mirrors pkg/workqueue/protocol/selection.go.
 
 const { queueError, genericValue, sha256Text } = require("./work_queue_codec.cjs");
 const { closed, identity, plainObject } = require("./work_queue_validate.cjs");
@@ -40,8 +40,9 @@ function claimIdentity(requestId, workId) {
 }
 
 /**
- * The pool's ready available Work in dispatch order: priority ascending, then
- * causal FIFO.
+ * The pool's ready available Work in dispatch order: by turn (the best
+ * priority-then-FIFO place among the Work and the available Work waiting on
+ * it), then priority ascending, then causal FIFO.
  * @param {Projection} state
  * @param {string} pool
  * @returns {WireRecord[]}
@@ -58,9 +59,45 @@ function eligibleWork(state, pool) {
  * @returns {WireRecord[]}
  */
 function eligibleForProfiles(state, pool, profiles) {
-  return Object.values(state.works)
-    .filter(work => work.pool === pool && work.state === "available" && (!profiles || Object.hasOwn(profiles, work.worker_profile)) && dependencyStatus(state, work).ready)
+  const { available, turns } = dispatchTurns(state, pool);
+  return available.filter(work => (!profiles || Object.hasOwn(profiles, work.worker_profile)) && dependencyStatus(state, work).ready).sort((a, b) => turns[a.work_id] - turns[b.work_id]);
+}
+
+/**
+ * The pool's available Work by priority then causal FIFO, and each one's turn:
+ * the rank in that order of the first Work that is it or waits on it through a
+ * chain of available Work.
+ * @param {Projection} state
+ * @param {string} pool
+ * @returns {{available: WireRecord[], turns: Record<string, number>}}
+ */
+function dispatchTurns(state, pool) {
+  const available = Object.values(state.works)
+    .filter(work => work.pool === pool && work.state === "available")
     .sort((a, b) => a.priority - b.priority || fifoCompare(a.position, b.position));
+  /** @type {Record<string, number>} */
+  const turns = Object.create(null);
+  /**
+   * @param {WireRecord} work
+   * @param {number} turn
+   */
+  const lend = (work, turn) => {
+    if (Object.hasOwn(turns, work.work_id)) {
+      return;
+    }
+    turns[work.work_id] = turn;
+    for (const edge of work.depends_on || []) {
+      if (edge.kind !== "work") {
+        continue;
+      }
+      const blocker = Object.hasOwn(state.works, edge.work_id) ? state.works[edge.work_id] : null;
+      if (blocker && blocker.state === "available") {
+        lend(blocker, turn);
+      }
+    }
+  };
+  available.forEach((work, turn) => lend(work, turn));
+  return { available, turns };
 }
 
 /**
@@ -203,6 +240,7 @@ module.exports = {
   claimIdentity,
   eligibleWork,
   eligibleForProfiles,
+  dispatchTurns,
   poolOccupancy,
   hasAvailableWork,
   dispatchParametersRecord,

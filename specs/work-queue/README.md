@@ -54,7 +54,7 @@ which includes ending together.
 | `Submit` | `submit` commit with a `Work` operation, once every Work predecessor is admitted |
 | `CancelWork` | `cancel_work` commit (`operator`, `tracker_closed`, `deadline_exceeded`) for any `available` Work |
 | `CollectGarbage` | `cancel_work{dependency_failed}`: one commit for every unreachable `available` Work (a predecessor is cancelled or itself unreachable) |
-| `Plan` | `dispatch_next`: one `Claim` in a new `reserved` Dispatch for the ready Work first by priority, then FIFO position, while non-closed pool Dispatches are below `Concurrency`; the reserving dispatcher attempt is `launching` |
+| `Plan` | `dispatch_next`: one `Claim` in a new `reserved` Dispatch for the ready Work first in turn order, while non-closed pool Dispatches are below `Concurrency`; the reserving dispatcher attempt is `launching` |
 | `LaunchOK` | the reserving dispatcher attempt, still in progress, made a successful `workflow_dispatch` and read back and verified the created run; `launch` commit `[Dispatch{started, run_id, revision}]` naming that run, which may be lost (Dispatch stays `reserved`) |
 | `LaunchFail` | the reserving attempt's `workflow_dispatch` failed or returned no verifiable run; `launch` commit `[Release{launch_failed}]` (+ attempts rule) or lost; an ambiguous failure may still queue a run, which can never bind |
 | `DispatcherEnd` | the reserving dispatcher attempt completes, is cancelled or crashes, before or after its launch, while its Dispatch is `reserved` |
@@ -93,7 +93,7 @@ launch one step.
 | `AttemptsMonotone` | action property | `attempts` never decreases |
 | `NoReopenCompleted` | action property | `completed` and `cancelled` Work never change state |
 | `ReservedReleaseAwaitsDispatcher` | action property | a `reserved` Dispatch is released only by its reserving dispatcher attempt in its launch step (`launch_failed`) or after that attempt completed; never by maintenance or a worker run while the attempt is in progress |
-| `DispatchOrder` | action property | `dispatch_next` claims only the ready Work first by priority, then FIFO position |
+| `DispatchOrder` | action property | `dispatch_next` claims only the ready Work first in turn order |
 | `EventualSettlement` | liveness | every submitted Work is eventually `completed` or `cancelled` |
 
 `EventualSettlement` assumes weak fairness of `Plan` (the scheduled
@@ -115,13 +115,20 @@ needs no clock.
 | `Concurrency` | 2 | 2 |
 | `MaxAttempts` | 2 | 1 |
 | `MaxRunAttempts` | 2 | 1 |
-| States generated | 40,783,041 | 85,261 |
-| Distinct states | 6,083,311 | 18,041 |
+| States generated | 40,783,041 | 94,215 |
+| Distinct states | 6,083,311 | 19,991 |
 | Search depth | 37 | 22 |
+
+The turn of an available Work is the first, by priority then FIFO position, of
+the available Work that is it or waits on it through a chain of available Work
+(`Turn`). `dispatch_next` claims the ready Work of the earliest turn, and Work
+sharing a turn by priority then FIFO position, so an available blocker runs in
+the place of the most urgent Work waiting on it.
 
 `WorkQueueV6.cfg` checks retries and re-runs; `WorkQueueV6Graph.cfg` checks
 dispatch order across a Work edge: Work 2 is urgent but waits for Work 1, so
-Work 3 is claimed before Work 1, and Work 2 only once Work 1 completed.
+once Work 2 is admitted Work 1 takes its turn and is claimed before Work 3, and
+Work 2 only once Work 1 completed.
 `MaxRunAttempts` includes the
 initial run attempt. The module accepts `Concurrency` values 1..2 and requires
 `DispatchSlots >= NumWorks * MaxAttempts`; larger bounds are not model checked.

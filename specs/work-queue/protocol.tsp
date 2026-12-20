@@ -510,6 +510,32 @@ model TrackerLinkParameters {
 }
 
 // ---------------------------------------------------------------------------
+// Operator submissions
+
+/**
+ * NewWorkRequest describes one independent Work an operator submits. An
+ * absent graph_id derives the graph from the canonical payload digest, unless
+ * blocked_by lists Work: the Work then joins the graph of its first blocker,
+ * that blocker's pool when pool is absent, and the canonical payload digest is
+ * its node key when node_key is absent. Each blocked_by entry becomes a Work
+ * edge of the Work.
+ */
+model NewWorkRequest {
+  @extension("x-go-type", "json.RawMessage")
+  payload: Record<unknown>;
+
+  graph_id?: Identity | null;
+  node_key?: Identity;
+  pool?: Identity;
+  worker_profile: Identity;
+  priority: Priority;
+
+  /** BlockedBy lists the Work IDs the Work waits for, in order. */
+  @maxItems(64)
+  blocked_by?: Identity[];
+}
+
+// ---------------------------------------------------------------------------
 // Projection records (also the checkpoint state format)
 
 model Position {

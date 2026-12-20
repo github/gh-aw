@@ -23,6 +23,7 @@ const { garbageWork } = require("./work_queue_garbage.cjs");
  *   pool?: string,
  *   worker_profile?: string,
  *   priority?: number,
+ *   blocked_by?: string[] | null,
  * }} NewWorkRequest
  * @typedef {{
  *   completed: boolean,
@@ -59,15 +60,50 @@ function payloadText(payload) {
 }
 
 /**
+ * Whether request takes its placement from its first blocker: it lists
+ * blockers and no graph (Go NewWorkRequest.PlacedByBlocker).
+ * @param {NewWorkRequest} request
+ * @returns {boolean}
+ */
+function placedByBlocker(request) {
+  return (request.blocked_by ?? []).length > 0 && (request.graph_id ?? null) === null;
+}
+
+/**
+ * Places a request that is placedByBlocker beside its first blocker in state:
+ * that blocker's graph, its pool unless pool is set, and the canonical payload
+ * digest as node key unless node_key is set.
+ * @param {Projection} state
+ * @param {NewWorkRequest} request
+ * @returns {NewWorkRequest}
+ */
+function placeBlockedWork(state, request) {
+  const payload = canonical(payloadText(request.payload));
+  const id = request.blocked_by?.[0] ?? "";
+  const blocker = Object.hasOwn(state.works, id) ? state.works[id] : null;
+  if (!blocker) {
+    throw queueError("dependency_invalid", `unknown blocker Work ${JSON.stringify(id)}`);
+  }
+  return {
+    ...request,
+    payload,
+    graph_id: blocker.graph_id,
+    pool: request.pool || blocker.pool,
+    node_key: request.node_key || hashBytes(Buffer.from(payload, "utf8")),
+  };
+}
+
+/**
  * Builds the Work operation of one independent Work; a null graph_id derives
- * the graph from the payload digest.
+ * the graph from the payload digest. Each blocked_by entry becomes a Work edge.
  * @param {NewWorkRequest} request
  * @returns {WireRecord}
  */
 function buildWork(request) {
   const payload = canonical(payloadText(request.payload));
   const graphId = request.graph_id ?? hashBytes(Buffer.from(payload, "utf8"));
-  return newWork(graphId, request.node_key ?? "", request.pool ?? "", request.worker_profile ?? "", request.priority ?? 0, payload, null);
+  const dependsOn = (request.blocked_by ?? []).map(id => ({ kind: "work", work_id: id }));
+  return newWork(graphId, request.node_key ?? "", request.pool ?? "", request.worker_profile ?? "", request.priority ?? 0, payload, dependsOn);
 }
 
 /**
@@ -337,6 +373,8 @@ function garbageOperations(state, pool, now, candidates, reason) {
 
 module.exports = {
   maxAttemptsFor,
+  placedByBlocker,
+  placeBlockedWork,
   buildWork,
   submitOperations,
   cancelOperations,

@@ -5,6 +5,7 @@ import { createRequire } from "module";
 const req = createRequire(import.meta.url);
 const { main } = req("./work_queue_cli.cjs");
 const { createGitHubFake } = req("./work_queue_github_store.test_helpers.cjs");
+const { hashBytes } = req("./work_queue_codec.cjs");
 
 const REVISION = "c".repeat(40);
 const BASE_ENV = { GITHUB_REPOSITORY: "octo/queue", GITHUB_TOKEN: "token", GITHUB_SERVER_URL: "https://github.com", GITHUB_API_URL: "https://api.github.com" };
@@ -83,6 +84,20 @@ describe("work_queue_cli", () => {
     const { inputs } = fake.runs.get("5001");
     expect(JSON.parse(inputs.work_queue_dispatch)).toEqual({ version: 6, dispatch_id: dispatchId });
     expect(inputs).not.toHaveProperty("work_queue_assignment");
+  });
+
+  it("places Work blocked by a queued Work in the blocker's graph and pool", async () => {
+    const fake = createGitHubFake({ headSha: REVISION });
+    const blocker = await cli(fake, ["submit"], { work: { payload: { task: "a" }, graph_id: "g", node_key: "a", pool: "lane", worker_profile: "w", priority: 5 } });
+    const [blockerId] = blocker.response.result.work_ids;
+    const blocked = await cli(fake, ["submit"], { work: { payload: { task: "b" }, worker_profile: "w", priority: 1, blocked_by: [blockerId] } });
+    expect(blocked.code).toBe(0);
+    const [workId] = blocked.response.result.work_ids;
+    const read = await cli(fake, ["read"], {});
+    expect(read.response.result.state.works[workId]).toMatchObject({ graph_id: "g", pool: "lane", node_key: hashBytes(Buffer.from('{"task":"b"}')), depends_on: [{ kind: "work", work_id: blockerId }] });
+
+    const missing = await cli(fake, ["submit"], { work: { payload: { task: "c" }, worker_profile: "w", priority: 1, blocked_by: ["w_missing"] } });
+    expect(missing).toMatchObject({ code: 1, response: { ok: false, error: { code: "dependency_invalid" } } });
   });
 
   it("exits 1 with the protocol code of a rejected request", async () => {

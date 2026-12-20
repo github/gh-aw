@@ -43,7 +43,7 @@ func (state Projection) eligibleForProfiles(pool string, profiles map[string]Dis
 	return eligible
 }
 
-// dispatchTurns returns the pool's available Work by priority then causal FIFO,
+// DispatchTurns returns the pool's available Work by priority then causal FIFO,
 // and each one's turn: the rank in that order of the first Work that is it or
 // waits on it through a chain of available Work.
 func (state Projection) DispatchTurns(pool string) ([]*WorkState, map[string]int) {
