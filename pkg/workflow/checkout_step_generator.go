@@ -170,12 +170,17 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 			if pushToken == "" {
 				pushToken = cm.pushToken
 			}
-			lines = append(lines, generateDynamicCheckoutStepsWithVerification(entry, checkoutIndex, cm.keepCredentialsForPush, pushToken, getActionPin, cm.unsignedPushRepositories[checkoutIndex] != "")...)
+			opts := dynamicCheckoutOptions{
+				keepCredentials: cm.keepCredentialsForPush,
+				pushToken:       pushToken,
+				verifyRemote:    cm.unsignedPushRepositories[checkoutIndex] != "",
+			}
+			lines = append(lines, generateDynamicCheckoutSteps(entry, checkoutIndex, opts, getActionPin)...)
 			continue
 		}
 		if cm.unsignedPushRepositories[checkoutIndex] != "" {
 			token := dynamicCheckoutToken(entry, checkoutIndex, true, cm.pushToken)
-			lines = append(lines, renderCheckoutStepLines(entry, checkoutIndex, true, token, getActionPin)...)
+			lines = append(lines, renderCheckoutStepLines(entry, checkoutIndex, true, token, nil, getActionPin)...)
 			continue
 		}
 		lines = append(lines, generateCheckoutStepLines(entry, checkoutIndex, cm.keepCredentialsForPush, cm.pushToken, getActionPin)...)
@@ -512,10 +517,10 @@ func generateCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentia
 	if token == "" && keepCredentialsForPush {
 		token = pushToken
 	}
-	return renderCheckoutStepLines(entry, index, keepCredentialsForPush, token, getActionPin)
+	return renderCheckoutStepLines(entry, index, keepCredentialsForPush, token, nil, getActionPin)
 }
 
-func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, token string, getActionPin func(string) string) []string {
+func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentialsForPush bool, token string, sparseConeMode *bool, getActionPin func(string) string) []string {
 	checkoutManagerLog.Printf("Generating checkout step lines: index=%d, repo=%q, path=%q, ref=%q, appAuth=%v",
 		index, entry.key.repository, entry.key.path, entry.ref, entry.githubApp != nil)
 	name := "Checkout " + checkoutStepName(entry.key)
@@ -541,7 +546,7 @@ func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentials
 	if token != "" {
 		fmt.Fprintf(&sb, "          token: %s\n", token)
 	}
-	writeCheckoutDepthAndSparse(&sb, entry)
+	writeCheckoutDepthAndSparse(&sb, entry, sparseConeMode)
 	if len(entry.sparsePatterns) > 0 {
 		// Prevent actions/checkout from adding --filter=blob:none when sparse-checkout
 		// is specified. Blobless clones require credentials for lazy blob fetches, but

@@ -40,7 +40,7 @@ func (cm *CheckoutManager) writeDefaultCheckoutInputs(sb *strings.Builder, overr
 	if token != "" {
 		fmt.Fprintf(sb, "          token: %s\n", token)
 	}
-	writeCheckoutDepthAndSparse(sb, override)
+	writeCheckoutDepthAndSparse(sb, override, nil)
 	writeCheckoutSubmodulesAndLFS(sb, override)
 	return token != ""
 }
@@ -49,12 +49,12 @@ func writeCheckoutRef(sb *strings.Builder, ref string) {
 	fmt.Fprintf(sb, "          ref: %s\n", strconv.Quote(ref)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 }
 
-func writeCheckoutDepthAndSparse(sb *strings.Builder, entry *resolvedCheckout) {
+func writeCheckoutDepthAndSparse(sb *strings.Builder, entry *resolvedCheckout, sparseConeMode *bool) {
 	if entry.fetchDepth != nil {
 		fmt.Fprintf(sb, "          fetch-depth: %d\n", *entry.fetchDepth)
 	}
-	if entry.sparseConeMode != nil {
-		fmt.Fprintf(sb, "          sparse-checkout-cone-mode: %t\n", *entry.sparseConeMode)
+	if sparseConeMode != nil {
+		fmt.Fprintf(sb, "          sparse-checkout-cone-mode: %t\n", *sparseConeMode)
 	}
 	if len(entry.sparsePatterns) > 0 {
 		sb.WriteString("          sparse-checkout: |\n")

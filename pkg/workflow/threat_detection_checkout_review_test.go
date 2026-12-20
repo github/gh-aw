@@ -39,8 +39,13 @@ func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, va
 }
 
 func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
-	entry := &resolvedCheckout{key: checkoutKey{multi: true, path: "targets"}, detectionState: "[]"}
-	steps := detectionReviewSteps(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, false, "", NewCompiler().getActionPin), ""))
+	entry := &resolvedCheckout{key: checkoutKey{multi: true, path: "targets"}}
+	before := *entry
+	pin := NewCompiler().getActionPin
+	steps := detectionReviewSteps(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{detectionState: "[]"}, pin), ""))
+	require.Equal(t, before, *entry)
+	require.Equal(t, "[]", steps[0]["env"].(map[string]any)["GH_AW_DYNAMIC_CHECKOUT_STATE"])
+	require.NotContains(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, dynamicCheckoutOptions{}, pin), ""), "GH_AW_DYNAMIC_CHECKOUT_STATE")
 	for _, index := range []int{1, 2} {
 		condition := steps[index]["if"].(string)
 		require.Contains(t, condition, "steps.checkout-validate-0.outcome == 'success'")
@@ -87,23 +92,26 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		{"fetch-depth": "0", "lfs": "false", "sparse-checkout-cone-mode": "false", "sparse-checkout": "/go.mod\n/docs/"},
 		{"fetch-depth": 0, "lfs": false, "sparse-checkout-cone-mode": false, "sparse-checkout": "/go.mod\n/docs/"},
 	} {
-		entry, err := parseDetectionAuthoredCheckout(inputs)
+		replay, err := parseDetectionAuthoredCheckout(inputs)
 		require.NoError(t, err)
-		require.Equal(t, 0, *entry.fetchDepth)
-		require.False(t, entry.lfs)
-		require.NotNil(t, entry.sparseConeMode)
-		require.False(t, *entry.sparseConeMode)
-		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(entry, detectionCheckout{key: "checkout_0"}, "snapshot"), "")
+		require.Equal(t, 0, *replay.entry.fetchDepth)
+		require.False(t, replay.entry.lfs)
+		require.NotNil(t, replay.sparseConeMode)
+		require.False(t, *replay.sparseConeMode)
+		before := *replay.entry
+		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot"), "")
+		require.Equal(t, before, *replay.entry)
+		require.NotContains(t, strings.Join(generateCheckoutStepLines(replay.entry, 0, false, "", NewCompiler().getActionPin), ""), "sparse-checkout-cone-mode")
 		require.Contains(t, steps, "sparse-checkout-cone-mode: false")
 		require.Contains(t, steps, "/go.mod")
 	}
-	entry, err := parseDetectionAuthoredCheckout(map[string]any{"lfs": "true", "sparse-checkout-cone-mode": "true"})
+	replay, err := parseDetectionAuthoredCheckout(map[string]any{"lfs": "true", "sparse-checkout-cone-mode": "true"})
 	require.NoError(t, err)
-	require.True(t, entry.lfs)
-	require.True(t, *entry.sparseConeMode)
-	entry, err = parseDetectionAuthoredCheckout(nil)
+	require.True(t, replay.entry.lfs)
+	require.True(t, *replay.sparseConeMode)
+	replay, err = parseDetectionAuthoredCheckout(nil)
 	require.NoError(t, err)
-	require.Nil(t, entry.sparseConeMode)
+	require.Nil(t, replay.sparseConeMode)
 	for _, invalid := range []map[string]any{{"fetch-depth": "${{ steps.depth.outputs.value }}"}, {"fetch-depth": "-1"}, {"fetch-depth": "no"}, {"lfs": "no"}, {"sparse-checkout-cone-mode": "${{ inputs.mode }}"}} {
 		_, err := parseDetectionAuthoredCheckout(invalid)
 		require.Error(t, err)

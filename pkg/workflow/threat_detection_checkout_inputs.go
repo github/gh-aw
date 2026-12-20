@@ -11,7 +11,7 @@ import (
 
 // Action inputs accept literal strings, unlike typed checkout frontmatter. Keep
 // this conversion at the authored-action boundary rather than relaxing the schema.
-func parseDetectionAuthoredCheckout(inputs map[string]any) (*resolvedCheckout, error) {
+func parseDetectionAuthoredCheckout(inputs map[string]any) (*detectionCheckout, error) {
 	config := make(map[string]any)
 	for _, name := range []string{"repository", "path", "fetch-depth", "sparse-checkout", "submodules", "lfs"} {
 		if value, ok := inputs[name]; ok {
@@ -42,15 +42,15 @@ func parseDetectionAuthoredCheckout(inputs map[string]any) (*resolvedCheckout, e
 	if err != nil {
 		return nil, err
 	}
-	entry := NewCheckoutManager([]*CheckoutConfig{cfg}).ordered[0]
+	replay := &detectionCheckout{entry: NewCheckoutManager([]*CheckoutConfig{cfg}).ordered[0]}
 	if value, ok := inputs["sparse-checkout-cone-mode"]; ok {
 		mode, err := authoredCheckoutBoolean("sparse-checkout-cone-mode", value)
 		if err != nil {
 			return nil, err
 		}
-		entry.sparseConeMode = &mode
+		replay.sparseConeMode = &mode
 	}
-	return entry, nil
+	return replay, nil
 }
 
 func authoredCheckoutBoolean(name string, value any) (bool, error) {

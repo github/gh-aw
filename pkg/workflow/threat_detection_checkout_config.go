@@ -10,10 +10,11 @@ import (
 )
 
 type detectionCheckout struct {
-	key    string
-	index  int
-	entry  *resolvedCheckout
-	stepID string
+	key            string
+	index          int
+	entry          *resolvedCheckout
+	stepID         string
+	sparseConeMode *bool // nil preserves the authored action's default
 }
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
@@ -132,12 +133,14 @@ func detectionAuthoredCheckouts(section string, nextIndex int) ([]detectionCheck
 				continue
 			}
 			inputs, _ := step["with"].(map[string]any)
-			entry, err := parseDetectionAuthoredCheckout(inputs)
+			replay, err := parseDetectionAuthoredCheckout(inputs)
 			if err != nil {
 				return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection: %w", err)
 			}
-			stepID, _ := step["id"].(string)
-			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", nextIndex), index: nextIndex, entry: entry, stepID: stepID})
+			replay.stepID, _ = step["id"].(string)
+			replay.key = fmt.Sprintf("checkout_%d", nextIndex)
+			replay.index = nextIndex
+			entries = append(entries, *replay)
 			nextIndex++
 		}
 	}

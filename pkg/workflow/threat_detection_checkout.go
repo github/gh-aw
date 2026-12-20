@@ -101,11 +101,11 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 		}
 		var replay []string
 		if entry.key.multi {
-			entry.detectionState = "${{ toJSON(" + snapshot + ") }}"
+			opts := dynamicCheckoutOptions{detectionState: "${{ toJSON(" + snapshot + ") }}"}
 			entry.key.repository = ""
-			replay = generateDynamicCheckoutSteps(&entry, checkout.index, false, "", c.getActionPin)
+			replay = generateDynamicCheckoutSteps(&entry, checkout.index, opts, c.getActionPin)
 		} else {
-			replay = c.buildStaticDetectionCheckoutSteps(&entry, checkout, snapshot)
+			replay = c.buildStaticDetectionCheckoutSteps(entry, checkout, snapshot)
 		}
 		steps = append(steps, injectStepCondition(replay, present)...)
 	}
@@ -123,12 +123,13 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
-func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry *resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
+func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
 	var replay []string
 	entry.key.repository = "${{ " + snapshot + "[0].repository }}"
 	entry.key.path = "${{ " + snapshot + "[0].path }}"
 	entry.key.wiki = false // The recorded repository already includes .wiki.
-	for _, step := range generateCheckoutStepLines(entry, checkout.index, false, "", c.getActionPin) {
+	token := resolveCheckoutTokenExpression(&entry, checkout.index, false)
+	for _, step := range renderCheckoutStepLines(&entry, checkout.index, false, token, checkout.sparseConeMode, c.getActionPin) {
 		if strings.Contains(step, "name: Validate single checkout repository") {
 			continue // All recorded repositories were validated in detection_checkout_state.
 		}
@@ -148,7 +149,7 @@ func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry *resolvedChecko
 	var env strings.Builder
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_SNAPSHOT", "${{ toJSON("+snapshot+") }}")
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_DEPTH", strconv.Itoa(depth))
-	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_TOKEN", dynamicCheckoutToken(entry, checkout.index, false, ""))
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_TOKEN", dynamicCheckoutToken(&entry, checkout.index, false, ""))
 	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));\n", checkout.index, c.getActionPin("actions/github-script"), env.String()))
 	return replay
 }
