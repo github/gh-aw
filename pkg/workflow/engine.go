@@ -117,6 +117,11 @@ func decodeConnectorInferenceSelection(frontmatter map[string]any) (any, bool) {
 	return raw, selected
 }
 
+// Deprecated: use engineconfig.Names.
+func ExtractEngineNames(frontmatter map[string]any) []string {
+	return engineconfig.Names(frontmatter)
+}
+
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {

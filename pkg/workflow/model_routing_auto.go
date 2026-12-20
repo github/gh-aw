@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
@@ -26,6 +27,11 @@ var modelRoutingAutoLog = logger.New("workflow:model_routing_auto")
 // AutoModelRoutingOutcome records how the compiler handled an authored
 // main-agent `model: auto` or `model: copilot/auto` value.
 type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
+
+// Deprecated: use engineconfig.AutoModelPathFromFrontmatter.
+func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
+	return engineconfig.AutoModelPathFromFrontmatter(frontmatter)
+}
 
 // isAuthoredAutoModelValue reports whether model is an exact bare `auto` or
 // `copilot/auto` value (no query parameters such as `?effort=high`, no

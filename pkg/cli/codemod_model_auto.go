@@ -41,7 +41,7 @@ func getModelAutoToRouterCodemod() Codemod {
 }
 
 func applyModelAutoToRouter(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
-	modelPath, authoredModel, ok := engineconfig.AuthoredAutoModelPath(frontmatter)
+	modelPath, authoredModel, ok := engineconfig.AutoModelPathFromFrontmatter(frontmatter)
 	if !ok {
 		return content, false, nil
 	}

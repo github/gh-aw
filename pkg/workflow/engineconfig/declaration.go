@@ -35,7 +35,7 @@ func Read(frontmatter map[string]any) Declaration {
 func DecodeMain(frontmatter map[string]any, topLevelModel string) Declaration {
 	value, exists := frontmatter["engine"]
 	setting, config, choice := Decode(value, topLevelModel)
-	_, _, auto := authoredAutoModelPath(value, topLevelModel)
+	_, _, auto := AuthoredAutoModelPath(value, topLevelModel)
 	d := Declaration{Setting: setting, Config: config, Model: choice, SelectsEngine: exists, AuthoredAutoModelLocally: auto}
 	switch obj := value.(type) {
 	case string:
@@ -72,14 +72,15 @@ func IsPreferenceOnly(obj map[string]any) bool {
 	return len(obj) != 0
 }
 
+// AutoModelPathFromFrontmatter locates an authored auto model without resolving imports.
+func AutoModelPathFromFrontmatter(frontmatter map[string]any) ([]string, string, bool) {
+	return AuthoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+}
+
 // AuthoredAutoModelPath returns the YAML mapping path and value when an engine
 // section or top-level model statically authors `auto` or `copilot/auto`
 // (following engine.pi.model > engine.model > top-level model precedence).
-func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
-	return authoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-}
-
-func authoredAutoModelPath(engineVal any, topLevelModel string) ([]string, string, bool) {
+func AuthoredAutoModelPath(engineVal any, topLevelModel string) ([]string, string, bool) {
 	if engineObj, ok := engineVal.(map[string]any); ok {
 		if piObj, ok := engineObj["pi"].(map[string]any); ok {
 			if raw, exists := piObj["model"]; exists {

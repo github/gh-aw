@@ -4,7 +4,7 @@
 
 ## Overview
 
-Use `engineconfig.Read` for local declarations. Workflow and secret discovery default to Copilot, but `engineconfig.Names` reports no forecast names for an absent engine. Codemods can locate an authored model with `engineconfig.AuthoredAutoModelPath`; when eligibility depends on includes or imports, resolve the file with the caller's read-only setting and skip edits if resolution fails.
+Use `engineconfig.Read` for local declarations. Workflow and secret discovery default to Copilot, but `engineconfig.Names` reports no forecast names for an absent engine. Codemods can locate an authored model with `engineconfig.AutoModelPathFromFrontmatter`; when eligibility depends on includes or imports, resolve the file with the caller's read-only setting and skip edits if resolution fails.
 
 The `cli` package implements all commands exposed through the `gh aw` CLI extension. Each command is implemented as a Cobra command with a dedicated `New*Command()` constructor and a `Run*()` function that encapsulates the testable business logic.
 
