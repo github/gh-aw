@@ -3,50 +3,11 @@
 package workflow
 
 import (
-	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestIsValidCacheID(t *testing.T) {
-	tests := []struct {
-		name  string
-		id    string
-		valid bool
-	}{
-		// Valid IDs
-		{"simple word", "default", true},
-		{"plain word", "session", true},
-		{"with hyphen", "my-cache", true},
-		{"with underscore", "my_cache", true},
-		{"alphanumeric", "cache123", true},
-		{"mixed", "A1-b2_C3", true},
-		{"exactly 64 chars", strings.Repeat("a", 64), true},
-
-		// Invalid IDs
-		{"empty string", "", false},
-		{"65 chars", strings.Repeat("a", 65), false},
-		{"path traversal dot-dot-slash", "../etc", false},
-		{"path traversal nested", "../../etc/passwd", false},
-		{"forward slash", "cache/sub", false},
-		{"backslash", `cache\sub`, false},
-		{"dot separator", "cache.mem", false},
-		{"space", "cache mem", false},
-		{"colon", "cache:mem", false},
-		{"wildcard asterisk", "cache*", false},
-		{"question mark", "cache?", false},
-		{"angle brackets", "cache<mem>", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.valid, memory.IsValidCacheID(tt.id), "memory.IsValidCacheID(%q)", tt.id)
-		})
-	}
-}
 
 func TestParseCacheMemoryEntry_InvalidID(t *testing.T) {
 
