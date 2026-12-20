@@ -624,8 +624,9 @@ func (t defaultsTarget) displayName() string {
 func runDefaultsGH(args ...string) ([]byte, error) {
 	envCmdLog.Printf("Running gh command: %v", args)
 	cmd := defaultsExecGH(args...)
-	out, err := cmd.CombinedOutput()
+	stdout, stderr, err := runCommandSeparateStreams(cmd)
 	if err != nil {
+		out := combineDiagnostics(stdout, stderr)
 		command := "gh " + strings.Join(args, " ")
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
@@ -638,7 +639,9 @@ func runDefaultsGH(args ...string) ([]byte, error) {
 		}
 		return out, fmt.Errorf("%s: %w", command, err)
 	}
-	return out, nil
+	// On success return stdout only: callers use it as the variable value, and gh
+	// may write warnings to stderr that must not be stored as part of that value.
+	return stdout, nil
 }
 
 func fetchDefaultsVariable(target defaultsTarget, name string) (string, error) {
