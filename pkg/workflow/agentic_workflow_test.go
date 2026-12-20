@@ -95,7 +95,7 @@ func TestDailyCLIToolsTesterPolicy(t *testing.T) {
 	compiler := NewCompiler(WithWorkflowIdentifier("daily-cli-tools-tester"))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	assert.True(t, parseAgenticWorkflowsTool(data.Tools.ToMap()["agentic-workflows"]).AllowWriteTools)
+	assert.True(t, NewTools(data.Tools.ToMap()).AgenticWorkflows.AllowWriteTools)
 	prompt := string(source)
 	assert.Contains(t, prompt, "dry_run: true")
 	assert.Contains(t, prompt, "strict: true")

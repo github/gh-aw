@@ -258,6 +258,12 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 
 ### Tools Configuration
 
+`toolconfig.Decode` reads built-ins, disabled settings and custom MCP declarations.
+The compiler checks engine restrictions before removing unsupported tools. It decodes
+the effective map again without memory and work queue fields, restores custom servers
+with those names, and attaches resolved LSP settings separately. Authored refusals
+remain distinct from effective disables after imports. Defaults run later.
+
 | Type | Kind | Description |
 |------|------|-------------|
 | `ToolsConfig` | struct | Parsed `tools:` block with all tool configurations |
@@ -271,7 +277,7 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 | `AgenticWorkflowsToolConfig` | struct | Nested agentic workflows tool config |
 | `CacheMemoryToolConfig` | struct | Cache-memory persistence tool config |
 | `CommentMemoryToolConfig` | struct | Comment-memory tool config wrapper (raw value dispatched to `comment_memory.go`) |
-| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value parsed by `parseRepoMemoryTool` in `tools_parser.go`; configuration is defined in `repo_memory_config.go`) |
+| `RepoMemoryToolConfig` | struct | Raw repository-memory declaration captured by `toolconfig.Decode` |
 | `MCPServerConfig` | struct | Generic MCP server configuration |
 | `MCPGatewayRuntimeConfig` | struct | MCP gateway runtime configuration |
 | `GitHubToolName` | string alias | Named GitHub MCP tool (e.g., `"issue_read"`) |
@@ -284,7 +290,7 @@ keeps the type aliases, validation, toolset requirements and generated comments.
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `NewTools` | `func(map[string]any) *Tools` | Creates a `Tools` from a raw map |
+| `NewTools` | `func(map[string]any) *Tools` | Compatibility entry point for `toolconfig.Decode` |
 | `ParseToolsConfig` | `func(map[string]any) (*ToolsConfig, error)` | Parses the `tools:` frontmatter section |
 | `ValidateGitHubToolsAgainstToolsets` | `func([]string, []string) error` | Validates tool names against enabled toolsets |
 | `GetSafeOutputToolOptions` | `func() []SafeOutputToolOption` | Returns valid safe-output tool option definitions |

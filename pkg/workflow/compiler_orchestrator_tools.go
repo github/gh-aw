@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
@@ -104,7 +105,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	if err != nil {
 		return nil, err
 	}
-	explicitlyDisabledTools := collectExplicitlyDisabledTools(extractToolsMapFromFrontmatter(result.Frontmatter))
+	explicitlyDisabledTools := toolconfig.Disabled(extractToolsMapFromFrontmatter(result.Frontmatter))
 	config, err := c.resolveToolsAndConfig(result, markdownDir, setup)
 	if err != nil {
 		return nil, err
@@ -487,7 +488,7 @@ func (c *Compiler) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 }
 
 func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agenticEngine CodingAgentEngine, tools map[string]any) error {
-	parsedTools := NewTools(tools)
+	parsedTools := toolconfig.Decode(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
 			if parsedTools.IsDisabled(name) {
