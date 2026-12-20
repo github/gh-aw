@@ -35,6 +35,16 @@ func TestIsCopilotWorkflowContent(t *testing.T) {
 			content: "body\n",
 			want:    false,
 		},
+		{
+			name:    "engine declared after other keys",
+			content: "---\non: workflow_dispatch\nengine: claude\n---\nbody\n",
+			want:    false,
+		},
+		{
+			name:    "unterminated frontmatter",
+			content: "---\nengine: copilot\nbody\n",
+			want:    false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
