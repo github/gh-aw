@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -390,6 +391,7 @@ func TestConnectorImportAllProviderWrappers(t *testing.T) {
 
 func TestConnectorDocumentationMatchesDeclarations(t *testing.T) {
 	t.Parallel()
+	htmlCommentPattern := regexp.MustCompile(`(?s)<!--(.*?)-->`)
 	doc, err := os.ReadFile("../../docs/src/content/docs/reference/connectors.md")
 	require.NoError(t, err)
 	files, err := filepath.Glob("../../.github/workflows/connectors/*.md")
