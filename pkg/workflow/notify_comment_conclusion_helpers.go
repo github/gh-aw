@@ -476,8 +476,7 @@ func (c *compilerInputs) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool 
 	if c.trialMode || !c.shouldAddCheckoutStep(data) {
 		return false
 	}
-	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	override := checkoutMgr.GetDefaultCheckoutOverride()
+	override := data.Checkout.Merge().Default()
 	return override == nil || (!override.Wiki && override.Repository == "" && override.Ref == "")
 }
 

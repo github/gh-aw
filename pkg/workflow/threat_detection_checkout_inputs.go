@@ -42,7 +42,7 @@ func parseDetectionAuthoredCheckout(inputs map[string]any) (*detectionCheckout, 
 	if err != nil {
 		return nil, err
 	}
-	replay := &detectionCheckout{entry: NewCheckoutManager([]*CheckoutConfig{cfg}).merged.Ordered[0]}
+	replay := &detectionCheckout{entry: checkout.Merge([]*CheckoutConfig{cfg}).Ordered[0]}
 	if value, ok := inputs["sparse-checkout-cone-mode"]; ok {
 		mode, err := authoredCheckoutBoolean("sparse-checkout-cone-mode", value)
 		if err != nil {

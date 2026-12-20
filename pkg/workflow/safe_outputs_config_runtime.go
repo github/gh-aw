@@ -68,7 +68,6 @@ func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBindin
 	// Build configuration for each runtime handler.
 	for handlerName, settings := range safeoutputs.RuntimeSettings(safeOutputs) {
 		handlerConfig := protection.TrustedHandler(settings, safeOutputs.BodyFooter)
-		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerConfig, data)
 		injectCheckoutMapping(handlerName, handlerConfig, data)
 		safeOutputsConfigLog.Printf("Adding %s handler configuration", handlerName)
 		config[handlerName] = handlerConfig

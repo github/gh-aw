@@ -17,10 +17,8 @@ func (cm *CheckoutManager) writeDefaultCheckoutInputs(sb *strings.Builder, overr
 	if override == nil {
 		return false
 	}
-	if override.Wiki {
-		fmt.Fprintf(sb, "          repository: %s\n", wikiRepository(override.Repository))
-	} else if override.Repository != "" {
-		fmt.Fprintf(sb, "          repository: %s\n", override.Repository)
+	if repo := override.RepositoryName(); repo != "" {
+		fmt.Fprintf(sb, "          repository: %s\n", repo)
 	}
 	if override.Ref != "" && cm.defaultRefOverride == "" {
 		writeCheckoutRef(sb, override.Ref)

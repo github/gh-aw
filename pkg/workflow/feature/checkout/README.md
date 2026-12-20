@@ -11,6 +11,10 @@ path can extend its history without replacing the first ref or credentials.
 The first occurrence sets the position used by token steps, manifests and
 replay. A regular root takes precedence over a wiki root regardless of order.
 
-The checkout package owns this decision because it depends only on effective
-requests. The compiler still decides which steps to emit, how to mint and
+Use `Merged.Default()` for the default override and `Merged.Workspace()` for
+the current repository, its path and the last external root. These can differ:
+an explicit current checkout at `./src` still selects `src` when the default
+step is skipped, while an external checkout at `.` replaces the root.
+
+The compiler still decides which steps to emit, how to mint and
 retain credentials, and which revisions to replay for each job.

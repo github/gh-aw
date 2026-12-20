@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var checkoutCredentialsLog = logger.New("workflow:checkout_credentials_render")
@@ -14,23 +15,6 @@ type credentialSubrepository struct {
 	path           string
 	envVarName     string
 	pathEnvVarName string
-}
-
-func (cm *CheckoutManager) effectiveRootCheckoutRepository() string {
-	root := "${{ github.repository }}"
-	if override := cm.GetDefaultCheckoutOverride(); override != nil && override.Wiki {
-		root = wikiRepository(override.Repository)
-	}
-	for _, entry := range cm.merged.Ordered {
-		if entry.Path == "" && entry.Repository != "" {
-			if entry.Wiki {
-				root = wikiRepository(entry.Repository)
-			} else {
-				root = entry.Repository
-			}
-		}
-	}
-	return root
 }
 
 func (cm *CheckoutManager) credentialSubrepositories() []credentialSubrepository {
@@ -53,9 +37,9 @@ func (cm *CheckoutManager) credentialSubrepositories() []credentialSubrepository
 	return repositories
 }
 
-func (cm *CheckoutManager) runtimeRootCandidates() []credentialSubrepository {
+func runtimeRootCandidates(merged checkout.Merged) []credentialSubrepository {
 	hasRuntimePath := false
-	for _, entry := range cm.merged.Ordered {
+	for _, entry := range merged.Ordered {
 		hasRuntimePath = hasRuntimePath || (!entry.Multi && strings.Contains(entry.Path, "${{"))
 	}
 	if !hasRuntimePath {
@@ -64,14 +48,12 @@ func (cm *CheckoutManager) runtimeRootCandidates() []credentialSubrepository {
 	}
 	var candidates []credentialSubrepository
 	// Include literal paths too: a later literal root can supersede a runtime root.
-	for _, entry := range cm.merged.Ordered {
+	for _, entry := range merged.Ordered {
 		if entry.IsDefault() || entry.Multi {
 			continue
 		}
-		repository := entry.Repository
-		if entry.Wiki {
-			repository = wikiRepository(repository)
-		} else if repository == "" {
+		repository := entry.RepositoryName()
+		if repository == "" {
 			repository = "${{ github.repository }}"
 		}
 		index := len(candidates)

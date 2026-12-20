@@ -86,7 +86,7 @@ func TestEffectiveRootGitCredentialIdentity(t *testing.T) {
 				})
 			}
 			if !tc.trial {
-				require.Equal(t, tc.expected, NewCheckoutManager(tc.configs).effectiveRootCheckoutRepository())
+				require.Equal(t, tc.expected, checkoutslice.Merge(tc.configs).Workspace().RootRepository)
 			}
 		})
 	}
@@ -98,7 +98,10 @@ func TestCurrentWikiGitCredentialIdentity(t *testing.T) {
 			t.Run(repository+"/"+path, func(t *testing.T) {
 				configs := []*CheckoutConfig{{Repository: repository, Wiki: true, Path: path, Current: true}}
 				cm := NewCheckoutManager(configs)
-				expected := wikiRepository(repository)
+				expected := strings.TrimSuffix(repository, ".wiki") + ".wiki"
+				if repository == "" {
+					expected = "${{ github.repository }}.wiki"
+				}
 				require.Equal(t, expected, cm.GetCurrentRepository())
 				content := strings.Join(NewCompiler().generateGitConfigurationStepsForData(&WorkflowData{Checkout: checkoutslice.Resolved{Entries: configs}}), "")
 				require.Contains(t, content, `GH_AW_GIT_REPOSITORY: "`+expected+`"`)

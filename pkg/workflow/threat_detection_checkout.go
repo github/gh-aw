@@ -32,10 +32,8 @@ func (c *compilerInputs) buildCaptureDetectionCheckoutStateStep(data *WorkflowDa
 	}
 	for _, checkout := range checkouts {
 		entry := checkout.entry
-		repository := entry.Repository
-		if entry.Wiki {
-			repository = wikiRepository(repository)
-		} else if repository == "" {
+		repository := entry.RepositoryName()
+		if repository == "" {
 			repository = "${{ github.repository }}"
 		}
 		dynamic := ""

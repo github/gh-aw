@@ -148,7 +148,10 @@ var lspMCPCheckoutPathPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
 // lspMCPWorkspaceMount exposes the primary worktree so refactoring is captured by normal patch tracking.
 func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
-	raw := strings.TrimSpace(NewCheckoutManager(data.Checkout.Entries).GetCurrentCheckoutPath())
+	return lspMCPMountForPath(data, data.Checkout.Merge().Workspace().CurrentPath)
+}
+
+func lspMCPMountForPath(data *WorkflowData, raw string) (string, error) {
 	checkout := normalizeCurrentCheckoutPatchPath(raw)
 	if checkout == "" && raw != "" && raw != "." && raw != "./" {
 		return "", fmt.Errorf("tools.lsp.mcp requires the primary checkout path to stay inside the workspace (found %q)", raw)
@@ -206,15 +209,9 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	if yamlLSPPinsErr != nil && slices.Contains(data.EffectiveTools().LSP.MCPBackends, "yaml") {
 		return fmt.Errorf("load bundled YAML LSP pins: %w", yamlLSPPinsErr)
 	}
-	hasCurrentCheckout := false
-	for _, checkout := range data.Checkout.Entries {
-		if checkout.Current {
-			hasCurrentCheckout = true
-			break
-		}
-	}
+	workspace := data.Checkout.Merge().Workspace()
 	switch {
-	case data.Checkout.Disabled || (data.Checkout.SkipDefault && !hasCurrentCheckout):
+	case data.Checkout.Disabled || (data.Checkout.SkipDefault && !workspace.HasCurrent):
 		return errors.New("tools.lsp.mcp requires a primary repository checkout")
 	case enclavesEnabled(data):
 		return errors.New("tools.lsp.mcp is not supported with enclaves")
@@ -225,7 +222,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 			return errors.New("tools.lsp.mcp requires the built-in MCP gateway container and startup command")
 		}
 	}
-	if _, err := lspMCPWorkspaceMount(data); err != nil {
+	if _, err := lspMCPMountForPath(data, workspace.CurrentPath); err != nil {
 		return err
 	}
 	version := effectiveMCPGatewayVersion(data)
@@ -268,7 +265,7 @@ func (c *compilerInputs) generateLSPMCPSnapshotStep(yaml *strings.Builder, data 
 	if err != nil {
 		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
-	checkout := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.Checkout.Entries).GetCurrentCheckoutPath())
+	checkout := normalizeCurrentCheckoutPatchPath(data.Checkout.Merge().Workspace().CurrentPath)
 	yaml.WriteString("      - name: Snapshot source for LSP MCP\n")
 	yaml.WriteString("        id: capture_lsp_mcp_snapshot\n")
 	yaml.WriteString("        timeout-minutes: 1\n")

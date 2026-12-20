@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var gitConfigStepsLog = logger.New("workflow:git_configuration_steps")
@@ -24,18 +25,16 @@ func (c *compilerInputs) generateGitConfigurationStepsForData(data *WorkflowData
 		return c.generateGitConfigurationStepsWithToken(token, "")
 	}
 
-	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
-	currentPath := checkoutMgr.GetCurrentCheckoutPath()
-	currentRepo := checkoutMgr.GetCurrentRepository()
-
-	if currentPath == "" {
+	merged := data.Checkout.Merge()
+	workspace := merged.Workspace()
+	if workspace.CurrentPath == "" {
 		// No current checkout in a subdirectory — use the standard workspace-root behaviour.
-		rootRepo := checkoutMgr.effectiveRootCheckoutRepository()
-		if c.trialMode && !checkoutMgr.HasExternalRootCheckout() {
+		rootRepo := workspace.RootRepository
+		if c.trialMode && !workspace.HasExternalRoot {
 			rootRepo = c.trialLogicalRepoSlug
 		}
 		steps := c.generateGitConfigurationStepsWithToken(token, rootRepo)
-		candidates := checkoutMgr.runtimeRootCandidates()
+		candidates := runtimeRootCandidates(merged)
 		if len(candidates) == 0 {
 			return steps
 		}
@@ -43,10 +42,11 @@ func (c *compilerInputs) generateGitConfigurationStepsForData(data *WorkflowData
 		steps = append(steps, runtimeRootEnvironmentLines(candidates)...)
 		return append(steps, runtimeRootCredentialCommandLines(nil, candidates)...)
 	}
-	return generateCurrentCheckoutGitConfigurationSteps(checkoutMgr, token, currentPath, currentRepo)
+	return generateCurrentCheckoutGitConfigurationSteps(merged, token, workspace)
 }
 
-func generateCurrentCheckoutGitConfigurationSteps(checkoutMgr *CheckoutManager, token, currentPath, currentRepo string) []string {
+func generateCurrentCheckoutGitConfigurationSteps(merged checkout.Merged, token string, workspace checkout.Workspace) []string {
+	currentPath, currentRepo := workspace.CurrentPath, workspace.CurrentRepository
 	// current: true checkout is in a subdirectory. Emit the step with a working-directory
 	// so configure_git_credentials.sh runs from that directory. This ensures that
 	// `git remote set-url origin` targets the correct git repository even when the
@@ -73,7 +73,7 @@ func generateCurrentCheckoutGitConfigurationSteps(checkoutMgr *CheckoutManager, 
 	if !strings.Contains(currentPath, "${{") {
 		return steps
 	}
-	candidates := checkoutMgr.runtimeRootCandidates()
+	candidates := runtimeRootCandidates(merged)
 	steps = steps[:len(steps)-1]
 	steps = append(steps, runtimeRootEnvironmentLines(candidates)...)
 	steps = append(steps,
