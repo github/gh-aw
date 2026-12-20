@@ -11,8 +11,8 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")

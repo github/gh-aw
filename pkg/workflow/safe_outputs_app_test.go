@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 func TestGitHubAppWorkloadFederation(t *testing.T) {

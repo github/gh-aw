@@ -1,17 +1,17 @@
 package workflow
 
 import (
+	stdcmp "cmp"
 	"fmt"
 	"path"
 	"slices"
-	stdcmp "cmp"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert")

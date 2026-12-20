@@ -3,9 +3,9 @@ package workflow
 import (
 	"strings"
 
+	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
-	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 const (

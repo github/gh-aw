@@ -3,8 +3,8 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 const steeringIssueAppTokenStepID = "steering-issue-app-token"

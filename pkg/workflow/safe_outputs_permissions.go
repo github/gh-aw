@@ -2,8 +2,8 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
 var safeOutputsPermissionsLog = logger.New("workflow:safe_outputs_permissions")

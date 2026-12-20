@@ -23,8 +23,9 @@ func TestExcludeLockYmlConfig(t *testing.T) {
 					"excluded-files":   []any{"dist/**"},
 				},
 			}
-			create := decodedConfig(outputs).CreatePullRequests
-			push := decodedConfig(outputs).PushToPullRequestBranch
+			decoded := decodedConfig(outputs)
+			create := decoded.CreatePullRequests
+			push := decoded.PushToPullRequestBranch
 			require.NotNil(t, create)
 			require.NotNil(t, push)
 			assert.Equal(t, enabled, create.ExcludeLockYml)

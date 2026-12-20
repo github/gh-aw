@@ -88,7 +88,7 @@ func resolveWorkflowSafeOutputAuthorizationsForMode(data *WorkflowData, dryRun b
 	internal := map[string]bool{
 		safeoutputs.CommentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.EffectiveTools().Memory.Comment, config.Footer, config.BodyFooter) != nil,
 		safeoutputs.LedgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.EffectiveTools().Memory.Repo) != nil,
-		"ledger_append":                   data.EffectiveTools().Memory.Ledger.Enabled(),
+		"ledger_append":                               data.EffectiveTools().Memory.Ledger.Enabled(),
 		safeoutputs.LedgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {

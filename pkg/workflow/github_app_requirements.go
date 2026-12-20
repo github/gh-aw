@@ -12,9 +12,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 var githubAppRequirementsLog = logger.New("workflow:github_app_requirements")
