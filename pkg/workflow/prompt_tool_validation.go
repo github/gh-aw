@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -136,7 +137,7 @@ func (state *promptToolScanState) consumeLine(rawLine string, knownTools map[str
 	if state.fence != "" {
 		// Output templates may use same-length fences for embedded examples, regardless of language.
 		if state.nestedFence != "" {
-			if isClosingCodeFence(line, state.nestedFence) {
+			if contentscan.IsClosingCodeFence(line, state.nestedFence) {
 				state.nestedFence = ""
 			}
 			return nil
@@ -145,7 +146,7 @@ func (state *promptToolScanState) consumeLine(rawLine string, knownTools map[str
 			state.nestedFence = marker
 			return nil
 		}
-		if marker != "" && isClosingCodeFence(line, state.fence) {
+		if marker != "" && contentscan.IsClosingCodeFence(line, state.fence) {
 			var requirements []promptToolRequirement
 			if state.runFence {
 				requirements = promptShellRequirements(state.shellFence.String())

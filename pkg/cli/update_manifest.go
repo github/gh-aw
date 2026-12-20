@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 )
 
 var updateManifestLog = logger.New("cli:update_manifest")
@@ -653,7 +654,7 @@ func updateManifestManagedWorkflow(ctx context.Context, update manifestManagedWo
 	}
 
 	if !opts.DisableSecurityScanner {
-		if findings := workflow.ScanMarkdownSecurity(finalContent); len(findings) > 0 {
+		if findings := contentscan.ScanMarkdownSecurity(finalContent); len(findings) > 0 {
 			return fmt.Errorf("workflow '%s' has %d security scan issue(s); review the findings and resolve them before updating, or pass --no-security-scanner to skip this check", update.wf.Name, len(findings))
 		}
 	}
@@ -710,7 +711,7 @@ func addManifestManagedWorkflow(ctx context.Context, targetDir, name, repo, late
 		}
 	}
 	if !opts.DisableSecurityScanner {
-		if findings := workflow.ScanMarkdownSecurity(content); len(findings) > 0 {
+		if findings := contentscan.ScanMarkdownSecurity(content); len(findings) > 0 {
 			return fmt.Errorf("workflow '%s' has %d security scan issue(s); review the findings and resolve them before adding, or pass --no-security-scanner to skip this check", name, len(findings))
 		}
 	}

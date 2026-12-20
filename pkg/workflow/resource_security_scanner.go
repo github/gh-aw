@@ -3,16 +3,14 @@ package workflow
 import (
 	"strconv"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 )
 
 // ScanResourceSecurity checks non-Markdown resources for Unicode obfuscation
 // without interpreting their source code or data as rendered Markdown.
 func ScanResourceSecurity(content []byte) []SecurityFinding {
-	if !utf8.Valid(content) {
-		return nil
-	}
-	return scanUnicodeAbuse(string(content))
+	return contentscan.ScanResourceSecurity(content)
 }
 
 // FormatResourceSecurityFindings formats resource findings without describing them as Markdown.
