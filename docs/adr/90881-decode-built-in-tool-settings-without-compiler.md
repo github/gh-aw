@@ -1,6 +1,6 @@
 # Decode built-in tool settings without the compiler
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-20
 - **PR:** [#90881](https://github.com/github/gh-aw/pull/90881)
@@ -38,7 +38,7 @@ Import ordering, defaults, engine capability checks and server validation stay i
 
 ## Alternatives Considered
 
-- **Keep `NewTools` in `pkg/workflow` and export it.** The compiler package would remain the only reader, so callers such as engine checks would still depend on the compiler to interpret a declaration. Issue #90876 asks to avoid this.
+- **Keep decoding in `workflow.NewTools`.** Readers would still depend on the compiler to interpret a declaration.
 - **Keep two readers, one for engine validation and one for preparation.** Separate readers could disagree about custom servers, explicit refusals or shorthand. The issue requires the same interpretation in both paths.
 - **Move defaults and import resolution into `toolconfig`.** Those steps need compiler context and are listed as non-goals in issue #90876. Defaults still run in the compiler after decoding.
 
@@ -49,10 +49,10 @@ Import ordering, defaults, engine capability checks and server validation stay i
 - One decoder defines built-in tool interpretation for engine validation and workflow preparation.
 - Missing, explicitly disabled and invalid settings are tested in `toolconfig` (`decode_test.go`) without compiler initialization.
 - Custom servers named after built-ins or features (for example `lsp` or `playwright`) keep their declarations and do not select built-in behavior.
-- The author reports that the old and new compilers produced identical diagnostics and 383 matching workflow files with one and four workers.
 
 **Negative**
 
 - `NewTools` and `toolconfig.Decode` are two entry points for the same decoding until remaining callers migrate.
 - `buildEffectiveTools` and `validateEngineToolRequirements` pass different input maps to the same decoder. A future caller that picks the wrong map would reintroduce drift.
-- `Decode` is a large function (suppressed with `//nolint:largefunc`), so changes to one tool's parsing still touch shared code.
+
+This decision was reviewed by the PR author.
