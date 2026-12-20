@@ -53,7 +53,7 @@ safe-outputs:
     fallback-as-issue: false
     allowed-files:
       - pkg/parser/schemas/main_workflow_schema.json
-  missing-tool:
+  report-missing-tool:
 timeout-minutes: 20
 imports:
   - shared/otlp.md

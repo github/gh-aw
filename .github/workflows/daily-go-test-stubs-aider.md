@@ -41,7 +41,7 @@ safe-outputs:
       - "pkg/**/aider_coverage_test.go"
     title-prefix: "[aider] "
     labels: [automation, testing]
-  missing-tool:
+  report-missing-tool:
 timeout-minutes: 30
 imports:
   - shared/pr-safe-output-defaults.md

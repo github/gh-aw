@@ -37,7 +37,7 @@ safe-outputs:
   create-pull-request:
     title-prefix: "[aider] "
     labels: [automation, cleanup]
-  missing-tool:
+  report-missing-tool:
 timeout-minutes: 30
 imports:
   - shared/pr-safe-output-defaults.md

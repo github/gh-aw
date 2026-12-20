@@ -109,7 +109,7 @@ safe-outputs:
     draft: true
     title-prefix: "[ca] "
     protected-files: fallback-to-issue
-  missing-tool:
+  report-missing-tool:
 timeout-minutes: 45
 imports:
   - shared/pr-safe-output-defaults.md
