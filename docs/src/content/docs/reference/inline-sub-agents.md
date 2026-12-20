@@ -52,7 +52,7 @@ Each block has optional YAML frontmatter between `---` delimiters, then the inst
 
 ## Runtime behavior
 
-Even with a pinned main agent, a bare `small`, `medium`, or `large` child uses [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) at the economy, balanced, or robust level. Use `medium` rather than `large` for balanced cost. Aliases that exceed the 16-role or 1 MiB staging limit, shadowed aliases, parameterized aliases, and children with `model-routing: false` keep normal alias lookup.
+Even with a pinned main agent, a bare `small`, `medium`, or `large` child uses [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) at the economy, balanced, or robust level. Use `medium` rather than `large` for balanced cost. Staging is limited to 16 routed roles and a 1 MiB aggregate payload; explicit router roles that exceed either limit fail, while automatic size aliases that do not fit retain normal alias lookup. Shadowed aliases, parameterized aliases, and children with `model-routing: false` also keep normal alias lookup.
 
 At runtime, each block is extracted to a path the engine reads natively:
 
