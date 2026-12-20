@@ -383,39 +383,16 @@ func collectWorkflowLogs(ctx context.Context, opts LogsDownloadOptions) (workflo
 	defer cancelLogsDownload(runtime.timeoutCancel)
 
 	processedRuns, timeoutReached, countLimitReached, storageLimitReached, lastFetchedBeforeDate, err := collectProcessedWorkflowRuns(runtime, opts)
+	continuationOpts := logsTargetContinuationOptions(opts)
+	continuationOpts.lastFetchedBeforeDate = lastFetchedBeforeDate
+	rateLimited := false
 	if err != nil {
-		continuationOpts := logsTargetContinuationOptions(opts)
-		continuationOpts.lastFetchedBeforeDate = lastFetchedBeforeDate
-		continuation := buildContinuationIfNeeded(processedRuns, timeoutReached, countLimitReached, storageLimitReached, errors.Is(err, errLogsAPIRateLimitReached), continuationOpts)
-		return workflowLogsResult{
-			processedRuns:       processedRuns,
-			artifactFilter:      runtime.artifactFilter,
-			continuation:        continuation,
-			countLimitReached:   countLimitReached,
-			timeoutReached:      timeoutReached,
-			storageLimitReached: storageLimitReached,
-		}, err
+		rateLimited = errors.Is(err, errLogsAPIRateLimitReached)
+	} else {
+		processedRuns = limitProcessedRuns(processedRuns, opts.Count, opts.Verbose)
+		logsOrchestratorLog.Printf("Collected %d processed runs (timeoutReached=%v, countLimitReached=%v)", len(processedRuns), timeoutReached, countLimitReached)
 	}
-	processedRuns = limitProcessedRuns(processedRuns, opts.Count, opts.Verbose)
-	logsOrchestratorLog.Printf("Collected %d processed runs (timeoutReached=%v, countLimitReached=%v)", len(processedRuns), timeoutReached, countLimitReached)
-	continuation := buildContinuationIfNeeded(processedRuns, timeoutReached, countLimitReached, storageLimitReached, false, continuationOptions{
-		workflowName:          opts.WorkflowName,
-		startDate:             opts.StartDate,
-		endDate:               opts.EndDate,
-		engine:                opts.Engine,
-		dryRun:                opts.DryRun,
-		noDryRun:              opts.NoDryRun,
-		branch:                opts.Ref,
-		afterRunID:            opts.AfterRunID,
-		ignoreWorkflowRuns:    opts.IgnoreWorkflowRuns,
-		count:                 opts.Count,
-		timeoutMinutes:        opts.TimeoutMinutes,
-		maxGitHubAPIRateLimit: opts.MaxGitHubAPIRateLimit,
-		maxStorageMB:          opts.MaxStorageMB,
-		pruneOlderRuns:        opts.PruneOlderRuns,
-		lastFetchedBeforeDate: lastFetchedBeforeDate,
-		previousBeforeRunID:   opts.BeforeRunID,
-	})
+	continuation := buildContinuationIfNeeded(processedRuns, timeoutReached, countLimitReached, storageLimitReached, rateLimited, continuationOpts)
 	return workflowLogsResult{
 		processedRuns:       processedRuns,
 		artifactFilter:      runtime.artifactFilter,
@@ -423,5 +400,5 @@ func collectWorkflowLogs(ctx context.Context, opts LogsDownloadOptions) (workflo
 		countLimitReached:   countLimitReached,
 		timeoutReached:      timeoutReached,
 		storageLimitReached: storageLimitReached,
-	}, nil
+	}, err
 }
