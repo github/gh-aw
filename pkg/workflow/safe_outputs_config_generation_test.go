@@ -329,6 +329,14 @@ func TestSanitizeAgentSafeOutputsConfigNoOp(t *testing.T) {
 		config["add_comment"].(map[string]any)["allowed_comment_ids"])
 }
 
+func TestSanitizeAgentSafeOutputsConfigJSONExpression(t *testing.T) {
+	fields := map[string]any{
+		"allowed_pull_requests": newTemplatableJSONExpression("${{ toJSON(needs.publish.outputs.ids) }}"),
+	}
+	safeoutputs.SanitizeAgentConfig(map[string]any{"approve_workflow_run": fields}, []string{"publish"})
+	assert.Equal(t, []any{}, fields["allowed_pull_requests"])
+}
+
 func TestSanitizeAgentSafeOutputsConfigStringExpression(t *testing.T) {
 	config := map[string]any{
 		"safe_output": map[string]any{

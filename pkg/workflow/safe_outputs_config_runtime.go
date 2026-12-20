@@ -25,6 +25,7 @@ type SafeOutputStepConfig struct {
 	ContinueOnError            bool                     // Whether to continue the job even if this step fails (continue-on-error: true)
 }
 
+//nolint:largefunc // Existing handler configuration assembly remains centralized and sequential.
 func (c *compilerInputs) addBoundHandlerManagerConfigEnvVar(engines engineBinding, steps *[]string, data *WorkflowData) {
 	if data.SafeOutputs == nil {
 		safeOutputsConfigLog.Print("No safe-outputs configuration, skipping handler manager config")

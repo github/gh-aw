@@ -194,8 +194,6 @@ func TestGenerateCustomJobToolDefinitionBooleanInput(t *testing.T) {
 	assert.Equal(t, "boolean", dryRunProp["type"], "boolean type should map to boolean")
 }
 
-// TestAddRepoParameterIfNeededCreatesIssueWithRepos tests that repo param is added for create_issue
-// when allowed_repos is configured.
 func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs *SafeOutputsConfig) {
 	if param := computeRepoParamForTool(toolName, safeOutputs); param != nil {
 		tool["inputSchema"].(map[string]any)["properties"].(map[string]any)["repo"] = param
