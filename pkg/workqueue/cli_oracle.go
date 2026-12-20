@@ -122,7 +122,7 @@ func oracleShapes() (any, error) {
 			"steerMessageBytes":        protocol.SteerMessageBytes,
 			"steerMessages":            protocol.SteerMessages,
 			"cancellationMessageBytes": protocol.CancellationMessageBytes,
-			"maxSafeInteger":           protocol.MaxSafeInteger,
+			"maxSafeInteger":           int64(protocol.MaxSafeInteger),
 		},
 		"enums": map[string]any{
 			"Role":                    protocol.Roles,

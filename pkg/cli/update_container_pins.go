@@ -464,11 +464,13 @@ func resolveDigestViaCrane(ctx context.Context, image string) (string, error) {
 	// crane digest IMAGE outputs a single line like: sha256:abc123...
 	ctx, cancel := context.WithTimeout(ctx, dockerCmdTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "crane", "digest", image).CombinedOutput()
+	stdout, stderr, err := runCommandSeparateStreams(exec.CommandContext(ctx, "crane", "digest", image))
 	if err != nil {
-		return "", fmt.Errorf("crane digest failed: %w: %s", err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("crane digest failed: %w: %s", err, strings.TrimSpace(string(combineDiagnostics(stdout, stderr))))
 	}
-	digest := strings.TrimSpace(string(out))
+	// Parse stdout only: crane may write warnings to stderr on success, and those
+	// lines must not be mistaken for the digest.
+	digest := strings.TrimSpace(string(stdout))
 	if !strings.HasPrefix(digest, "sha256:") {
 		return "", fmt.Errorf("unexpected digest format from crane: %q", digest)
 	}

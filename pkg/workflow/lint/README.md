@@ -16,6 +16,7 @@ Internal dependencies are `pkg/actionpins`, `pkg/constants`, `pkg/gitutil`, `pkg
 |--------|-------------|
 | `Input` | Supplies an authored document, a compiled workflow, or both, with source and analysis context. |
 | `CommitVerifier` | Optional `Input` dependency that reports `CommitReachability` for SHA-pinned remote references. The package performs no I/O; a nil verifier disables `impostor-commit`. |
+| `CommitReachabilityUnknown`, `CommitReachabilityReachable`, `CommitReachabilityUnreachable` | Classify whether a pinned commit is reachable from a branch or tag. |
 | `Rule` | Rule identifier, description, severity, applicable AST targets, and check function. |
 | `Diagnostic`, `RelatedLocation` | Structured, value-safe lint findings and associated source locations. |
 | `ActionAdvisory` | One GitHub Security Advisory matching an action reference. |
@@ -23,6 +24,7 @@ Internal dependencies are `pkg/actionpins`, `pkg/constants`, `pkg/gitutil`, `pkg
 | `Runner.Rules` | Returns a copy of the runner's registered rules. |
 | `Runner.Select` | Creates a runner containing selected rule IDs; unknown IDs are errors. |
 | `Runner.Run` | Runs applicable rules against an input and returns diagnostics. |
+| `Runner.PrepareWorkerLint` | Runs local checks and returns the ordered completion step for accepted workflows. |
 
 Rule constructors in this package provide built-in checks for expression, permission, checkout, network, artifact, grader, and other workflow policies. Diagnostics are intended to identify source locations without including secret values.
 
