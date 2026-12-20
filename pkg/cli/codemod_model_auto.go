@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/codemod"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 )
 
 var modelAutoCodemodLog = logger.New("cli:codemod_model_auto")
@@ -40,7 +41,7 @@ func getModelAutoToRouterCodemod() Codemod {
 }
 
 func applyModelAutoToRouter(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
-	modelPath, authoredModel, ok := workflow.AuthoredAutoModelPath(frontmatter)
+	modelPath, authoredModel, ok := engineconfig.AutoModelPathFromFrontmatter(frontmatter)
 	if !ok {
 		return content, false, nil
 	}

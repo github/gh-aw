@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -118,51 +117,9 @@ func decodeConnectorInferenceSelection(frontmatter map[string]any) (any, bool) {
 	return raw, selected
 }
 
-// ExtractEngineNames collects sorted unique engine names referenced by a workflow's
-// frontmatter engine section (including canonical string, id, runtime.id, pi, and
-// multi-engine forecast fallback entries).
+// Deprecated: use engineconfig.Names.
 func ExtractEngineNames(frontmatter map[string]any) []string {
-	if frontmatter == nil {
-		return nil
-	}
-	seen := make(map[string]struct{})
-	var names []string
-	addName := func(raw string) {
-		name := strings.TrimSpace(raw)
-		if name == "" {
-			return
-		}
-		if _, exists := seen[name]; exists {
-			return
-		}
-		seen[name] = struct{}{}
-		names = append(names, name)
-	}
-	setting, config, _ := (&Compiler{}).ExtractEngineConfig(frontmatter)
-	addName(setting)
-	if config != nil {
-		addName(config.ID)
-	}
-	var collect func(any)
-	collect = func(value any) {
-		switch typed := value.(type) {
-		case string:
-			addName(typed)
-		case []any:
-			for _, entry := range typed {
-				collect(entry)
-			}
-		case map[string]any:
-			for _, key := range []string{"id", "engine", "fallback", "fallbacks", "engines"} {
-				if v, ok := typed[key]; ok {
-					collect(v)
-				}
-			}
-		}
-	}
-	collect(frontmatter["engine"])
-	slices.Sort(names)
-	return names
+	return engineconfig.Names(frontmatter)
 }
 
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.

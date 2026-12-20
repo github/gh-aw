@@ -26,6 +26,11 @@ type Declaration struct {
 	ModelCatalogExplicit        *bool
 }
 
+// Read returns the declaration from standalone frontmatter, without applying defaults.
+func Read(frontmatter map[string]any) Declaration {
+	return DecodeMain(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+}
+
 // DecodeMain uses the top-level model already decoded by modelpolicy.
 func DecodeMain(frontmatter map[string]any, topLevelModel string) Declaration {
 	value, exists := frontmatter["engine"]
@@ -65,6 +70,11 @@ func IsPreferenceOnly(obj map[string]any) bool {
 		}
 	}
 	return len(obj) != 0
+}
+
+// AutoModelPathFromFrontmatter locates an authored auto model without resolving imports.
+func AutoModelPathFromFrontmatter(frontmatter map[string]any) ([]string, string, bool) {
+	return AuthoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 }
 
 // AuthoredAutoModelPath returns the YAML mapping path and value when an engine
@@ -146,4 +156,36 @@ func applyEngineModelsField(config *model.EngineConfig, engineObj map[string]any
 	case []string:
 		config.Models.Supported = append(config.Models.Supported, supported...)
 	}
+}
+
+// Names collects sorted unique engine names referenced by a workflow's
+// frontmatter engine section (including canonical string, id, runtime.id, pi, and
+// multi-engine forecast fallback entries).
+func Names(frontmatter map[string]any) []string {
+	seen := make(map[string]struct{})
+	addName := func(raw string) {
+		if name := strings.TrimSpace(raw); name != "" {
+			seen[name] = struct{}{}
+		}
+	}
+	addName(Read(frontmatter).Setting)
+	var collect func(any)
+	collect = func(value any) {
+		switch typed := value.(type) {
+		case string:
+			addName(typed)
+		case []any:
+			for _, entry := range typed {
+				collect(entry)
+			}
+		case map[string]any:
+			for _, key := range []string{"id", "engine", "fallback", "fallbacks", "engines"} {
+				if v, ok := typed[key]; ok {
+					collect(v)
+				}
+			}
+		}
+	}
+	collect(frontmatter["engine"])
+	return slices.Sorted(maps.Keys(seen))
 }

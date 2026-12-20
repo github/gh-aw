@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 )
 
 var workflowsLog = logger.New("cli:workflows")
@@ -525,17 +526,16 @@ func extractWorkflowNameFromFile(filePath string) (title string, err error) {
 // extractEngineIDFromFrontmatter extracts the engine ID from a parsed frontmatter map.
 // Returns "copilot" as the default if no engine is specified.
 func extractEngineIDFromFrontmatter(frontmatter map[string]any) string {
-	// Use the workflow package's ExtractEngineConfig to handle both string and object formats
-	compiler := &workflow.Compiler{}
-	engineSetting, engineConfig, _ := compiler.ExtractEngineConfig(frontmatter)
+	id, _ := discoveryEngine(frontmatter)
+	return id
+}
 
-	if engineConfig != nil && engineConfig.ID != "" {
-		return engineConfig.ID
+func discoveryEngine(frontmatter map[string]any) (string, *workflow.EngineConfig) {
+	d := engineconfig.Read(frontmatter)
+	if d.Setting == "" {
+		return "copilot", d.Config
 	}
-	if engineSetting != "" {
-		return engineSetting
-	}
-	return "copilot" // Default engine
+	return d.Setting, d.Config
 }
 
 // extractEngineIDFromFile extracts the engine ID from a workflow file's frontmatter

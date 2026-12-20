@@ -28,11 +28,9 @@ var modelRoutingAutoLog = logger.New("workflow:model_routing_auto")
 // main-agent `model: auto` or `model: copilot/auto` value.
 type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
 
-// AuthoredAutoModelPath returns the YAML mapping path and value when frontmatter
-// statically authors `auto` or `copilot/auto` as its effective main-agent model
-// (following engine.pi.model > engine.model > top-level model precedence).
+// Deprecated: use engineconfig.AutoModelPathFromFrontmatter.
 func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
-	return engineconfig.AuthoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+	return engineconfig.AutoModelPathFromFrontmatter(frontmatter)
 }
 
 // isAuthoredAutoModelValue reports whether model is an exact bare `auto` or

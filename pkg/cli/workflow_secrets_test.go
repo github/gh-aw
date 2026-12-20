@@ -13,6 +13,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDiscoveryEngineFromFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	check := func(want string) {
+		t.Helper()
+		assert.Equal(t, want, extractEngineIDFromFile(path))
+		id, config, frontmatter := extractEngineConfigFromFile(path)
+		assert.Equal(t, want, id)
+		if want == "" {
+			assert.Nil(t, config)
+			assert.Nil(t, frontmatter)
+		}
+	}
+	check("")
+	for header, want := range map[string]string{
+		"engine: [":                      "",
+		"imports: [shared/claude.md]":    "copilot",
+		"engine: {runtime: {id: local}}": "local",
+		"engine: {pi: {model: gpt-5}}":   "pi",
+	} {
+		require.NoError(t, os.WriteFile(path, []byte("---\n"+header+"\n---\n# Test\n"), 0600))
+		check(want)
+	}
+}
+
 func TestGetRequiredSecretsForWorkflow(t *testing.T) {
 	t.Parallel()
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
@@ -56,13 +57,9 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 
 	// Collect experiment variant names (counts come from run history later).
 	meta.variants = extractExperimentVariantStubs(experimentCfg)
-	meta.engines = extractEngineNames(result.Frontmatter)
+	meta.engines = engineconfig.Names(result.Frontmatter)
 
 	return meta
-}
-
-func extractEngineNames(frontmatter map[string]any) []string {
-	return workflow.ExtractEngineNames(frontmatter)
 }
 
 // findMarkdownFileForWorkflow tries to locate the .md source file for a workflow.
