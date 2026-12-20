@@ -154,7 +154,7 @@ func safeOutputsMCPMounts(data *WorkflowData) []string {
 		mounts = append(mounts, arcDindSafeOutputsExchangeDir+":/tmp/gh-aw-safeoutputs-exchange:rw")
 	}
 	if isWorkQueueEnabled(data) {
-		mounts = append(mounts, constants.WorkQueueSnapshotMount)
+		mounts = append(mounts, constants.WorkQueueSnapshotMount, workQueueCLIMount)
 	}
 	return mounts
 }
