@@ -196,7 +196,7 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `NO_LABELS_PROVIDED`|Requested/existing labels.|Supply valid labels; don't claim mutation.|
 | `REQUIRED_LABELS_MISMATCH`, `REQUIRED_TITLE_PREFIX_MISMATCH`|Labels/title vs guards.|Respect deliberate skip; fix mistaken target/config only.|
 | `TARGET_LOCKED`, `NOT_AWAITING_APPROVAL`|Lock/approval state.|Respect state; no unrelated unlock/approval.|
-| `STALE_WORKFLOW_RUN_HEAD`|Run head SHA vs the pull request's current head.|Approve a run for the current head; never approve a stale run.|
+| `STALE_WORKFLOW_RUN_HEAD`|Run head SHA vs the PR's current head.|Approve a run for the current head; never approve a stale run.|
 | `DAILY_AIC_QUOTA_STOP`, `quota_reserve`, `quota_exhausted`, `rate_limited`|Quota/retry-not-before.|Stop/defer within bounds; missing accounting != zero.|
 | `AIC_USAGE_UNKNOWN`, `AIC_USAGE_UNPRICED`|Missing/unpriced usage.|Fix access/pricing; budget unknown.|
 | `permission_denied`|Business response; operation authority.|Fix authorized credentials/permissions, not quota.|
@@ -253,9 +253,9 @@ or bypass profiles/effect scope.
 | `ledger_invalid`, `checkpoint_invalid`, `ledger_limit`|Commit chain, checkpoint position, 64 MiB cap.|Stop publication; `compact` for size; restore from Git ancestry.|
 | `queue_missing`, `policy_missing`, `policy_invalid`, `pool_invalid`|Branch exists; compiled `GH_AW_WORK_QUEUE_POLICY`; pool in `aw.json`.|First producer submit creates branch; fix `aw.json`, recompile.|
 | `repository_unavailable`, `repository_scope_invalid`, `branch_invalid`, `git_transport_failed`|Repo/branch, credentials, Git failure.|Restore transport; reread tip.|
-| `actor_unauthorized`, `unauthorized_operation`, `resource_unauthorized`|Actor repository, role vs operation, effect scope.|Use the role that owns the operation.|
+| `actor_unauthorized`, `unauthorized_operation`, `resource_unauthorized`|Actor repo, role vs operation, effect scope.|Use the role that owns the operation.|
 | `cas_exhausted`, `publication_conflict`, `publication_invalid`|8 CAS attempts lost to writers.|Rerun; reread first, publication may have committed.|
-| `request_invalid`, `request_reused`, `reason_invalid`|Kind/parameters/operations, request ID, reason enum.|Fix request; same intent retries are idempotent.|
+| `request_invalid`, `request_reused`, `reason_invalid`, `usage`|Kind/params/ops, request ID, reason enum, argv, stdin shape.|Fix argv/request; same intent retries are idempotent.|
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
