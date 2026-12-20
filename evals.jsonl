@@ -206,3 +206,5 @@
 {"id":"prioritized_plan_reported","question":"Did the agent report a prioritized plan with actionable specification work items?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-19T16:09:01.116Z","runid":"50507729972"}
 {"id":"specifications_analyzed","question":"Did the agent analyze repository specifications using the SPDD planning process?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-19T16:36:33.854Z","runid":"50510292532"}
 {"id":"prioritized_plan_reported","question":"Did the agent report a prioritized plan with actionable specification work items?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-19T16:36:33.854Z","runid":"50510292532"}
+{"id":"specifications_analyzed","question":"Did the agent analyze repository specifications using the SPDD planning process?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-20T16:25:11.793Z","runid":"50648589708"}
+{"id":"prioritized_plan_reported","question":"Did the agent report a prioritized plan with actionable specification work items?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-20T16:25:11.793Z","runid":"50648589708"}
