@@ -1,6 +1,10 @@
 # Read individual built-in tool settings outside the compiler
 
-Status: Proposed
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
+- **Date:** 2026-12-20
+- **PR:** [#90849](https://github.com/github/gh-aw/pull/90849)
+- **Issue:** [#90847](https://github.com/github/gh-aw/issues/90847)
 
 ## Context
 
@@ -24,10 +28,8 @@ returning the existing `model` types. Share permissive list decoding through
 - **Move defaults, import ordering and installation into the new package.** Those
   steps need compiler context and engine or install behavior, which issue #90847 lists
   as non-goals.
-- **Let each caller parse its own declaration.** The diff points `claude_tools.go`,
-  `copilot_engine_tools.go`, `mcp_manifest.go`, `mcp_setup_generator.go` and
-  `mcp_github_config.go` at one shared reader, so callers cannot disagree about the
-  same setting.
+- **Let each caller parse its own declaration.** Separate readers could disagree
+  about shorthand, command restrictions or custom servers.
 
 ## Consequences
 
@@ -35,3 +37,5 @@ Readers can be tested without compiler initialization. For example, a custom
 server called `playwright` does not select the built-in browser installer.
 The compiler still owns import ordering, defaults, validation context and
 installation. Toolset permission data stays in place.
+
+Alternatives added by the Design Decision Gate and reviewed by the PR author.
