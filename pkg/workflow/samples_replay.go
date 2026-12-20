@@ -201,8 +201,8 @@ func collectSampleRepoTokens(configs []*CheckoutConfig) map[string]string {
 	}
 	cm := NewCheckoutManager(configs)
 	tokens := make(map[string]string)
-	for i, entry := range cm.ordered {
-		repo := entry.key.repository
+	for i, entry := range cm.merged.Ordered {
+		repo := entry.Repository
 		if repo == "" {
 			// The repo slug is unknown at compile time; emit a GitHub Actions
 			// expression. The Actions runner expands ${{ github.repository }} to
@@ -212,11 +212,11 @@ func collectSampleRepoTokens(configs []*CheckoutConfig) map[string]string {
 		}
 		var token string
 		switch {
-		case entry.githubApp != nil:
+		case entry.GitHubApp != nil:
 			//nolint:gosec // G101: GitHub Actions expression template, not a hardcoded credential
 			token = fmt.Sprintf("${{ steps.checkout-app-token-%d.outputs.token }}", i)
-		case entry.token != "":
-			token = entry.token
+		case entry.Token != "":
+			token = entry.Token
 		default:
 			continue
 		}

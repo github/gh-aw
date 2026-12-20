@@ -167,7 +167,7 @@ func TestExplicitCheckoutCredentialCondition(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			manager := NewCheckoutManager([]*CheckoutConfig{&tc.config})
-			require.Equal(t, tc.want, explicitCheckoutCredentialCondition(manager.ordered[0], 0, tc.dynamic))
+			require.Equal(t, tc.want, explicitCheckoutCredentialCondition(manager.merged.Ordered[0], 0, tc.dynamic))
 		})
 	}
 }

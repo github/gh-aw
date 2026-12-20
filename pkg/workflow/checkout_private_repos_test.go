@@ -59,8 +59,8 @@ func TestRuntimeCheckoutAllowPrivateReposMerging(t *testing.T) {
 				})
 			}
 			manager := NewCheckoutManager(configs)
-			require.Len(t, manager.ordered, 1)
-			assert.Equal(t, tt.expected, manager.ordered[0].allowPrivateRepos)
+			require.Len(t, manager.merged.Ordered, 1)
+			assert.Equal(t, tt.expected, manager.merged.Ordered[0].AllowPrivateRepos)
 		})
 	}
 }

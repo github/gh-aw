@@ -50,14 +50,14 @@ func TestRuntimeCheckoutMaxReposMerging(t *testing.T) {
 			if limit != 0 {
 				cfg.MaxRepos = &limit
 			} else {
-				limit = defaultCheckoutMaxRepos
+				limit = checkout.DefaultMaxRepos
 			}
 			expected = min(expected, limit)
 			configs = append(configs, cfg)
 		}
 		manager := NewCheckoutManager(configs)
-		require.Len(t, manager.ordered, 1)
-		assert.Equal(t, expected, manager.ordered[0].maxRepos, "merged entries must not broaden the effective cap")
+		require.Len(t, manager.merged.Ordered, 1)
+		assert.Equal(t, expected, manager.merged.Ordered[0].MaxRepos, "merged entries must not broaden the effective cap")
 	}
 }
 
@@ -357,8 +357,8 @@ func TestRuntimeCheckoutAllowlistMerging(t *testing.T) {
 		{Repository: "${{ inputs.repos }}", Path: "targets", Multi: true, AllowedRepos: []string{"org/a"}},
 		{Repository: "${{ inputs.repos }}", Path: "targets", Multi: true, AllowedRepos: []string{"org/*"}},
 	})
-	require.Len(t, manager.ordered, 1)
-	assert.Equal(t, []string{"org/a"}, manager.ordered[0].allowedRepos, "imports must not broaden the main workflow's allowlist")
+	require.Len(t, manager.merged.Ordered, 1)
+	assert.Equal(t, []string{"org/a"}, manager.merged.Ordered[0].AllowedRepos, "imports must not broaden the main workflow's allowlist")
 }
 
 func TestRuntimeCheckoutAllowedRepoPatterns(t *testing.T) {

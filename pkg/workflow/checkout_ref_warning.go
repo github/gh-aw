@@ -23,11 +23,11 @@ func (c *compilerInputs) warnCheckoutRefWithSteps(data *WorkflowData, markdownPa
 	checkoutRefWarningLog.Printf("Checking %d checkout config(s) for untrusted refs before host steps", len(data.Checkout.Entries))
 	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
 	defaultCheckout := checkoutMgr.GetDefaultCheckoutOverride()
-	for _, entry := range checkoutMgr.ordered {
-		if entry.isDefault() && (entry != defaultCheckout || !c.shouldAddCheckoutStep(data)) {
+	for _, entry := range checkoutMgr.merged.Ordered {
+		if entry.IsDefault() && (entry != defaultCheckout || !c.shouldAddCheckoutStep(data)) {
 			continue
 		}
-		if (entry.dataOnly && entry.key.path != "") || !checkoutRefMayBeUntrusted(entry.key.repository, entry.ref) {
+		if (entry.DataOnly && entry.Path != "") || !checkoutRefMayBeUntrusted(entry.Repository, entry.Ref) {
 			continue
 		}
 		msg := fmt.Sprintf(
@@ -36,8 +36,8 @@ func (c *compilerInputs) warnCheckoutRefWithSteps(data *WorkflowData, markdownPa
 				"Keep the agent workspace and executable host tooling on a trusted ref, inspect untrusted refs only as data, and do not check them out or run their scripts on the host. "+
 				"A separate checkout consumed only as data may set data-only: true as a self-attested acknowledgement (not enforced isolation). "+
 				"For PR-head work, use compiler-managed automatic PR checkout so trusted agent configuration is restored.",
-			checkoutStepName(entry.key),
-			entry.ref,
+			checkoutStepName(entry.Target),
+			entry.Ref,
 		)
 		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 		return

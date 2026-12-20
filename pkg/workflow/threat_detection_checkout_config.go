@@ -26,7 +26,7 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 	}
 	manager := NewCheckoutManager(data.Checkout.Entries)
 	var entries []detectionCheckout
-	nextIndex := len(manager.ordered)
+	nextIndex := len(manager.merged.Ordered)
 	addAuthored := func(section string) error {
 		authored, err := detectionAuthoredCheckouts(section, nextIndex)
 		entries = append(entries, authored...)
@@ -43,12 +43,12 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 			entry = &resolvedCheckout{}
 			nextIndex++
 		} else {
-			index = manager.defaultCheckoutIndex(entry)
+			index = manager.merged.DefaultIndex
 		}
 		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
-	for index, entry := range manager.ordered {
-		if !entry.isDefault() {
+	for index, entry := range manager.merged.Ordered {
+		if !entry.IsDefault() {
 			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", index), index: index, entry: entry})
 		}
 	}
@@ -63,12 +63,12 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 		// Work on a copy: detection overrides must never affect capture, agent
 		// authentication, or the safe-output checkout manager.
 		entry := *checkout.entry
-		if entry.detectionToken != "" || entry.detectionApp != nil {
-			entry.token, entry.githubApp = entry.detectionToken, entry.detectionApp
+		if entry.DetectionToken != "" || entry.DetectionApp != nil {
+			entry.Token, entry.GitHubApp = entry.DetectionToken, entry.DetectionApp
 		}
 		checkout.entry = &entry
-		values := []string{checkout.entry.token}
-		if app := checkout.entry.githubApp; app != nil {
+		values := []string{checkout.entry.Token}
+		if app := checkout.entry.GitHubApp; app != nil {
 			values = append(values, app.AppID, app.PrivateKey, app.Owner)
 			values = append(values, app.Repositories...)
 		}
