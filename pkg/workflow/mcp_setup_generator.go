@@ -121,7 +121,7 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 
 	// Collect all Docker images that will be used and generate download step
 	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
-	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
+	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData), authoritativeMicroVMProbeImage(dockerRun, pins))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
 	// Codex with AWF firewall enabled requires MCP config generation to set its OpenAI proxy

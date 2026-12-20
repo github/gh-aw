@@ -2150,6 +2150,11 @@
       "digest": "sha256:313da2651139151bbfd9f5b575b2d81b074282b9ad8c71b5f71fb71b4966ce3f",
       "pinned_image": "grafana/mcp-grafana:2.4.0-alpine@sha256:313da2651139151bbfd9f5b575b2d81b074282b9ad8c71b5f71fb71b4966ce3f"
     },
+    "mirror.gcr.io/library/busybox:latest": {
+      "image": "mirror.gcr.io/library/busybox:latest",
+      "digest": "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+      "pinned_image": "mirror.gcr.io/library/busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+    },
     "node:lts-alpine": {
       "image": "node:lts-alpine",
       "digest": "sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33",

@@ -51,8 +51,20 @@ describe("Claim memory RPC transport", () => {
 
   it("surfaces persistent SIGPIPE after three attempts", async () => {
     const inputs = [];
-    await expect(execute(Array(3).fill({ signal: "SIGPIPE" }), inputs, { "base-revision": "a".repeat(40) })).rejects.toThrow("signal SIGPIPE");
+    await expect(execute(Array(3).fill({ signal: "SIGPIPE" }), inputs)).rejects.toThrow("signal SIGPIPE");
     expect(inputs).toHaveLength(3);
+  });
+
+  it("does not retry SIGPIPE from a killed child", async () => {
+    const inputs = [];
+    await expect(execute([{ signal: "SIGPIPE", killed: true }], inputs)).rejects.toThrow("signal SIGPIPE");
+    expect(inputs).toHaveLength(1);
+  });
+
+  it("does not retry SIGPIPE for a non-memory git-tree adapter", async () => {
+    const inputs = [];
+    await expect(execute([{ signal: "SIGPIPE" }], inputs, { "base-revision": "a".repeat(40) })).rejects.toThrow("signal SIGPIPE");
+    expect(inputs).toHaveLength(1);
   });
 
   it.each([

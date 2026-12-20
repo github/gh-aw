@@ -15,7 +15,7 @@ import (
 
 var dockerLog = logger.New("workflow:docker")
 
-const defaultMicroVMProbeImage = "busybox:latest"
+const defaultMicroVMProbeImage = "mirror.gcr.io/library/busybox:latest"
 
 // collectDockerImages collects all Docker images used in MCP configurations.
 // When container pins are available (embedded or in the compiler's action cache),
@@ -39,12 +39,12 @@ func collectDockerImagesWithInventory(tools map[string]any, workflowData *Workfl
 func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
+	var authoritativeProbeImages []string
 	var authoritativeAWFImages []string
 	authoritativeAWFImageSet := make(map[string]struct{})
 
 	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
-		images = append(images, defaultMicroVMProbeImage)
-		imageSet[defaultMicroVMProbeImage] = struct{}{}
+		authoritativeProbeImages = append(authoritativeProbeImages, defaultMicroVMProbeImage)
 	}
 
 	// Check for GitHub tool (uses Docker image)
@@ -212,6 +212,11 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	// Each pinned ref replaces the bare tag with "tag@sha256:…" so that the pull
 	// is bound to a specific immutable manifest and not just to a mutable tag.
 	pinnedImages, imagePins := applyContainerPinsWithPins(images, workflowData, pins)
+	// The DinD probe is compiler-owned and uses its pinned mirror regardless of
+	// workflow mappings that apply to other container images.
+	probeImages, probePins := applyContainerPinsWithPins(authoritativeProbeImages, nil, pins)
+	pinnedImages = mergeDockerImages(pinnedImages, probeImages)
+	imagePins = mergeDockerImagePins(imagePins, probePins)
 
 	// Closed AWF manifest references are already literal digest pins and must
 	// remain unchanged. Keep them separate from normal image mapping so a non-AWF
@@ -340,17 +345,38 @@ func dockerImagePullPolicy(data *WorkflowData) string {
 	return string(data.Sandbox.DockerImagePullPolicy)
 }
 
+func authoritativeMicroVMProbeImage(input engineInput, pins actionPinServices) string {
+	if !isCloudHypervisorRuntime(input) && !isNVXRuntime(input) {
+		return ""
+	}
+	images, _ := applyContainerPinsWithPins([]string{defaultMicroVMProbeImage}, nil, pins)
+	if len(images) == 0 {
+		return ""
+	}
+	return images[0]
+}
+
 // generateDownloadDockerImagesStep generates the step to download Docker images
-func generateDownloadDockerImagesStep(yaml *strings.Builder, dockerImages []string, pullPolicy string) {
+func generateDownloadDockerImagesStep(yaml *strings.Builder, dockerImages []string, pullPolicy string, probeImage ...string) {
 	if len(dockerImages) == 0 {
 		return
 	}
 
 	yaml.WriteString("      - name: Download container images\n")
-	if pullPolicy == "always" || pullPolicy == "never" {
-		yaml.WriteString("        env:\n          GH_AW_DOCKER_IMAGE_PULL_POLICY: ")
-		yaml.WriteString(pullPolicy)
-		yaml.WriteString("\n")
+	busyboxProbe := ""
+	if len(probeImage) > 0 {
+		busyboxProbe = probeImage[0]
+	}
+	if pullPolicy == "always" || pullPolicy == "never" || busyboxProbe != "" {
+		yaml.WriteString("        env:\n")
+		if pullPolicy == "always" || pullPolicy == "never" {
+			yaml.WriteString("          GH_AW_DOCKER_IMAGE_PULL_POLICY: ")
+			yaml.WriteString(pullPolicy)
+			yaml.WriteString("\n")
+		}
+		if busyboxProbe != "" {
+			writeYAMLEnv(yaml, "          ", "GH_AW_BUSYBOX_PROBE_IMAGE", busyboxProbe)
+		}
 	}
 	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh\"")
 	for _, image := range dockerImages {

@@ -138,7 +138,14 @@ async function rpcAsync(op, request, { client, env = {} } = {}) {
   // Memory publication rechecks Claim authorization and cannot overwrite a Claim branch.
   /** @type {Record<string, any> | undefined} */
   const adapter = request.adapter && typeof request.adapter === "object" ? request.adapter : undefined;
-  const retryPipe = op === "effect.execute" && request.kind === "git_tree" && adapter?.mode === "script" && adapter["field-map"]?.files === "files" && !adapter["git-tree"]?.["pull-request"];
+  const retryPipe =
+    op === "effect.execute" &&
+    request.kind === "git_tree" &&
+    adapter?.mode === "script" &&
+    adapter["field-map"]?.files === "files" &&
+    typeof adapter["git-tree"]?.["orphan-memory-path"] === "string" &&
+    adapter["git-tree"]["orphan-memory-path"].length > 0 &&
+    !adapter["git-tree"]?.["pull-request"];
   for (let attempt = 0; ; attempt++) {
     const pending = execFileAsync(cliPath(), ["work-queue", "rpc", op], {
       env: childEnv,
@@ -157,7 +164,7 @@ async function rpcAsync(op, request, { client, env = {} } = {}) {
       result = await pending;
     } catch (error) {
       if (typeof error?.stderr === "string" && error.stderr) process.stderr.write(error.stderr);
-      if (retryPipe && attempt < 2 && (error?.signal === "SIGPIPE" || (!error?.signal && (error?.code === "EPIPE" || writeError?.code === "EPIPE")))) {
+      if (retryPipe && !error?.killed && attempt < 2 && (error?.signal === "SIGPIPE" || (!error?.signal && (error?.code === "EPIPE" || writeError?.code === "EPIPE")))) {
         const delay = 250 * 2 ** attempt;
         await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay));
         continue;

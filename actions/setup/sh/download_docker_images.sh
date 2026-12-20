@@ -25,6 +25,106 @@ set +o histexpand
 
 set -euo pipefail
 
+declare -a planned_aliases=()
+declare -a planned_alias_digests=()
+declare -a planned_alias_sources=()
+
+canonical_docker_alias() {
+  local alias="$1"
+  case "$alias" in
+    busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    busybox:*)
+      printf '%s\n' "docker.io/library/$alias"
+      ;;
+    library/busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    library/busybox:*)
+      printf '%s\n' "docker.io/$alias"
+      ;;
+    docker.io/busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    docker.io/busybox:*)
+      printf '%s\n' "docker.io/library/busybox${alias#docker.io/busybox}"
+      ;;
+    docker.io/library/busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    docker.io/library/busybox:*)
+      printf '%s\n' "$alias"
+      ;;
+    index.docker.io/busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    index.docker.io/busybox:*)
+      printf '%s\n' "docker.io/library/busybox${alias#index.docker.io/busybox}"
+      ;;
+    index.docker.io/library/busybox)
+      printf '%s\n' "docker.io/library/busybox:latest"
+      ;;
+    index.docker.io/library/busybox:*)
+      printf '%s\n' "docker.io/${alias#index.docker.io/}"
+      ;;
+    *)
+      printf '%s\n' "$alias"
+      ;;
+  esac
+}
+
+register_image_alias() {
+  local alias
+  alias="$(canonical_docker_alias "$1")"
+  local digest="$2"
+  local source="$3"
+  local index
+
+  for index in "${!planned_aliases[@]}"; do
+    if [[ "${planned_aliases[$index]}" == "$alias" ]]; then
+      if [[ "${planned_alias_digests[$index]}" != "$digest" ]]; then
+        echo "Conflicting digests requested for alias $alias: ${planned_alias_sources[$index]} and $source" >&2
+        return 1
+      fi
+      return 0
+    fi
+  done
+
+  planned_aliases+=("$alias")
+  planned_alias_digests+=("$digest")
+  planned_alias_sources+=("$source")
+}
+
+register_probe_alias() {
+  local image="$1"
+  local digest="$2"
+  if [[ -n "${GH_AW_BUSYBOX_PROBE_IMAGE:-}" && "$image" == "$GH_AW_BUSYBOX_PROBE_IMAGE" ]]; then
+    register_image_alias "busybox:latest" "$digest" "$image"
+  fi
+}
+
+preflight_image_aliases() {
+  local image base digest alias
+  for image in "$@"; do
+    digest=""
+    base="$image"
+    if [[ "$image" == *@sha256:* ]]; then
+      base="${image%%@sha256:*}"
+      digest="${image##*@sha256:}"
+      if [[ "$base" =~ :[^/]+$ ]]; then
+        alias="$base"
+      else
+        alias="${base}:latest"
+      fi
+    else
+      alias="$image"
+    fi
+    register_image_alias "$alias" "$digest" "$image"
+    register_probe_alias "$image" "$digest"
+  done
+}
+
 case "${GH_AW_DOCKER_IMAGE_PULL_POLICY-always}" in
   always) ;;
   never)
@@ -33,7 +133,6 @@ case "${GH_AW_DOCKER_IMAGE_PULL_POLICY-always}" in
       exit 1
     fi
 
-    declare -A alias_digests=()
     declare -a aliases=()
     declare -a expected_digests=()
     for image in "$@"; do
@@ -54,11 +153,8 @@ case "${GH_AW_DOCKER_IMAGE_PULL_POLICY-always}" in
         exit 1
       fi
       alias="${repository}:${tag}"
-      if [[ -v alias_digests["$alias"] && "${alias_digests[$alias]}" != "$digest" ]]; then
-        echo "Conflicting digests requested for alias $alias" >&2
-        exit 1
-      fi
-      alias_digests["$alias"]="$digest"
+      register_image_alias "$alias" "$digest" "$image"
+      register_probe_alias "$image" "$digest"
       aliases+=("$alias")
       expected_digests+=("${repository}@sha256:${digest}")
     done
@@ -91,8 +187,11 @@ case "${GH_AW_DOCKER_IMAGE_PULL_POLICY-always}" in
         echo "Local-only image tagging failed: $image" >&2
         exit 1
       fi
-      if [[ "${aliases[$index]}" == mirror.gcr.io/library/busybox:latest ]]; then
-        timeout 30s docker tag "$image" busybox:latest
+      if [[ -n "${GH_AW_BUSYBOX_PROBE_IMAGE:-}" && "$image" == "$GH_AW_BUSYBOX_PROBE_IMAGE" ]]; then
+        if ! timeout 30s docker tag "$image" busybox:latest; then
+          echo "Local-only BusyBox probe alias tagging failed: $image" >&2
+          exit 1
+        fi
       fi
       index=$((index + 1))
     done
@@ -110,11 +209,6 @@ docker_pull_with_retry() {
   local image="$1"
   local max_attempts=3
   local wait_time=5
-  # Keep the compiled digest but avoid Docker Hub's anonymous pull quota.
-  if [[ "$image" == busybox:latest@sha256:* ]]; then
-    image="mirror.gcr.io/library/$image"
-  fi
-  
   for attempt in $(seq 1 $max_attempts); do
     echo "Attempt $attempt of $max_attempts: Pulling $image..."
     
@@ -127,9 +221,11 @@ docker_pull_with_retry() {
       # resolve the image locally under --pull-never/--skip-pull semantics.
       local tag_ref="$image"
       local base_ref="$image"
-      # AWF's dind-probe uses --pull=never busybox:latest, even for mirrored pins.
-      if [[ "$image" == mirror.gcr.io/library/busybox:latest@sha256:* ]]; then
-        docker tag "$image" busybox:latest || return 1
+      if [[ -n "${GH_AW_BUSYBOX_PROBE_IMAGE:-}" && "$image" == "$GH_AW_BUSYBOX_PROBE_IMAGE" ]]; then
+        if ! timeout 30s docker tag "$image" busybox:latest; then
+          echo "BusyBox probe alias tagging failed: $image" >&2
+          return 1
+        fi
       fi
       if [[ "$image" == *"@sha256:"* ]]; then
         base_ref="${image%%@sha256:*}"
@@ -186,6 +282,7 @@ docker_pull_with_retry() {
 export -f docker_pull_with_retry
 
 # Pull images with controlled parallelism using xargs
+preflight_image_aliases "$@"
 echo "Starting download of ${#@} image(s) with max 4 concurrent downloads..."
 printf '%s\n' "$@" | xargs -P 4 -I {} bash -c 'docker_pull_with_retry "$@"' _ {}
 
