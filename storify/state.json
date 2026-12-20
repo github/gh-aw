@@ -1,19 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-18T07:52:38Z",
-    "end": "2026-12-19T07:52:38Z",
-    "coverage": "Partial: 252 cached records, including the in-progress Storify run, span 2026-12-19T01:38:19Z through 07:52:38Z. Collector hit count limit; continuation 2026-12-18T07:55:37Z to 2026-12-19T01:30:34Z before 50426519093 was not fetched. Earlier window and gap before earliest cached record are not fully represented; some outcomes finalized after window end."
+    "start": "2026-12-19T07:52:43Z",
+    "end": "2026-12-20T07:52:43Z",
+    "coverage": "Partial: 380 cached run records created 2026-12-19T20:10:27Z to 2026-12-20T07:50:46Z. Count-limited continuation 2026-12-19T07:56:24Z to 20:05:34Z before 50534112659 not fetched; earliest window and intervening gaps not fully observed. Some outcomes updated after window end."
   },
   "key_themes": [
-    "Permissions package review fan-out followed human-authored requirements; PR #90311 merged with incomplete security review and two failed workflows.",
-    "Seven Scooby dispatcher runs and seven smoke workers repeated distinct queue-related step failures; prior tracker #89617 remains open.",
-    "Step Name Alignment again failed GitHub App token generation after a successful agent.",
-    "Count-limited cached collection leaves most of window unobserved."
+    "PR #90679 review fan-out led to reported human fixes and merge; full review and merged-head validation remain uncertain.",
+    "12 Scooby and 7 smoke worker runs repeat distinct queue boundary failures; 23 runs across 8 workflows failed post-build.",
+    "Step Name Alignment downstream token generation failed again.",
+    "Count-limited collection leaves much of the window unobserved."
   ],
   "carry_forward_questions": [
-    "Did PR #90311 receive complete security and merged-head validation?",
-    "What caused the dispatcher and smoke queue failures, and are they related?",
-    "Did claim finalization recover, and what is the current state of #89617?",
+    "Did PR #90679 receive complete security review and merged-head validation?",
+    "Were recurring queue and post-build failures repaired and are they related?",
     "Did Step Name Alignment publication recover?"
   ]
 }
