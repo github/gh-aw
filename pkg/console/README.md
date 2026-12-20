@@ -1,4 +1,4 @@
-# Console Package
+# console Package
 
 > Terminal UI formatting, rendering, and interactive console helpers for `gh-aw`.
 
