@@ -3,12 +3,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 func TestVersionField(t *testing.T) {

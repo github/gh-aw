@@ -26,12 +26,12 @@ package workflow
 
 import (
 	"errors"
-	"github.com/github/gh-aw/pkg/validationerror"
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/goccy/go-yaml"
 )
 

@@ -23,7 +23,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"slices"
 	"strings"
 
@@ -31,6 +30,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var copilotEngineToolsLog = logger.New("workflow:copilot_engine_tools")

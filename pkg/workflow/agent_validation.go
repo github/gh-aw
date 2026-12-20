@@ -51,7 +51,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +59,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"github.com/goccy/go-yaml"
 )
 

@@ -38,7 +38,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -47,6 +46,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")

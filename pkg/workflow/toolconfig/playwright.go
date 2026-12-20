@@ -2,11 +2,12 @@ package toolconfig
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
-	"strconv"
-	"strings"
 )
 
 // Playwright converts raw playwright tool configuration to model.PlaywrightToolConfig

@@ -24,11 +24,11 @@ package workflow
 //	  playwright:
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var playwrightCLILog = logger.New("workflow:playwright_cli")

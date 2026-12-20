@@ -3,9 +3,10 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 func TestGitHubLockdownField(t *testing.T) {

@@ -2,6 +2,8 @@ package toolconfig
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/typeutil"
@@ -9,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
-	"strings"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")

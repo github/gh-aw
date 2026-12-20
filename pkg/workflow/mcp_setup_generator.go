@@ -68,13 +68,13 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")

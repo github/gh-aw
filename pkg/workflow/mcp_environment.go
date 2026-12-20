@@ -47,7 +47,6 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 	"maps"
 	"slices"
 	"strconv"
@@ -57,6 +56,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/github/gh-aw/pkg/workflow/toolconfig"
 )
 
 var mcpEnvironmentLog = logger.New("workflow:mcp_environment")
