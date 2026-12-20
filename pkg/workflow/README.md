@@ -172,7 +172,7 @@ compiler notices and the feature lookup API.
 | `runtimes.Config` | struct | Runtime versions, owned by `feature/runtimes`. |
 | `model.Permissions` | struct | GitHub Actions and GitHub App permissions, owned by `model`. |
 | `CheckoutConfig` | struct | Parsed `checkout:` entry controlling repository/ref/path/auth/fetch behavior for generated checkout steps |
-| `CheckoutManager` | struct | Merges and resolves one or more `checkout:` entries into deterministic checkout-step plans |
+| `CheckoutManager` | struct | Prepares job-specific checkout steps and credentials from merged requests |
 | `observability.Config` | struct | OTLP configuration, owned by `feature/observability`. |
 | `EngineConfig` | struct | Parsed `engine:` frontmatter block — see [Engine Configuration Fields](#engine-configuration-fields) |
 | `EngineAuthConfig` | struct | Engine-level auth config (`engine.auth.*` → `AWF_AUTH_*` env vars for API proxy) |
@@ -185,7 +185,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 
 - `github-app` changes the authentication used by the generated `actions/checkout` step itself.
 - `safe-outputs-github-app` mints a GitHub App token only for later `safe_outputs` git operations (fetch/push) against the checkout target; it does **not** change activation or agent-job checkout authentication.
-- `CheckoutManager` merges compatible checkout requests, unions sparse-checkout patterns, deduplicates overlapping repo/ref pairs, and tracks whether any checkout requires GitHub App token minting for later safe_outputs operations.
+- The [checkout package](feature/checkout/README.md) merges compatible requests. Use the same merged result for default and current checkout lookups and external root detection. Prepare a separate `CheckoutManager` for each job that renders steps or configures credentials.
 
 #### Engine Configuration Fields
 

@@ -23,9 +23,9 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 		return ""
 	}
 
-	checkoutMgr := NewCheckoutManager(data.Checkout.Entries)
+	merged := data.Checkout.Merge()
 	var repository string
-	for _, entry := range checkoutMgr.merged.Ordered {
+	for _, entry := range merged.Ordered {
 		if entry.Repository == "" {
 			continue
 		}

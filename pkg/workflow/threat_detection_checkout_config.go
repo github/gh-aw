@@ -24,9 +24,9 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 	if err != nil {
 		return nil, err
 	}
-	manager := NewCheckoutManager(data.Checkout.Entries)
+	merged := data.Checkout.Merge()
 	var entries []detectionCheckout
-	nextIndex := len(manager.merged.Ordered)
+	nextIndex := len(merged.Ordered)
 	addAuthored := func(section string) error {
 		authored, err := detectionAuthoredCheckouts(section, nextIndex)
 		entries = append(entries, authored...)
@@ -37,17 +37,17 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 		return nil, err
 	}
 	if c.shouldAddCheckoutStep(data) {
-		entry := manager.GetDefaultCheckoutOverride()
+		entry := merged.Default()
 		index := nextIndex
 		if entry == nil {
 			entry = &resolvedCheckout{}
 			nextIndex++
 		} else {
-			index = manager.merged.DefaultIndex
+			index = merged.DefaultIndex
 		}
 		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
-	for index, entry := range manager.merged.Ordered {
+	for index, entry := range merged.Ordered {
 		if !entry.IsDefault() {
 			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", index), index: index, entry: entry})
 		}

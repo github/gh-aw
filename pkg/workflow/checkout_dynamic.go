@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"strconv"
 	"strings"
 
@@ -48,7 +49,7 @@ func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynam
 
 func dynamicCheckoutFailureOutput(configs []*CheckoutConfig) string {
 	var outputs []string
-	for index, entry := range NewCheckoutManager(configs).merged.Ordered {
+	for index, entry := range checkout.Merge(configs).Ordered {
 		if entry.Multi {
 			outputs = append(outputs, fmt.Sprintf("steps.checkout-validate-%d.outputs.checkout_error", index))
 		}

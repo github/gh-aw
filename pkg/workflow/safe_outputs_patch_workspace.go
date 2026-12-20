@@ -5,30 +5,18 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var patchWorkspaceLog = logger.New("workflow:safe_outputs_patch_workspace")
 
-func injectCurrentCheckoutPatchWorkspacePath(handlerName string, handlerCfg map[string]any, data *WorkflowData) {
-	if handlerCfg == nil || data == nil {
-		return
-	}
-	if handlerName != "create_pull_request" && handlerName != "push_to_pull_request_branch" {
-		return
-	}
-
-	checkoutManager := NewCheckoutManager(data.Checkout.Entries)
-	currentPath := normalizeCurrentCheckoutPatchPath(checkoutManager.GetCurrentCheckoutPath())
+func injectCurrentCheckoutPatchWorkspacePath(handlerName string, handlerCfg map[string]any, targetRepo string, workspace checkout.Workspace) {
+	currentPath := normalizeCurrentCheckoutPatchPath(workspace.CurrentPath)
 	if currentPath == "" {
 		patchWorkspaceLog.Printf("No current checkout path resolved for handler=%s; skipping workspace patch injection", handlerName)
 		return
 	}
-	currentRepo := strings.TrimSpace(checkoutManager.GetCurrentRepository())
-
-	targetRepo := ""
-	if value, ok := handlerCfg["target-repo"].(string); ok {
-		targetRepo = strings.TrimSpace(value)
-	}
+	currentRepo := strings.TrimSpace(workspace.CurrentRepository)
 	// Skip for wildcard and explicitly different repositories.
 	if targetRepo == "*" {
 		patchWorkspaceLog.Printf("Skipping workspace patch injection for handler=%s: target-repo is wildcard", handlerName)
@@ -87,7 +75,8 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 	if value, ok := handlerCfg["target-repo"].(string); ok {
 		targetRepo = strings.TrimSpace(value)
 	}
-	// Build the checkout mapping from checkout: configs
+	checkouts := NewCheckoutManager(data.Checkout.Entries)
+	injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerCfg, targetRepo, checkouts.merged.Workspace())
 	mapping := make(map[string]string)
 	if targetRepo == "*" {
 		for _, cfg := range data.Checkout.Entries {
@@ -104,7 +93,6 @@ func injectCheckoutMapping(handlerName string, handlerCfg map[string]any, data *
 	}
 	// Use the very same checkout selected for the scoped write credential,
 	// including when multiple paths contain the destination repository.
-	checkouts := NewCheckoutManager(data.Checkout.Entries)
 	checkouts.resolveUnsignedCheckoutPushes(data.SafeOutputs)
 	scopedMapping := make(map[string]string)
 	for index, repo := range checkouts.unsignedPushRepositories {

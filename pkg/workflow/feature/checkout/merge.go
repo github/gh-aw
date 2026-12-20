@@ -51,6 +51,60 @@ type Merged struct {
 	DefaultIndex int
 }
 
+// Merge uses the entries as they stand after compile-local defaults.
+func (r Resolved) Merge() Merged { return Merge(r.Entries) }
+
+// Default returns the selected workspace override, not necessarily the current checkout.
+func (m Merged) Default() *Effective {
+	if m.DefaultIndex < 0 || m.DefaultIndex >= len(m.Ordered) {
+		return nil
+	}
+	return m.Ordered[m.DefaultIndex]
+}
+
+// Workspace distinguishes an explicit current checkout at root from no selection.
+type Workspace struct {
+	HasCurrent        bool
+	CurrentPath       string
+	CurrentRepository string
+	RootRepository    string
+	HasExternalRoot   bool
+}
+
+// Workspace reports the first current selection and the last external root in step order.
+func (m Merged) Workspace() Workspace {
+	w := Workspace{RootRepository: "${{ github.repository }}"}
+	if override := m.Default(); override != nil && override.Wiki {
+		w.RootRepository = override.RepositoryName()
+	}
+	for _, entry := range m.Ordered {
+		if entry.Repository != "" && entry.Path == "" {
+			w.RootRepository = entry.RepositoryName()
+			w.HasExternalRoot = true
+		}
+		if entry.Current && !w.HasCurrent {
+			w.HasCurrent = true
+			w.CurrentRepository = entry.RepositoryName()
+			w.CurrentPath = strings.TrimSpace(strings.TrimPrefix(entry.Path, "./"))
+			if w.CurrentPath == "." {
+				w.CurrentPath = ""
+			}
+		}
+	}
+	return w
+}
+
+// RepositoryName preserves an implicit workflow repository except when naming its wiki.
+func (t Target) RepositoryName() string {
+	if !t.Wiki || strings.HasSuffix(t.Repository, ".wiki") {
+		return t.Repository
+	}
+	if t.Repository == "" {
+		return "${{ github.repository }}.wiki"
+	}
+	return t.Repository + ".wiki"
+}
+
 // Merge runs after the compiler applies per-request app and path defaults.
 // Resolve keeps the original declaration order for validation and trust checks.
 func Merge(entries []*Entry) Merged {

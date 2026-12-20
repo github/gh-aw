@@ -12,21 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-// wikiRepository returns the effective repository string for a wiki checkout.
-// GitHub wiki repositories are accessible as "{owner}/{repo}.wiki".
-// When the repository is empty (default current repo), returns "${{ github.repository }}.wiki".
-// If the repository already ends with ".wiki" it is returned unchanged to prevent double-suffixing.
-func wikiRepository(repository string) string {
-	if repository == "" {
-		checkoutManagerLog.Print("Wiki checkout using default current repository")
-		return "${{ github.repository }}.wiki"
-	}
-	if strings.HasSuffix(repository, ".wiki") {
-		return repository
-	}
-	return repository + ".wiki"
-}
-
 // GenerateCheckoutAppTokenSteps generates GitHub App token minting steps for all
 // checkout entries that use app authentication. Each app-authenticated checkout
 // gets its own minting step with a unique step ID, so the minted token can be
@@ -410,7 +395,7 @@ func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemote
 	persistedPaths := cm.unsignedPushCheckoutPaths()
 	persistedPathEnv := formatYAMLEnv("          ", "GH_AW_GIT_PERSISTED_CREDENTIAL_PATHS", strings.Join(persistedPaths, "\n"))
 	subRepos := cm.credentialSubrepositories()
-	rootCandidates := cm.runtimeRootCandidates()
+	rootCandidates := runtimeRootCandidates(cm.merged)
 	if len(subRepos) == 0 && len(rootCandidates) == 0 {
 		steps := []string{
 			"      - name: Configure Git credentials\n",
@@ -525,11 +510,8 @@ func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentials
 
 	fmt.Fprintf(&sb, "          persist-credentials: %t\n", keepCredentialsForPush || entry.CleanCreds)
 
-	if entry.Wiki {
-		// Wiki checkout: use "{repository}.wiki" as the effective repository.
-		fmt.Fprintf(&sb, "          repository: %s\n", wikiRepository(entry.Repository))
-	} else if entry.Repository != "" {
-		fmt.Fprintf(&sb, "          repository: %s\n", entry.Repository)
+	if repo := entry.RepositoryName(); repo != "" {
+		fmt.Fprintf(&sb, "          repository: %s\n", repo)
 	}
 	if entry.Ref != "" {
 		writeCheckoutRef(&sb, entry.Ref)

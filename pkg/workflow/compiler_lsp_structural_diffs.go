@@ -77,7 +77,7 @@ func (c *compilerInputs) generateStructuralSnapshotStep(yaml *strings.Builder, d
 	if len(filtersJSON) > 0 {
 		yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_DIFF_FILES", string(filtersJSON)))
 	}
-	currentPath := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.Checkout.Entries).GetCurrentCheckoutPath())
+	currentPath := normalizeCurrentCheckoutPatchPath(data.Checkout.Merge().Workspace().CurrentPath)
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_CHECKOUT", currentPath))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")

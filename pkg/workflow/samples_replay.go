@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"maps"
 	"slices"
 	"strconv"
@@ -199,9 +200,8 @@ func collectSampleRepoTokens(configs []*CheckoutConfig) map[string]string {
 	if len(configs) == 0 {
 		return nil
 	}
-	cm := NewCheckoutManager(configs)
 	tokens := make(map[string]string)
-	for i, entry := range cm.merged.Ordered {
+	for i, entry := range checkout.Merge(configs).Ordered {
 		repo := entry.Repository
 		if repo == "" {
 			// The repo slug is unknown at compile time; emit a GitHub Actions

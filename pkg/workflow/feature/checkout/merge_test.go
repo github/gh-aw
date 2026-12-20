@@ -10,6 +10,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestWorkspace(t *testing.T) {
+	empty := Merge(nil)
+	assert.Nil(t, empty.Default())
+	assert.Equal(t, Workspace{RootRepository: "${{ github.repository }}"}, empty.Workspace())
+
+	merged := Merge([]*Entry{
+		{Wiki: true}, {}, {Repository: "org/first", Path: "."},
+		{Repository: "org/docs.wiki", Wiki: true, Path: "./src"},
+		{Repository: "org/docs", Wiki: true, Path: "./src", Current: true},
+		{Repository: "org/last", Path: "."},
+	})
+	assert.Same(t, merged.Ordered[1], merged.Default())
+	assert.Equal(t, Workspace{
+		HasCurrent: true, CurrentRepository: "org/docs.wiki", CurrentPath: "src",
+		HasExternalRoot: true, RootRepository: "org/last",
+	}, merged.Workspace())
+
+	root := Merge([]*Entry{{Current: true, Path: "."}})
+	assert.Equal(t, Workspace{HasCurrent: true, RootRepository: "${{ github.repository }}"}, root.Workspace())
+	wiki := Merge([]*Entry{{Current: true, Wiki: true}})
+	assert.Equal(t, "${{ github.repository }}.wiki", wiki.Workspace().CurrentRepository)
+	assert.Equal(t, "${{ github.repository }}.wiki", wiki.Workspace().RootRepository)
+	explicit := Resolved{SkipDefault: true, Entries: []*Entry{{Repository: "org/other", Path: "./src", Current: true}}}.Merge()
+	assert.Nil(t, explicit.Default())
+	assert.Equal(t, Workspace{
+		HasCurrent: true, CurrentPath: "src", CurrentRepository: "org/other",
+		RootRepository: "${{ github.repository }}",
+	}, explicit.Workspace())
+}
+
 // TestDeeperFetchDepth tests the fetch-depth comparison logic.
 func TestDeeperFetchDepth(t *testing.T) {
 	ptr := func(n int) *int { return &n }

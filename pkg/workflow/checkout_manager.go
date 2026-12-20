@@ -156,10 +156,7 @@ func (cm *CheckoutManager) SetDynamicPushToken(token string) {
 
 // GetDefaultCheckoutOverride returns the selected workspace override, if any.
 func (cm *CheckoutManager) GetDefaultCheckoutOverride() *resolvedCheckout {
-	if len(cm.merged.Ordered) == 0 || cm.merged.DefaultIndex < 0 {
-		return nil
-	}
-	return cm.merged.Ordered[cm.merged.DefaultIndex]
+	return cm.merged.Default()
 }
 
 // HasAppAuth returns true if any checkout entry uses GitHub App authentication.
@@ -253,15 +250,7 @@ func (c *compilerInputs) resolveCheckoutAppTokenPermissions(data *WorkflowData) 
 // string when no current checkout is configured or when a non-wiki current
 // checkout targets the workflow repository.
 func (cm *CheckoutManager) GetCurrentRepository() string {
-	for _, entry := range cm.merged.Ordered {
-		if entry.Current {
-			if entry.Wiki {
-				return wikiRepository(entry.Repository)
-			}
-			return entry.Repository
-		}
-	}
-	return ""
+	return cm.merged.Workspace().CurrentRepository
 }
 
 // GetCurrentCheckoutPath returns the current checkout path after trimming
@@ -269,17 +258,7 @@ func (cm *CheckoutManager) GetCurrentRepository() string {
 // current checkout is configured or when the current checkout is at workspace
 // root.
 func (cm *CheckoutManager) GetCurrentCheckoutPath() string {
-	for _, entry := range cm.merged.Ordered {
-		if !entry.Current {
-			continue
-		}
-		path := strings.TrimSpace(strings.TrimPrefix(entry.Path, "./"))
-		if path == "." || path == "" {
-			return ""
-		}
-		return path
-	}
-	return ""
+	return cm.merged.Workspace().CurrentPath
 }
 
 // HasExternalRootCheckout returns true if any checkout entry targets an external
@@ -289,10 +268,5 @@ func (cm *CheckoutManager) GetCurrentCheckoutPath() string {
 // In dev mode, a "Restore actions folder" step must be added after such checkouts so
 // the runner's post-step for the Setup Scripts action can find action.yml.
 func (cm *CheckoutManager) HasExternalRootCheckout() bool {
-	for _, entry := range cm.merged.Ordered {
-		if entry.Repository != "" && entry.Path == "" {
-			return true
-		}
-	}
-	return false
+	return cm.merged.Workspace().HasExternalRoot
 }

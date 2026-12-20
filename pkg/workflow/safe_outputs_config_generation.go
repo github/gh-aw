@@ -119,7 +119,6 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 	}
 	for handlerName, settings := range safeoutputs.RuntimeSettings(data.SafeOutputs) {
 		handlerCfg := protection.AgentHandler(handlerName, settings, data.SafeOutputs)
-		injectCurrentCheckoutPatchWorkspacePath(handlerName, handlerCfg, data)
 		injectCheckoutMapping(handlerName, handlerCfg, data)
 		safeOutputsConfig[handlerName] = handlerCfg
 	}
