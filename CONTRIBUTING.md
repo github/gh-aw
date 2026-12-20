@@ -456,6 +456,14 @@ This structure is useful context when writing your agentic plan, so the core tea
 └── Makefile             # Build automation (agent uses this)
 ```
 
+### Checkout replay
+
+Keep declared credentials, including `detection-github-token` and
+`detection-github-app`, on the checkout request. Threat detection selects its
+credentials on a copy. Pass recorded repository lists and the sparse cone mode
+from authored checkout steps only when rendering replay. Neither should affect
+the agent or trusted publishing jobs.
+
 ### Workflow triggers
 
 Use `triggers.Summarize` on frontmatter for facts about what the author

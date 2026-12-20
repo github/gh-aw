@@ -17,21 +17,24 @@ func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, ge
 		index, getActionPin("actions/github-script"), env.String())
 }
 
-func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string, getActionPin func(string) string) []string {
-	return generateDynamicCheckoutStepsWithVerification(entry, index, keepCredentials, pushToken, getActionPin, false)
+type dynamicCheckoutOptions struct {
+	keepCredentials bool
+	pushToken       string
+	verifyRemote    bool
+	detectionState  string
 }
 
-func generateDynamicCheckoutStepsWithVerification(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string, getActionPin func(string) string, verifyRemote bool) []string {
-	env := buildDynamicCheckoutEnvironment(entry, index, keepCredentials, pushToken, getActionPin)
+func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) []string {
+	env := buildDynamicCheckoutEnvironment(entry, index, opts, getActionPin)
 	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, getActionPin)
 	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, index, env)
 	finishEnv := env
-	if verifyRemote {
+	if opts.verifyRemote {
 		finishEnv += formatYAMLEnv("          ", "GH_AW_DYNAMIC_VERIFY_REMOTE", "true")
 	}
 	finish := buildDynamicCheckoutScriptStep("Finalize runtime checkouts", "finish",
-		fmt.Sprintf("await finish({ cleanCredentials: %t });", !keepCredentials), index, finishEnv, getActionPin)
-	if entry.detectionState != "" {
+		fmt.Sprintf("await finish({ cleanCredentials: %t });", !opts.keepCredentials), index, finishEnv, getActionPin)
+	if opts.detectionState != "" {
 		// Detection tolerates preparation errors. Never run a local action (or
 		// consume its plan) unless this job successfully created it itself.
 		prepared := &conditions.ExpressionNode{Expression: fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)}
@@ -39,7 +42,7 @@ func generateDynamicCheckoutStepsWithVerification(entry *resolvedCheckout, index
 		finish = injectStepCondition([]string{finish}, prepared)[0]
 	}
 	steps := []string{prepare, checkout}
-	if entry.cleanCreds && !keepCredentials {
+	if entry.cleanCreds && !opts.keepCredentials {
 		steps = append(steps, generateCheckoutCredentialsCleanupStep())
 	}
 	return append(steps, finish)
@@ -90,15 +93,15 @@ func dynamicCheckoutToken(entry *resolvedCheckout, index int, keepCredentials bo
 	return token
 }
 
-func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, keepCredentials bool, pushToken string, getActionPin func(string) string) string {
+func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) string {
 	depth := 1
 	if entry.fetchDepth != nil {
 		depth = *entry.fetchDepth
 	}
 	var env strings.Builder
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEX", strconv.Itoa(index))
-	if entry.detectionState != "" {
-		writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_STATE", entry.detectionState)
+	if opts.detectionState != "" {
+		writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_STATE", opts.detectionState)
 	}
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_REPOSITORIES", entry.key.repository)
 	// Expressions remain data in environment variables, never executable script text.
@@ -115,10 +118,10 @@ func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, keepCre
 	for i, ref := range entry.fetchRefs {
 		writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_DYNAMIC_FETCH_%d", i), ref)
 	}
-	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_PERSIST", strconv.FormatBool(keepCredentials || entry.cleanCreds))
+	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_PERSIST", strconv.FormatBool(opts.keepCredentials || entry.cleanCreds))
 	checkoutAction, _, _ := strings.Cut(getActionPin("actions/checkout"), " #")
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_ACTION", checkoutAction)
-	env.WriteString("          GH_AW_DYNAMIC_TOKEN: " + dynamicCheckoutToken(entry, index, keepCredentials, pushToken) + "\n")
+	env.WriteString("          GH_AW_DYNAMIC_TOKEN: " + dynamicCheckoutToken(entry, index, opts.keepCredentials, opts.pushToken) + "\n")
 	return env.String()
 }
 

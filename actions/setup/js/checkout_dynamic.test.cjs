@@ -88,13 +88,19 @@ describe("runtime repository checkout", () => {
   });
 
   it("replays captured repository selections and SHAs without relaxing checkout policy", async () => {
-    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", JSON.stringify([{ repository: "org/a", path: "targets/org/a", sha: "b".repeat(40) }]));
+    const snapshot = [
+      { repository: "org/b", path: "targets/org/b", sha: "b".repeat(40), refs: [{ name: "refs/remotes/origin/main", sha: "c".repeat(40) }] },
+      { repository: "org/a", path: "targets/org/a", sha: "a".repeat(40), refs: [{ name: "refs/remotes/origin/release", sha: "d".repeat(40) }] },
+    ];
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", JSON.stringify(snapshot));
     const entries = await prepare(runtime);
-    expect(entries).toHaveLength(1);
+    expect(entries).toMatchObject(snapshot);
     const action = JSON.parse(fs.readFileSync(path.join(workspace, ".gh-aw/checkouts/0/action.yml"), "utf8"));
-    expect(action.runs.steps[0].with.ref).toBe("b".repeat(40));
-    expect(action.runs.steps[0].with.repository).toBe("org/a");
-    expect(action.runs.steps[0].with["persist-credentials"]).toBe("${{ env.GH_AW_DYNAMIC_PERSIST }}");
+    expect(action.runs.steps).toMatchObject(
+      snapshot.map(({ repository, path, sha }) => ({
+        with: { repository, path, ref: sha, "persist-credentials": "${{ env.GH_AW_DYNAMIC_PERSIST }}" },
+      }))
+    );
   });
 
   it.each([

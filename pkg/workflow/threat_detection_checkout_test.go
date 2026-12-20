@@ -9,6 +9,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func detectionReviewSteps(t *testing.T, content string) []map[string]any {
+	t.Helper()
+	var document struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+content), &document))
+	return document.Steps
+}
+
 func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	depth := 12
 	data := &WorkflowData{
@@ -19,12 +28,8 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	}
 	c := newJobBuilderCompiler()
 	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
-	var parsed struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+steps), &parsed))
 	checkouts := 0
-	for _, step := range parsed.Steps {
+	for _, step := range detectionReviewSteps(t, steps) {
 		if step["id"] == "detection_checkout_credentials" {
 			require.Equal(t, "always()", step["if"])
 			require.Nil(t, step["continue-on-error"])
@@ -94,9 +99,19 @@ func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}
 	require.NotContains(t, strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), ""), "uses: actions/checkout@")
-	data.Checkout.Entries = []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}}
+	data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
+	request := func() *CheckoutConfig {
+		return &CheckoutConfig{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}
+	}
+	data.Checkout.Entries = []*CheckoutConfig{request()}
+	capture := detectionReviewSteps(t, c.buildCaptureDetectionCheckoutStateStep(data))
+	env := capture[0]["env"].(map[string]any)
+	require.Equal(t, "checkout_0", env["GH_AW_CHECKOUT_STATE_0_KEY"])
+	require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_DYNAMIC"])
 	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
-	require.Contains(t, steps, "GH_AW_DYNAMIC_CHECKOUT_STATE:")
+	require.Equal(t, []*CheckoutConfig{request()}, data.Checkout.Entries)
+	require.Contains(t, steps, "toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0)")
+	require.NotContains(t, steps, "needs.select.outputs.repos")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_PERSIST: \"false\"")
 	require.Contains(t, steps, "GH_AW_DYNAMIC_ALLOWED_REPOS:")
 	require.Contains(t, steps, "cleanCredentials: true")
