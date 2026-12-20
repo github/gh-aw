@@ -5,27 +5,21 @@ sidebar:
   order: 645
 ---
 
-An inline sub-agent is a named agent definition embedded directly in a workflow markdown file. Instead of creating a separate agent file, you define the agent's frontmatter and instructions in a dedicated section of the same workflow file.
+An inline sub-agent is a named agent definition embedded in a workflow markdown file instead of a separate agent file. Its frontmatter and instructions go in a dedicated `## agent:` section.
 
 ## Syntax
 
-Start a sub-agent block with a level-2 heading in the following form:
+Start a block with a level-2 heading:
 
 ```markdown
 ## agent: `name`
 ```
 
-When a matching `## end agent: \`name\`` marker is present, the block continues until that marker even if the block contains other `##` headings. Without an explicit end marker, the block continues until the next `##` heading or end of file.
+A matching `## end agent: \`name\`` marker bounds the block, even if the block contains other `##` headings. Without one, the block ends at the next `##` heading or end of file.
 
 ### Explicit end marker
 
-Add a closing heading to bound the block explicitly instead of relying on the next `##` heading or EOF:
-
-```markdown
-## agent: `name`
-...
-## end agent: `name`
-```
+Add a closing heading to bound the block explicitly:
 
 ```markdown
 ## agent: `file-summarizer`
@@ -36,11 +30,9 @@ You are a file summarization assistant.
 ## end agent: `file-summarizer`
 ```
 
-Use the explicit end marker when the block appears in the middle of a document — for example via an [import](/gh-aw/reference/imports/) — or when the sub-agent instructions themselves need `##` headings.
+Use an explicit end marker when the block appears mid-document (for example, via an [import](/gh-aw/reference/imports/)) or when the instructions need `##` headings.
 
-Without an explicit end marker, the block still ends at the next `##` heading or EOF.
-
-When a sub-agent block is brought in via `{{#runtime-import ...}}` and has no explicit end marker, the runtime import resolver automatically inserts one at the implicit boundary. This prevents the imported block from swallowing later content, such as another import or the rest of the workflow body. An explicit end marker is still recommended for clarity.
+When a block is brought in via `{{#runtime-import ...}}` without an end marker, the resolver inserts one at the implicit boundary so the import cannot swallow later content. An explicit marker is still recommended.
 
 ### Name constraints
 
@@ -48,18 +40,7 @@ Names must start with a lowercase letter (`a–z`) and may contain only `a–z`,
 
 ### Structure
 
-Each sub-agent block contains optional YAML frontmatter wrapped in `---` delimiters, followed by the agent instructions.
-
-```markdown
-## agent: `file-summarizer`
----
-model: claude-haiku-4.5
-description: Summarizes the content of a file in a few concise sentences
----
-You are a file summarization assistant. When given a file path, read the file
-and return a brief summary (2–4 sentences) describing its purpose and key
-contents. Be concise and factual.
-```
+Each block has optional YAML frontmatter between `---` delimiters, then the instructions. See the example below.
 
 ## Frontmatter fields
 
@@ -71,11 +52,11 @@ contents. Be concise and factual.
 
 ## Runtime behavior
 
-Even with a pinned main agent, a bare `small`, `medium`, or `large` child can use [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) at the economy, balanced, or robust level respectively. Use `medium` rather than `large` for balanced cost. The host stages explicit router roles first. Size aliases that do not fit the 16-role or 1 MiB staging limit keep their normal alias lookup, as do shadowed aliases, parameterized aliases and children opted out with `model-routing: false`.
+Even with a pinned main agent, a bare `small`, `medium`, or `large` child uses [model routing](/gh-aw/reference/model-routing/#choose-a-routing-level) at the economy, balanced, or robust level. Use `medium` rather than `large` for balanced cost. Aliases that exceed the 16-role or 1 MiB staging limit, shadowed aliases, parameterized aliases, and children with `model-routing: false` keep normal alias lookup.
 
-At runtime, each inline sub-agent block is extracted to a location that the AI engine can access natively. The destination path depends on the engine:
+At runtime, each block is extracted to a path the engine reads natively:
 
-Copilot and Claude copies include a compiler-approved name (defaulting to the block name) and a description derived from that name so native agent discovery can register them. Experiment-selected models are preserved through prompt rendering.
+Copilot and Claude copies also get a compiler-approved name (defaulting to the block name) and a derived description so native discovery can register them. Experiment-selected models are preserved through prompt rendering.
 
 | Engine | Destination path |
 |--------|-----------------|
@@ -85,26 +66,17 @@ Copilot and Claude copies include a compiler-approved name (defaulting to the bl
 | `gemini` | `.gemini/agents/<name>.md` |
 | `pi` | `.pi/agents/<name>.md`, restored into the managed Pi user scope |
 
-Codex discovers custom agents only from TOML role files, so before Codex starts the harness converts each staged Codex sub-agent into `$CODEX_HOME/agents/<name>.toml` with its `name`, `description`, the Markdown body as `developer_instructions`, and the resolved concrete `model` (a `?effort=` parameter becomes `model_reasoning_effort`). The main agent invokes it with `spawn_agent` and `agent_type: "<name>"`. Roles inherit the main agent's provider, tools, and MCP servers; `tools:` is not applied. Codex calls models only through `/responses`, so where the provider's AWF `/reflect` catalogue lists each model's `supported_endpoints` (the Copilot provider as paths, native providers such as OpenAI as protocol names like `responses`), an alias resolves only among models that list `/responses` (for example `large` resolves to a GPT model rather than a Claude model). An exact model without `/responses`, or an alias that matches only such models, fails with cause `unsupported_endpoint`. If a sub-agent's model cannot be resolved, or its definition cannot be parsed or written, Codex does not start.
+Codex discovers custom agents only from TOML role files. Before Codex starts, the harness converts each staged sub-agent into `$CODEX_HOME/agents/<name>.toml`, with its `name`, `description`, the Markdown body as `developer_instructions`, and the resolved `model` (a `?effort=` parameter becomes `model_reasoning_effort`). The main agent invokes it with `spawn_agent` and `agent_type: "<name>"`. Roles inherit the main agent's provider, tools, and MCP servers; `tools:` is not applied. Codex calls models only through `/responses`, so an alias resolves only among models whose `supported_endpoints` in the provider's AWF `/reflect` catalogue include `/responses` (paths for Copilot, protocol names such as `responses` for native providers). For example, `large` resolves to a GPT model, not Claude. An exact model without `/responses`, or an alias matching only such models, fails with cause `unsupported_endpoint`. If a sub-agent's model cannot be resolved, or its definition cannot be parsed or written, Codex does not start.
 
 When [automatic tier selection](/gh-aw/reference/model-routing/#which-engines-can-route) is available, a Codex child with `model: auto` and no `models.auto` override gets both its model and `model_reasoning_effort` from AWF. Children that omit `model` or use `inherit` do not invoke the selector.
 
-On AWF v0.29.25 or newer with the model catalogue enabled, inline sub-agents on Copilot (CLI and SDK), Claude, Codex, and Pi can declare `model: router`, `router/economy`, `router/balanced`, or `router/robust`, whether the main agent is routed or pinned. On eligible workflows without `model-routing: false` and without a shadowed `models.auto` alias, unshadowed `model: auto` (including matching `<provider>/auto` and `auto?effort=...`) uses the same router-backed staging and `POST /select-model` path, rolling back cleanly to tier-only or compatibility selection when opted out or ineligible. The host setup step stages each routed child's prompt and provider before AWF starts so AWF classifies them at startup and resolves them read-only through `POST /select-model`. Query parameters on explicit router values (such as `router/economy?effort=high`), unknown `router/*` names, and unsupported providers or launchers for explicit router values fail compilation cleanly. See [Model Routing](/gh-aw/reference/model-routing/#sub-agents-and-threat-detection) for the eligibility rules.
+With AWF v0.29.25 or newer and the model catalogue enabled, Copilot (CLI and SDK), Claude, Codex, and Pi sub-agents can declare `model: router`, `router/economy`, `router/balanced`, or `router/robust`, whether the main agent is routed or pinned. On eligible workflows (no `model-routing: false`, no shadowed `models.auto` alias), unshadowed `model: auto`, including `<provider>/auto` and `auto?effort=...`, uses the same router-backed path. Opted-out or ineligible workflows fall back to tier-only or compatibility selection. The host stages each routed child's prompt and provider before AWF starts, so AWF can classify and resolve them read-only through `POST /select-model`. Explicit router values with query parameters (such as `router/economy?effort=high`), unknown `router/*` names, and unsupported providers or launchers fail compilation. See [Model Routing](/gh-aw/reference/model-routing/#sub-agents-and-threat-detection) for eligibility rules.
 
-Use the managed AWF launcher and give each routed sub-agent a distinct role name starting with a letter or digit. On Copilot, Claude, and Codex, put the instructions in the Markdown body; a frontmatter description alone is not enough. Declare router models as literals, not as experiment variants or in body-level runtime imports. If Pi cannot apply the selected model to the child, launch stops rather than recording conflicting selections for the same role.
+Use the managed AWF launcher and give each routed sub-agent a distinct role name starting with a letter or digit. On Copilot, Claude, and Codex, put the instructions in the Markdown body; a frontmatter description alone is not enough. Declare router models as literals, not as experiment variants or in body-level runtime imports. If Pi cannot apply the selected model, launch stops rather than recording conflicting selections.
 
-Pi exposes a managed `subagent` tool in the built-in CLI, SDK, and RPC modes, including bare mode. It accepts one declared agent and task: `{"agent":"file-summarizer","task":"Summarize README.md"}`. Model aliases such as `small` resolve against the parent's provider inventory; cross-provider delegation is rejected. See [Pi sub-agents](/gh-aw/reference/engines/pi/#sub-agents) for controls and limitations.
+Pi exposes a managed `subagent` tool in CLI, SDK, RPC, and bare modes. It takes one declared agent and task, for example `{"agent":"file-summarizer","task":"Summarize README.md"}`. Aliases such as `small` resolve against the parent's provider inventory; cross-provider delegation is rejected. See [Pi sub-agents](/gh-aw/reference/engines/pi/#sub-agents) for controls and limitations.
 
-To use a sub-agent, instruct the parent workflow's prompt to invoke it by name:
-
-```aw wrap
-## Test Requirements
-
-15. **Sub-Agent Testing**: Use the `file-summarizer` sub-agent to summarize the
-    file `.github/workflows/smoke-copilot.md`. Verify the sub-agent returns a
-    brief summary (2–4 sentences). Mark this test as ❌ if the sub-agent is
-    unavailable or returns an error.
-```
+To use a sub-agent, name it in the parent workflow prompt, as the example below does.
 
 ## Example: File Summarization Sub-Agent
 
@@ -133,11 +105,11 @@ and return a brief summary (2–4 sentences) describing its purpose and key
 contents. Be concise and factual.
 ```
 
-The sub-agent block at the bottom is extracted before the workflow runs and has no effect on the parent workflow's instructions.
+The sub-agent block at the bottom is extracted before the run and does not affect the parent's instructions.
 
 ## Example: Multiple Sub-Agents in One Workflow
 
-A workflow file may contain multiple sub-agent blocks. Each starts with `## agent: \`name\`` and ends at a matching `## end agent: \`name\`` marker, the next `##` heading, or EOF.
+A workflow can define several blocks, each bounded as described above.
 
 ```aw wrap
 ## agent: `summarizer`
