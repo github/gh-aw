@@ -5,7 +5,7 @@ const { test } = require("node:test");
 const { parseTrace, validateScenario, signature, ScenarioError } = require("./spec_triangulation.cjs");
 
 const TWO_STATES = `---------------- MODULE tr_0_0 -----------------
-STATE_1 == 
+STATE_1 ==
 /\\ work = << [state |-> "none", attempts |-> 0, pos |-> 0, claim |-> 0],
    [state |-> "none", attempts |-> 0, pos |-> 0, claim |-> 0] >>
 /\\ log = <<>>
@@ -13,7 +13,7 @@ STATE_1 ==
 /\\ blocked = {}
 
 
-STATE_2 == 
+STATE_2 ==
 /\\ work = << [state |-> "available", attempts |-> 0, pos |-> 1, claim |-> 0],
    [state |-> "none", attempts |-> 0, pos |-> 0, claim |-> 0] >>
 /\\ log = <<[action |-> "Submit", work |-> 1, slot |-> 0]>>
