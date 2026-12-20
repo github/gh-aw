@@ -141,19 +141,7 @@ func SanitizeAgentConfig(config map[string]any, unresolvableJobs []string) {
 			if len(path) < 3 {
 				continue
 			}
-			first, second := "", ""
-			for index, segment := range path {
-				switch index {
-				case 0:
-					first = segment
-				case 1:
-					second = segment
-				}
-				if index == 1 {
-					break
-				}
-			}
-			if strings.EqualFold(first, "needs") && slices.Contains(unresolvableJobs, second) {
+			if strings.EqualFold(path[0], "needs") && slices.Contains(unresolvableJobs, path[1]) {
 				return true
 			}
 		}
