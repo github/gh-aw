@@ -633,7 +633,7 @@ func hasIssueIntentEnabled(w *WorkflowData) bool {
 	if so.SetIssueField != nil {
 		toggles = append(toggles, so.SetIssueField.IssueIntent)
 	}
-	return slices.ContainsFunc(toggles, issueIntentRequired)
+	return slices.ContainsFunc(toggles, safeoutputs.IssueIntentRequired)
 }
 
 func hasWebhookSubscriptionEvent(workflowData *WorkflowData, event string) bool {

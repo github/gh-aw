@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -298,7 +299,7 @@ func TestProtectedFilesExcludePushToPRBranch(t *testing.T) {
 	assert.False(t, hasProtectedPathPrefixes, "protected_path_prefixes should be absent: dot-folders are covered by protect_top_level_dot_folders")
 }
 
-// TestGetDotFolderExcludes verifies that getDotFolderExcludes correctly identifies
+// TestGetDotFolderExcludes verifies that safeoutputs.DotFolderExcludes correctly identifies
 // top-level dot-folder path prefixes from an exclusion list.
 func TestGetDotFolderExcludes(t *testing.T) {
 	tests := []struct {
@@ -340,7 +341,7 @@ func TestGetDotFolderExcludes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := getDotFolderExcludes(tt.excludeFiles)
+			got := safeoutputs.DotFolderExcludes(tt.excludeFiles)
 			if len(tt.want) == 0 {
 				assert.Empty(t, got, "expected no dot-folder excludes")
 			} else {

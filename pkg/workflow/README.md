@@ -8,6 +8,8 @@
 
 Decide access before supplying credentials. The catalog computes each selected handler's staged or live permissions. `safeoutputs` resolves inherited authorization and decides which grants apply to the job, shared App or handler App. An explicit token can fall back to the job token but must not expand the shared App's grant. Keep credential references, token minting and job-specific adjustments in the compiler.
 
+Build agent and trusted settings independently from the catalog. The agent receives tool limits, schema adjustments and the continuation route, but not credential references, trusted review settings, private destinations or hop policy. Only its copy neutralizes references to unavailable jobs. The publishing job keeps those references, per-tool credentials and the publishing footer. The compiler resolves engine files, checkout paths, queue scope and dynamic targets, recording missing workflow lookups as well as successful ones.
+
 Register built-in parsers as methods of `safeOutputDecoder`. Use `safeoutputs.ParseBase` for shared options. To report a configuration notice, append a `safeOutputNotice` with the unformatted message to the decoder's `notices`. Set `verboseWarning` only for warnings shown in verbose mode. The compiler emits notices in order and adds the source path to informational messages.
 
 Import discovery ends when the compiler or doctor supplies ordered settings to `MergeSafeOutputs`. Capture authored keys after normalizing aliases but before applying defaults. An explicit main choice (including `false`) wins; an explicit import can replace an implicit default, but two unshadowed imports cannot supply the same handler.

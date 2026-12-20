@@ -2070,7 +2070,7 @@ check_wildcard_target_requirements
 echo "Running TYPE-011: close_entity allow-body Enforcement..."
 check_close_entity_allow_body() {
     local helpers_file="actions/setup/js/close_entity_helpers.cjs"
-    local go_tools_gen="pkg/workflow/safe_outputs_tools_generation.go"
+    local go_tools_gen="pkg/workflow/safeoutputs/metadata.go"
     local failed=0
 
     # Per spec Section 7.3 (close_issue, close_discussion): When allow-body: false is configured:
@@ -2427,7 +2427,7 @@ echo "Running TYPE-014: Protected-File Exact-Path Exclusions..."
 check_protected_file_exact_path_exclusions() {
     local helpers="actions/setup/js/manifest_file_helpers.cjs"
     local patch_paths="actions/setup/js/patch_path_helpers.cjs"
-    local config_go="pkg/workflow/safe_outputs_config_generation.go"
+    local config_go="pkg/workflow/safeoutputs/runtime.go"
     local failed=0
 
     if [ ! -f "$config_go" ] || ! grep -qE "func splitProtectedFilesExcludes" "$config_go" || ! sed -n '/^func splitProtectedFilesExcludes/,/^}/p' "$config_go" | grep -qE 'CutPrefix\(exclude, "/"\)'; then

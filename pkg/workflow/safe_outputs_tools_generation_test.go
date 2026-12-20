@@ -194,8 +194,12 @@ func TestGenerateCustomJobToolDefinitionBooleanInput(t *testing.T) {
 	assert.Equal(t, "boolean", dryRunProp["type"], "boolean type should map to boolean")
 }
 
-// TestAddRepoParameterIfNeededCreatesIssueWithRepos tests that repo param is added for create_issue
-// when allowed_repos is configured.
+func addRepoParameterIfNeeded(tool map[string]any, toolName string, safeOutputs *SafeOutputsConfig) {
+	if param := computeRepoParamForTool(toolName, safeOutputs); param != nil {
+		tool["inputSchema"].(map[string]any)["properties"].(map[string]any)["repo"] = param
+	}
+}
+
 func TestAddRepoParameterIfNeededCreatesIssueWithRepos(t *testing.T) {
 	tool := map[string]any{
 		"name": "create_issue",
@@ -577,11 +581,11 @@ func TestGenerateDispatchWorkflowToolNoRefWithoutAllowedRefs(t *testing.T) {
 // close-discussion produces a required field removal for the body field.
 func TestComputeRequiredFieldRemovalsCloseDiscussion(t *testing.T) {
 	f := false
-	removals := computeRequiredFieldRemovals(&SafeOutputsConfig{
+	removals := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseDiscussions: &CloseDiscussionsConfig{
 			AllowBody: &f,
 		},
-	})
+	}).RequiredFieldRemovals
 
 	require.Contains(t, removals, "close_discussion", "expected close_discussion key")
 	assert.Equal(t, []string{"body"}, removals["close_discussion"])
@@ -592,11 +596,11 @@ func TestComputeRequiredFieldRemovalsCloseDiscussion(t *testing.T) {
 // close-issue produces a required field removal for the body field.
 func TestComputeRequiredFieldRemovalsCloseIssue(t *testing.T) {
 	f := false
-	removals := computeRequiredFieldRemovals(&SafeOutputsConfig{
+	removals := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{
 			AllowBody: &f,
 		},
-	})
+	}).RequiredFieldRemovals
 
 	require.Contains(t, removals, "close_issue", "expected close_issue key")
 	assert.Equal(t, []string{"body"}, removals["close_issue"])
@@ -607,21 +611,21 @@ func TestComputeRequiredFieldRemovalsCloseIssue(t *testing.T) {
 // does NOT produce any required field removals.
 func TestComputeRequiredFieldRemovalsAllowBodyTrue(t *testing.T) {
 	tr := true
-	removals := computeRequiredFieldRemovals(&SafeOutputsConfig{
+	removals := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseDiscussions: &CloseDiscussionsConfig{
 			AllowBody: &tr,
 		},
 		CloseIssues: &CloseIssuesConfig{
 			AllowBody: &tr,
 		},
-	})
+	}).RequiredFieldRemovals
 
 	assert.Empty(t, removals, "no removals expected when allow-body is true")
 }
 
 // TestComputeRequiredFieldRemovalsNilConfig verifies that a nil config returns empty removals.
 func TestComputeRequiredFieldRemovalsNilConfig(t *testing.T) {
-	removals := computeRequiredFieldRemovals(nil)
+	removals := safeoutputs.NewToolsMeta(nil).RequiredFieldRemovals
 	assert.Empty(t, removals)
 }
 
@@ -629,20 +633,20 @@ func TestComputeRequiredFieldRemovalsNilConfig(t *testing.T) {
 // produces removals for both.
 func TestComputeRequiredFieldRemovals_BothFalse(t *testing.T) {
 	f := false
-	removals := computeRequiredFieldRemovals(&SafeOutputsConfig{
+	removals := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseDiscussions: &CloseDiscussionsConfig{AllowBody: &f},
 		CloseIssues:      &CloseIssuesConfig{AllowBody: &f},
-	})
+	}).RequiredFieldRemovals
 
 	assert.Equal(t, []string{"body"}, removals["close_discussion"])
 	assert.Equal(t, []string{"body"}, removals["close_issue"])
 }
 
 func TestComputeRequiredFieldAdditionsRequireTemporaryID(t *testing.T) {
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CreateIssues:       &CreateIssuesConfig{RequireTemporaryID: true},
 		CreatePullRequests: &CreatePullRequestsConfig{RequireTemporaryID: true},
-	})
+	}).RequiredFieldAdditions
 
 	require.Contains(t, additions, "create_issue")
 	require.Contains(t, additions, "create_pull_request")
@@ -651,39 +655,39 @@ func TestComputeRequiredFieldAdditionsRequireTemporaryID(t *testing.T) {
 }
 
 func TestComputeRequiredFieldAdditionsDisabledByDefault(t *testing.T) {
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CreateIssues:       &CreateIssuesConfig{},
 		CreatePullRequests: &CreatePullRequestsConfig{},
-	})
+	}).RequiredFieldAdditions
 	assert.Empty(t, additions)
 }
 
 func TestComputeRequiredFieldAdditionsSubmitPRReviewEventRequiredWhenCommentDisallowed(t *testing.T) {
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 			AllowedEvents: []string{"APPROVE"},
 		},
-	})
+	}).RequiredFieldAdditions
 
 	assert.Equal(t, []string{"event"}, additions["submit_pull_request_review"])
 }
 
 func TestComputeRequiredFieldAdditionsSubmitPRReviewEventOptionalWhenCommentAllowed(t *testing.T) {
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 			AllowedEvents: []string{"COMMENT", "REQUEST_CHANGES"},
 		},
-	})
+	}).RequiredFieldAdditions
 
 	assert.NotContains(t, additions, "submit_pull_request_review")
 }
 
 func TestComputeRequiredFieldAdditionsIssueIntentDefaultDisabled(t *testing.T) {
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues:   &CloseIssuesConfig{},
 		AssignToUser:  &AssignToUserConfig{},
 		AssignToAgent: &AssignToAgentConfig{},
-	})
+	}).RequiredFieldAdditions
 
 	assert.NotContains(t, additions, "close_issue")
 	assert.NotContains(t, additions, "assign_to_user")
@@ -692,11 +696,11 @@ func TestComputeRequiredFieldAdditionsIssueIntentDefaultDisabled(t *testing.T) {
 
 func TestComputeRequiredFieldAdditionsIssueIntentOptIn(t *testing.T) {
 	enabled := true
-	additions := computeRequiredFieldAdditions(&SafeOutputsConfig{
+	additions := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues:   &CloseIssuesConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{IssueIntent: &enabled}},
 		AssignToUser:  &AssignToUserConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{IssueIntent: &enabled}},
 		AssignToAgent: &AssignToAgentConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{IssueIntent: &enabled}},
-	})
+	}).RequiredFieldAdditions
 
 	assert.Equal(t, []string{"rationale", "confidence"}, additions["close_issue"])
 	assert.Equal(t, []string{"rationale", "confidence"}, additions["assign_to_user"])
@@ -706,9 +710,9 @@ func TestComputeRequiredFieldAdditionsIssueIntentOptIn(t *testing.T) {
 // TestComputePropertyInjectionsOmittedStateReason verifies that when close-issue has no
 // state-reason configured, state_reason is injected with all three supported values.
 func TestComputePropertyInjectionsOmittedStateReason(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{},
-	})
+	}).PropertyInjections
 
 	require.Contains(t, injections, "close_issue")
 	require.Contains(t, injections["close_issue"], "state_reason")
@@ -721,11 +725,11 @@ func TestComputePropertyInjectionsOmittedStateReason(t *testing.T) {
 // TestComputePropertyInjectionsListStateReason verifies that a list state-reason injects
 // only the configured values into the state_reason enum.
 func TestComputePropertyInjectionsListStateReason(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{
 			AllowedStateReason: []string{"not_planned", "duplicate"},
 		},
-	})
+	}).PropertyInjections
 
 	require.Contains(t, injections, "close_issue")
 	prop, ok := injections["close_issue"]["state_reason"].(map[string]any)
@@ -736,44 +740,44 @@ func TestComputePropertyInjectionsListStateReason(t *testing.T) {
 // TestComputePropertyInjectionsScalarStateReason verifies that a scalar state-reason does
 // NOT inject state_reason (the agent cannot choose).
 func TestComputePropertyInjectionsScalarStateReason(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{
 			StateReason: "not_planned",
 		},
-	})
+	}).PropertyInjections
 
 	assert.NotContains(t, injections, "close_issue", "scalar state-reason should not inject state_reason into tool schema")
 }
 
 // TestComputePropertyInjectionsNilConfig verifies that nil config returns empty map.
 func TestComputePropertyInjectionsNilConfig(t *testing.T) {
-	injections := computePropertyInjections(nil)
+	injections := safeoutputs.NewToolsMeta(nil).PropertyInjections
 	assert.Empty(t, injections)
 }
 
 // TestComputePropertyInjectionsNilCloseIssues verifies that nil close issues returns empty map.
 func TestComputePropertyInjectionsNilCloseIssues(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{})
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{}).PropertyInjections
 	assert.Empty(t, injections)
 }
 
 // TestComputePropertyInjectionsNilSubmitPRReview verifies that nil submit-pull-request-review
 // does not add submit_pull_request_review property injections.
 func TestComputePropertyInjectionsNilSubmitPRReview(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: nil,
-	})
+	}).PropertyInjections
 	assert.NotContains(t, injections, "submit_pull_request_review")
 }
 
 // TestComputePropertyInjectionsAllowedEventsSubmitPRReview verifies that a configured
 // allowed-events list narrows the submit_pull_request_review event enum in the tool schema.
 func TestComputePropertyInjectionsAllowedEventsSubmitPRReview(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 			AllowedEvents: []string{"COMMENT"},
 		},
-	})
+	}).PropertyInjections
 
 	require.Contains(t, injections, "submit_pull_request_review")
 	prop, ok := injections["submit_pull_request_review"]["event"].(map[string]any)
@@ -784,11 +788,11 @@ func TestComputePropertyInjectionsAllowedEventsSubmitPRReview(t *testing.T) {
 // TestComputePropertyInjectionsAllowedEventsMultipleSubmitPRReview verifies multiple allowed
 // events are all present in the narrowed enum.
 func TestComputePropertyInjectionsAllowedEventsMultipleSubmitPRReview(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{
 			AllowedEvents: []string{"COMMENT", "REQUEST_CHANGES"},
 		},
-	})
+	}).PropertyInjections
 
 	prop, ok := injections["submit_pull_request_review"]["event"].(map[string]any)
 	require.True(t, ok, "event should be a property map")
@@ -798,9 +802,9 @@ func TestComputePropertyInjectionsAllowedEventsMultipleSubmitPRReview(t *testing
 // TestComputePropertyInjectionsNoAllowedEventsSubmitPRReview verifies that no injection
 // happens when allowed-events is not configured, so the static schema's full enum applies.
 func TestComputePropertyInjectionsNoAllowedEventsSubmitPRReview(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		SubmitPullRequestReview: &SubmitPullRequestReviewConfig{},
-	})
+	}).PropertyInjections
 
 	assert.NotContains(t, injections, "submit_pull_request_review", "no allowed-events should not inject an event enum")
 }
@@ -876,11 +880,11 @@ func TestPreprocessStateReasonListAllNonStringElements(t *testing.T) {
 // TestComputePropertyInjectionsFiltersInvalidStateReasons verifies that invalid values in
 // AllowedStateReason are silently dropped so only supported API values reach the tool schema.
 func TestComputePropertyInjectionsFiltersInvalidStateReasons(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{
 			AllowedStateReason: []string{"not_planned", "wontfix", "done"},
 		},
-	})
+	}).PropertyInjections
 
 	require.Contains(t, injections, "close_issue")
 	prop, ok := injections["close_issue"]["state_reason"].(map[string]any)
@@ -893,11 +897,11 @@ func TestComputePropertyInjectionsFiltersInvalidStateReasons(t *testing.T) {
 // values are invalid, computePropertyInjections falls back to the full supported set so the
 // tool schema remains functional.
 func TestComputePropertyInjectionsAllInvalidFallsBackToFullSet(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		CloseIssues: &CloseIssuesConfig{
 			AllowedStateReason: []string{"done", "wontfix"},
 		},
-	})
+	}).PropertyInjections
 
 	require.Contains(t, injections, "close_issue")
 	prop, ok := injections["close_issue"]["state_reason"].(map[string]any)
@@ -906,7 +910,7 @@ func TestComputePropertyInjectionsAllInvalidFallsBackToFullSet(t *testing.T) {
 }
 
 func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{
 		DataEnabled: true,
 		NormalizedDataSchema: map[string]any{
 			"type": "object",
@@ -915,7 +919,7 @@ func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {
 			},
 			"additionalProperties": false,
 		},
-	})
+	}).PropertyInjections
 
 	for _, typeName := range safeoutputs.DataSchemaBodyTypes {
 		require.Contains(t, injections, typeName)
@@ -926,7 +930,7 @@ func TestComputePropertyInjectionsAddsDataSchemaForBodyTypes(t *testing.T) {
 }
 
 func TestComputePropertyInjectionsAddsGenericDataForBodyTypes(t *testing.T) {
-	injections := computePropertyInjections(&SafeOutputsConfig{DataEnabled: true})
+	injections := safeoutputs.NewToolsMeta(&SafeOutputsConfig{DataEnabled: true}).PropertyInjections
 
 	for _, typeName := range safeoutputs.DataSchemaBodyTypes {
 		require.Contains(t, injections, typeName)

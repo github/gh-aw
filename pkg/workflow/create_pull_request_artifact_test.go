@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,12 +105,12 @@ func TestCreatePullRequestArtifactHostDetection(t *testing.T) {
 func TestCreatePullRequestArtifactWildcard(t *testing.T) {
 	cfg := &SafeOutputsConfig{CreatePullRequestArtifact: &CreatePullRequestArtifactConfig{Target: "*"}}
 	const tool = "create_pull_request_artifact"
-	assert.Equal(t, []string{"pull_request_number"}, computeRequiredFieldAdditions(cfg)[tool])
+	assert.Equal(t, []string{"pull_request_number"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])
 	assert.Nil(t, computeRepoParamForTool(tool, cfg))
 
 	cfg.CreatePullRequestArtifact.AllowedTypes = []string{"embedded_html"}
-	assert.ElementsMatch(t, []string{"pull_request_number", "artifact_type"}, computeRequiredFieldAdditions(cfg)[tool])
-	prop := computePropertyInjections(cfg)[tool]["artifact_type"].(map[string]any)
+	assert.ElementsMatch(t, []string{"pull_request_number", "artifact_type"}, safeoutputs.NewToolsMeta(cfg).RequiredFieldAdditions[tool])
+	prop := safeoutputs.NewToolsMeta(cfg).PropertyInjections[tool]["artifact_type"].(map[string]any)
 	assert.Equal(t, []string{"embedded_html"}, prop["enum"])
 }
 
