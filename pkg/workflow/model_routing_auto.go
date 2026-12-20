@@ -18,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
@@ -27,13 +26,6 @@ var modelRoutingAutoLog = logger.New("workflow:model_routing_auto")
 // AutoModelRoutingOutcome records how the compiler handled an authored
 // main-agent `model: auto` or `model: copilot/auto` value.
 type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
-
-// AuthoredAutoModelPath returns the YAML mapping path and value when frontmatter
-// statically authors `auto` or `copilot/auto` as its effective main-agent model
-// (following engine.pi.model > engine.model > top-level model precedence).
-func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
-	return engineconfig.AuthoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-}
 
 // isAuthoredAutoModelValue reports whether model is an exact bare `auto` or
 // `copilot/auto` value (no query parameters such as `?effort=high`, no

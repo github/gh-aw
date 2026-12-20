@@ -108,3 +108,21 @@ func TestDecodeAuthAndDeferredErrors(t *testing.T) {
 	assert.Equal(t, "expected a nonnegative integer number of days", err.ValidationReason())
 	assert.NotEmpty(t, err.ValidationSuggestion())
 }
+
+func TestExtractEngineNames(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{"claude", "codex", "copilot"}, Names(map[string]any{
+		"engine": map[string]any{
+			"id":       "copilot",
+			"fallback": []any{"claude", " copilot ", "", map[string]any{"id": "codex"}},
+		},
+	}))
+	assert.Equal(t, []string{"copilot"}, Names(map[string]any{"engine": "copilot"}))
+	assert.Equal(t, []string{"codex"}, Names(map[string]any{
+		"engine": map[string]any{"runtime": map[string]any{"id": "codex"}},
+	}))
+	assert.Equal(t, []string{"pi"}, Names(map[string]any{
+		"engine": map[string]any{"pi": map[string]any{"model": "gpt-5"}},
+	}))
+	assert.Nil(t, Names(map[string]any{"name": "no-engine"}))
+}

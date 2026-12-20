@@ -94,7 +94,7 @@ func getSecretRequirementsForWorkflow(workflowFile string) []SecretRequirement {
 }
 
 // extractEngineConfigFromFile parses a workflow file and returns the engine ID and config.
-// Returns ("", nil) when the file cannot be read or parsed.
+// Returns ("", nil, nil) when the file cannot be read or parsed.
 func extractEngineConfigFromFile(filePath string) (string, *workflow.EngineConfig, map[string]any) {
 	content, err := readWorkflowFileContent(filePath)
 	if err != nil {
@@ -106,16 +106,8 @@ func extractEngineConfigFromFile(filePath string) (string, *workflow.EngineConfi
 		return "", nil, nil
 	}
 
-	compiler := &workflow.Compiler{}
-	engineSetting, engineConfig, _ := compiler.ExtractEngineConfig(result.Frontmatter)
-
-	if engineConfig != nil && engineConfig.ID != "" {
-		return engineConfig.ID, engineConfig, result.Frontmatter
-	}
-	if engineSetting != "" {
-		return engineSetting, engineConfig, result.Frontmatter
-	}
-	return "copilot", engineConfig, result.Frontmatter // Default engine
+	id, config := discoveryEngine(result.Frontmatter)
+	return id, config, result.Frontmatter
 }
 
 func filterOutSecretRequirement(reqs []SecretRequirement, secretName string) []SecretRequirement {

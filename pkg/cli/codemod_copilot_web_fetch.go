@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 )
 
 var copilotWebFetchCodemodLog = logger.New("cli:codemod_copilot_web_fetch")
@@ -45,9 +46,9 @@ func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, file
 		return content, false, nil
 	}
 
-	compiler := workflow.NewFileCompiler(workflow.CompilerOptions{ReadOnly: readOnly})
 	var engineConfig *workflow.EngineConfig
 	if filePath != "" {
+		compiler := workflow.NewFileCompiler(workflow.CompilerOptions{ReadOnly: readOnly})
 		resolvedConfig, err := compiler.ResolveEffectiveEngineConfig(content, filePath)
 		if err != nil {
 			copilotWebFetchCodemodLog.Printf("Unable to resolve effective engine; preserving tools.%s: %v", tool, err)
@@ -55,10 +56,7 @@ func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, file
 		}
 		engineConfig = resolvedConfig
 	} else {
-		if _, hasEngine := frontmatter["engine"]; !hasEngine {
-			return content, false, nil
-		}
-		_, engineConfig, _ = compiler.ExtractEngineConfig(frontmatter)
+		engineConfig = engineconfig.Read(frontmatter).Config
 	}
 	if engineConfig == nil || engineConfig.ID != "copilot" {
 		return content, false, nil

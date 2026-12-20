@@ -4,6 +4,8 @@
 
 ## Overview
 
+Use `engineconfig.Read` for local declarations. Workflow and secret discovery default to Copilot, but `engineconfig.Names` reports no forecast names for an absent engine. Codemods can locate an authored model with `engineconfig.AuthoredAutoModelPath`; when eligibility depends on includes or imports, resolve the file with the caller's read-only setting and skip edits if resolution fails.
+
 The `cli` package implements all commands exposed through the `gh aw` CLI extension. Each command is implemented as a Cobra command with a dedicated `New*Command()` constructor and a `Run*()` function that encapsulates the testable business logic.
 
 The package is intentionally decomposed into many small files grouped by feature domain (e.g., `compile_*.go`, `audit_*.go`, `run_*.go`, `mcp_*.go`). This structure keeps individual files under 300 lines and promotes independent testing of each sub-domain.

@@ -26,11 +26,16 @@ type Declaration struct {
 	ModelCatalogExplicit        *bool
 }
 
+// Read returns the declaration from standalone frontmatter, without applying defaults.
+func Read(frontmatter map[string]any) Declaration {
+	return DecodeMain(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+}
+
 // DecodeMain uses the top-level model already decoded by modelpolicy.
 func DecodeMain(frontmatter map[string]any, topLevelModel string) Declaration {
 	value, exists := frontmatter["engine"]
 	setting, config, choice := Decode(value, topLevelModel)
-	_, _, auto := AuthoredAutoModelPath(value, topLevelModel)
+	_, _, auto := authoredAutoModelPath(value, topLevelModel)
 	d := Declaration{Setting: setting, Config: config, Model: choice, SelectsEngine: exists, AuthoredAutoModelLocally: auto}
 	switch obj := value.(type) {
 	case string:
@@ -70,7 +75,11 @@ func IsPreferenceOnly(obj map[string]any) bool {
 // AuthoredAutoModelPath returns the YAML mapping path and value when an engine
 // section or top-level model statically authors `auto` or `copilot/auto`
 // (following engine.pi.model > engine.model > top-level model precedence).
-func AuthoredAutoModelPath(engineVal any, topLevelModel string) ([]string, string, bool) {
+func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
+	return authoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+}
+
+func authoredAutoModelPath(engineVal any, topLevelModel string) ([]string, string, bool) {
 	if engineObj, ok := engineVal.(map[string]any); ok {
 		if piObj, ok := engineObj["pi"].(map[string]any); ok {
 			if raw, exists := piObj["model"]; exists {
@@ -146,4 +155,36 @@ func applyEngineModelsField(config *model.EngineConfig, engineObj map[string]any
 	case []string:
 		config.Models.Supported = append(config.Models.Supported, supported...)
 	}
+}
+
+// Names collects sorted unique engine names referenced by a workflow's
+// frontmatter engine section (including canonical string, id, runtime.id, pi, and
+// multi-engine forecast fallback entries).
+func Names(frontmatter map[string]any) []string {
+	seen := make(map[string]struct{})
+	addName := func(raw string) {
+		if name := strings.TrimSpace(raw); name != "" {
+			seen[name] = struct{}{}
+		}
+	}
+	addName(Read(frontmatter).Setting)
+	var collect func(any)
+	collect = func(value any) {
+		switch typed := value.(type) {
+		case string:
+			addName(typed)
+		case []any:
+			for _, entry := range typed {
+				collect(entry)
+			}
+		case map[string]any:
+			for _, key := range []string{"id", "engine", "fallback", "fallbacks", "engines"} {
+				if v, ok := typed[key]; ok {
+					collect(v)
+				}
+			}
+		}
+	}
+	collect(frontmatter["engine"])
+	return slices.Sorted(maps.Keys(seen))
 }
