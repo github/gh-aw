@@ -70,8 +70,7 @@ func TestApplyEngineCooldownFieldRejectsNativeIntOverflow(t *testing.T) {
 		t.Skip("native int overflow case only applies to 32-bit platforms")
 	}
 
-	config := &EngineConfig{}
-	applyEngineCooldownField(config, map[string]any{"cooldown": json.Number("2147483648")})
+	_, config, _ := NewCompiler().ExtractEngineConfig(map[string]any{"engine": map[string]any{"cooldown": json.Number("2147483648")}})
 	require.Error(t, validateEngineCooldown(config))
 	assert.Nil(t, config.Cooldown)
 }

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -11,8 +12,8 @@ import (
 var inlineDriverLog = logger.New("workflow:copilot_inline_driver")
 
 const (
-	inlineCopilotSDKDriverDir           = ".gh-aw/copilot-sdk"
-	inlineCopilotSDKDriverWrapperPath   = inlineCopilotSDKDriverDir + "/inline-driver"
+	inlineCopilotSDKDriverDir           = engineconfig.InlineDriverDir
+	inlineCopilotSDKDriverWrapperPath   = engineconfig.InlineDriverWrapperPath
 	inlineCopilotSDKDriverNodePath      = inlineCopilotSDKDriverDir + "/inline-driver.cjs"
 	inlineCopilotSDKDriverPythonPath    = inlineCopilotSDKDriverDir + "/inline-driver.py"
 	inlineCopilotSDKDriverGoPath        = inlineCopilotSDKDriverDir + "/inline-driver.go"
