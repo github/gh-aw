@@ -32,8 +32,8 @@ func TestGitHubSettings(t *testing.T) {
 	assert.Equal(t, []string{"one", "two", "three"}, cfg.BlockedUsers)
 	assert.Equal(t, "${{ vars.TRUSTED }}", cfg.TrustedUsersExpr)
 	assert.Equal(t, 2, cfg.ToolCallLimits["write"])
-	assert.ErrorIs(t, GitHub(map[string]any{"repos": "all"}).ReposParseErr, parser.ErrRemovedGitHubRepos)
-	assert.ErrorContains(t, GitHub(map[string]any{"allowed-repos": []any{1}}).ReposParseErr, "github.allowed-repos")
+	require.ErrorIs(t, GitHub(map[string]any{"repos": "all"}).ReposParseErr, parser.ErrRemovedGitHubRepos)
+	require.ErrorContains(t, GitHub(map[string]any{"allowed-repos": []any{1}}).ReposParseErr, "github.allowed-repos")
 }
 
 func TestBashSettings(t *testing.T) {
