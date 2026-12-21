@@ -48,6 +48,9 @@ describe("adapter files", () => {
     ["a\x00b", false],
     ["a\x7fb", false],
     ["a".repeat(1025), false],
+    // The bound is in UTF-8 bytes: 512 two-byte characters fit, 513 do not.
+    ["é".repeat(512), true],
+    ["é".repeat(513), false],
   ])("prepared path %j valid=%s", (file, valid) => {
     const run = () => normalizeGitFiles([{ path: file, content: "x" }], new Map());
     valid ? expect(run()[0].path).toBe(file) : expect(run).toThrow("Prepared code has an invalid or duplicate file path");

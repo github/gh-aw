@@ -48,7 +48,11 @@ function isDotGit(segment) {
 /** A clean repository-relative path without a .git component. @param {unknown} value */
 function validGitPath(value) {
   return (
-    typeof value === "string" && value !== "" && value.length <= LIMITS.gitTreePathBytes && !PATTERNS.forbiddenPath.test(value) && !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || isDotGit(segment))
+    typeof value === "string" &&
+    value !== "" &&
+    Buffer.byteLength(value) <= LIMITS.gitTreePathBytes &&
+    !PATTERNS.forbiddenPath.test(value) &&
+    !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || isDotGit(segment))
   );
 }
 
@@ -65,7 +69,7 @@ function validateGitTreeAdapter(adapter) {
     closed(config, ["base-revision", "branch-prefix"], ["pull-request", "base-branch"], "trusted code adapter", "ledger_invalid");
     if (typeof record["base-revision"] !== "string" || !PATTERNS.gitRevision.test(record["base-revision"])) throw plainError("E001: Trusted code adapter requires an immutable base revision");
   }
-  const branchName = /** @param {unknown} value */ value => typeof value === "string" && PATTERNS.gitBranch.test(value) && value.length <= LIMITS.gitTreeBranchBytes;
+  const branchName = /** @param {unknown} value */ value => typeof value === "string" && PATTERNS.gitBranch.test(value) && Buffer.byteLength(value) <= LIMITS.gitTreeBranchBytes;
   if (!branchName(record["branch-prefix"])) throw plainError("E001: Trusted code adapter requires an immutable base revision and fixed branch namespace");
   const pull = record["pull-request"];
   if (has(record, "pull-request") && typeof pull !== "boolean") throw plainError("Trusted code adapter pull-request must be boolean");
@@ -281,6 +285,9 @@ async function executeGitTreeAdapter(x, effect, staged) {
     } else {
       created = await call("createRef", { ref, sha: commitSHA });
     }
+    // A branch that backs a pull request is not marked as a collectable Claim
+    // ref. If pulls.create fails after createRef, the branch stays; a retry
+    // fails closed on the existing-branch guard above.
     if (!pull && (memoryPath !== "" || refIsCommit(created, ref, commitSHA))) {
       markRef(commitSHA);
     }
