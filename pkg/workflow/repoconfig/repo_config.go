@@ -439,15 +439,15 @@ func loadRepoConfig(gitRoot string, version *string) (*RepoConfig, error) {
 		return nil, fmt.Errorf("could not read %s: %w. Check that the file exists and is readable", RepoConfigFileName, err)
 	}
 
-	return parse(data, configPath, version)
+	return parse(data, version)
 }
 
 // Parse validates supplied aw.json bytes without enforcing a running version.
 func Parse(data []byte) (*RepoConfig, error) {
-	return parse(data, RepoConfigFileName, nil)
+	return parse(data, nil)
 }
 
-func parse(data []byte, configPath string, version *string) (*RepoConfig, error) {
+func parse(data []byte, version *string) (*RepoConfig, error) {
 	var sections map[string]json.RawMessage
 	if json.Unmarshal(data, &sections) == nil {
 		if value, configured := sections["gh_aw_version"]; configured {
@@ -467,7 +467,7 @@ func parse(data []byte, configPath string, version *string) (*RepoConfig, error)
 	}
 
 	// Validate against the embedded JSON schema before deserialising.
-	if err := validateRepoConfigJSON(data, configPath); err != nil {
+	if err := validateRepoConfigJSON(data); err != nil {
 		return nil, err
 	}
 
@@ -484,8 +484,8 @@ func parse(data []byte, configPath string, version *string) (*RepoConfig, error)
 }
 
 // validateRepoConfigJSON validates raw JSON bytes against the repo config schema.
-func validateRepoConfigJSON(data []byte, filePath string) error {
-	repoConfigLog.Printf("Validating repo config JSON schema: %s (%d bytes)", filePath, len(data))
+func validateRepoConfigJSON(data []byte) error {
+	repoConfigLog.Printf("Validating repo config JSON schema: %s (%d bytes)", RepoConfigFileName, len(data))
 	schema, err := parser.GetCompiledRepoConfigSchema()
 	if err != nil {
 		return fmt.Errorf("could not compile the repo config schema: %w. This indicates a bug in gh-aw; please report it", err)
@@ -493,7 +493,7 @@ func validateRepoConfigJSON(data []byte, filePath string) error {
 
 	var doc any
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf("could not parse %s as JSON: %w. Check the file for syntax errors such as trailing commas or unquoted keys", filePath, err)
+		return fmt.Errorf("could not parse %s as JSON: %w. Check the file for syntax errors such as trailing commas or unquoted keys", RepoConfigFileName, err)
 	}
 
 	if err := schema.Validate(doc); err != nil {

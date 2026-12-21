@@ -21,6 +21,7 @@ func TestParseMatchesFile(t *testing.T) {
 		target               error
 	}{
 		{"defaults", `{"maintenance":{}}`, "", nil},
+		{"malformed", `{"maintenance":}`, "could not parse " + RepoConfigFileName, nil},
 		{"explicit", `{"maintenance":{"action_failure_issue_expires":168},"safe_output_authorization":true}`, "", nil},
 		{"range first", `{"gh_aw_version":"latest","work_queue":{"concurrency":0}}`, "gh_aw_version", ErrCompilerVersion},
 		{"queue before schema", `{"work_queue":{"concurrency":0},"unknown":true}`, "work_queue", ErrWorkQueueConfig},
