@@ -113,29 +113,22 @@ func ValidateInlineSubAgentsFrontmatter(markdown string) []string {
 // detected, nil is returned.
 func ValidateInlineSubAgentsInBody(body string) []string {
 	_, subAgents, err := ExtractInlineSubAgents(body)
+	return inlineSubAgentWarnings(subAgents, err)
+}
+
+func inlineSubAgentWarnings(subAgents []InlineSubAgent, err error) []string {
 	if err != nil {
 		// Surface extraction errors (e.g. duplicate agent names) as a warning
 		// rather than silently skipping validation.
 		return []string{fmt.Sprintf("could not extract inline sub-agents: %v", err)}
 	}
-	if len(subAgents) == 0 {
-		return nil
-	}
-
 	var warnings []string
 	for _, agent := range subAgents {
-		warnings = append(warnings, validateSubAgentFrontmatterSyntax(agent)...)
+		if _, err := agent.Declaration(); err != nil {
+			warnings = append(warnings, fmt.Sprintf("sub-agent %q: could not parse frontmatter: %v", agent.Name, err))
+		}
 	}
 	return warnings
-}
-
-// validateSubAgentFrontmatterSyntax parses the frontmatter block embedded in a
-// single InlineSubAgent.Content and returns warning messages for parse errors only.
-func validateSubAgentFrontmatterSyntax(agent InlineSubAgent) []string {
-	if _, err := ExtractFrontmatterFromContent(agent.Content); err != nil {
-		return []string{fmt.Sprintf("sub-agent %q: could not parse frontmatter: %v", agent.Name, err)}
-	}
-	return nil
 }
 
 // GetEngineSubAgentExt returns the file extension used for inline sub-agent files
@@ -164,6 +157,37 @@ type InlineSubAgent struct {
 	// frontmatter block (---...---) followed by the sub-agent's prompt body,
 	// but the format is not enforced — it varies by engine.
 	Content string
+	parsed  *parsedSubAgent
+}
+
+// SubAgentDeclaration contains authored routing inputs, not the engine's choice of role.
+type SubAgentDeclaration struct {
+	Name, Model, Description, Body string
+}
+
+type parsedSubAgent struct {
+	content     string
+	declaration SubAgentDeclaration
+	err         error
+}
+
+// Declaration also accepts directly constructed agents and edits to Content.
+func (agent InlineSubAgent) Declaration() (SubAgentDeclaration, error) {
+	if p := agent.parsed; p != nil && p.content == agent.Content {
+		return p.declaration, p.err
+	}
+	parsed, err := ExtractFrontmatterFromContent(agent.Content)
+	if err != nil {
+		return SubAgentDeclaration{}, err
+	}
+	field := func(key string) string {
+		value, _ := parsed.Frontmatter[key].(string)
+		return strings.TrimSpace(value)
+	}
+	return SubAgentDeclaration{
+		Name: field("name"), Model: field("model"), Description: field("description"),
+		Body: strings.TrimSpace(parsed.Markdown),
+	}, nil
 }
 
 // SubAgentModel identifies a declared model and the agent requesting it.
@@ -179,14 +203,15 @@ func ExtractSubAgentModels(body string) []SubAgentModel {
 	if err != nil {
 		return nil
 	}
+	return InlineSubAgentModels(agents)
+}
+
+// InlineSubAgentModels projects only named model requests in source order.
+func InlineSubAgentModels(agents []InlineSubAgent) []SubAgentModel {
 	var models []SubAgentModel
 	for _, agent := range agents {
-		parsed, err := ExtractFrontmatterFromContent(agent.Content)
-		if err != nil {
-			continue
-		}
-		if model, ok := parsed.Frontmatter["model"].(string); ok && strings.TrimSpace(model) != "" {
-			models = append(models, SubAgentModel{Name: agent.Name, Model: strings.TrimSpace(model)})
+		if d, err := agent.Declaration(); err == nil && d.Model != "" {
+			models = append(models, SubAgentModel{Name: agent.Name, Model: d.Model})
 		}
 	}
 	return models
@@ -249,7 +274,10 @@ func ExtractInlineSubAgents(markdown string) (mainMarkdown string, agents []Inli
 
 	mainMarkdown, agents, err = extractInlineSections(markdown, allStarts, subAgentEndRegex, inlineSkillBoundaryRegex, func(name, content string) InlineSubAgent {
 		subAgentLog.Printf("Extracted sub-agent %q (content length: %d)", name, len(content))
-		return InlineSubAgent{Name: name, Content: content}
+		agent := InlineSubAgent{Name: name, Content: content}
+		declaration, err := agent.Declaration()
+		agent.parsed = &parsedSubAgent{content: content, declaration: declaration, err: err}
+		return agent
 	})
 	if err != nil {
 		return "", nil, fmt.Errorf("inline sub-agent end marker should reference a valid sub-agent name: %w", err)

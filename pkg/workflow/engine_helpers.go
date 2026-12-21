@@ -396,6 +396,14 @@ func FormatStepWithCommandAndEnv(stepLines []string, command string, env map[str
 	return stepLines
 }
 
+func filteredExecutionEnv(data *EngineRun, env map[string]string, allowedSecrets []string) map[string]string {
+	filtered := FilterEnvForSecrets(env, allowedSecrets)
+	// Compiler-owned gateway and proxy expressions are added only after filtering.
+	addEnclaveGatewayKeyToEnv(filtered, data)
+	addCliProxyGHTokenToEnv(filtered, data)
+	return filtered
+}
+
 const agentExecutionExitCodePath = "/tmp/gh-aw/agent_execution_exit_code.txt"
 
 // buildAgentExecutionExitCodeTrap returns an EXIT trap that persists an agent

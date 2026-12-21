@@ -14,6 +14,7 @@ const { isModelRoutingRecord, validateModelIdentifier } = require("./model_attri
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { RUNS_FILE, STATE_FILE, hasRetiredUnexplainedUnverified, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
+const { OBSERVATION_QUESTIONS } = require("./routing_judge_observations.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
@@ -376,7 +377,7 @@ async function main() {
     let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
     try {
-      const questions = [evalsChoiceQuestion(id, text, fields)];
+      const questions = [evalsChoiceQuestion(id, text, fields), ...OBSERVATION_QUESTIONS];
       const response = preferSystemOne
         ? await requestEvalsDecisions(questions, input, { model: SYSTEM_ONE_MODEL, protocol: "systemone", purpose: "routing_judge" }).catch(error => {
             if (!shouldFallbackFromSystemOne(error)) throw error;
@@ -386,12 +387,20 @@ async function main() {
             return requestEvalsDecisions(questions, input, { purpose: "routing_judge" });
           })
         : await requestEvalsDecisions(questions, input, { purpose: "routing_judge" });
-      const answer = response.answers[0];
-      if (answer.type === "refusal") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
-      fs.appendFileSync(
-        EVALS_OUTPUT_PATH,
-        JSON.stringify({ id, question: text, answer: answer.type === "choice" ? answer.choice : "UNKNOWN", model: response.model || model, timestamp: new Date().toISOString(), runid: evidence.run_id }) + "\n"
-      );
+      // Both protocols validate the complete batch by name, not response order.
+      const { [id]: verdict, ...observations } = Object.fromEntries(response.answers.map(answer => [answer.name, answer.type === "choice" ? answer.choice : "UNAVAILABLE"]));
+      if (verdict === "UNAVAILABLE") core.warning(`Decisions refused eval '${id}'; recording UNKNOWN`);
+      const result = {
+        id,
+        question: text,
+        answer: verdict === "UNAVAILABLE" ? "UNKNOWN" : verdict,
+        observations,
+        model: response.model || model,
+        timestamp: new Date().toISOString(),
+        runid: evidence.run_id,
+        run_attempt: evidence.run_attempt,
+      };
+      fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify(result) + "\n");
     } catch (error) {
       unavailable = error instanceof DecisionsModelUnavailableError;
       // JSON errors can quote the response body; never print evidence or responses.
