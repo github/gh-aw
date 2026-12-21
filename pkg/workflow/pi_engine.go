@@ -337,7 +337,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 
 func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelCatalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
-	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && runFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model() == "" && !hasDeferredDefaultAlias {
 		var defaultModel string
 		if len(workflowData.ModelPolicy().Aliases[""]) > 0 {
@@ -345,7 +345,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 			defaultModel = workflowData.ModelPolicy().Aliases[""][0]
 		} else {
 			defaultModel = "copilot/gpt-5.4"
-			if isFirewallEnabled(workflowData) && !modelCatalogDisabled {
+			if runFirewallEnabled(workflowData) && !modelCatalogDisabled {
 				switch resolvePiBackend(workflowData) {
 				case UniversalLLMBackendCopilot:
 					defaultModel = "copilot/auto"
@@ -363,7 +363,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 		workflowData = workflowData.WithModel(defaultModel)
 	}
 	piLog.Printf("Generating execution steps for Pi engine: workflow=%s, firewall=%v",
-		workflowData.Name(), isFirewallEnabled(workflowData))
+		workflowData.Name(), runFirewallEnabled(workflowData))
 
 	commandName := "pi"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -375,7 +375,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 	modelConfigured := (workflowData.Model() != "" || hasDeferredDefaultAlias) && !modelRouting
 	backend := resolvePiBackend(workflowData)
 	profile := piProviderProfile(workflowData)
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 
 	// When engine.driver is set, run the driver script directly instead of the pi CLI.
 	driverConfigured := workflowData.EngineConfig() != nil && workflowData.EngineConfig().Driver != ""
@@ -503,7 +503,7 @@ func piModelRequiresRuntimeResolution(workflowData *EngineRun) bool {
 		return false
 	}
 	modelCatalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
-	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && runFirewallEnabled(workflowData) && !modelCatalogDisabled
 	return hasDeferredDefaultAlias || piHasCLIModelFlag(workflowData) || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || conditions.HasExpressionMarker(workflowData.Model())
 }
 

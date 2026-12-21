@@ -1,0 +1,43 @@
+{
+  "scenario": {
+    "github": {
+      "fail": [
+        { "body": { "message": "Unexpected inputs provided: [\"work_queue_assignment\"]" }, "method": "POST", "route": "/repos/owner/repo/actions/workflows/worker.lock.yml/dispatches", "status": 422, "times": 1 },
+        { "method": "POST", "route": "/repos/owner/repo/actions/workflows/worker.lock.yml/dispatches", "status": 503, "times": 1 }
+      ],
+      "launches": [{ "event": "push" }, {}, { "head_sha": "main" }, { "omit_run_id": true }, { "path": ".github/workflows/other.lock.yml" }]
+    },
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1000,\"id\":\"q_26a1dc22a0452f7f1adf5fa01744a39035515f338716ceabc4e16ecb392f7791\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w1\",\"payload\":{\"task\":\"w1\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w2\",\"payload\":{\"task\":\"w2\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w3\",\"payload\":{\"task\":\"w3\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"8d04ef54006307dbefe6decfc291ea33f89fdb1cef37aef89556bc31b79740e1\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w4\",\"payload\":{\"task\":\"w4\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"214a16589f0a1ceef96d339e5a7a4139cc33b2d44d3a9e3c3e93df5639c4e964\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:cda5257d82a342e243a163771311cf6229545c809adcabdeed94f0963e9e4383\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\",\"8d04ef54006307dbefe6decfc291ea33f89fdb1cef37aef89556bc31b79740e1\",\"214a16589f0a1ceef96d339e5a7a4139cc33b2d44d3a9e3c3e93df5639c4e964\"]}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "entry": "dispatch",
+        "env": {
+          "GH_AW_WORK_QUEUE_DISPATCHER": "{\"frequency\":\"every 10m\",\"parallel\":4,\"pool\":\"default\",\"retry\":2}",
+          "GITHUB_RUN_ID": "1200",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/wq-default.yml@refs/heads/main"
+        },
+        "now": 200000
+      },
+      {
+        "entry": "dispatch",
+        "env": {
+          "GH_AW_WORK_QUEUE_DISPATCHER": "{\"frequency\":\"every 10m\",\"parallel\":4,\"pool\":\"default\",\"retry\":2}",
+          "GITHUB_RUN_ID": "1300",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/wq-default.yml@refs/heads/main"
+        },
+        "now": 300000
+      },
+      {
+        "entry": "dispatch",
+        "env": {
+          "GH_AW_WORK_QUEUE_DISPATCHER": "{\"frequency\":\"every 10m\",\"parallel\":4,\"pool\":\"default\",\"retry\":2}",
+          "GITHUB_RUN_ID": "1400",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/wq-default.yml@refs/heads/main"
+        },
+        "now": 400000
+      }
+    ]
+  },
+  "scope": "control"
+}

@@ -10,7 +10,7 @@ sidebar:
 
 This page is the normative contract of work queue protocol version 6. For configuration and operator commands, see [Work queues](/gh-aw/reference/work-queue/). The bounded formal model and the shared conformance fixtures live in [`specs/work-queue/`](https://github.com/github/gh-aw/tree/main/specs/work-queue).
 
-The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementation is `pkg/workqueue` (Go), shipped as `gh aw work-queue` subcommands of the `gh-aw` binary; every queue job step, the work queue MCP server, and the JavaScript safe-outputs client (`actions/setup/js/work_queue_client.cjs`, which calls `gh aw work-queue rpc`) use it. An independent implementation MUST accept and reject the same ledgers with the same error codes.
+The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementation has two parts that share the fixtures in `specs/work-queue/fixtures/`: the Actions runtime in `actions/setup/js/work_queue_*.cjs` (every queue job step through `work_queue_step.cjs`, the work queue MCP server `work_queue_mcp_server.cjs`, and the safe-outputs client `work_queue_client.cjs`), and `pkg/workqueue` (Go), which holds the protocol engine, the Git ledger store and the operator `gh aw work-queue` commands. An independent implementation MUST accept and reject the same ledgers with the same error codes.
 
 ## 1. Design principles
 
@@ -455,7 +455,7 @@ An implementation MUST produce the recorded results for the shared fixtures in [
 | `canonical-prefix.json` | Every ledger prefix: projection summary, rejection code, and next plan; the `continuation`, `steering`, and `deadline` ledgers add accepted and rejected handoffs, steering, deadlines, failed-dependency cancellations, assignments, and checkpoint restoration |
 | `codec.json` | Hand-derived canonical codec cases |
 
-Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated by `gh aw work-queue step backoff` (`pkg/workqueue/backoff.go`) and does not affect replay; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
+Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated by the backoff step (`actions/setup/js/work_queue_backoff.cjs`) and does not affect replay; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
 
 ## 19. Formal model
 

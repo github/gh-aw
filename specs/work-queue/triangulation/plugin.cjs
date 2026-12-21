@@ -3,7 +3,8 @@
 
 // Work queue plug-in of .github/scripts/spec_triangulation.cjs: writes the
 // TLC model of a scenario, turns a WorkQueueV6Trace behavior into one oracle
-// "trace" case, and abstracts a ledger projection back to the TLA variables
+// "trace" case (ledger operations) or one "runtime_trace" case (Actions
+// runtime steps), and abstracts a ledger projection back to the TLA variables
 // work and attempt.
 
 const crypto = require("node:crypto");
@@ -70,13 +71,28 @@ function lastLog(state) {
   return Array.isArray(log) && log.length > 0 ? log[log.length - 1] : null;
 }
 
+/** Actions that only move GitHub runs; the next step sees them through its github member. */
+const ENVIRONMENT_ACTIONS = new Set(["RunStart", "RunComplete", "Rerun", "DispatcherEnd"]);
+const LEDGER_ACTIONS = new Set(["Submit", "CancelWork", "CollectGarbage", "Plan", "LaunchOK", "LaunchFail", "Bind", "Complete", "Fail", "Terminate", "MaintainRelease"]);
+
 /**
- * One oracle "trace" case for a WorkQueueV6Trace behavior.
+ * @typedef {{
+ *   action: string, pre: any, post: any, w: number, d: number,
+ *   k: number, at: number, runAttempt: number, continuation: boolean,
+ *   blockers: number[], priority: number, ids: Record<number, string>,
+ * }} TraceEvent
+ */
+
+/**
+ * Walks a WorkQueueV6Trace behavior: tracks Work IDs (continuation successors
+ * included) and the Plan that reserved each slot, and asks step for the case
+ * step of every ledger action (null skips it).
  * @param {any[]} trace TLA states, each {work, attempt, run, dispatcher, log}
  * @param {any} scenario validated scenario
- * @returns {{case: {op: string, input: any}, tags: {step: number, state: number, action: string}[], context: any}}
+ * @param {(event: TraceEvent) => any} step
+ * @returns {{steps: any[], tags: {step: number, state: number, action: string}[], context: {numWorks: number, dispatchSlots: number, ids: Record<number, string>}}}
  */
-function concretize(trace, scenario) {
+function walk(trace, scenario, step) {
   const c = scenario.constants;
   /** @type {Record<number, string>} TLA Work identity -> Work ID */
   const ids = {};
@@ -86,105 +102,146 @@ function concretize(trace, scenario) {
   let plans = 0;
   const steps = [];
   const tags = [];
-  const emit = (n, action, step) => {
-    tags.push({ step: steps.length, state: n + 1, action });
-    steps.push({ ...step, at: 1000 * (steps.length + 1) });
-  };
   for (let n = 0; n + 1 < trace.length; n++) {
     const pre = trace[n];
     const post = trace[n + 1];
     const entry = lastLog(post);
     if (!entry) throw new Error(`state ${n + 2} has no log entry`);
     const action = entry.action;
+    if (ENVIRONMENT_ACTIONS.has(action)) continue;
+    if (!LEDGER_ACTIONS.has(action)) throw new Error(`unknown action ${action}`);
     const w = entry.work;
     const d = entry.slot;
+    let continuation = false;
+    if (action === "Plan") {
+      plans++;
+      for (let slot = 1; slot <= c.DispatchSlots; slot++) {
+        if (pre.attempt[slot - 1].phase === "unused" && post.attempt[slot - 1].phase !== "unused") reservedBy[slot] = plans;
+      }
+    }
+    if (action === "Complete") {
+      for (let x = 1; x <= c.NumWorks; x++) {
+        if (pre.work[x - 1].state === "none" && post.work[x - 1].state !== "none") {
+          ids[x] = nodeId(GRAPH, `continuation:${ids[pre.attempt[d - 1].work]}`);
+          continuation = true;
+        }
+      }
+    }
+    const at = 1000 * (steps.length + 1);
+    const event = {
+      action,
+      pre,
+      post,
+      w,
+      d,
+      k: action === "Plan" ? plans : (reservedBy[d] ?? 0),
+      at,
+      runAttempt: d > 0 ? pre.run[d - 1].attempt : 0,
+      continuation,
+      blockers: w > 0 ? c.Blockers[w - 1] : [],
+      priority: w > 0 ? c.Priority[w - 1] : 0,
+      ids,
+    };
+    const value = step(event);
+    if (value === null) continue;
+    tags.push({ step: steps.length, state: n + 1, action });
+    steps.push({ ...value, at });
+  }
+  return { steps, tags, context: { numWorks: c.NumWorks, dispatchSlots: c.DispatchSlots, ids } };
+}
+
+/** The node of Work w: payload {n: w}, graph g, node key w<w>. */
+function workNode(event) {
+  const node = { payload: { n: event.w }, graph_id: GRAPH, node_key: `w${event.w}`, pool: POOL, worker_profile: PROFILE, priority: event.priority };
+  return event.blockers.length === 0 ? node : { ...node, depends_on: event.blockers.map(b => ({ kind: "work", work_id: event.ids[b] })) };
+}
+
+/**
+ * One oracle "trace" case of ledger operations for a WorkQueueV6Trace behavior.
+ * @param {any[]} trace TLA states, each {work, attempt, run, dispatcher, log}
+ * @param {any} scenario validated scenario
+ * @returns {{case: {op: string, input: any}, tags: {step: number, state: number, action: string}[], context: any}}
+ */
+function concretize(trace, scenario) {
+  const c = scenario.constants;
+  const { steps, tags, context } = walk(trace, scenario, event => {
+    const { action, pre, post, d, ids } = event;
     switch (action) {
       case "Submit": {
-        const blockers = c.Blockers[w - 1];
-        if (blockers.length === 0) {
-          const request = { payload: { n: w }, graph_id: GRAPH, node_key: `w${w}`, pool: POOL, worker_profile: PROFILE, priority: c.Priority[w - 1] };
-          emit(n, action, { op: "submit_work", actor: producer(), request });
-          break;
-        }
-        const work = {
-          kind: "Work",
-          work_id: ids[w],
-          graph_id: GRAPH,
-          node_key: `w${w}`,
-          pool: POOL,
-          priority: c.Priority[w - 1],
-          worker_profile: PROFILE,
-          payload: { n: w },
-          depends_on: blockers.map(b => ({ kind: "work", work_id: ids[b] })),
-        };
-        emit(n, action, { op: "submit", actor: producer(), works: [work] });
-        break;
+        const node = workNode(event);
+        if (!node.depends_on) return { op: "submit_work", actor: producer(), request: node };
+        return { op: "submit", actor: producer(), works: [{ kind: "Work", work_id: ids[event.w], ...node }] };
       }
       case "CancelWork":
-        emit(n, action, { op: "cancel_work", actor: administrator(), work_ids: [ids[w]], reason: "operator", available_only: false });
-        break;
-      case "CollectGarbage": {
-        const at = 1000 * (steps.length + 1);
-        emit(n, action, { op: "garbage", actor: reconciler(), pool: POOL, now: at });
-        break;
-      }
+        return { op: "cancel_work", actor: administrator(), work_ids: [ids[event.w]], reason: "operator", available_only: false };
+      case "CollectGarbage":
+        return { op: "garbage", actor: reconciler(), pool: POOL, now: event.at };
       case "Plan": {
-        plans++;
-        for (let slot = 1; slot <= c.DispatchSlots; slot++) {
-          if (pre.attempt[slot - 1].phase === "unused" && post.attempt[slot - 1].phase !== "unused") reservedBy[slot] = plans;
-        }
         const parameters = { pool: POOL, max_claims: 1, max_dispatches: 1, concurrency: c.Concurrency, profiles: { [PROFILE]: { workflow: WORKER_WORKFLOW } } };
-        emit(n, action, { op: "dispatch_next", actor: dispatcher(plans), parameters, observations: [] });
-        break;
+        return { op: "dispatch_next", actor: dispatcher(event.k), parameters, observations: [] };
       }
       case "LaunchOK":
-        if (post.attempt[d - 1].phase === "started") {
-          emit(n, action, { op: "launch", actor: dispatcher(reservedBy[d]), slot: d, run_id: String(2000 + d), revision: REVISION });
-        }
-        break;
+        return post.attempt[d - 1].phase === "started" ? { op: "launch", actor: dispatcher(event.k), slot: d, run_id: String(2000 + d), revision: REVISION } : null;
       case "LaunchFail":
-        if (post.attempt[d - 1].phase === "cancelled") {
-          emit(n, action, { op: "launch", actor: dispatcher(reservedBy[d]), slot: d, failed: true });
-        }
-        break;
-      case "Bind": {
-        const runAttempt = pre.run[d - 1].attempt;
-        emit(n, action, { op: "bind", actor: worker(d, runAttempt), slot: d, run_id: String(2000 + d), run_attempt: runAttempt });
-        break;
-      }
+        return post.attempt[d - 1].phase === "cancelled" ? { op: "launch", actor: dispatcher(event.k), slot: d, failed: true } : null;
+      case "Bind":
+        return { op: "bind", actor: worker(d, event.runAttempt), slot: d, run_id: String(2000 + d), run_attempt: event.runAttempt };
       case "Complete": {
-        const step = { op: "finish", actor: worker(d, pre.run[d - 1].attempt), slot: d, outcome: "completed", effects: [] };
-        for (let x = 1; x <= c.NumWorks; x++) {
-          if (pre.work[x - 1].state === "none" && post.work[x - 1].state !== "none") {
-            ids[x] = nodeId(GRAPH, `continuation:${ids[pre.attempt[d - 1].work]}`);
-            step.continuation = { route: "workqueue", message: "next", remaining: 3 };
-          }
-        }
-        emit(n, action, step);
-        break;
+        const step = { op: "finish", actor: worker(d, event.runAttempt), slot: d, outcome: "completed", effects: [] };
+        return event.continuation ? { ...step, continuation: { route: "workqueue", message: "next", remaining: 3 } } : step;
       }
       case "Fail":
-        emit(n, action, { op: "finish", actor: worker(d, pre.run[d - 1].attempt), slot: d, outcome: "failed", note: "boom" });
-        break;
+        return { op: "finish", actor: worker(d, event.runAttempt), slot: d, outcome: "failed", note: "boom" };
       case "Terminate":
-        if (["started", "bound"].includes(pre.attempt[d - 1].phase)) {
-          emit(n, action, { op: "release", actor: reconciler(), slot: d, reason: "worker_terminated" });
-        }
-        break;
-      case "MaintainRelease":
-        emit(n, action, { op: "release", actor: reconciler(), slot: d, reason: "run_terminal" });
-        break;
-      case "RunStart":
-      case "RunComplete":
-      case "Rerun":
-      case "DispatcherEnd":
-        break;
-      default:
-        throw new Error(`unknown action ${action}`);
+        return ["started", "bound"].includes(pre.attempt[d - 1].phase) ? { op: "release", actor: reconciler(), slot: d, reason: "worker_terminated" } : null;
+      default: // MaintainRelease
+        return { op: "release", actor: reconciler(), slot: d, reason: "run_terminal" };
     }
-  }
+  });
   const input = { repository: REPOSITORY, attempts: { default: c.MaxAttempts, pools: {} }, pending_limit: 4096, steps };
-  return { case: { op: "trace", input }, tags, context: { numWorks: c.NumWorks, dispatchSlots: c.DispatchSlots, ids } };
+  return { case: { op: "trace", input }, tags, context };
+}
+
+/**
+ * One "runtime_trace" case for a WorkQueueV6Trace behavior: each ledger action
+ * becomes the Actions runtime step that performs it
+ * (specs/work-queue/triangulation/runtime_trace.cjs). Every step carries the
+ * GitHub runs of the TLA+ state before it (run and dispatcher). Terminate is
+ * emitted also for a reserved Dispatch (the ledger stays unchanged).
+ * @param {any[]} trace TLA states, each {work, attempt, run, dispatcher, log}
+ * @param {any} scenario validated scenario
+ * @returns {{case: {op: string, input: any}, tags: {step: number, state: number, action: string}[], context: any}}
+ */
+function concretizeRuntime(trace, scenario) {
+  const { steps, tags, context } = walk(trace, scenario, event => {
+    const { action, pre, post, d } = event;
+    const github = { run: pre.run, dispatcher: pre.dispatcher };
+    switch (action) {
+      case "Submit":
+        return { op: "submit", node: workNode(event), github };
+      case "CancelWork":
+        return { op: "cancel", work_id: event.ids[event.w], github };
+      case "CollectGarbage":
+        return { op: "garbage", pool: POOL, github };
+      case "Plan":
+        return { op: "plan", k: event.k, github };
+      case "LaunchOK":
+        return post.attempt[d - 1].phase === "started" ? { op: "launch", slot: d, k: event.k, outcome: "started", github } : null;
+      case "LaunchFail":
+        return post.attempt[d - 1].phase === "cancelled" ? { op: "launch", slot: d, k: event.k, outcome: "failed", github } : null;
+      case "Bind":
+        return { op: "bind", slot: d, run_attempt: event.runAttempt, github };
+      case "Complete":
+      case "Fail":
+        return { op: "finish", slot: d, run_attempt: event.runAttempt, outcome: action === "Complete" ? "completed" : "failed", continuation: event.continuation, github };
+      case "Terminate":
+        return { op: "terminate", slot: d, run_attempt: event.runAttempt, github };
+      default: // MaintainRelease
+        return { op: "maintain", slot: d, github };
+    }
+  });
+  const input = { repository: REPOSITORY, constants: scenario.constants, steps };
+  return { case: { op: "runtime_trace", input }, tags, context };
 }
 
 const positionLess = (a, b) => a.position.commit - b.position.commit || a.position.operation - b.position.operation;
@@ -256,4 +313,4 @@ function compare(tla, abstraction) {
   return null;
 }
 
-module.exports = { modelFiles, concretize, abstract, compare, nodeId };
+module.exports = { modelFiles, concretize, concretizeRuntime, abstract, compare, nodeId, REPOSITORY, POOL, PROFILE, WORKER_WORKFLOW, DISPATCHER_WORKFLOW, REVISION };

@@ -44,12 +44,16 @@ class WorkQueueError extends Error {
 }
 
 /**
+ * A WorkQueueError; with `bare` its message is text alone, without the code.
  * @param {string} code
  * @param {string} text
+ * @param {{bare?: boolean}} [options]
  * @returns {WorkQueueError}
  */
-function queueError(code, text) {
-  return new WorkQueueError(code, text);
+function queueError(code, text, { bare = false } = {}) {
+  const error = new WorkQueueError(code, text);
+  if (bare) error.message = text;
+  return error;
 }
 
 /**
@@ -402,6 +406,19 @@ function marshalJSON(value) {
   return encode(value, 0, false, false);
 }
 
+const GO_ESCAPED = /[<>&\u2028\u2029]/g;
+
+/**
+ * JSON for another process exactly as Go json.Marshal writes it: members in
+ * the order given (struct order; callers sort map keys), and <, >, &,
+ * U+2028, U+2029 escaped as \uXXXX.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function goJSON(value) {
+  return JSON.stringify(value).replace(GO_ESCAPED, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 /**
  * Canonical encoding of a JSON value (Go CanonicalGeneric).
  * @param {unknown} value
@@ -481,6 +498,7 @@ module.exports = {
   utf8Length,
   decodeStrict,
   marshalJSON,
+  goJSON,
   canonicalGeneric,
   canonical,
   canonicalValue,

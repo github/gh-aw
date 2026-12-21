@@ -121,6 +121,12 @@ Resource destinations must be unique, including case-insensitive comparisons. Pa
 
 When the last workflow from a package is removed, unchanged package-owned files are deleted and locally modified files are retained. Cleanup rejects malformed ownership records and destinations that escape the repository (including through symbolic links) before hashing or deleting anything. Recorded hashes detect local modifications but never authorize deletion outside the repository.
 
+## Project settings
+
+When a local or remote package includes `.github/workflows/aw.json`, `gh aw add` merges its settings with the repository's settings. Package values override matching keys, but other nested settings stay intact. For example, a package can change the maintenance runner without changing the project's time zone.
+
+The command validates the merged settings in memory before writing `aw.json`. If validation fails, the existing file stays unchanged and no new settings file is created.
+
 ## Package documentation
 
 Package documentation must be `README.md` at the package root; a missing file fails validation. The manifest does not support a `docs` field. The embedded JSON schema source of truth is `pkg/parser/schemas/aw_manifest_schema.json`.

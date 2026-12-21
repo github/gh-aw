@@ -87,7 +87,7 @@ safe-outputs:
 
 Deterministic steps already ran the baseline for every module that has a `specs/<module>/triangulation.json` manifest. Evidence is under `/tmp/gh-aw/agent/spec-triangulation/`:
 
-- `baseline/<module>/result.json`: status, legs (schema, model, differential, mutation, corpus), coverage and finding signatures.
+- `baseline/<module>/result.json`: status, legs (schema, model, differential, refinement, mutation, corpus), coverage and finding signatures.
 - `baseline/<module>/findings/<signature>.json`: one counterexample per finding, cut at the first diverging step.
 - `recent.json`: per module, the files, commits and spec actions touched in the last 24 hours.
 

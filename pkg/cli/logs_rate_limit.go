@@ -23,7 +23,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var logsRateLimitLog = logger.New("cli:logs_rate_limit")
@@ -248,7 +248,7 @@ func fetchRateLimitForHost(ctx context.Context, host string) (rateLimitResource,
 	if host != "" && host != "github.com" {
 		args = append(args, "--hostname", host)
 	}
-	output, err := workflow.RunGHCombinedContext(ctx, "Verifying API quota...", args...)
+	output, err := ghcli.RunGHCombinedContext(ctx, "Verifying API quota...", args...)
 	if err != nil {
 		return rateLimitResource{}, fmt.Errorf("failed to query rate limit: %w", err)
 	}

@@ -446,7 +446,7 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 			"sub-agent model routing is supported only by the built-in Copilot, Claude, Codex, and Pi engines",
 			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
 	}
-	if !isFirewallEnabled(data) {
+	if !runFirewallEnabled(data) {
 		return "", NewValidationError("sandbox.agent", "",
 			"sub-agent model routing requires the AWF firewall",
 			"Enable the AWF sandbox, or pin concrete sub-agent models.")

@@ -229,7 +229,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	ctx.workflowData.WebFetchFallback = engineSetup.agenticEngine.UsesWebFetchFallback(workflowEngineSettings(ctx.workflowData))
-	if usesWebFetchMCP(ctx.workflowData) && !isFirewallEnabled(ctx.workflowData) {
+	if usesWebFetchMCP(ctx.workflowData) && !workflowFirewallEnabled(ctx.workflowData) {
 		return c.formatToolsProcessingError(ctx.cleanPath, NewValidationError(
 			"tools.web-fetch", "web-fetch", "The built-in web fetch MCP server requires the AWF agent sandbox",
 			"Enable the AWF sandbox:\n\nsandbox:\n  agent:\n    id: awf"))

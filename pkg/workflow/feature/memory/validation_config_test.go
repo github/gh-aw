@@ -210,6 +210,17 @@ func TestMemorySchemaFileMatchesGlob(t *testing.T) {
 	}
 	cfg := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "state.jsonl", Schema: map[string]any{}}}}
 	require.ErrorContains(t, memory.ValidateSchemaTargets(cfg, nil, []string{"**/*.json"}, "validation"), "file-glob")
+
+	// A ** glued to a name is not a whole segment, so it keeps requiring the "/".
+	glued := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "eventsfoo.json", Schema: map[string]any{}}}}
+	require.ErrorContains(t, memory.ValidateSchemaTargets(glued, nil, []string{"events**/*.json"}, "validation"), "file-glob")
+	nested := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "events/a/state.json", Schema: map[string]any{}}}}
+	require.NoError(t, memory.ValidateSchemaTargets(nested, nil, []string{"events**/*.json"}, "validation"))
+
+	// Non-ASCII literals are matched as whole runes.
+	unicode := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "données/état.json", Schema: map[string]any{}}}}
+	require.NoError(t, memory.ValidateSchemaTargets(unicode, nil, []string{"données/**/état.json"}, "validation"))
+	require.ErrorContains(t, memory.ValidateSchemaTargets(unicode, nil, []string{"donnees/**/*.json"}, "validation"), "file-glob")
 }
 
 func TestParseMemoryValidationTimeoutMinutesRejectsOutOfRangeFloat(t *testing.T) {

@@ -7,6 +7,7 @@ const os = require("os");
 const path = require("path");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { readJsonlFileEvents } = require("./jsonl_helpers.cjs");
 const { prepareJsonSchema } = require("./json_schema_validation.cjs");
 const { validateSchemaContract } = require("./memory_schema_contract.cjs");
@@ -259,36 +260,13 @@ function validateSchemaFilePath(file) {
 }
 
 /**
- * @param {string} file
- * @param {string} pattern
- */
-function memorySchemaFileMatchesGlob(file, pattern) {
-  let expression = "^";
-  for (let index = 0; index < pattern.length;) {
-    if (pattern.startsWith("**/", index)) {
-      expression += "(?:.*/)?";
-      index += 3;
-    } else if (pattern.startsWith("**", index)) {
-      expression += ".*";
-      index += 2;
-    } else if (pattern[index] === "*") {
-      expression += "[^/]*";
-      index++;
-    } else {
-      expression += pattern[index].replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
-      index++;
-    }
-  }
-  return new RegExp(expression + "$").test(file);
-}
-
-/**
  * @param {string} memoryDir
  * @param {string | undefined} pattern
  * @returns {string[]}
  */
 function findMemorySchemaFiles(memoryDir, pattern) {
   const selectAllJSON = pattern === undefined;
+  const fileRegex = selectAllJSON ? null : globPatternToRegex(pattern, { zeroDirectorySegments: true });
   /** @type {string[]} */
   const matches = [];
   /**
@@ -307,7 +285,7 @@ function findMemorySchemaFiles(memoryDir, pattern) {
       const fullPath = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         if (!selectAllJSON || entry.name !== ".git") visit(fullPath, relativePath);
-      } else if ((entry.isFile() || entry.isSymbolicLink()) && (selectAllJSON ? [".json", ".jsonl"].includes(path.extname(entry.name).toLowerCase()) : memorySchemaFileMatchesGlob(relativePath, pattern))) {
+      } else if ((entry.isFile() || entry.isSymbolicLink()) && (fileRegex ? fileRegex.test(relativePath) : [".json", ".jsonl"].includes(path.extname(entry.name).toLowerCase()))) {
         matches.push(relativePath);
       }
     }

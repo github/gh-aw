@@ -21,12 +21,11 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 // - Not in dev or script mode
 // - action-tag feature is specified (uses remote actions instead)
 func (c *compilerInputs) generateCheckoutActionsFolder(data *WorkflowData) []string {
-	return c.checkoutActionsFolder(getActionTagFromFeatures(data), false)
+	return c.checkoutActionsFolder(getActionTagFromFeatures(data))
 }
 
-// checkoutActionsFolder emits the actions-folder checkout. With workQueueCLI, a dev-mode
-// checkout also holds the Go sources writeWorkQueueCLISteps builds the gh-aw CLI from.
-func (c *compilerInputs) checkoutActionsFolder(actionTagStr string, workQueueCLI bool) []string {
+// checkoutActionsFolder emits the actions-folder checkout.
+func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
 	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
 	if actionTagStr != "" {
@@ -57,19 +56,11 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string, workQueueCLI
 			"        with:\n",
 			"          repository: github/gh-aw\n",
 			"          sparse-checkout: |\n",
-		}
-		directories := []string{"actions"}
-		if workQueueCLI {
-			directories = workQueueCLISourceDirectories
-		}
-		for _, directory := range directories {
-			lines = append(lines, "            "+directory+"\n")
-		}
-		lines = append(lines,
+			"            actions\n",
 			"          fetch-depth: 1\n",
 			"          clean: false\n",
 			"          persist-credentials: false\n",
-		)
+		}
 		return lines
 	}
 

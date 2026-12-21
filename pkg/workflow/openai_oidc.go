@@ -7,7 +7,7 @@ func isOpenAIWIFWithAWF(input engineInput) bool {
 	}
 	auth := resolveOpenAIWIFAuth(workflowData.EngineConfig())
 	return auth != nil && auth.OpenAIIdentityProviderID != "" && auth.ServiceAccountID != "" &&
-		auth.Audience != "" && isFirewallEnabled(workflowData)
+		auth.Audience != "" && runFirewallEnabled(workflowData)
 }
 
 func resolveOpenAIWIFAuth(config *EngineConfig) *EngineAuthConfig {

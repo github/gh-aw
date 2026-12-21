@@ -11,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/syncutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var orgIPLog = logger.New("cli:org_issue_pr")
@@ -86,7 +86,7 @@ type orgPullRequest struct{}
 
 func runOrgAPI(ctx context.Context, remoteHost, spinnerMessage string, args ...string) ([]byte, error) {
 	ghArgs := append([]string{"api", "--hostname", remoteHost}, args...)
-	return workflow.RunGHContext(ctx, spinnerMessage, ghArgs...)
+	return ghcli.RunGHContext(ctx, spinnerMessage, ghArgs...)
 }
 
 func listOpenOrgItems(ctx context.Context, repo, collection string) ([]orgListItem, error) {
@@ -195,7 +195,7 @@ func closeExistingOrgPRsByMarker(ctx context.Context, repo, markerPrefix string,
 // Errors are non-fatal and emitted as warnings.
 func addLabelToOrgPR(ctx context.Context, prURL, label string, verbose bool) {
 	remoteHost := getHostFromOriginRemote()
-	if _, err := workflow.RunGHContextWithHost(ctx, "Adding label to PR...", remoteHost, "pr", "edit", prURL, "--add-label", label); err != nil {
+	if _, err := ghcli.RunGHContextWithHost(ctx, "Adding label to PR...", remoteHost, "pr", "edit", prURL, "--add-label", label); err != nil {
 		orgIPLog.Printf("Failed to add label %q to PR %s: %v", label, prURL, err)
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(

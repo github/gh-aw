@@ -1,0 +1,41 @@
+{
+  "scenario": {
+    "github": {
+      "jobs": { "100/1": [{ "conclusion": "failure", "name": "work_queue_schedule" }], "101/1": [{ "conclusion": "success", "name": "work_queue_schedule" }] },
+      "runs": { "100": { "created_at": "2026-01-01T02:00:30Z", "id": 100, "workflow_id": 7 } },
+      "workflow_runs": {
+        "7": [
+          { "created_at": "2026-01-01T02:00:30Z", "id": 100 },
+          { "created_at": "2026-01-01T01:30:00Z", "id": 90 }
+        ]
+      }
+    },
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      { "entry": "schedule", "env": { "GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "default", "GITHUB_EVENT_NAME": "schedule", "GITHUB_RUN_ATTEMPT": "2" }, "event": { "schedule": "0 * * * *" }, "now": 10000 },
+      { "entry": "backoff", "env": { "GH_AW_WORK_QUEUE_BACKOFF": "{\"size\":1,\"schedules\":[\"0 */4 * * *\"]}", "GITHUB_EVENT_NAME": "schedule" }, "now": 20000 },
+      { "entry": "backoff", "env": { "GH_AW_WORK_QUEUE_BACKOFF": "{\"size\":1,\"schedules\":[\"0 */4 * * *\"]}", "GITHUB_EVENT_NAME": "workflow_dispatch" }, "now": 25000 },
+      {
+        "entry": "schedule",
+        "env": { "GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_BACKOFF": "{\"size\":1,\"schedules\":[\"0 */4 * * *\"]}", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "default", "GITHUB_EVENT_NAME": "schedule", "GITHUB_RUN_ID": "100" },
+        "event": { "schedule": "0 * * * *" },
+        "now": 30000
+      },
+      {
+        "entry": "schedule",
+        "env": { "GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "default", "GITHUB_EVENT_NAME": "schedule", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_RUN_ID": "101" },
+        "event": { "schedule": "0 * * * *" },
+        "now": 40000
+      },
+      {
+        "entry": "schedule",
+        "env": { "GH_AW_SAFE_OUTPUTS_STAGED": "true", "GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "default", "GITHUB_EVENT_NAME": "schedule", "GITHUB_RUN_ID": "102" },
+        "event": { "schedule": "0 * * * *" },
+        "now": 50000
+      },
+      { "entry": "schedule", "env": { "GH_AW_WORKFLOW_ID": "worker", "GH_AW_WORK_QUEUE_SCHEDULE_POOL": "", "GITHUB_EVENT_NAME": "schedule" }, "event": { "schedule": "0 * * * *" }, "now": 60000 },
+      { "entry": "backoff", "env": { "GH_AW_WORK_QUEUE_BACKOFF": "{}" }, "now": 70000 }
+    ]
+  },
+  "scope": "control"
+}

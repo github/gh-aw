@@ -18,10 +18,10 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/goccy/go-yaml"
 )
 
@@ -81,7 +81,7 @@ func checkDoctorTokens(ctx context.Context, repo, dir string) ([]DoctorTokenVali
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	miner := doctorAssignmentRunMiner{
-		ctx: ctx, repo: repo, host: host, now: time.Now().UTC(), runGH: workflow.RunGHContext,
+		ctx: ctx, repo: repo, host: host, now: time.Now().UTC(), runGH: ghcli.RunGHContext,
 		runGHLimited: runDoctorGHContextLimited, classify: classifyDoctorTokenLog,
 		allJobs: true, limit: 1, maxLogBytes: doctorTokenRunLogLimitBytes,
 	}

@@ -219,13 +219,13 @@ func defaultAWFImageForRole(role, imageTag string) string {
 }
 
 func customAWFArgs(input engineInput) []string {
-	workflowData := engineSettings(input)
+	sandbox, net := firewallSettings(input)
 	var args []string
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
-		args = append(args, agentConfig.Args...)
+	if sandbox.Agent != nil {
+		args = append(args, sandbox.Agent.Args...)
 	}
-	if firewallConfig := getFirewallConfig(workflowData); firewallConfig != nil {
-		args = append(args, firewallConfig.Args...)
+	if net.Firewall != nil {
+		args = append(args, net.Firewall.Args...)
 	}
 	return args
 }

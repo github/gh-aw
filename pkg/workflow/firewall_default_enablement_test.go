@@ -5,7 +5,36 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+func TestFirewallEnablementFromSettings(t *testing.T) {
+	agent := SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}
+	disabled := SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
+	for _, tt := range []struct {
+		name     string
+		sandbox  SandboxConfig
+		firewall *FirewallConfig
+		want     bool
+	}{
+		{"absent", SandboxConfig{}, nil, false},
+		{"agent disabled overrides firewall", disabled, &FirewallConfig{Enabled: true}, false},
+		{"explicit firewall only", SandboxConfig{}, &FirewallConfig{Enabled: true}, true},
+		{"explicit firewall off overrides sandbox", agent, &FirewallConfig{Enabled: false}, false},
+		{"implicit agent", agent, nil, true},
+		{"implicit legacy sandbox", SandboxConfig{Type: SandboxTypeAWF}, nil, true},
+		{"agent presence alone", SandboxConfig{Agent: &AgentSandboxConfig{}}, nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			net := NetworkPermissions{Firewall: tt.firewall}
+			beforeSandbox, beforeNetwork := tt.sandbox.Clone(), net.Clone()
+			require.Equal(t, tt.want, isFirewallEnabled(tt.sandbox, net))
+			require.Equal(t, beforeSandbox, tt.sandbox)
+			require.Equal(t, beforeNetwork, net)
+		})
+	}
+}
 
 // TestEnableFirewallByDefaultForCopilot tests the automatic firewall enablement for copilot engine
 func TestEnableFirewallByDefaultForCopilot(t *testing.T) {

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
@@ -18,7 +20,7 @@ func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
 	c.repoConfigLoaded = true
 	if c.repoConfigErr != nil {
 		repoConfigLog.Printf("loadRepoConfig: failed to load repo config: %v", c.repoConfigErr)
-		if errors.Is(c.repoConfigErr, errWorkQueueConfig) {
+		if errors.Is(c.repoConfigErr, repoconfig.ErrWorkQueueConfig) {
 			c.emitDiagnostic(formatCompilerMessage(RepoConfigFileName, "error", fmt.Sprintf("invalid global work_queue configuration: %v", c.repoConfigErr)))
 			return c.repoConfig, c.repoConfigErr
 		}

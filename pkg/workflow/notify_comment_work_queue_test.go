@@ -27,20 +27,18 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			require.NotNil(t, job)
 			steps := strings.Join(job.Steps, "")
 			if !enabled {
-				require.NotContains(t, steps, "work-queue step summary")
+				require.NotContains(t, steps, "work_queue_step.cjs")
 				require.NotContains(t, steps, "setup-cli")
 				require.NotContains(t, steps, "Download activation artifact for work queue summary")
 				return
 			}
 			require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 			require.Contains(t, job.Needs, "safe_outputs")
-			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always()")
-			require.Contains(t, steps, "Summarize work queue activity\n        if: always()")
-			require.Contains(t, steps, "Summarize work queue activity\n        if: always()\n        continue-on-error: true")
-			require.Contains(t, steps, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step summary`)
+			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always() && needs.activation.result != 'skipped'\n")
+			require.Contains(t, steps, "Summarize work queue activity\n        if: always() && needs.activation.result != 'skipped'\n        continue-on-error: true")
+			require.Contains(t, steps, `await main("summary", { snapshot: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json' });`)
 			require.Contains(t, steps, "path: ${{ runner.temp }}/gh-aw-activation\n")
-			require.Contains(t, steps, `--snapshot "${RUNNER_TEMP}/gh-aw-activation/work-queue.snapshot.json"`)
-			require.Less(t, strings.Index(steps, "name: Copy gh-aw binary for MCP Server"), strings.Index(steps, "work-queue step summary"))
+			require.NotContains(t, steps, "name: Copy gh-aw binary for MCP Server")
 			require.Less(t, strings.Index(steps, "Download activation artifact for work queue summary"), strings.Index(steps, "Summarize work queue activity"))
 		})
 	}
@@ -82,16 +80,16 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 		require.NoError(t, err)
 		steps := strings.Join(job.Steps, "")
 		if !required {
-			require.NotContains(t, steps, "work-queue step terminate")
+			require.NotContains(t, steps, `await main("terminate");`)
 			continue
 		}
 		require.Equal(t, "always()", job.If)
 		require.Contains(t, job.Needs, "safe_outputs")
 		require.Contains(t, steps, "id: worker_termination\n        if: always()")
 		require.NotContains(t, steps, "worker_termination\n        if: always()\n        continue-on-error")
-		require.Contains(t, steps, "work-queue step terminate")
+		require.Contains(t, steps, `await main("terminate");`)
 		require.NotContains(t, steps, "work_queue_issues.cjs")
-		require.Less(t, strings.Index(steps, "work-queue step terminate"), strings.Index(steps, "work-queue step summary"))
+		require.Less(t, strings.Index(steps, `await main("terminate");`), strings.Index(steps, `await main("summary"`))
 		require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	}
 }

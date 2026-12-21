@@ -167,7 +167,7 @@ func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDri
 		steps = append(steps, sdkInstallStep)
 	}
 
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig().Command)
 		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false, pins)
 	}

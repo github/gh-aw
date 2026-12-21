@@ -17,7 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var sessionsDownloadLog = logger.New("cli:sessions_download")
@@ -162,7 +162,7 @@ func downloadSessionArtifact(ctx context.Context, run *parser.GitHubURLComponent
 			return fmt.Errorf("failed to write session artifact diagnostic: %w", err)
 		}
 	}
-	output, err := workflow.ExecGHContext(ctx, args...).CombinedOutput()
+	output, err := ghcli.ExecGHContext(ctx, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("failed to download %s artifact for run %d: %w: %s", name, run.Number, err, strings.TrimSpace(string(output)))
 	}

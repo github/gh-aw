@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
 
@@ -499,27 +500,8 @@ func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowD
 }
 
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.
-// Structured parsing provides exact key matching for security-sensitive triggers,
-// unlike the legacy substring check used by hasWorkflowCallTrigger.
-func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
-	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(onSection), &parsed); err != nil {
-		return false
-	}
-	if onValue, ok := parsed["on"]; ok {
-		for _, trigger := range triggers {
-			if containsTrigger(onValue, trigger) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, trigger := range triggers {
-		if containsTrigger(parsed, trigger) {
-			return true
-		}
-	}
-	return false
+func onSectionHasAnyTrigger(onSection string, events ...string) bool {
+	return triggers.SectionHasAny(onSection, events...)
 }
 
 func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {

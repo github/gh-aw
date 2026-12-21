@@ -24,10 +24,6 @@ const GhAwMCPScriptsDir = constants.GhAwRootDirShell + "/mcp-scripts"
 // GhAwBinaryPath is the path to the gh-aw binary on the runner
 const GhAwBinaryPath = constants.GhAwRootDirShell + "/gh-aw"
 
-// workQueueCLIMount exposes only the gh-aw binary read-only to the safe-outputs
-// MCP server, whose queue client runs it for work-queue RPCs.
-const workQueueCLIMount = GhAwBinaryPath + ":" + GhAwBinaryPath + ":ro"
-
 // SafeJobsDownloadDir is the directory for safe job files on the runner
 const SafeJobsDownloadDir = constants.GhAwRootDirShell + "/safe-jobs/"
 

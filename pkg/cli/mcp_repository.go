@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // getRepository retrieves the current repository name (owner/repo format).
@@ -30,7 +30,7 @@ func getRepository(ctx context.Context) (string, error) {
 
 	// Fall back to gh repo view
 	mcpLog.Print("Querying repository using gh repo view")
-	cmd := workflow.ExecGHContext(ctx, "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+	cmd := ghcli.ExecGHContext(ctx, "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
 	output, err := runMCPSubprocessOutput(ctx, cmd)
 	if err != nil {
 		mcpLog.Printf("Failed to get repository: %v", err)

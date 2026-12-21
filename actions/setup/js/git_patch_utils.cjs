@@ -21,6 +21,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
 const { scopedArtifactFilename } = require("./work_queue_client.cjs");
 const { normalizeCommitSHA } = require("./commit_sha_helpers.cjs");
+const { excludePathspecs } = require("./glob_pattern_helpers.cjs");
 
 /** @param {unknown} value @param {string} cwd */
 function resolveVerifiedBaseSha(value, cwd) {
@@ -151,7 +152,7 @@ function buildExcludePathspecs(excludedFiles) {
   if (!Array.isArray(excludedFiles) || excludedFiles.length === 0) {
     return [];
   }
-  return ["--", ...excludedFiles.map(p => `:(exclude)${p}`)];
+  return ["--", ...excludePathspecs(excludedFiles)];
 }
 
 /**

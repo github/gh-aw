@@ -25,6 +25,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var workflowsLog = logger.New("cli:workflows")
@@ -95,7 +96,7 @@ func fetchGitHubWorkflowsFiltered(ctx context.Context, repoOverride string, verb
 	if hostname != "" {
 		args = append(args, "--hostname", hostname)
 	}
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	output, err := cmd.Output()
 
 	if err != nil {
@@ -236,7 +237,7 @@ func restoreWorkflowState(workflowIdOrName string, workflowID int64, repoOverrid
 	if repoOverride != "" {
 		args = append(args, "--repo", repoOverride)
 	}
-	cmd := workflow.ExecGH(args...)
+	cmd := ghcli.ExecGH(args...)
 	if err := cmd.Run(); err != nil {
 		// Extract detailed error information including exit code and stderr
 		var exitCode int

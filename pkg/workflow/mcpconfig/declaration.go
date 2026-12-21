@@ -4,12 +4,12 @@ package mcpconfig
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/types"
 )
 
 // DecodeInventory keeps non-map entries as nil, including explicit refusals.
-func DecodeInventory(servers map[string]any) map[string]*model.MCPServerConfig {
-	inventory := make(map[string]*model.MCPServerConfig, len(servers))
+func DecodeInventory(servers map[string]any) map[string]*types.MCPServerConfig {
+	inventory := make(map[string]*types.MCPServerConfig, len(servers))
 	for name, value := range servers {
 		if config, ok := value.(map[string]any); ok {
 			parsed := ReadDeclaration(config)
@@ -23,8 +23,8 @@ func DecodeInventory(servers map[string]any) map[string]*model.MCPServerConfig {
 
 // ReadDeclaration preserves custom fields for discovery and inspection without
 // imposing connection restrictions or applying transport defaults.
-func ReadDeclaration(val any) model.MCPServerConfig { //nolint:largefunc // Existing custom MCP parsing remains centralized.
-	config := model.MCPServerConfig{
+func ReadDeclaration(val any) types.MCPServerConfig { //nolint:largefunc // Existing custom MCP parsing remains centralized.
+	config := types.MCPServerConfig{
 		CustomFields: make(map[string]any),
 	}
 

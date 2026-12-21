@@ -247,7 +247,7 @@ func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error
 		return nil
 	}
 	if usesConnectorInferenceOIDC(data) {
-		if !isFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
 			return fmt.Errorf("connector inference using Azure OIDC requires an enabled AWF sandbox at version %s or newer to exclude Actions OIDC credentials", constants.AWFExcludeEnvMinVersion)
 		}
 	}

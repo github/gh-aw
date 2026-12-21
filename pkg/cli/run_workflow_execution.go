@@ -17,7 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var executionLog = logger.New("cli:run_workflow_execution")
@@ -263,7 +263,7 @@ func enableWorkflowForRun(workflowID int64, repoOverride string) error {
 	if repoOverride != "" {
 		args = append(args, "--repo", repoOverride)
 	}
-	return workflow.ExecGH(args...).Run()
+	return ghcli.ExecGH(args...).Run()
 }
 
 func resolveWorkflowLockFile(normalizedID, lockFileName, repoOverride string) (string, error) {
@@ -415,7 +415,7 @@ func executeWorkflowRun(ctx context.Context, lockFileName string, args []string,
 	if opts.Verbose {
 		fmt.Fprintln(os.Stderr, console.FormatCommandMessage("gh "+strings.Join(args, " ")))
 	}
-	stdout, err := workflow.ExecGHContext(ctx, args...).Output()
+	stdout, err := ghcli.ExecGHContext(ctx, args...).Output()
 	if err != nil {
 		var stderr []byte
 		var exitError *exec.ExitError

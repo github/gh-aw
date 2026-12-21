@@ -275,7 +275,7 @@ func generateSideRepoMaintenanceWorkflow(
 	if err != nil {
 		return fmt.Errorf("failed to finalize side-repo maintenance workflow YAML: %w", err)
 	}
-	content += opts.repoConfig.issueLabelEnvYAML()
+	content += issueLabelEnvYAML(opts.repoConfig)
 	if opts.repoConfig != nil {
 		content, err = mapPinnedUsesInYAML(content, opts.repoConfig.ActionPins, opts.repoConfig.ActionPinPrefixes, opts.pinWarnings, opts.resolver)
 		if err != nil {

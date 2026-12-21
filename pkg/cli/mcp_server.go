@@ -5,7 +5,7 @@ import (
 	"os/exec"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -57,7 +57,7 @@ func createMCPServer(cmdPath string, actor string, validateActor bool, allowWrit
 			cmd = exec.CommandContext(ctx, cmdPath, args...)
 		} else {
 			// Use default gh aw command with proper token handling
-			cmd = workflow.ExecGHContext(ctx, append([]string{"aw"}, args...)...)
+			cmd = ghcli.ExecGHContext(ctx, append([]string{"aw"}, args...)...)
 		}
 		if env != nil {
 			cmd.Env = append([]string(nil), env...)

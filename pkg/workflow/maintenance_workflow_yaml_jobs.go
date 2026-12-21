@@ -13,16 +13,6 @@ func writeMaintenanceConditionalActionsCheckoutStep(b *strings.Builder, opts bui
 	writeConditionalActionsCheckoutStep(b, opts.actionMode, []string{"actions"})
 }
 
-// writeWorkQueueActionsCheckoutStep is the conditional actions checkout of a generated
-// job that runs queue steps: in dev mode it also checks out the gh-aw CLI sources.
-func writeWorkQueueActionsCheckoutStep(b *strings.Builder, actionMode ActionMode) {
-	directories := []string{"actions"}
-	if actionMode == ActionModeDev {
-		directories = workQueueCLISourceDirectories
-	}
-	writeConditionalActionsCheckoutStep(b, actionMode, directories)
-}
-
 func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, directories []string) {
 	if actionMode != ActionModeDev && actionMode != ActionModeScript {
 		return

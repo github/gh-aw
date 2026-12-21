@@ -13,7 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var updatePRReleaseLog = logger.New("cli:update_pr_release")
@@ -125,7 +125,7 @@ func fetchUpdatePRReleaseHighlights(ctx context.Context, version string) (string
 	}
 	updatePRReleaseLog.Printf("Fetching release highlights: repo=%s, version=%s", ghawReleaseRepo, version)
 	// Releases belong to github.com, even when the target repository is on GHES.
-	output, err := workflow.RunGHContext(ctx, "Loading gh-aw release highlights...",
+	output, err := ghcli.RunGHContext(ctx, "Loading gh-aw release highlights...",
 		"api", "--hostname", "github.com", "repos/"+ghawReleaseRepo+"/releases/tags/"+url.PathEscape(version))
 	if err != nil {
 		return "", fmt.Errorf("fetching release %s: %w", version, err)

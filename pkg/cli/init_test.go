@@ -300,7 +300,7 @@ This is a test workflow.
 				if tt.invalidQueueSettings && !tt.workflowsWithExpires {
 					content, err := os.ReadFile(maintenanceFile)
 					require.NoError(t, err)
-					require.Contains(t, string(content), `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step maintain --project-issues`)
+					require.Contains(t, string(content), `await main("maintain", { projectIssues: true });`)
 				}
 			}
 

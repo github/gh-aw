@@ -260,25 +260,22 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	if broker {
 		ctx.steps = append(ctx.steps, c.buildGitHubBrokerTokenStep(ctx.data, "work-queue-activation-broker-token")...)
 	}
-	ctx.steps = append(ctx.steps,
-		"      - name: Snapshot work queue state\n",
-		"        id: work_queue_snapshot\n",
-	)
-	token := workQueueCLIDefaultToken
+	token := workQueueDefaultToken
 	if broker {
 		token = c.workQueueProjectorToken(ctx.data, "activation")
 	}
-	ctx.steps = append(ctx.steps, workQueueStepEnv(token, c.workQueuePolicyEnvironment(ctx.data))...)
-	if workQueueRequiresAssignment(ctx.data) {
-		var staged *TemplatableBool
-		if ctx.data.SafeOutputs != nil {
-			staged = ctx.data.SafeOutputs.Staged
-		}
-		if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-			ctx.steps = append(ctx.steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
-		}
+	step := workQueueStep{
+		Name:  "Snapshot work queue state",
+		ID:    "work_queue_snapshot",
+		Uses:  c.getCachedActionPin("actions/github-script", ctx.data),
+		Token: token,
+		Env:   c.workQueuePolicyEnvironment(ctx.data),
+		Step:  "snapshot",
 	}
-	ctx.steps = append(ctx.steps, workQueueStepRun("snapshot")...)
+	if workQueueRequiresAssignment(ctx.data) {
+		step.Env = append(step.Env, workQueueStagedEnv(c.trialMode, ctx.data)...)
+	}
+	ctx.steps = append(ctx.steps, step.lines()...)
 	if broker {
 		ctx.steps = append(ctx.steps, c.buildBrokerInvalidationStep(ctx.data)...)
 	}

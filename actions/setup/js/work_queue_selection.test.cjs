@@ -4,9 +4,9 @@ import { createRequire } from "module";
 import { readFileSync } from "fs";
 
 const req = createRequire(import.meta.url);
-const { createGitHubStore } = req("./work_queue_github_store.cjs");
 const { openQueue } = req("./work_queue.cjs");
-const { createGitHubFake } = req("./work_queue_github_store.test_helpers.cjs");
+const { MemoryLedgerStore } = req("./work_queue_memory_store.test_helpers.cjs");
+const { hashBytes } = req("./work_queue_codec.cjs");
 const { newWork } = req("./work_queue_graph.cjs");
 const { claimIdentity, planDispatch } = req("./work_queue_selection.cjs");
 const { VERSION } = req("./work_queue_schema.cjs");
@@ -27,9 +27,7 @@ describe("shared selection fixtures", () => {
   });
 
   it.each(fixture.cases.map(/** @param {any} selection */ selection => [selection.name, selection]))("%s", async (_, selection) => {
-    const fake = createGitHubFake();
-    const store = createGitHubStore({ request: fake.request, owner: "octo", repo: "queue", branch: "work-queue" });
-    const queue = openQueue({ store, repository: REPOSITORY, actor: producer, now: () => 1000 });
+    const queue = openQueue({ store: new MemoryLedgerStore(), repository: REPOSITORY, actor: producer, now: () => 1000 });
     /** @type {Record<string, string>} */
     const ids = {};
     const works = [];
@@ -57,5 +55,22 @@ describe("shared selection fixtures", () => {
     const decision = planDispatch(state, { pool: "default", ...selection.parameters, profiles: profilesFor(selection.parameters.profiles) }, "request:selection-fixture");
     expect(decision.operations.map(operation => keys[operation.work_id])).toEqual(selection.expected);
     expect(decision.reason).toBe(selection.reason);
+  });
+});
+
+describe("blocked_by submission", () => {
+  it("places Work blocked by a queued Work in the blocker's graph and pool", async () => {
+    const queue = openQueue({ store: new MemoryLedgerStore(), repository: REPOSITORY, actor: producer, now: () => 1000 });
+    const blocker = await queue.submitWork({ payload: { task: "a" }, graph_id: "g", node_key: "a", pool: "lane", worker_profile: "w", priority: 5 });
+    const [blockerId] = blocker.work_ids;
+    const blocked = await queue.submitWork({ payload: { task: "b" }, worker_profile: "w", priority: 1, blocked_by: [blockerId] });
+    const [workId] = blocked.work_ids;
+    const { state } = await queue.read();
+    expect(state.works[workId]).toMatchObject({ graph_id: "g", pool: "lane", node_key: hashBytes(Buffer.from('{"task":"b"}')), depends_on: [{ kind: "work", work_id: blockerId }] });
+  });
+
+  it("rejects an unknown blocker", async () => {
+    const queue = openQueue({ store: new MemoryLedgerStore(), repository: REPOSITORY, actor: producer, now: () => 1000 });
+    await expect(queue.submitWork({ payload: { task: "c" }, worker_profile: "w", priority: 1, blocked_by: ["w_missing"] })).rejects.toMatchObject({ code: "dependency_invalid" });
   });
 });

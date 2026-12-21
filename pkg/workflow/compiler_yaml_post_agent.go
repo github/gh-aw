@@ -73,7 +73,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	// Include the aggregated agent_usage.json in the agent artifact so third-party
 	// tools can consume structured token data without parsing the step summary.
 	// Requires AWF v0.25.8+
-	if isFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
+	if workflowFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.TokenUsageFilename.String())
 	}
 	if isModelRoutingEnabled(data) {
@@ -170,7 +170,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 
 	// Include firewall audit/observability logs in the unified agent artifact
 	// so all agent job outputs ship as a single artifact (AWF v0.25.0+).
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		if isArcDindTopology(data) {
 			// On ARC/DinD, logs are under ${{ runner.temp }}/gh-aw (daemon-visible path).
 			// Use ${{ runner.temp }} because `with:` blocks expand Actions expressions, not shell vars.
@@ -216,7 +216,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	// Add firewall log parsing for all firewall-enabled engines.
 	// This replaces the previous per-engine blocks (Copilot, Codex, Claude) and extends
 	// support to all engines (including Gemini) so every agentic workflow uploads audit logs.
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		firewallLogParsing := generateFirewallLogParsingStep(data.DisplayName, data)
 		for _, line := range firewallLogParsing {
 			yaml.WriteString(line)
@@ -226,14 +226,14 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 
 	// Parse token usage and append to the step summary. Copilot can fall back to
 	// its session usage checkpoint when the firewall proxy is unavailable.
-	if isFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
+	if workflowFirewallEnabled(data) || engine.GetID() == string(constants.CopilotEngine) {
 		c.generateTokenUsageSummary(yaml, data)
 	}
 
 	// Append AWF API proxy reflection data (available endpoints and models) to step summary.
 	// This data is fetched from the /reflect endpoint by copilot_harness.cjs before the
 	// agent exits and persisted to /tmp/gh-aw/awf-reflect.json.
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		c.generateAWFReflectSummary(yaml, data)
 	}
 

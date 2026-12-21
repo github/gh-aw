@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -64,38 +63,28 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 	if !isWorkQueueParticipant(data) || !workQueueRequiresAssignment(data) {
 		return nil
 	}
-	steps := []string{
-		"      - name: Finish work queue claim\n",
-		"        id: work_queue_finish\n",
-	}
-	env := workQueueStepEnv(workQueueCLIDefaultToken, c.workQueuePolicyEnvironment(data))
+	env := c.workQueuePolicyEnvironment(data)
 	if c.workQueueProjectsIssues(data) {
-		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
-		if workQueueProjectorTokenRequired(data) {
-			env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
-		}
+		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env,
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
 		"          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n",
 		"          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n",
 	)
-	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
-	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-		if conditions.IsExpression(*value) {
-			env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: "+*value+"\n")
-		} else {
-			env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: \"true\"\n")
-		}
-	}
+	env = append(env, workQueueStagedEnv(c.trialMode, data)...)
 	if isQueueRoutedRequestContinuation(data.SafeOutputs) {
 		env = append(env, c.workQueueContinuationFinishEnv(engines, data)...)
 	}
-	steps = append(steps, env...)
-	return append(steps, workQueueStepRun("finish", "--require-assignment")...)
+	return workQueueStep{
+		Name:    "Finish work queue claim",
+		ID:      "work_queue_finish",
+		Uses:    c.getCachedActionPin("actions/github-script", data),
+		Token:   workQueueDefaultToken,
+		Env:     env,
+		Step:    "finish",
+		Options: "{ requireAssignment: true }",
+	}.lines()
 }
 
 func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]string, error) {
@@ -117,37 +106,30 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: serialize protected control configuration: %w", err)
 	}
-	steps := []string{
-		"      - name: Process trusted work queue controls\n",
-		"        id: work_queue_controls\n",
-	}
-	env := workQueueStepEnv(resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true), c.workQueuePolicyEnvironment(data))
+	env := c.workQueuePolicyEnvironment(data)
 	if c.workQueueProjectsIssues(data) {
-		env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "safe_outputs")+"\n")
-		if workQueueProjectorTokenRequired(data) {
-			env = append(env, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
-		}
+		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
-	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
-	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-		env = append(env, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
-	}
+	env = append(env, workQueueStagedEnv(c.trialMode, data)...)
 	env = append(env, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
 	if dispatchToken != "" {
 		env = append(env, "          GH_AW_WORK_QUEUE_DISPATCH_TOKEN: "+dispatchToken+"\n")
 	}
 	env = append(env, "          GH_AW_WORK_QUEUE_INTENTS: "+constants.WorkQueueIntentPath+"\n")
 	env = append(env, "          GH_AW_WORK_QUEUE_CONTROL_CONFIG: "+fmt.Sprintf("%q", string(encoded))+"\n")
-	steps = append(steps, env...)
-	var flags []string
-	if isWorkQueueWorker(data) {
-		flags = append(flags, "--require-assignment")
+	step := workQueueStep{
+		Name:  "Process trusted work queue controls",
+		ID:    "work_queue_controls",
+		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Token: resolveSafeOutputGitHubTokenForConfig(data, "", resolveSafeOutputGitHubToken, true),
+		Env:   env,
+		Step:  "controls",
 	}
-	return append(steps, workQueueStepRun("controls", flags...)...), nil
+	if isWorkQueueWorker(data) {
+		step.Options = "{ requireAssignment: true }"
+	}
+	return step.lines(), nil
 }
 
 func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {

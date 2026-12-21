@@ -13,7 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
@@ -200,7 +200,7 @@ func execGHAPI(repoOverride string, context string, args ...string) ([]byte, err
 	if repoOverride != "" {
 		args = append(args, "--repo", repoOverride)
 	}
-	cmd := workflow.ExecGH(args...)
+	cmd := ghcli.ExecGH(args...)
 	output, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

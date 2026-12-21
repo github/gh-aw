@@ -1,0 +1,112 @@
+{
+  "scenario": {
+    "github": {
+      "fail": [{ "method": "GET", "route": "/repos/owner/repo/actions/runs/503", "status": 500, "times": 1 }],
+      "run_attempts": { "100/1": { "id": 100, "status": "in_progress" } },
+      "runs": {
+        "500": {
+          "event": "workflow_dispatch",
+          "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "id": 500,
+          "path": ".github/workflows/worker.lock.yml@refs/heads/main",
+          "repository": { "full_name": "owner/repo" },
+          "status": "in_progress"
+        },
+        "502": {
+          "event": "workflow_dispatch",
+          "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "id": 502,
+          "path": ".github/workflows/worker.lock.yml@refs/heads/main",
+          "repository": { "full_name": "owner/repo" },
+          "status": "completed"
+        },
+        "503": {
+          "event": "workflow_dispatch",
+          "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "id": 503,
+          "path": ".github/workflows/worker.lock.yml@refs/heads/main",
+          "repository": { "full_name": "owner/repo" },
+          "status": "in_progress"
+        }
+      }
+    },
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1,\"id\":\"q_2f807f5a37c633b729d9a6f168fd2589ad061378f9c32f3e75aa980128f0596c\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w0\",\"payload\":{\"task\":\"w0\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w1\",\"payload\":{\"task\":\"w1\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w2\",\"payload\":{\"task\":\"w2\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w3\",\"payload\":{\"task\":\"w3\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"8d04ef54006307dbefe6decfc291ea33f89fdb1cef37aef89556bc31b79740e1\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w4\",\"payload\":{\"task\":\"w4\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"214a16589f0a1ceef96d339e5a7a4139cc33b2d44d3a9e3c3e93df5639c4e964\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:3e09f0276dbf2c957d8c158975ba0b6c1eb2bf5c50830e1f164036a957c6275d\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\",\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\",\"8d04ef54006307dbefe6decfc291ea33f89fdb1cef37aef89556bc31b79740e1\",\"214a16589f0a1ceef96d339e5a7a4139cc33b2d44d3a9e3c3e93df5639c4e964\"]}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_215e3ed7b9b0748357b1127dd632eb555c413d8a6036d6a99a8a401dd136366c\",\"operations\":[{\"claim_id\":\"c_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\"},{\"claim_id\":\"c_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\"},{\"claim_id\":\"c_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\"},{\"claim_id\":\"c_955b3d28b2e732bae7eb868546a63e51d313988d098afdfdfa6a4c97d16b8278_1\",\"dispatch_id\":\"d_955b3d28b2e732bae7eb868546a63e51d313988d098afdfdfa6a4c97d16b8278_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"8d04ef54006307dbefe6decfc291ea33f89fdb1cef37aef89556bc31b79740e1\"},{\"claim_id\":\"c_5e1080f2d92f387fee1283efd38c3132143f2904872f5a567738871e2676c299_1\",\"dispatch_id\":\"d_5e1080f2d92f387fee1283efd38c3132143f2904872f5a567738871e2676c299_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"214a16589f0a1ceef96d339e5a7a4139cc33b2d44d3a9e3c3e93df5639c4e964\"}],\"previous\":\"q_2f807f5a37c633b729d9a6f168fd2589ad061378f9c32f3e75aa980128f0596c\",\"request\":{\"id\":\"request:9101b727b28f48f7257de205c414f2609e78e1c9cc88ec879228e43edc511c6f\",\"kind\":\"dispatch_next\",\"parameters\":{\"concurrency\":16,\"max_claims\":16,\"max_dispatches\":16,\"pool\":\"default\",\"profiles\":{\"worker\":{\"workflow\":\".github/workflows/worker.lock.yml\"}}}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_6f137235a5f1e142018bf21c5e3a7be40341f42cc948b1b4a23c36581d6c330a\",\"operations\":[{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"500\",\"state\":\"started\"}],\"previous\":\"q_215e3ed7b9b0748357b1127dd632eb555c413d8a6036d6a99a8a401dd136366c\",\"request\":{\"id\":\"request:6fa15dffb8c19f3601c32bc1d4567829989c17f126ff9e6d4855ee2858eb20c6\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_2e01c23e55122f45c3e94a8db8409c1f3e1c99f21d8bb7028260e26bc71f7bff\",\"operations\":[{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"501\",\"state\":\"started\"}],\"previous\":\"q_6f137235a5f1e142018bf21c5e3a7be40341f42cc948b1b4a23c36581d6c330a\",\"request\":{\"id\":\"request:3e4109912db94001033911f0f0efe1a65a2f0e2afee617ee6e3ab5a41996a245\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_bf4bb8a2ca8d040143fb16d849a5f49424befbc55f439adf2bb403c0fb4a6ff2\",\"operations\":[{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"502\",\"state\":\"started\"}],\"previous\":\"q_2e01c23e55122f45c3e94a8db8409c1f3e1c99f21d8bb7028260e26bc71f7bff\",\"request\":{\"id\":\"request:b2c6eaf157aa10e330bfa1adbf3b073ed3515786db586947ef8b0e1aa797b76f\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_61646ab69e127907996d7a17f04d150932617b8a0903dda65a4c3e21df5c6e41\",\"operations\":[{\"dispatch_id\":\"d_955b3d28b2e732bae7eb868546a63e51d313988d098afdfdfa6a4c97d16b8278_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"503\",\"state\":\"started\"}],\"previous\":\"q_bf4bb8a2ca8d040143fb16d849a5f49424befbc55f439adf2bb403c0fb4a6ff2\",\"request\":{\"id\":\"request:271fdb3ce2703bb6eed18c7118f99ac1db646bf59780f73645449b50f69e83aa\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_955b3d28b2e732bae7eb868546a63e51d313988d098afdfdfa6a4c97d16b8278_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"500\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_661924a7c2039dce7b475fb572eb94a79c6d634e9b7110e63bc1d638ce653e24\",\"operations\":[{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"500\"}],\"previous\":\"q_61646ab69e127907996d7a17f04d150932617b8a0903dda65a4c3e21df5c6e41\",\"request\":{\"id\":\"request:75fe6216a2a18ef5a07423115ab71afdd20fcfc929cd9de24c4de2648f6a0659\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"501\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_2d20963a47cbfb56ede558c88ada252fc5386708765002c7e6e303b72dc9f11f\",\"operations\":[{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"501\"}],\"previous\":\"q_661924a7c2039dce7b475fb572eb94a79c6d634e9b7110e63bc1d638ce653e24\",\"request\":{\"id\":\"request:0d0821d2567e700ea882e1a5bb4802609c16ac4c4d8ac8068318c046f60ceafe\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\"}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 1 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "entry": "terminate",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/terminate.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/terminate.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/terminate.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/terminate.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "501",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}" } },
+        "now": 10000
+      },
+      {
+        "entry": "terminate",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/terminate.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/terminate.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/terminate.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/terminate.snapshot.json",
+          "GITHUB_EVENT_NAME": "push",
+          "GITHUB_RUN_ID": "500",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}" } },
+        "now": 11000
+      },
+      {
+        "entry": "terminate",
+        "env": {
+          "GH_AW_SAFE_OUTPUTS_STAGED": "true",
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/terminate.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/terminate.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/terminate.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/terminate.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "503",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_955b3d28b2e732bae7eb868546a63e51d313988d098afdfdfa6a4c97d16b8278_1\"}" } },
+        "now": 12000
+      },
+      {
+        "entry": "terminate",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/terminate.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/terminate.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/terminate.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/terminate.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "500",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}" } },
+        "now": 13000
+      },
+      {
+        "entry": "terminate",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/terminate.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/terminate.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/terminate.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/terminate.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "500",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}" } },
+        "now": 14000
+      },
+      { "args": ["--project-issues"], "entry": "maintain", "now": 20000 },
+      { "args": ["--project-issues"], "entry": "maintain", "now": 21000 }
+    ]
+  },
+  "scope": ""
+}

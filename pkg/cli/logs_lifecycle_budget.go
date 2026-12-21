@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 type lifecycleAPIBudgetKey struct{}
@@ -85,7 +85,7 @@ func requestLifecycleAPI(ctx context.Context, repository string, args []string) 
 				return nil, stopForLogsRateLimit(quota, maximum, time.Unix(quota.Reset, 0))
 			}
 		}
-		return workflow.RunGHContext(apiCtx, "Checking adoption...", arguments...)
+		return ghcli.RunGHContext(apiCtx, "Checking adoption...", arguments...)
 	}
 	if (!bounded && !boundedLogs) || !slices.Contains(args, "--paginate") {
 		return fetch(args)
