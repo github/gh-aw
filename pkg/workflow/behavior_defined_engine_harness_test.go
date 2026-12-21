@@ -32,6 +32,22 @@ spawnSync(cmd, process.argv.slice(3), { stdio: "inherit" });
 	}
 }
 
+func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
+	def := newHarnessEngineDefinition()
+	def.Behaviors.HarnessScript += "// id: agentic_execution\n"
+	engine, err := NewBehaviorDefinedEngine(def)
+	require.NoError(t, err)
+	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
+	c := newJobBuilderCompiler()
+	var output strings.Builder
+	c.generateEngineExecutionSteps(c.engineBinding, &output, &preparedAgent{data: data, engine: engine}, "/tmp/test.log")
+	setup, launch, ok := strings.Cut(output.String(), "      - name: Execute TestHarness CLI")
+	require.True(t, ok)
+	require.Contains(t, setup, "// id: agentic_execution")
+	require.NotContains(t, setup, agentExecutionEvidencePath)
+	require.Equal(t, 1, strings.Count(launch, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
+}
+
 // TestBehaviorDefinedEngineHarnessScript verifies that harness-script is wired correctly
 // into the engine's execution steps.
 func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {

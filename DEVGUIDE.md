@@ -1048,6 +1048,15 @@ The bundled detector supplies its own model, authentication, and generated
 override rules as the main launch. The main settings step writes
 `.gemini/settings.json` separately; never copy its environment into detection.
 
+For main execution, return an `engineExecution` from `prepareExecution`.
+Put Gemini's settings step in `setup` and keep the launch header, command
+and filtered environment separate. The main job adds start evidence and
+launch-only bindings before rendering that command. Append cleanup steps
+such as durable Copilot session capture afterwards. A failed settings step
+must leave the agent marked as not started, even if its script mentions
+`id: agentic_execution`. Public `GetExecutionSteps` uses `steps(nil)` to
+render without main-job additions.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation

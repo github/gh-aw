@@ -332,12 +332,12 @@ func hasPiCustomAPITarget(data *EngineRun) bool {
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
-	return []GitHubActionStep{e.buildPiExecutionStep(run, command, env)}
+	return e.buildPiExecutionStep(run, command, env)
 }
 
 func (e *PiEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
@@ -748,13 +748,13 @@ func applyPiModelEnv(env map[string]string, workflowData *EngineRun, modelConfig
 	}
 }
 
-func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
+func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string, env map[string]string) engineExecution {
 	stepLines := []string{
 		"      - name: Execute Pi CLI",
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), env))
+	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: env}
 }
 
 // PiStreamingLogFile is the path where Pi CLI writes its streaming JSONL event log.

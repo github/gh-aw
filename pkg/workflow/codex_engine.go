@@ -318,10 +318,10 @@ func (e *CodexEngine) GetHarnessScriptName() string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Codex
 func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -333,8 +333,7 @@ func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string,
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
 	env := e.executionBindings(workflowData, pins)
-	step := e.buildCodexExecutionStep(workflowData, command, env)
-	return []GitHubActionStep{step}
+	return e.buildCodexExecutionStep(workflowData, command, env)
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
@@ -567,13 +566,13 @@ func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) ma
 	return filteredExecutionEnv(data, env, e.GetRequiredSecretNames(data))
 }
 
-func (e *CodexEngine) buildCodexExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
+func (e *CodexEngine) buildCodexExecutionStep(workflowData *EngineRun, command string, env map[string]string) engineExecution {
 	stepLines := []string{
 		"      - name: Execute Codex CLI",
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), env))
+	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: env}
 }
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)

@@ -31,6 +31,10 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))
 				require.NoError(t, err)
 				text := string(lock)
+				agent := extractJobSection(text, "agent")
+				const marker = `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`
+				require.Equal(t, 1, strings.Count(agent, marker))
+				assertStepOrderInSection(t, agent, "id: agentic_execution", marker, "GH_AW_AWF_ENGINE_NAME=")
 				assertStepOrderInSection(t, extractJobSection(text, "agent"),
 					"id: durable_checkpoint", "id: agentic_execution", "id: stage_durable_files",
 					"id: redact_secrets", "id: validate_durable_checkpoint", "id: upload_durable_checkpoint")
@@ -50,7 +54,7 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				require.NotContains(t, text, "Install Pi durable")
 				require.NotContains(t, text, "pi_durable_")
 				if engine == "copilot" {
-					require.Contains(t, text, "Collect Copilot durable session files")
+					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files")
 					require.Contains(t, text, "steps.capture_durable_sessions.outcome == 'success'")
 					require.Contains(t, text, "Scope Copilot session logs to current run")
 				} else {
@@ -119,6 +123,9 @@ func TestDurableBuiltinSessionDeclarations(t *testing.T) {
 			require.NotEmpty(t, plan.Files)
 			require.Empty(t, plan.InstallationSteps)
 			require.NotEmpty(t, plan.ExecutionSteps)
+			for _, step := range plan.ExecutionSteps {
+				require.NotContains(t, strings.Join(step, "\n"), agentExecutionEvidencePath)
+			}
 			require.NotContains(t, plan.Files, durableSessionDirectory(id)+"/capture-offset.json")
 			for _, file := range plan.Files {
 				require.True(t, strings.HasPrefix(file, durableSessionDirectory(id)+"/"))

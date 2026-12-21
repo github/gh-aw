@@ -3,11 +3,9 @@ package workflow
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 const (
@@ -68,47 +66,6 @@ func injectComponentExecutionStartedInShellScript(command, component, filePath s
 	return started.String() + command
 }
 
-func injectComponentExecutionStarted(step GitHubActionStep, component, filePath string) GitHubActionStep {
-	runIndex := -1
-	for i, line := range step {
-		if strings.TrimSpace(line) == "run: |" {
-			runIndex = i
-			break
-		}
-	}
-	if runIndex < 0 {
-		return step
-	}
-
-	insertIndex := -1
-	for offset, line := range step[runIndex+1:] {
-		if strings.HasPrefix(strings.TrimSpace(line), "GH_AW_AWF_ENGINE_NAME=") {
-			insertIndex = runIndex + 1 + offset
-			break
-		}
-	}
-	if insertIndex < 0 {
-		insertIndex = runIndex + 1
-		for _, line := range step[insertIndex:] {
-			trimmed := strings.TrimSpace(line)
-			if trimmed == "set -o pipefail" || trimmed == "gh_aw_exit_code=0" || strings.HasPrefix(trimmed, "trap 'gh_aw_exit_code=") {
-				insertIndex++
-				continue
-			}
-			break
-		}
-	}
-
-	startedLines := componentExecutionEvidenceShellLines(component, "started", filePath)
-	injected := make(GitHubActionStep, 0, typeutil.SafeAllocationCapacity(len(step), len(startedLines)))
-	injected = append(injected, step[:insertIndex]...)
-	for _, line := range startedLines {
-		injected = append(injected, "          "+line)
-	}
-	injected = append(injected, step[insertIndex:]...)
-	return injected
-}
-
 // generateEngineExecutionSteps generates the GitHub Actions steps for executing the AI engine
 func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *strings.Builder, agent *preparedAgent, logFile string) {
 	data, engine := agent.data, agent.engine
@@ -124,53 +81,21 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 	var steps []GitHubActionStep
 	if agent.durablePlan != nil {
 		steps = agent.durablePlan.ExecutionSteps
+		if _, prepared := engine.(actionPinDurableEngine); !prepared {
+			steps = newMainLaunch(data).legacySteps(steps)
+		}
 	} else {
 		pins := c.pinServicesFor(engines)
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
-		steps = getEngineExecutionStepsWithPins(engine, run, logFile, pins)
+		main := newMainLaunch(data)
+		if p, ok := engine.(actionPinExecEngine); ok {
+			steps = p.prepareExecution(run, logFile, pins).steps(main)
+		} else {
+			steps = main.legacySteps(engine.GetExecutionSteps(run, logFile))
+		}
 	}
 	compilerYamlLog.Printf("Generating engine execution steps: engine=%s, steps=%d", engine.GetID(), len(steps))
-
-	for _, step := range steps {
-		for _, line := range step {
-			if strings.Contains(line, "id: agentic_execution") {
-				step = injectComponentExecutionStarted(step, "agent", agentExecutionEvidencePath)
-				if systemPromptMode(data) != "" && lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
-					envIndex := slices.Index(step, "        env:")
-					if envIndex < 0 {
-						step = append(step, "        env:")
-						envIndex = len(step) - 1
-					}
-					step = slices.Insert(step, envIndex+1,
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"),
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, c.effectiveUseSamples(data))), "\n"))
-				}
-				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
-					for i := range secrets {
-						key := connectorAzurePrivateDirEnv(i) + ":"
-						step = slices.DeleteFunc(step, func(line string) bool {
-							return strings.HasPrefix(line, "          "+key)
-						})
-					}
-					envIndex := slices.Index(step, "        env:")
-					if envIndex < 0 {
-						step = append(step, "        env:")
-						envIndex = len(step) - 1
-					}
-					for i, secret := range secrets {
-						envLine := strings.TrimSuffix(formatYAMLEnv("          ", connectorAzurePrivateDirEnv(i), "${{ "+connectorAzureDirectory(secret)+" }}"), "\n")
-						step = slices.Insert(step, envIndex+1+i, envLine)
-					}
-				}
-				break
-			}
-		}
-		for _, line := range step {
-			yaml.WriteString(line)
-			yaml.WriteByte('\n')
-		}
-	}
+	agentSteps(steps).writeTo(yaml)
 }
 
 // generateLogParsing generates a step that parses the agent's logs and adds them to the step summary

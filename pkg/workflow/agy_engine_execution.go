@@ -9,10 +9,10 @@ import (
 )
 
 func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
@@ -26,9 +26,7 @@ func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, p
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	return []GitHubActionStep{
-		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))),
-	}
+	return engineExecution{header: step, command: wrapAgentExecutionCommand(command), env: e.executionBindings(workflowData, pins)}
 }
 
 func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {

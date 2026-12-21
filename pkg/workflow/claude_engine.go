@@ -216,13 +216,11 @@ func (e *ClaudeEngine) GetAgentManifestPathPrefixes() []string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Claude
 func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
-
-	var steps []GitHubActionStep
 
 	// Model is always passed via the native ANTHROPIC_MODEL environment variable when configured.
 	// This avoids embedding the value directly in the shell command (which fails template injection
@@ -254,9 +252,7 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	// Add timeout at step level (GitHub Actions standard)
 	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
 
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))
-	steps = append(steps, GitHubActionStep(stepLines))
-	return steps
+	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: e.executionBindings(workflowData, pins)}
 }
 
 func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string {

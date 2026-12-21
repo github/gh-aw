@@ -806,7 +806,7 @@ type builtinDetectorEnv interface {
 
 func legacyDetectorSteps(engine CodingAgentEngine, run *EngineRun, pins actionPinServices) []GitHubActionStep {
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
-		return imported.getExecutionSteps(run, constants.ThreatDetectionLogPath, pins)
+		return imported.prepareExecution(run, constants.ThreatDetectionLogPath, pins).steps(nil)
 	}
 	// A Go adapter embedding a built-in inherits its private pin-aware method,
 	// which would bypass the adapter's public override.
