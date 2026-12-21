@@ -1111,6 +1111,13 @@ graph LR
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
+- **Checkout capture:** Extend the agent's workspace selection rather than
+  rebuilding it in detection. Compilation assigns keys in execution order
+  to top-level `pre-steps`, the emitted default, additional merged checkouts,
+  `steps` and `pre-agent-steps`. Keep repeated paths: a later checkout can
+  be skipped. Runtime capture uses outcomes to record actual occupants,
+  repositories and commits. Detection validates its own credentials and
+  replays those commits, not setup commands or agent credentials.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.

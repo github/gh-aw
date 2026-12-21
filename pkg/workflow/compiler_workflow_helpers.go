@@ -9,6 +9,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
@@ -20,6 +21,7 @@ func ContainsCheckout(customSteps string) bool {
 }
 
 type agentCheckouts struct {
+	merged         checkout.Merged
 	defaultEmitted bool
 	rootHasGoMod   bool
 }
@@ -27,7 +29,7 @@ type agentCheckouts struct {
 // Generated agent checkouts use cone mode, which keeps root files. Only
 // the last static checkout at the root determines which repository supplies them.
 func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentCheckouts {
-	selected := agentCheckouts{defaultEmitted: !cm.skipDefaultCheckout}
+	selected := agentCheckouts{merged: cm.merged, defaultEmitted: !cm.skipDefaultCheckout}
 	if selected.defaultEmitted {
 		repo, ref := "", cm.defaultRefOverride
 		if trial {
