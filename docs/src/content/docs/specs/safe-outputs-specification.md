@@ -2009,7 +2009,9 @@ when generating Git pathspecs for `excluded-files`, both for patch generation
 and for removing excluded paths from a linearized commit, so Git excludes every
 path the file-selection rule selects. Those pathspecs otherwise keep Git's
 default pathspec semantics, in which `*` also matches `/`; `*.yml` therefore
-excludes nested YAML files.
+excludes nested YAML files. A trailing whole `**/` selects no file and MUST NOT
+produce a variant without it, because that variant would exclude the whole
+directory, or every path for a bare `**/`.
 
 To bound pathspec expansion, an implementation MUST limit the generated
 variants for a single `excluded-files` pattern to 64. A pattern containing
@@ -2025,8 +2027,9 @@ A `**/` sequence glued to a preceding name, such as `docs**/`, is not a whole
 path segment and MUST retain the requirement for a following `/`. This
 file-selection rule MUST NOT change the matching semantics of
 `protected-files` exclusions or branch, ref, and repository allow-lists,
-including `allowed-branches`, `allowed-base-branches`, and `allowed-refs`;
-their existing `**/` behavior remains unchanged.
+including `allowed-branches`, `allowed-base-branches`, and `allowed-refs`,
+or of the `upload_artifact` `allowed-paths` policy; their existing `**/`
+behavior remains unchanged.
 
 **Representative Examples**:
 

@@ -131,7 +131,9 @@ function zeroDirectoryPathspecs(patterns) {
     /** @type {string[]} */
     let variants = [""];
     for (let index = 0; index < pattern.length;) {
-      if (pattern.startsWith("**/", index) && isWholeSegmentStart(pattern, index)) {
+      // A trailing "**\/" selects no file, so it gets no variant; dropping it would
+      // exclude a whole directory, or everything for a bare "**\/".
+      if (pattern.startsWith("**/", index) && isWholeSegmentStart(pattern, index) && index + 3 < pattern.length) {
         variants = variants.flatMap(prefix => [prefix + "**/", prefix]);
         if (variants.length > MAX_PATHSPEC_VARIANTS) {
           throw new Error(`Glob pattern "${pattern}" needs more than ${MAX_PATHSPEC_VARIANTS} git pathspecs; use at most 6 "**/" segments`);

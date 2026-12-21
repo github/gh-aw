@@ -9,6 +9,10 @@ describe("glob_pattern_helpers.cjs", () => {
       expect(excludePathspecs(["a/**/b/**/c"])).toEqual([":(exclude)a/**/b/**/c", ":(exclude)a/**/b/c", ":(exclude)a/b/**/c", ":(exclude)a/b/c"]);
     });
 
+    it("adds no variant for a trailing **/, which selects no file", () => {
+      expect(excludePathspecs(["src/**/", "**/"])).toEqual([":(exclude)src/**/", ":(exclude)**/"]);
+    });
+
     it("fails closed instead of expanding more than 64 variants", () => {
       const segments = (/** @type {number} */ count) => Array.from({ length: count }, (_, index) => `d${index}/**/`).join("") + "x";
       expect(excludePathspecs([segments(6)])).toHaveLength(64);
