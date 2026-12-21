@@ -137,7 +137,7 @@ The MCP server exposes these workflow-management tools:
 
 The `add` tool's `name` is a filename without an extension, not a path: `/`, `\`, and `..` are rejected. Workflow destinations must stay within the selected workflow directory, including when existing files are symlinks.
 
-`health` needs neither `--allow-write-tools` nor actor validation. It reads a bounded current-revision sample with the server's GitHub credentials. `days` accepts 7, 30, or 90 (default 7) and cannot be combined with `start_date`. Dates accept UTC dates, RFC3339 timestamps, or relative times such as `-24h`. `threshold` defaults to 80 percent. It reads only the existing `logs_dir` cache and downloads no artifacts.
+`health` needs neither `--allow-write-tools` nor actor validation. It queries GitHub API metadata for a bounded current-revision sample using the server's GitHub credentials. `days` accepts 7, 30, or 90 (default 7) and cannot be combined with `start_date`. Dates accept UTC dates, RFC3339 timestamps, or relative times such as `-24h`. `threshold` defaults to 80 percent. Failure clusters reuse Jobs API observations and compatible evidence from the existing `logs_dir` cache; sub-agent failures require cached usage. No artifacts are downloaded.
 
 > [!NOTE]
 > The `actionlint`, `zizmor`, `poutine`, `syft`, `grype`, and `grant` scanners used by `compile` run from pinned Docker images by default. To use compatible local binaries on `PATH` instead, set `GH_AW_TRUST_LOCAL_SCANNERS=true` for the MCP server; see [Compilation Commands](/gh-aw/reference/compilation-process/#compilation-commands) for minimum versions. Docker scanners pull images on first use; if you see "Docker images are being downloaded", wait 15–30 seconds and retry.
