@@ -319,12 +319,51 @@ Create an issue and add a comment.
 		"safe_outputs job should expose comment_id")
 }
 
+func TestWorkflowCallDescriptionKeepsManualConcurrency(t *testing.T) {
+	file := filepath.Join(testutil.TempDir(t, "manual-trigger-*"), "manual.md")
+	for _, description := range []string{"Enter a number", "Enter a workflow_call number"} {
+		lock := compileAndReadLock(t, file, `---
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: `+description+`
+        type: string
+---
+# Manual
+Read the number.
+`)
+		assert.Contains(t, lock, "concurrency:\n  group: \"gh-aw-${{ github.workflow }}\"\n  queue: max")
+		assert.NotContains(t, lock, "Compute artifact prefix")
+		assert.NotContains(t, lock, "needs.activation.outputs.artifact_prefix")
+	}
+}
+
 func TestHasWorkflowCallTrigger(t *testing.T) {
 	tests := []struct {
 		name      string
 		onSection string
 		expected  bool
 	}{
+		{
+			name:      "scalar",
+			onSection: "on: workflow_call",
+			expected:  true,
+		},
+		{
+			name:      "quoted list",
+			onSection: "'on': [push, workflow_call]",
+			expected:  true,
+		},
+		{
+			name:      "mapping fragment",
+			onSection: "workflow_call:\nworkflow_dispatch:",
+			expected:  true,
+		},
+		{
+			name:      "comment and nested input",
+			onSection: "on: # workflow_call\n  workflow_dispatch:\n    inputs:\n      workflow_call:\n        type: string",
+		},
 		{
 			name: "workflow_call present in map format",
 			onSection: `"on":
