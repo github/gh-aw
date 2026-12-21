@@ -129,16 +129,19 @@ func (job *Job) insertStepsAtSlot(name string, steps []string) error {
 	if at < 0 || at > len(job.Steps) {
 		return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.Name, name, at)
 	}
+	prefix := strings.Join(job.Steps[:at], "")
+	if prefix != "" && !strings.HasSuffix(prefix, "\n") {
+		return fmt.Errorf("job %q step slot %q is not at a line boundary", job.Name, name)
+	}
 	if at > 0 && at < len(job.Steps) {
 		// Parse together so aliases can refer to anchors across the boundary.
 		sequence, err := parseLegacyStepSequence(job.Steps)
 		if err != nil {
 			return fmt.Errorf("checking job %q step slot %q: %w", job.Name, name, err)
 		}
-		prefix := strings.Join(job.Steps[:at], "")
 		line := countCheckoutSourceLineBreaks(prefix) + 1
 		valid := false
-		if sequence != nil && strings.HasSuffix(prefix, "\n") {
+		if sequence != nil {
 			for _, entry := range sequence.Entries {
 				if entry.GetToken().Position.Line == line {
 					valid = true

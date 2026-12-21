@@ -1106,6 +1106,16 @@ func TestInsertStepsAtSlot(t *testing.T) {
 	require.Equal(t, "- run: echo user\n", job.Steps[3])
 }
 
+func TestInsertStepsAtSlotEnd(t *testing.T) {
+	job := Job{Steps: []string{"- run: echo existing"}, stepSlots: []jobStepSlot{{name: "end", before: 1}}}
+	user := []string{"- run: echo user\n"}
+	require.ErrorContains(t, job.insertStepsAtSlot("end", user), "line boundary")
+	require.Equal(t, []string{"- run: echo existing"}, job.Steps)
+	job.Steps[0] += "\n"
+	require.NoError(t, job.insertStepsAtSlot("end", user))
+	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.Steps, ""))
+}
+
 func TestActivationContentOrder(t *testing.T) {
 	const prompt = "Stage prompt files for artifact upload"
 	for _, tc := range []struct {
