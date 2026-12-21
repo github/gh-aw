@@ -5,7 +5,7 @@ const { calculateWorkingSetFromEntries } = require("./working_set_metrics_core.c
 const { computeInclusiveInputTokens } = require("./input_token_accounting.cjs");
 const { ERR_GRADER_SESSION_INVALID } = require("./error_codes.cjs");
 const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
-const { isNonzeroToolExitCode } = require("./agent_session.cjs");
+const { isNonzeroToolExitCode } = require("./tool_exit_code.cjs");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
 
