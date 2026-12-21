@@ -52,7 +52,20 @@ import (
 //go:embed js/staged_blob_reader.cjs js/commit_sha_helpers.cjs
 //go:embed js/otlp_header_helpers.cjs
 //go:embed js/strict_json.cjs js/lock_file_headers.cjs js/wire_shapes.cjs js/wire_shapes.schema.json
-//go:embed js/work_queue_client.cjs
+//go:embed js/work_queue_client.cjs js/work_queue.cjs js/work_queue_codec.cjs js/work_queue_schema.cjs js/work_queue_schema_generated.json
+//go:embed js/work_queue_runtime.cjs js/work_queue_runtime_schema.cjs js/work_queue_runtime_schema_generated.json js/work_queue_telemetry.cjs
+//go:embed js/work_queue_adapters.cjs js/work_queue_adapter_files.cjs js/work_queue_backoff.cjs js/work_queue_checkpoint.cjs js/work_queue_claim.cjs
+//go:embed js/work_queue_control.cjs js/work_queue_dispatcher.cjs js/work_queue_effects.cjs js/work_queue_finish.cjs js/work_queue_garbage.cjs
+//go:embed js/work_queue_git_store.cjs js/work_queue_graph.cjs js/work_queue_host.cjs js/work_queue_intents.cjs js/work_queue_issue_messages.cjs
+//go:embed js/work_queue_issues.cjs js/work_queue_lifecycle.cjs js/work_queue_memory.cjs js/work_queue_operation.cjs js/work_queue_plan.cjs
+//go:embed js/work_queue_projection.cjs js/work_queue_reconcile.cjs js/work_queue_replay.cjs js/work_queue_request.cjs js/work_queue_selection.cjs
+//go:embed js/work_queue_snapshot.cjs js/work_queue_store.cjs js/work_queue_summary.cjs js/work_queue_validate.cjs
+//go:embed js/check_permissions_utils.cjs js/compact_numbers.cjs js/continuation_admission_authorizer.cjs js/dispatch_workflow_transport.cjs
+//go:embed js/execution_provenance.cjs js/firewall_blocked_domains.cjs js/gateway_difc_filtered.cjs js/generate_footer.cjs js/github_host.cjs
+//go:embed js/is_truthy.cjs js/issue_report.cjs js/messages_core.cjs js/messages_footer.cjs js/messages_run_status.cjs js/missing_messages_helper.cjs
+//go:embed js/model_attribution.cjs js/normalize_branch_name.cjs js/otlp.cjs js/pre_activation_summary.cjs js/render_template.cjs
+//go:embed js/report_markdown.cjs js/report_redaction.cjs js/report_size.cjs js/request_continuation_routes.cjs js/template_branch.cjs
+//go:embed js/threat_detection_warning.cjs
 //go:embed js/aw_context.cjs js/experiment_helpers.cjs
 //go:embed js/webhook_context.cjs js/provider_issue_webhook.cjs js/webhook_resource.cjs js/github_event_info.cjs
 //go:embed js/connector_webhook.cjs js/event_predicate.cjs
