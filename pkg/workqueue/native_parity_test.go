@@ -18,7 +18,7 @@ import (
 // Differential replay (D1): the Go engine must produce the canonical projection,
 // wire and decision, or reject with the code, for the shared ledgers and
 // systematic mutations of their commits. The protocol golden
-// testdata/golden/replay pins one line per group of inputs.
+// specs/work-queue/fixtures/golden/replay pins one line per group of inputs.
 
 // goReplayCommand is the oracle "replay" op (oracleReplay) over a copy of the input.
 func goReplayCommand(t *testing.T, input parityInput) string {

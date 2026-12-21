@@ -1,0 +1,27 @@
+{
+  "scenario": {
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1000,\"id\":\"q_4ae1cfc5ee20d288220337573038a2a5aee593b726f3212dfeb8d40d1ec1bb99\",\"operations\":[{\"deadline\":1,\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"expired\",\"payload\":{\"task\":\"expired\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"5fe7f1384b7441d9c324b7dd9c1f20a144e95c5364dcb7e4ec22f7466bb65afb\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"parent\",\"payload\":{\"task\":\"parent\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\",\"worker_profile\":\"worker\"},{\"depends_on\":[{\"kind\":\"work\",\"work_id\":\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\"}],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"orphan\",\"payload\":{\"task\":\"orphan\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"4eb0a8d3636b5fc14d0417f4d4431419895125bff1bb9a1db83076a81cc16e8e\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:3fd32100f190e6bccd63787a31274a8acb36171bcb314a6bf3332d29f5a6b8c1\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"5fe7f1384b7441d9c324b7dd9c1f20a144e95c5364dcb7e4ec22f7466bb65afb\",\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\",\"4eb0a8d3636b5fc14d0417f4d4431419895125bff1bb9a1db83076a81cc16e8e\"]}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1500,\"id\":\"q_116907926603fb5b07393e80919bf4118bfed8e30f5d63942a441597e8835a5c\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"ready-1\",\"payload\":{\"task\":\"ready-1\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"6080e4c5e10b82ebea7cef9c5b5c77534dab2fda2ef888acb14659d902d79052\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"ready-2\",\"payload\":{\"task\":\"ready-2\"},\"pool\":\"default\",\"priority\":2,\"work_id\":\"726e7cc3816b8fcf6ffa97c6d5a0f6c416321d698a946edeeda08b9ab5b8bc2e\",\"worker_profile\":\"worker\"}],\"previous\":\"q_4ae1cfc5ee20d288220337573038a2a5aee593b726f3212dfeb8d40d1ec1bb99\",\"request\":{\"id\":\"request:03aea435604e29d538c99e10925b2abf168617b095559dfb9ad58bebd6db242f\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"6080e4c5e10b82ebea7cef9c5b5c77534dab2fda2ef888acb14659d902d79052\",\"726e7cc3816b8fcf6ffa97c6d5a0f6c416321d698a946edeeda08b9ab5b8bc2e\"]}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":2000,\"id\":\"q_2ed7819064d127695ec69e2205a5ac0e8ae7654f24f81205fed9c23217f8b924\",\"operations\":[{\"kind\":\"WorkCancellation\",\"reason\":\"operator\",\"work_id\":\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\"}],\"previous\":\"q_116907926603fb5b07393e80919bf4118bfed8e30f5d63942a441597e8835a5c\",\"request\":{\"id\":\"request:e21009f71e3e50429542c17acc8f9f8d3c20733411a99f06049cec392443858e\",\"kind\":\"cancel_work\",\"parameters\":{\"reason\":\"operator\",\"work_ids\":[\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\"]}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "entry": "dispatch",
+        "env": {
+          "GH_AW_WORK_QUEUE_DISPATCHER": "{\"frequency\":\"every 10m\",\"parallel\":2,\"pool\":\"default\",\"retry\":2}",
+          "GITHUB_RUN_ID": "1200",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/wq-default.yml@refs/heads/main"
+        },
+        "now": 200000
+      },
+      {
+        "entry": "dispatch",
+        "env": {
+          "GH_AW_WORK_QUEUE_DISPATCHER": "{\"frequency\":\"every 10m\",\"parallel\":2,\"pool\":\"default\",\"retry\":2}",
+          "GITHUB_RUN_ID": "1300",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/wq-default.yml@refs/heads/main"
+        },
+        "now": 300000
+      }
+    ]
+  },
+  "scope": "control"
+}

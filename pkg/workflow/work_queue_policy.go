@@ -11,12 +11,15 @@ import (
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
-func buildWorkQueueAgentSteps(queue workqueueslice.Resolved) agentStepSlots {
+func buildWorkQueueAgentSteps(queue workqueueslice.Resolved, uses string) agentStepSlots {
 	if !queue.Enabled() {
 		return agentStepSlots{}
 	}
-	step := GitHubActionStep{"      - name: Collect work queue intents", "        if: always()"}
-	for _, line := range slices.Concat(workQueueStepEnv(workQueueCLIDefaultToken, nil), workQueueStepRun("collect-intents")) {
+	var step GitHubActionStep
+	for _, line := range (workQueueStep{
+		Name: "Collect work queue intents", If: "always()", Uses: uses,
+		Token: workQueueDefaultToken, Step: "collect-intents",
+	}).lines() {
 		step = append(step, strings.TrimSuffix(line, "\n"))
 	}
 	return agentStepSlots{beforeRedaction: agentSteps{step}}
@@ -184,7 +187,6 @@ func (c *compilation) workQueuePolicyEnvironment(data *WorkflowData) []string {
 		return nil
 	}
 	lines := []string{
-		"        env:\n",
 		"          GH_AW_WORK_QUEUE_ENABLED: \"true\"\n",
 		"          GH_AW_WORK_QUEUE_ROLE: " + fmt.Sprintf("%q", workQueueRuntimeRole(data)) + "\n",
 	}

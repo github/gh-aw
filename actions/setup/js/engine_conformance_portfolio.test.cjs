@@ -70,7 +70,7 @@ describe("engine conformance queue portfolio", () => {
     expect(shared).toContain("missing-tool:\n    create-issue: false");
     expect(dispatcher.match(/^      - engine-conformance-[a-z-]+$/gm)).toHaveLength(ENGINES.length);
     expect(dispatcher).toContain("if: github.run_attempt == 1");
-    expect(dispatcher).toMatch(/\["work-queue", "plan", "stage", "--file", "[^"]+"\]/);
+    expect(dispatcher).toMatch(/work_queue_scripts\.cjs"\)\)\.stagePlan\("[^"]+"\);/);
     expect(dispatcher).toContain("shared/work-queue-staged-plan.md");
     expect(fs.readFileSync(new URL("../../../.github/workflows/shared/work-queue-staged-plan.md", import.meta.url), "utf8")).toContain("Do not submit, dispatch, edit intent files");
     expect(compiled("engine-conformance-dispatcher")).toContain("engine_conformance_portfolio.cjs");

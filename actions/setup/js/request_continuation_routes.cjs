@@ -515,6 +515,7 @@ module.exports = {
   parseInboundDispatchContinuation,
   readBoundAgentOutput,
   resolveDefaultBranch,
+  routeError,
   routedRequestError,
   sanitizeContinuationMessage,
   workqueueReceipt,

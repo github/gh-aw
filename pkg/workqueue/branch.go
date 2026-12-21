@@ -19,8 +19,8 @@ import (
 var branchLog = logger.New("workqueue:store")
 
 var (
-	branchForbiddenChars = regexp.MustCompile(`[\s~^:?*\[\\]`)
-	protocolPattern      = regexp.MustCompile(`,"version":([0-9]+)}\r?$`)
+	branchForbiddenChars = regexp.MustCompile(runtimePatternBranchForbiddenChars)
+	protocolPattern      = regexp.MustCompile(runtimePatternLedgerProtocol)
 )
 
 // errLedgerConflict reports a lost compare-and-swap: the leased ref moved.
@@ -31,12 +31,6 @@ type ledgerStore interface {
 	// head returns the branch head commit, or "" when the branch does not exist
 	// and the repository proves it absent (else repository_unavailable).
 	head(ctx context.Context) (string, error)
-	// defaultBranch is the repository default branch, "" when unknown.
-	defaultBranch(ctx context.Context) (string, error)
-	// advertisedRef is the commit of a full ref name, "" when absent.
-	advertisedRef(ctx context.Context, ref string) (string, error)
-	// deleteRef deletes a full ref name leased at expected; errLedgerConflict when it moved.
-	deleteRef(ctx context.Context, ref, expected string) error
 	// read returns the log bytes and tree of a commit of the branch history.
 	read(ctx context.Context, head string) ([]byte, string, error)
 	// write commits content as the whole log with parent (or as a root when
@@ -474,44 +468,4 @@ func checkpointRetainedClaims(commit protocol.QueueCommit) (map[string]*protocol
 		return nil, err
 	}
 	return operation.State.Claims, nil
-}
-
-// ClaimRefMatches reports whether ref is a Claim branch under prefix, not the
-// default or queue branch, currently advertised at expected.
-func (b Branch) ClaimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
-	b, cleanup, err := b.open(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer cleanup()
-	return b.claimRefMatches(ctx, ref, expected, prefix)
-}
-
-func (b Branch) claimRefMatches(ctx context.Context, ref, expected, prefix string) (bool, error) {
-	defaultBranch, err := b.store.defaultBranch(ctx)
-	if err != nil || defaultBranch == "" {
-		return false, err
-	}
-	claims := "refs/heads/" + prefix + "/claims/"
-	if ref == "refs/heads/"+defaultBranch || ref == "refs/heads/"+b.Name || !GitBranchPattern.MatchString(prefix) ||
-		!strings.HasPrefix(ref, claims) || !protocol.Sha256HexPattern.MatchString(ref[len(claims):]) || !protocol.RevisionPattern.MatchString(expected) {
-		return false, nil
-	}
-	advertised, err := b.store.advertisedRef(ctx, ref)
-	return advertised == expected, err
-}
-
-// PruneClaimRef deletes a matching Claim branch leased at expected (the
-// advertisement is only a prefilter); false when it does not match.
-func (b Branch) PruneClaimRef(ctx context.Context, ref, expected, prefix string) (bool, error) {
-	b, cleanup, err := b.open(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer cleanup()
-	matches, err := b.claimRefMatches(ctx, ref, expected, prefix)
-	if err != nil || !matches {
-		return false, err
-	}
-	return true, b.store.deleteRef(ctx, ref, expected)
 }

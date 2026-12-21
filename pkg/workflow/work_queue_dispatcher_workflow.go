@@ -128,7 +128,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			actionMode:     opts.ActionMode,
 			version:        opts.Version,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
-			cliSetup:       generatedWorkQueueCLISetupConfig(ctx, opts.Version, opts.ActionTag, resolver),
+			githubScript:   getCachedActionPinFromResolver("actions/github-script", resolver),
 			runsOn:         runsOn,
 			logo:           shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 			policy:         policy,
@@ -259,11 +259,11 @@ type workQueueDispatcherWorkflowBuild struct {
 	actionMode     ActionMode
 	version        string
 	setupActionRef string
-	// cliSetup installs the gh-aw binary the dispatch step runs outside dev mode.
-	cliSetup ghAwSetupStepConfig
-	runsOn   string // runs-on value: a label or a flow sequence of labels
-	logo     bool
-	policy   string
+	// githubScript is the pinned actions/github-script reference of the dispatch step.
+	githubScript string
+	runsOn       string // runs-on value: a label or a flow sequence of labels
+	logo         bool
+	policy       string
 	// issues grants issues: write to refresh mirrored task cards and boards.
 	issues bool
 }
@@ -298,7 +298,7 @@ func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, work
 	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
 }
 
-// workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by `gh aw work-queue step dispatch`.
+// workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by the dispatch step (work_queue_step.cjs).
 type workQueueDispatcherConfig struct {
 	Pool      string `json:"pool"`
 	Parallel  int    `json:"parallel"`
@@ -353,21 +353,21 @@ concurrency:
       pull-requests: read
     steps:
 `)
-	writeWorkQueueActionsCheckoutStep(&b, build.actionMode)
+	writeConditionalActionsCheckoutStep(&b, build.actionMode, []string{"actions"})
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
-	writeWorkQueueCLISteps(&b, build.actionMode, build.cliSetup)
-	b.WriteString(`
-      - name: Dispatch work queue pool ` + dispatcher.pool + `
-        env:
-          GH_AW_WORK_QUEUE_TOKEN: ` + workQueueCLIDefaultToken + `
-          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "` + workflowID + `"
-`)
-	for _, line := range workQueuePolicyJSONEnvironment(build.policy) {
-		b.WriteString(line)
+	env := []string{
+		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
+		"          GH_AW_WORKFLOW_ID: \"" + workflowID + "\"\n",
 	}
-	b.WriteString(`          GH_AW_WORK_QUEUE_DISPATCHER: ` + fmt.Sprintf("%q", config) + "\n")
-	b.WriteString(strings.Join(workQueueStepRun("dispatch"), ""))
+	env = append(env, workQueuePolicyJSONEnvironment(build.policy)...)
+	env = append(env, "          GH_AW_WORK_QUEUE_DISPATCHER: "+fmt.Sprintf("%q", config)+"\n")
+	b.WriteString(strings.Join(workQueueStep{
+		Name:  "Dispatch work queue pool " + dispatcher.pool,
+		Uses:  build.githubScript,
+		Token: workQueueDefaultToken,
+		Env:   env,
+		Step:  "dispatch",
+	}.lines(), ""))
 	finalized, err := finalizeRunnerTempSafety(b.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)

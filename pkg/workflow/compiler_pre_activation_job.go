@@ -85,16 +85,12 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	// Add setup step to copy activation scripts (required - no inline fallback).
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
-	workQueueCLI := preActivationRunsWorkQueueCLI(data)
-	steps := c.generateCheckoutActionsFolderForJob(data, workQueueCLI)
+	steps := c.generateCheckoutActionsFolder(data)
 	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
 	steps = append(steps, c.generateBoundSetupStep(engines, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
-	if workQueueCLI {
-		steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
-	}
 
 	var perms *Permissions
 	if needsContentsRead {

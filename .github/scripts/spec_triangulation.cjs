@@ -6,7 +6,9 @@
 // manifest it checks the generated schema against the TypeSpec source and both
 // implementations, simulates the TLA+ trace module with TLC, replays each
 // simulated behavior on the Go and JavaScript drivers, compares them with each
-// other and with the TLA+ state, and fuzzes replay with mutated ledgers.
+// other and with the TLA+ state, and fuzzes replay with mutated ledgers. A
+// manifest with "refinement" also replays every behavior through the runtime of
+// that driver and compares the runtime's ledger with the TLA+ state.
 //
 //   run (--all | --module <name>) --out <abs dir> [--scenario <file>]… [--seed-offset <int>]
 //   recent --out <file>
@@ -36,8 +38,17 @@ const TRACE_ACTIONS = Object.freeze(["Submit", "CancelWork", "CollectGarbage", "
 
 /** A run that cannot start: a missing tool, jar or driver. */
 class SetupError extends Error {}
-/** A run that started but could not finish a leg. */
-class ToolError extends Error {}
+/** A run that started but could not finish a leg; leg names it when it is not the guarded one. */
+class ToolError extends Error {
+  /**
+   * @param {string} message
+   * @param {string} [leg]
+   */
+  constructor(message, leg) {
+    super(message);
+    this.leg = leg;
+  }
+}
 /** A scenario file that breaks the scenario rules. */
 class ScenarioError extends Error {
   constructor(message) {
@@ -427,12 +438,14 @@ function checkSetup(manifest, env) {
     ["TLA+ spec", manifest.tla.spec],
     ["TLA+ trace module", manifest.tla.trace],
     ["TypeSpec source", manifest.typespec.source],
+    ...(manifest.typespec.runtime ? [["TypeSpec runtime source", manifest.typespec.runtime]] : []),
     ["plug-in", manifest.plugin],
     ["scenarios", manifest.scenarios],
   ]) {
     if (!fs.existsSync(path.join(manifest.dir, file))) reasons.push(`${label} ${path.relative(ROOT, path.join(manifest.dir, file))} is missing`);
   }
   const drivers = resolveDrivers(manifest, env, reasons);
+  if (manifest.refinement !== undefined && !(manifest.refinement in manifest.drivers)) reasons.push(`refinement driver ${manifest.refinement} is not one of the drivers`);
   const javaLine = (javaVersion.stderr || "").split("\n")[0].trim();
   return { reasons, drivers, java, jar, jarSha256, javaVersion: javaLine };
 }
@@ -467,19 +480,20 @@ function callDriver(name, argv, cases, record) {
 // ---------------------------------------------------------------------------
 // Schema leg
 
-/** Compiles the TypeSpec source to JSON Schema files under outputDir. */
-function compileTypeSpec(manifest, outputDir, record) {
+/** Compiles the TypeSpec file entry (the source or the runtime source) to JSON Schema files under outputDir. */
+function compileTypeSpec(manifest, entry, outputDir, record) {
   fs.rmSync(outputDir, { recursive: true, force: true });
   fs.mkdirSync(outputDir, { recursive: true });
-  // TypeSpec libraries resolve relative to the source file, so compile a copy inside the locked toolchain.
+  // TypeSpec libraries resolve relative to the source file, so compile copies inside the locked toolchain.
   const staging = fs.mkdtempSync(path.join(OTEL, "node_modules/.triangulation-"));
   try {
-    const source = path.join(staging, path.basename(manifest.typespec.source));
-    fs.copyFileSync(path.join(manifest.dir, manifest.typespec.source), source);
+    for (const file of [manifest.typespec.source, manifest.typespec.runtime]) {
+      if (file) fs.copyFileSync(path.join(manifest.dir, file), path.join(staging, path.basename(file)));
+    }
     const argv = [
       path.join(OTEL, "node_modules/.bin/tsp"),
       "compile",
-      source,
+      path.join(staging, path.basename(entry)),
       "--emit",
       "@typespec/json-schema",
       "--option",
@@ -651,7 +665,7 @@ function traceDivergence(caseInput, left, right) {
 
 /** The driver case cut after a step. */
 function cutCase(testCase, step) {
-  if (testCase.op !== "trace" || step < 0) return testCase;
+  if ((testCase.op !== "trace" && testCase.op !== "runtime_trace") || step < 0) return testCase;
   return { op: testCase.op, input: { ...testCase.input, steps: testCase.input.steps.slice(0, step + 1) } };
 }
 
@@ -772,6 +786,7 @@ function emptyLegs() {
     schema: { status: "skipped", check: null, records: 0, enums: 0, limits: 0, shape_mismatches: 0, ledger_lines: 0, states_validated: 0 },
     model: { status: "skipped", scenarios: [], traces: 0, traces_kept: 0, states: 0, state_checks: 0 },
     differential: { status: "skipped", cases: 0, steps: 0 },
+    refinement: { status: "skipped", cases: 0, steps: 0, state_checks: 0, artifacts_validated: 0 },
     mutation: { status: "skipped", cases: 0, fixture_cases: 0 },
     corpus: { status: "skipped", cases: 0 },
     faults: { status: "skipped", conflicts: 0, ambiguous: 0 },
@@ -900,6 +915,88 @@ function runScenario(context, scenario, findings, coverage, legs) {
     const key = [pathKey(mutationPaths[index]), resultCode(leftMutations[index]), resultCode(rightMutations[index])];
     findings.add({ kind: "mutation", key, detail: `replay of a commit mutated at ${key[0]}`, scenario, seed, step: index, testCase, results: [leftMutations[index], rightMutations[index]] });
   });
+
+  if (context.manifest.refinement) {
+    try {
+      runRefinement(context, scenario, kept, seed, findings, legs);
+    } catch (error) {
+      if (error instanceof ToolError) throw new ToolError(error.message, "refinement");
+      throw error;
+    }
+  }
+}
+
+/**
+ * The first disagreement of a runtime_trace result with its TLA+ behavior, or
+ * null: path "case" for a rejected case, else the plug-in's mismatch at the
+ * first tagged step whose abstracted ledger differs from the TLA+ state.
+ * @param {any} plugin
+ * @param {{case: any, tags: {step: number, state: number, action: string}[], context: any}} item
+ * @param {any} result driver result of item.case
+ * @param {{states: any[]}} trace
+ * @returns {{path: string, code: string, tag: any, step: number, checks: number, mismatch?: any, abstraction?: any} | null}
+ */
+function refinementMismatch(plugin, item, result, trace) {
+  if (result?.ok !== true) return { path: "case", code: stepCode(result), tag: null, step: -1, checks: 0 };
+  const steps = result.value?.steps ?? [];
+  for (const [index, tag] of item.tags.entries()) {
+    const step = steps[tag.step];
+    if (!step) return { path: "case", code: "missing", tag: null, step: tag.step, checks: index };
+    const abstraction = plugin.abstract(step.state, { ...item.context, results: steps.slice(0, tag.step + 1) });
+    const mismatch = plugin.compare(trace.states[tag.state], abstraction);
+    if (mismatch) return { path: mismatch.path, code: stepCode(step), tag, step: tag.step, checks: index + 1, mismatch, abstraction };
+  }
+  return null;
+}
+
+/** Refinement leg of one scenario: every kept behavior through the runtime of the refinement driver. */
+function runRefinement(context, scenario, kept, seed, findings, legs) {
+  const { plugin, setup, record, manifest } = context;
+  const name = manifest.refinement;
+  const names = Object.keys(setup.drivers);
+  const items = kept.map(trace => plugin.concretizeRuntime(trace.states, scenario));
+  const results = callDriver(
+    name,
+    setup.drivers[name],
+    items.map(item => item.case),
+    record
+  );
+  legs.refinement.cases += items.length;
+  items.forEach((item, index) => {
+    const trace = kept[index];
+    const result = results[index];
+    const steps = result?.ok === true ? (result.value?.steps ?? []) : [];
+    legs.refinement.steps += steps.length;
+    const found = refinementMismatch(plugin, item, result, trace);
+    legs.refinement.state_checks += found ? found.checks : item.tags.length;
+    if (found) {
+      const stepResult = found.step >= 0 ? (steps[found.step] ?? null) : result;
+      const { tag, mismatch } = found;
+      const expected = tag ? trace.states[tag.state] : null;
+      findings.add({
+        kind: "refinement",
+        key: tag ? [tag.action, found.path] : ["case", found.code],
+        detail: tag ? `runtime: ${tag.action} ${found.path} is ${JSON.stringify(mismatch.impl)}, TLA+ ${JSON.stringify(mismatch.tla)} (step ${found.code})` : `runtime: case ${found.code}`,
+        scenario,
+        seed,
+        trace: trace.file,
+        step: found.step,
+        testCase: cutCase(item.case, found.step),
+        results: names.map(driver => (driver === name ? stepResult : null)),
+        tla: tag ? { state: tag.state + 1, action: tag.action, path: found.path, expected: mismatch.tla, actual: mismatch.impl, abstraction: found.abstraction, variables: { work: expected.work, attempt: expected.attempt } } : null,
+      });
+    }
+    if (!context.runtimeValidator) return;
+    steps.forEach((step, stepIndex) => {
+      for (const artifact of step.artifacts ?? []) {
+        const validate = context.runtimeValidator(artifact.model);
+        legs.refinement.artifacts_validated++;
+        if (!validate(artifact.value)) {
+          findings.add({ kind: "schema", key: [`data:${artifact.model}`], detail: `data:${artifact.model}`, scenario, seed, trace: trace.file, step: stepIndex, extra: { errors: validate.errors, instance: artifact.value } });
+        }
+      }
+    });
+  });
 }
 
 /** Static fixture cases compared once per run. */
@@ -934,8 +1031,13 @@ function runSchemaLeg(context, findings, legs) {
   if (child.status !== 0) {
     findings.add({ kind: "schema", key: ["stale_generated"], detail: "stale_generated", extra: { output: `${child.stdout || ""}${child.stderr || ""}`.trim().slice(0, 4000) } });
   }
-  const schemas = compileTypeSpec(manifest, path.join(moduleOut, "schema"), record);
+  const schemas = compileTypeSpec(manifest, manifest.typespec.source, path.join(moduleOut, "schema"), record);
   record.hashes.schemas = sha256Text(canonicalJSON(Object.fromEntries(schemas)));
+  if (manifest.typespec.runtime) {
+    const runtimeSchemas = compileTypeSpec(manifest, manifest.typespec.runtime, path.join(moduleOut, "schema-runtime"), record);
+    record.hashes.runtime_schemas = sha256Text(canonicalJSON(Object.fromEntries(runtimeSchemas)));
+    context.runtimeValidator = createValidator(runtimeSchemas);
+  }
   const expected = expectedShapes(schemas);
   legs.schema.records = Object.keys(expected.records).length;
   legs.schema.enums = Object.keys(expected.enums).length;
@@ -1001,7 +1103,7 @@ function runCorpus(context, findings, legs) {
 }
 
 function legStatus(legs, findings, errors) {
-  const kindLeg = { schema: "schema", model: "model", differential: "differential", mutation: "mutation" };
+  const kindLeg = { schema: "schema", model: "model", differential: "differential", refinement: "refinement", mutation: "mutation" };
   for (const leg of Object.keys(legs)) {
     if (legs[leg].status === "skipped") continue;
     legs[leg].status = "passed";
@@ -1044,7 +1146,8 @@ function runModule(manifest, options, env) {
   record.versions.java = setup.javaVersion;
   record.versions.tsp = versionOf([path.join(OTEL, "node_modules/.bin/tsp"), "--version"]);
   record.hashes.tla2tools = setup.jarSha256;
-  for (const file of [manifest.file, path.join(manifest.dir, manifest.tla.spec), path.join(manifest.dir, manifest.tla.trace), path.join(manifest.dir, manifest.typespec.source), path.join(manifest.dir, manifest.plugin)]) {
+  const sources = [manifest.typespec.source, manifest.typespec.runtime].filter(Boolean).map(file => path.join(manifest.dir, file));
+  for (const file of [manifest.file, path.join(manifest.dir, manifest.tla.spec), path.join(manifest.dir, manifest.tla.trace), ...sources, path.join(manifest.dir, manifest.plugin)]) {
     record.hashes[path.relative(ROOT, file)] = sha256File(file);
   }
   for (const [name, argv] of Object.entries(setup.drivers)) {
@@ -1056,7 +1159,7 @@ function runModule(manifest, options, env) {
 
   const plugin = require(path.join(manifest.dir, manifest.plugin));
   const findings = newFindings({ manifest, options, moduleOut, setup });
-  const context = { manifest, options, setup, record, moduleOut, plugin, actions, validator: null };
+  const context = { manifest, options, setup, record, moduleOut, plugin, actions, validator: null, runtimeValidator: null };
   const errors = [];
   const guard = (leg, fn) => {
     try {
@@ -1064,7 +1167,8 @@ function runModule(manifest, options, env) {
       return fn();
     } catch (error) {
       if (!(error instanceof ToolError) && !(error instanceof ScenarioError)) throw error;
-      errors.push({ leg: /^(driver_failed|case_rejected)/.test(error.message) && leg === "model" ? "differential" : leg, reason: error.message });
+      const failed = error instanceof ToolError && error.leg ? error.leg : /^(driver_failed|case_rejected)/.test(error.message) && leg === "model" ? "differential" : leg;
+      errors.push({ leg: failed, reason: error.message });
       return undefined;
     }
   };
@@ -1081,7 +1185,7 @@ function runModule(manifest, options, env) {
       record.hashes[`scenario:${scenario.file}`] = sha256File(scenario.path);
     }
   });
-  for (const leg of ["differential", "mutation"]) legs[leg].status = "running";
+  for (const leg of ["differential", "mutation", ...(manifest.refinement ? ["refinement"] : [])]) legs[leg].status = "running";
   if (scenarios.some(scenario => scenario.faults.conflict > 0 || scenario.faults.ambiguous > 0)) legs.faults.status = "running";
   for (const scenario of scenarios) {
     guard("model", () => runScenario(context, scenario, findings, coverage, legs));
@@ -1209,4 +1313,4 @@ if (require.main === module) {
   process.exitCode = main(process.argv.slice(2), process.env);
 }
 
-module.exports = { parseTlaValue, parseTrace, validateScenario, signature, mulberry32, canonicalJSON, shapeMismatches, expectedShapes, traceDivergence, jsonPaths, mutate, touchedActions, ScenarioError, TRACE_ACTIONS };
+module.exports = { parseTlaValue, parseTrace, validateScenario, signature, mulberry32, canonicalJSON, shapeMismatches, expectedShapes, traceDivergence, refinementMismatch, jsonPaths, mutate, touchedActions, ScenarioError, TRACE_ACTIONS };

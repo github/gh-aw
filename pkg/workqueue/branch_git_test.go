@@ -352,39 +352,6 @@ func TestBranchGitCheckpointKeepsPriorContentInHistory(t *testing.T) {
 	require.Len(t, snapshot.State.Works, 3)
 }
 
-func TestBranchGitPrunesLeasedClaimRef(t *testing.T) {
-	remote, main := gitTestRemote(t)
-	ref := "refs/heads/agent/claims/" + strings.Repeat("a", 64)
-	gitTestRun(t, remote, "", "update-ref", ref, main)
-	branch := gitTestBranch(remote)
-
-	matches, err := branch.ClaimRefMatches(t.Context(), ref, main, "agent")
-	require.NoError(t, err)
-	require.True(t, matches)
-	for _, candidate := range [][3]string{
-		{ref, strings.Repeat("b", 40), "agent"},
-		{ref, main, "other"},
-		{"refs/heads/main", main, "agent"},
-	} {
-		pruned, err := branch.PruneClaimRef(t.Context(), candidate[0], candidate[1], candidate[2])
-		require.NoError(t, err)
-		require.False(t, pruned, candidate)
-	}
-	pruned, err := branch.PruneClaimRef(t.Context(), ref, main, "agent")
-	require.NoError(t, err)
-	require.True(t, pruned)
-	command := exec.Command("git", "--git-dir", remote, "rev-parse", "--verify", "--quiet", ref)
-	require.Error(t, command.Run(), "the Claim branch is deleted")
-
-	// A lease that moved after the advertisement deletes nothing.
-	gitTestRun(t, remote, "", "update-ref", ref, main)
-	moved := gitTestRun(t, remote, "", "commit-tree", gitTestRun(t, remote, "", "mktree"), "-p", main, "-m", "moved")
-	gitTestHook(t, remote, "env -u GIT_QUARANTINE_PATH git update-ref "+ref+" "+moved+"\nexit 1\n")
-	_, err = branch.PruneClaimRef(t.Context(), ref, main, "agent")
-	requireCode(t, err, "publication_conflict")
-	require.Equal(t, moved, gitTestRun(t, remote, "", "rev-parse", ref))
-}
-
 func TestBranchGitRejectsInvalidBranchAndRepository(t *testing.T) {
 	branch := gitTestBranch(t.TempDir())
 	branch.Name = "bad..name"

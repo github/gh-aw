@@ -42,28 +42,30 @@ steps:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { execFileSync } = require("node:child_process");
         const { collectSmokeCycle, ledgerCommits } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/smoke_queue_monitor.cjs`);
+        const { showSnapshot, replayQueue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_scripts.cjs"));
         const { owner, repo } = context.repo;
-        // CLI failures surface as transport errors: the child's exit status is not an HTTP status.
-        const workQueue = args => {
-          try {
-            return JSON.parse(execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw", "gh-aw"), ["work-queue", ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
-          } catch {
-            throw Object.assign(new Error(), { code: "WORK_QUEUE_CLI_FAILED" });
-          }
-        };
+        // Queue read failures surface as transport errors: they carry no HTTP status.
+        const queueReadFailed = () => Object.assign(new Error(), { code: "WORK_QUEUE_CLI_FAILED" });
         const report = await collectSmokeCycle({
           github,
           context,
           core,
           loadSnapshot: () => {
-            const { sha, projection } = workQueue(["snapshot", "show"]);
+            let snapshot;
+            try {
+              snapshot = showSnapshot();
+            } catch {
+              throw queueReadFailed();
+            }
+            const { sha, projection } = snapshot;
             const envelope = JSON.parse(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT || "/tmp/gh-aw/work-queue.snapshot.json", "utf8"));
             return { sha, projection: { ...projection, transactions: ledgerCommits(envelope.transactionLog) } };
           },
           readStateAtSHA: async sha => {
-            const { projection } = workQueue(["replay", "--repo", `${owner}/${repo}`, "--sha", sha, "--json"]);
+            const { projection } = await replayQueue({ sha }).catch(() => {
+              throw queueReadFailed();
+            });
             const { data } = await github.rest.repos.getContent({ owner, repo, path: "work-queue.jsonl", ref: sha, mediaType: { format: "raw" } });
             return { ...projection, transactions: ledgerCommits(String(data)) };
           },

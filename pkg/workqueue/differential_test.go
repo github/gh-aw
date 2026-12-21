@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Differential tests pin Go output in testdata/golden. The protocol goldens
+// Differential tests pin Go output in specs/work-queue/fixtures/golden. The protocol goldens
 // (replay/, renderPool/) and the static fixtures in specs/work-queue/fixtures/
 // change only with a spec change. The rest record current behavior: refresh
 // them with `go test ./pkg/workqueue -update` and review the diff.
@@ -39,17 +39,17 @@ func jsonInt(value int) string {
 	return string(data)
 }
 
-// golden is the expectation stored in testdata/golden/<dir>/<name>.jsonl.
+// golden is the expectation stored in specs/work-queue/fixtures/golden/<dir>/<name>.jsonl.
 // With -update, lines is nil and requireOracle rewrites path.
 type golden struct {
 	path  string
 	lines []string
 }
 
-// readGolden returns the golden testdata/golden/<dir>/<name>.jsonl.
+// readGolden returns the golden specs/work-queue/fixtures/golden/<dir>/<name>.jsonl.
 func readGolden(t *testing.T, dir, name string, count int) golden {
 	t.Helper()
-	path := filepath.Join("testdata", "golden", dir, name+".jsonl")
+	path := filepath.Join("..", "..", "specs", "work-queue", "fixtures", "golden", dir, name+".jsonl")
 	if *update {
 		return golden{path: path}
 	}

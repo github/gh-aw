@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { parseTrace, validateScenario, signature, ScenarioError } = require("./spec_triangulation.cjs");
+const { parseTrace, validateScenario, signature, refinementMismatch, ScenarioError } = require("./spec_triangulation.cjs");
 
 const TWO_STATES = `---------------- MODULE tr_0_0 -----------------
 STATE_1 ==
@@ -74,6 +74,52 @@ test("validateScenario rejects a forward blocker", () => {
 test("validateScenario rejects an unknown key", () => {
   assert.throws(() => validateScenario({ ...SCENARIO, extra: true }), /scenario_invalid: scenario has unknown key "extra"/);
   assert.throws(() => validateScenario(withConstants({ Extra: 1 })), ScenarioError);
+});
+
+// A plug-in whose abstraction is the step state itself and whose comparison
+// reports the first differing work[w].state.
+const STUB_PLUGIN = {
+  abstract: state => JSON.parse(state),
+  compare: (tla, abstraction) => {
+    for (let w = 0; w < tla.work.length; w++) {
+      if (tla.work[w].state !== abstraction.work[w].state) return { path: `work[${w + 1}].state`, tla: tla.work[w].state, impl: abstraction.work[w].state };
+    }
+    return null;
+  },
+};
+
+const workState = (...states) => ({ work: states.map(state => ({ state })) });
+const REFINEMENT_TRACE = { states: [workState("none", "none"), workState("available", "none"), workState("available", "available")] };
+const REFINEMENT_ITEM = {
+  case: { op: "runtime_trace", input: { steps: [{ op: "submit" }, { op: "submit" }] } },
+  tags: [
+    { step: 0, state: 1, action: "Submit" },
+    { step: 1, state: 2, action: "Submit" },
+  ],
+  context: {},
+};
+const runtimeResult = (...states) => ({ ok: true, value: { steps: states.map(state => ({ ok: true, dispatches: [], state: JSON.stringify(state), artifacts: [] })) } });
+
+test("refinementMismatch accepts a runtime ledger equal to every TLA+ state", () => {
+  const result = runtimeResult(workState("available", "none"), workState("available", "available"));
+  assert.equal(refinementMismatch(STUB_PLUGIN, REFINEMENT_ITEM, result, REFINEMENT_TRACE), null);
+});
+
+test("refinementMismatch names the first diverging state path", () => {
+  const result = runtimeResult(workState("available", "none"), workState("claimed", "available"));
+  const found = refinementMismatch(STUB_PLUGIN, REFINEMENT_ITEM, result, REFINEMENT_TRACE);
+  assert.equal(found?.path, "work[1].state");
+  assert.equal(found?.tag.action, "Submit");
+  assert.equal(found?.step, 1);
+  assert.equal(found?.code, "ok");
+  assert.deepEqual(found?.mismatch, { path: "work[1].state", tla: "available", impl: "claimed" });
+});
+
+test("refinementMismatch reports a rejected case", () => {
+  const found = refinementMismatch(STUB_PLUGIN, REFINEMENT_ITEM, { ok: false, code: "request_invalid" }, REFINEMENT_TRACE);
+  assert.equal(found?.path, "case");
+  assert.equal(found?.code, "request_invalid");
+  assert.equal(found?.tag, null);
 });
 
 test("signatures are stable for equal findings and differ otherwise", () => {

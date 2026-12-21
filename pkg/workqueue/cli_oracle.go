@@ -3,8 +3,10 @@
 package workqueue
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"reflect"
 	"slices"
 	"sort"
@@ -13,12 +15,50 @@ import (
 
 	"github.com/github/gh-aw/pkg/wireshape"
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
+	"github.com/spf13/cobra"
 )
 
-// rpcOracle answers `testing.oracle`: the Go side of the spec-triangulation
+// maxOracleRequestBytes bounds one oracle request.
+const maxOracleRequestBytes = 256 * 1024 * 1024
+
+// StandaloneAnnotation marks a command that reads only stdin and needs no
+// repository, so the work-queue command skips repository inference for it.
+const StandaloneAnnotation = "workqueue.standalone"
+
+// OracleCommand returns the hidden `work-queue oracle` command: it reads one
+// request from stdin and prints {"ok":true,"result":…} or
+// {"ok":false,"error":{"code","message"}}.
+func OracleCommand() *cobra.Command {
+	return &cobra.Command{
+		Use: "oracle", Short: "Answer one spec-triangulation oracle request",
+		Hidden: true, Args: cobra.NoArgs, SilenceUsage: true,
+		Annotations: map[string]string{StandaloneAnnotation: "true"},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			request, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), maxOracleRequestBytes+1))
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(serveOracle(cmd.Context(), request))
+		},
+	}
+}
+
+func serveOracle(ctx context.Context, request []byte) map[string]any {
+	if len(request) > maxOracleRequestBytes {
+		err := protocol.QueueError("resource_limit", "oracle request exceeds its bounded input limit")
+		return map[string]any{"ok": false, "error": map[string]string{"code": protocol.ErrorCode(err), "message": err.Error()}}
+	}
+	result, err := rpcOracle(ctx, request)
+	if err != nil {
+		return map[string]any{"ok": false, "error": map[string]string{"code": protocol.ErrorCode(err), "message": err.Error()}}
+	}
+	return map[string]any{"ok": true, "result": result}
+}
+
+// rpcOracle answers `work-queue oracle`: the Go side of the spec-triangulation
 // differential. Request {"cases":[{"op","input"}]}; result {"results":[…]} in
 // case order, each {"ok":true,"value"} or {"ok":false,"code"}.
-func rpcOracle(ctx context.Context, _ *runtime, request json.RawMessage) (any, error) {
+func rpcOracle(ctx context.Context, request json.RawMessage) (any, error) {
 	value, err := protocol.DecodeStrict(request)
 	if err != nil {
 		return nil, err
@@ -430,4 +470,17 @@ func oracleState(ctx context.Context, branch Branch) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// decodeRPC strictly decodes a request into target.
+func decodeRPC(request json.RawMessage, target any) error {
+	if _, err := protocol.DecodeStrict(request); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(request))
+	decoder.UseNumber()
+	if err := decoder.Decode(target); err != nil {
+		return protocol.QueueError("request_invalid", "invalid rpc request: %v", err)
+	}
+	return nil
 }
