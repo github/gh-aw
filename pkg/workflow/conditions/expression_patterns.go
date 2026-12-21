@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	"github.com/github/gh-aw/pkg/workflow/model"
 )
 
 func HasExpressionMarker(source string) bool { return strings.Contains(source, "${{") }
@@ -19,7 +18,7 @@ func ContainsExpression(source string) bool {
 	return false
 }
 
-func IsExpression(source string) bool { return model.IsExpression(source) }
+func IsExpression(source string) bool { return actionslanguageservice.IsWholeExpression(source) }
 
 var (
 	ExpressionPattern       = actionslanguageservice.Pattern{}

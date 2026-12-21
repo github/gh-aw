@@ -11,7 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
@@ -85,7 +85,7 @@ func unauthorizedExpressionsError(unauthorizedExpressions, multilineExpressions 
 		unauthorizedList.WriteString(expr)
 
 		// Find closest matches using fuzzy string matching
-		closestMatches := parser.FindClosestMatches(expr, constants.AllowedExpressions, maxFuzzyMatchSuggestions)
+		closestMatches := stringutil.FindClosestMatches(expr, constants.AllowedExpressions, maxFuzzyMatchSuggestions)
 		if len(closestMatches) > 0 {
 			unauthorizedList.WriteString(" (did you mean: ")
 			unauthorizedList.WriteString(strings.Join(closestMatches, ", "))

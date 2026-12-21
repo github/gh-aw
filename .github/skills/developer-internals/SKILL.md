@@ -99,7 +99,9 @@ Validates NPX package availability on npm registry.
 
 **File:** `pkg/workflow/conditions/expression_safety_validation.go`
 
-Validates GitHub Actions expression security with allowlist-based validation. The matching test coverage lives in `pkg/workflow/conditions/expression_safety_test.go`.
+This file enforces the workflow-specific expression allowlist and suggests corrections for unsupported references. See `pkg/workflow/conditions/expression_safety_test.go` for examples.
+
+For scanning only, `IsExpression` in `pkg/workflow/conditions/expression_patterns.go` calls `IsWholeExpression` in `pkg/workflow/actionslanguageservice/template.go`. It checks whether one interpolation spans the entire value without validating the expression inside.
 
 ### Validation Decision Tree
 
