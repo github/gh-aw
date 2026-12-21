@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 const auditOBOMName = "run.obom.agbom.json"
@@ -39,7 +40,7 @@ func exportAuditBOM(ctx context.Context, cfg auditRunConfig) error {
 		if strings.Contains(endpoint, "/contents/") {
 			args = append(args, "-H", "Accept: application/vnd.github.raw+json")
 		}
-		output, err := workflow.RunGHContext(ctx, "Retrieving historical workflow inventory...", args...)
+		output, err := ghcli.RunGHContext(ctx, "Retrieving historical workflow inventory...", args...)
 		return auditBOMFetchResult(output, err)
 	}
 	if err := exportAuditBOMWithFetch(ctx, cfg, fetch); err != nil {
