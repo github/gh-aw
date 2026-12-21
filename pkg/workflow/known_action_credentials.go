@@ -127,6 +127,9 @@ func DetectKnownCredentialLeakingActions(steps []any) map[string]struct {
 		if !ok {
 			continue
 		}
+		if children, ok := stepMap["parallel"].([]any); ok {
+			maps.Copy(detected, DetectKnownCredentialLeakingActions(children))
+		}
 		uses, ok := stepMap["uses"].(string)
 		if !ok || uses == "" {
 			continue

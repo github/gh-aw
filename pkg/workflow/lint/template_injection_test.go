@@ -94,6 +94,37 @@ jobs:
 	assert.Equal(t, "jobs.consumer.steps[1].with.expression", diagnostics[1].Path)
 }
 
+func TestTemplateInjectionParallelChildren(t *testing.T) {
+	workflow, err := actions.Parse([]byte(`
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - uses: actions/github-script@v8
+            with:
+              script: console.log("${{ github.event.issue.body }}")
+`))
+	require.NoError(t, err)
+	diagnostics := runTemplateInjection(t, workflow)
+	require.Len(t, diagnostics, 1)
+	assert.Equal(t, "jobs.test.steps[0].parallel[0].with.script", diagnostics[0].Path)
+}
+
+func TestTemplateInjectionOpaqueEnvironmentSources(t *testing.T) {
+	checker := templateInjectionChecker{rule: taint.Rule{
+		ID: "template-injection", IsSource: templateInjectionSource,
+		IsFilter: templateInjectionFilter,
+	}}
+	bindings, err := checker.rawEnvironment(context.Background(),
+		"${{ fromJSON(github.event.client_payload.environment) }}",
+		"jobs.test.steps[0].env", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, bindings["env.*"])
+	assert.Equal(t, "jobs.test.steps[0].env", bindings["env.*"][0].Path)
+	assert.Contains(t, bindings["env.*"][0].Reference, "github.event.client_payload.environment")
+}
+
 func TestTemplateInjectionSources(t *testing.T) {
 	for _, expr := range []string{
 		"github.event.issue.title", "github.event.issue.body", "github.event.issue.user.login",

@@ -77,6 +77,30 @@ func TestDryRunScannerDifferential(t *testing.T) {
 	}
 }
 
+func TestScannerAWParallelStepIndexingKeepsAuthoredPaths(t *testing.T) {
+	content := []byte(`---
+on: workflow_dispatch
+steps:
+  - parallel:
+      - id: left
+        run: echo left
+      - id: right
+        run: echo right
+  - id: later
+    run: echo later
+---
+Test workflow.
+`)
+	source := &scannerSource{steps: make(map[string]string), nodes: make(map[string]string)}
+	_, _, err := source.indexAW(content)
+	require.NoError(t, err)
+	for _, path := range []string{"$.steps[0]", "$.steps[0].parallel[0]", "$.steps[0].parallel[1]", "$.steps[1]"} {
+		assert.Contains(t, source.steps, path)
+	}
+	assert.Contains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("later"))
+	assert.NotContains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("left"))
+}
+
 func TestScannerFindingIdentitySurvivesLineAndStepShifts(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.lock.yml")

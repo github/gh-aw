@@ -175,7 +175,7 @@ func (s *shell) word(word *syntax.Word) value {
 				}
 			}
 			if n.Param != nil {
-				result = union(result, s.vars[n.Param.Value])
+				result = union(result, s.vars[n.Param.Value], s.vars["*"])
 				if n.Excl {
 					// Dynamic indirection can select any in-scope value.
 					for _, sources := range s.vars {

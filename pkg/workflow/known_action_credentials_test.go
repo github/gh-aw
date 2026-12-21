@@ -111,6 +111,19 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 			},
 		},
 		{
+			name: "credential leaking action nested in parallel",
+			steps: []any{
+				map[string]any{"parallel": []any{
+					map[string]any{"uses": "azure/login@v2"},
+					map[string]any{"uses": "docker/login-action@v3"},
+				}},
+			},
+			expected: map[string]struct{}{
+				"GH_AW_CLEAN_AZURE":  {},
+				"GH_AW_CLEAN_DOCKER": {},
+			},
+		},
+		{
 			name: "all known actions detected",
 			steps: []any{
 				map[string]any{"uses": "google-github-actions/auth@v2"},

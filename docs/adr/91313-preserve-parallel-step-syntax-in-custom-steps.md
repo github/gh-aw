@@ -23,6 +23,10 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 3. Accept step `env:` as either a mapping or one whole `${{ ... }}` expression. Sandboxed run steps and steps requiring integrity-proxy routing require a mapping and remain sequential.
 4. Apply the same action pinning, `persist-credentials: false` defaulting for checkout, and lint traversal to actions inside `parallel` groups.
 5. Reject invalid combinations at the source with specific errors. Examples: more than one step kind on one step, an empty `wait` or `cancel` target, an empty `parallel` list, or background steps combined with sandboxing.
+6. Preserve whole-expression `timeout-minutes` values. Reject mixed-expression `env` values and reject `env.*` interpolation from `run` when the step's environment is opaque.
+7. Treat opaque environments as taint sources in lint and secret-leak analysis. When integrity guards are configured, reject opaque step environments because the compiler cannot determine whether they supply `GH_TOKEN` for proxy routing.
+8. Recurse through parallel children for checkout credential enforcement, credential-leaking action detection, post-step restrictions, template-injection checks, condition checks, taint analysis, scanner identities, and nested action pinning. Parallel sibling taint scopes are analyzed independently and merged only after the group.
+9. Keep checkouts sequential with respect to compiler-managed setup: background checkout requires an ID and a later matching `wait` or `wait-all`; checkout insertion helpers use the group or synchronization boundary. Strict mode rejects explicit or dynamic persisted checkout credentials recursively in main, pre, pre-agent, setup, and post execution sections; otherwise emitted checkout actions default to `false`.
 
 ## Alternatives Considered
 
@@ -37,9 +41,12 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 - Custom steps that use parallel syntax compile as written. Background steps no longer silently run in the foreground.
 - Action pinning and lint checks now cover nested `uses:` steps, closing a gap where they could bypass checks.
 - Whole-expression `env:` works for ordinary steps.
+- Expression-valued timeouts and environments survive conversion without weakening validation; opaque environments retain conservative taint sources by flattening expression references into analyzer bindings.
+- Nested safety checks report source paths beneath `parallel` groups, and scanner identities remain attached to authored paths rather than flattened positions.
 
 **Negative**
 
 - The cache-mode schema diverges from the pinned upstream schema. It must be revisited once upstream enables the flag (tracked upstream in actions/languageservices#393, as cited in #91278).
 - About 700 added lines in business-logic directories (`pkg/workflow`, 31 files changed in total) add review and maintenance surface to compiler, lint, and schema code.
-- Sandboxed and integrity-proxy steps remain sequential and must use a mapping for `env`. Some syntax that GitHub Actions accepts is therefore rejected in those contexts.
+- Sandboxed steps remain sequential. `env.*` references from `run` are rejected when `env` is opaque, and integrity-guarded workflows must use an environment mapping so the compiler can route `GH_TOKEN`.
+- Background checkouts require an explicit synchronization boundary, and strict mode refuses explicit or dynamic persisted checkout credentials in every authored execution section.

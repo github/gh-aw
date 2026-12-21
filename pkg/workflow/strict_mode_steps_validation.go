@@ -145,6 +145,14 @@ func classifyStepSecrets(step any) (unsafeRefs, safeRefs []string) {
 		// Non-map steps: all secrets are considered unsafe.
 		return extractSecretsFromStepValue(step), nil
 	}
+	if children, ok := stepMap["parallel"].([]any); ok {
+		for _, child := range children {
+			unsafe, safe := classifyStepSecrets(child)
+			unsafeRefs = append(unsafeRefs, unsafe...)
+			safeRefs = append(safeRefs, safe...)
+		}
+		return unsafeRefs, safeRefs
+	}
 
 	// Check if this is a uses: action step. For action steps, with: inputs are
 	// passed to the external action (not interpolated into shell scripts), and

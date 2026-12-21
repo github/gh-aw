@@ -45,6 +45,27 @@ jobs:
 	assert.Equal(t, "env.GH_AW_OTLP_ATTRIBUTES", result.Findings[0].Site.Path)
 }
 
+func TestParallelStepsUseConcurrentTaintScopes(t *testing.T) {
+	result := checkSteps(t, `      - parallel:
+          - env:
+              TOKEN: ${{ secrets.TEST_TOKEN }}
+            run: echo "$TOKEN"
+          - run: echo "$TOKEN"
+`)
+	require.Len(t, result.Findings, 1, "%+v", result.Findings)
+	assert.Equal(t, "jobs.test.steps[0].parallel[0].run", result.Findings[0].Site.Path)
+	assert.Equal(t, "secrets.test_token", result.Findings[0].Sources[0].Reference)
+}
+
+func TestOpaqueStepEnvironmentRetainsTaintSources(t *testing.T) {
+	result := checkSteps(t, `      - env: ${{ fromJSON(secrets.CUSTOM_ENV) }}
+        run: echo "$TOKEN"
+`)
+	require.Len(t, result.Findings, 1, "%+v", result.Findings)
+	assert.Equal(t, "jobs.test.steps[0].run", result.Findings[0].Site.Path)
+	assert.Equal(t, "secrets.custom_env", result.Findings[0].Sources[0].Reference)
+}
+
 func TestSecretLeakSinksAndFilters(t *testing.T) {
 	tests := []struct {
 		name  string

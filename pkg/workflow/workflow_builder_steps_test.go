@@ -111,7 +111,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				assert.Equal(t, pin[:len("actions/checkout@")+40], steps[0]["uses"])
 				assert.Equal(t, steps[0]["uses"], steps[1]["uses"])
 				assert.Equal(t, "${{ success() }}", steps[1]["if"])
-				assert.Equal(t, map[string]any{"fetch-depth": uint64(0)}, steps[1]["with"])
+				assert.Equal(t, map[string]any{"fetch-depth": uint64(0), "persist-credentials": false}, steps[1]["with"])
 				assert.Equal(t, map[string]any{"MODE": "main"}, steps[1]["env"])
 				assert.Equal(t, true, steps[1]["continue-on-error"])
 				assert.EqualValues(t, 3, steps[1]["timeout-minutes"])

@@ -688,7 +688,7 @@ func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, p
 	if step != nil && len(step.Parallel) > 0 {
 		children, err := applyActionPinsToParallelTypedStepsWithPins(step.Parallel, data, pins)
 		if err != nil {
-			return nil, fmt.Errorf("parallel: %w", err)
+			return nil, err
 		}
 		result := *step
 		result.Parallel = children
@@ -808,7 +808,7 @@ func applyActionPinsToParallelTypedStepsWithPins(steps []*WorkflowStep, data *Wo
 		}
 		pinned, err := applyActionPinToTypedStepWithPins(step, data, pins)
 		if err != nil {
-			return nil, fmt.Errorf("step %d: %w", i, err)
+			return nil, fmt.Errorf("parallel[%d]: %w", i, err)
 		}
 		result = append(result, pinned)
 	}

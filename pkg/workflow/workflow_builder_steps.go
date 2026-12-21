@@ -135,6 +135,19 @@ func (c *Compiler) processAndMergeSteps(ctx *workflowBuildContext) error { //nol
 		allSteps = append(allSteps, copilotSetupSteps...)
 		allSteps = append(allSteps, otherImportedSteps...)
 		allSteps = append(allSteps, mainSteps...)
+		if err := validateAgentCheckoutCompletion(allSteps); err != nil {
+			return err
+		}
+		if c.effectiveStrictMode() || ctx.workflowData.WorkflowPolicy.Strict() {
+			if err := validateNoPersistedAgentCheckoutCredentials(allSteps); err != nil {
+				return err
+			}
+		}
+		for _, raw := range allSteps {
+			if step, ok := raw.(map[string]any); ok {
+				ensureCheckoutPersistCredentials(step)
+			}
+		}
 
 		// Convert back to YAML with "steps:" wrapper
 		stepsWrapper := map[string]any{"steps": allSteps}
@@ -238,6 +251,16 @@ func (c *Compiler) processAndMergePreStepSection(ctx *workflowBuildContext, fron
 	if len(importedSteps) > 0 || len(mainSteps) > 0 {
 		allSteps = append(allSteps, importedSteps...)
 		allSteps = append(allSteps, mainSteps...)
+		if c.effectiveStrictMode() || ctx.workflowData.WorkflowPolicy.Strict() {
+			if err := validateNoPersistedAgentCheckoutCredentials(allSteps); err != nil {
+				return fmt.Errorf("%s: %w", sectionName, err)
+			}
+		}
+		for _, raw := range allSteps {
+			if step, ok := raw.(map[string]any); ok {
+				ensureCheckoutPersistCredentials(step)
+			}
+		}
 
 		stepsWrapper := map[string]any{sectionName: allSteps}
 		stepsYAML, err := yaml.Marshal(stepsWrapper)
@@ -303,6 +326,16 @@ func (c *Compiler) processAndMergePostSteps(ctx *workflowBuildContext) error {
 		allPostSteps = append(allPostSteps, importedPostSteps...)
 		if err := validatePostStepsSafeOutputs(allPostSteps); err != nil {
 			return err
+		}
+		if c.effectiveStrictMode() || workflowData.WorkflowPolicy.Strict() {
+			if err := validateNoPersistedAgentCheckoutCredentials(allPostSteps); err != nil {
+				return fmt.Errorf("post-steps: %w", err)
+			}
+		}
+		for _, raw := range allPostSteps {
+			if step, ok := raw.(map[string]any); ok {
+				ensureCheckoutPersistCredentials(step)
+			}
 		}
 
 		stepsWrapper := map[string]any{"post-steps": allPostSteps}

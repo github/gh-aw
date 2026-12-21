@@ -627,7 +627,7 @@ func TestApplyActionPinToTypedStep_ParallelPinErrorIncludesChildIndex(t *testing
 	}
 
 	_, err := applyActionPinToTypedStep(step, &WorkflowData{})
-	require.EqualError(t, err, `parallel: step 0: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`)
+	require.EqualError(t, err, `parallel[0]: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`)
 }
 
 // TestGetActionPinWithData_SemverPreference tests that getActionPinWithData

@@ -2,7 +2,12 @@
 
 package workflow
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
 
 func TestContainsCheckout(t *testing.T) {
 	tests := []struct {
@@ -171,6 +176,23 @@ func TestContainsCheckout(t *testing.T) {
 			expected: true,
 		},
 		{
+			name: "checkout in parallel group",
+			customSteps: `steps:
+  - parallel:
+      - run: echo build
+      - uses: actions/checkout@v4`,
+			expected: true,
+		},
+		{
+			name: "background checkout",
+			customSteps: `steps:
+  - id: checkout
+    uses: actions/checkout@v4
+    background: true
+  - wait: checkout`,
+			expected: true,
+		},
+		{
 			name: "checkout with unusual casing",
 			customSteps: `steps:
   - uses: ACTIONS/CHECKOUT@V5`,
@@ -238,4 +260,88 @@ func TestContainsCheckout(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCheckoutInsertionBoundariesIncludeParallelAndWait(t *testing.T) {
+	tests := []struct {
+		name        string
+		customSteps string
+		wantFirst   int
+		wantLast    int
+	}{
+		{
+			name: "parallel group boundary",
+			customSteps: `steps:
+  - run: before
+  - parallel:
+      - uses: actions/checkout@v4
+      - run: build
+  - run: after`,
+			wantFirst: 1,
+			wantLast:  1,
+		},
+		{
+			name: "background checkout wait boundary",
+			customSteps: `steps:
+  - id: checkout
+    uses: actions/checkout@v4
+    background: true
+  - run: prepare
+  - wait: checkout
+  - run: build`,
+			wantFirst: 2,
+			wantLast:  2,
+		},
+		{
+			name: "bare sequence background checkout wait boundary",
+			customSteps: `- id: checkout
+  uses: actions/checkout@v4
+  background: true
+- wait: checkout`,
+			wantFirst: 1,
+			wantLast:  1,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			first, found := findFirstCheckoutStepIndex(test.customSteps)
+			require.True(t, found)
+			last, found := findLastCheckoutStepIndex(test.customSteps)
+			require.True(t, found)
+			assert.Equal(t, test.wantFirst, first)
+			assert.Equal(t, test.wantLast, last)
+		})
+	}
+}
+
+func TestValidateAgentCheckoutCompletion(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []any
+		want  string
+	}{
+		{
+			name: "unwaited background checkout",
+			steps: []any{map[string]any{
+				"id": "checkout", "uses": "actions/checkout@v4", "background": true,
+			}},
+			want: "must be followed by wait",
+		},
+		{
+			name: "background checkout in parallel",
+			steps: []any{map[string]any{"parallel": []any{
+				map[string]any{"uses": "actions/checkout@v4", "background": true},
+			}}},
+			want: "cannot run in the background inside a parallel group",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.ErrorContains(t, validateAgentCheckoutCompletion(test.steps), test.want)
+		})
+	}
+	require.NoError(t, validateAgentCheckoutCompletion([]any{
+		map[string]any{"id": "checkout", "uses": "actions/checkout@v4", "background": true},
+		map[string]any{"wait": "checkout"},
+	}))
 }

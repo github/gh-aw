@@ -112,36 +112,25 @@ func (source *scannerSource) indexAW(content []byte) ([]byte, any, error) {
 	}
 	for _, block := range blocks {
 		for _, field := range aw.StepSections {
-			var fields []map[string]any
+			var steps []aw.ExecutionStep
 			for _, step := range block.Steps {
 				if step.Section == field {
-					fields = append(fields, step.Fields)
+					if strings.Contains(step.Path, ".parallel[") {
+						continue
+					}
+					steps = append(steps, step)
 				}
 			}
-			path := scannerAWBlockPath(block.Path)
-			if err := source.indexSteps(scannerChildPath(path, field), fields); err != nil {
-				return nil, nil, err
+			names := scannerStepNameCountsFromAW(steps)
+			for _, step := range steps {
+				if err := source.indexStepTree(scannerAWPath(step.Path), step.Fields, names); err != nil {
+					return nil, nil, err
+				}
 			}
 		}
 	}
 	source.offset = max(document.Location.FrontmatterStart-1, 0)
 	return []byte(strings.Join(document.Location.FrontmatterLines, "\n")), document.Frontmatter, nil
-}
-
-func scannerAWBlockPath(block string) string {
-	path := "$"
-	if block == "safe-outputs" {
-		return scannerChildPath(path, block)
-	}
-	for _, section := range []string{"safe-outputs.jobs", "safe-jobs", "jobs"} {
-		if id, found := strings.CutPrefix(block, section+"."); found {
-			for key := range strings.SplitSeq(section, ".") {
-				path = scannerChildPath(path, key)
-			}
-			return scannerChildPath(path, id)
-		}
-	}
-	return path
 }
 
 func (source *scannerSource) indexActions(content []byte) (yaml.MapSlice, error) {
@@ -175,26 +164,94 @@ func scannerValueDigest(value string) string {
 }
 
 func (source *scannerSource) indexSteps(path string, steps []map[string]any) error {
+	names := scannerStepNameCounts(steps)
+	for index, step := range steps {
+		if err := source.indexStepTree(fmt.Sprintf("%s[%d]", path, index), step, names); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (source *scannerSource) indexStepTree(path string, step map[string]any, names map[string]int) error {
+	content, err := json.Marshal(step)
+	if err != nil {
+		return fmt.Errorf("fingerprinting scanner step: %w", err)
+	}
+	identity := "content:" + scannerValueDigest(string(content))
+	if id, ok := step["id"].(string); ok && id != "" {
+		identity = "id:" + scannerValueDigest(id)
+	} else if name, ok := step["name"].(string); ok && name != "" && names[name] == 1 {
+		identity = "name:" + scannerValueDigest(name)
+	}
+	source.steps[path] = path + "[" + identity + "]"
+
+	children, _ := step["parallel"].([]any)
+	childNames := make([]map[string]any, 0, len(children))
+	for _, raw := range children {
+		child, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		childNames = append(childNames, child)
+	}
+	childNameCounts := scannerStepNameCounts(childNames)
+	for index, raw := range children {
+		child, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if err := source.indexStepTree(fmt.Sprintf("%s.parallel[%d]", path, index), child, childNameCounts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scannerAWPath(path string) string {
+	result := "$"
+	for len(path) > 0 {
+		switch path[0] {
+		case '.':
+			path = path[1:]
+		case '[':
+			end := strings.IndexByte(path, ']')
+			if end < 0 {
+				return result
+			}
+			result += path[:end+1]
+			path = path[end+1:]
+		default:
+			end := len(path)
+			if dot := strings.IndexByte(path, '.'); dot >= 0 {
+				end = min(end, dot)
+			}
+			if bracket := strings.IndexByte(path, '['); bracket >= 0 {
+				end = min(end, bracket)
+			}
+			result = scannerChildPath(result, path[:end])
+			path = path[end:]
+		}
+	}
+	return result
+}
+
+func scannerStepNameCounts(steps []map[string]any) map[string]int {
 	names := make(map[string]int)
 	for _, step := range steps {
 		if name, ok := step["name"].(string); ok {
 			names[name]++
 		}
 	}
-	for index, step := range steps {
-		content, err := json.Marshal(step)
-		if err != nil {
-			return fmt.Errorf("fingerprinting scanner step: %w", err)
-		}
-		identity := "content:" + scannerValueDigest(string(content))
-		if id, ok := step["id"].(string); ok && id != "" {
-			identity = "id:" + scannerValueDigest(id)
-		} else if name, ok := step["name"].(string); ok && name != "" && names[name] == 1 {
-			identity = "name:" + scannerValueDigest(name)
-		}
-		source.steps[fmt.Sprintf("%s[%d]", path, index)] = path + "[" + identity + "]"
+	return names
+}
+
+func scannerStepNameCountsFromAW(steps []aw.ExecutionStep) map[string]int {
+	maps := make([]map[string]any, len(steps))
+	for i, step := range steps {
+		maps[i] = step.Fields
 	}
-	return nil
+	return scannerStepNameCounts(maps)
 }
 
 func (source *scannerSource) indexNode(node ast.Node, path string, semantic any) error {
@@ -400,10 +457,18 @@ func (source *scannerSource) lineAt(index int) (string, bool) {
 
 func (source *scannerSource) pathIdentity(path string) string {
 	// Match complete prefixes without interpreting punctuation in mapping keys.
+	bestPrefix := ""
+	bestIdentity := ""
 	for prefix, identity := range source.steps {
 		if path == prefix || strings.HasPrefix(path, prefix+".") || strings.HasPrefix(path, prefix+"[") {
-			return identity + strings.TrimPrefix(path, prefix)
+			if len(prefix) > len(bestPrefix) {
+				bestPrefix = prefix
+				bestIdentity = identity
+			}
 		}
+	}
+	if bestPrefix != "" {
+		return bestIdentity + strings.TrimPrefix(path, bestPrefix)
 	}
 	return path
 }

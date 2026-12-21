@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
 func validateJob(job *Job) error {
@@ -135,6 +136,15 @@ func ValidateRawStep(fields map[string]any) error {
 	if raw, exists := fields["env"]; exists {
 		if err := ValidateStepEnv(raw); err != nil {
 			return err
+		}
+		if _, opaque := raw.(string); opaque {
+			if run, ok := fields["run"].(string); ok {
+				for _, reference := range conditions.InterpolationReferences(run) {
+					if len(reference) > 0 && strings.EqualFold(reference[0], "env") {
+						return errors.New("run expressions cannot read env.* when env is a whole expression; use an environment mapping")
+					}
+				}
+			}
 		}
 	}
 	run, hasRun := fields["run"]

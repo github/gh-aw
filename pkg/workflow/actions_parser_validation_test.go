@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/goccy/go-yaml"
@@ -25,11 +26,10 @@ func TestCompileCustomParallelSteps(t *testing.T) {
   - parallel:
       - run: echo "$A"
         env: ` + env + `
+        timeout-minutes: ${{ github.run_attempt }}
       - run: echo build
   - parallel:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 `
 	for _, skip := range []bool{false, true} {
 		t.Run(map[bool]string{false: "validated", true: "default"}[skip], func(t *testing.T) {
@@ -64,13 +64,14 @@ func TestCompileCustomParallelSteps(t *testing.T) {
 			assert.Equal(t, map[string]any{"cancel": "cancel_task"}, custom[3])
 			assert.Equal(t, map[string]any{"wait-all": nil}, custom[4])
 			assert.Equal(t, []any{
-				map[string]any{"run": `echo "$A"`, "env": env},
+				map[string]any{"run": `echo "$A"`, "env": env, "timeout-minutes": "${{ github.run_attempt }}"},
 				map[string]any{"run": "echo build"},
 			}, custom[5]["parallel"])
 			require.IsType(t, []any{}, custom[6]["parallel"])
 			nested := custom[6]["parallel"].([]any)
 			require.Len(t, nested, 1)
 			assert.Regexp(t, `^actions/checkout@[0-9a-f]{40}$`, nested[0].(map[string]any)["uses"])
+			assert.Equal(t, map[string]any{"persist-credentials": false}, nested[0].(map[string]any)["with"])
 		})
 	}
 }
@@ -86,6 +87,8 @@ func TestRejectInvalidCustomParallelStepsAtSource(t *testing.T) {
 		{"empty parallel", "parallel: []", "parallel must be"},
 		{"unknown nested field", "parallel:\n      - run: echo build\n        unknown: true", `unsupported GitHub Actions step property "unknown"`},
 		{"invalid env", "run: echo build\n    env: not-an-expression", "env must be"},
+		{"mixed env expression", "run: echo build\n    env: 'prefix ${{ fromJSON(inputs.environment) }}'", "env must be"},
+		{"opaque env shell interpolation", "run: echo ${{ env.VALUE }}\n    env: ${{ fromJSON(inputs.environment) }}", "run expressions cannot read env.*"},
 		{"sandboxed background", "run: echo build\n    background: true\n    network: {}", "cannot run in the background"},
 		{"sandboxed parallel", "parallel:\n      - run: echo build\n        network: {}", "inside a 'parallel' group"},
 	} {
@@ -116,10 +119,14 @@ func TestCompileCustomJobParallelSteps(t *testing.T) {
             if: false
           - run: echo "$A"
             env: ${{ fromJSON('{"A":"1"}') }}
+          - run: echo ready
+            env:
+              TOKEN: ${{ secrets.TEST_TOKEN }}
 `
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
 	path := t.TempDir() + "/test.md"
-	data, err := compiler.ParseWorkflowString(customStepTestWorkflow(jobs), path)
+	source := strings.Replace(customStepTestWorkflow(jobs), "permissions:\n", "strict: true\npermissions:\n", 1)
+	data, err := compiler.ParseWorkflowString(source, path)
 	require.NoError(t, err)
 	lock, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
@@ -137,7 +144,7 @@ func TestCompileCustomJobParallelSteps(t *testing.T) {
 			wait = step
 		}
 		if children, ok := step["parallel"].([]any); ok {
-			require.Len(t, children, 2)
+			require.Len(t, children, 3)
 			nested = children[0].(map[string]any)
 		}
 	}
@@ -145,6 +152,81 @@ func TestCompileCustomJobParallelSteps(t *testing.T) {
 	assert.Equal(t, "false", nested["if"])
 	assert.Equal(t, map[string]any{"persist-credentials": false}, nested["with"])
 	assert.Regexp(t, `^actions/checkout@[0-9a-f]{40}$`, nested["uses"])
+}
+
+func TestCompileWholeExpressionStepEnvWithLint(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - run: echo "$CI"
+    env: ${{ fromJSON('{"CI":"true"}') }}
+    timeout-minutes: ${{ inputs.timeout }}
+`)
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	assert.Contains(t, lock, `env: ${{ fromJSON('{"CI":"true"}') }}`)
+	assert.Contains(t, lock, "timeout-minutes: ${{ inputs.timeout }}")
+}
+
+func TestRejectStrictAgentParallelCheckoutWithPersistedCredentials(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - parallel:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+`)
+	source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	_, err := compiler.ParseWorkflowString(source, path)
+	require.ErrorContains(t, err, "strict mode requires actions/checkout with persist-credentials: false")
+}
+
+func TestRejectStrictCheckoutCredentialsInAllStepSections(t *testing.T) {
+	for _, section := range []string{"pre-steps", "pre-agent-steps", "post-steps"} {
+		t.Run(section, func(t *testing.T) {
+			source := customStepTestWorkflow("")
+			sectionYAML := section + `:
+  - uses: actions/checkout@v4
+    with:
+      persist-credentials: true
+`
+			source = strings.Replace(source, "---\nTest workflow.", sectionYAML+"---\nTest workflow.", 1)
+			source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
+			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+			path := t.TempDir() + "/test.md"
+			_, err := compiler.ParseWorkflowString(source, path)
+			require.ErrorContains(t, err, "strict mode requires actions/checkout with persist-credentials: false")
+			require.ErrorContains(t, err, section)
+		})
+	}
+}
+
+func TestRejectNestedParallelTemplateInjectionWithLint(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - parallel:
+      - uses: actions/github-script@v7
+        with:
+          script: console.log('${{ github.event.issue.body }}')
+`)
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	_, err = compiler.CompileToYAML(data, path)
+	require.ErrorContains(t, err, "Attacker-controlled Actions value is interpolated")
+}
+
+func TestRejectNestedParallelSecretLeakInStrictMode(t *testing.T) {
+	source := customStepTestWorkflow(`steps:
+  - parallel:
+      - run: echo ${{ secrets.TEST_TOKEN }}
+`)
+	source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
+	_, err := NewCompiler().ParseWorkflowString(source, t.TempDir()+"/test.md")
+	require.ErrorContains(t, err, "strict mode: secrets expressions detected in 'steps' section")
 }
 
 func customStepTestWorkflow(steps string) string {

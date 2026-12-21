@@ -248,6 +248,9 @@ func (c *compilerInputs) emitCustomSteps(out *strings.Builder, data *WorkflowDat
 	// on each custom step. Step-level env takes precedence over $GITHUB_ENV without
 	// mutating it, so GHE host values are preserved for non-proxied steps.
 	customStepsToEmit := customSteps
+	if hasDIFCGuardsConfigured(data) && hasOpaqueStepEnvironment(customSteps) {
+		return errors.New("whole-expression step env is not supported with integrity guards; use an environment mapping so GH_TOKEN can be routed through the integrity proxy")
+	}
 	if hasDIFCProxyNeeded(data, customSteps) {
 		var parsed struct {
 			Steps []map[string]any `yaml:"steps"`

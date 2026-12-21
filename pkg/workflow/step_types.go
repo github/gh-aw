@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/importinpututil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -19,26 +20,27 @@ var stepTypesLog = logger.New("workflow:step_types")
 // WorkflowStep represents a single step in a GitHub Actions workflow job
 // This struct provides type safety and compile-time validation for step configurations
 type WorkflowStep struct {
-	Name                  string            `yaml:"name,omitempty"`
-	ID                    string            `yaml:"id,omitempty"`
-	If                    string            `yaml:"if,omitempty"`
-	Uses                  string            `yaml:"uses,omitempty"`
-	Run                   string            `yaml:"run,omitempty"`
-	WorkingDirectory      string            `yaml:"working-directory,omitempty"`
-	Shell                 string            `yaml:"shell,omitempty"`
-	With                  map[string]any    `yaml:"with,omitempty"`
-	Env                   map[string]string `yaml:"env,omitempty"`
-	EnvExpression         string            `yaml:"-"`
-	Background            *bool             `yaml:"background,omitempty"`
-	Wait                  string            `yaml:"-"`
-	WaitTargets           []string          `yaml:"-"`
-	WaitAll               *bool             `yaml:"-"`
-	Cancel                string            `yaml:"cancel,omitempty"`
-	Parallel              []*WorkflowStep   `yaml:"parallel,omitempty"`
-	ContinueOnError       *TemplatableBool  `yaml:"continue-on-error,omitempty"` // Can be bool or string expression
-	TimeoutMinutes        int               `yaml:"timeout-minutes,omitempty"`
-	waitAllSet            bool
-	exactActionPinMapping bool
+	Name                     string            `yaml:"name,omitempty"`
+	ID                       string            `yaml:"id,omitempty"`
+	If                       string            `yaml:"if,omitempty"`
+	Uses                     string            `yaml:"uses,omitempty"`
+	Run                      string            `yaml:"run,omitempty"`
+	WorkingDirectory         string            `yaml:"working-directory,omitempty"`
+	Shell                    string            `yaml:"shell,omitempty"`
+	With                     map[string]any    `yaml:"with,omitempty"`
+	Env                      map[string]string `yaml:"env,omitempty"`
+	EnvExpression            string            `yaml:"-"`
+	Background               *bool             `yaml:"background,omitempty"`
+	Wait                     string            `yaml:"-"`
+	WaitTargets              []string          `yaml:"-"`
+	WaitAll                  *bool             `yaml:"-"`
+	Cancel                   string            `yaml:"cancel,omitempty"`
+	Parallel                 []*WorkflowStep   `yaml:"parallel,omitempty"`
+	ContinueOnError          *TemplatableBool  `yaml:"continue-on-error,omitempty"` // Can be bool or string expression
+	TimeoutMinutes           int               `yaml:"timeout-minutes,omitempty"`
+	TimeoutMinutesExpression string            `yaml:"-"`
+	waitAllSet               bool
+	exactActionPinMapping    bool
 }
 
 // IsUsesStep returns true if this step uses an action (has a "uses" field)
@@ -95,7 +97,9 @@ func (s *WorkflowStep) ToMap() map[string]any {
 			result["continue-on-error"] = s.ContinueOnError.String()
 		}
 	}
-	if s.TimeoutMinutes > 0 {
+	if s.TimeoutMinutesExpression != "" {
+		result["timeout-minutes"] = s.TimeoutMinutesExpression
+	} else if s.TimeoutMinutes > 0 {
 		result["timeout-minutes"] = s.TimeoutMinutes
 	}
 
@@ -198,7 +202,11 @@ func mapToStep(stepMap map[string]any, inParallel bool) (*WorkflowStep, error) {
 		step.ContinueOnError = parseStepContinueOnError(continueOnError)
 	}
 	if timeoutMinutesVal, ok := stepMap["timeout-minutes"]; ok {
-		step.TimeoutMinutes = parseStepTimeoutMinutes(timeoutMinutesVal)
+		if expression, ok := timeoutMinutesVal.(string); ok && actionslanguageservice.IsWholeExpression(expression) {
+			step.TimeoutMinutesExpression = expression
+		} else {
+			step.TimeoutMinutes = parseStepTimeoutMinutes(timeoutMinutesVal)
+		}
 	}
 	if inParallel || concurrent || step.EnvExpression != "" {
 		if err := step.validateExtendedFields(stepMap); err != nil {
@@ -261,7 +269,7 @@ func (s *WorkflowStep) validateExtendedFields(fields map[string]any) error {
 	if _, exists := fields["continue-on-error"]; exists && s.ContinueOnError == nil {
 		return errors.New("step continue-on-error must be a boolean or expression")
 	}
-	if _, exists := fields["timeout-minutes"]; exists && s.TimeoutMinutes == 0 {
+	if _, exists := fields["timeout-minutes"]; exists && s.TimeoutMinutes == 0 && s.TimeoutMinutesExpression == "" {
 		return errors.New("step timeout-minutes must be a positive integer")
 	}
 	return nil

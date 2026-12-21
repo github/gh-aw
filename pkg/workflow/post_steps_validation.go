@@ -65,20 +65,36 @@ func ValidatePostStepsSafeOutputs(steps []any) error {
 			continue
 		}
 		location := fmt.Sprintf("post-steps step %d", i+1)
-		if name, ok := step["name"].(string); ok && name != "" {
-			location += fmt.Sprintf(" (%q)", name)
-		}
-
-		if err := validatePostStepInputs(step, location); err != nil {
+		if err := validatePostStepMap(step, location); err != nil {
 			return err
 		}
+	}
+	return nil
+}
 
-		for _, script := range extractPostStepScripts(step) {
-			if ghaccess.CreatesIssue(script) {
-				return issueCreationError(location)
+func validatePostStepMap(step map[string]any, location string) error {
+	if name, ok := step["name"].(string); ok && name != "" {
+		location += fmt.Sprintf(" (%q)", name)
+	}
+	if err := validatePostStepInputs(step, location); err != nil {
+		return err
+	}
+	for _, script := range extractPostStepScripts(step) {
+		if ghaccess.CreatesIssue(script) {
+			return issueCreationError(location)
+		}
+		if postStepOutputRE.MatchString(script) {
+			return fmt.Errorf("%s accesses the safe outputs output file directly; use safe-outputs instead. See: https://github.github.com/gh-aw/reference/safe-outputs/", location)
+		}
+	}
+	if children, ok := step["parallel"].([]any); ok {
+		for i, child := range children {
+			fields, valid := extractPostStepMap(child)
+			if !valid {
+				continue
 			}
-			if postStepOutputRE.MatchString(script) {
-				return fmt.Errorf("%s accesses the safe outputs output file directly; use safe-outputs instead. See: https://github.github.com/gh-aw/reference/safe-outputs/", location)
+			if err := validatePostStepMap(fields, fmt.Sprintf("%s.parallel[%d]", location, i)); err != nil {
+				return err
 			}
 		}
 	}
@@ -126,6 +142,8 @@ func containsPostStepSecret(value string) bool {
 
 func containsPostStepSecretEnv(env any) bool {
 	switch values := env.(type) {
+	case string:
+		return containsPostStepSecret(values)
 	case map[string]any:
 		for _, value := range values {
 			if text, ok := value.(string); ok && containsPostStepSecret(text) {
