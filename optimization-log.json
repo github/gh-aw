@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-05",
-    "workflow_name": "Daily Documentation Updater",
-    "workflow_file": "daily-doc-updater",
-    "total_aic_analyzed": 241.94,
-    "runs_audited": 1,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 70
-  },
-  {
     "date": "2026-11-06",
     "workflow_name": "Design Decision Gate 🏗️",
     "workflow_file": "design-decision-gate",
@@ -310,5 +300,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 7.8
+  },
+  {
+    "date": "2026-12-21",
+    "workflow_name": "Daily Compiler Threat Spec Optimizer",
+    "workflow_file": "daily-compiler-threat-spec-optimizer",
+    "total_ai_credits_analyzed": 164.24,
+    "total_tokens_analyzed": 481528,
+    "runs_audited": 7,
+    "recommendations_count": 3,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 6
   }
 ]
