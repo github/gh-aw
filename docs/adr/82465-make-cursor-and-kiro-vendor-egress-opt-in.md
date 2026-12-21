@@ -24,7 +24,7 @@ Forces:
 
 Unknowns: the roles of the Kiro `management`, `codewhisperer`, and `q` hosts have not been documented per host (issue #82454). This ADR moves them into `kiro-vendor` without per-host justification.
 
-Related decision: [ADR-73534](docs/adr/73534-guard-behavior-defined-engine-network-defaults.md) (Draft) decided to keep Kiro's concrete API, authentication, and CLI-download hosts in engine defaults, and it rejected requiring them on every import. This ADR reverses that part for Kiro. The conflict is not yet reconciled (see Consequences).
+Related decision: [ADR-73534](73534-guard-behavior-defined-engine-network-defaults.md) (Draft) decided to keep Kiro's concrete API, authentication, and CLI-download hosts in engine defaults, and it rejected requiring them on every import. This ADR reverses that part for Kiro. The conflict is not yet reconciled (see Consequences).
 
 ## Decision
 
