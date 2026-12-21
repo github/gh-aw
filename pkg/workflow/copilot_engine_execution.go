@@ -202,6 +202,17 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 }
 
 func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
+	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env, toolArgs)}
+}
+
+func (e *CopilotEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
+	// SDK server arguments are produced together with the command.
+	_, env, _ := e.prepareCopilotExecution(data, constants.ThreatDetectionLogPath, pins)
+	return env
+}
+
+func (e *CopilotEngine) prepareCopilotExecution(workflowData *EngineRun, logFile string, pins actionPinServices) (string, map[string]string, []string) {
 	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	sandboxEnabled := runFirewallEnabled(workflowData)
@@ -235,7 +246,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile strin
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env, copilotToolArgs)}
+	return command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData)), copilotToolArgs
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
@@ -749,15 +760,7 @@ func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *EngineRun, comma
 		}
 	}
 	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-	// Filter environment variables to only include allowed secrets
-	// This is a security measure to prevent exposing unnecessary secrets to the AWF container
-	allowedSecrets := e.GetRequiredSecretNames(workflowData)
-	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
-	// fallback expression that is always allowed when cli-proxy is enabled)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, command, filteredEnv))
+	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, command, env))
 }
 
 // copilotSupportsNoAskUser returns true when the effective Copilot CLI version supports the

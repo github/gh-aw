@@ -332,7 +332,7 @@ func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string,
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
-	env := e.buildCodexExecutionEnv(workflowData, firewallEnabled, modelConfigured, modelEnvVar)
+	env := e.executionBindings(workflowData, pins)
 	step := e.buildCodexExecutionStep(workflowData, command, env)
 	return []GitHubActionStep{step}
 }
@@ -561,16 +561,19 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 	guardImplicitRoutingModelEnv(env, workflowData, constants.EnvVarModelAgentCodex)
 }
 
+func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {
+	modelConfigured := data.Model() != "" && !isModelRoutingUnconditional(data)
+	env := e.buildCodexExecutionEnv(data, runFirewallEnabled(data), modelConfigured, e.codexModelEnvVar(data))
+	return filteredExecutionEnv(data, env, e.GetRequiredSecretNames(data))
+}
+
 func (e *CodexEngine) buildCodexExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
 	stepLines := []string{
 		"      - name: Execute Codex CLI",
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
+	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), env))
 }
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)

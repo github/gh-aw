@@ -114,6 +114,13 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 }
 
 func TestWorkQueueMemoryConflictsAndRepeatedValidation(t *testing.T) {
+	for _, name := range []string{"work_queue_idle", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish", "noop", "request_continuation", "constructor", "prototype"} {
+		raw := workQueueMemoryFixture()
+		raw["name"] = name
+		data := memoryWorker(raw)
+		data.Tools.WorkQueue.Config.DisableSubmit = true
+		require.ErrorContains(t, configureWorkQueueMemory(data), `"`+name+`" is reserved`)
+	}
 	raw := workQueueMemoryFixture()
 	raw["name"] = "persist_memory"
 	for _, outputs := range []*SafeOutputsConfig{

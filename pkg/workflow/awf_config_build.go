@@ -21,6 +21,14 @@ import (
 
 var awfConfigLog = logger.New("workflow:awf_config")
 
+func (config AWFCommandConfig) routingDecision() *inlineRouting {
+	if config.actionPins.inlineRouting != nil {
+		return config.actionPins.inlineRouting
+	}
+	routing := bindInlineRouting(config.Run, config.EngineName, config.actionPins.effectiveCache())
+	return &routing
+}
+
 // BuildAWFConfigJSON generates a compact JSON config file for AWF from the provided
 // command configuration. The JSON is single-line (no indentation) for safe embedding
 // in a shell printf command.
@@ -42,8 +50,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	if err := validateModelRoutingWithCache(config.Run, config.EngineName, actionCache); err != nil {
 		return "", err
 	}
-	if err := validateSubagentModelRouting(config.Run, config.EngineName); err != nil {
-		return "", err
+	inline := config.routingDecision()
+	if inline.err != nil {
+		return "", inline.err
 	}
 	if err := validateEngineFallbackModelsWithPins(config.Run, config.actionPins); err != nil {
 		return "", err
@@ -52,7 +61,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfig := AWFConfigFile{
 		Schema: buildAWFConfigSchemaURL(firewallConfig),
 	}
-	if hasAWFRouterSidecarWithCache(config.Run, actionCache) {
+	if inline.Sidecar {
 		awfConfig.Experimental = &AWFExperimentalConfig{ModelRouting: true}
 	}
 	if config.Run != nil {
@@ -193,7 +202,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
 	}
-	if hasRoutedInlineSubAgentsWithCache(config.Run, actionCache) {
+	if inline.Staged() {
 		if apiProxy.Routing == nil {
 			apiProxy.Routing = &AWFModelRoutingConfig{}
 		}

@@ -490,30 +490,41 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	if !strings.Contains(strings.Join(gatewaySetupServers(data).names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
-	servers := manifestInventory(data)
-	if len(servers) != 1 || servers[0].Name != "work-queue" {
+
+	if servers := manifestInventory(data); len(servers) != 1 || servers[0].Name != "work-queue" {
 		t.Fatalf("expected queue server in manifest, got %#v", servers)
 	}
-	if len(servers[0].Tools) != 1 || servers[0].Tools[0] != "work_queue_read" {
-		t.Fatalf("expected only the observer read tool, got %#v", servers[0].Tools)
-	}
-	for _, participant := range []struct {
-		data      *WorkflowData
-		wantTools []string
+	dispatcher := &WorkflowData{Tools: data.Tools, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}}
+	all := []string{"work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish", "work_queue_idle"}
+	worker := workQueueWorkerSlice()
+	noSubmit := worker
+	noSubmit.Config.DisableSubmit = true
+	for _, tc := range []struct {
+		data *WorkflowData
+		want []string
 	}{
-		{
-			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}},
-			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_read", "work_queue_submit"},
-		},
-		{
-			data:      &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
-			wantTools: []string{"work_queue_claim_finish", "work_queue_dispatch_next", "work_queue_idle", "work_queue_read", "work_queue_submit"},
-		},
+		{data, []string{"work_queue_read"}},
+		{&WorkflowData{Tools: &ToolsConfig{WorkQueue: worker}}, []string{"work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"}},
+		{&WorkflowData{Tools: &ToolsConfig{WorkQueue: noSubmit}}, []string{"work_queue_read", "work_queue_claim_finish"}},
+		{dispatcher, all},
 	} {
-		servers := manifestInventory(participant.data)
+		var output strings.Builder
+		NewMCPConfigRenderer(MCPRendererOptions{Format: "json", IncludeCopilotFields: true}).RenderWorkQueueMCP(&output, tc.data)
+		if !strings.Contains(output.String(), `"tools": ["`+strings.Join(tc.want, `", "`)+`"]`) {
+			t.Errorf("expected %v in %s", tc.want, output.String())
+		}
+		for _, name := range all {
+			req := promptToolRequirement{server: "work-queue", tool: name}
+			if promptToolAvailable(tc.data, req, EngineCapabilities{}) != slices.Contains(tc.want, name) {
+				t.Errorf("unexpected prompt availability for %s with inventory %v", name, tc.want)
+			}
+		}
+		wantTools := slices.Clone(tc.want)
+		slices.Sort(wantTools)
+		servers := manifestInventory(tc.data)
 		found := false
 		for _, server := range servers {
-			if server.Name == "work-queue" && slices.Equal(server.Tools, participant.wantTools) {
+			if server.Name == "work-queue" && slices.Equal(server.Tools, wantTools) {
 				found = true
 			}
 		}
