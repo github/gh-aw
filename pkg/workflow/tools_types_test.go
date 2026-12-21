@@ -14,7 +14,7 @@ import (
 )
 
 func TestMCPServerConfigWireShape(t *testing.T) {
-	var decl MCPServerConfig = types.MCPServerConfig{
+	decl := types.MCPServerConfig{
 		BaseMCPServerConfig: types.BaseMCPServerConfig{Command: "npx"},
 		Mode:                "stdio",
 		Toolsets:            []string{"issues"},
@@ -34,6 +34,9 @@ mode: stdio
 toolsets: [issues]
 guard-policies: {readonly: true}
 extension: true`, string(data))
+	var decoded MCPServerConfig
+	require.NoError(t, yaml.Unmarshal(data, &decoded))
+	require.Equal(t, decl, decoded)
 }
 
 func TestGitHubReposScopeUnmarshalYAML(t *testing.T) {
