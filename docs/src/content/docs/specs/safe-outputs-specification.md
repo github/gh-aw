@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.44.1<br>
+**Version**: 1.44.2<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-20<br>
+**Publication Date**: 2026-12-21<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -1993,6 +1993,27 @@ The object form MUST preserve the policy values and defaults supported by the co
 Implementations MUST apply exact-path exclusions in both patch-time and post-apply protected-file checks. Before comparing paths, implementations MUST normalize patch paths to repository-relative paths and decode Git C-style quoted paths, including octal UTF-8 byte escapes. An exact-path exclusion MUST NOT remove protection for other paths with the same basename.
 
 Protected-file exclusions only affect the protected-file check. Implementations MUST evaluate `allowed-files` independently and MUST NOT treat a protected-file exclusion as permission to modify a path that fails the `allowed-files` check.
+
+#### File-Selection Glob Semantics
+
+For file-selection patterns, a whole `**/` path segment—one beginning at the
+start of the pattern or immediately after `/`—MUST match zero or more directory
+segments. Accordingly, `**/package.json` MUST match both `package.json` and
+`src/package.json`, and `src/**/*.go` MUST match both `src/main.go` and
+`src/pkg/main.go`.
+
+This zero-directory behavior applies to `allowed-files`, `excluded-files`,
+repository-memory `file-glob` filters, `upload_artifact` file filters, and
+memory JSON-schema file targets. Implementations MUST apply the same behavior
+when generating Git exclude pathspecs for `excluded-files`, so patch generation
+excludes the same paths selected by the file-selection rule.
+
+A `**/` sequence glued to a preceding name, such as `docs**/`, is not a whole
+path segment and MUST retain the requirement for a following `/`. This
+file-selection rule MUST NOT change the matching semantics of
+`protected-files` exclusions or branch, ref, and repository allow-lists,
+including `allowed-branches`, `allowed-base-branches`, and `allowed-refs`;
+their existing `**/` behavior remains unchanged.
 
 **Representative Examples**:
 
@@ -8993,6 +9014,17 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.2** (2026-12-21):
+
+- **Clarified**: File-selection glob semantics in Section 5.4. Whole `**/`
+  segments match zero or more directories for `allowed-files`,
+  `excluded-files`, repository-memory `file-glob` filters, `upload_artifact`
+  filters, and memory JSON-schema file targets; generated Git exclude
+  pathspecs apply the same semantics.
+- **Preserved**: Protected-file exclusions and branch, ref, and repository
+  allow-list semantics, including the existing directory requirement for
+  `**/`.
 
 **Version 1.44.1** (2026-12-20):
 
