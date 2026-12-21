@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var errRunStateCommitNotFound = errors.New("run-specific state commit not found")
@@ -141,7 +142,7 @@ func resolveRunStateBranchRef(ctx context.Context, repoOverride, branchName stri
 		if err != nil {
 			return "", fmt.Errorf("invalid state branch endpoint: %w", err)
 		}
-		cmd := workflow.ExecGHContext(ctx, args...)
+		cmd := ghcli.ExecGHContext(ctx, args...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			if errorutil.IsNotFoundOutput(string(out)) {

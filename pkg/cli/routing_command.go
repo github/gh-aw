@@ -26,6 +26,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
@@ -1160,7 +1161,7 @@ func (g *ghRoutingAPI) BranchHead(ctx context.Context, branch string) (string, e
 	if err != nil {
 		return "", err
 	}
-	out, err := workflow.RunGHContext(ctx, "Reading the routing history...", args...)
+	out, err := ghcli.RunGHContext(ctx, "Reading the routing history...", args...)
 	if err != nil {
 		if errorutil.IsNotFoundError(err) {
 			return "", nil
@@ -1179,7 +1180,7 @@ func (g *ghRoutingAPI) HistoryBranches(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := workflow.RunGHContext(ctx, "Listing routing histories...", args...)
+	out, err := ghcli.RunGHContext(ctx, "Listing routing histories...", args...)
 	if err != nil {
 		return nil, fmt.Errorf("could not list routing histories: %w", err)
 	}
@@ -1198,7 +1199,7 @@ func (g *ghRoutingAPI) LatestRunNumber(ctx context.Context, workflowFile string)
 	if err != nil {
 		return 0, err
 	}
-	out, err := workflow.RunGHContext(ctx, "Reading the latest run...", args...)
+	out, err := ghcli.RunGHContext(ctx, "Reading the latest run...", args...)
 	if err != nil {
 		return 0, fmt.Errorf("could not read the latest run of %s: %w", workflowFile, err)
 	}
@@ -1230,7 +1231,7 @@ func (g *ghRoutingAPI) CommitState(ctx context.Context, branch, expectedHead str
 	if host != "" {
 		args = append(args, "--hostname", host)
 	}
-	out, err := workflow.RunGHInputContext(ctx, "Resetting the routing history...", bytes.NewReader(request), args...)
+	out, err := ghcli.RunGHInputContext(ctx, "Resetting the routing history...", bytes.NewReader(request), args...)
 	if err != nil {
 		return "", fmt.Errorf("the commit was refused (another run may have saved first; run the command again): %w", err)
 	}

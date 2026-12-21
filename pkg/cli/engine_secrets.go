@@ -20,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var engineSecretsLog = logger.New("cli:engine_secrets")
@@ -594,7 +595,7 @@ func uploadSecretToRepo(ctx context.Context, secretName, secretValue, repoSlug s
 	engineSecretsLog.Printf("Uploading secret %s to %s", secretName, repoSlug)
 
 	// Check if secret already exists
-	output, err := workflow.RunGHCombined("Checking secrets...", "secret", "list", "--repo", repoSlug)
+	output, err := ghcli.RunGHCombined("Checking secrets...", "secret", "list", "--repo", repoSlug)
 	if err == nil && stringContainsSecretName(string(output), secretName) {
 		if !overwriteExisting {
 			if verbose {
@@ -612,7 +613,7 @@ func uploadSecretToRepo(ctx context.Context, secretName, secretValue, repoSlug s
 		console.PrintInfoMessage(fmt.Sprintf("Uploading %s secret to repository", secretName))
 	}
 
-	output, err = workflow.RunGHInputContext(
+	output, err = ghcli.RunGHInputContext(
 		ctx,
 		"Setting secret...",
 		bytes.NewBufferString(secretValue),
@@ -648,7 +649,7 @@ func getExistingSecretsInRepo(repoSlug string) (map[string]struct {
 	})
 
 	// List secrets from repository
-	output, err := workflow.RunGHCombined("Checking secrets...", "secret", "list", "--repo", repoSlug)
+	output, err := ghcli.RunGHCombined("Checking secrets...", "secret", "list", "--repo", repoSlug)
 	if err != nil {
 		engineSecretsLog.Printf("Could not list secrets for %s: %v", repoSlug, err)
 		return existingSecrets, err

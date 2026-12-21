@@ -12,6 +12,8 @@ The package is intentionally decomposed into many small files grouped by feature
 
 Besides Cobra entry points, the package also exposes reusable helpers for workflow resolution, dependency analysis, PR creation, and run auditing so multiple commands can share the same business logic and tests.
 
+When a command needs both GitHub access and workflow processing, use `pkg/workflow/ghcli` for host selection and requests. For example, audit fetches historical inventory with `ghcli` and uses `workflow` to read it.
+
 All diagnostic output MUST go to `stderr` using `console` formatting helpers. Structured output (JSON, hashes, graphs) goes to `stdout`.
 
 `gh aw models --json` retains the deprecated `catalog` and `observed[].in_catalog` fields for compatibility. They always contain `[]` and `false`, respectively; no repository-owned pricing catalog or membership lookup is used. Use AWF model metadata for catalog information and `observed` for locally recorded model evidence. The console report lists aliases and observed models only.

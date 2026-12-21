@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // HealthCollection describes a bounded sample, including any quota-related truncation.
@@ -82,7 +83,7 @@ const healthMinimumRuns = 5
 const healthMaximumAPIRequests = 1000
 
 var errHealthAPIBudget = errors.New("health API request budget reached")
-var healthRunGH = workflow.RunGHCombinedContext
+var healthRunGH = ghcli.RunGHCombinedContext
 
 func (collection *HealthCollection) context() context.Context {
 	if collection.ctx != nil {
