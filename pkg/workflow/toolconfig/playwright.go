@@ -83,13 +83,11 @@ func NormalizePlaywrightBrowser(browser string) string {
 	}
 }
 
-type browserError struct{ validationerror.Payload }
-
-func (e *browserError) Error() string { return validationerror.FormatFieldError(e.Payload, true) }
+type browserError struct{ validationerror.FieldError }
 
 // InvalidPlaywrightBrowser describes the first unsupported browser entry.
 func InvalidPlaywrightBrowser(value string) error {
-	return &browserError{validationerror.NewPayload(
+	return &browserError{validationerror.NewFieldError(
 		"tools.playwright.browsers",
 		value,
 		"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
