@@ -31,16 +31,11 @@ sandbox:
   agent:
     id: awf
 imports:
-  - uses: shared/daily-audit-base.md
-    with:
-      title-prefix: "[nlp-analysis] "
-      expires: 1d
   - uses: shared/repo-memory-standard.md
     with:
       branch-name: "memory/nlp-analysis"
       description: "Historical NLP analysis results"
   - shared/copilot-pr-analysis-base.md
-  - shared/python-dataviz.md
   - shared/python-nlp.md
   - shared/reporting.md
 
@@ -73,6 +68,15 @@ timeout-minutes: 20
 
 tools:
   cli-proxy: true
+  cache-memory: true
+safe-outputs:
+  create-issue:
+    title-prefix: "[nlp-analysis] "
+    labels: [audit]
+    max: 1
+    expires: 1d
+    close-older-issues: true
+    max-issue-artifacts: 5
 features:
   system-prompt: eager # Pi lazy mode does not support the PR data and Python setup steps.
 experiments:
@@ -97,7 +101,7 @@ evals:
   - id: pr_conversations_analyzed
     question: Did the agent perform NLP analysis on Copilot PR conversations?
   - id: insights_report_produced
-    question: Was a report produced with extracted insights and patterns from user interactions?
+    question: Was an issue report prepared with extracted insights and patterns, with issue artifacts for the analyses supported by the available data?
   - id: prompt_style_applied
     question: "Did the output clearly reflect the assigned prompt-style variant (concise or structured)?"
 ---
@@ -117,7 +121,7 @@ Use compact instruction execution. Prioritize brevity, top findings, and direct 
 {{#else}}
 ## Prompt Style Variant: structured
 
-Use explicit phase-based execution. Work through data loading, preprocessing, NLP analysis, visualization, report construction, and final verification in order. In the final discussion, preserve the required output sections and verify each success criterion with checklist-style constraints before posting.
+Use explicit phase-based execution. Work through data loading, preprocessing, NLP analysis, visualization, report construction, and final verification in order. Verify the issue body and its artifacts against the success criteria before submitting.
 {{/if}}
 
 ## Current Context
@@ -127,8 +131,8 @@ Use explicit phase-based execution. Work through data loading, preprocessing, NL
 - **Data Location**: 
   - PR metadata: `/tmp/gh-aw/agent/pr-data/copilot-prs.json`
   - PR comments: `/tmp/gh-aw/agent/pr-comments/pr-*.json`
-- **Python Environment**: NumPy, Pandas, Matplotlib, Seaborn, SciPy, NLTK, scikit-learn, TextBlob, WordCloud
-- **Output Directory**: `/tmp/gh-aw/python/charts/`
+- **Python Environment**: NumPy, SciPy, NLTK, scikit-learn, TextBlob
+- **Issue Artifact Directory**: `/tmp/gh-aw/agent/`
 
 ### Runtime Constraint (Required)
 
@@ -232,82 +236,31 @@ Create Python analysis script (`/tmp/gh-aw/python/nlp_analysis.py`) to perform:
 - Identify if discussions become more positive/negative over time
 - Detect rapid sentiment shifts (controversy indicators)
 
-### Phase 4: Generate Visualizations
+### Phase 4: Generate Issue Artifacts
 
-Create the following charts in `/tmp/gh-aw/python/charts/`:
+Write UTF-8 Markdown files under `/tmp/gh-aw/agent/` from the computed aggregates. Use labeled Markdown tables and, where helpful, plain-text bars. Include counts, denominators, and scoring scales; do not include raw conversation text.
 
-1. **`sentiment_distribution.png`**: Histogram of sentiment polarity scores
-2. **`topics_wordcloud.png`**: Word cloud of most common terms (colored by topic cluster)
-3. **`sentiment_timeline.png`**: Line chart showing sentiment progression across conversation stages
-4. **`topic_frequencies.png`**: Bar chart of identified topic clusters and their frequencies
-5. **`keyword_trends.png`**: Top 15 keywords/phrases with occurrence counts
+| Artifact name | File | Content |
+| --- | --- | --- |
+| Sentiment Distribution | `sentiment_distribution.md` | Polarity histogram with bin counts and percentages |
+| Sentiment Timeline | `sentiment_timeline.md` | Mean polarity and sample count by conversation stage |
+| Topic Frequencies | `topic_frequencies.md` | Topic counts and shares |
+| Top Terms by Topic | `top_terms_by_topic.md` | Ranked terms and weights within each topic |
+| Keyword Trends | `keyword_trends.md` | Top 15 terms or phrases and their counts |
 
-**Chart Quality Requirements**:
-- DPI: 300 minimum
-- Size: 10x6 inches (or appropriate for data)
-- Style: Use seaborn styling for professional appearance
-- Labels: Clear titles, axis labels, and legends
-- Colors: Colorblind-friendly palette
+Verify that each artifact is nonempty and matches the issue's totals. When the data cannot support an analysis, omit that artifact and state the reason in the issue body. Do not create PNGs or external links for the charts.
 
-### Phase 5: Upload Visualizations as Assets
+### Phase 5: Create Analysis Issue
 
-For each generated chart:
-
-1. **Verify chart was created**:
-   ```bash
-   find /tmp/gh-aw/python/charts/ -maxdepth 1 -ls
-   ```
-
-2. **Upload each chart** using the `upload asset` MCP tool (call it directly — do NOT wrap in a shell command or use `$()` to capture the URL)
-
-3. **Record the returned URL** from each upload by writing it to a plain text file in `/tmp/gh-aw/agent/` immediately after the MCP tool returns:
-   - `sentiment_distribution.png` → write URL to `/tmp/gh-aw/agent/url-sentiment-distribution.txt`
-   - `sentiment_timeline.png` → write URL to `/tmp/gh-aw/agent/url-sentiment-timeline.txt`
-   - `topic_frequencies.png` → write URL to `/tmp/gh-aw/agent/url-topic-frequencies.txt`
-   - `topics_wordcloud.png` → write URL to `/tmp/gh-aw/agent/url-topics-wordcloud.txt`
-   - `keyword_trends.png` → write URL to `/tmp/gh-aw/agent/url-keyword-trends.txt`
-
-   For example, after the `upload asset` tool returns `https://github.com/.../chart.png`, write it with:
-   ```bash
-   echo -n "https://github.com/.../chart.png" > /tmp/gh-aw/agent/url-sentiment-distribution.txt
-   ```
-
-   **Do NOT** store URLs in shell variables or use command substitution (`$(...)`) — this triggers the security harness.
-
-### Phase 6: Create Analysis Discussion
-
-Build the discussion body by reading the URL files saved in Phase 5 using Python, then post a comprehensive discussion.
-
-**Before constructing the body**, use a Python script to read the uploaded chart URLs directly from the files (do not use shell variables or command substitution — read the files entirely within Python and treat missing files as empty strings):
-
-```python
-import os
-
-def read_url(path):
-    try:
-        with open(path) as f:
-            return f.read().strip()
-    except FileNotFoundError:
-        return ""
-
-sentiment_dist_url = read_url("/tmp/gh-aw/agent/url-sentiment-distribution.txt")
-sentiment_time_url = read_url("/tmp/gh-aw/agent/url-sentiment-timeline.txt")
-topic_freq_url     = read_url("/tmp/gh-aw/agent/url-topic-frequencies.txt")
-topics_cloud_url   = read_url("/tmp/gh-aw/agent/url-topics-wordcloud.txt")
-keyword_trends_url = read_url("/tmp/gh-aw/agent/url-keyword-trends.txt")
-```
-
-Use this same Python script to write the fully-substituted discussion body to `/tmp/gh-aw/agent/discussion_body.md`, inserting the literal URL strings directly. Then pass the body to the `create_discussion` safe-output tool.
-
-Post a comprehensive discussion with the following structure:
+Call `create_issue` once with the title, report body, and all available artifacts in the same request. Pass each attachment as `{"name":"Sentiment Distribution","type":"generic","path":"/tmp/gh-aw/agent/sentiment_distribution.md"}` using its own name and absolute file path. Refer to attachments by name in the issue body; do not construct artifact URLs.
 
 **Title**: `Copilot PR Conversation NLP Analysis - [DATE]`
 
-Use h3 (`###`) or lower for all headers in the discussion body. Never use h1 (`#`) or h2 (`##`) — these are reserved for the GitHub Discussion title rendered by the platform.
+Use h3 (`###`) or lower for all headers in the issue body.
 
 Wrap long sections (>5 items, detailed lists, raw data) in `<details><summary><b>Section Name</b></summary>` blocks to keep the report scannable.
 
-**Content Template** (substitute `[SENTIMENT_DIST_URL]`, `[SENTIMENT_TIME_URL]`, `[TOPIC_FREQ_URL]`, `[TOPICS_CLOUD_URL]`, and `[KEYWORD_TRENDS_URL]` with the literal URL strings read by Python from the files above):
+**Content Template** (mention only artifacts included in the `create_issue` request):
 ````markdown
 ### 🤖 Copilot PR Conversation NLP Analysis - [DATE]
 
@@ -322,7 +275,7 @@ Wrap long sections (>5 items, detailed lists, raw data) in `<details><summary><b
 ### Sentiment Analysis
 
 ### Overall Sentiment Distribution
-![Sentiment Distribution]([SENTIMENT_DIST_URL])
+See the **Sentiment Distribution** artifact.
 
 **Key Findings**:
 - **Positive messages**: [count] ([percentage]%)
@@ -331,7 +284,7 @@ Wrap long sections (>5 items, detailed lists, raw data) in `<details><summary><b
 - **Average polarity**: [score] on scale of -1 (very negative) to +1 (very positive)
 
 ### Sentiment Over Conversation Timeline
-![Sentiment Timeline]([SENTIMENT_TIME_URL])
+See the **Sentiment Timeline** artifact.
 
 **Observations**:
 - [e.g., "Conversations typically start neutral and become more positive as issues are resolved"]
@@ -340,7 +293,7 @@ Wrap long sections (>5 items, detailed lists, raw data) in `<details><summary><b
 ### Topic Analysis
 
 ### Identified Discussion Topics
-![Topic Frequencies]([TOPIC_FREQ_URL])
+See the **Topic Frequencies** artifact.
 
 **Major Topics Detected**:
 1. **[Topic 1 Name]** ([count] messages, [percentage]%): [brief description]
@@ -348,13 +301,13 @@ Wrap long sections (>5 items, detailed lists, raw data) in `<details><summary><b
 3. **[Topic 3 Name]** ([count] messages, [percentage]%): [brief description]
 4. **[Topic 4 Name]** ([count] messages, [percentage]%): [brief description]
 
-### Topic Word Cloud
-![Topics Word Cloud]([TOPICS_CLOUD_URL])
+### Top Terms by Topic
+See the **Top Terms by Topic** artifact.
 
 ### Keyword Trends
 
 ### Most Common Keywords and Phrases
-![Keyword Trends]([KEYWORD_TRENDS_URL])
+See the **Keyword Trends** artifact.
 
 **Top Recurring Terms**:
 - **Technical**: [list top 5 technical terms]
@@ -460,9 +413,7 @@ Based on NLP analysis:
 - NLTK: Natural language processing
 - scikit-learn: Machine learning and clustering
 - TextBlob: Sentiment analysis
-- WordCloud: Visualization
-- Pandas/NumPy: Data processing
-- Matplotlib/Seaborn: Charting
+- NumPy: Data processing
 
 </details>
 
@@ -482,7 +433,7 @@ Based on NLP analysis:
 
 ### No PRs in Last 7 Days
 If no Copilot PRs were merged in the last 7 days:
-- Create a minimal discussion noting no activity
+- Create a minimal issue without artifacts noting no activity
 - Include message: "No Copilot-authored PRs were merged in the last 7 days"
 - Still maintain cache memory with zero counts
 - Optionally show historical trends
@@ -518,9 +469,8 @@ A successful analysis workflow:
 - ✅ Pre-downloads all PR and comment data as JSON
 - ✅ Uses jq for efficient data filtering and preprocessing
 - ✅ Applies multiple NLP techniques (sentiment, topics, keywords)
-- ✅ Generates 5 high-quality visualization charts
-- ✅ Uploads charts as assets with URL-addressable locations
-- ✅ Posts comprehensive discussion in `audit` category
+- ✅ Generates and attaches Markdown visualizations for all analyses supported by the data
+- ✅ Posts a comprehensive issue labeled `audit`
 - ✅ Handles edge cases (no data, parsing errors) gracefully
 - ✅ Completes within 20-minute timeout
 - ✅ Stores analysis metadata in cache memory for trends
@@ -539,7 +489,7 @@ A successful analysis workflow:
 
 ### Resource Management
 - Clean up temporary files after analysis
-- Use efficient data structures (pandas DataFrames)
+- Use efficient data structures (for example, NumPy arrays for numeric data)
 - Stream large files rather than loading all into memory
 
 ## Cache Memory Usage
