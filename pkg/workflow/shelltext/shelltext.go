@@ -240,23 +240,9 @@ func TransformExecutable(content string, transform func(string) string) (string,
 		return content, errors.New("cannot prove Bash heredoc boundaries; manually use a literal, simply quoted delimiter with an exact closing line, or move dynamic data into env bindings")
 	}
 	if !strings.Contains(content, "<<") {
-		return transformOutsideShellLineComments(content, transform, true), nil
+		return transformOutsideShellLineComments(content, transform), nil
 	}
 	return transformShellRegions(content, regions, transform, false), nil
-}
-
-// ExpansionContent excludes regions where Bash does not perform parameter
-// expansion. It is for sanitizer decisions only; Actions expressions are
-// substituted before Bash interprets these regions.
-func ExpansionContent(content string) string {
-	if !strings.Contains(content, "<<") {
-		return transformOutsideShellLineComments(content, identity, false)
-	}
-	spans, ok := regions(content, true)
-	if !ok {
-		return content
-	}
-	return transformShellRegions(content, spans, identity, true)
 }
 
 func isShellCommentStart(content string, index int) bool {
@@ -270,7 +256,7 @@ func isShellCommentStart(content string, index int) bool {
 	return prev == ' ' || prev == '\t' || prev == '\n' || prev == '\r' || prev == ';'
 }
 
-func transformOutsideShellLineComments(content string, transform func(string) string, keepComments bool) string {
+func transformOutsideShellLineComments(content string, transform func(string) string) string {
 	var result strings.Builder
 	result.Grow(len(content))
 
@@ -319,9 +305,7 @@ func transformOutsideShellLineComments(content string, transform func(string) st
 			for commentEnd < len(content) && content[commentEnd] != '\n' { //nolint:uncheckedsliceindex // commentEnd is bounded by the loop condition.
 				commentEnd++
 			}
-			if keepComments {
-				result.WriteString(content[i:commentEnd])
-			}
+			result.WriteString(content[i:commentEnd])
 			segmentStart = commentEnd
 			i = commentEnd
 			continue

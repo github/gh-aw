@@ -76,43 +76,45 @@ func TestHeredocDelimiterSemanticsMatchBash(t *testing.T) {
 	}
 }
 
-func TestStripShellLineComments(t *testing.T) {
+func TestTransformExecutableComments(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
 		expected string
 	}{
 		{
-			name: "full line comment stripped",
+			name: "full line comment preserved",
 			input: strings.Join([]string{
 				`# docs: ${{ secrets.* }}`,
 				`echo "ok"`,
 			}, "\n"),
 			expected: strings.Join([]string{
-				``,
-				`echo "ok"`,
+				`# docs: ${{ secrets.* }}`,
+				`ECHO "OK"`,
 			}, "\n"),
 		},
 		{
-			name:     "trailing comment stripped",
+			name:     "trailing comment preserved",
 			input:    `echo "ok" # docs: ${{ github.token }}`,
-			expected: `echo "ok" `,
+			expected: `ECHO "OK" # docs: ${{ github.token }}`,
 		},
 		{
 			name:     "hash in double quotes is preserved",
 			input:    `echo "# docs: ${{ github.token }}"`,
-			expected: `echo "# docs: ${{ github.token }}"`,
+			expected: `ECHO "# DOCS: ${{ GITHUB.TOKEN }}"`,
 		},
 		{
 			name:     "escaped hash is preserved",
 			input:    `echo \# ${{ github.token }}`,
-			expected: `echo \# ${{ github.token }}`,
+			expected: `ECHO \# ${{ GITHUB.TOKEN }}`,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, ExpansionContent(tt.input))
+			got, err := TransformExecutable(tt.input, strings.ToUpper)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, got)
 		})
 	}
 }

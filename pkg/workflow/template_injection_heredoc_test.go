@@ -75,7 +75,9 @@ func TestHeredocInjectionControls(t *testing.T) {
 			if tt.rewrite && parsedShell {
 				require.Len(t, warnings, 1)
 				assert.Equal(t, expression, sanitized["env"].(map[string]any)["GH_AW_GITHUB_EVENT_ISSUE_TITLE"])
-				assert.NotContains(t, shelltext.ExpansionContent(sanitized["run"].(string)), expression)
+				scan, proven := shelltext.WithoutQuotedHeredocs(sanitized["run"].(string))
+				require.True(t, proven)
+				assert.NotContains(t, scan, expression)
 				if strings.Contains(sanitized["run"].(string), expression) {
 					require.Error(t, validateRunScriptTemplateInjection(map[string]any{"steps": []any{sanitized}}, true))
 				} else {
@@ -157,7 +159,7 @@ func TestHeredocCommentsPreserveFullScriptContext(t *testing.T) {
 	sanitized, _, changed := sanitizeRunStepExpressions(map[string]any{"run": script})
 	require.True(t, changed)
 	assert.Equal(t, "# $GH_AW_GITHUB_EVENT_ISSUE_TITLE\necho \"$(cat <<'EOF'\nliteral\nEOF\n) # $GH_AW_GITHUB_EVENT_ISSUE_TITLE\"\n# $GH_AW_GITHUB_EVENT_ISSUE_TITLE", sanitized["run"])
-	assert.NotContains(t, shelltext.ExpansionContent(sanitized["run"].(string)), expression)
+	assert.NotContains(t, sanitized["run"], expression)
 	require.NoError(t, validateRunScriptExpressions(map[string]any{"steps": []any{sanitized}}, true))
 }
 

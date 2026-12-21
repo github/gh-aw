@@ -1,6 +1,6 @@
 # Share Bash text interpretation between the compiler and CLI
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-21
 - **PR:** [#90948](https://github.com/github/gh-aw/pull/90948)
@@ -12,15 +12,15 @@ The compiler and the CLI both need to know where executable Bash text, comments,
 
 Two forces matter here:
 
-- Boundary tests were only reachable by compiling a workflow. Issue #90946 requires that expression positions and shell boundaries be verifiable without compiling one.
+- Boundary tests previously depended on the compiler package. They should run independently of workflow settings and Markdown parsing.
 - The two callers apply different policy. The CLI must leave comments and quoted bodies alone. The compiler must still check Actions expressions inside comments and expanding heredocs, because Actions expands them before Bash runs. If a boundary is uncertain, neither caller may rewrite the script.
 
 ## Decision
 
 Add a `pkg/workflow/shelltext` package that owns only the interpretation of Bash text containing Actions expressions:
 
-- `Expressions` extracts expression spans, including incomplete trailing wrappers so validation can reject them.
-- `QuotedHeredocs`, `WithoutQuotedHeredocs`, `TransformOutsideQuoted`, `ExpansionContent`, and `UsesCodeEvaluation` expose boundary results to the compiler.
+- `Expressions` returns expression text, including incomplete trailing wrappers so validation can reject them.
+- `QuotedHeredocs`, `WithoutQuotedHeredocs`, `TransformOutsideQuoted`, and `UsesCodeEvaluation` expose boundary results to the compiler.
 - `TransformExecutable` gives the CLI a rewrite boundary. It returns the original script and a value-free error when boundaries cannot be proven.
 
 Callers keep their own policy. Workflow settings, allowlists, environment variable names, step generation, and rewrite decisions stay outside the package. The compiler keeps `TransformExecutableShellContent` as a deprecated wrapper for existing callers. The heredoc and delimiter-semantics tests move into `shelltext_test.go` so they run without compiling a workflow.
@@ -44,3 +44,5 @@ Callers keep their own policy. Workflow settings, allowlists, environment variab
 - The package adds a new API surface and a dependency on the expression, Actions-language, and grader-shell helpers, which must be kept in sync.
 - The deprecated `TransformExecutableShellContent` wrapper must be maintained until its callers migrate.
 - Contributors must understand two policies (CLI leaves comments alone, compiler scans them) even though both now share one interpreter.
+
+This decision was reviewed by the PR author.
