@@ -1,11 +1,8 @@
 package workflow
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -13,11 +10,6 @@ import (
 // stepNameLinePrefix matches the canonical YAML line emitted by this compiler for
 // step starts in job.Steps (6-space indent + "- name: ").
 const stepNameLinePrefix = "      - name: "
-
-// uploadArtifactStagingDownloadStepCount is the number of YAML string entries emitted by the
-// upload-artifact staging download step block (name, if, continue-on-error, uses, with, name, path).
-// It must match the literal slice appended in buildPreambleTokenSteps.
-const uploadArtifactStagingDownloadStepCount = 7
 
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
 // checkout and safe-output handler steps. It also mutates outputs to track minting failures.
@@ -83,73 +75,6 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 		}
 	}
 	return preambleTokenSteps
-}
-
-// preambleTokenStepBoundary locates the complete-step boundary after setup and
-// downloads but before checkout and safe-output handlers.
-func (c *compilation) preambleTokenStepBoundary(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
-	insertIndex := c.calculatePreambleInsertIndex(engines, steps, data, agentArtifactPrefix)
-
-	// The insertion index is line-oriented; if it lands in the middle of a
-	// multi-line run/with block, move it to the next step boundary.
-	for insertIndex < len(steps) && !strings.HasPrefix(steps[insertIndex], stepNameLinePrefix) { //nolint:uncheckedsliceindex // The loop condition guards the indexed access.
-		insertIndex++
-	}
-	if insertIndex == len(steps) {
-		consolidatedSafeOutputsJobLog.Printf(
-			"WARN: preamble-token insertion reached end of steps slice (len=%d); step ordering may be incorrect",
-			len(steps),
-		)
-	}
-
-	return insertIndex
-}
-
-// calculatePreambleInsertIndex computes the line-offset index at which preamble token steps
-// should be inserted: after setup, OTLP mask, artifact download, and patch download steps.
-func (c *compilation) calculatePreambleInsertIndex(engines engineBinding, steps []string, data *WorkflowData, agentArtifactPrefix string) int {
-	if isWorkQueueEnabled(data) {
-		// Queue workflows mint preamble tokens right before the trusted control step.
-		for i, line := range steps {
-			if strings.Contains(line, "id: work_queue_controls") {
-				for start, candidate := range slices.Backward(steps[:i+1]) {
-					if strings.HasPrefix(candidate, stepNameLinePrefix) {
-						return start
-					}
-				}
-			}
-		}
-	}
-
-	insertIndex := 0
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" {
-		insertIndex += len(c.generateCheckoutActionsFolder(data))
-		countTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		countParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		insertIndex += len(c.generateBoundSetupStep(engines, "", data, setupActionRef, SetupActionDestination, data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil, countTraceID, countParentSpanID, ""))
-	}
-	if isOTLPHeadersPresent(data) {
-		insertIndex += strings.Count(generateOTLPHeadersMaskStep(), stepNameLinePrefix)
-	}
-	if isOTLPAttributesPresent(data) {
-		insertIndex += strings.Count(generateOTLPAttributesMaskStep(), stepNameLinePrefix)
-	}
-	insertIndex += len(buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin))
-	if usesSafeOutputsArtifactStaging(data.SafeOutputs) {
-		// The staging download step has uploadArtifactStagingDownloadStepCount YAML string entries.
-		insertIndex += uploadArtifactStagingDownloadStepCount
-	}
-	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		patchDownloadSteps := buildArtifactDownloadSteps(ArtifactDownloadConfig{
-			ArtifactName: agentArtifactPrefix + constants.AgentArtifactName.String(),
-			DownloadPath: constants.TmpGhAwDirSlash,
-			SetupEnvStep: false,
-			StepName:     "Download patch artifact",
-		}, c.getActionPin)
-		insertIndex += len(patchDownloadSteps)
-	}
-	return insertIndex
 }
 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode

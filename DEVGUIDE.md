@@ -1073,6 +1073,14 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+When a job needs steps whose content is known only later, reserve a named
+`jobStepSlot` at `len(job.Steps)` between complete operations. For example,
+safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Once handlers are known,
+use `insertLegacySteps` so checkout origins and later slots move together.
+Test the parsed step order with and without artifact staging. Adding a setup
+step should never require rebuilding setup to count its YAML fragments.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 
