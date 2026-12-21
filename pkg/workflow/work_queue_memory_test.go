@@ -79,6 +79,7 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 		{"traversal", "path", "../memory.json"}, {"git-metadata", "path", ".GIT/memory.json"},
 		{"git-metadata-trailing-dot", "path", ".git./memory.json"}, {"git-metadata-trailing-space", "path", "a/.git /memory.json"},
 		{"git-metadata-stream", "path", ".git::$INDEX_ALLOCATION/memory.json"}, {"git-metadata-short-name", "path", "GIT~1/memory.json"},
+		{"git-metadata-zwnj", "path", ".g\u200cit/memory.json"}, {"git-metadata-bom", "path", "a/.gi\ufeffT/memory.json"},
 		{"control", "path", "memory\t.json"}, {"absolute", "path", "/memory.json"},
 		{"mutable-base", "base-revision", "main"}, {"expression", "branch-prefix", "${{ inputs.prefix }}"},
 		{"null-base", "base-revision", nil}, {"empty-base", "base-revision", ""},

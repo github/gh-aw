@@ -215,7 +215,7 @@ function stagePlanIntents(file, plan) {
 
 /**
  * Stages the plan JSON file for this run's controls, into intents or the
- * staged control intents file (Go `work-queue plan stage`).
+ * staged control intents file (`stagePlan` of work_queue_scripts.cjs).
  * @param {string} file @param {{intents?: string, env?: Env}} [options] @returns {{intent_id: string}}
  */
 function stagePlanFile(file, { intents, env = process.env } = {}) {

@@ -90,7 +90,12 @@ const plain = value => (value === undefined ? value : JSON.parse(JSON.stringify(
  * @param {keyof typeof MODULES} module @param {string} name @param {Record<string, unknown>} request
  */
 function callSync(module, name, request) {
-  return plain(handler(module, name)(require("./work_queue_runtime.cjs").createRuntime(), strict(request)));
+  const runtime = require("./work_queue_runtime.cjs").createRuntime();
+  try {
+    return plain(handler(module, name)(runtime, strict(request)));
+  } finally {
+    runtime.close();
+  }
 }
 
 /** The token of an Octokit client, for the runtime's GitHub requests. @param {any} client */
@@ -108,7 +113,12 @@ async function clientToken(client) {
 async function callAsync(module, name, request, { client, env = {} } = {}) {
   const token = await clientToken(client);
   const runtime = require("./work_queue_runtime.cjs").createRuntime({ env: { ...process.env, ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) } });
-  return plain(await handler(module, name)(runtime, strict(request)));
+  // Close the temporary queue repositories the handler opened, also on failure.
+  try {
+    return plain(await handler(module, name)(runtime, strict(request)));
+  } finally {
+    runtime.close();
+  }
 }
 
 function freeze(value) {

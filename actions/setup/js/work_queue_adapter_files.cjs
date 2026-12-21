@@ -32,13 +32,15 @@ const split = repository => {
 const readRef = (x, [owner, repo], ref) => rest(x.client, "GET", `/repos/${owner}/${repo}/git/ref/${encodeURIComponent(ref)}`);
 
 /**
- * A segment a checkout can resolve to .git: any case, with trailing dots or
- * spaces or an NTFS stream suffix (both dropped by Windows), or the 8.3 short
- * name git~1, as git's protectNTFS check rejects.
+ * A segment a checkout can resolve to .git: any case, with Unicode format
+ * characters (ignored by HFS+, as git's protectHFS check knows), with trailing
+ * dots or spaces or an NTFS stream suffix (both dropped by Windows), or the
+ * 8.3 short name git~1, as git's protectNTFS check rejects.
  * @param {string} segment
  */
 function isDotGit(segment) {
   const name = segment
+    .replace(/\p{Cf}/gu, "")
     .replace(/:.*$/, "")
     .replace(/[. ]+$/, "")
     .toLowerCase();

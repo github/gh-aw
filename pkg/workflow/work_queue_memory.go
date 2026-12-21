@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path"
 	"strings"
+	"unicode"
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -233,11 +234,18 @@ func validateWorkQueueMemoryTarget(config *WorkQueueMemoryConfig) error {
 }
 
 // isDotGitComponent reports a path component a checkout can resolve to .git:
-// any case, with trailing dots or spaces or an NTFS stream suffix (both
-// dropped by Windows), or the 8.3 short name git~1, as git's protectNTFS
-// check rejects. The runtime adapter (work_queue_adapter_files.cjs) applies
-// the same rule.
+// any case, with Unicode format characters (ignored by HFS+, as git's
+// protectHFS check knows), with trailing dots or spaces or an NTFS stream
+// suffix (both dropped by Windows), or the 8.3 short name git~1, as git's
+// protectNTFS check rejects. The runtime adapter
+// (work_queue_adapter_files.cjs) applies the same rule.
 func isDotGitComponent(component string) bool {
+	component = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, component)
 	name, _, _ := strings.Cut(component, ":")
 	name = strings.ToLower(strings.TrimRight(name, ". "))
 	return name == ".git" || name == "git~1"

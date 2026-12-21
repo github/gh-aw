@@ -21,6 +21,10 @@ import (
 // maxOracleRequestBytes bounds one oracle request.
 const maxOracleRequestBytes = 256 * 1024 * 1024
 
+// StandaloneAnnotation marks a command that reads only stdin and needs no
+// repository, so the work-queue command skips repository inference for it.
+const StandaloneAnnotation = "workqueue.standalone"
+
 // OracleCommand returns the hidden `work-queue oracle` command: it reads one
 // request from stdin and prints {"ok":true,"result":…} or
 // {"ok":false,"error":{"code","message"}}.
@@ -28,6 +32,7 @@ func OracleCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "oracle", Short: "Answer one spec-triangulation oracle request",
 		Hidden: true, Args: cobra.NoArgs, SilenceUsage: true,
+		Annotations: map[string]string{StandaloneAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			request, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), maxOracleRequestBytes+1))
 			if err != nil {

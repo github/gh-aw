@@ -30,6 +30,9 @@ func NewWorkCommand() *cobra.Command {
 			"clear, and compact (checkpoint).",
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Annotations[workqueue.StandaloneAnnotation] == "true" {
+				return nil
+			}
 			repo, _ := cmd.Flags().GetString("repo")
 			fileReplay := (cmd.Name() == "replay" || cmd.Name() == "graph") && cmd.Flags().Changed("file")
 			if repo == "" && cmd.Parent() == root && !fileReplay {
