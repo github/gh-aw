@@ -1,0 +1,45 @@
+# ADR-91313: Preserve parallel step syntax and whole-expression env in custom steps
+
+- **Status**: Draft
+- **Date**: 2026-12-21
+- **Pull Request**: #91313
+- **Linked Issue**: #91278
+
+## Context
+
+GitHub Actions supports background and parallel step syntax: `background: true`, `wait:`, bare `wait-all:`, `cancel:`, and `parallel:` groups. It also accepts a step `env:` written as a whole expression such as `${{ fromJSON(...) }}`.
+
+Custom steps in gh-aw were converted to typed steps and back to YAML. That round trip dropped the background-step keys and the expression form of `env`, so a step marked `background: true` silently ran in the foreground (reported in #91278). A `parallel:` or `wait:` step failed compilation instead. Forces in play:
+
+- Users need the shipped syntax to survive into the generated lock file.
+- The ordinary workflow parser and its upstream conformance schema are deliberately left unchanged. The upstream parser keeps background-step syntax behind a feature flag that is off by default.
+- Sandboxed run steps and steps that need integrity-proxy routing rely on compiler-injected environment variables and must stay sequential.
+- SHA pinning and lint checks must cover actions nested inside `parallel` groups, not only top-level steps.
+
+## Decision
+
+1. Keep `background`, `wait`, `wait-all`, `cancel`, and `parallel` on custom steps through the typed step model and into the generated lock file.
+2. Validate these forms through the cache-mode validation path (`ValidateWorkflowWithCacheMode`), which allows the background-step keys. The ordinary parser continues to reject them, because `allowBackgroundSteps` stays `false` by default.
+3. Accept step `env:` as either a mapping or one whole `${{ ... }}` expression. Sandboxed run steps and steps requiring integrity-proxy routing require a mapping and remain sequential.
+4. Apply the same action pinning, `persist-credentials: false` defaulting for checkout, and lint traversal to actions inside `parallel` groups.
+5. Reject invalid combinations at the source with specific errors. Examples: more than one step kind on one step, an empty `wait` or `cancel` target, an empty `parallel` list, or background steps combined with sandboxing.
+
+## Alternatives Considered
+
+1. **Pass custom steps through as raw YAML maps, skipping the typed model.** This keeps every key, but it bypasses the typed path that drives action pinning and lint. Actions nested in `parallel` groups could then ship unpinned. Not chosen.
+2. **Reject the new keys with a compile-time error.** This is simple and fail-closed, but it blocks syntax that GitHub Actions has already shipped. Users would have to bypass gh-aw for those workflows. Not chosen as the end state.
+3. **Enable background-step syntax in the ordinary parser by default.** This would match a future upstream default, but it changes parser conformance for every workflow. Not chosen. The change is confined to the cache-mode validation path.
+
+## Consequences
+
+**Positive**
+
+- Custom steps that use parallel syntax compile as written. Background steps no longer silently run in the foreground.
+- Action pinning and lint checks now cover nested `uses:` steps, closing a gap where they could bypass checks.
+- Whole-expression `env:` works for ordinary steps.
+
+**Negative**
+
+- The cache-mode schema diverges from the pinned upstream schema. It must be revisited once upstream enables the flag (tracked upstream in actions/languageservices#393, as cited in #91278).
+- About 700 added lines in business-logic directories (`pkg/workflow`, 31 files changed in total) add review and maintenance surface to compiler, lint, and schema code.
+- Sandboxed and integrity-proxy steps remain sequential and must use a mapping for `env`. Some syntax that GitHub Actions accepts is therefore rejected in those contexts.
