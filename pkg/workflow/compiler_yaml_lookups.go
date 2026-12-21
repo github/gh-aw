@@ -74,11 +74,7 @@ func behaviorEngineDefaultVersion(engineID string, registry *EngineRegistry) str
 // GH_AW_INFO_AWF_VERSION in setup steps so all job-local OTel spans can
 // attribute telemetry to the firewall runtime that executed the job.
 func getAWFVersionForSetup(input engineInput) string {
-	data := engineSettings(input)
-	if data == nil {
-		return ""
-	}
-	firewallConfig := getFirewallConfig(data)
+	firewallConfig := getFirewallConfig(input)
 	if firewallConfig == nil || !firewallConfig.Enabled {
 		return ""
 	}
