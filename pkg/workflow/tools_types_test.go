@@ -13,7 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-func TestMCPServerConfigWireShape(t *testing.T) {
+func TestMCPServerConfigLegacyStructEncoding(t *testing.T) {
 	decl := types.MCPServerConfig{
 		BaseMCPServerConfig: types.BaseMCPServerConfig{Command: "npx"},
 		Mode:                "stdio",

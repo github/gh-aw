@@ -26,6 +26,9 @@ type BaseMCPServerConfig struct {
 }
 
 // MCPServerConfig holds a custom MCP declaration before startup normalization.
+// For compatibility, direct YAML encoding nests the base under basemcpserverconfig,
+// while JSON uses Go names for the additional fields (e.g. GuardPolicies).
+// Use mcpconfig.ReadDeclaration for flat authored settings instead.
 type MCPServerConfig struct {
 	BaseMCPServerConfig
 
