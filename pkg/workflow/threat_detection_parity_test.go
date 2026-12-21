@@ -105,6 +105,24 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
+type replacementDetector struct{ *CopilotEngine }
+
+func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
+	return []GitHubActionStep{{"        id: agentic_execution", "        env:", "          ADAPTER: replacement"}}
+}
+
+func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
+	c := NewCompiler()
+	require.NoError(t, c.engineRegistry.Register(&replacementDetector{NewCopilotEngine()}))
+	data := &WorkflowData{
+		Engine:      &EngineConfig{ID: "copilot"},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, detector, "          ADAPTER: replacement\n")
+	require.Contains(t, detector, "GH_AW_DETECTION_INPUT_DIR:")
+}
+
 func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
 	for _, main := range bundledDetectionEngineIDs {
 		for _, id := range bundledDetectionEngineIDs {
