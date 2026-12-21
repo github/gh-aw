@@ -5,7 +5,24 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+func TestEffectiveFirewallConfig(t *testing.T) {
+	var data WorkflowData
+	require.Nil(t, effectiveFirewallConfig(data.Sandbox, data.Network))
+	data.Sandbox.Agent = &AgentSandboxConfig{Version: "v0.29.22", Disabled: true}
+	require.Equal(t, &FirewallConfig{Version: "v0.29.22"}, effectiveFirewallConfig(data.Sandbox, data.Network))
+
+	data.Sandbox.Agent.Disabled = false
+	data.Sandbox.Agent.Args = []string{"--debug"}
+	data.Network.Firewall = &FirewallConfig{Version: "v0.29.10", Args: []string{"--verbose"}}
+	require.Equal(t, &FirewallConfig{Version: "v0.29.22", Args: []string{"--verbose"}}, getFirewallConfig(&data))
+	require.Empty(t, getAWFVersionForSetup(&data))
+	require.Equal(t, []string{"--debug", "--verbose"}, customAWFArgs(&data))
+	require.Equal(t, "v0.29.10", data.Network.Firewall.Version)
+}
 
 // TestValidateLogLevel tests the ValidateLogLevel function with various inputs
 func TestValidateLogLevel(t *testing.T) {

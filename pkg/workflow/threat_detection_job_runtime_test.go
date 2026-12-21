@@ -69,12 +69,14 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				Allowed: []string{"agent.example"}, Blocked: []string{"blocked.example"},
 				Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.22", Args: []string{"--debug"}},
 			}
-			data.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:rw"}}
+			data.Sandbox.Agent = &AgentSandboxConfig{Version: "v0.29.23", Mounts: []string{"/agent:/agent:rw"}}
 			data.Budgets.MaxTurnCacheMisses = 3
 			data.Budgets.MaxTurns = "7"
 			data.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
 			main := NewMainEngineRun(data)
+			before := getFirewallConfig(main)
+			require.Equal(t, getFirewallConfig(data), before)
 			require.Contains(t, main.EngineVisibleTools(), "private")
 			require.Equal(t, data.Tools.LSP, main.Tools().LSP)
 			require.NotContains(t, main.EngineVisibleTools(), "lsp")
@@ -86,7 +88,10 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			assert.Empty(t, run.Budgets().MaxTurns)
 			assert.Empty(t, run.Network().Allowed)
 			assert.Equal(t, data.Network.Blocked, run.Network().Blocked)
-			assert.Equal(t, "v0.29.22", run.Sandbox().Agent.Version)
+			assert.Equal(t, "v0.29.23", run.Sandbox().Agent.Version)
+			assert.Empty(t, customAWFArgs(run))
+			assert.Equal(t, before, getFirewallConfig(NewMainEngineRun(data)))
+			assert.Equal(t, "v0.29.22", data.Network.Firewall.Version)
 			assert.NotContains(t, run.Sandbox().Agent.Mounts, "/agent:/agent:rw")
 			assert.Empty(t, run.SkipQuestions())
 			assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.EngineVisibleTools())
