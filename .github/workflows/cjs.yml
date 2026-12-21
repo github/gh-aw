@@ -9,6 +9,7 @@ on:
       - 'scripts/**/*.js'
       - 'scripts/check-cgo-cjs-workflow-purity.sh'
       - 'pkg/workqueue/**'
+      - 'pkg/constants/version_constants.go'
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
@@ -24,6 +25,7 @@ on:
       - 'scripts/**/*.js'
       - 'scripts/check-cgo-cjs-workflow-purity.sh'
       - 'pkg/workqueue/**'
+      - 'pkg/constants/version_constants.go'
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
@@ -93,6 +95,14 @@ jobs:
           fi
       - name: Install npm dependencies
         run: cd actions/setup/js && npm ci
+
+      - name: Test threat detection with pinned Codex
+        run: |
+          codex_version=$(sed -n 's/^const DefaultCodexVersion Version = "\([^"]*\)"$/\1/p' pkg/constants/version_constants.go)
+          [[ "$codex_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
+          npm install --prefix "$RUNNER_TEMP/codex-test" --no-audit --no-fund --ignore-scripts --package-lock=false "@openai/codex@$codex_version"
+          GH_AW_CODEX_TEST_CLI="$RUNNER_TEMP/codex-test/node_modules/.bin/codex" \
+            npm --prefix actions/setup/js run test:js -- detect_threats.test.cjs -t "publishes a structured verdict through the real Codex CLI"
 
       - name: Check runtime CJS syntax
         run: make check-cjs-syntax
