@@ -103,14 +103,45 @@ func detectionReviewSteps(t *testing.T, content string) []map[string]any {
 }
 
 func TestDetectionCheckoutIgnoresStepLabelsInSparsePatterns(t *testing.T) {
-	const pattern = "name: Clear partial clone markers"
-	checkout, err := parseDetectionAuthoredCheckout(map[string]any{"sparse-checkout": pattern})
-	require.NoError(t, err)
-	steps := NewCompiler().buildStaticDetectionCheckoutSteps(*checkout.entry, *checkout, "snapshot")
-	require.Len(t, steps, 2)
-	require.Contains(t, steps[0], "uses: actions/checkout@")
-	require.Contains(t, steps[0], pattern)
-	require.Contains(t, steps[1], "restoreRefs(")
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: copilot
+checkout:
+  - sparse-checkout: |
+      name: Clear partial clone markers
+      continue-on-error: false
+    fetch: ["main"]
+  - repository: org/side
+    path: side
+    fetch-depth: 0
+    fetch: ["release"]
+safe-outputs:
+  create-pull-request:
+  threat-detection: true
+---
+Make a change.
+`)
+	agent := extractJobSection(lock, "agent")
+	detection := extractJobSection(lock, "detection")
+	for _, command := range []string{"ls-remote --exit-code", "remote.origin.promisor"} {
+		require.Contains(t, agent, command)
+		require.NotContains(t, detection, command)
+	}
+	require.Equal(t, 2, strings.Count(detection, "restoreRefs(entry,"))
+	require.Contains(t, detection, "fetch-depth: 0")
+	var jobs map[string]struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(detection), &jobs))
+	for _, step := range jobs["detection"].Steps {
+		inputs, _ := step["with"].(map[string]any)
+		if inputs["sparse-checkout"] != nil {
+			require.Contains(t, inputs["sparse-checkout"], "name: Clear partial clone markers")
+			require.Equal(t, true, step["continue-on-error"])
+			return
+		}
+	}
+	t.Fatal("missing sparse replay checkout")
 }
 
 func TestDetectionReusesConfiguredCheckouts(t *testing.T) {

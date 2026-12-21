@@ -111,7 +111,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 	// Missing objects are reported by artifact preparation under its configured
 	// continue-on-error policy. Credential verification is always mandatory.
 	for index, step := range steps {
-		if !strings.Contains(step, "        continue-on-error:") {
+		if !strings.Contains(step, "\n        continue-on-error:") {
 			steps[index] = strings.Replace(step, "\n", "\n        continue-on-error: true\n", 1)
 		}
 	}
