@@ -23,6 +23,8 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 	var baseline string
 	for _, fromFile := range []bool{true, false} {
 		c := NewCompiler()
+		// Match the string API's prompt transport before comparing lock bytes.
+		c.inlinePrompt = true
 		var data *WorkflowData
 		var err error
 		warnings := testutil.CaptureStderr(t, func() {
