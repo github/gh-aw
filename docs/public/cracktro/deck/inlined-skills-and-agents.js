@@ -193,7 +193,7 @@ window.CracktroDeck.slide({
           h("h3", {}, name),
           h("p", {}, h("span", { class: "skills" }, `${skills} skill${skills === 1 ? "" : "s"}`), " · ", h("span", { class: "agents" }, `${agents} agent${agents === 1 ? "" : "s"}`)),
           h("p", {}, model),
-          h("b", { class: "runs" }, `${succeeded.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}`, " ", h("small", {}, "runs succeeded"))
+          h("b", { class: "runs" }, `${window.CracktroMeasurements.format({ value: succeeded })} / ${window.CracktroMeasurements.format({ value: total })}`, " ", h("small", {}, "runs succeeded"))
         )
       )
     );

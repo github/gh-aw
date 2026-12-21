@@ -48,7 +48,7 @@ window.CracktroDeck.slide({
     const t1 = h("p"),
       t2 = h("p");
     const term = h("div", { class: "wfe-term", "aria-live": "polite" }, t1, t2);
-    const fmt = n => n.toLocaleString("en-US");
+    const fmt = n => window.CracktroMeasurements.format({ value: n });
     const lines = () => ta.value.split("\n").length;
     const paint = () => {
       const src = ta.value.split("\n");

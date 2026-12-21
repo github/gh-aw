@@ -23,7 +23,7 @@ window.CracktroDeck.slide({
       ["vendor/", 0, "submodule off", false],
     ];
     const X2 = ["libs/config/policies/", 60, "2nd repo"];
-    const fmt = n => n.toLocaleString("en-US");
+    const fmt = n => window.CracktroMeasurements.format({ value: n });
     const row = ([p, c, t], cls = "") => h("div", { class: `pck-row ${cls}` }, h("span", { class: "p" }, p), t ? h("span", { class: "t" }, t) : null, h("span", { class: "c" }, c ? fmt(c) : "—"), h("span", { class: "m" }));
     const rows = ROWS.map(r => row(r));
     const x2 = row(X2, "x2 in");

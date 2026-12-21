@@ -338,7 +338,7 @@ window.CracktroDeck.slide({
       pop: n => sfx.pop(n),
       onFrame: e => {
         const f = aw.ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
+        nums.forEach((n, i) => (n.textContent = window.CracktroMeasurements.format({ value: Math.round(STATS[i][0] * f) }) + STATS[i][1]));
       },
       onCycle: () => ($("ctRound").textContent = ""),
       // steps 8-13 are the two agentic review rounds

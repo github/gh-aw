@@ -19,7 +19,7 @@ window.CracktroDeck.slide({
     ];
     const pct = n => ((n * 100) / DELIVERED).toFixed(1) + "%";
     const sum = s => ROWS.filter(r => r[3] === s).reduce((a, r) => a + r[1], 0);
-    const fmt = n => n.toLocaleString("en-US");
+    const fmt = n => window.CracktroMeasurements.format({ value: n });
     const CALL = [
       ["", fmt(DELIVERED), "", "outputs a safe output actually applied", "requests, previews, skips and failures never count as delivered"],
       ["", fmt(sum(1)), pct(sum(1)), "adopted with no person asked", "delivery itself was the decision, or bookkeeping"],
