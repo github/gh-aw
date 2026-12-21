@@ -293,7 +293,7 @@ CI will fail if golden tests don't match, preventing accidental formatting regre
 
 - [Console Rendering](console-rendering.md) - Overview of console rendering system
 - [Testing Guidelines](testing.md) - General testing practices
-- [Error Messages](error-messages.md) - Error message style guide
+- [Error Messages](../docs/src/content/docs/troubleshooting/error-messages.md) - Error message style guide
 
 ## References
 
