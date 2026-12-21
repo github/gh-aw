@@ -135,7 +135,8 @@ Make a change.
 	require.NoError(t, yaml.Unmarshal([]byte(detection), &jobs))
 	for _, step := range jobs["detection"].Steps {
 		inputs, _ := step["with"].(map[string]any)
-		if inputs["sparse-checkout"] != nil {
+		ref, _ := inputs["ref"].(string)
+		if strings.Contains(ref, "steps.detection_checkout_state.outputs.state") && inputs["sparse-checkout"] != nil {
 			require.Contains(t, inputs["sparse-checkout"], "name: Clear partial clone markers")
 			require.Equal(t, true, step["continue-on-error"])
 			return
