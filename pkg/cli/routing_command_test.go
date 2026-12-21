@@ -132,6 +132,46 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.NotContains(t, text.String(), "Window (since")
 	assert.Contains(t, text.String(), routingObserveOnlyNote)
 	assert.Contains(t, text.String(), "Recent runs (last 3): 1 counted; did not count: infrastructure 1, no_agent 1")
+	assert.NotContains(t, text.String(), "Observations")
+	assert.NotContains(t, out.String(), `"observations"`)
+}
+
+func TestRoutingStatusCountsOnlyRecordedObservations(t *testing.T) {
+	t.Parallel()
+
+	const answers = `{"access":"YES","prereq":"NO","policy":"UNKNOWN","delivery":"UNAVAILABLE","recovered":"NO","gap":"YES","progress":"YES","limit":"NO","noop":"NO"}`
+	var runs strings.Builder
+	for number := 792; number <= 812; number++ {
+		fields := `"outcome":"skip","counted":false,"note":"infrastructure"`
+		switch number {
+		case 792, 810: // The first run falls outside recent.lines; both precede --since.
+			fields = `"outcome":"success","counted":true,"quality":"YES","observations":` + answers
+		case 811:
+			fields = `"outcome":"success","counted":true,"quality":"NO","observations":` + strings.Replace(answers, `"progress":"YES"`, `"progress":"NO"`, 1)
+		case 812:
+			fields = `"outcome":"failure","counted":false,"note":"environment_failure","environment":"YES","observations":` + answers
+		}
+		fmt.Fprintf(&runs, `{"run":"%d","number":%d,"at":"2026-12-01T00:00:%02dZ",%s}`+"\n", 9000+number, number, number-792, fields)
+	}
+	api := exampleRoutingAPI()
+	api.files["abc123:runs.jsonl"] = runs.String()
+	since, err := parseRoutingSince("2026-12-01T00:00:19Z", true)
+	require.NoError(t, err)
+	var data, text bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, routingStatusOptions{JSON: true, Since: since}))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
+	require.Len(t, status.Recent.Lines, 20)
+	require.NotNil(t, status.Window)
+	require.Len(t, status.Window.Records, 2)
+	assert.Equal(t, 0, status.Window.Wins)
+	assert.Equal(t, 1, status.Window.Losses)
+	assert.Equal(t, 1, status.Window.ExcusedEnvironment)
+	assert.Equal(t, "NO", status.Window.Records[0].Observations["progress"])
+	assert.Equal(t, status.Recent.Lines[19].Observations, status.Window.Records[1].Observations)
+	assert.Equal(t, "UNAVAILABLE", status.Window.Records[1].Observations["delivery"])
+	require.NoError(t, printRoutingStatus(&text, status))
+	assert.Contains(t, text.String(), "Observations (not graded): access YES 3; prereq NO 3; policy UNKNOWN 3; delivery UNAVAILABLE 3; recovered NO 3; gap YES 3; progress YES 2, NO 1; limit NO 3; noop NO 3")
 }
 
 func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
