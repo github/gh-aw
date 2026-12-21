@@ -463,6 +463,12 @@ func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.Ac
 	in := subagentrouting.Inputs{MainRouted: main, EligibilityError: eligibility}
 	if cfg := data.EngineConfig(); cfg != nil {
 		in.Disabled = cfg.ModelRoutingDisabled
+		// Explicit requests validate against the launcher. Optional routing
+		// needs support on the configured ID, not just its prefix match.
+		if cfg.ID != engineName {
+			_, configuredErr := subagentRoutingWorkflowEligibility(data, cfg.ID, nil)
+			in.Disabled = in.Disabled || configuredErr != nil
+		}
 	}
 	auto := isDirectAutoAliasUnshadowed(data.ModelPolicy().Aliases)
 	facts := make([]subagentrouting.Agent, len(agents))

@@ -543,6 +543,10 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		source string
 	}{
 		{
+			name:   "prefix match does not opt a configured engine into implicit routing",
+			source: routerValueBase + "model: gpt-5.4\nengine: codex-experimental\n---\nMain.\n" + autoHelper,
+		},
+		{
 			name:   "model-routing false opts out",
 			source: routerValueBase + "model-routing: false\nmodel: gpt-5.4\nengine: copilot\n---\nMain.\n" + autoHelper,
 		},
