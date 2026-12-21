@@ -13,6 +13,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDispatchConcurrencyIgnoresInputText(t *testing.T) {
+	for _, description := range []string{"Enter a number", "Enter a pull_request number", "Enter the push branch", "issues discussion_comment slash_command"} {
+		t.Run(description, func(t *testing.T) {
+			path := filepath.Join(testutil.TempDir(t, "dispatch-concurrency"), "workflow.md")
+			content := `---
+on:
+  workflow_dispatch:
+    inputs:
+      schedule:
+        type: string
+        description: ` + description + `
+engine: copilot
+checkout: false
+---
+Test dispatch concurrency.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0644))
+			require.NoError(t, NewCompiler().CompileWorkflow(path))
+			compiled, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
+			require.NoError(t, err)
+			var workflow struct {
+				Concurrency map[string]any `yaml:"concurrency"`
+				Jobs        map[string]struct {
+					Concurrency any `yaml:"concurrency"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
+			require.Equal(t, map[string]any{"group": "gh-aw-${{ github.workflow }}", "queue": "max"}, workflow.Concurrency)
+			require.Contains(t, workflow.Jobs, "agent")
+			require.Nil(t, workflow.Jobs["agent"].Concurrency)
+		})
+	}
+}
+
 func TestCommandConcurrencyCompilation(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -27,6 +61,7 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 		{name: "centralized command", on: "  slash_command:\n    name: test-bot\n    strategy: centralized"},
 		{name: "centralized command and PR", on: "  slash_command:\n    name: test-bot\n    strategy: centralized\n  pull_request:\n    types: [opened, synchronize]", mixedPR: true},
 		{name: "label command only", on: "  label_command: test-bot"},
+		{name: "decentralized label command and schedule", on: "  label_command:\n    name: test-bot\n    strategy: decentralized\n  schedule:\n    - cron: '15 9 * * *'"},
 		{name: "label command and PR", on: "  label_command: test-bot\n  pull_request:\n    types: [labeled, unlabeled]", mixedPR: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -43,9 +78,14 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 					Cancel any    `yaml:"cancel-in-progress"`
 					Queue  string `yaml:"queue"`
 				} `yaml:"concurrency"`
+				Jobs map[string]struct {
+					Concurrency any `yaml:"concurrency"`
+				} `yaml:"jobs"`
 			}
 
 			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
+			require.Contains(t, workflow.Jobs, "agent")
+			require.Nil(t, workflow.Jobs["agent"].Concurrency)
 			if tt.mixedPR {
 				require.Equal(t, "${{ github.event_name == 'pull_request' }}", workflow.Concurrency.Cancel)
 				require.Contains(t, workflow.Concurrency.Group, "${{ github.event_name == 'pull_request' && 'pull_request' || 'command' }}")

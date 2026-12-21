@@ -12,7 +12,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // checkStatusAndOfferRun checks if the workflow appears in status and offers to run it
@@ -242,7 +242,7 @@ func findWorkflowsByFilenamePattern(pattern, repoOverride string, verbose bool) 
 		fmt.Fprintf(os.Stderr, "Running: gh %s\n", strings.Join(args, " "))
 	}
 
-	output, err := workflow.RunGH("Checking workflow status...", args...)
+	output, err := ghcli.RunGH("Checking workflow status...", args...)
 	if err != nil {
 		if verbose {
 			fmt.Fprintf(os.Stderr, "gh workflow list failed: %v\n", err)

@@ -17,7 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // buildRepoFlag returns the "-R" flag value for gh commands given the owner,
@@ -115,7 +115,7 @@ func queryRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostna
 		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage("Listing artifacts: gh "+strings.Join(args, " ")))
 	}
 
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list artifacts for run %d: %w", runID, err)
@@ -159,7 +159,7 @@ func downloadArtifactsByName(ctx context.Context, opts downloadArtifactsOptions,
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Downloading artifact: "+name))
 		}
 
-		cmd := workflow.ExecGHContext(ctx, args...)
+		cmd := ghcli.ExecGHContext(ctx, args...)
 		cmdOutput, cmdErr := cmd.CombinedOutput()
 		if cmdErr != nil {
 			_ = os.RemoveAll(stagingDir)
@@ -247,7 +247,7 @@ func retryCriticalArtifact(ctx context.Context, opts downloadArtifactsOptions, r
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Retrying download for missing artifact: "+name))
 	}
 
-	retryCmd := workflow.ExecGHContext(ctx, retryArgs...)
+	retryCmd := ghcli.ExecGHContext(ctx, retryArgs...)
 	retryOutput, retryErr := retryCmd.CombinedOutput()
 	if retryErr != nil {
 		_ = os.RemoveAll(stagingDir)

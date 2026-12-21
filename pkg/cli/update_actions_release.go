@@ -19,8 +19,8 @@ import (
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/semverutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 func getLatestActionReleaseWithDeps(ctx context.Context, deps actionUpdateDeps, repo, currentVersion string, allowMajor, verbose bool) (string, string, error) {
@@ -370,7 +370,7 @@ func getActionSHAForTag(ctx context.Context, repo, tag string) (string, error) {
 	// Fetch both SHA and object type to detect annotated tags.
 	// Annotated tags have type "tag" and their SHA points to the tag object,
 	// not the underlying commit. We must peel to get the commit SHA.
-	output, err := workflow.RunGHContext(ctx, "Fetching tag info...", "api", fmt.Sprintf("/repos/%s/git/ref/tags/%s", repo, tag), "--jq", "[.object.sha, .object.type] | @tsv")
+	output, err := ghcli.RunGHContext(ctx, "Fetching tag info...", "api", fmt.Sprintf("/repos/%s/git/ref/tags/%s", repo, tag), "--jq", "[.object.sha, .object.type] | @tsv")
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve tag: %w", err)
 	}
@@ -390,7 +390,7 @@ func getActionSHAForTag(ctx context.Context, repo, tag string) (string, error) {
 			return "", fmt.Errorf("failed to peel annotated tag: exceeded max depth %d for %s@%s", maxTagPeelDepth, repo, tag)
 		}
 		updateLog.Printf("Detected annotated tag for %s@%s (depth %d, tag object SHA: %s), peeling to underlying object", repo, tag, depth, sha)
-		output2, err := workflow.RunGHContext(ctx, "Peeling annotated tag...", "api", fmt.Sprintf("/repos/%s/git/tags/%s", repo, sha), "--jq", "[.object.sha, .object.type] | @tsv")
+		output2, err := ghcli.RunGHContext(ctx, "Peeling annotated tag...", "api", fmt.Sprintf("/repos/%s/git/tags/%s", repo, sha), "--jq", "[.object.sha, .object.type] | @tsv")
 		if err != nil {
 			return "", fmt.Errorf("failed to peel annotated tag: %w", err)
 		}

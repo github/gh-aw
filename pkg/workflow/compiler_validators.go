@@ -217,7 +217,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 		workflowData.Engine == nil ||
 		workflowData.Engine.ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
-		!isFirewallEnabled(workflowData) ||
+		!workflowFirewallEnabled(workflowData) ||
 		NewCodexEngine().ResolveLLMProvider(workflowEngineSettings(workflowData)) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
@@ -870,7 +870,7 @@ func validateDatabricksOIDC(input engineInput) error {
 	if NewClaudeEngine().ResolveLLMProvider(data) != LLMProviderAnthropic {
 		return errors.New("engine.auth with provider=databricks requires the Anthropic inference provider")
 	}
-	if !isFirewallEnabled(data) {
+	if !runFirewallEnabled(data) {
 		return errors.New("engine.auth with provider=databricks requires the firewall to be enabled")
 	}
 	if err := validateDatabricksURLs(auth.DatabricksHost, hostValue, config.Env["ANTHROPIC_BASE_URL"]); err != nil {
@@ -999,7 +999,7 @@ func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath strin
 	if workflowData.EngineConfig().ID != "codex" {
 		return fmt.Errorf("%s.id: auth.provider=openai requires codex", engineConfigPath)
 	}
-	if !isFirewallEnabled(workflowData) {
+	if !runFirewallEnabled(workflowData) {
 		return fmt.Errorf("%s.auth with provider=openai requires the firewall to be enabled", engineConfigPath)
 	}
 	if NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI {
@@ -1016,14 +1016,10 @@ func validateOpenAIWIFVersionSupport(workflowData engineInput, engineConfigPath 
 }
 
 func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, minVersion string) error {
-	firewallConfig := getFirewallConfig(workflowData)
-	configuredVersion := ""
-	if firewallConfig != nil {
-		configuredVersion = firewallConfig.Version
-	}
-	effectiveVersion := configuredVersion
-	if effectiveVersion == "" {
-		effectiveVersion = string(constants.DefaultFirewallVersion)
+	sandbox, net := firewallSettings(workflowData)
+	effectiveVersion := string(constants.DefaultFirewallVersion)
+	if config := effectiveFirewallConfig(sandbox, net); config != nil && config.Version != "" {
+		effectiveVersion = config.Version
 	}
 	if !isFullSemanticVersion(effectiveVersion) || semverutil.Compare(effectiveVersion, minVersion) < 0 {
 		return NewValidationError(
@@ -1034,7 +1030,7 @@ func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, mi
 		)
 	}
 
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+	if agentConfig := sandbox.Agent; agentConfig != nil {
 		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
 			imageTag, found := imageReferenceTag(image)
 			if !found || !isFullSemanticVersion(imageTag) || semverutil.Compare(imageTag, minVersion) < 0 {

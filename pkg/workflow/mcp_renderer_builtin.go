@@ -11,12 +11,14 @@ import (
 
 var mcpRendererBuiltinLog = logger.New("workflow:mcp_renderer_builtin")
 
-// RenderWorkQueueMCP runs `gh aw work-queue mcp-server` from the mounted gh-aw binary in
-// an Alpine container. It mounts the activation snapshot read-only; only participants
+// workQueueMCPServerEntrypoint is the work-queue MCP server script of the setup action.
+const workQueueMCPServerEntrypoint = "${RUNNER_TEMP}/gh-aw/actions/work_queue_mcp_server.cjs"
+
+// RenderWorkQueueMCP runs the work-queue MCP server script in the gh-aw Node container. It mounts the activation snapshot read-only; only participants
 // receive a writable intent directory. The server has no Git client or credentials.
 func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, workflowData *WorkflowData) {
-	image := r.options.actionPins.resolveGatewayContainerFromMappings(constants.DefaultAlpineImage, r.options.ContainerPinMappings)
-	entrypointArgs := `["work-queue", "mcp-server"]`
+	image := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, r.options.actionPins)
+	entrypointArgs := `["` + workQueueMCPServerEntrypoint + `"]`
 	serverName := "work-queue"
 	role := workQueueRuntimeRole(workflowData)
 	mounts := []string{constants.DefaultGhAwMount, constants.WorkQueueSnapshotMount}
@@ -35,7 +37,7 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 			yaml.WriteString(", GH_AW_WORK_QUEUE_ALLOW_SUBMIT = \"false\"")
 		}
 		yaml.WriteString(" }\n")
-		yaml.WriteString("          entrypoint = \"" + GhAwBinaryPath + "\"\n")
+		yaml.WriteString("          entrypoint = \"node\"\n")
 		yaml.WriteString("          entrypointArgs = " + entrypointArgs + "\n")
 		renderGuardPoliciesToml(yaml, deriveWriteSinkGuardPolicyFromWorkflow(workflowData), serverName)
 		return
@@ -56,7 +58,7 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 	}
 	fmt.Fprintf(yaml, "                  \"GH_AW_WORK_QUEUE_ROLE\": %q\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("                },\n")
-	yaml.WriteString("                \"entrypoint\": \"" + GhAwBinaryPath + "\",\n")
+	yaml.WriteString("                \"entrypoint\": \"node\",\n")
 	yaml.WriteString("                \"entrypointArgs\": " + entrypointArgs)
 	if guardPolicies := deriveWriteSinkGuardPolicyFromWorkflow(workflowData); len(guardPolicies) > 0 {
 		yaml.WriteString(",\n")
@@ -154,7 +156,7 @@ func safeOutputsMCPMounts(data *WorkflowData) []string {
 		mounts = append(mounts, arcDindSafeOutputsExchangeDir+":/tmp/gh-aw-safeoutputs-exchange:rw")
 	}
 	if isWorkQueueEnabled(data) {
-		mounts = append(mounts, constants.WorkQueueSnapshotMount, workQueueCLIMount)
+		mounts = append(mounts, constants.WorkQueueSnapshotMount)
 	}
 	return mounts
 }

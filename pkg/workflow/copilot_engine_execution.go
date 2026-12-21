@@ -202,9 +202,9 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 }
 
 func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name(), isFirewallEnabled(workflowData))
+	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
-	sandboxEnabled := isFirewallEnabled(workflowData)
+	sandboxEnabled := runFirewallEnabled(workflowData)
 	llmProvider := e.ResolveLLMProvider(workflowData)
 	isBYOKMode := isCopilotBYOKMode(workflowData, sandboxEnabled)
 	modelConfigured := workflowData.Model() != ""
@@ -240,7 +240,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile strin
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
 func (e *CopilotEngine) buildCopilotArgs(workflowData *EngineRun) ([]string, []string) {
-	sandboxEnabled := isFirewallEnabled(workflowData)
+	sandboxEnabled := runFirewallEnabled(workflowData)
 	isDetectionJob := workflowRunPhase(workflowData) == runPhaseDetection
 	copilotArgs := e.buildCopilotBaseArgs(sandboxEnabled)
 
@@ -432,7 +432,7 @@ func (e *CopilotEngine) buildCopilotCommand(workflowData *EngineRun, copilotArgs
 	copilotCommand = prependTypeScriptLSPPath(workflowData, copilotCommand)
 	copilotCommand = prependJavaLSPPath(workflowData, copilotCommand)
 	copilotCommand = prependMarkdownLSPPath(workflowData, copilotCommand)
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		return e.buildCopilotFirewallCommand(workflowData, copilotCommand, customCommandScriptSetup, isBYOKMode, logFile, pins), copilotSDKServerArgsJSON
 	}
 	return e.buildCopilotDirectCommand(workflowData, copilotCommand, customCommandScriptSetup, mkdirCommands, logFile), copilotSDKServerArgsJSON
@@ -447,7 +447,7 @@ func (e *CopilotEngine) buildCopilotBaseCommand(workflowData *EngineRun, copilot
 	if isArcDindTopology(workflowData) {
 		promptFilePath = constants.AwPromptsFileShell
 	}
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		// Sandbox mode: add workspace dir and pass prompt file path directly
 		trustedDir := ""
 		if systemPromptMode(workflowData) != "" && workflowData.PromptIsolation() == "awf-docker-files" {
@@ -582,7 +582,7 @@ func (e *CopilotEngine) buildCopilotBaseStepEnv(input engineInput, llmProvider L
 	env := map[string]string{"COPILOT_AGENT_RUNNER_TYPE": "STANDALONE", "GITHUB_STEP_SUMMARY": AgentStepSummaryPath, "GITHUB_HEAD_REF": "${{ github.head_ref }}", "GITHUB_REF_NAME": "${{ github.ref_name }}", "GITHUB_WORKSPACE": "${{ github.workspace }}", "RUNNER_TEMP": "${{ runner.temp }}", "GH_AW_TIMEOUT_MINUTES": timeoutValue, "GITHUB_SERVER_URL": "${{ github.server_url }}", "GITHUB_API_URL": "${{ github.api_url }}", "GH_AW_LLM_PROVIDER": string(llmProvider)}
 	// Auto-configure Copilot BYOK routing when engine.model-provider selects a non-GitHub provider.
 	// Explicit engine.env values still win later via maps.Copy.
-	if llmProvider != LLMProviderGitHub && isFirewallEnabled(workflowData) {
+	if llmProvider != LLMProviderGitHub && runFirewallEnabled(workflowData) {
 		env[constants.CopilotProviderBaseURL] = llmProviderGatewayBaseURL(llmProvider, workflowData)
 		env[constants.CopilotProviderAPIKey] = llmProviderSecretExpression(llmProvider, workflowData)
 	}

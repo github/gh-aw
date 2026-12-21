@@ -14,29 +14,34 @@ const FILE_NAME = schema.fileName;
 /** Default queue branch. */
 const DEFAULT_BRANCH = schema.defaultBranch;
 
-/** Protocol v6 bounds. They are constants of the wire format, never Policy. */
-const LIMITS = Object.freeze({ ...schema.limits });
+/**
+ * @typedef {object} SchemaView
+ * @property {Readonly<Record<string, number>>} LIMITS bounds by name
+ * @property {Readonly<Record<string, readonly string[]>>} ENUMS closed string unions in their declared order (error messages list them)
+ * @property {(name: string) => {required: string[], optional: string[]}} fields closed field sets of one record, in declaration order
+ */
 
 /**
- * Closed string unions in their declared order (error messages list them).
- * @type {Readonly<Record<string, readonly string[]>>}
+ * The bounds, enums and record field sets of a generated schema table.
+ * @param {{limits: Record<string, number>, enums: Record<string, string[]>, records: Record<string, {required: string[], optional: string[]}>}} json
+ * @returns {SchemaView}
  */
-const ENUMS = Object.freeze(Object.fromEntries(Object.entries(schema.enums).map(([name, values]) => [name, Object.freeze([...values])])));
-
-/** @type {Record<string, {required: string[], optional: string[]}>} */
-const records = schema.records;
-
-/**
- * Closed field sets of one wire record, in declaration order.
- * @param {string} name a record name, e.g. "WorkDefinition"
- * @returns {{required: string[], optional: string[]}}
- */
-function fields(name) {
-  if (!Object.hasOwn(records, name)) {
-    throw new Error(`unknown work queue record ${name}`);
-  }
-  const record = records[name];
-  return { required: [...record.required], optional: [...record.optional] };
+function schemaView(json) {
+  const records = json.records;
+  return {
+    LIMITS: Object.freeze({ ...json.limits }),
+    ENUMS: Object.freeze(Object.fromEntries(Object.entries(json.enums).map(([name, values]) => [name, Object.freeze([...values])]))),
+    fields(name) {
+      if (!Object.hasOwn(records, name)) {
+        throw new Error(`unknown work queue record ${name}`);
+      }
+      const record = records[name];
+      return { required: [...record.required], optional: [...record.optional] };
+    },
+  };
 }
 
-module.exports = { VERSION, FILE_NAME, DEFAULT_BRANCH, LIMITS, ENUMS, fields };
+/** Protocol v6 bounds (LIMITS; constants of the wire format, never Policy), enums and wire records (fields("WorkDefinition")). */
+const { LIMITS, ENUMS, fields } = schemaView(schema);
+
+module.exports = { VERSION, FILE_NAME, DEFAULT_BRANCH, LIMITS, ENUMS, fields, schemaView };

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var compileOrchestratorLog = logger.New("cli:compile_orchestrator")
@@ -51,15 +52,15 @@ func CompileWorkflows(ctx context.Context, config CompileConfig) ([]*workflow.Wo
 		return nil, errors.New("watch mode cannot be used in CI or Copilot coding agent environments")
 	}
 
-	config.defaultGHHost = workflow.GitHubCLIHost()
+	config.defaultGHHost = ghcli.GitHubCLIHost()
 	if os.Getenv("GH_HOST") == "" { //nolint:osgetenvlibrary
 		if detectedHost := getHostFromOriginRemote(); detectedHost != "github.com" && detectedHost != "" {
 			compileOrchestratorLog.Printf("Auto-detected GHES host from git remote: %s", detectedHost)
 			config.defaultGHHost = detectedHost
-			workflow.SetDefaultGHHost(detectedHost)
+			ghcli.SetDefaultGHHost(detectedHost)
 		} else if detectedHost == "github.com" {
 			config.defaultGHHost = ""
-			workflow.SetDefaultGHHost("")
+			ghcli.SetDefaultGHHost("")
 		}
 	}
 
@@ -201,7 +202,7 @@ func runCompileActionsLock(ctx context.Context) error {
 	}
 
 	compileOrchestratorLog.Print("Running gh actions-lock --no-narrow after compilation")
-	cmd := workflow.ExecGHContext(ctx, "actions-lock", "--no-narrow")
+	cmd := ghcli.ExecGHContext(ctx, "actions-lock", "--no-narrow")
 	cmd.Dir = gitRoot
 	// Keep extension output separate from compile --json results on stdout.
 	cmd.Stdout = os.Stderr

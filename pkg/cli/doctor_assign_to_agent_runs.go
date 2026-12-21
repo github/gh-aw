@@ -18,7 +18,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 const (
@@ -79,7 +79,7 @@ func collectDoctorAssignmentRunEvidence(ctx context.Context, repo, host string, 
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	miner := doctorAssignmentRunMiner{
-		ctx: ctx, repo: repo, host: host, now: time.Now().UTC(), runGH: workflow.RunGHContext,
+		ctx: ctx, repo: repo, host: host, now: time.Now().UTC(), runGH: ghcli.RunGHContext,
 	}
 	for i := range checks {
 		check := &checks[i]
@@ -276,7 +276,7 @@ func (m *doctorAssignmentRunMiner) inspectJob(job JobInfo, evidence DoctorAssign
 }
 
 func runDoctorGHContextLimited(ctx context.Context, maxBytes int, args ...string) ([]byte, bool, error) {
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, false, err

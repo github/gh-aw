@@ -8,7 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/tty"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	runBootstrapGHContext   = workflow.RunGHContext
+	runBootstrapGHContext   = ghcli.RunGHContext
 	bootstrapIsInteractive  = tty.IsStderrTerminal
 	bootstrapUpsertVariable = func(_ context.Context, repo, name, value string) error {
 		return upsertBootstrapRepoVariable(repo, name, value)

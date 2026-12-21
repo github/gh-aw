@@ -55,13 +55,12 @@ steps:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { execFileSync } = require("node:child_process");
         const actions = path.join(process.env.RUNNER_TEMP, "gh-aw/actions");
-        const cli = path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw");
+        const { showSnapshot, stagePlan } = require(path.join(actions, "work_queue_scripts.cjs"));
         const { buildCodeScanningPlan, listOpenPullFiles } = require(path.join(actions, "code_scanning_portfolio.cjs"));
         const alerts = await github.paginate(github.rest.codeScanning.listAlertsForRepo, { ...context.repo, state: "open", per_page: 100 });
         const pulls = await listOpenPullFiles(github, context.repo);
-        const queue = JSON.parse(execFileSync(cli, ["work-queue", "snapshot", "show"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
+        const queue = showSnapshot();
         const plan = buildCodeScanningPlan({
           alerts,
           pulls,
@@ -71,7 +70,7 @@ steps:
         });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/code-scanning-plan.json", JSON.stringify(plan));
-        execFileSync(cli, ["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/code-scanning-plan.json"], { encoding: "utf8" });
+        stagePlan("/tmp/gh-aw/agent/code-scanning-plan.json");
         core.info(`Code scanning: ${plan.open_alerts} open alert(s), ${plan.covered.length} covered by open pull requests, ${plan.admitted} new cluster(s), ${plan.nodes.length} node(s) staged`);
 timeout-minutes: 15
 strict: true

@@ -15,13 +15,13 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var gitLog = logger.New("cli:git")
 
 func init() {
-	workflow.SetOriginRemoteHostDetector(getHostFromOriginRemote)
+	ghcli.SetOriginRemoteHostDetector(getHostFromOriginRemote)
 }
 
 // isSafeGitRevisionArg reports whether ref cannot be misinterpreted as a git

@@ -88,23 +88,6 @@ func TestMaintenanceWorkflowQuotesCompileGitHubToken(t *testing.T) {
 	require.Equal(t, token, got)
 }
 
-func TestMaintenanceWorkflowDisabledManualJobsAcceptedByConfig(t *testing.T) {
-	for _, job := range []string{
-		"run_operation", "cleanup-cache-memory", "update_pull_request_branches",
-		"apply_safe_outputs", "create_labels", "activity_report",
-		"forecast_report", "close_agentic_workflows_issues", "validate_workflows",
-	} {
-		t.Run(job, func(t *testing.T) {
-			config := &MaintenanceConfig{DisabledJobs: []string{job}}
-			require.NoError(t, validateRepoConfigValues(&RepoConfig{Maintenance: config}))
-			require.True(t, config.IsJobDisabled(job))
-		})
-	}
-	require.ErrorContains(t, validateRepoConfigValues(&RepoConfig{
-		Maintenance: &MaintenanceConfig{DisabledJobs: []string{"validate"}},
-	}), `unrecognized maintenance.disabled_jobs entry "validate"`)
-}
-
 func TestMaintenanceWorkflowOptionalCacheCleanup(t *testing.T) {
 	opts := buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-slim",

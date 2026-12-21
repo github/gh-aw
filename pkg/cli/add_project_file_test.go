@@ -66,6 +66,7 @@ func TestMergeProjectJSONPreservesLargeNumbers(t *testing.T) {
 
 func TestMergeProjectFileWithTracking(t *testing.T) {
 	gitRoot := t.TempDir()
+	t.Setenv("TMPDIR", filepath.Join(gitRoot, "missing"))
 	destFile := filepath.Join(gitRoot, workflow.RepoConfigFileName)
 	require.NoError(t, os.MkdirAll(filepath.Dir(destFile), 0o755))
 	require.NoError(t, os.WriteFile(destFile, []byte("{\"utc\":\"-08:00\",\"help_command\":true}\n"), 0o644))
@@ -100,6 +101,16 @@ func TestMergeProjectFileWithTrackingDoesNotModifyCreatedFile(t *testing.T) {
 		Content: []byte(`{"utc":"+01:00"}`),
 	}
 	require.NoError(t, mergeProjectFileWithTracking(resolved, tracker, gitRoot))
+	assert.Empty(t, tracker.ModifiedFiles)
+}
+
+func TestMergeProjectFileRejectsInvalidSettingsBeforeCreation(t *testing.T) {
+	gitRoot := t.TempDir()
+	tracker := NewFileTracker()
+	err := mergeProjectFile(gitRoot, "aw.json", []byte(`{"gh_aw_version":"invalid"}`), tracker)
+	require.ErrorIs(t, err, workflow.ErrCompilerVersion)
+	assert.NoDirExists(t, filepath.Dir(filepath.Join(gitRoot, workflow.RepoConfigFileName)))
+	assert.Empty(t, tracker.CreatedFiles)
 	assert.Empty(t, tracker.ModifiedFiles)
 }
 

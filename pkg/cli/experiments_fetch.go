@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 type evalResultRecord struct {
@@ -227,7 +228,7 @@ func loadRemoteExperimentConfigs(repoOverride, experimentName string) experiment
 			experimentsLog.Printf("Rejecting remote workflow path %q: %v", apiPath, err)
 			continue
 		}
-		cmd := workflow.ExecGH(args...)
+		cmd := ghcli.ExecGH(args...)
 		out, err := cmd.Output()
 		if err != nil {
 			continue
@@ -297,7 +298,7 @@ func findRemoteWorkflowFilenameForExperiment(repoOverride, experimentName string
 		experimentsLog.Printf("Rejecting remote workflow listing endpoint: %v", err)
 		return ""
 	}
-	cmd := workflow.ExecGH(args...)
+	cmd := ghcli.ExecGH(args...)
 	out, err := cmd.Output()
 	if err != nil {
 		experimentsLog.Printf("Failed to list remote workflow files from %s: %v", repoOverride, err)
@@ -425,7 +426,7 @@ func fetchRemoteExperiments(repoOverride string) ([]ExperimentInfo, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid remote branches endpoint: %w", err)
 		}
-		cmd := workflow.ExecGH(args...)
+		cmd := ghcli.ExecGH(args...)
 		output, err := cmd.Output()
 		if err != nil {
 			var exitErr *exec.ExitError
@@ -490,7 +491,7 @@ func fetchRemoteExperimentDetails(repoOverride, branchName, workflowID string) (
 	if err != nil {
 		return nil, fmt.Errorf("invalid experiment branch endpoint: %w", err)
 	}
-	checkCmd := workflow.ExecGH(checkArgs...)
+	checkCmd := ghcli.ExecGH(checkArgs...)
 	if _, err := checkCmd.Output(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {

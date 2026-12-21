@@ -827,7 +827,7 @@ safe-outputs:
         - .cursor/                # allow updates to the .cursor/ directory
 ```
 
-`exclude` entries match by **basename** (for example, `AGENTS.md`) or **path prefix** (for example, `.agents/`). To exclude only an exact repository path, start the entry with `/`. For example, `"/pyproject.toml"` allows the root file while `lib/foo/pyproject.toml` stays protected. Rooted entries also support globs, such as `"/.changeset/*.md"`. A dot-folder prefix such as `.cursor/` also opts that directory out of the top-level dot-folder rule. The remaining protected files still enforce the policy.
+`exclude` entries match by **basename** (for example, `AGENTS.md`) or **path prefix** (for example, `.agents/`). To exclude only an exact repository path, start the entry with `/`. For example, `"/pyproject.toml"` allows the root file while `lib/foo/pyproject.toml` stays protected. Rooted entries also support globs, such as `"/.changeset/*.md"`; in these globs, as in branch patterns, `**/` still requires at least one directory, so an exception never widens to the files directly above it. A dot-folder prefix such as `.cursor/` also opts that directory out of the top-level dot-folder rule. The remaining protected files still enforce the policy.
 
 :::tip[Workflows that update top-level Markdown files]
 `CHANGELOG.md` is excluded by default. If your workflow is designed to modify another root-level Markdown file, such as `README.md`, add it to `exclude`:
@@ -910,7 +910,7 @@ safe-outputs:
       - .github/aw/instructions.md  # only this one file may be modified
 ```
 
-Patterns support `*` (any characters except `/`) and `**` (any characters, including `/`):
+Patterns support `*` (any characters except `/`) and `**` (any characters, including `/`). In `allowed-files` and `excluded-files`, a whole `**/` segment matches zero or more directories:
 
 | Pattern | Matches |
 |---------|---------|
@@ -919,7 +919,8 @@ Patterns support `*` (any characters except `/`) and `**` (any characters, inclu
 | `go.*` | `go.mod`, `go.sum`, etc. at the root |
 | `.github/**` | All files under `.github/` at any depth |
 | `.github/workflows/*.yml` | Only YAML files directly in `.github/workflows/` |
-| `**/package.json` | `package.json` at any path depth |
+| `**/package.json` | `package.json` at any path depth, including the root |
+| `src/**/*.go` | Go files directly in `src/` and in any subdirectory |
 
 > [!NOTE]
 > When `allowed-files` is not set, only the `protected-files` policy applies, and all non-protected files are permitted.

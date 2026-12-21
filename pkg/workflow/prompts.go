@@ -131,15 +131,5 @@ func (c *compilerInputs) hasCommentRelatedTriggers(data *WorkflowData) bool {
 		return false
 	}
 
-	// Check for comment-related event types in the "on" configuration
-	commentEvents := []string{"issue_comment", "pull_request_review_comment", "pull_request_review"}
-	for _, event := range commentEvents {
-		if strings.Contains(data.Triggers.YAML, event) {
-			promptsLog.Printf("Found comment-related event trigger: %s", event)
-			return true
-		}
-	}
-
-	promptsLog.Print("No comment-related triggers found")
-	return false
+	return onSectionHasAnyTrigger(data.Triggers.YAML, "issue_comment", "pull_request_review_comment", "pull_request_review")
 }

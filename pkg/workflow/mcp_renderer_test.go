@@ -237,13 +237,10 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 		if !strings.Contains(rendered, `"work_queue_read"`) {
 			t.Fatalf("expected the read tool to be exposed: %s", rendered)
 		}
-		for _, field := range []string{`"container": "alpine:latest"`, `"entrypoint": "${RUNNER_TEMP}/gh-aw/gh-aw"`, `"entrypointArgs": ["work-queue", "mcp-server"]`} {
+		for _, field := range []string{`"container": "ghcr.io/github/gh-aw-node`, `"entrypoint": "node"`, `"entrypointArgs": ["${RUNNER_TEMP}/gh-aw/actions/work_queue_mcp_server.cjs"]`} {
 			if !strings.Contains(rendered, field) {
-				t.Fatalf("expected the queue MCP server to run the mounted gh-aw binary (%s): %s", field, rendered)
+				t.Fatalf("expected the queue MCP server to run the Node server script (%s): %s", field, rendered)
 			}
-		}
-		if strings.Contains(rendered, ".cjs") || strings.Contains(rendered, "gh-aw-node") {
-			t.Fatalf("queue MCP server must not run the Node server: %s", rendered)
 		}
 		if !strings.Contains(rendered, constants.WorkQueueSnapshotMount) {
 			t.Fatalf("expected a read-only snapshot mount: %s", rendered)
@@ -267,9 +264,9 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 		if !strings.Contains(rendered, "[mcp_servers.work-queue]") {
 			t.Fatalf("expected work-queue MCP server: %s", rendered)
 		}
-		for _, field := range []string{`container = "alpine:latest"`, `entrypoint = "${RUNNER_TEMP}/gh-aw/gh-aw"`, `entrypointArgs = ["work-queue", "mcp-server"]`} {
+		for _, field := range []string{`container = "ghcr.io/github/gh-aw-node`, `entrypoint = "node"`, `entrypointArgs = ["${RUNNER_TEMP}/gh-aw/actions/work_queue_mcp_server.cjs"]`} {
 			if !strings.Contains(rendered, field) {
-				t.Fatalf("expected the queue MCP server to run the mounted gh-aw binary (%s): %s", field, rendered)
+				t.Fatalf("expected the queue MCP server to run the Node server script (%s): %s", field, rendered)
 			}
 		}
 		if !strings.Contains(rendered, constants.WorkQueueSnapshotMount) {
@@ -285,28 +282,6 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 			t.Fatalf("queue MCP must not receive Git credentials or workspace mounts: %s", rendered)
 		}
 	})
-}
-
-// The safe-outputs queue client runs the gh-aw binary for work-queue RPCs
-// (request_continuation, report_incomplete); without the mount it fails ENOENT.
-func TestRenderSafeOutputsMCPMountsWorkQueueCLI(t *testing.T) {
-	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: &SafeOutputsConfig{}}
-	plain := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
-	for _, options := range []MCPRendererOptions{{Format: "json", IncludeCopilotFields: true, IsLast: true}, {Format: "toml"}} {
-		t.Run(options.Format, func(t *testing.T) {
-			render := func(data *WorkflowData) string {
-				var output strings.Builder
-				NewMCPConfigRenderer(options).RenderSafeOutputsMCP(&output, data)
-				return output.String()
-			}
-			if rendered := render(worker); !strings.Contains(rendered, workQueueCLIMount) {
-				t.Fatalf("work-queue safe-outputs server must mount the gh-aw binary: %s", rendered)
-			}
-			if rendered := render(plain); strings.Contains(rendered, workQueueCLIMount) {
-				t.Fatalf("safe-outputs server without a work queue must not mount the gh-aw binary: %s", rendered)
-			}
-		})
-	}
 }
 
 func TestRenderWorkQueueMCPGuardPolicies(t *testing.T) {

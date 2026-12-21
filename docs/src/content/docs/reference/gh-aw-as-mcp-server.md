@@ -5,9 +5,9 @@ sidebar:
   order: 400
 ---
 
-The `gh aw mcp-server` command exposes GitHub Agentic Workflows CLI commands as MCP tools, allowing chat systems and workflows to manage agentic workflows programmatically.
+The `gh aw mcp-server` command exposes GitHub Agentic Workflows CLI commands as MCP tools, so chat systems and workflows can manage agentic workflows programmatically.
 
-Tool options are selected through named MCP parameters, not CLI flags embedded in workflow names, workflow specifications, or run IDs/URLs. Except for the `logs` tool's `workflow_name`, positional values beginning with `-` return an invalid-parameters error before the command executes. The `logs` tool passes workflow names unchanged after a CLI `--` boundary, so names such as `-nightly` remain valid and cannot override options. For a local workflow file whose name begins with `-`, use a relative path such as `./-workflow.md`.
+Tool options are passed as named MCP parameters, never as CLI flags embedded in workflow names, specifications, or run IDs/URLs. Positional values starting with `-` return an invalid-parameters error before the command runs, except the `logs` tool's `workflow_name`, which is passed after a CLI `--` so names such as `-nightly` cannot act as options. For a local workflow file whose name begins with `-`, use a path such as `./-workflow.md`.
 
 Start the server:
 
@@ -15,7 +15,7 @@ Start the server:
 gh aw mcp-server
 ```
 
-Or configure for any Model Context Protocol (MCP) host:
+Or configure it for any Model Context Protocol (MCP) host:
 
 ```yaml wrap
 command: gh
@@ -24,20 +24,20 @@ args: [aw, mcp-server]
 
 ## Configuration Options
 
-The `compile` tool uses a dedicated read-only mode with `--no-emit --no-check-update` by default: it validates workflows without modifying files, including lock files, diagnostic YAML, action pins, import caches, temporary includes, or `.gitattributes`. Remote imports and body-level includes, including nested includes, must already be cached; missing entries produce a validation error instead of downloading files. Container validation only inspects local Docker images and reports missing images without pulling them. Validation uses the newly generated YAML, not stale lock-file contents. Fixes, dry-run compilation, and external scanners require write tools.
+The `compile` tool runs read-only by default (`--no-emit --no-check-update`). It writes no lock files, diagnostic YAML, action pins, import caches, temporary includes, or `.gitattributes`, and it validates freshly generated YAML rather than stale lock files. Remote imports and body-level includes (including nested ones) must already be cached; missing entries are validation errors, not downloads. Container validation inspects only local Docker images and never pulls them. Fixes, dry-run compilation, and external scanners require write tools.
 
-This stronger MCP mode is separate from ordinary CLI `compile --no-emit` and `validate`, which can still populate import caches. Read-only compilation is not an offline guarantee: resolving an import's branch or tag to its current SHA can require network access.
+This is not an offline guarantee: resolving a branch or tag to its current SHA can still need network access. It also differs from CLI `compile --no-emit` and `validate`, which can populate import caches.
 
-Workflow-writing tools (`add`, `update`, and `fix`) are disabled by default. The operator can enable them and allow compilation to write files at server startup for trusted clients and workflow sources:
+Workflow-writing tools (`add`, `update`, and `fix`) are disabled by default. For trusted clients and workflow sources, the operator can enable them, and let compilation write files, at server startup:
 
 ```bash wrap
 gh aw mcp-server --allow-write-tools
 ```
 
 > [!WARNING]
-> This opt-in permits workflow modifications and compiler scanner execution. MCP callers cannot enable it through tool arguments. Repository write access alone does not enable these tools, and disabling actor validation does not bypass this gate.
+> This permits workflow modifications and compiler scanner execution. MCP callers cannot enable it through tool arguments. Repository write access and disabling actor validation do not bypass it.
 
-The `mcp-inspect` tool only lists configuration. It never starts workflow-declared commands or containers, connects to configured HTTP endpoints, or checks secrets, even when `--allow-write-tools` is enabled. Live discovery remains available through `gh aw mcp inspect <workflow>` invoked directly by the operator after reviewing and trusting the workflow's commands, packages, container images, and endpoints.
+`mcp-inspect` only lists configuration. It never starts workflow-declared commands or containers, connects to HTTP endpoints, or checks secrets, even with `--allow-write-tools`. For live discovery, run `gh aw mcp inspect <workflow>` yourself after reviewing the workflow's commands, packages, images, and endpoints.
 
 Use `--port` to run over HTTP/SSE:
 
@@ -51,27 +51,27 @@ Use `--validate-actor` to require repository permission checks before exposing l
 gh aw mcp-server --validate-actor
 ```
 
-When validation is enabled, `logs`, `audit`, `audit-diff`, and enabled workflow-writing tools require write, maintain, or admin access. The server reads `GITHUB_ACTOR` and `GITHUB_REPOSITORY`, caches permission results in memory for 1 hour, and never falls back to open access if `GITHUB_ACTOR` is missing. Both the startup capability gate and actor checks apply to stdio and HTTP/SSE transports.
+With validation enabled, `logs`, `audit`, `audit-diff`, and enabled workflow-writing tools require write, maintain, or admin access. The server reads `GITHUB_ACTOR` and `GITHUB_REPOSITORY`, caches permission results in memory for 1 hour, and never falls back to open access when `GITHUB_ACTOR` is missing. Startup gates and actor checks apply to both stdio and HTTP/SSE.
 
 > [!WARNING]
-> With `--validate-actor`, privileged tools remain mounted, but `logs`, `audit`, and `audit-diff` return permission-denied errors until `GITHUB_ACTOR` is provided.
+> With `--validate-actor`, privileged tools stay mounted, but `logs`, `audit`, and `audit-diff` return permission-denied errors until `GITHUB_ACTOR` is set.
 
 > [!NOTE]
-> The permission cache is in-memory only. Restarting `gh aw mcp-server` clears it immediately, and there is no manual cache-flush command.
+> The permission cache is in-memory only. Restarting `gh aw mcp-server` clears it; there is no manual flush command.
 
 ## Configuring with GitHub Copilot Agent
 
-Configure GitHub Copilot Agent to use gh-aw MCP server:
+Configure GitHub Copilot Agent to use the gh-aw MCP server:
 
 ```bash wrap
 gh aw init --engine copilot
 ```
 
-This creates `.github/workflows/copilot-setup-steps.yml` that sets up Go, GitHub CLI, and gh-aw extension before agent sessions start, making workflow management tools available to the agent. Plain `gh aw init` does not enable MCP integration; `--engine copilot` is required.
+This creates `.github/workflows/copilot-setup-steps.yml`, which installs Go, the GitHub CLI, and the gh-aw extension before agent sessions start. Plain `gh aw init` does not enable MCP integration; `--engine copilot` is required.
 
 ## Configuring with Copilot CLI
 
-To add the MCP server in the interactive Copilot CLI session, start `copilot` and run:
+In an interactive Copilot CLI session, start `copilot` and run:
 
 ```text
 /mcp add github-agentic-workflows gh aw mcp-server
@@ -79,15 +79,9 @@ To add the MCP server in the interactive Copilot CLI session, start `copilot` an
 
 ## Configuring with VS Code
 
-Run the following command to configure the MCP server for VS Code Copilot Chat:
+The same `gh aw init --engine copilot` command also creates `.github/mcp.json` for VS Code Copilot Chat. Add `--no-mcp` to skip both generated files.
 
-```bash wrap
-gh aw init --engine copilot
-```
-
-This creates `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml`. Add `--no-mcp` to skip creating both files.
-
-Alternatively, create `.github/mcp.json` manually:
+To write `.github/mcp.json` manually instead:
 
 ```json wrap
 {
@@ -106,7 +100,7 @@ Reload VS Code after making changes.
 
 ## Configuring with Docker
 
-If `gh` is not installed locally, use the `ghcr.io/github/gh-aw` Docker image. The image ships with the GitHub CLI, gh-aw, and native ShellCheck pre-installed and uses `mcp-server` as the default command. Strict dry-run compilation keeps ShellCheck validation enabled without requiring Docker-in-Docker; missing required scanners remain errors.
+Without a local `gh`, use the `ghcr.io/github/gh-aw` image. It bundles the GitHub CLI, gh-aw, and native ShellCheck, and defaults to `mcp-server`. Strict dry-run compilation keeps ShellCheck validation enabled without requiring Docker-in-Docker; missing required scanners remain errors.
 
 ```json wrap
 {
@@ -121,7 +115,7 @@ If `gh` is not installed locally, use the `ghcr.io/github/gh-aw` Docker image. T
 }
 ```
 
-Pass your GitHub token via the `GITHUB_TOKEN` environment variable. Add `--validate-actor` to the `args` array to enforce permission checks based on `GITHUB_ACTOR`.
+Pass `GITHUB_TOKEN` as an environment variable. Add `--validate-actor` to `args` to enforce permission checks based on `GITHUB_ACTOR`.
 
 ## Available Tools
 
@@ -130,9 +124,9 @@ The MCP server exposes these workflow-management tools:
 | Tool | Purpose | Key options | Returns |
 | --- | --- | --- | --- |
 | `status` | Show workflow and compiled-file status. | `pattern`, `jq` | JSON array with `workflow`, `agent`, `compiled`, `status`, `time_remaining`. |
-| `health` | Read workflow health, success rates, execution trends, and revision-aware recovery evidence. | `workflow_name`, `days`, `start_date`, `end_date`, `threshold`, `repo`, `logs_dir` | JSON summary for all workflows or a detailed report for one workflow. |
+| `health` | Read workflow health, success rates, execution trends, and revision-aware recovery evidence. | `workflow_name`, `days`, `start_date`, `end_date`, `threshold`, `repo`, `logs_dir` | JSON summary, or a detailed report for one workflow. |
 | `compile` | Compile Markdown workflows to GitHub Actions YAML with optional static analysis. | `workflows`, `strict`, `fix`, `zizmor`, `poutine`, `actionlint`, `grant`, `jq` | JSON array with `workflow`, `valid`, `errors`, `warnings`, `compiled_file`. |
-| `logs` | Download and analyze workflow logs with timeout and token guardrails. | `workflow_name`, `count`, `start_date`, `end_date`, `engine`, `firewall`, `no_firewall`, `branch`, `after_run_id`, `before_run_id`, `artifacts`, `timeout`, `max_tokens`, `jq` | JSON envelope with the collected report's `file_path` and collection state; continuation parameters are included when available. |
+| `logs` | Download and analyze workflow logs with timeout and token guardrails. | `workflow_name`, `count`, `start_date`, `end_date`, `engine`, `firewall`, `no_firewall`, `branch`, `after_run_id`, `before_run_id`, `artifacts`, `timeout`, `max_tokens`, `jq` | JSON envelope with `file_path`, collection state, and continuation parameters when available. |
 | `audit` | Audit one or more workflow runs; with multiple runs, compare each run to the first. | `run_ids_or_urls` (preferred), `run_id`, deprecated `run_id_or_url`, plus `artifacts`, `experiment`, `variant`, `jq` | Single-run JSON audit or multi-run diff JSON. |
 | `checks` | Normalize CI check state for a pull request. | `pr_number`, `repo` | JSON with `state`, `required_state`, `pr_number`, `head_sha`, `check_runs`, `statuses`, `total_count`. |
 | `mcp-inspect` | List MCP server configurations without executing or connecting to servers. | `workflow_file`; `server` and `tool` are unsupported and return an error. | Formatted configuration listing. |
@@ -141,44 +135,38 @@ The MCP server exposes these workflow-management tools:
 | `update` | Update sourced workflows and check for gh-aw updates. | `workflows`, `major`, `force` | Updated workflow files and version checks. |
 | `fix` | Apply automatic codemod-style fixes. | `workflows`, `write`, `list_codemods` | Dry-run or written fixes. |
 
-Workflow and run positional parameters must not start with `-`; use the tool's named parameters for options. For a local workflow filename beginning with `-`, supply a path prefixed with `./`. The `add` tool's `name` is a filename without an extension, not a path: `/`, `\`, and `..` are rejected. Workflow destinations must remain within the selected workflow directory, including when existing files are symlinks.
+The `add` tool's `name` is a filename without an extension, not a path: `/`, `\`, and `..` are rejected. Workflow destinations must stay within the selected workflow directory, including when existing files are symlinks.
 
-The read-only `health` tool is available without `--allow-write-tools` or actor validation. It uses the server's GitHub credentials to read a bounded current-revision sample. `days` accepts 7, 30, or 90 (default 7) and is mutually exclusive with `start_date`. Date parameters accept UTC dates, RFC3339 timestamps, or relative times such as `-24h`. `threshold` defaults to 80 percent. Failure clusters and sub-agent failures use the existing `logs_dir` cache only; the tool does not download artifacts or modify cached logs.
+`health` needs neither `--allow-write-tools` nor actor validation. It queries GitHub API metadata for a bounded current-revision sample using the server's GitHub credentials. `days` accepts 7, 30, or 90 (default 7) and cannot be combined with `start_date`. Dates accept UTC dates, RFC3339 timestamps, or relative times such as `-24h`. `threshold` defaults to 80 percent. Failure clusters reuse Jobs API observations and compatible evidence from the existing `logs_dir` cache; sub-agent failures require cached usage. No artifacts are downloaded.
 
 > [!NOTE]
-> The `actionlint`, `zizmor`, `poutine`, `syft`, `grype`, and `grant` scanners used by `compile` use pinned Docker images by default. To explicitly trust compatible local binaries on `PATH`, set `GH_AW_TRUST_LOCAL_SCANNERS=true` in the environment running the MCP server. See [Compilation Commands](/gh-aw/reference/compilation-process/#compilation-commands) for minimum versions. Docker-based scanners pull images on first use. If you see a "Docker images are being downloaded" message, wait 15–30 seconds and retry.
+> The `actionlint`, `zizmor`, `poutine`, `syft`, `grype`, and `grant` scanners used by `compile` run from pinned Docker images by default. To use compatible local binaries on `PATH` instead, set `GH_AW_TRUST_LOCAL_SCANNERS=true` for the MCP server; see [Compilation Commands](/gh-aw/reference/compilation-process/#compilation-commands) for minimum versions. Docker scanners pull images on first use; if you see "Docker images are being downloaded", wait 15–30 seconds and retry.
 
-For `audit`, each run identifier may be a numeric run ID, a run URL, a job URL, or a job URL with a step anchor such as `https://github.com/owner/repo/actions/runs/123/job/456#step:7:1`.
+For `audit`, each run identifier can be a run ID, a run URL, a job URL, or a job URL with a step anchor such as `https://github.com/owner/repo/actions/runs/123/job/456#step:7:1`.
 
-The MCP `logs` response returns a `file_path` to the collected report. Truncated discovery sets `partial: true` and preserves either `continuation` or the per-target `continuations` array. Resume each target using its repository and all cursor parameters, including `end_date` and `before_run_id`. Episode evidence gaps also set `partial: true`, but may have no resumable cursor. For episode reports, `coverage_status` is `partial` or `unknown`, and `coverage_reasons` summarizes recorded gaps. An unknown status does not establish complete membership; the report retains per-episode coverage and `episode_retrieval` bounds, counters, stop reasons, and issues.
+`logs` returns a `file_path` to the collected report. Truncated discovery sets `partial: true` and preserves either `continuation` or the per-target `continuations` array; resume each target with its repository and all cursor parameters, including `end_date` and `before_run_id`. Episode evidence gaps also set `partial: true` but may lack a resumable cursor. For episode reports, `coverage_status` is `partial` or `unknown`, and `coverage_reasons` summarizes gaps. `unknown` does not prove complete membership; per-episode coverage and `episode_retrieval` bounds are still reported.
 
-`file_path` refers to a temporary local report. On Linux and macOS, each server process creates a private `0700` directory and `0600` report files. The built-in containerized backend shares reports with the agent through `/tmp/gh-aw`; both processes must use the same UID. Read reports while the server is running: graceful shutdown removes its report files, and a restarted server generates new paths. The legacy `/tmp/gh-aw/logs-cache/` cache is neither read nor migrated.
+`file_path` points to a temporary local report. On Linux and macOS, each server process creates a private `0700` directory with `0600` report files. The built-in containerized backend shares reports through `/tmp/gh-aw`, so both processes must run as the same UID. Read reports while the server runs: graceful shutdown removes them, and restarts generate new paths. The legacy `/tmp/gh-aw/logs-cache/` cache is neither read nor migrated.
 
-Report-storage failures, including failed checks when an existing report is reused, are returned in the JSON `message` field without `file_path`; the MCP tool still returns a successful text result. When reusing an existing content-addressed report, the cache checks that report's privacy properties and digest before returning its path. These checks do not validate subsequent client reads. On unsupported platforms, including Windows, the message identifies that private report storage is unsupported.
+Report-storage failures, including failed checks on a reused report, appear in the JSON `message` field without `file_path`, and the tool still returns a successful text result. Reused reports are checked for privacy properties and digest before their path is returned, but later client reads are not validated. On unsupported platforms, including Windows, the message says private report storage is unsupported.
 
-Cursor fields and optional episode coverage sections are decoded independently: malformed episode data does not discard valid cursors. Malformed report JSON exposes `coverage_status: "unknown"` with an `invalid_report_json` reason instead of an empty success state; malformed sections have section-specific `invalid_*` reasons. Any usable evidence of partial collection remains partial even when another section cannot be decoded. Parse uncertainty alone does not set `partial: true`, and neither unknown state nor the absence of a cursor proves completeness. The envelope does not change cached report bytes or access controls.
+Cursor fields and episode coverage sections decode independently, so malformed episode data does not discard valid cursors. Malformed report JSON yields `coverage_status: "unknown"` with reason `invalid_report_json`, never an empty success; malformed sections get `invalid_*` reasons. Usable evidence of partial collection stays partial. Parse uncertainty alone does not set `partial: true`, and neither an unknown status nor a missing cursor proves completeness. The envelope does not alter cached report bytes or access controls.
 
-The MCP `compile` and `audit` tools reserve five seconds before the caller's deadline, or use a 55-second budget when no deadline is provided. Timeout responses are tool errors with `partial: true`, `complete: false`, and an `error` naming the timed-out `stage`, including `subprocess_slot` when waiting for capacity. Compile timeout envelopes include available structured `partial_results`, including completed workflows captured before later compiler or scanner stages stall. Subprocess diagnostics are withheld from timeout envelopes because they may contain sensitive or untrusted output. Docker image probes remain request-bound, while started pulls have a separate bounded lifetime. Audit pipe-drain timeouts preserve any decoded report under `partial_results`. Concurrent calls do not share diagnostic buffers.
+`compile` and `audit` reserve five seconds before the caller's deadline, or use a 55-second budget when none is given. Timeouts return tool errors with `partial: true`, `complete: false`, and an `error` naming the timed-out `stage` (`subprocess_slot` while waiting for capacity). Compile timeouts include any structured `partial_results`, such as workflows finished before a later stage stalled. Subprocess diagnostics are withheld because they may contain sensitive or untrusted output. Docker image probes are bound to the request; started pulls have their own bounded lifetime. Audit pipe-drain timeouts keep any decoded report under `partial_results`.
 
-Audit timeout envelopes include recovery `suggestions`. When available, `partial_results` contains single-run metadata and collected analysis results; it is not a complete audit report and is never stored as a full-audit cache entry. Retry the same audit to reuse downloaded artifacts, or narrow `artifacts`. CLI callers can set a separate duration with `gh aw audit <run-id> --json --timeout 50s`; timeout still exits unsuccessfully while returning available single-run data.
+Audit timeouts include recovery `suggestions`. `partial_results` holds single-run metadata and collected analysis, but it is not a complete audit report and is never cached as one. Retry the same audit to reuse downloaded artifacts, or narrow `artifacts`. CLI callers can set their own limit with `gh aw audit <run-id> --json --timeout 50s`; a timeout still exits unsuccessfully but returns the available single-run data.
 
-To reduce work within the request deadline, MCP dry-run compilation uses cached
-observed-model inventory instead of downloading workflow logs to refresh it;
-configured models still require that inventory to be available.
-Single-run MCP audits skip optional baseline discovery. Use
-[`gh aw audit <run-id>`](/gh-aw/reference/audit/) from the CLI when a comparison
-with an earlier run is needed; explicit multi-run MCP audits still compare the
-supplied runs.
+To stay within the deadline, MCP dry-run compilation uses the cached observed-model inventory instead of downloading logs; configured models still need that inventory. Single-run MCP audits skip baseline discovery. For a comparison with an earlier run, use [`gh aw audit <run-id>`](/gh-aw/reference/audit/) from the CLI. Multi-run MCP audits still compare the runs supplied.
 
-If `compile` fails before producing JSON, its fallback errors prioritize the actionable cause and remediation rather than debug stderr. Each diagnostic is limited to 4 KiB, and the fallback JSON is limited to 48 KiB. Omitted debug output or oversized diagnostics are marked explicitly. If per-workflow errors exceed that budget, the response contains one invalid `scope: "batch"` compile result with the affected workflow count. Structured compiler and scanner results are not subject to this fallback budget. The deprecated `compile` parameter `max_tokens` remains ignored.
+If `compile` fails before producing JSON, errors lead with the actionable cause, not debug stderr. Diagnostics are capped at 4 KiB each and the fallback JSON at 48 KiB; if per-workflow errors exceed that, the response is one invalid `scope: "batch"` result with the affected workflow count. Structured compiler and scanner results are exempt. The deprecated `compile` parameter `max_tokens` is ignored.
 
 For `checks`, normalized states are `success`, `failed`, `pending`, `no_checks`, and `policy_blocked`. Use `required_state` as the authoritative CI verdict when optional third-party deployments are present.
 
-Available `fix` codemods include `timeout-minutes-migration`, `network-firewall-migration`, `mcp-scripts-mode-removal`, and `steps-run-secrets-to-env`.
+Available `fix` codemods include `timeout-minutes-migration`, `network-firewall-migration`, `mcp-scripts-mode-removal`, and `steps-run-secrets-to-env`; `list_codemods` shows the current set.
 
 ### Read-only work queue
 
-The `work-queue` tool requires `operation` and `repo` (`owner/repo`), matching the CLI's explicit repository selection. The optional `branch` defaults to `work-queue`. Git storage uses the server's existing credentials; private repositories require read access. Actor validation for log and audit tools does not gate this tool because its operations are read-only and repository access is already bounded by those Git credentials.
+`work-queue` requires `operation` and `repo` (`owner/repo`); `branch` is optional and defaults to `work-queue`. It reads Git storage with the server's credentials, so private repositories need read access. Actor validation does not gate it, because its operations are read-only and already bounded by those credentials.
 
 | Operation | Options | Returns |
 | --- | --- | --- |

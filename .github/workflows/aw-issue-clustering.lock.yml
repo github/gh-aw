@@ -462,6 +462,9 @@ jobs:
       discussions: read # Read discussions and comments for workflow context.
       issues: read # Read issues and comments for workflow context.
     cache-mode: read
+    concurrency:
+      group: "gh-aw-copilot-${{ github.workflow }}-${{ github.run_id }}"
+      queue: max
     timeout-minutes: 102
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -1503,7 +1506,7 @@ jobs:
             echo "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json" >> "$GITHUB_OUTPUT"
           fi
       - name: Download workflow metadata
-        if: always()
+        if: always() && needs.activation.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

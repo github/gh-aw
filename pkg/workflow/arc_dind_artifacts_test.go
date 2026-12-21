@@ -91,8 +91,8 @@ func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 		Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
 	}
 	detectionData := newDetectionBase(data, "", actionPinServices{})
-	assert.False(t, isFirewallEnabled(data))
-	assert.True(t, isFirewallEnabled(detectionData))
+	assert.False(t, workflowFirewallEnabled(data))
+	assert.True(t, runFirewallEnabled(detectionData))
 	detection := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(detectionData), "")
 	assert.Contains(t, detection, `"${RUNNER_TEMP}/gh-aw/sandbox/agent/detection_harness_retry.json" /tmp/gh-aw/threat-detection/detection_harness_retry.json`)
 }

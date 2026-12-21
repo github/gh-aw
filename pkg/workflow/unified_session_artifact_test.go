@@ -303,7 +303,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						}
 						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
-						assert.Contains(t, download, "if: always()")
+						assert.Contains(t, download, "if: always() && needs.activation.result != 'skipped'\n")
 						assert.Contains(t, download, "continue-on-error: true")
 						assert.Contains(t, download, "name: "+artifactName+"\n")
 						assert.Contains(t, download, "path: /tmp/gh-aw/")

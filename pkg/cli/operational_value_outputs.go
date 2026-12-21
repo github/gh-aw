@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 type valueOutput struct {
@@ -47,7 +47,7 @@ var valueProducerFooter = regexp.MustCompile(`(?m)^<!-- gh-aw-agentic-workflow: 
 
 func valueGitHubJSON(ctx context.Context, host, endpoint string, target any, fields ...string) error {
 	args := append([]string{"api", "--hostname", host, "--method", "GET", endpoint}, fields...)
-	output, err := valueCommandOutput(workflow.ExecGHContext(ctx, args...), valueCommandLimit)
+	output, err := valueCommandOutput(ghcli.ExecGHContext(ctx, args...), valueCommandLimit)
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

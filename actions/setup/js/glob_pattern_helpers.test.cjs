@@ -1,7 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { globPatternToRegex, parseGlobPatterns, matchesGlobPattern, simpleGlobToRegex, matchesSimpleGlob } from "./glob_pattern_helpers.cjs";
+import { globPatternToRegex, excludePathspecs, parseGlobPatterns, matchesGlobPattern, simpleGlobToRegex, matchesSimpleGlob } from "./glob_pattern_helpers.cjs";
 
 describe("glob_pattern_helpers.cjs", () => {
+  describe("excludePathspecs", () => {
+    it("adds a variant without each whole **/ segment and leaves other patterns alone", () => {
+      expect(excludePathspecs(["*.lock", "dist/**", "docs**/x.md"])).toEqual([":(exclude)*.lock", ":(exclude)dist/**", ":(exclude)docs**/x.md"]);
+      expect(excludePathspecs(["**/*.lock"])).toEqual([":(exclude)**/*.lock", ":(exclude)*.lock"]);
+      expect(excludePathspecs(["a/**/b/**/c"])).toEqual([":(exclude)a/**/b/**/c", ":(exclude)a/**/b/c", ":(exclude)a/b/**/c", ":(exclude)a/b/c"]);
+    });
+
+    it("adds no variant for a trailing **/, which selects no file", () => {
+      expect(excludePathspecs(["src/**/", "**/"])).toEqual([":(exclude)src/**/", ":(exclude)**/"]);
+    });
+
+    it("fails closed instead of expanding more than 64 variants", () => {
+      const segments = (/** @type {number} */ count) => Array.from({ length: count }, (_, index) => `d${index}/**/`).join("") + "x";
+      expect(excludePathspecs([segments(6)])).toHaveLength(64);
+      expect(excludePathspecs([`${segments(6)}/**/`])).toHaveLength(64);
+      expect(() => excludePathspecs([segments(7)])).toThrow(/more than 64 git pathspecs/);
+    });
+  });
+
   describe("globPatternToRegex", () => {
     describe("basic pattern matching", () => {
       it("should match exact filenames without wildcards", () => {
@@ -177,6 +196,36 @@ describe("glob_pattern_helpers.cjs", () => {
         // Test with a simpler pattern for direct match
         const directRegex = globPatternToRegex("data/archive/*.csv");
         expect(directRegex.test("data/archive/metrics.csv")).toBe(true);
+      });
+
+      it("should match a whole **/ segment against zero or more directories with zeroDirectorySegments", () => {
+        const cases = [
+          { pattern: "**/package.json", path: "package.json", match: true },
+          { pattern: "**/package.json", path: "web/package.json", match: true },
+          { pattern: "**/package.json", path: "web/app/package.json", match: true },
+          { pattern: "**/package.json", path: "web/package.json.bak", match: false },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/operator.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/query/native.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/query/a/b/native.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/clix/operator.go", match: false },
+          { pattern: "internal/cli/**/*.go", path: "internal/operator.go", match: false },
+          { pattern: "data/**/archive/*.csv", path: "data/archive/metrics.csv", match: true },
+          { pattern: "data/**/archive/*.csv", path: "data/2024/metrics.csv", match: false },
+          // A ** glued to a name is not a whole segment and keeps requiring the "/".
+          { pattern: "docs**/*.md", path: "docs/a.md", match: true },
+          { pattern: "docs**/*.md", path: "docs-site/a.md", match: true },
+          { pattern: "docs**/*.md", path: "docsfoo.md", match: false },
+        ];
+        for (const { pattern, path, match } of cases) {
+          expect(globPatternToRegex(pattern, { zeroDirectorySegments: true }).test(path), `${pattern} vs ${path}`).toBe(match);
+        }
+      });
+
+      it("should keep requiring a directory for **/ by default, as protection exceptions and branch gates rely on", () => {
+        expect(globPatternToRegex("**/package.json").test("package.json")).toBe(false);
+        expect(globPatternToRegex("**/package.json").test("web/package.json")).toBe(true);
+        expect(globPatternToRegex("release/**/*", { caseSensitive: true }).test("release/x")).toBe(false);
+        expect(globPatternToRegex("release/**/*", { caseSensitive: true }).test("release/1.x/hotfix")).toBe(true);
       });
 
       it("should handle patterns with hyphens and underscores", () => {

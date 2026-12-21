@@ -17,7 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -209,7 +209,7 @@ func validAdvisoryRepo(repo string) bool {
 }
 
 func (o advisoryHandoff) resolveFork(ctx context.Context) (advisoryFork, error) {
-	out, err := workflow.RunGHContextWithHost(ctx, "Verifying the private advisory fork", "github.com", "api", "--hostname", "github.com",
+	out, err := ghcli.RunGHContextWithHost(ctx, "Verifying the private advisory fork", "github.com", "api", "--hostname", "github.com",
 		o.advisoryAPIPath())
 	if err != nil {
 		return advisoryFork{}, errors.New("could not read the advisory on github.com; verify the repository, advisory ID, and collaborator access")

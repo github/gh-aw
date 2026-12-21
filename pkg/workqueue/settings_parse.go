@@ -43,7 +43,7 @@ func DecodeIssues(raw any) (*IssuesSettings, error) {
 }
 
 // MaxBackoff bounds the producer backoff size and step.
-const MaxBackoff = 4096
+const MaxBackoff = runtimeBackoff
 
 // BackoffConfig is the compiled GH_AW_WORK_QUEUE_BACKOFF of a scheduled producer.
 type BackoffConfig struct {

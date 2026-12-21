@@ -182,6 +182,44 @@ func TestPreActivationSearchPermissions(t *testing.T) {
 	}
 }
 
+func TestInteractionTriggerMembership(t *testing.T) {
+	c := NewCompiler()
+	for _, tc := range []struct {
+		on                   string
+		prompt, guard, trial bool
+	}{
+		{"on: workflow_dispatch # issue_comment:", false, false, false},
+		{`on: {workflow_dispatch: {inputs: {issue_comment: {description: "pull_request_review_comment: issues:"}}}}`, false, false, false},
+		{"on: pull_request_review", true, false, false},
+		{"on: [push, pull_request_review_comment]", true, true, false},
+		{`"on": {"issue_comment": null}`, true, true, true},
+		{"on: issues", false, false, true},
+	} {
+		t.Run(tc.on, func(t *testing.T) {
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}}
+			assert.Equal(t, tc.prompt, c.hasCommentRelatedTriggers(data))
+			condition := c.applyPreActivationIfConditionGuards(data, true, "")
+			assert.Equal(t, tc.guard, strings.Contains(condition, "author_association"))
+			assert.Equal(t, tc.trial, hasIssueTrigger(tc.on))
+		})
+	}
+}
+
+func TestTrialIssueDispatchPreservesEvents(t *testing.T) {
+	c := NewCompiler()
+	for _, on := range []string{"on: issues", "on: [issues, push]"} {
+		rendered := c.injectWorkflowDispatchForIssue(on)
+		var doc map[string]map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(rendered), &doc))
+		assert.Contains(t, doc["on"], "issues")
+		if strings.Contains(on, "push") {
+			assert.Contains(t, doc["on"], "push")
+		}
+		assert.Contains(t, doc["on"], "workflow_dispatch")
+		assert.Contains(t, rendered, "issue_number:")
+	}
+}
+
 func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	baseIf := "github.ref == 'refs/heads/main'"
 

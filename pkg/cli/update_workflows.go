@@ -22,6 +22,7 @@ import (
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/contentscan"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var defaultBranchCache sync.Map
@@ -551,7 +552,7 @@ func getRepoDefaultBranch(ctx context.Context, repo string) (string, error) {
 		_, err = client.get(ctx, "/repos/"+repo, &result)
 		output = []byte(result.DefaultBranch)
 	} else {
-		output, err = workflow.RunGHContext(ctx, "Fetching repo info...", "api", "/repos/"+repo, "--jq", ".default_branch")
+		output, err = ghcli.RunGHContext(ctx, "Fetching repo info...", "api", "/repos/"+repo, "--jq", ".default_branch")
 	}
 	if err != nil && errorutil.IsAuthError(err.Error()) {
 		updateLog.Printf("GitHub API auth failed for %s, retrying without token", repo)
@@ -591,7 +592,7 @@ func getLatestBranchCommitInfo(ctx context.Context, repo, branch string) (latest
 	if client := updateGitHubClientFromContext(ctx); client != nil {
 		_, err = client.get(ctx, endpoint, &output)
 	} else {
-		output, err = workflow.RunGHContext(ctx, "Fetching commit info...", "api", endpoint)
+		output, err = ghcli.RunGHContext(ctx, "Fetching commit info...", "api", endpoint)
 	}
 	if err != nil && errorutil.IsAuthError(err.Error()) {
 		updateLog.Printf("GitHub API auth failed for branch %s of %s, retrying without token", branch, repo)
@@ -655,7 +656,7 @@ func defaultWorkflowUpdateDeps() workflowUpdateDeps {
 			if client := updateGitHubClientFromContext(ctx); client != nil {
 				output, err = client.releaseTags(ctx, repo)
 			} else {
-				output, err = workflow.RunGHContext(ctx, "Fetching releases...", "api", "--paginate", endpoint, "--jq", ".[].tag_name")
+				output, err = ghcli.RunGHContext(ctx, "Fetching releases...", "api", "--paginate", endpoint, "--jq", ".[].tag_name")
 			}
 			if err != nil && errorutil.IsAuthError(err.Error()) {
 				updateLog.Printf("GitHub API auth failed for releases of %s, retrying without token", repo)

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -44,10 +43,12 @@ func workQueueBackoffSchedules(source scheduleSource) ([]string, error) {
 // dispatcher run while its backed-off schedule has not fired.
 func (c *compilerInputs) generateWorkQueueBackoffCheck(data *WorkflowData, steps []string) []string {
 	workQueueBackoffLog.Print("Adding work queue backoff check step")
-	steps = append(steps, "      - name: Check work queue backoff\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, "          GH_AW_WORK_QUEUE_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
-	return append(steps, workQueueStepRun("backoff")...)
+	return append(steps, workQueueStep{
+		Name:  "Check work queue backoff",
+		ID:    string(constants.CheckWorkQueueBackoffStepID),
+		Uses:  getCachedActionPinWithPins("actions/github-script", data, c.pinServices()),
+		Token: "${{ secrets.GITHUB_TOKEN }}",
+		Env:   []string{formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env)},
+		Step:  "backoff",
+	}.lines()...)
 }

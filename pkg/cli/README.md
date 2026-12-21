@@ -4,6 +4,8 @@
 
 ## Overview
 
+Use `pkg/workflow/ghcli` directly to run GitHub CLI commands and select the host. The CLI registers the Git origin detector with `ghcli`; commands do not need to import the workflow compiler for GitHub access.
+
 Use `engineconfig.Read` for local declarations. Workflow and secret discovery default to Copilot, but `engineconfig.Names` reports no forecast names for an absent engine. Codemods can locate an authored model with `engineconfig.AutoModelPathFromFrontmatter`; when eligibility depends on includes or imports, resolve the file with the caller's read-only setting and skip edits if resolution fails.
 
 The `cli` package implements all commands exposed through the `gh aw` CLI extension. Each command is implemented as a Cobra command with a dedicated `New*Command()` constructor and a `Run*()` function that encapsulates the testable business logic.
@@ -11,6 +13,8 @@ The `cli` package implements all commands exposed through the `gh aw` CLI extens
 The package is intentionally decomposed into many small files grouped by feature domain (e.g., `compile_*.go`, `audit_*.go`, `run_*.go`, `mcp_*.go`). This structure keeps individual files under 300 lines and promotes independent testing of each sub-domain.
 
 Besides Cobra entry points, the package also exposes reusable helpers for workflow resolution, dependency analysis, PR creation, and run auditing so multiple commands can share the same business logic and tests.
+
+When a command needs both GitHub access and workflow processing, use `pkg/workflow/ghcli` for host selection and requests. For example, audit fetches historical inventory with `ghcli` and uses `workflow` to build the SBOM from the lock file.
 
 All diagnostic output MUST go to `stderr` using `console` formatting helpers. Structured output (JSON, hashes, graphs) goes to `stdout`.
 

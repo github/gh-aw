@@ -262,7 +262,7 @@ func buildWorkflowInfoDownloadSteps(prefix string, pinAction func(string) string
 		ArtifactName: prefix + constants.InfoArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash,
 		StepName:     "Download workflow metadata",
-		IfCondition:  "always()",
+		IfCondition:  conclusionActivationRanCondition,
 	}, pinAction)
 }
 

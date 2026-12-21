@@ -708,6 +708,17 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			description: "job-discriminator works with any engine; fallback to run_id handles scheduled (no-input) runs",
 		},
 		{
+			name: "Deployment status alongside manual dispatch retains agent concurrency",
+			workflowData: &WorkflowData{
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n  deployment_status:"},
+				Engine:   &EngineConfig{ID: "copilot"},
+			},
+			expected: `concurrency:
+  group: "gh-aw-copilot-${{ github.workflow }}"
+  queue: max`,
+			description: "deployment_status is a real event even without a separate status trigger",
+		},
+		{
 			name: "workflow_call default group uses workflow id namespace",
 			workflowData: &WorkflowData{
 				Triggers:   TriggerSummary{YAML: "on:\n  workflow_call:\n    inputs:\n      item:\n        required: false\n        type: string\n  schedule:\n    - cron: '0 0 * * *'"},

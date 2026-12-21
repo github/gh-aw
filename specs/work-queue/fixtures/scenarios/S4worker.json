@@ -1,0 +1,73 @@
+{
+  "scenario": {
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1,\"id\":\"q_0cdccab392459ece83686c0f0a1514299f85e1dc9e67ee12ff2f31cfe78dd2bf\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"parent\",\"payload\":{\"task\":\"parent\"},\"pool\":\"default\",\"priority\":2,\"work_id\":\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:0a8e19ed4d8df6b2cf74694392e257f6abce30fa4580fb03715103e644d49662\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\"]}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"201\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_427cdb1e6b2c1737d5ac56cbcff76c341914cbf7260c1e522a0d1ea9510457d0\",\"operations\":[{\"claim_id\":\"c_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\",\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"a6d4e7e4e29842019dea21276aeec34029f5a3127624003bcb4cb20541c67b4f\"}],\"previous\":\"q_0cdccab392459ece83686c0f0a1514299f85e1dc9e67ee12ff2f31cfe78dd2bf\",\"request\":{\"id\":\"request:1f49e4e4a4f7328cd3f129114f31e568ad85e68a757f4813b10fe70055184a44\",\"kind\":\"dispatch_next\",\"parameters\":{\"concurrency\":16,\"max_claims\":1,\"max_dispatches\":1,\"pool\":\"default\",\"profiles\":{\"worker\":{\"workflow\":\".github/workflows/worker.lock.yml\"}}}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"201\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_049349ef0347e526ff31bcd625f6b42c0cf241f2b66b267993c3d4e2737b3231\",\"operations\":[{\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"100\",\"state\":\"started\"}],\"previous\":\"q_427cdb1e6b2c1737d5ac56cbcff76c341914cbf7260c1e522a0d1ea9510457d0\",\"request\":{\"id\":\"request:20afd31a613986d86e17894ead2796c57a8ddb365ea9e5d1aa7c6e8cf58c80c5\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_37c47bd5ea13716920f1da7782c6266613c6e4b9ccfc27ec3ea39e7d1d757218\",\"operations\":[{\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"100\"}],\"previous\":\"q_049349ef0347e526ff31bcd625f6b42c0cf241f2b66b267993c3d4e2737b3231\",\"request\":{\"id\":\"request:be1890ff8c9412896bec178a07d7ae362d359c02fb1142100f88b285601ff46b\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "args": ["--require-assignment"],
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "worker",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}" } },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:children\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"node_key\":\"child\",\"payload\":{\"task\":\"child\"}},{\"node_key\":\"elsewhere\",\"payload\":{\"task\":\"elsewhere\"},\"pool\":\"default\",\"priority\":1}]},\"version\":6}"
+        },
+        "now": 10000
+      },
+      {
+        "args": ["--require-assignment"],
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_ALLOW_SUBMIT": "false",
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "worker",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}" } },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:disabled\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"node_key\":\"child\",\"payload\":{\"task\":\"child\"}},{\"node_key\":\"elsewhere\",\"payload\":{\"task\":\"elsewhere\"},\"pool\":\"default\",\"priority\":1}]},\"version\":6}"
+        },
+        "now": 20000
+      },
+      {
+        "args": ["--require-assignment"],
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "worker",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}" } },
+        "files": { "intents.jsonl": "{\"intent_id\":\"intent:next\",\"kind\":\"dispatch_next\",\"parameters\":{\"max_claims\":1,\"max_dispatches\":1,\"pool\":\"default\"},\"version\":6}" },
+        "now": 30000
+      },
+      {
+        "args": ["--require-assignment"],
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "worker",
+          "GITHUB_RUN_ID": "101",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_9e5359f8ee2147f4c437d3272cd641fa1ec1dbf38257b5a07741c2519d7d116b_1\"}" } },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:foreign\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"node_key\":\"child\",\"payload\":{\"task\":\"child\"}},{\"node_key\":\"elsewhere\",\"payload\":{\"task\":\"elsewhere\"},\"pool\":\"default\",\"priority\":1}]},\"version\":6}"
+        },
+        "now": 40000
+      }
+    ]
+  },
+  "scope": "control"
+}

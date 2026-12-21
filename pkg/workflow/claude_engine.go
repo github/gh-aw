@@ -64,7 +64,7 @@ func (e *ClaudeEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 }
 
 func (e *ClaudeEngine) UsesWebFetchFallback(data *EngineRun) bool {
-	return e.ResolveLLMProvider(data) == LLMProviderGitHub || isFirewallEnabled(data)
+	return e.ResolveLLMProvider(data) == LLMProviderGitHub || runFirewallEnabled(data)
 }
 
 func (e *ClaudeEngine) GetHostedWebCapabilities(_ *WorkflowData) HostedWebCapabilities {
@@ -220,7 +220,7 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), isFirewallEnabled(workflowData))
+	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
 
@@ -441,7 +441,7 @@ func (e *ClaudeEngine) buildClaudeCommandString(workflowData *EngineRun, claudeA
 // buildClaudeFullCommand wraps the claude command with the AWF firewall wrapper (when enabled)
 // or formats it as a plain bash command (when the firewall is disabled).
 func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCommand string, logFile string, pins actionPinServices) string {
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		// Build AWF command with all configuration.
 		// AWF v0.15.0+ uses chroot mode by default, providing transparent access to host binaries.
 		// AWF with --enable-chroot and --env-all handles most PATH setup natively:
@@ -518,7 +518,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().LLMProvider != "" {
 		env["GH_AW_LLM_PROVIDER_EXPLICIT"] = "1"
 	}
-	if isFirewallEnabled(workflowData) && provider != LLMProviderAnthropic {
+	if runFirewallEnabled(workflowData) && provider != LLMProviderAnthropic {
 		env["ANTHROPIC_BASE_URL"] = llmProviderGatewayBaseURL(provider, workflowData)
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
@@ -540,7 +540,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string
 	}
 	// In sandbox (AWF) mode, set git identity so the first commit succeeds inside the container
 	// and enable AWF /reflect discovery consistently with Copilot, Codex, and Pi.
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		maps.Copy(env, getGitIdentityEnvVars())
 		env["AWF_REFLECT_ENABLED"] = "1"
 	}
@@ -640,7 +640,7 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *EngineRun) {
 	policy := builtinEnginePolicies["claude"]
 	if workflowData.Model() == "" {
 		customHarness := workflowData.EngineConfig() != nil && workflowData.EngineConfig().HarnessScript != ""
-		if claudeModelVar == constants.EnvVarModelAgentClaude && isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
+		if claudeModelVar == constants.EnvVarModelAgentClaude && runFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig() == nil || !workflowData.EngineConfig().ModelCatalogDisabled) &&
 			(!customHarness || len(workflowData.ModelPolicy().Aliases[""]) == 0) {
 			env[claudeModelVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(claudeModelVar, policy.defaultVar)

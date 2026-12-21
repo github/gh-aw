@@ -3,13 +3,41 @@
 package workflow
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/types"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
+	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
+
+func TestMCPServerConfigLegacyStructEncoding(t *testing.T) {
+	decl := types.MCPServerConfig{
+		BaseMCPServerConfig: types.BaseMCPServerConfig{Command: "npx"},
+		Mode:                "stdio",
+		Toolsets:            []string{"issues"},
+		GuardPolicies:       map[string]any{"readonly": true},
+		CustomFields:        map[string]any{"extension": true},
+	}
+	data, err := json.Marshal(decl)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"command":"npx","Mode":"stdio","Toolsets":["issues"],"GuardPolicies":{"readonly":true},"CustomFields":{"extension":true}}`, string(data))
+
+	data, err = yaml.Marshal(decl)
+	require.NoError(t, err)
+	require.YAMLEq(t, `
+basemcpserverconfig:
+  command: npx
+mode: stdio
+toolsets: [issues]
+guard-policies: {readonly: true}
+extension: true`, string(data))
+	var decoded MCPServerConfig
+	require.NoError(t, yaml.Unmarshal(data, &decoded))
+	require.Equal(t, decl, decoded)
+}
 
 func TestGitHubReposScopeUnmarshalYAML(t *testing.T) {
 	tests := []struct {

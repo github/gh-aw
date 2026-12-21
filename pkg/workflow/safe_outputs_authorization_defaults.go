@@ -1,9 +1,7 @@
 package workflow
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -13,27 +11,6 @@ import (
 func ValidateSafeOutputAuthorization(endpoint, audience string) error {
 	_, err := safeoutputs.ParseAuthorization(map[string]any{"endpoint": endpoint, "audience": audience})
 	return err
-}
-
-func parseRepoSafeOutputAuthorization(raw json.RawMessage) (*SafeOutputAuthorization, error) {
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return nil, fmt.Errorf("safe_output_authorization must be true or an endpoint/audience object: %w", err)
-	}
-	if value == true {
-		return &SafeOutputAuthorization{FromEnvironment: true}, nil
-	}
-	if value == nil {
-		return nil, errors.New("safe_output_authorization must be true or an endpoint/audience object")
-	}
-	config, err := safeoutputs.ParseAuthorization(value)
-	if err != nil {
-		return nil, fmt.Errorf("safe_output_authorization: %w", err)
-	}
-	return config, nil
 }
 
 func (c *Compiler) applyRepoSafeOutputAuthorization(data *WorkflowData) error {
