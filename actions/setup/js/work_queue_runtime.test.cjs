@@ -130,6 +130,20 @@ describe("createRuntime", () => {
     expect((await queue.read()).head).toBe("");
     runtime.close();
   });
+
+  it("opens one ledger store for every role and reopens it after close", async () => {
+    const store = Object.assign(new MemoryLedgerStore(), { close: vi.fn() });
+    const openStore = vi.fn(() => store);
+    const runtime = createRuntime({ env: { ...base, GH_TOKEN: "t", GH_AW_WORK_QUEUE_POLICY: JSON.stringify(POLICY) }, core: { info: vi.fn() }, context: { payload: {} }, openStore });
+    expect((await runtime.queue("reconciler").read()).head).toBe("");
+    expect((await runtime.queue("dispatcher").read()).head).toBe("");
+    expect(openStore).toHaveBeenCalledTimes(1);
+    runtime.close();
+    expect(store.close).toHaveBeenCalledTimes(1);
+    runtime.queue("dispatcher");
+    expect(openStore).toHaveBeenCalledTimes(2);
+    runtime.close();
+  });
 });
 
 describe("GitHub calls", () => {

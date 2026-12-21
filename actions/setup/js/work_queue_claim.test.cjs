@@ -1,5 +1,5 @@
 // @ts-check
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,9 @@ const require = createRequire(import.meta.url);
 const claim = require("./work_queue_claim.cjs");
 const { decodeStrict, canonicalValue } = require("./work_queue_codec.cjs");
 const { expectGolden, oracleResult } = require("./work_queue_golden.test_helpers.cjs");
+const { createRuntime } = require("./work_queue_runtime.cjs");
+const { MemoryLedgerStore } = require("./work_queue_memory_store.test_helpers.cjs");
+const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 const ASSIGNMENT = `{"dispatch_id":"d1","claims":[{"handle":"h1","claim_id":"c1","work_id":"w1","work":{"task":"x"},"result_refs":[]}]}`;
 const INBOUND = `{"inputs":{"work_queue_assignment":"{\\"version\\":6,\\"dispatch_id\\":\\"d1\\"}"}}`;
@@ -331,6 +334,38 @@ describe("work_queue_claim artifacts and files", () => {
     await expect(claim.claimAuthorize(stub("open"), { ...request, require_completion: true })).rejects.toMatchObject({ code: "claim_failed", state: "failed", suppressed: true });
     await expect(claim.claimAuthorize(stub("open", { run_id: "8", run_attempt: 1 }), request)).rejects.toMatchObject({ code: "claim_not_authorized", state: "unbound" });
     await expect(claim.claimAuthorize(stub("cancelled"), request)).rejects.toMatchObject({ code: "claim_cancelled", suppressed: true });
+  });
+
+  it("replays the ledger once across a pass's runtimes while the queue head is unchanged", async () => {
+    const queue = workerQueue();
+    const store = new MemoryLedgerStore();
+    store.install(Buffer.from(queue.ledger));
+    const read = vi.spyOn(store, "read");
+    const ledger = { previous: undefined };
+    const env = {
+      ...ENABLED,
+      GITHUB_REPOSITORY: "owner/repo",
+      GITHUB_RUN_ID: "200",
+      GITHUB_RUN_ATTEMPT: "1",
+      GITHUB_WORKFLOW_REF: "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main",
+      GH_TOKEN: "t",
+      GH_AW_WORK_QUEUE_POLICY: JSON.stringify({ version: 6, pending_limit: 10, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 1, max_attempts: 3 } } }),
+    };
+    const request = decodeStrict(JSON.stringify({ assignment: queue.assignment, message: { type: "noop" }, require_completion: false }));
+    const authorize = async () => {
+      const runtime = createRuntime({ env, core: { info() {}, warning() {}, debug() {} }, context: { payload: {} }, getOctokit: () => ({}), openStore: () => store, ledger });
+      try {
+        return await claim.claimAuthorize(runtime, request);
+      } finally {
+        runtime.close();
+      }
+    };
+    expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    expect(read).toHaveBeenCalledTimes(1);
+    store.install(Buffer.from(queue.ledger)); // the head moves; same ledger content
+    expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it("normalizes messages against an explicit scope", () => {
