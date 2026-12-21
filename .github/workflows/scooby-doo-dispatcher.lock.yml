@@ -685,6 +685,9 @@ jobs:
       issues: read # Read issues and comments for workflow context.
       pull-requests: read # Read pull requests and review comments for workflow context.
     cache-mode: read
+    concurrency:
+      group: "gh-aw-pi-${{ github.workflow }}"
+      queue: max
     timeout-minutes: 60
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
