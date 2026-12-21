@@ -483,6 +483,7 @@ function createRuntime({ core = global.core, context = global.context, getOctoki
   const queues = new Map();
   /**
    * The Git ledger store every role's queue shares: a step fetches and verifies the queue history once.
+   * It must hold no per-role or per-actor state; queue(name) passes the actor and options of a role to openQueue.
    * @type {(import("./work_queue_store.cjs").LedgerStore & {close?(): void}) | null}
    */
   let ledgerStore = null;
