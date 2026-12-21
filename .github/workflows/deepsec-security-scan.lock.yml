@@ -1228,7 +1228,7 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'detect_agent_errors.cjs'));
             await main();
-      - name: Configure Git credentials
+      - name: Configure Git credentials after agent execution
         env:
           GH_AW_GIT_REPOSITORY: ${{ github.repository }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
@@ -1262,7 +1262,7 @@ jobs:
           SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
           SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Validate recovery envelopes before upload
+      - name: Validate recovery envelopes for staging uploads
         id: validate_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -1391,7 +1391,7 @@ jobs:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
           GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
-      - name: Validate recovery envelopes before upload
+      - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -2023,7 +2023,7 @@ jobs:
             const state = validate(process.env.GH_AW_CHECKOUT_STATE);
             core.setOutput('state', state);
             core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);
-      - name: Checkout ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].repository }} into ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].path }}
+      - name: Checkout recorded repository (0)
         continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != '')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
