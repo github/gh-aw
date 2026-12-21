@@ -111,6 +111,22 @@ type findWorkflowFileResult struct {
 	ymlExists  bool
 }
 
+// toolSource resolves which workflow file should be used to build a dynamic safe-output tool.
+// Priority: .lock.yml > .yml > .md. For .md sources the compiled extension is always .lock.yml
+// and useMD is true so callers extract inputs from the markdown frontmatter.
+// found is false when none of the files exist.
+func (r *findWorkflowFileResult) toolSource() (path, extension string, useMD, found bool) {
+	switch {
+	case r.lockExists:
+		return r.lockPath, ".lock.yml", false, true
+	case r.ymlExists:
+		return r.ymlPath, filepath.Ext(r.ymlPath), false, true
+	case r.mdExists:
+		return r.mdPath, ".lock.yml", true, true
+	}
+	return "", "", false, false
+}
+
 // findWorkflowFile searches for a workflow file in the configured workflows directory only.
 // Returns paths and existence flags for .md, .lock.yml, and .yml files
 func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {

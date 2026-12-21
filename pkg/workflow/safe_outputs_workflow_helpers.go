@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -49,21 +48,12 @@ func generateWorkflowToolDefinition(opts workflowToolDefinitionOptions) map[stri
 }
 
 func resolveWorkflowExtension(fileResult *findWorkflowFileResult) (string, bool) {
-	if fileResult.lockExists {
-		safeOutputsWorkflowHelpersLog.Print("Resolved workflow extension: .lock.yml (lock file exists)")
-		return ".lock.yml", true
-	}
-	if fileResult.ymlExists {
-		ext := filepath.Ext(fileResult.ymlPath)
-		safeOutputsWorkflowHelpersLog.Printf("Resolved workflow extension: %s (yml/yaml file exists)", ext)
-		return ext, true
-	}
-	if fileResult.mdExists {
-		// .md-only: the workflow is a same-batch compilation target that will produce a .lock.yml
-		safeOutputsWorkflowHelpersLog.Print("Resolved workflow extension: .lock.yml (md-only, same-batch target)")
-		return ".lock.yml", true
+	_, extension, _, found := fileResult.toolSource()
+	if !found {
+		safeOutputsWorkflowHelpersLog.Print("Failed to resolve workflow extension: no candidate files exist")
+		return "", false
 	}
 
-	safeOutputsWorkflowHelpersLog.Print("Failed to resolve workflow extension: no candidate files exist")
-	return "", false
+	safeOutputsWorkflowHelpersLog.Printf("Resolved workflow extension: %s", extension)
+	return extension, true
 }
