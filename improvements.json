@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-20",
+  "last_updated": "2026-12-21",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/docker_validation.go",
+      "created": "2026-12-21",
+      "status": "pending",
+      "issue": "NOT YET FILED (create_issue denied). Task 1 of 2026-12-21 report. Line 203 retry-exhausted error says 'not found' but is reached only for transient failures; reword to 'could not be pulled', suggest network check; line 247 drop 'Please'. No test pins strings. Run make fmt"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-continuous-style.md",
+      "created": "2026-12-21",
+      "status": "pending",
+      "issue": "NOT YET FILED (see above). Task 2 of 2026-12-21 report. Lines 88 and 92 repeat 'Today's post is dedicated to one agent, and the larger concept it represents'; reword line 88 final sentence. Docs-only"
+    },
     {
       "file": ".github/workflows/smoke-gemini.md",
       "created": "2026-12-20",

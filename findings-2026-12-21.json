@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-21",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/blog/2026-12-21-weekly-update.md",
+      "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-continuous-style.md"
+    ],
+    "cli": ["gh aw run (help output)"],
+    "messages": [
+      ".github/workflows/dev-hawk.md",
+      ".github/workflows/scooby-doo-worker.md"
+    ],
+    "validation": ["pkg/workflow/docker_validation.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "weekly-update.md: breaking changes separated from features, PR links on every item, preview prerequisite repeated in Try It Out",
+    "gh aw run help: prerequisites, --ref limits and 12 examples including dry-run and JSON",
+    "docker_validation.go lines 144/157: cause plus two remedies, flag name pinned by tests"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/docker_validation.go",
+      "priority": "high",
+      "issue": "Line 203 retry-exhausted error says 'not found' although it is reached only for transient failures (non-matching output after 3 attempts); reword to 'could not be pulled', suggest network check. Line 247 drop 'Please'. No test pins these strings. Run make fmt"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-continuous-style.md",
+      "priority": "high",
+      "issue": "Lines 88 and 92 repeat 'Today's post is dedicated to one agent, and the larger concept it represents'. Reword line 88 final sentence; leave pinned v0.45.5 links"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-12-21-weekly-update.md",
+      "priority": "medium",
+      "issue": "Line 57 'a lot of reading' and '12 seconds apart' asides are unexplained filler. Not tasked"
+    }
+  ],
+  "other_observations": [
+    "create_issue via safeoutputs Bash call was denied again this run (don't ask mode); report not filed",
+    "dev-hawk.md / scooby-doo-worker.md run-failure messages still give no next step; persona likely intentional"
+  ],
+  "issue_filed": null
+}
