@@ -65,6 +65,8 @@ strict: false
 
 Omitting `runtime` is equivalent to `runtime: docker`, which keeps the secure default.
 
+The runtime determines whether the agent can reach the host. Cloud Hypervisor needs elevated privileges to start the VM, but the guest does not gain host access. The execution role determines which supporting services join the isolated network. For example, a standalone detector or evaluation can reach the LLM gateway on that network without attaching the main agent's MCP services.
+
 On a dedicated self-hosted runner, set `runs-on` to the runner pool and explicitly select `cloud-hypervisor` or `nvx` for the **primary agent**. Both require AWF `v0.29.26` or newer and attested runtime assets matching the selected AWF release. A runner label routes the job; it does not select a microVM or establish that the host is eligible. AWF checks the actual runner and fails without starting a Docker agent if the self-hosted microVM prerequisites are not met.
 
 The operator must provision Ubuntu 24.04 x86_64, usable `/dev/kvm` and `/dev/net/tun`, writable cgroup v2 with `cpu`, `memory`, and `pids`, non-interactive sudo, and local rootful Docker with Compose v2 sharing the runner filesystem. Cloud Hypervisor also needs Landlock; NVX needs seccomp `kill_process` and a workload-specific guest layer. ARC/DinD and containerized jobs are not supported. AWF through `v0.29.30` requires GitHub-hosted runners for [Cloud Hypervisor enclaves](/gh-aw/experimental/enclaves/). See [Self-hosted microVM requirements](/gh-aw/reference/agent-runtimes/#self-hosted-microvm-requirements).

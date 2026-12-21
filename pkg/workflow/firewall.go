@@ -118,21 +118,11 @@ func getAgentConfig(input engineInput) *AgentSandboxConfig {
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud
 // Hypervisor microVM (preview).
 func isCloudHypervisorRuntime(input engineInput) bool {
-	workflowData := engineSettings(input)
-	agentConfig := getAgentConfig(workflowData)
-	if agentConfig == nil || agentConfig.Disabled {
-		return false
-	}
-	return agentConfig.Runtime == AgentRuntimeCloudHypervisor
+	return activeSandboxProfile(getAgentConfig(input)).Runtime == AgentRuntimeCloudHypervisor
 }
 
 func isNVXRuntime(input engineInput) bool {
-	workflowData := engineSettings(input)
-	agentConfig := getAgentConfig(workflowData)
-	if agentConfig == nil || agentConfig.Disabled {
-		return false
-	}
-	return agentConfig.Runtime == AgentRuntimeNVX
+	return activeSandboxProfile(getAgentConfig(input)).Runtime == AgentRuntimeNVX
 }
 
 // declaresIgnoredFilesystemAllowWrite returns true when a workflow declares
@@ -151,34 +141,8 @@ func declaresIgnoredFilesystemAllowWrite(workflowData *WorkflowData) bool {
 }
 
 func isAWFNetworkIsolationEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	if isNVXRuntime(workflowData) {
-		return true
-	}
-	// Threat detection and evals run a standalone AWF with no MCP sidecars, so
-	// there is nothing to attach to the isolated topology.
-	if workflowData != nil && (workflowRunPhase(workflowData) == runPhaseDetection || workflowRunPhase(workflowData) == runPhaseEvals) {
-		return false
-	}
-	return isAWFAgentOnNetworkIsolationTopology(workflowData)
-}
-
-// isAWFAgentOnNetworkIsolationTopology reports whether AWF places the agent on its
-// network-isolation topology, which depends only on the sandbox runtime profile.
-// Unlike isAWFNetworkIsolationEnabled it does not exempt threat detection
-// and evals: those runs attach no sidecars, but AWF still runs the agent on the
-// isolated topology, so addresses the agent must reach (such as the LLM gateway on
-// the api-proxy container) must follow it.
-func isAWFAgentOnNetworkIsolationTopology(workflowData *EngineRun) bool {
-	agentConfig := getAgentConfig(workflowData)
-	if agentConfig == nil || agentConfig.Disabled {
-		return false
-	}
-	if agentConfig.Runtime == AgentRuntimeNVX {
-		return true
-	}
-	profile := resolveSandboxRuntimeProfile(agentConfig)
-	return profile.NetworkIsolation && !profile.SupportsHostAccess
+	run, _ := input.(*EngineRun)
+	return activeSandboxProfile(getAgentConfig(input)).isolateSidecars(workflowRunPhase(run))
 }
 
 // enableFirewallByDefaultForCopilot enables firewall by default for copilot and codex engines
