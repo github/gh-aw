@@ -153,7 +153,7 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 				if p.Shorthand != "" || p.HasAll || p.AllLevel != "" {
 					t.Errorf("expected explicit permissions, got shorthand=%q hasAll=%v allLevel=%q", p.Shorthand, p.HasAll, p.AllLevel)
 				}
-				for _, scope := range TokenScopes() {
+				for _, scope := range GetAllPermissionScopes() {
 					want, wantExists := level, true
 					switch scope {
 					case PermissionContents:
