@@ -78,8 +78,10 @@ func buildCreatedFilter(startDate, endDate, beforeDate string) string {
 }
 
 func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]byte, error) {
+	// The result is JSON that callers parse and cache, so capture stdout only;
+	// gh warnings on stderr must not be spliced into the payload.
 	if repo == "" {
-		return workflow.RunGHCombinedContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
+		return workflow.RunGHContext(ctx, message, "api", "repos/{owner}/{repo}/"+endpoint, "--paginate", "--slurp")
 	}
 	ownerRepo, _ := repoutil.NormalizeRepoForAPI(repo)
 	for part := range strings.SplitSeq(ownerRepo, "/") {
@@ -91,7 +93,7 @@ func fetchRunEvidence(ctx context.Context, repo, message, endpoint string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	return workflow.RunGHCombinedContext(ctx, message, args...)
+	return workflow.RunGHContext(ctx, message, args...)
 }
 
 type jobDetailsTarget struct {
