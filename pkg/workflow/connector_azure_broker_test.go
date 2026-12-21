@@ -331,6 +331,8 @@ func TestConnectorAzureReaderPrivateSocketConfig(t *testing.T) {
 				if step.ID == "agentic_execution" {
 					run = step.Run
 					require.Equal(t, "${{ "+connectorAzureDirectory(connectorAppSecret("tracker", "reader"))+" }}", step.Env[connectorAzurePrivateDirEnv(0)])
+				} else {
+					require.NotContains(t, step.Env, connectorAzurePrivateDirEnv(0))
 				}
 			}
 			require.Contains(t, run, "privateHostSocketDirs")

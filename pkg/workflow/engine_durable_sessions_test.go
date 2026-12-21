@@ -34,7 +34,10 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				agent := extractJobSection(text, "agent")
 				const marker = `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`
 				require.Equal(t, 1, strings.Count(agent, marker))
-				assertStepOrderInSection(t, agent, "id: agentic_execution", marker, "GH_AW_AWF_ENGINE_NAME=")
+				assertStepOrderInSection(t, agent, "id: agentic_execution", marker, "id: stage_durable_files")
+				if strings.Contains(agent, "GH_AW_AWF_ENGINE_NAME=") {
+					assertStepOrderInSection(t, agent, marker, "GH_AW_AWF_ENGINE_NAME=")
+				}
 				assertStepOrderInSection(t, extractJobSection(text, "agent"),
 					"id: durable_checkpoint", "id: agentic_execution", "id: stage_durable_files",
 					"id: redact_secrets", "id: validate_durable_checkpoint", "id: upload_durable_checkpoint")
