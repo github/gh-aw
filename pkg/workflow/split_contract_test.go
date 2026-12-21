@@ -91,7 +91,7 @@ func TestSplitSemanticComparison(t *testing.T) {
 	compare("- main", `- "main" # maintainer note`, "compatible")
 	compare("# text", "# changed", "trigger_compilation_changed")
 	compare("github.ref", "github.sha", "trigger_compilation_changed")
-	compare("- main", "- next\n            - main", "trigger_compilation_changed")
+	compare("- main", "- next\n      - main", "trigger_compilation_changed")
 	compare(`"split_signature"`, `"not_signature"`, "invalid_split_metadata")
 	compare(`"schema_version":"v4"`, `"schema_version":"v3"`, "invalid_split_metadata")
 	compare(`"split_events"`, `"missing_events"`, "invalid_split_metadata")
