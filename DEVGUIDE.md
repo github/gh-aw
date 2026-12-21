@@ -1073,6 +1073,14 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Pass GitHub App step options to the token generator instead of editing rendered
+YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
+coverage can choose its own ID without renaming a repository in the inputs.
+Review authentication tolerates failure of both owner resolution and issuance.
+Queue projection uses a fixed owner and tolerates issuance failure only.
+The conclusion job's `always()` and missing-key checks gate issuance, not
+owner resolution. Keep the warning conditional on a failed mint, not a skip.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 

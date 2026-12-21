@@ -71,7 +71,7 @@ func TestAppTokenRepositoryAdvisoriesInputContract(t *testing.T) {
 				PermissionRepositoryAdvisories: PermissionWrite,
 				PermissionContents:             PermissionRead,
 			})
-			step := strings.Join(NewCompiler().buildGitHubAppTokenMintStep(app, permissions, ""), "")
+			step := strings.Join(NewCompiler().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Generate GitHub App token", "safe-outputs-app-token"), "")
 			var parsed struct {
 				Steps []struct {
 					With map[string]string `yaml:"with"`
