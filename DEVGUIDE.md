@@ -1072,8 +1072,8 @@ graph LR
   Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
-  Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
-  optional features. A builder should read `WorkflowData.Checkout`, not look up
+  Use `WorkflowData.Triggers` for event facts and read resolved settings at
+  their authored paths. A builder should read `WorkflowData.Checkout`, not look up
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
@@ -1100,7 +1100,7 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 | `importAccumulator` | 69 | 15 / 15 |
 
 `WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
-Classify each field (including individual `Slices` members) as an authored
+Classify each field as an authored
 setting, provenance, or a derived value. For each execution key, record whether
 detection inherits, overrides, or excludes it in `TestDetectionExecutionDecisionCoverage`.
 When adding an authored key to an existing group, update the group's manifest
@@ -1135,6 +1135,13 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 - Comprehensive tests in `expressions_test.go`
 
 #### 5. Feature Slices
+
+Name the rule, when its inputs become valid, which callers can stop deciding
+it and which old path goes away. Pass a neighboring feature's facts without
+importing it. For a rule in the compiler root, explain which host service or
+job ordering constraint requires it. For example, the parser knows both an
+inline agent's filename and declared name; only the engine binding tells
+routing which name to use. Staging should not parse that Markdown again.
 
 Optional compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 

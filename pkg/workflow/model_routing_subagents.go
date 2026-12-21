@@ -15,7 +15,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -83,29 +82,31 @@ func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) b
 // role collisions with agents that use the router.
 func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents()) == 0 {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
 		return nil
 	}
-	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents()))
-	for _, agent := range data.SubAgents() {
-		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)
+	subAgents := data.SubAgents()
+	if len(subAgents) == 0 {
+		return nil
+	}
+	engine := data.EngineConfig()
+	useStem := engine != nil && strings.EqualFold(engine.ID, string(constants.CodexEngine))
+	agents := make([]inlineSubAgentRoutingInfo, 0, len(subAgents))
+	for _, agent := range subAgents {
+		decl, err := agent.Declaration()
 		if err != nil {
 			continue
 		}
-		rawModel, _ := parsed.Frontmatter["model"].(string)
 		role := agent.Name
-		if data.EngineConfig() == nil || !strings.EqualFold(data.EngineConfig().ID, string(constants.CodexEngine)) {
-			if explicitName, ok := parsed.Frontmatter["name"].(string); ok && strings.TrimSpace(explicitName) != "" {
-				role = strings.TrimSpace(explicitName)
-			}
+		if decl.Name != "" && !useStem {
+			role = decl.Name
 		}
-		description, _ := parsed.Frontmatter["description"].(string)
 		agents = append(agents, inlineSubAgentRoutingInfo{
 			name:        agent.Name,
 			role:        role,
-			model:       strings.TrimSpace(rawModel),
-			description: strings.TrimSpace(description),
-			body:        strings.TrimSpace(parsed.Markdown),
+			model:       decl.Model,
+			description: decl.Description,
+			body:        decl.Body,
 		})
 	}
 	return agents
