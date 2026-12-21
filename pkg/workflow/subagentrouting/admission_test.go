@@ -21,11 +21,12 @@ func TestAdmission(t *testing.T) {
 		want   Decision
 	}{
 		{"missing pins", Inputs{}, []Agent{auto}, Decision{}},
-		{"cache pins", available, []Agent{auto}, Decision{Sidecar: true, Implicit: []Agent{auto}}},
+		{"cache pins", available, []Agent{auto}, Decision{Sidecar: true, Implicit: []Agent{auto}, Roles: map[string]string{"review": "review"}}},
 		{"disabled", Inputs{Disabled: true, ImagesAvailable: true}, []Agent{auto}, Decision{}},
-		{"explicit despite opt-out", Inputs{Disabled: true}, []Agent{auto, explicit}, Decision{Explicit: true, Sidecar: true}},
+		{"explicit despite opt-out", Inputs{Disabled: true}, []Agent{auto, explicit}, Decision{Explicit: true, Sidecar: true, Roles: map[string]string{"check": "check"}}},
 		{"pinned collision", available, []Agent{auto, {Role: "review"}}, Decision{}},
-		{"main already active", Inputs{MainRouted: true}, []Agent{auto}, Decision{Sidecar: true, Implicit: []Agent{auto}}},
+		{"main already active", Inputs{MainRouted: true}, []Agent{auto}, Decision{Sidecar: true, Implicit: []Agent{auto}, Roles: map[string]string{"review": "review"}}},
+		{"older staging version", Inputs{MainRouted: true, EligibilityError: errors.New("unsupported")}, []Agent{auto}, Decision{Sidecar: true, Roles: map[string]string{"review": "review"}}},
 		{"unsupported", Inputs{EligibilityError: errors.New("unsupported")}, []Agent{auto}, Decision{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -52,4 +53,6 @@ func TestAdmissionPriority(t *testing.T) {
 	got, rejection := Decide(Inputs{}, agents)
 	require.Nil(t, rejection)
 	require.Equal(t, []Agent{agents[1], agents[2]}, got.Implicit)
+	require.NotContains(t, got.Roles, "b")
+	require.Equal(t, "first", got.Roles["a"])
 }
