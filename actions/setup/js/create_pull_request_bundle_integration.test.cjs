@@ -696,11 +696,15 @@ describe("create_pull_request bundle integration", () => {
 
     const agentBaseCommit = execGit(["rev-parse", "HEAD"], { cwd: agentRepo }).stdout.trim();
 
-    // 2. Agent adds both a kept file and a file that should be excluded.
+    // 2. Agent adds both a kept file and files that should be excluded.
     execGit(["checkout", "-b", branchName], { cwd: agentRepo });
     fs.writeFileSync(path.join(agentRepo, "kept.txt"), "agent change\n");
     fs.writeFileSync(path.join(agentRepo, "secret.txt"), "sensitive data\n");
-    execGit(["add", "kept.txt", "secret.txt"], { cwd: agentRepo });
+    // Root-level files: a whole "**/" segment must also match zero directories.
+    fs.writeFileSync(path.join(agentRepo, "output.lock"), "generated\n");
+    fs.mkdirSync(path.join(agentRepo, ".github", "workflows"), { recursive: true });
+    fs.writeFileSync(path.join(agentRepo, ".github", "workflows", "ci.lock.yml"), "generated\n");
+    execGit(["add", "kept.txt", "secret.txt", "output.lock", ".github/workflows/ci.lock.yml"], { cwd: agentRepo });
     execGit(["commit", "-m", "feat: add kept and secret files"], { cwd: agentRepo });
 
     // 3. Bundle the feature branch.
@@ -715,9 +719,9 @@ describe("create_pull_request bundle integration", () => {
     const { applyBundleToBranch, rewriteBundleBranchAsSingleCommit } = require("./create_pull_request.cjs");
     await applyBundleToBranch(bundlePath, branchName, `refs/heads/${branchName}`, createExecApi(safeOutputsRepo), "main");
 
-    // 5. Rewrite with secret.txt excluded.
+    // 5. Rewrite with secret.txt and the generated files excluded.
     await rewriteBundleBranchAsSingleCommit("main", createExecApi(safeOutputsRepo), bundlePath, {
-      excludedFiles: ["secret.txt"],
+      excludedFiles: ["secret.txt", "**/*.lock", ".github/workflows/**.lock.yml"],
     });
 
     // 6. The diff origin/main..HEAD must contain only kept.txt.
