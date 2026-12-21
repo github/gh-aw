@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -326,6 +327,86 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, compiled, "collector.example.com")
 	assert.NotContains(t, compiled, "mint-otlp-oidc-token")
+}
+
+func TestCompileWindowsGatewayResourceAttributes(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		config    string
+		source    string
+		inherited bool
+		custom    bool
+	}{
+		{
+			name:      "enabled",
+			config:    "observability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n    resource-attributes:\n      service.namespace: workflow-telemetry\n",
+			source:    "service.namespace=workflow-telemetry",
+			inherited: true,
+		},
+		{
+			name:      "authored workflow environment",
+			config:    "env:\n  OTEL_RESOURCE_ATTRIBUTES: service.namespace=authored\nobservability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n",
+			source:    "service.namespace=authored",
+			inherited: true,
+		},
+		{
+			name:   "opt out",
+			config: "observability:\n  otlp: false\n",
+		},
+		{
+			name:   "gateway override",
+			config: "observability:\n  otlp:\n    endpoint: https://collector.example.com/v1/traces\n    resource-attributes:\n      service.namespace: workflow-telemetry\nsandbox:\n  mcp:\n    env:\n      OTEL_RESOURCE_ATTRIBUTES: service.namespace=gateway-telemetry\n",
+			source: "service.namespace=workflow-telemetry",
+			custom: true,
+		},
+		{
+			name:   "gateway override with opt out",
+			config: "observability:\n  otlp: false\nsandbox:\n  mcp:\n    env:\n      OTEL_RESOURCE_ATTRIBUTES: service.namespace=gateway-telemetry\n",
+			custom: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			workflowPath := filepath.Join(dir, "windows.md")
+			source := "---\nname: Windows Telemetry\non: workflow_dispatch\nruns-on: windows-latest\nengine: copilot\n" + tc.config + "---\nInspect the repository.\n"
+			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			lock, err := os.ReadFile(filepath.Join(dir, "windows.lock.yml"))
+			require.NoError(t, err)
+
+			var doc struct {
+				Env map[string]string `yaml:"env"`
+			}
+			require.NoError(t, yaml.Unmarshal(lock, &doc))
+			if tc.source == "" {
+				assert.NotContains(t, doc.Env, "OTEL_RESOURCE_ATTRIBUTES")
+			} else {
+				assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], tc.source)
+			}
+
+			gateway := extractWorkflowStepByName(t, string(lock), "Start MCP Gateway")
+			_, allowed, ok := strings.Cut(gateway, "$allowedEnvironmentVariables = @(")
+			require.True(t, ok)
+			allowed, _, _ = strings.Cut(allowed, "\n")
+			script := decodeWindowsWSLRunScript(t, gateway)
+			assert.Equal(t, tc.inherited, strings.Contains(gateway, "OTEL_RESOURCE_ATTRIBUTES: ${{ env.OTEL_RESOURCE_ATTRIBUTES }}"))
+			assert.Equal(t, tc.inherited, strings.Contains(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"))
+			assert.LessOrEqual(t, strings.Count(allowed, "'OTEL_RESOURCE_ATTRIBUTES'"), 1)
+			assert.Equal(t, tc.inherited, strings.Contains(script, "-e OTEL_RESOURCE_ATTRIBUTES"))
+			assert.Contains(t, gateway, "$env:WSLENV = $wslEnvironment")
+			if tc.custom {
+				assert.Contains(t, gateway, `GH_AW_MCP_GATEWAY_ENV_0: "service.namespace=gateway-telemetry"`)
+				assert.Contains(t, allowed, "'GH_AW_MCP_GATEWAY_ENV_0'")
+				assert.Contains(t, script, "__GH_AW_MCP_GATEWAY_CUSTOM_ENV__")
+			}
+			otherSteps := strings.Replace(string(lock), gateway, "", 1)
+			for line := range strings.SplitSeq(otherSteps, "\n") {
+				if strings.Contains(line, "$allowedEnvironmentVariables = @(") {
+					assert.NotContains(t, line, "'OTEL_RESOURCE_ATTRIBUTES'")
+				}
+			}
+		})
+	}
 }
 
 func TestCompileObservability_SliceReadersEndToEnd(t *testing.T) {

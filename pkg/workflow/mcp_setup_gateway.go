@@ -75,6 +75,13 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
+	if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) &&
+		observabilityPrimaryEndpoint(workflowData).URL != "" &&
+		!slices.Contains(customGatewayEnvNames, "OTEL_RESOURCE_ATTRIBUTES") {
+		if _, exists := stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"]; !exists {
+			stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = "${{ env.OTEL_RESOURCE_ATTRIBUTES }}"
+		}
+	}
 	writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, stepEnvVars, safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID)
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
