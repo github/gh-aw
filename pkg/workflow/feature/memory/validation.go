@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
@@ -538,8 +539,9 @@ func schemaFileMatchesGlob(file, glob string) bool {
 			pattern.WriteString(`[^/]*`)
 			index++
 		default:
-			pattern.WriteString(regexp.QuoteMeta(glob[index : index+1]))
-			index++
+			_, size := utf8.DecodeRuneInString(glob[index:])
+			pattern.WriteString(regexp.QuoteMeta(glob[index : index+size]))
+			index += size
 		}
 	}
 	pattern.WriteString("$")

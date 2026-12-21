@@ -217,7 +217,7 @@ func TestMemorySchemaFileMatchesGlob(t *testing.T) {
 	nested := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "events/a/state.json", Schema: map[string]any{}}}}
 	require.NoError(t, memory.ValidateSchemaTargets(nested, nil, []string{"events**/*.json"}, "validation"))
 
-	// Non-ASCII literals survive the byte-wise escaping.
+	// Non-ASCII literals are matched as whole runes.
 	unicode := &memory.ValidationConfig{JSONSchemas: []memory.JSONSchemaConfig{{File: "données/état.json", Schema: map[string]any{}}}}
 	require.NoError(t, memory.ValidateSchemaTargets(unicode, nil, []string{"données/**/état.json"}, "validation"))
 	require.ErrorContains(t, memory.ValidateSchemaTargets(unicode, nil, []string{"donnees/**/*.json"}, "validation"), "file-glob")
