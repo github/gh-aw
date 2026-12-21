@@ -72,7 +72,8 @@ func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker
 	}
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
-	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, needsCheckout, bindings)
+	checkouts := checkoutMgr.agentCheckouts(c.trialMode, c.trialLogicalRepoSlug)
+	effectiveCustomSteps, customStepsContainCheckout, err := c.generateRuntimeAndWorkspaceSetupSteps(in.engineBinding, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
 	}

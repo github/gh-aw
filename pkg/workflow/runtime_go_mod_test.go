@@ -79,6 +79,18 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 			wantVersion: string(constants.DefaultGoVersion),
 		},
 		{
+			name:          "additional subdirectory preserves root without detection",
+			goMod:         true,
+			config:        "safe-outputs:\n  noop:\n  threat-detection: false\ncheckout:\n  - repository: example/other\n    path: src\n",
+			wantGoModFile: true,
+		},
+		{
+			name:          "renamed custom checkout determines setup before later checkout",
+			goMod:         true,
+			customSetup:   "  - name: Prepare sources\n    uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      ref: other-branch\n",
+			wantGoModFile: true,
+		},
+		{
 			name:        "configured external root checkout uses default",
 			goMod:       true,
 			config:      "checkout:\n  repository: example/other\n  path: .\n",
@@ -258,23 +270,36 @@ func TestSparseCheckoutIncludesRootGoMod(t *testing.T) {
 	}
 }
 
-func TestCheckoutStepsHaveRootGoMod(t *testing.T) {
+func TestCustomCheckoutHasRootGoMod(t *testing.T) {
 	tests := []struct {
 		name  string
 		steps string
-		first bool
 		want  bool
 	}{
-		{"wrapped current expression", "steps:\n  - uses: actions/checkout@v7\n    with:\n      repository: ${{  github.repository  }}\n", true, true},
-		{"malformed steps", "steps: [", true, false},
-		{"first checkout is subdirectory", "- uses: actions/checkout@v7\n  with:\n    path: src\n- uses: actions/checkout@v7\n", true, false},
-		{"last root checkout is external", "- uses: actions/checkout@v7\n- uses: actions/checkout@v7\n  with:\n    repository: example/other\n", false, false},
-		{"additional subdirectory preserves root", "- uses: actions/checkout@v7\n- uses: actions/checkout@v7\n  with:\n    repository: example/other\n    path: src\n", false, true},
-		{"last root checkout has ref", "- uses: actions/checkout@v7\n- uses: actions/checkout@v7\n  with:\n    ref: other-branch\n", false, false},
+		{"wrapped current expression", "steps:\n  - uses: actions/checkout@v7\n    with:\n      repository: ${{  github.repository  }}\n", true},
+		{"malformed steps", "steps: [", false},
+		{"first checkout is subdirectory", "- uses: actions/checkout@v7\n  with:\n    path: src\n- uses: actions/checkout@v7\n", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, checkoutStepsHaveRootGoMod(tt.steps, tt.first))
+			assert.Equal(t, tt.want, customCheckoutHasRootGoMod(tt.steps))
+		})
+	}
+}
+
+func TestAgentCheckoutsRootGoMod(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		last *CheckoutConfig
+		want bool
+	}{
+		{"external root", &CheckoutConfig{Repository: "example/other", Path: "."}, false},
+		{"subdirectory preserves root", &CheckoutConfig{Repository: "example/other", Path: "src"}, true},
+		{"root with ref", &CheckoutConfig{Repository: "${{ github.repository }}", Path: ".", Ref: "other-branch"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			manager := NewCheckoutManager([]*CheckoutConfig{tt.last})
+			assert.Equal(t, tt.want, manager.agentCheckouts(false, "").rootHasGoMod)
 		})
 	}
 }
