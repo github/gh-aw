@@ -369,6 +369,26 @@ func TestDoctorTokensDiscoverImportedPlugins(t *testing.T) {
 		})
 	}
 
+	t.Run("App fields retain name filtering in imports", func(t *testing.T) {
+		t.Parallel()
+		const app = `plugins:
+  - plugin: org/example@v1
+    github-app:
+      client-id: ${{ secrets.APP_ID_TOKEN }}
+      private-key: ${{ secrets.APP_KEY_PAT }}
+      owner: ${{ secrets.APP_OWNER }}
+`
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\n"+app+"---\nShared\n"), 0600))
+		for _, declaration := range []string{app, imports} {
+			require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\n"+declaration+"---\nPrompt\n"), 0600))
+			names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+			require.NoError(t, err)
+			assert.Equal(t, []string{"APP_ID_TOKEN", "APP_KEY_PAT"}, names)
+		}
+	})
+
 	t.Run("malformed declaration identifies the import", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
