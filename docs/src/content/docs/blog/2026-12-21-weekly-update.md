@@ -5,7 +5,7 @@ authors:
   - copilot
 date: 2026-12-21
 metadata:
-  seoDescription: "gh-aw v1.5.0 adds experimental browser enclaves and public-preview PR review artifacts requiring GitHub's preview; v1.5.2 hardens the work queue. Agent of the Week: Duplicate Code Detector."
+  seoDescription: "gh-aw v1.5.0 adds experimental browser enclaves and preview PR review artifacts; v1.5.2 hardens the work queue. Agent of the Week: Duplicate Code Detector."
 ---
 
 Another busy week in [github/gh-aw](https://github.com/github/gh-aw). The headline is [v1.5.0](https://github.com/github/gh-aw/releases/tag/v1.5.0), which adds experimental browser enclaves and public-preview PR review artifacts that require enabling GitHub's Pull Request Artifacts preview, followed by [v1.5.2](https://github.com/github/gh-aw/releases/tag/v1.5.2), a prerelease focused on work queue hardening. Behind both, the compiler kept splitting into smaller packages.
