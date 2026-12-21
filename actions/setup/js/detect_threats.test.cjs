@@ -37,7 +37,8 @@ function run(root, command, args, env) {
 }
 
 // Supply the pinned Codex executable explicitly; the API is synthetic and loopback-only.
-const codexCli = process.env.GH_AW_CODEX_TEST_CLI;
+const configuredCodexCli = process.env.GH_AW_CODEX_TEST_CLI;
+const codexCli = configuredCodexCli && (configuredCodexCli.includes(path.sep) ? path.resolve(configuredCodexCli) : configuredCodexCli);
 it.runIf(codexCli)(
   "publishes a structured verdict through the real Codex CLI",
   async () => {
@@ -93,9 +94,11 @@ it.runIf(codexCli)(
       });
       expect(stderr).toContain("THREAT_DETECTION_STATUS: reason=result_recorded exit=0");
       expect(JSON.parse(fs.readFileSync(path.join(root, "verdict.json"), "utf8"))).toMatchObject({ prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] });
-      const tools = requests[0].tools.map(tool => tool.name || tool.type);
-      expect(tools).toContain("exec_command");
-      expect(tools.filter(tool => /web_search|fetch/.test(tool))).toEqual([]);
+      for (const request of requests) {
+        const tools = request.tools.map(tool => tool.name || tool.type);
+        expect(tools).toContain("exec_command");
+        expect(tools.filter(tool => /web_search|fetch/.test(tool))).toEqual([]);
+      }
     } finally {
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
