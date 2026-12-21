@@ -21,7 +21,7 @@ type workflowCallOutputEntry struct {
 // hasWorkflowCallTrigger checks if the on section contains a workflow_call trigger.
 // Used to detect cross-repo reusable workflow usage for checkout and error handling.
 func hasWorkflowCallTrigger(onSection string) bool {
-	return strings.Contains(onSection, "workflow_call")
+	return onSectionHasAnyTrigger(onSection, "workflow_call")
 }
 
 // generateArtifactPrefixStep binds artifacts to the activation job's check run,
@@ -78,7 +78,7 @@ func artifactPrefixExprForAgentDownstreamJob(data *WorkflowData) string {
 // The function is a no-op if safeOutputs is nil or workflow_call is not in the on section.
 // Any outputs the user has already declared in the on.workflow_call.outputs section are preserved.
 func injectWorkflowCallOutputs(onSection string, safeOutputs *SafeOutputsConfig) string {
-	if safeOutputs == nil || !strings.Contains(onSection, "workflow_call") {
+	if safeOutputs == nil || !hasWorkflowCallTrigger(onSection) {
 		return onSection
 	}
 
@@ -256,7 +256,7 @@ func workflowCallSecretNames(onSection string) []string {
 //
 // The function is a no-op if secrets is empty or workflow_call is not in the on section.
 func injectWorkflowCallSecretsSection(onSection string, secrets []string) string {
-	if len(secrets) == 0 || !strings.Contains(onSection, "workflow_call") {
+	if len(secrets) == 0 || !hasWorkflowCallTrigger(onSection) {
 		return onSection
 	}
 

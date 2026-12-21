@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/goccy/go-yaml"
 )
 
 var boundedForkPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+|\*)$`)
@@ -30,6 +31,31 @@ func RawNames(onValue any) []string {
 		}
 	}
 	return names
+}
+
+// HasAny tests exact names in a decoded on: value, not their options.
+func HasAny(on any, events ...string) bool {
+	for _, name := range RawNames(on) {
+		if slices.Contains(events, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// SectionHasAny checks the current rendered events, which may differ from the
+// authored summary after lowering. Callers may also supply the on: value alone.
+func SectionHasAny(section string, events ...string) bool {
+	var on any
+	if err := yaml.Unmarshal([]byte(section), &on); err != nil {
+		return false
+	}
+	if mapping, ok := on.(map[string]any); ok {
+		if value, wrapped := mapping["on"]; wrapped {
+			on = value
+		}
+	}
+	return HasAny(on, events...)
 }
 
 // Names returns the sorted on: keys, including gh-aw options for forecast

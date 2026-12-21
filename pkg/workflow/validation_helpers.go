@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var validationHelpersLog = logger.New("workflow:validation_helpers")
@@ -84,20 +85,7 @@ func validateIntRange(value, min, max int, fieldName string) error {
 //   - []any:           "on: [push, <triggerName>]"
 //   - map[string]any:  "on:\n  <triggerName>: ..."
 func containsTrigger(onSection any, triggerName string) bool {
-	found := false
-	switch on := onSection.(type) {
-	case string:
-		found = on == triggerName
-	case []any:
-		for _, trigger := range on {
-			if triggerStr, ok := trigger.(string); ok && triggerStr == triggerName {
-				found = true
-				break
-			}
-		}
-	case map[string]any:
-		_, found = on[triggerName]
-	}
+	found := triggers.HasAny(onSection, triggerName)
 	validationHelpersLog.Printf("containsTrigger: trigger=%s, found=%t", triggerName, found)
 	return found
 }
