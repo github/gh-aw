@@ -4,8 +4,6 @@ package cli
 
 import (
 	"encoding/base64"
-	"os"
-	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -13,17 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// writeFakeGHWithStderrWarning installs a fake gh on PATH that writes a warning to
-// stderr and the given payload to stdout, then exits 0. This mirrors gh printing a
-// notice on a successful API call; the payload must not contain single quotes.
 func writeFakeGHWithStderrWarning(t *testing.T, payload string) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "bin")
-	require.NoError(t, os.Mkdir(bin, 0o700))
-	script := "#!/bin/sh\necho 'warning: this flag is deprecated' >&2\nprintf '%s' '" + payload + "'\n"
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o700))
 	t.Setenv("GH_HOST", "github.com")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_TEST_PAYLOAD", payload)
+	prependFakeGH(t, `echo 'warning: this flag is deprecated' >&2
+printf '%s' "$GH_TEST_PAYLOAD"`)
 }
 
 func TestFetchRunEvidenceIgnoresGHStderrWarnings(t *testing.T) {
@@ -52,4 +45,25 @@ func TestDownloadWorkflowContentIgnoresGHStderrWarnings(t *testing.T) {
 	got, err := downloadWorkflowContent(t.Context(), "owner/repo", ".github/workflows/example.md", "main", false)
 	require.NoError(t, err)
 	assert.Equal(t, content, string(got), "stderr warnings must not corrupt the base64 workflow payload")
+}
+
+func TestGHAPIStderrFailures(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses a shell script")
+	}
+	t.Setenv("GH_HOST", "github.com")
+
+	t.Run("run metadata not found", func(t *testing.T) {
+		prependFakeGH(t, "echo 'gh: Could not resolve to a Repository' >&2\nexit 1")
+		_, err := fetchAndCacheWorkflowRunMetadata(t.Context(), WorkflowRun{DatabaseID: 42}, t.TempDir(), "owner", "repo", "", false)
+		require.ErrorContains(t, err, "workflow run 42 not found")
+	})
+
+	t.Run("download authentication fallback", func(t *testing.T) {
+		prependFakeGH(t, "echo 'gh: authentication required' >&2\nexit 1")
+		// An invalid git ref stops the fallback before it can contact a remote.
+		_, err := downloadWorkflowContent(t.Context(), "owner/repo", "workflow.md", "-invalid", false)
+		require.ErrorContains(t, err, "authentication required")
+		require.ErrorContains(t, err, "refusing git fallback")
+	})
 }
