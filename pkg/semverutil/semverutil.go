@@ -212,3 +212,21 @@ func IsCompatible(pinVersion, requestedVersion string) bool {
 
 	return compatible
 }
+
+// MatchesVersionComparison checks a single semantic version constraint.
+func MatchesVersionComparison(version, operator, bound string) bool {
+	comparison := Compare(version, bound)
+	switch operator {
+	case ">=":
+		return comparison >= 0
+	case "<=":
+		return comparison <= 0
+	case ">":
+		return comparison > 0
+	case "<":
+		return comparison < 0
+	case "=", "":
+		return comparison == 0
+	}
+	return false
+}
