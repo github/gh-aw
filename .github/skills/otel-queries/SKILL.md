@@ -36,7 +36,7 @@ Prefer sources in this order unless the user says otherwise:
 
 1. Local artifacts or mirrors already in the workspace.
 2. `/tmp/gh-aw/otel.jsonl` for gh-aw spans.
-3. Live OTLP backend data through an MCP server or supported tool — Copilot CLI spans are exported directly to the configured OTLP backend (no local file mirror) and must be queried there, filtered by the `github.run_id` resource attribute.
+3. Live OTLP backend data through an MCP server or supported tool — gh-aw spans (such as `invoke_agent`) are exported to the configured OTLP backend and must be queried there, filtered by the `github.run_id` resource attribute. In default/current AWF-sandboxed Copilot runs using effective AWF v0.25.3 or later, `--exclude-env` removes OTLP endpoints and headers, so do not expect Copilot CLI `chat` or `execute_tool` spans. Older AWF pins may inherit those variables, and unsandboxed runs are not subject to this exclusion; when CLI telemetry and endpoint configuration are available, look for those spans in the backend without assuming they were exported. See the [Copilot CLI sandbox note](/gh-aw/reference/open-telemetry/#copilot-cli-spans-in-awf-sandboxed-runs).
 4. Static code inspection only, when no telemetry is available.
 
 Use the cheapest source that can disconfirm the current hypothesis.

@@ -114,7 +114,7 @@ func TestRecoveryEnvelopeValidationDoesNotApproveConfiguredDriveAliases(t *testi
 		},
 	}
 	var output strings.Builder
-	generateRecoveryEnvelopeValidationStep(&output, "test_guard", data, func(name string) string { return name + "@pin" })
+	generateRecoveryEnvelopeValidationStep(&output, "test_guard", "test upload", data, func(name string) string { return name + "@pin" })
 	assert.Contains(t, output.String(), "GH_AW_RECOVERY_ADDITIONAL_ROOTS: '[]'")
 	assert.NotContains(t, output.String(), driveMemoryMountPathFor("notes"))
 }

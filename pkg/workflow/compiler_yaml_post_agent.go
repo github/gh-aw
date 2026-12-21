@@ -349,7 +349,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 
 	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
 
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
+	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", "final agent uploads", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.
 	// In workflow_call context, apply the per-invocation prefix to avoid name clashes.

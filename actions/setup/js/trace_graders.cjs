@@ -20,7 +20,7 @@ const DEFAULT_GRADER_IDS = require("./default_graders.json");
 
 const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
-const IMPLEMENTATION_VERSION = 3;
+const IMPLEMENTATION_VERSION = 4;
 const CONTEXT_RESEARCH_IMPLEMENTATION = { id: "gh-aw/context-research-graders", version: 1 };
 const OBSERVED_IMPLEMENTATION = { id: "gh-aw/context-research-graders-observed", version: 1 };
 

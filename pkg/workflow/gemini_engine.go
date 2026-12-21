@@ -223,10 +223,10 @@ func (e *GeminiEngine) allowedDomains(data *EngineRun) string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Gemini
 func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+func (e *GeminiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -315,13 +315,12 @@ touch %s
 %s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("gemini", geminiCommand), logFile)
 	}
 
-	stepLines := []string{
-		"      - name: Execute Gemini CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+	return engineExecution{
+		setup:   steps,
+		header:  executionHeader(workflowData, "Execute Gemini CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))
-	return append(steps, GitHubActionStep(stepLines))
 }
 
 func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string { //nolint:largefunc // Keep override precedence and post-filter bindings visible in one sequence.
@@ -429,16 +428,7 @@ func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinSer
 
 	applyDurableExecutionEnv(env, workflowData)
 
-	// Filter environment variables for security
-	allowedSecrets := e.GetRequiredSecretNames(workflowData)
-	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-
-	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
-	// fallback expression that is always allowed when cli-proxy is enabled)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-
-	return filteredEnv
+	return filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData))
 }
 
 // GetLogParserScriptId returns the script ID for parsing Gemini logs
