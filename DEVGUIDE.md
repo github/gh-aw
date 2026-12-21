@@ -1073,6 +1073,12 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+When steps arrive late, record a named `jobStepSlot` between complete steps
+in the builder. Use `insertStepsAtSlot` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 

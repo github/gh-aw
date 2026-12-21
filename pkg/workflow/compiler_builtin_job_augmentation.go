@@ -72,7 +72,11 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 			ensureBuiltinSetupContentsRead(job)
 		}
 
-		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
+		if len(regularSteps) > 0 {
+			if err := job.insertStepsAtSlot(activationContentSlot, regularSteps); err != nil {
+				return err
+			}
+		}
 		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && c.compileState.features.admission)
 		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
@@ -140,23 +144,6 @@ func (c *compilation) extractOptionalBuiltinJobSteps(field, jobName string, conf
 		return nil, fmt.Errorf("%s for built-in job '%s' could not be processed: %w. Check that %s is an array of valid step objects", field, jobName, err, field)
 	}
 	return steps, nil
-}
-
-func (job *Job) insertActivationStepsBeforeArtifactStaging(activationSteps []string) {
-	if len(activationSteps) == 0 || job.Name != string(constants.ActivationJobName) {
-		return
-	}
-
-	insertIdx := len(job.Steps)
-	for i, step := range job.Steps {
-		if strings.Contains(step, "name: "+constants.ActivationStageAmbientFoldersStepName) ||
-			strings.Contains(step, "name: "+constants.ActivationUploadArtifactStepName) {
-			insertIdx = i
-			break
-		}
-	}
-
-	job.insertLegacySteps(insertIdx, activationSteps)
 }
 
 func normalizeBuiltinJobAlias(jobName string) string {

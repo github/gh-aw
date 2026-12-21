@@ -111,6 +111,49 @@ func (job *Job) stepSlot(name string) *jobStepSlot {
 	return nil
 }
 
+func (job *Job) insertStepsAtSlot(name string, steps []string) error {
+	var target *jobStepSlot
+	for i := range job.stepSlots {
+		if job.stepSlots[i].name != name {
+			continue
+		}
+		if target != nil {
+			return fmt.Errorf("job %q has duplicate step slot %q", job.Name, name)
+		}
+		target = &job.stepSlots[i]
+	}
+	if target == nil {
+		return fmt.Errorf("job %q is missing step slot %q", job.Name, name)
+	}
+	at := target.before
+	if at < 0 || at > len(job.Steps) {
+		return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.Name, name, at)
+	}
+	if at > 0 && at < len(job.Steps) {
+		// Parse together so aliases can refer to anchors across the boundary.
+		sequence, err := parseLegacyStepSequence(job.Steps)
+		if err != nil {
+			return fmt.Errorf("checking job %q step slot %q: %w", job.Name, name, err)
+		}
+		prefix := strings.Join(job.Steps[:at], "")
+		line := countCheckoutSourceLineBreaks(prefix) + 1
+		valid := false
+		if sequence != nil && strings.HasSuffix(prefix, "\n") {
+			for _, entry := range sequence.Entries {
+				if entry.GetToken().Position.Line == line {
+					valid = true
+					break
+				}
+			}
+		}
+		if !valid {
+			return fmt.Errorf("job %q step slot %q is not between complete steps", job.Name, name)
+		}
+	}
+	job.insertLegacySteps(at, steps)
+	return nil
+}
+
 func (job *Job) insertLegacySteps(at int, steps []string) {
 	if len(steps) == 0 {
 		return
