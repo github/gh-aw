@@ -11,7 +11,7 @@ const { decodeStrict, canonicalValue } = require("./work_queue_codec.cjs");
 const { expectGolden, oracleResult } = require("./work_queue_golden.test_helpers.cjs");
 const { createRuntime } = require("./work_queue_runtime.cjs");
 const { MemoryLedgerStore } = require("./work_queue_memory_store.test_helpers.cjs");
-const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
+const { buildLedger, workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 const ASSIGNMENT = `{"dispatch_id":"d1","claims":[{"handle":"h1","claim_id":"c1","work_id":"w1","work":{"task":"x"},"result_refs":[]}]}`;
 const INBOUND = `{"inputs":{"work_queue_assignment":"{\\"version\\":6,\\"dispatch_id\\":\\"d1\\"}"}}`;
@@ -341,6 +341,7 @@ describe("work_queue_claim artifacts and files", () => {
     const store = new MemoryLedgerStore();
     store.install(Buffer.from(queue.ledger));
     const read = vi.spyOn(store, "read");
+    const head = vi.spyOn(store, "head");
     const ledger = { previous: undefined };
     const env = {
       ...ENABLED,
@@ -361,10 +362,31 @@ describe("work_queue_claim artifacts and files", () => {
       }
     };
     expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    const headsPerAuthorization = head.mock.calls.length;
+    expect(headsPerAuthorization).toBeGreaterThan(0);
     expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    expect(head).toHaveBeenCalledTimes(2 * headsPerAuthorization);
     expect(read).toHaveBeenCalledTimes(1);
-    store.install(Buffer.from(queue.ledger)); // the head moves; same ledger content
-    expect(await authorize()).toMatchObject({ authorized: true, state: "open" });
+    const workId = queue.assignment.claims[0].work_id;
+    const cancelled = buildLedger({
+      ledger: queue.ledger,
+      steps: [
+        {
+          actor: { role: "reconciler", repository: "owner/repo", workflow: ".github/workflows/agentics-maintenance.yml", run_id: "300", run_attempt: 1 },
+          kind: "release",
+          parameters: { dispatch_id: queue.dispatchId, reason: "run_missing" },
+          operations: [{ kind: "Release", dispatch_id: queue.dispatchId, reason: "run_missing" }],
+        },
+        {
+          actor: { role: "administrator", repository: "owner/repo" },
+          kind: "cancel_work",
+          parameters: { work_ids: [workId], reason: "attempts_exhausted" },
+          operations: [{ kind: "WorkCancellation", work_id: workId, reason: "attempts_exhausted" }],
+        },
+      ],
+    });
+    store.install(Buffer.from(cancelled.ledger));
+    await expect(authorize()).rejects.toMatchObject({ code: "claim_cancelled" });
     expect(read).toHaveBeenCalledTimes(2);
   });
 

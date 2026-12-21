@@ -927,6 +927,42 @@ describe("Claim effect ledger reuse", () => {
     }
   });
 
+  it.each([
+    ["succeeds", false],
+    ["fails", true],
+  ])("keeps and updates an inherited pass replay when the effect %s", async (_, change) => {
+    /** @type {{opens: number, reads: number, open?: () => any}} */
+    const counts = { opens: 0, reads: 0 };
+    /** @type {{previous: any}} */
+    const holder = { previous: undefined };
+    const outcome = await runEffect({
+      kind: "git_tree",
+      adapter: JSON.parse(MEMORY),
+      message: MESSAGE,
+      prepare: rig => {
+        countStore(rig, counts);
+        rig.x.ledger = holder;
+      },
+      intercept: (rig, request) => {
+        if (change && isBlobWrite(rig, request)) {
+          void counts.open?.().write(rig.fake.refs().get(`heads/${DEFAULT_BRANCH}`), "", Buffer.alloc(0), "empty queue");
+        }
+        return undefined;
+      },
+      // A later authorization of the pass reuses the replay the effect left in the holder.
+      then: async (rig, first) => (await rig.x.authorize({ type: "noop", message: "done" }, { requireCompletion: false }), first),
+    });
+    expect(outcome.rig.x.ledger).toBe(holder);
+    expect(holder.previous.head).toBe(outcome.rig.fake.refs().get(`heads/${DEFAULT_BRANCH}`));
+    if (change) {
+      expect(outcome.error.message).toContain("work_queue_claim_ownership_invalid");
+      expect(counts.reads).toBe(2);
+    } else {
+      expect(outcome.error).toBeUndefined();
+      expect(counts.reads).toBe(1);
+    }
+  });
+
   it("rechecks the finish intent on a reused replay", async () => {
     /** @type {{opens: number, reads: number, open?: () => any}} */
     const counts = { opens: 0, reads: 0 };
