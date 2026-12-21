@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.44.0<br>
+**Version**: 1.44.1<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-19<br>
+**Publication Date**: 2026-12-20<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -7454,6 +7454,8 @@ The YAML configuration key is `report-missing-data`. The legacy tool/output type
 
 **Purpose**: Signal that the agent could not complete or publish its assigned task because of a tool, authentication, permission, safe-output, essential-input/data, timeout, or other external blocker. Completion is judged against the agent's assigned task, not against the state of the subject examined. Negative or unresolved findings—including a review requesting changes, bugs found during triage, failing checks, or follow-up work left for humans—are completed outcomes and MUST NOT result in `report_incomplete` solely because the subject remains unresolved. This is distinct from `noop` (no additional action was needed) and remains a failure signal even when the agent exits successfully.
 
+The canonical required MCP field is `reason`, not `message`; `message` is accepted only as an internal legacy synonym and is normalized to `reason`. When both fields are supplied, the canonical `reason` value takes precedence.
+
 **Default Max**: 5  
 **Cross-Repository Support**: N/A (logging only)  
 **Mandatory**: Yes (always enabled, cannot be disabled)
@@ -7463,14 +7465,15 @@ The YAML configuration key is `report-missing-data`. The legacy tool/output type
 ```json
 {
   "name": "report_incomplete",
-  "description": "Signal that the agent could not complete or publish its assigned task because of a tool, authentication, permission, safe-output, essential-input/data, timeout, or other external blocker. Judge completion by the assigned task, not by whether the subject examined was resolved. Do not use it for negative or unresolved findings, including a review requesting changes, bugs found during triage, failing checks, or follow-up left for humans; those are completed outcomes. Provide a specific reason and optional details so downstream issue aggregation can preserve complete incomplete-signal context. The workflow framework will treat this as a failure signal even when the agent exits successfully.",
+  "description": "Signal that the agent could not complete or publish its assigned task because of a tool, authentication, permission, safe-output, essential-input/data, timeout, or other external blocker. Judge completion by the assigned task, not by whether the subject examined was resolved. Do not use it for negative or unresolved findings, including a review requesting changes, bugs found during triage, failing checks, or follow-up left for humans; those are completed outcomes. Provide a specific reason and optional details so downstream issue aggregation can preserve complete incomplete-signal context. The canonical required field is reason, not message; message is accepted only as an internal legacy synonym. The workflow framework will treat this as a failure signal even when the agent exits successfully.",
   "inputSchema": {
     "type": "object",
     "required": ["reason"],
     "properties": {
       "reason": {
         "type": "string",
-        "description": "A concise explanation of why the task could not be completed (max 1024 characters). Be specific about which tools or resources were unavailable."
+        "description": "A concise explanation of why the task could not be completed (max 1024 characters). Be specific about which tools or resources were unavailable. The canonical field is reason; message is an internal legacy synonym.",
+        "x-synonyms": ["message"]
       },
       "details": {
         "type": "string",
@@ -7525,6 +7528,9 @@ The collector can synthesize a `report_incomplete` item when no terminal safe ou
 - Activates failure handling even when the agent exits with code 0
 - Should be used instead of `add_comment` for infrastructure failures
 - `noop + report_incomplete` combination correctly escalates to failure handling (noop bypass is suppressed)
+- `reason` is the canonical required field; `message` is accepted only as an internal legacy synonym.
+- Internal normalization maps `message` to `reason`; when both are supplied, canonical `reason` takes precedence.
+- `x-synonyms` is internal schema metadata and MUST NOT be exposed in public schemas.
 
 ---
 
@@ -8987,6 +8993,10 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.1** (2026-12-20):
+
+- **Clarified**: Section 7 `report_incomplete` uses canonical `reason`; documented internal `message` synonym normalization, canonical-field precedence, and non-public `x-synonyms` metadata.
 
 **Version 1.44.0** (2026-12-19):
 
