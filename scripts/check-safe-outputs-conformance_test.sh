@@ -379,10 +379,10 @@ PY
     fixture="$FIXTURE_ROOT/recent"
     mkdir -p "$fixture/actions/setup/js" "$fixture/pkg/workflow/safeoutputs" "$fixture/pkg/parser/schemas"
 
-    for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json create_project_status_update.cjs handle_agent_failure.cjs pr_review_snapshot.cjs pr_review_buffer.cjs comment_memory.cjs comment_memory_helpers.cjs setup_comment_memory_files.cjs; do
+    for file in sanitize_content_core.cjs sanitize_content.test.cjs sanitize_content_url_boundaries.test.cjs safe_output_helpers.cjs update_pull_request.cjs push_to_pull_request_branch.cjs set_issue_status.cjs safe_outputs_tools.json safe_outputs_mcp_arguments.cjs safe_outputs_mcp_server.cjs safe_outputs_mcp_server_http.cjs create_project_status_update.cjs handle_agent_failure.cjs pr_review_snapshot.cjs pr_review_buffer.cjs comment_memory.cjs comment_memory_helpers.cjs setup_comment_memory_files.cjs create_pull_request.cjs create_pull_request_artifact.cjs create_or_update_pull_request.cjs git_auth_helpers.cjs push_signed_commits.cjs git_patch_utils.cjs generate_git_patch.cjs start_mcp_gateway.cjs safe_output_handler_manager.cjs; do
         cp "$REPO_ROOT/actions/setup/js/$file" "$fixture/actions/setup/js/$file"
     done
-    for file in compiler_safe_outputs_steps.go compiler_validators.go safeoutputs/create_project_status_update.go safeoutputs/validation.go safeoutputs/create_pr_review_comment.go safeoutputs/submit_pr_review.go compiler_builtin_job_augmentation.go; do
+    for file in compiler_safe_outputs_steps.go compiler_validators.go safeoutputs/create_project_status_update.go safeoutputs/validation.go safeoutputs/create_pr_review_comment.go safeoutputs/submit_pr_review.go safeoutputs/create_pull_request.go safeoutputs/safe_outputs_handler_registry_pull_requests.go compiler_builtin_job_augmentation.go; do
         cp "$REPO_ROOT/pkg/workflow/$file" "$fixture/pkg/workflow/$file"
     done
     cp "$REPO_ROOT/pkg/parser/schemas/main_workflow_schema.json" "$fixture/pkg/parser/schemas/"
@@ -391,7 +391,7 @@ PY
     log_medium() { echo "MEDIUM: $1"; }
     log_low() { echo "LOW: $1"; }
     log_pass() { echo "PASS: $1"; }
-    for name in check_url_redaction_contract check_required_author_filters check_set_issue_status check_issue_intent_opt_in check_project_status_update_default_max check_missing_terminal_suppression check_fresh_review_snapshot check_comment_memory_code_fence; do
+    for name in check_url_redaction_contract check_required_author_filters check_set_issue_status check_issue_intent_opt_in check_project_status_update_default_max check_missing_terminal_suppression check_fresh_review_snapshot check_comment_memory_code_fence check_report_incomplete_reason_synonym check_create_pull_request_inline_artifacts check_runtime_checkout_unsigned_push check_signed_publication_recovery check_fork_maintainer_edits check_create_pull_request_artifact_handler check_incremental_bundle_preview check_builtin_backend_rootless_identity; do
         eval "$(sed -n "/^$name() {/,/^}/p" "$SCRIPT_DIR/check-safe-outputs-conformance.sh")"
         (cd "$fixture" && "$name" >"$OUTPUT")
         if ! grep -q '^PASS:' "$OUTPUT"; then
@@ -418,6 +418,81 @@ PY
         fi
         mv "$fixture/original" "$fixture/$path"
     }
+    assert_schema_regression() {
+        local mutation="$1"
+        cp "$fixture/actions/setup/js/safe_outputs_tools.json" "$fixture/original"
+        python3 - "$fixture/actions/setup/js/safe_outputs_tools.json" "$mutation" <<'PY'
+import json, sys
+path, mutation = sys.argv[1:]
+with open(path, encoding="utf-8") as file:
+    tools = json.load(file)
+tool = next(tool for tool in tools if tool["name"] == "report_incomplete")
+schema = tool["inputSchema"]
+if mutation == "public-property":
+    schema["properties"]["message"] = {"type": "string"}
+elif mutation == "public-required":
+    schema["required"].append("message")
+elif mutation == "missing-reason":
+    schema["required"].remove("reason")
+else:
+    raise AssertionError(mutation)
+with open(path, "w", encoding="utf-8") as file:
+    json.dump(tools, file)
+PY
+        (cd "$fixture" && check_report_incomplete_reason_synonym >"$OUTPUT")
+        if ! grep -qF 'TYPE-031: report_incomplete must require reason' "$OUTPUT" || grep -q '^PASS:' "$OUTPUT"; then
+            echo "FAIL: TYPE-031 must reject schema mutation $mutation with the shared JSON parser"
+            cat "$OUTPUT"
+            exit 1
+        fi
+        mv "$fixture/original" "$fixture/actions/setup/js/safe_outputs_tools.json"
+    }
+    assert_schema_regression public-property
+    assert_schema_regression public-required
+    assert_schema_regression missing-reason
+
+    assert_regression check_create_pull_request_inline_artifacts actions/setup/js/create_pull_request.cjs \
+        'results.push({ name, success: false, error: "artifact publication failed" });' \
+        'core.info("artifact failure");' 'TYPE-032: Inline artifact failures may not be isolated per artifact'
+    assert_regression check_create_pull_request_inline_artifacts actions/setup/js/create_pull_request.cjs \
+        $'core.info("📝 Pull request creation preview written to step summary");\n        return { success: true, staged: true };' \
+        $'core.info("📝 Pull request creation preview written to step summary");\n        core.info("missing staged return");' \
+        'TYPE-032: Normal staged preview does not return'
+    assert_regression check_runtime_checkout_unsigned_push actions/setup/js/git_auth_helpers.cjs \
+        '!require("./find_repo_checkout.cjs").resolveMappedCheckout(repo, entry.path)' 'false' \
+        'SEC-018: Runtime checkout push does not verify that the manifest checkout maps'
+    assert_regression check_runtime_checkout_unsigned_push actions/setup/js/git_auth_helpers.cjs \
+        '![destination, `${destination}.git`].includes(url.toLowerCase())' 'true' \
+        'SEC-018: Runtime checkout push does not verify selected path and effective fetch/push origin URLs'
+    assert_regression check_runtime_checkout_unsigned_push actions/setup/js/push_signed_commits.cjs \
+        'await pushWithRuntimeCheckoutToken(runtimeCheckoutPush.repository, runtimeCheckoutPush.token, pushArgs, pushOptions)' \
+        'await getGitExecOutput(pushArgs, pushOptions)' 'SEC-018:'
+    assert_regression check_runtime_checkout_unsigned_push actions/setup/js/push_to_pull_request_branch.cjs \
+        'pushWithRuntimeCheckoutToken(runtimeCheckoutPush.repository, runtimeCheckoutPush.token, args, options)' \
+        'getGitExecOutput(args, options)' 'SEC-018:'
+    assert_regression check_signed_publication_recovery actions/setup/js/push_signed_commits.cjs \
+        'if (!canReconcile || !acknowledgmentLost) throw error;' 'if (!canReconcile) throw error;' \
+        'SCD-002: Recovery is not gated on an ambiguous publication error'
+    assert_regression check_signed_publication_recovery actions/setup/js/push_signed_commits.cjs \
+        'commit.parents[0]?.sha !== parent || ' '' 'SCD-002: Recovery does not verify the exact expected parent SHA'
+    assert_regression check_fork_maintainer_edits actions/setup/js/create_or_update_pull_request.cjs \
+        'const response = await githubClient.rest.pulls.update({ ...repoParts, pull_number: existingPullRequest.number, title, body });' \
+        $'const response = await githubClient.rest.pulls.update({\n          ...repoParts,\n          pull_number: existingPullRequest.number,\n          title,\n          body,\n          maintainer_can_modify: true,\n        });' \
+        'TYPE-035: Existing PR updates must not change maintainer_can_modify'
+    assert_regression check_create_pull_request_artifact_handler actions/setup/js/create_pull_request_artifact.cjs \
+        'request: { retries: 0, redirect: "error" }' 'request: { retries: 1, redirect: "error" }' \
+        'TYPE-036: Artifact PUT may be retried after an ambiguous write'
+    assert_regression check_create_pull_request_artifact_handler actions/setup/js/create_pull_request_artifact.cjs \
+        $'logStagedPreviewInfo(`Would publish PR artifact ${JSON.stringify(artifact)}`);\n    return { success: true, staged: true, target: targetInfo, artifact };' \
+        $'logStagedPreviewInfo(`Would publish PR artifact ${JSON.stringify(artifact)}`);\n    core.info("missing staged return");' \
+        'TYPE-036: Staged mode does not return before attachment uploads and the artifact PUT'
+    assert_regression check_incremental_bundle_preview actions/setup/js/generate_git_patch.cjs \
+        'return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;' 'return preview;' \
+        'PTI-002: Patch generator does not emit the versioned bundle preview marker in its return value'
+    assert_regression check_builtin_backend_rootless_identity actions/setup/js/start_mcp_gateway.cjs \
+        '["--host", dockerHost, "info"' '["info"' \
+        'SEC-019: docker info does not use the resolved backend Docker host'
+
     core=actions/setup/js/sanitize_content_core.cjs
     assert_regression check_url_redaction_contract "$core" 's = stripUrlUserinfo(s);' 's = s;' 'CRITICAL: INT-003:'
     assert_regression check_url_redaction_contract "$core" $'s = stripUrlUserinfo(s);\n  s = stripProtocolRelativeUserinfo(s);' $'s = s;\n  s = stripProtocolRelativeUserinfo(s);' 'CRITICAL: INT-003:'
