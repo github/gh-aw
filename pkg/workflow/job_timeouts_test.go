@@ -486,7 +486,13 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			}
 			assert.Equal(t, tt.wantBudget, resolveStepTimeoutValue(data))
 			assert.Equal(t, tt.wantAgentTO, awfEnforcedAgentTimeoutMinutes(data))
-			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(NewMainEngineRun(data)))
+			header := executionHeader(NewMainEngineRun(data), "Execute CLI", "        # tools\n")
+			assert.Equal(t, []string{
+				"      - name: Execute CLI",
+				"        id: agentic_execution",
+				"        # tools",
+				"        timeout-minutes: " + tt.wantStepTimeout,
+			}, header)
 			assert.Equal(t, tt.wantJobTimeout, resolveAgentJobTimeoutValue(data))
 		})
 	}

@@ -190,15 +190,11 @@ func (e *BehaviorDefinedEngine) applyBehaviorDefinedModelEnv(exec *EngineExecuti
 }
 
 func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineExecutionDefinition, workflowData *EngineRun, command string, env map[string]string, backend UniversalLLMBackend) engineExecution {
-	stepLines := []string{
-		"      - name: " + exec.StepName,
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+	return engineExecution{
+		header:  executionHeader(workflowData, exec.StepName, ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     filteredExecutionEnv(workflowData, env, e.getRequiredSecretNamesForBackend(workflowData, backend)),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.getRequiredSecretNamesForBackend(workflowData, backend))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: filteredEnv}
 }
 
 func (e *BehaviorDefinedEngine) modelFlagFragment(exec *EngineExecutionDefinition, workflowData *EngineRun) string {

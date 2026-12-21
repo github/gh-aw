@@ -21,12 +21,11 @@ func (e *AgyEngine) prepareExecution(workflowData *EngineRun, logFile string, pi
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
-	step := []string{
-		"      - name: Execute experimental Agy CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute experimental Agy CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
-	return engineExecution{header: step, command: wrapAgentExecutionCommand(command), env: e.executionBindings(workflowData, pins)}
 }
 
 func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {
