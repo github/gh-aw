@@ -339,7 +339,7 @@ func fetchAndCacheWorkflowRunMetadata(ctx context.Context, currentRun WorkflowRu
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage("Executing: gh "+strings.Join(args, " ")))
 	}
-	output, err := workflow.RunGHCombinedContext(ctx, "Fetching run metadata...", args...)
+	output, err := workflow.RunGHContext(ctx, "Fetching run metadata...", args...)
 	if err != nil {
 		return WorkflowRun{}, classifyWorkflowRunMetadataError(currentRun.DatabaseID, err, output)
 	}

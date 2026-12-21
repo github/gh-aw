@@ -33,9 +33,13 @@ func TestFetchRunEvidenceIgnoresGHStderrWarnings(t *testing.T) {
 	const payload = `[[{"number":7,"state":"closed"}]]`
 	writeFakeGHWithStderrWarning(t, payload)
 
-	output, err := fetchRunEvidence(t.Context(), "", "Checking PR lifecycle...", "commits/abc/pulls?per_page=100")
-	require.NoError(t, err)
-	assert.Equal(t, payload, string(output), "stderr warnings must not be spliced into the JSON evidence payload")
+	for _, repo := range []string{"", "owner/repo"} {
+		t.Run(repo, func(t *testing.T) {
+			output, err := fetchRunEvidence(t.Context(), repo, "Checking PR lifecycle...", "commits/abc/pulls?per_page=100")
+			require.NoError(t, err)
+			assert.Equal(t, payload, string(output), "stderr warnings must not be spliced into the JSON evidence payload")
+		})
+	}
 }
 
 func TestDownloadWorkflowContentIgnoresGHStderrWarnings(t *testing.T) {
