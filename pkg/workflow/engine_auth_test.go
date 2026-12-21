@@ -25,12 +25,13 @@ import (
 
 func TestEngineSettingsCompatibility(t *testing.T) {
 	zero := 0
-	var shared *model.EngineConfig = &engine.EngineConfig{
+	config := &engine.EngineConfig{
 		Cooldown:           &zero,
 		DeprecatedMaxTurns: "internal",
 		InlineProviderAuth: &AuthDefinition{Strategy: model.AuthStrategyBearer, Secret: "TOKEN"},
 	}
-	var config *EngineConfig = shared
+	require.IsType(t, (*model.EngineConfig)(nil), config)
+	require.IsType(t, (*EngineConfig)(nil), config)
 	require.Equal(t, []string{"TOKEN"}, config.InlineProviderAuth.RequiredSecretNames())
 
 	data, err := json.Marshal(config)
