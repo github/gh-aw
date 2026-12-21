@@ -58,7 +58,7 @@ func Executable() (string, error) {
 
 // Options configures a dedicated Runtime.
 type Options struct {
-	Executable  string   // Node.js binary, name or path. Empty: "node" on PATH.
+	Executable  string   // Trusted Node.js binary, name or path. Empty: "node" on PATH.
 	Env         []string // Complete "K=V" environment of the process and its tasks. nil: the Go process environment without NODE_OPTIONS and NODE_PATH.
 	Concurrency int      // Tasks running at once. 0: max(2, min(runtime.NumCPU(), 8)).
 }
@@ -530,6 +530,9 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
 
+	// #nosec G204 -- nodePath is selected by the trusted caller or resolved from PATH;
+	// hostPath and staging are absolute paths created in a private temporary directory.
+	// The arguments are passed directly without a shell.
 	cmd := exec.Command(nodePath, hostPath, staging)
 	cmd.Dir = staging
 	if r.options.Env != nil {
