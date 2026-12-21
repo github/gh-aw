@@ -460,13 +460,16 @@ func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.Ac
 		engineName = data.EngineConfig().ID
 	}
 	provider, eligibility := subagentRoutingWorkflowEligibility(data, engineName, nil)
+	implicitProvider, implicitEngine := provider, engineName
 	in := subagentrouting.Inputs{MainRouted: main, EligibilityError: eligibility}
 	if cfg := data.EngineConfig(); cfg != nil {
 		in.Disabled = cfg.ModelRoutingDisabled
 		// Explicit requests validate against the launcher. Optional routing
 		// needs support on the configured ID, not just its prefix match.
 		if cfg.ID != engineName {
-			_, configuredErr := subagentRoutingWorkflowEligibility(data, cfg.ID, nil)
+			implicitEngine = cfg.ID
+			var configuredErr error
+			implicitProvider, configuredErr = subagentRoutingWorkflowEligibility(data, cfg.ID, nil)
 			in.Disabled = in.Disabled || configuredErr != nil
 		}
 	}
@@ -481,13 +484,14 @@ func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.Ac
 					"Declare a literal router value or use concrete model variants.")}
 			}
 		}
-		a := subagentrouting.Agent{Stem: agent.name, Role: agent.role, HasPrompt: hasRoutedSubAgentPrompt(agent, engineName)}
+		a := subagentrouting.Agent{Stem: agent.name, Role: agent.role, HasPrompt: hasRoutedSubAgentPrompt(agent, implicitEngine)}
 		switch {
 		case isReservedRouterModelName(agent.model):
 			explicit = true
 			a.Kind = subagentrouting.Explicit
+			a.HasPrompt = hasRoutedSubAgentPrompt(agent, engineName)
 			_, a.ModelError = routerModelMode(fmt.Sprintf("sub-agent %q model", agent.name), agent.model)
-		case auto && isMatchingAutoSubagentModel(agent.model, provider):
+		case auto && isMatchingAutoSubagentModel(agent.model, implicitProvider):
 			implicit = true
 			a.Kind = subagentrouting.Auto
 		case routableSizeAlias(data, agent.model) != "":

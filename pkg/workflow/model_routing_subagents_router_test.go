@@ -534,6 +534,20 @@ func TestInlineSubAgentAutoModel_UnifiedRouterStaging(t *testing.T) {
 	}
 }
 
+func TestInlineSubAgentAutoModel_HostRuntimeMapping(t *testing.T) {
+	catalog := NewEngineCatalog(NewEngineRegistry())
+	catalog.Register(&EngineDefinition{ID: "copilot", RuntimeID: "claude"})
+	c := NewCompiler(WithEngineCatalog(catalog))
+	source := routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n\n## agent: `helper`\n---\nmodel: anthropic/auto\n---\nHelp.\n"
+	data, err := c.ParseWorkflowString(source, "mapped.md")
+	require.NoError(t, err)
+	require.Equal(t, "claude", c.engineRuntimeID(data.Engine.ID))
+	lock, err := c.CompileToYAML(data, "mapped.md")
+	require.NoError(t, err)
+	require.NotContains(t, lock, "GH_AW_ROUTING_SUBAGENTS_FILE")
+	require.NotContains(t, lock, "awf-routing-subagents.json")
+}
+
 func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 	const autoHelper = "\n## agent: `helper`\n---\nmodel: auto\ndescription: Helper\n---\nDo work.\n"
 	const pinnedDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
