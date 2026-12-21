@@ -45,7 +45,7 @@ Unknown from the PR evidence: the rollout beyond the tenant used for live valida
 
 - A workflow's Azure connector and safe-output calls can be blocked by Conditional Access on its agent or blueprint without affecting other workflows.
 - Sign-in logs and the Activity Log attribute each call to the specific agent identity. Live validation in the PR shows foreign, disabled, and blueprint-direct tokens are refused.
-- The feature is opt-in. Existing `azure-oidc` connectors keep plain-identity behavior; their broker steps gain only the explicit empty agent binding.
+- The feature is opt-in. Existing `azure-oidc` connectors keep plain-identity behavior; their broker steps gain the explicit empty agent binding and, since #91438, the opposite tier's `GH_AW_AZURE_PEER_IDS`, so the runtime separation check also applies without Agent ID.
 - Empty or refused identity resolution fails closed, and the tests check that diagnostics do not leak tokens.
 
 **Negative**
