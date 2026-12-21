@@ -187,6 +187,25 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 			},
 		},
 		{
+			name: "recovered-shell-failure",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"first","input":{"command":"git status"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolCallId":"first","success":true,"exitCode":128},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"second","input":{"command":"git -C repo status"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"tool.execution_complete","data":{"toolCallId":"second","success":true,"exitCode":0},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+			evidence: &leanGraderEvidence{
+				Tools: []leanToolEvidence{
+					leanCompletedTool("bash", "//agent.jsonl/|bash|{command:git status}", true),
+					leanCompletedTool("bash", "//agent.jsonl/|bash|{command:git -C repo status}", false),
+				},
+			},
+			expectedValues: map[string]*float64{
+				"tool-failure-count": new(1.0),
+				"tool-success-rate":  new(0.5),
+			},
+		},
+		{
 			name: "input-null-and-command-fallback",
 			session: `[
 				{"type":"tool.execution_start","data":{"toolName":"bash","command":"go test"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},

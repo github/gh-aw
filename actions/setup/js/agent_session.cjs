@@ -611,6 +611,11 @@ function sessionOutputText(value) {
   return JSON.stringify(value, null, 2);
 }
 
+/** @param {unknown} exitCode @returns {boolean} */
+function isNonzeroToolExitCode(exitCode) {
+  return typeof exitCode === "number" && exitCode !== 0;
+}
+
 /** @param {any} data @returns {boolean|undefined} */
 function sessionToolSuccess(data) {
   if (
@@ -622,7 +627,7 @@ function sessionToolSuccess(data) {
     data.status === "failed" ||
     data.status === "error" ||
     data.error != null ||
-    (typeof data.exitCode === "number" && data.exitCode !== 0)
+    isNonzeroToolExitCode(data.exitCode)
   )
     return false;
   return typeof data.success === "boolean" ? data.success : undefined;
@@ -735,6 +740,7 @@ module.exports = {
   projectSessionResult,
   projectSessionInitialization,
   sessionOutputText,
+  isNonzeroToolExitCode,
   sessionToolSuccess,
   transformFlatSessionEntries,
   sessionTokenTotal,

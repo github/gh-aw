@@ -513,6 +513,11 @@ The following policies apply wherever referenced in the table:
 
 ### Default tool and token evidence
 
+The tool graders count recorded attempts, not just failures the agent never
+recovers from. A completed call with a structured nonzero numeric `exitCode`
+counts as failed even if it reports success, and a later successful call does
+not erase that failure. Output text is not used to infer exit codes.
+
 When no tool calls are recorded, `tool-success-rate` and
 `trajectory-efficiency` return `unavailable` with `no tool calls recorded`:
 neither ratio has a denominator. The `tool-failure-count` and `loops` counts

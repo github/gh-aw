@@ -665,7 +665,8 @@ func nativeToolFailed(data map[string]any) bool {
 	if value, ok := data["error"]; ok && value != nil {
 		return true
 	}
-	return false
+	exitCode, ok := data["exitCode"].(float64)
+	return ok && exitCode != 0
 }
 
 func nativeToolScope(event nativeSessionEvent, attemptScope []any) []any {
