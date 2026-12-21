@@ -226,7 +226,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
 }
 
-func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -324,7 +324,7 @@ touch %s
 	return append(steps, GitHubActionStep(stepLines))
 }
 
-func (e *GeminiEngine) buildExecutionEnv(workflowData *EngineRun) map[string]string {
+func (e *GeminiEngine) buildExecutionEnv(workflowData *EngineRun) map[string]string { //nolint:largefunc // Keep override precedence and post-filter bindings visible in one sequence.
 	vertexWIF := isGeminiVertexWIF(workflowData)
 	env := map[string]string{
 		"GH_AW_PROMPT": constants.AwPromptsFile,
