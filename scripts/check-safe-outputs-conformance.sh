@@ -4798,13 +4798,22 @@ check_report_incomplete_reason_synonym() {
         log_high "TYPE-031: Missing $tools_json or $args_helper"
         return
     fi
-    if command -v jq >/dev/null 2>&1; then
-        if ! jq -e '.[] | select(.name == "report_incomplete") | .inputSchema | (.required | index("reason")) and ((.properties.reason["x-synonyms"] // []) | index("message"))' "$tools_json" >/dev/null 2>&1; then
-            log_high "TYPE-031: report_incomplete schema must require reason and declare message only as an x-synonyms alias"
-            failed=1
-        fi
-    elif ! grep -A12 '"name": "report_incomplete"' "$tools_json" | grep -q '"x-synonyms": \["message"\]'; then
-        log_high "TYPE-031: report_incomplete reason does not declare message as an x-synonyms alias"
+    if ! python3 - "$tools_json" >/dev/null 2>&1 <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as schema_file:
+    tools = json.load(schema_file)
+tool = next(tool for tool in tools if tool.get("name") == "report_incomplete")
+schema = tool["inputSchema"]
+properties = schema["properties"]
+required = schema.get("required", [])
+assert "reason" in properties and "reason" in required
+assert "message" not in properties and "message" not in required
+assert "message" in properties["reason"].get("x-synonyms", [])
+PY
+    then
+        log_high "TYPE-031: report_incomplete must require reason and expose message only as an internal x-synonyms alias"
         failed=1
     fi
     # Canonical precedence: a synonym MUST NOT overwrite an already supplied canonical field.
@@ -4876,10 +4885,32 @@ check_create_pull_request_inline_artifacts() {
             log_high "TYPE-032: Inline artifact publication does not require a confirmed pull request head"
             failed=1
         fi
-        if ! echo "$publisher" | grep -q 'success: false'; then
+        if ! echo "$publisher" | grep -qF 'results.push({ name, success: false, error: "artifact publication failed" });'; then
             log_medium "TYPE-032: Inline artifact failures may not be isolated per artifact"
             failed=1
         fi
+    fi
+    if ! python3 - "$handler" >/dev/null 2>&1 <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("// If in staged mode, emit step summary instead of creating PR")
+end = source.find("// Extract title, body", start)
+if start < 0 or end < 0:
+    raise SystemExit(1)
+preview = source[start:end]
+staged_return = preview.find("return { success: true, staged: true };")
+create = source.find("createOrUpdatePullRequest(", start)
+publish = source.find("publishCreatedPullRequestArtifacts(", start)
+if "if (isStaged)" not in preview or staged_return < 0:
+    raise SystemExit(1)
+if create < 0 or publish < 0 or staged_return >= create - start or staged_return >= publish - start:
+    raise SystemExit(1)
+PY
+    then
+        log_high "TYPE-032: Normal staged preview does not return before pull request creation and artifact publication"
+        failed=1
     fi
 
     if [ $failed -eq 0 ]; then
@@ -4913,7 +4944,13 @@ check_runtime_checkout_unsigned_push() {
         log_high "SEC-018: Runtime checkout push does not respect manifest runtime/explicit/scoped credential flags"
         failed=1
     fi
-    if ! echo "$fn" | grep -q 'realpathSync' || ! echo "$fn" | grep -qF -- '"--push"'; then
+    if ! echo "$fn" | grep -qF 'fs.realpathSync(path.resolve(workspace, entry.path)) !== fs.realpathSync(cwd)' ||
+        ! echo "$fn" | grep -qF 'resolveMappedCheckout(repo, entry.path)'; then
+        log_high "SEC-018: Runtime checkout push does not verify that the manifest checkout maps to the selected working directory"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -qF '![destination, `${destination}.git`].includes(url.toLowerCase())' ||
+        ! echo "$fn" | grep -qF -- '"--push"'; then
         log_high "SEC-018: Runtime checkout push does not verify selected path and effective fetch/push origin URLs"
         failed=1
     fi
@@ -4934,7 +4971,7 @@ check_runtime_checkout_unsigned_push() {
         failed=1
     fi
     for consumer in "$signed" actions/setup/js/push_to_pull_request_branch.cjs; do
-        if [ ! -f "$consumer" ] || ! grep -q 'pushWithRuntimeCheckoutToken' "$consumer"; then
+        if [ ! -f "$consumer" ] || ! grep -qE 'pushWithRuntimeCheckoutToken[[:space:]]*\(' "$consumer"; then
             log_high "SEC-018: $consumer does not route unsigned runtime checkout pushes through pushWithRuntimeCheckoutToken"
             failed=1
         fi
@@ -5061,8 +5098,17 @@ check_signed_publication_recovery() {
         log_high "SCD-002: Recovery is not restricted to ambiguous publication errors (SCD-004)"
         failed=1
     fi
+    if ! grep -qF 'const acknowledgmentLost = isAmbiguousPublicationError(error);' "$signed" ||
+        ! grep -qF 'if (!canReconcile || !acknowledgmentLost) throw error;' "$signed"; then
+        log_high "SCD-002: Recovery is not gated on an ambiguous publication error (SCD-004)"
+        failed=1
+    fi
     if ! grep -qF 'commit.parents?.length !== 1' "$signed" || ! grep -qF 'commit.verification?.verified !== true' "$signed" || ! grep -qF 'commit.message?.trimEnd() !== message' "$signed"; then
         log_critical "SCD-002: Recovery does not verify single exact parent, verified signature, and exact message (SCD-004 1-4)"
+        failed=1
+    fi
+    if ! grep -qF 'commit.parents[0]?.sha !== parent' "$signed"; then
+        log_critical "SCD-002: Recovery does not verify the exact expected parent SHA (SCD-004 2)"
         failed=1
     fi
     if ! grep -qF 'operation_outcome = "indeterminate"' "$signed"; then
@@ -5097,7 +5143,45 @@ check_fork_maintainer_edits() {
         log_high "TYPE-035: New fork-backed PR creation does not set maintainer_can_modify: false"
         failed=1
     fi
-    if grep -F 'pulls.update(' "$creator" | grep -q 'maintainer_can_modify'; then
+    local update_call
+    update_call=$(python3 - "$creator" <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("pulls.update(")
+if start < 0:
+    raise SystemExit(1)
+depth = 0
+quote = None
+escaped = False
+for index in range(start, len(source)):
+    char = source[index]
+    if quote:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            quote = None
+        continue
+    if char in "'\"`":
+        quote = char
+    elif char == "(":
+        depth += 1
+    elif char == ")":
+        depth -= 1
+        if depth == 0:
+            print(source[start:index + 1])
+            break
+else:
+    raise SystemExit(1)
+PY
+    ) || update_call=""
+    if [ -z "$update_call" ]; then
+        log_high "TYPE-035: Existing pull request update call is missing or malformed"
+        failed=1
+    elif echo "$update_call" | grep -q 'maintainer_can_modify'; then
         log_high "TYPE-035: Existing PR updates must not change maintainer_can_modify"
         failed=1
     fi
@@ -5143,8 +5227,33 @@ check_create_pull_request_artifact_handler() {
         log_medium "TYPE-036: No evidence that indeterminate writes are not replayed"
         failed=1
     fi
-    if ! grep -q 'if (staged)' "$handler"; then
-        log_high "TYPE-036: Staged mode does not short-circuit before publication"
+    local publisher
+    publisher=$(sed -n '/^async function publishPullRequestArtifact(/,/^}/p' "$handler")
+    if [ -z "$publisher" ]; then
+        log_high "TYPE-036: publishPullRequestArtifact not found in $handler"
+        failed=1
+    elif echo "$publisher" | grep -q 'withRetry(' ||
+        ! echo "$publisher" | grep -qF 'request: { retries: 0, redirect: "error" }'; then
+        log_high "TYPE-036: Artifact PUT may be retried after an ambiguous write"
+        failed=1
+    elif ! python3 - "$handler" >/dev/null 2>&1 <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("async function publishPullRequestArtifact(")
+end = source.find("\n}", start)
+if start < 0 or end < 0:
+    raise SystemExit(1)
+publisher = source[start:end]
+staged_return = publisher.find("return { success: true, staged: true, target: targetInfo, artifact };")
+upload = publisher.find("uploadImage(client")
+put = publisher.find('client.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}"')
+if staged_return < 0 or upload < 0 or put < 0 or not staged_return < upload < put:
+    raise SystemExit(1)
+PY
+    then
+        log_high "TYPE-036: Staged mode does not return before attachment uploads and the artifact PUT"
         failed=1
     fi
     if [ ! -f "$manager" ] || ! grep -qF '["create_issue_artifact", "create_pull_request_artifact"].includes(messageType) && detectionConclusion !== "success"' "$manager"; then
@@ -5181,8 +5290,8 @@ check_incremental_bundle_preview() {
         log_high "PTI-002: Versioned incremental bundle preview marker not defined"
         failed=1
     fi
-    if [ ! -f "$generator" ] || ! grep -q 'BUNDLE_PREVIEW_HEADER' "$generator"; then
-        log_high "PTI-002: Patch generator does not emit the versioned bundle preview marker"
+    if [ ! -f "$generator" ] || ! grep -qF 'return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;' "$generator"; then
+        log_high "PTI-002: Patch generator does not emit the versioned bundle preview marker in its return value"
         failed=1
     fi
     if [ ! -f "$push_handler" ] || ! grep -q 'cannot be applied with git am' "$push_handler"; then
@@ -5251,6 +5360,10 @@ check_builtin_backend_rootless_identity() {
     fi
     if ! grep -qF 'function isRootlessDockerDaemon(runDockerInfo, dockerHost = `unix://${process.env.DOCKER_SOCK_PATH' "$gateway"; then
         log_high "SEC-019: Rootless detection does not query the resolved backend Docker socket"
+        failed=1
+    fi
+    if ! sed -n '/^function isRootlessDockerDaemon(/,/^}/p' "$gateway" | grep -qF 'execFileSync("docker", ["--host", dockerHost, "info"'; then
+        log_high "SEC-019: docker info does not use the resolved backend Docker host"
         failed=1
     fi
     if ! grep -qF '["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]' "$gateway"; then
