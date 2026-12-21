@@ -1,13 +1,13 @@
 // @ts-check
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { createRequire } from "module";
 import { execFileSync } from "child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 
 const req = createRequire(import.meta.url);
-const { createGitStore } = req("./work_queue_git_store.cjs");
+const { createGitStore, createGitStorePool } = req("./work_queue_git_store.cjs");
 const { openQueue } = req("./work_queue.cjs");
 const { DEFAULT_BRANCH } = req("./work_queue_schema.cjs");
 const { replayLedger } = req("./work_queue_replay.cjs");
@@ -24,6 +24,7 @@ const cleanup = [];
 const stores = [];
 
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const store of stores.splice(0)) {
     store.close();
   }
@@ -88,6 +89,52 @@ function queueOf(remote, lines) {
 const work = key => ({ payload: { task: key }, graph_id: "graph", node_key: key, pool: "default", worker_profile: "worker", priority: 1 });
 
 describe("work_queue_git_store", () => {
+  it("isolates active leases and different credentials", () => {
+    const pool = createGitStorePool();
+    stores.push(pool);
+    const options = { remote: REPOSITORY, branch: DEFAULT_BRANCH, host: "github.com", token: "test-token" };
+    const first = pool.openStore(options);
+    const concurrent = pool.openStore(options);
+    expect(concurrent.head).not.toBe(first.head);
+    first.close();
+    expect(pool.openStore({ ...options, token: "other-token" }).head).not.toBe(first.head);
+    expect(pool.openStore(options).head).toBe(first.head);
+  });
+
+  it("rechecks access on each lease but fetches and verifies only changed heads", async () => {
+    const { remote } = gitRemote();
+    const writer = queueOf(remote);
+    await writer.submitWork(work("a"));
+    const pool = createGitStorePool();
+    stores.push(pool);
+    const options = { remote: REPOSITORY, branch: DEFAULT_BRANCH, host: "github.com", token: "test-token", remoteURL: remote };
+    const commands = vi.spyOn(req("node:child_process"), "execFileSync");
+    async function read() {
+      const store = pool.openStore(options);
+      try {
+        return await openQueue({ store, repository: REPOSITORY, actor: producer }).read();
+      } finally {
+        store.close();
+      }
+    }
+    const first = await read();
+    expect((await read()).head).toBe(first.head);
+    const args = commands.mock.calls[0][1];
+    const dir = args[args.indexOf("--git-dir") + 1];
+    const count = name => commands.mock.calls.filter(([, args]) => args.includes(name)).length;
+    expect(count("ls-remote")).toBe(2);
+    expect(count("fetch")).toBe(1);
+    expect(count("fsck")).toBe(1);
+    await writer.submitWork(work("b"));
+    commands.mockClear();
+    expect((await read()).state.transactions).toHaveLength(2);
+    expect(count("fetch")).toBe(1);
+    expect(count("fsck")).toBe(1);
+    expect(existsSync(dir)).toBe(true);
+    pool.close();
+    expect(existsSync(dir)).toBe(false);
+  });
+
   it("publishes and reads the ledger", async () => {
     const { remote } = gitRemote();
     /** @type {string[]} */
@@ -283,6 +330,22 @@ describe("work_queue_git_store transport failures", () => {
 
   /** @param {string} file */
   const count = file => readFileSync(file, "utf8").split("\n").length - 1;
+
+  it.skipIf(process.platform === "win32")("stops transport helpers when Git times out", async () => {
+    const late = scratch("late");
+    const { store } = fakeGitStore(
+      `case " $* " in *" init "*|*" check-ref-format "*) exit 0 ;; esac
+echo ready > "$late.ready"
+(sleep 0.5; echo pushed > "$late") &
+wait`,
+      { late }
+    );
+    vi.spyOn(req("node:child_process"), "execFileSync").mockImplementation((file, args, options) => execFileSync(file, args, { ...options, timeout: 150 }));
+    await expect(store.head()).rejects.toMatchObject({ code: "git_transport_failed" });
+    expect(existsSync(`${late}.ready`)).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    expect(existsSync(late)).toBe(false);
+  });
 
   it.each([
     ["success", "private diagnostic", "0", 1],

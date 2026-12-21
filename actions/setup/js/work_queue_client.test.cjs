@@ -5,10 +5,35 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const runtimeModule = require("./work_queue_runtime.cjs");
 const claim = require("./work_queue_claim.cjs");
-const { authorizeWorkerClaim } = require("./work_queue_client.cjs");
+const { authorizeWorkerClaim, withClaimExecution, withClaimEffectClients } = require("./work_queue_client.cjs");
+const { workerQueue } = require("./work_queue_client.test_helpers.cjs");
 
 describe("work_queue_client", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("shares the store pool across calls and closes it on pass failure", async () => {
+    const { assignment } = workerQueue();
+    const claim_handle = assignment.claims[0].handle;
+    vi.stubGlobal("github", {});
+    const pool = { openStore: vi.fn(), close: vi.fn() };
+    vi.spyOn(require("./work_queue_git_store.cjs"), "createGitStorePool").mockReturnValue(pool);
+    const create = vi.spyOn(runtimeModule, "createRuntime");
+    vi.spyOn(claim, "claimAuthorize").mockResolvedValueOnce({ authorized: true }).mockRejectedValueOnce(new Error("cancelled"));
+    const run = () => authorizeWorkerClaim({ assignment, message: {}, github: {} });
+    await expect(
+      withClaimExecution({ assignment, claim_handle }, () =>
+        withClaimEffectClients({ claim_handle }, async () => {
+          await run();
+          await run();
+        })
+      )
+    ).rejects.toThrow("cancelled");
+    expect(create.mock.calls.slice(-2).map(([options]) => options.openStore)).toEqual([pool.openStore, pool.openStore]);
+    expect(pool.close).toHaveBeenCalledTimes(1);
+  });
 
   it.each([
     ["resolves", () => Promise.resolve({ authorized: true }), { authorized: true }],

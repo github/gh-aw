@@ -23,6 +23,30 @@ const { gitCommandTimeoutMs: COMMAND_TIMEOUT_MS, gitOutputBytes: OUTPUT_BYTES, g
 const DIAGNOSTIC_BYTES = 1024 * 1024;
 const COMMIT_IDENTITY = ["github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"];
 
+/**
+ * Node kills only the direct child on timeout or output overflow. Give Git
+ * its own POSIX process group so remote helpers and index-pack stop too.
+ * @param {string[]} args
+ * @param {import("node:child_process").ExecFileSyncOptionsWithBufferEncoding} options
+ */
+function queueGit(args, options) {
+  const detached = process.platform !== "win32";
+  try {
+    const groupOptions = { ...options, detached };
+    return execGitFileSync(args, groupOptions);
+  } catch (error) {
+    const { code, pid } = /** @type {{code?: string, pid?: number}} */ error;
+    if (detached && pid && pid > 1 && (code === "ETIMEDOUT" || code === "ENOBUFS")) {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch (killError) {
+        if (!(killError instanceof Error && "code" in killError && killError.code === "ESRCH")) throw killError;
+      }
+    }
+    throw error;
+  }
+}
+
 /** A lost compare-and-swap: the leased ref moved. */
 function ledgerConflict() {
   return queueError("publication_conflict", "reference update failed: queue head changed");
@@ -100,7 +124,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
    */
   function attempt(network, input, args) {
     try {
-      const output = execGitFileSync([...base, ...args], {
+      const output = queueGit([...base, ...args], {
         env: network ? networkEnv : baseEnv,
         input: input ?? "",
         maxBuffer: OUTPUT_BYTES,
@@ -254,7 +278,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     let failed = false;
     let exceeded = false;
     try {
-      data = execGitFileSync([...base, "cat-file", "--batch"], {
+      data = queueGit([...base, "cat-file", "--batch"], {
         env: baseEnv,
         input: `${oid}\n`,
         maxBuffer: MAX_OBJECT_BYTES + OBJECT_HEADER_MAX + 2,
@@ -470,7 +494,48 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     }
   }
 
-  return { head, read, write, defaultBranch, advertisedRef, deleteRef, close };
+  function resetAdvertisement() {
+    advertisedOnce = false;
+    advertised.clear();
+    defaultName = "";
+    fetched = false;
+  }
+
+  return { head, read, write, defaultBranch, advertisedRef, deleteRef, close, resetAdvertisement };
+}
+
+/** Lease isolated stores to successive runtimes in one safe-output pass. */
+function createGitStorePool() {
+  /** @type {Array<{options: Parameters<typeof createGitStore>[0], store: ReturnType<typeof createGitStore>, busy: boolean}>} */
+  const entries = [];
+  let closed = false;
+
+  /** @param {Parameters<typeof createGitStore>[0]} options */
+  function openStore(options) {
+    if (closed) throw queueError("git_transport_failed", "queue Git store pool is closed");
+    const { host, remote, branch, token, remoteURL } = options;
+    let entry = entries.find(({ busy, options: o }) => !busy && o.host === host && o.remote === remote && o.branch === branch && o.token === token && o.remoteURL === remoteURL);
+    if (!entry) {
+      entry = { options: { ...options }, store: createGitStore(options), busy: false };
+      entries.push(entry);
+    }
+    entry.busy = true;
+    const leased = entry;
+    return {
+      ...leased.store,
+      close() {
+        leased.store.resetAdvertisement();
+        leased.busy = false;
+      },
+    };
+  }
+
+  function close() {
+    closed = true;
+    for (const { store } of entries.splice(0)) store.close();
+  }
+
+  return { openStore, close };
 }
 
 /**
@@ -484,4 +549,4 @@ function localGit(args, { cwd, env }) {
   return execGitFileSync(args, { cwd: cwd || undefined, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
-module.exports = { createGitStore, localGit };
+module.exports = { createGitStore, createGitStorePool, localGit };

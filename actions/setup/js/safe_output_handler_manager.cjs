@@ -82,6 +82,13 @@ const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
 
 // Output types that never write resources; allowed for a Work whose effect_contract sets no_writes.
 const NO_WRITE_TYPES = new Set(["noop", "report_missing_tool", "report_missing_data", "missing_tool", "missing_data", "report_incomplete"]);
+
+// The pass gate checks ownership. The built-in noop only records local text,
+// so validate its Claim selectors without another remote ledger read.
+async function authorizeMessage(type, message) {
+  if (currentClaimHandle() && type === "noop" && message.type === "noop") return normalizeRuntimeMessage(message);
+  return assertClaimAuthorized(message);
+}
 const GITHUB_TOKEN_CONFIG_KEY = "github-token";
 
 /**
@@ -924,7 +931,7 @@ async function initializeHandlers(config, prReviewBufferRegistry, resolvedAllowe
           };
           const authorizedHandler = async (message, ...args) => {
             assertFactoryScope();
-            const scopedMessage = await assertClaimAuthorized({ ...message, repo: message.repo ?? getDefaultTargetRepo(handlerConfig) });
+            const scopedMessage = await authorizeMessage(type, { ...message, repo: message.repo ?? getDefaultTargetRepo(handlerConfig) });
             return executable(scopedMessage, ...args);
           };
           if (factoryClaim) {
@@ -1779,7 +1786,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
     if (!stagedFor(messageType, message)) {
       try {
         if (currentClaimHandle() && message._claimScopeError) throw new Error(message._claimScopeError);
-        message = await assertClaimAuthorized(message);
+        message = await authorizeMessage(messageType, message);
       } catch (error) {
         results.push({
           type: messageType,
@@ -2064,7 +2071,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       }
 
       // Call the message handler with the individual message and resolved temp IDs
-      await assertClaimAuthorized(effectiveMessage);
+      await authorizeMessage(messageType, effectiveMessage);
       // Incomplete signals only record local diagnostics; they do not publish to the PR.
       const stalePRReason = localDiagnosticHandlers.has(messageHandler) ? null : await getStalePullRequestReason(global.github, global.context);
       if (stalePRReason) {

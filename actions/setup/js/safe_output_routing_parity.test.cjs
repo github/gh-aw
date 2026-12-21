@@ -307,6 +307,7 @@ describe("real immutable Claim routing", () => {
     const options = managerOptions();
     const result = await manager.main(options);
     expect(result.rejected).toEqual([]);
+    expect(options.authorize.mock.calls.map(([request]) => request.message.type)).toEqual(["work_queue_effect_pass"]);
     expect(result.settlements).toEqual([expect.objectContaining({ claim_handle: fixture.assignment.claims[0].handle, success: true })]);
     expect(JSON.parse(global.core.setOutput.mock.calls.find(([key]) => key === "claim_results")[1])).toEqual({ settlements: result.settlements });
     expect(global.core.setFailed).not.toHaveBeenCalled();

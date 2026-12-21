@@ -43,6 +43,8 @@ const CLAIM_EFFECT_KINDS = Object.freeze({ upload_asset: "upload_asset", create_
 
 /** @type {AsyncLocalStorage<ClaimExecution>} */
 const claimExecution = new AsyncLocalStorage();
+/** @type {AsyncLocalStorage<ReturnType<typeof import("./work_queue_git_store.cjs").createGitStorePool>>} */
+const claimStores = new AsyncLocalStorage();
 /** @type {AsyncLocalStorage<{identity: Record<string, string>, effects: Array<Record<string, any>>, discarded: boolean}>} */
 const claimEffectBatch = new AsyncLocalStorage();
 const claimEffectBatches = new WeakMap();
@@ -112,8 +114,10 @@ async function clientToken(client) {
  */
 async function callAsync(module, name, request, { client, env = {} } = {}) {
   const token = await clientToken(client);
-  const runtime = require("./work_queue_runtime.cjs").createRuntime({ env: { ...process.env, ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) } });
-  // Close the temporary queue repositories the handler opened, also on failure.
+  const runtime = require("./work_queue_runtime.cjs").createRuntime({
+    env: { ...process.env, ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) },
+    openStore: claimStores.getStore()?.openStore,
+  });
   try {
     return plain(await handler(module, name)(runtime, strict(request)));
   } finally {
@@ -803,15 +807,17 @@ function wrapClaimEffectClient(client, options) {
  * @param {() => Promise<T>} callback
  */
 async function withClaimEffectClients(options, callback) {
+  const stores = require("./work_queue_git_store.cjs").createGitStorePool();
   const github = global.github;
   const getOctokit = global.getOctokit;
   global.github = wrapClaimEffectClient(github, options);
   if (typeof getOctokit === "function") global.getOctokit = (...args) => wrapClaimEffectClient(getOctokit(...args), options);
   try {
-    return await callback();
+    return await claimStores.run(stores, callback);
   } finally {
     global.github = github;
     global.getOctokit = getOctokit;
+    stores.close();
   }
 }
 
