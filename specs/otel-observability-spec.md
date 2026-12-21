@@ -1171,7 +1171,9 @@ Mirror-write failure MUST produce a structured diagnostic but SHOULD NOT fail th
 
 The mirror writer MUST create parent directories with restrictive permissions, MUST use append-safe writes, SHOULD tolerate concurrent writers, MUST NOT write exporter credentials, MUST apply the same content-capture and redaction policy as remote export, and SHOULD rotate or bound file size.
 
-When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans; Copilot CLI is expected to export its spans directly to the configured OTLP backend using the injected `OTEL_EXPORTER_OTLP_ENDPOINT`/`OTEL_EXPORTER_OTLP_HEADERS`/`OTEL_RESOURCE_ATTRIBUTES` environment variables (see ADR-34450). A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
+When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans.
+
+For AWF-sandboxed runs with OTLP configured, the compiler MUST exclude OTLP endpoint and header variables from the agent, engine, and detection steps when the effective AWF version is v0.25.3 or later, which supports `--exclude-env`. For older effective AWF versions, the builder skips `--exclude-env`, so these variables MAY remain available in the sandbox; the exclusion requirement does not apply. This requirement applies only to AWF-sandboxed runs. Unsandboxed runs are not subject to the exclusion, and Copilot CLI spans MAY be exported directly when CLI telemetry is enabled and endpoint configuration is available; this does not guarantee export. In the supported sandbox case, Copilot CLI does not receive the collector endpoint or headers and its spans are not exported to the OTLP backend. It still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` (see ADR-34450), and `TRACEPARENT`. The helper artifact is not a complete trace inventory; see the [Copilot CLI sandbox note](../docs/src/content/docs/reference/open-telemetry.mdx#copilot-cli-spans-in-awf-sandboxed-runs). A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
 
 ---
 
@@ -1461,6 +1463,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Unreleased
 
+- **Corrected**: OTLP endpoint and header exclusion from AWF sandboxes depends on the effective AWF version supporting `--exclude-env` (v0.25.3+); older pins may inherit those variables. Copilot CLI direct export remains conditional on CLI telemetry and endpoint availability and is not guaranteed (§14.3).
 - **Changed (Normative)**: Compact unified session-log records MUST include the
   workflow trace ID when valid and MUST omit the span ID. Buffered events are
   correlated with the workflow trace rather than the conclusion setup span,
@@ -1514,6 +1517,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Version 0.4.0 (Working Draft, June 18, 2026)
 
+- **Corrected**: In default/current AWF-sandboxed runs with OTLP configured and effective AWF v0.25.3 or later, Copilot CLI spans are not exported to the configured OTLP backend because gh-aw excludes the OTLP export variables from the sandboxed agent, engine, and detection steps. Older AWF pins may inherit these variables, and unsandboxed runs are not subject to the exclusion; direct Copilot CLI export in those cases remains conditional, not guaranteed. The statement in the removal entry below that Copilot CLI spans are expected to export directly does not describe the supported default sandbox case.
 - **Removed** (documentation correction, August 2026): References to a `copilot-otel.jsonl` local mirror/companion artifact. PR #32280 removed the file-export pipeline that produced it (`COPILOT_OTEL_FILE_EXPORTER_PATH` injection, artifact inclusion, and forwarding script); Copilot CLI spans are now expected to be exported directly to the configured OTLP backend and queried there.
 - **Sync follow-up**: Keep the legacy local-mirror artifact name only as this historical note; repo-wide searches for that name SHOULD continue to return this changelog entry as the sole live reference after PR #32280.
 
