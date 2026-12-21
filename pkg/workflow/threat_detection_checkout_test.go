@@ -6,8 +6,92 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompiledWorkflowStepNames(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: copilot
+checkout: false
+steps:
+  - name: Optional first checkout
+    id: first
+    if: ${{ false }}
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      path: first
+      persist-credentials: false
+  - name: Optional second checkout
+    id: second
+    if: ${{ false }}
+    uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      path: second
+      persist-credentials: false
+tools:
+  cache-memory:
+    - id: default
+      key: memory-default
+    - id: notes
+      key: memory-notes
+safe-outputs:
+  create-pull-request:
+  threat-detection: true
+---
+Make a change.
+`)
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	require.Contains(t, workflow.Jobs, "agent")
+	require.Contains(t, workflow.Jobs, "detection")
+	for job, data := range workflow.Jobs {
+		t.Run(job, func(t *testing.T) {
+			names := make(map[string]bool)
+			for i, step := range data.Steps {
+				name, _ := step["name"].(string)
+				name = strings.TrimSpace(name)
+				assert.NotEmpty(t, name, "step %d", i+1)
+				assert.False(t, names[name], "duplicate step name %q", name)
+				names[name] = true
+			}
+		})
+	}
+
+	agentNames := make(map[string]any)
+	var gitSetupNames []string
+	for _, step := range workflow.Jobs["agent"].Steps {
+		if id, ok := step["id"].(string); ok {
+			agentNames[id] = step["name"]
+		}
+		if name, _ := step["name"].(string); strings.HasPrefix(name, "Configure Git credentials") {
+			gitSetupNames = append(gitSetupNames, name)
+		}
+	}
+	assert.Equal(t, []string{"Configure Git credentials", "Configure Git credentials after agent execution"}, gitSetupNames)
+	assert.Equal(t, "Optional first checkout", agentNames["first"])
+	assert.Equal(t, "Optional second checkout", agentNames["second"])
+	for _, id := range []string{"validate_recovery_envelopes", "validate_final_recovery_envelopes", "validate_recovery_cache_default", "validate_recovery_cache_notes"} {
+		assert.Contains(t, agentNames, id)
+	}
+
+	var replayNames []string
+	for _, step := range workflow.Jobs["detection"].Steps {
+		uses, _ := step["uses"].(string)
+		guard, _ := step["if"].(string)
+		if strings.HasPrefix(uses, "actions/checkout@") && strings.Contains(guard, "steps.detection_checkout_state.outputs.state") {
+			name, _ := step["name"].(string)
+			replayNames = append(replayNames, name)
+		}
+	}
+	// Both authored checkouts are skipped, so replay names must not depend on their state.
+	assert.Equal(t, []string{"Checkout recorded repository (0)", "Checkout recorded repository (1)"}, replayNames)
+}
 
 func detectionReviewSteps(t *testing.T, content string) []map[string]any {
 	t.Helper()

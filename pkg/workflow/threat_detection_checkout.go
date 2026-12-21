@@ -74,6 +74,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 			if entry.Multi {
 				repository = ""
 			}
+			stepName := fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index)
 			permissions := c.resolveCheckoutAppTokenPermissions(data)
 			var scopeSteps []string
 			if entry.DetectionApp != nil {
@@ -83,7 +84,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 				app := entry.GitHubApp.Clone()
 				if len(app.Repositories) == 0 {
 					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)
-					owner, scope := buildGitHubAppScopeResolutionSteps(repository, "Generate GitHub App token", stepID, true, entry.Wiki)
+					owner, scope := buildGitHubAppScopeResolutionSteps(repository, stepName, stepID, true, entry.Wiki)
 					scopeSteps = collapseYAMLLinesIntoSteps(scope)
 					if app.Owner == "" {
 						app.Owner = owner
@@ -94,7 +95,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 			}
 			steps = append(steps, injectStepCondition(scopeSteps, present)...)
 			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.GitHubApp, permissions, "", repository,
-				fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index), fmt.Sprintf("checkout-app-token-%d", checkout.index)))
+				stepName, fmt.Sprintf("checkout-app-token-%d", checkout.index)))
 			steps = append(steps, injectStepCondition(mint, present)...)
 		}
 		var replay []string
@@ -134,9 +135,13 @@ func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckou
 		if strings.Contains(step, "name: Clear partial clone markers") {
 			continue // The replay helper clears markers using an argv-based Git call.
 		}
-		if checkout.key == "root" && strings.Contains(step, "uses: actions/checkout@") {
+		if strings.Contains(step, "\n        uses: actions/checkout@") {
+			name := "Checkout repository (gh-aw default)"
+			if checkout.key != "root" {
+				name = fmt.Sprintf("Checkout recorded repository (%d)", checkout.index)
+			}
 			_, rest, _ := strings.Cut(step, "\n")
-			step = "      - name: Checkout repository (gh-aw default)\n" + rest
+			step = "      - name: " + name + "\n" + rest
 		}
 		replay = append(replay, step)
 	}

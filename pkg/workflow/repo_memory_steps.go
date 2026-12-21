@@ -168,7 +168,7 @@ type repoMemoryUploadStepParams struct {
 // or unvalidated directory being uploaded.
 func generateRepoMemoryUploadArtifactStep(builder *strings.Builder, p repoMemoryUploadStepParams) {
 	recoveryStepID := "validate_recovery_repo_" + p.sanitizedID
-	generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, p.data, p.pinAction, p.memoryDir)
+	generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "repo memory ("+p.sanitizedID+")", p.data, p.pinAction, p.memoryDir)
 	fmt.Fprintf(builder, "      - name: Upload %s artifact (%s)\n", p.memoryLabel, p.memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	conditions := []string{secretRedactionSuccessCondition(p.data), "steps." + recoveryStepID + ".outcome == 'success'"}
 	if p.skipCondition != "" {
