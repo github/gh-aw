@@ -314,6 +314,28 @@ describe("real immutable Claim routing", () => {
     expect(global.getOctokit).not.toHaveBeenCalled();
   });
 
+  it.each(["allowed", "denied"])("keeps explicit noop authorization %s without another ledger read", async decision => {
+    activate(1, () => [{ type: "noop", message: "first" }]);
+    Object.assign(process.env, {
+      GITHUB_WORKFLOW_REF: "owner/repo/.github/workflows/test.yml@refs/heads/main",
+      GITHUB_WORKFLOW_SHA: "a".repeat(40),
+      GH_AW_AUTHORIZATION_WORKFLOW_HASH: "b".repeat(64),
+      GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: JSON.stringify({ noop: { authorization: { endpoint: "https://authority.example/authorize", audience: "safe-outputs", source: "local" } } }),
+    });
+    const protocol = require("./safe_output_authorization.cjs");
+    const authority = vi.spyOn(protocol, "authorizePreparedInvocation").mockImplementation(async () => {
+      if (decision === "denied") throw new protocol.SafeOutputAuthorizationError("denied", { state: "denied", reason_code: "denied" });
+      return { state: "allowed" };
+    });
+    vi.spyOn(protocol, "assertAuthorizationFresh").mockImplementation(() => {});
+    vi.spyOn(protocol, "recordAuthorizationOutcome").mockReturnValue({ evidenceRecorded: true });
+    const options = managerOptions();
+    const result = await manager.main(options);
+    expect(authority).toHaveBeenCalledTimes(1);
+    expect(options.authorize.mock.calls.map(([request]) => request.message.type)).toEqual(["work_queue_effect_pass"]);
+    expect(result.settlements[0].success).toBe(decision === "allowed");
+  });
+
   it("rejects a two-member snapshot before any handler, credential, authorization or artifact write", async () => {
     activate(2, members => members.map(member => ({ type: "create_issue", title: member.handle, body: "Body", claim_handle: member.handle })));
     process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 2, footer: false, "github-token": "private-test-token" } });

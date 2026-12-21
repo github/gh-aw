@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { createRequire } from "module";
-import { execFileSync } from "child_process";
+import { execFileSync, spawn } from "child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
@@ -108,7 +108,8 @@ describe("work_queue_git_store", () => {
     const pool = createGitStorePool();
     stores.push(pool);
     const options = { remote: REPOSITORY, branch: DEFAULT_BRANCH, host: "github.com", token: "test-token", remoteURL: remote };
-    const commands = vi.spyOn(req("node:child_process"), "execFileSync");
+    const initCommands = vi.spyOn(req("node:child_process"), "execFileSync");
+    const commands = vi.spyOn(req("node:child_process"), "spawn");
     async function read() {
       const store = pool.openStore(options);
       try {
@@ -119,7 +120,7 @@ describe("work_queue_git_store", () => {
     }
     const first = await read();
     expect((await read()).head).toBe(first.head);
-    const args = commands.mock.calls[0][1];
+    const args = initCommands.mock.calls[0][1];
     const dir = args[args.indexOf("--git-dir") + 1];
     const count = name => commands.mock.calls.filter(([, args]) => args.includes(name)).length;
     expect(count("ls-remote")).toBe(2);
@@ -340,11 +341,59 @@ echo ready > "$late.ready"
 wait`,
       { late }
     );
-    vi.spyOn(req("node:child_process"), "execFileSync").mockImplementation((file, args, options) => execFileSync(file, args, { ...options, timeout: 150 }));
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => realSetTimeout(callback, delay === 120000 ? 150 : delay, ...args));
     await expect(store.head()).rejects.toMatchObject({ code: "git_transport_failed" });
     expect(existsSync(`${late}.ready`)).toBe(true);
     await new Promise(resolve => setTimeout(resolve, 550));
     expect(existsSync(late)).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32").each([
+    ["SIGINT", false],
+    ["SIGTERM", false],
+    ["SIGTERM", true],
+  ])("stops transport helpers on %s with existing handler: %s", async (signal, existingHandler) => {
+    const late = scratch("cancelled");
+    const dir = mkdtempSync(path.join(tmpdir(), "wq-signal-git-"));
+    cleanup.push(dir);
+    writeFileSync(
+      path.join(dir, "git"),
+      `#!/bin/sh
+case " $* " in *" init "*|*" check-ref-format "*) exit 0 ;; esac
+echo call >> "$late.calls"
+(echo ready > "$late.helper"; while [ ! -f "$late.go" ]; do sleep 0.05; done; echo pushed > "$late") &
+while [ ! -f "$late.helper" ]; do sleep 0.01; done
+echo ready > "$late.ready"
+wait
+`,
+      { mode: 0o700 }
+    );
+    const child = spawn(
+      process.execPath,
+      [
+        "-e",
+        'if (process.env.existingHandler === "true") process.once("SIGTERM", () => require("node:fs").writeFileSync(process.env.late + ".handled", "")); const {createGitStore} = require(process.argv[1]); const store = createGitStore({remote:"owner/repo",branch:"queue",host:"github.com",token:"test-token"}); store.head().catch(async () => { try { await store.head(); process.exitCode = 3; } catch {} finally { store.close(); } });',
+        req.resolve("./work_queue_git_store.cjs"),
+      ],
+      { env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, late, existingHandler: String(existingHandler) }, stdio: "ignore" }
+    );
+    try {
+      await vi.waitFor(() => expect(existsSync(`${late}.ready`)).toBe(true), { timeout: 3000, interval: 10 });
+      const exited = new Promise(resolve => child.once("exit", (code, exitSignal) => resolve({ code, exitSignal })));
+      child.kill(signal);
+      expect(await exited).toEqual(existingHandler ? { code: 0, exitSignal: null } : { code: null, exitSignal: signal });
+      if (existingHandler) {
+        expect(existsSync(`${late}.handled`)).toBe(true);
+        expect(readFileSync(`${late}.calls`, "utf8")).toBe("call\n");
+      }
+      writeFileSync(`${late}.go`, "");
+      await new Promise(resolve => setTimeout(resolve, 300));
+      expect(existsSync(late)).toBe(false);
+    } finally {
+      child.kill("SIGKILL");
+      writeFileSync(`${late}.go`, "");
+    }
   });
 
   it.each([

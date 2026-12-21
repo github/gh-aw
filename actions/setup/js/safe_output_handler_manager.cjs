@@ -1624,8 +1624,8 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       if (authorization.state === "allowed") permissions.set(index, authorization);
       invocationState.authorization = authorization;
       authorizations.set(index, authorization);
-      // Recheck the live Claim after the remote authority wait. Both gates apply.
-      await assertClaimAuthorized(preparedMessage);
+      // Recheck Claim selectors (and live authority for writes) after the remote authority wait.
+      await authorizeMessage(type, preparedMessage);
       if (!deferredGate) protocol.assertAuthorizationFresh({ authorization });
       if (implementationDigest() !== invocation.output.implementation_digest) {
         throw new Error("Safe-output implementation changed after preparation");
