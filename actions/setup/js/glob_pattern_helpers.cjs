@@ -136,7 +136,7 @@ function zeroDirectoryPathspecs(patterns) {
       if (pattern.startsWith("**/", index) && isWholeSegmentStart(pattern, index) && index + 3 < pattern.length) {
         variants = variants.flatMap(prefix => [prefix + "**/", prefix]);
         if (variants.length > MAX_PATHSPEC_VARIANTS) {
-          throw new Error(`Glob pattern "${pattern}" needs more than ${MAX_PATHSPEC_VARIANTS} git pathspecs; use at most 6 "**/" segments`);
+          throw new Error(`Glob pattern "${pattern}" needs more than ${MAX_PATHSPEC_VARIANTS} git pathspecs; use at most 6 non-trailing "**/" segments`);
         }
         index += 3;
       } else {

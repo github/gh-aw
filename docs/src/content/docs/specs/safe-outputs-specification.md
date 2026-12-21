@@ -2014,9 +2014,10 @@ produce a variant without it, because that variant would exclude the whole
 directory, or every path for a bare `**/`.
 
 To bound pathspec expansion, an implementation MUST limit the generated
-variants for a single `excluded-files` pattern to 64. A pattern containing
-more than six whole `**/` segments, or otherwise requiring more than 64
-variants, MUST be rejected before the associated Git operation. The
+variants for a single `excluded-files` pattern to 64. A pattern requiring more
+than 64 variants, which is one with more than six whole `**/` segments that are
+not trailing, MUST be rejected before the associated Git operation. A trailing
+whole `**/` produces no variant and does not count toward the limit. The
 implementation MUST fail closed by reporting an error and MUST NOT truncate
 the variants, silently reinterpret the pattern, or continue with a partial
 exclude. This bound applies only to generated `excluded-files` pathspecs and

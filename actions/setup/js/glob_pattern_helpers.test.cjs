@@ -16,6 +16,7 @@ describe("glob_pattern_helpers.cjs", () => {
     it("fails closed instead of expanding more than 64 variants", () => {
       const segments = (/** @type {number} */ count) => Array.from({ length: count }, (_, index) => `d${index}/**/`).join("") + "x";
       expect(excludePathspecs([segments(6)])).toHaveLength(64);
+      expect(excludePathspecs([`${segments(6)}/**/`])).toHaveLength(64);
       expect(() => excludePathspecs([segments(7)])).toThrow(/more than 64 git pathspecs/);
     });
   });
