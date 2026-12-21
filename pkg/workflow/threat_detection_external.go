@@ -714,18 +714,21 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	command := BuildAWFCommand(awfConfig)
 	command = injectComponentExecutionStartedInShellScript(command, "detection", detectionExecutionEvidencePath)
 
-	// Reuse the engine's own execution env block so the external detector path
-	// gets the same token/model/runtime environment configuration as the agent job.
-	var envLines []string
+	var env map[string]string
 	if importedHarness {
-		env := imported.externalDetectorExecutionEnv(threatDetectionData)
+		env = imported.externalDetectorExecutionEnv(threatDetectionData)
+	} else if gemini, ok := engine.(*GeminiEngine); ok {
+		env = gemini.buildExecutionEnv(threatDetectionData)
+	}
+
+	var envLines []string
+	if env != nil {
 		envLines = append(envLines, "        env:")
 		for _, key := range sliceutil.SortedKeys(env) {
 			envLines = appendEnvVarLine(envLines, key, env[key])
 		}
 	} else if executionSteps := getEngineExecutionStepsWithPins(engine, threatDetectionData, constants.ThreatDetectionLogPath, pins); len(executionSteps) > 0 {
-		// Gemini emits a settings step before its execution step. Select the
-		// actual agent step instead of treating setup environment as runtime env.
+		// Adapters that only supply rendered steps may also emit setup steps.
 		for _, step := range executionSteps {
 			if strings.Contains(strings.Join(step, "\n"), "id: agentic_execution") {
 				envLines = extractStepEnvLines(step)
