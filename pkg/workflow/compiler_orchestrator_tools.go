@@ -42,7 +42,7 @@ type toolsProcessingResult struct {
 	safeOutputs             *SafeOutputsConfig
 	explicitlyDisabledTools map[string]struct{}
 	parsedFrontmatter       *FrontmatterConfig
-	subAgentModels          []parser.SubAgentModel
+	subAgents               []parser.InlineSubAgent
 	hasExplicitGitHubTool   bool // true if tools.github was explicitly configured in frontmatter
 }
 
@@ -51,6 +51,7 @@ type toolsProcessingResult struct {
 // result used by processToolsAndMarkdown.
 type toolsAndConfigData struct {
 	effectiveMarkdown string
+	subAgents         []parser.InlineSubAgent
 	safeOutputs       *SafeOutputsConfig
 	toolsData         *mergedToolsData
 }
@@ -62,7 +63,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
 		return nil, err
 	}
-	effectiveMarkdown, err := c.extractEffectiveMarkdown(importsResult, result.Markdown)
+	effectiveMarkdown, subAgents, err := c.extractEffectiveMarkdown(importsResult, result.Markdown)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +78,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	}
 	return &toolsAndConfigData{
 		effectiveMarkdown: effectiveMarkdown,
+		subAgents:         subAgents,
 		safeOutputs:       safeOutputs,
 		toolsData:         toolsData,
 	}, nil
@@ -121,7 +123,6 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		return nil, err
 	}
 	needsTextOutput := c.logAndDetectTextOutput(markdownData.markdownContent, result.Frontmatter)
-	subAgentModels := parser.ExtractSubAgentModels(result.Markdown)
 
 	return &toolsProcessingResult{
 		lsp:                     config.toolsData.lsp,
@@ -144,7 +145,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		safeOutputs:             config.safeOutputs,
 		explicitlyDisabledTools: explicitlyDisabledTools,
 		parsedFrontmatter:       parsedFrontmatter,
-		subAgentModels:          subAgentModels,
+		subAgents:               config.subAgents,
 		hasExplicitGitHubTool:   config.toolsData.hasExplicitGitHubTool,
 	}, nil
 }
@@ -177,14 +178,14 @@ type markdownArtifacts struct {
 	workflowName         string
 }
 
-func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult, markdown string) (string, error) {
+func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult, markdown string) (string, []parser.InlineSubAgent, error) {
 	effectiveMarkdown, subAgents, err := parser.ExtractInlineSubAgents(markdown)
 	if err != nil {
-		return "", fmt.Errorf("failed to extract inline sub-agents: %w", err)
+		return "", nil, fmt.Errorf("failed to extract inline sub-agents: %w", err)
 	}
 	effectiveMarkdown, inlineSkills, err := parser.ExtractInlineSkills(effectiveMarkdown)
 	if err != nil {
-		return "", fmt.Errorf("failed to extract inline skills: %w", err)
+		return "", nil, fmt.Errorf("failed to extract inline skills: %w", err)
 	}
 	orchestratorToolsLog.Printf("Effective markdown after stripping sub-agent and skill sections: %d bytes", len(effectiveMarkdown))
 	orchestratorToolsLog.Printf("Extracted inline sub-agents: count=%d", len(subAgents))
@@ -193,7 +194,7 @@ func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	for _, w := range importsResult.Warnings {
 		c.emitCountedWarning(console.FormatWarningMessage(w))
 	}
-	return effectiveMarkdown, nil
+	return effectiveMarkdown, subAgents, nil
 }
 
 func (c *Compiler) resolveToolsConfiguration(

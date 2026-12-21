@@ -21,18 +21,18 @@ func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, p
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
 	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
-	env := e.buildExecutionEnv(workflowData, firewallEnabled)
 	step := []string{
 		"      - name: Execute experimental Agy CLI",
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return []GitHubActionStep{
-		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), filteredEnv)),
+		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))),
 	}
+}
+
+func (e *AgyEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {
+	return filteredExecutionEnv(data, e.buildExecutionEnv(data, runFirewallEnabled(data)), e.GetRequiredSecretNames(data))
 }
 
 func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {

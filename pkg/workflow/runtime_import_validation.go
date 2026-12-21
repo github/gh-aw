@@ -240,11 +240,9 @@ func validateRuntimeImportContent(filePath string, content []byte, result *runti
 	_, agents, err := parser.ExtractInlineSubAgents(string(content))
 	if err == nil {
 		for _, agent := range agents {
-			model, err := parser.ExtractFrontmatterFromContent(agent.Content)
-			if err == nil {
-				if value, ok := model.Frontmatter["model"].(string); ok && isReservedRouterModelName(strings.TrimSpace(value)) {
-					result.validationErrors = append(result.validationErrors, fmt.Sprintf("%s: sub-agent %q uses a router model in a runtime import; declare it inline in the compiled workflow", filePath, agent.Name))
-				}
+			decl, err := agent.Declaration()
+			if err == nil && isReservedRouterModelName(decl.Model) {
+				result.validationErrors = append(result.validationErrors, fmt.Sprintf("%s: sub-agent %q uses a router model in a runtime import; declare it inline in the compiled workflow", filePath, agent.Name))
 			}
 		}
 	}
