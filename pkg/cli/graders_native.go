@@ -12,7 +12,7 @@ import (
 )
 
 const nativeGraderImplementationID = "gh-aw/graders"
-const nativeGraderImplementationVersion = 3
+const nativeGraderImplementationVersion = 4
 const nativeMaxSafeCount = 1<<53 - 1
 
 var nativeDefaultGraderIDs = map[string]struct{}{

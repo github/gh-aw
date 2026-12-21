@@ -8,7 +8,7 @@ sidebar:
 
 # Graders Specification
 
-**Version**: 0.10.0
+**Version**: 0.11.0
 **Publication Date**: 2026-12-10
 **Status**: Draft Specification
 **Feature Status**: Experimental
@@ -535,11 +535,18 @@ providers are treated as already including cache reads (not writes).
 If any selected request lacks valid input or a required cache count, or if the
 denominator is zero, the result is `unavailable`.
 
-These semantics use `gh-aw/graders` implementation version 3. Do not compare
-the changed measurements with version 2 as if the formulas were unchanged.
-The result schema remains version 2.
+These semantics use `gh-aw/graders` implementation version 4. Version 4 counts
+structured nonzero tool exit codes as failures; version 3 did not. Do not compare
+changed measurements across implementation versions as if the formulas were
+unchanged. Recorded results MUST retain their original identity and values;
+regrading produces separate results. The result schema remains version 2.
 
 ## 10. Change log
+
+### Version 0.11.0
+
+- Advance the built-in implementation identity to version 4 for nonzero tool
+  exit failure semantics, without rewriting prior results or changing the schema.
 
 ### Version 0.10.0 — 2026-12-10
 

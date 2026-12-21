@@ -37,6 +37,11 @@ func TestNativeBuiltinGradersMatchJavaScript(t *testing.T) {
 						var got graderOutcome
 						require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &got))
 						require.Equal(t, want, got.Value, "%s", got)
+						if fixture.name == "recovered-shell-failure" {
+							var result nativeGraderResult
+							require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &result))
+							require.Equal(t, nativeImplementation{ID: "gh-aw/graders", Version: 4}, result.Implementation)
+						}
 						if want == nil {
 							require.Equal(t, "unavailable", got.Status)
 							require.Nil(t, got.Passed)
