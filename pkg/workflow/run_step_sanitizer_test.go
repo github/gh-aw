@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -561,7 +562,9 @@ func TestSanitizeRunStepExpressions_SanitizedRunHasNoInlineExpressions(t *testin
 			require.True(t, changed, "expected change for script containing expressions")
 			// Only check the non-heredoc portion; heredoc content is intentionally left.
 			sanitizedRun := result["run"].(string)
-			assert.NotContains(t, shellExpansionContent(sanitizedRun), "${{",
+			scan, proven := shelltext.WithoutQuotedHeredocs(sanitizedRun)
+			require.True(t, proven)
+			assert.NotContains(t, scan, "${{",
 				"non-heredoc portion of sanitized run field must not contain any ${{ }} markers")
 		})
 	}
