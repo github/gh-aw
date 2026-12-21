@@ -346,9 +346,7 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 
 // hasIssueTrigger checks if the workflow has an issue trigger in its 'on' section
 func hasIssueTrigger(onSection string) bool {
-	hasIssue := strings.Contains(onSection, "issues:") ||
-		strings.Contains(onSection, "issue:") ||
-		strings.Contains(onSection, "issue_comment:")
+	hasIssue := onSectionHasAnyTrigger(onSection, "issues", "issue", "issue_comment")
 	toolsLog.Printf("Checking for issue trigger: has_issue=%t", hasIssue)
 	return hasIssue
 }
@@ -364,10 +362,17 @@ func (c *Compiler) injectWorkflowDispatchForIssue(onSection string) string {
 	}
 
 	// Get the 'on' section
-	if onMap, exists := onData["on"]; exists {
-		if triggers, ok := onMap.(map[string]any); ok {
+	if on, exists := onData["on"]; exists {
+		events := triggerMapping(on)
+		if list, ok := on.([]any); ok {
+			events = make(map[string]any)
+			for _, name := range triggers.RawNames(list) {
+				events[name] = nil
+			}
+		}
+		if events != nil {
 			// Add workflow_dispatch with issue_number input
-			triggers["workflow_dispatch"] = map[string]any{
+			events["workflow_dispatch"] = map[string]any{
 				"inputs": map[string]any{
 					"issue_number": map[string]any{
 						"description": "Issue number for trial mode",
@@ -378,7 +383,7 @@ func (c *Compiler) injectWorkflowDispatchForIssue(onSection string) string {
 			}
 
 			// Convert back to YAML
-			updatedOnData := map[string]any{"on": triggers}
+			updatedOnData := map[string]any{"on": events}
 			if yamlBytes, err := yaml.Marshal(updatedOnData); err == nil {
 				yamlStr := string(yamlBytes)
 				// Keep "on" quoted as it's a YAML boolean keyword
