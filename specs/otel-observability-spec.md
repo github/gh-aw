@@ -1058,9 +1058,11 @@ Full session artifacts MUST remain unchanged.
 
 Each retained event MUST be an OTLP structured log body under instrumentation
 scope `gh-aw.session`, with `gh-aw.session.event_type` as a log attribute.
-Valid current trace/span IDs SHOULD be included. Export MUST use the existing
-endpoint list and isolated per-endpoint headers, posting to `/v1/logs` instead
-of `/v1/traces`. A trailing signal path MUST be replaced, not duplicated.
+Records MUST include the workflow trace ID when valid and MUST omit the span
+ID. Buffered events are correlated with the workflow trace, not the conclusion
+setup span. Export MUST use the existing endpoint list and isolated per-endpoint
+headers, posting to `/v1/logs` instead of `/v1/traces`. A trailing signal path
+MUST be replaced, not duplicated.
 
 The serialized UTF-8 JSON request MUST NOT exceed `GH_AW_OTLP_LOGS_MAX_BYTES`
 per endpoint. Whole low-priority records MUST be omitted to meet the limit,
