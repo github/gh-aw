@@ -149,6 +149,36 @@ describe("git_patch_utils - pure helpers", () => {
       expect(buildExcludePathspecs(["*.lock", "dist/**"])).toEqual(["--", ":(exclude)*.lock", ":(exclude)dist/**"]);
     });
 
+    it("excludes direct children of a whole **/ segment, as allowed-files and excluded-files matching does", () => {
+      const repo = fs.mkdtempSync(path.join(os.tmpdir(), "exclude-pathspecs-"));
+      try {
+        const git = (/** @type {string[]} */ ...args) => {
+          const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+          if (result.status !== 0) throw new Error(result.stderr);
+          return result.stdout;
+        };
+        git("init", "-q");
+        const files = ["output.lock", "pkg/output.lock", "pkg/deep/output.lock", "src/output.lock", "src/a/output.lock", "src/a/b/output.lock", "src/keep.txt", "keep.txt"];
+        for (const file of files) {
+          fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+          fs.writeFileSync(path.join(repo, file), file);
+        }
+        git("add", "-A");
+        const included = git("ls-files", ...buildExcludePathspecs(["**/*.lock"]))
+          .split("\n")
+          .filter(Boolean)
+          .sort();
+        expect(included).toEqual(["keep.txt", "src/keep.txt"]);
+        const scoped = git("ls-files", ...buildExcludePathspecs(["src/**/*.lock"]))
+          .split("\n")
+          .filter(Boolean)
+          .sort();
+        expect(scoped).toEqual(["keep.txt", "output.lock", "pkg/deep/output.lock", "pkg/output.lock", "src/keep.txt"]);
+      } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
+      }
+    });
+
     it("ignores non-array inputs (returns [])", () => {
       // @ts-expect-error - exercising runtime guard
       expect(buildExcludePathspecs("not-an-array")).toEqual([]);

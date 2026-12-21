@@ -3,7 +3,7 @@
 
 /** @type {typeof import("crypto")} */
 const crypto = require("crypto");
-const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
+const { excludePathspecs, globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isTransientError, isWorkflowsScopeTimeoutError, withRetry, RATE_LIMIT_RETRY_CONFIG } = require("./error_recovery.cjs");
 const { tryEnforceArrayLimit } = require("./limit_enforcement_helpers.cjs");
@@ -562,7 +562,7 @@ function buildObjectPackRecoveryCommands({ runId, branchName, branchRemote, obje
     ...(branchRemote ? [`${git} fetch ${shellQuote(branchRemote)} ${shellQuote(branchName)}`, `recovery_head=$(${git} rev-parse FETCH_HEAD)`] : []),
     `${git} -c protocol.allow=never index-pack --fsck-objects --stdin < ${shellQuote(pack)}`,
     `${git} -c protocol.allow=never fsck --strict --no-reflogs ${shellQuote(tip)}`,
-    `${git} -c protocol.allow=never diff --binary --full-index --no-ext-diff --no-textconv ${shellQuote(baseline)} ${shellQuote(tip)} -- . ${excludedFiles.map(pattern => shellQuote(`:(exclude)${pattern}`)).join(" ")} > ${shellQuote(patch)}`,
+    `${git} -c protocol.allow=never diff --binary --full-index --no-ext-diff --no-textconv ${shellQuote(baseline)} ${shellQuote(tip)} -- . ${excludePathspecs(excludedFiles).map(shellQuote).join(" ")} > ${shellQuote(patch)}`,
     ...(branchRemote ? [`${git} checkout -B ${shellQuote(branchName)} "$recovery_head"`] : [`${git} checkout -b ${shellQuote(branchName)} ${shellQuote(baseline)}`]),
     `${git} -c protocol.allow=never apply --3way --index ${shellQuote(patch)}`,
     `${git} commit -m 'Apply reviewed workflow changes'`,

@@ -1,7 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { globPatternToRegex, parseGlobPatterns, matchesGlobPattern, simpleGlobToRegex, matchesSimpleGlob } from "./glob_pattern_helpers.cjs";
+import { globPatternToRegex, excludePathspecs, parseGlobPatterns, matchesGlobPattern, simpleGlobToRegex, matchesSimpleGlob } from "./glob_pattern_helpers.cjs";
 
 describe("glob_pattern_helpers.cjs", () => {
+  describe("excludePathspecs", () => {
+    it("adds a variant without each whole **/ segment and leaves other patterns alone", () => {
+      expect(excludePathspecs(["*.lock", "dist/**", "docs**/x.md"])).toEqual([":(exclude)*.lock", ":(exclude)dist/**", ":(exclude)docs**/x.md"]);
+      expect(excludePathspecs(["**/*.lock"])).toEqual([":(exclude)**/*.lock", ":(exclude)*.lock"]);
+      expect(excludePathspecs(["a/**/b/**/c"])).toEqual([":(exclude)a/**/b/**/c", ":(exclude)a/**/b/c", ":(exclude)a/b/**/c", ":(exclude)a/b/c"]);
+    });
+  });
+
   describe("globPatternToRegex", () => {
     describe("basic pattern matching", () => {
       it("should match exact filenames without wildcards", () => {
@@ -95,12 +103,16 @@ describe("glob_pattern_helpers.cjs", () => {
       it("should match nested metrics files", () => {
         const regex = globPatternToRegex("metrics/**/*.json");
 
-        expect(regex.test("metrics/2024-12-26.json")).toBe(true);
+        // metrics/**/*.json = metrics/ + .* + / + [^/]*.json
+        // The ** matches any path (including empty), but literal / after ** must exist
         expect(regex.test("metrics/daily/2024-12-26.json")).toBe(true);
         expect(regex.test("metrics/subdir/another/file.json")).toBe(true);
-        expect(regex.test("data/metrics.json")).toBe(false);
-        expect(regex.test("metrics.json")).toBe(false);
 
+        // This won't match because we need the / after ** even if ** matches empty
+        expect(regex.test("metrics/2024-12-26.json")).toBe(false);
+        expect(regex.test("data/metrics.json")).toBe(false);
+
+        // To match both nested and direct children, use: metrics/**
         const flexibleRegex = globPatternToRegex("metrics/**");
         expect(flexibleRegex.test("metrics/2024-12-26.json")).toBe(true);
         expect(flexibleRegex.test("metrics/daily/file.json")).toBe(true);
@@ -159,12 +171,15 @@ describe("glob_pattern_helpers.cjs", () => {
       it("should handle complex nested patterns", () => {
         const regex = globPatternToRegex("data/**/archive/*.csv");
 
-        expect(regex.test("data/archive/metrics.csv")).toBe(true);
+        // data/**/archive/*.csv = data/ + .* + /archive/ + [^/]*.csv
+        // The ** matches any path, but literal /archive/ must follow
         expect(regex.test("data/2024/archive/metrics.csv")).toBe(true);
         expect(regex.test("data/2024/12/archive/metrics.csv")).toBe(true);
 
+        // This won't match - ** matches empty but /archive/ must still be literal
+        expect(regex.test("data/archive/metrics.csv")).toBe(false);
+
         expect(regex.test("data/metrics.csv")).toBe(false);
-        expect(regex.test("data/2024/metrics.csv")).toBe(false);
         expect(regex.test("data/archive/metrics.json")).toBe(false);
 
         // Test with a simpler pattern for direct match
@@ -172,7 +187,7 @@ describe("glob_pattern_helpers.cjs", () => {
         expect(directRegex.test("data/archive/metrics.csv")).toBe(true);
       });
 
-      it("should match a **/ segment against zero or more directories", () => {
+      it("should match a whole **/ segment against zero or more directories with zeroDirectorySegments", () => {
         const cases = [
           { pattern: "**/package.json", path: "package.json", match: true },
           { pattern: "**/package.json", path: "web/package.json", match: true },
@@ -183,15 +198,23 @@ describe("glob_pattern_helpers.cjs", () => {
           { pattern: "internal/cli/**/*.go", path: "internal/cli/query/a/b/native.go", match: true },
           { pattern: "internal/cli/**/*.go", path: "internal/clix/operator.go", match: false },
           { pattern: "internal/cli/**/*.go", path: "internal/operator.go", match: false },
-          { pattern: "internal/cli/**/*.go", path: "internal/cli/operator.md", match: false },
-          // ** that is not a whole segment keeps requiring the literal "/".
+          { pattern: "data/**/archive/*.csv", path: "data/archive/metrics.csv", match: true },
+          { pattern: "data/**/archive/*.csv", path: "data/2024/metrics.csv", match: false },
+          // A ** glued to a name is not a whole segment and keeps requiring the "/".
           { pattern: "docs**/*.md", path: "docs/a.md", match: true },
           { pattern: "docs**/*.md", path: "docs-site/a.md", match: true },
-          { pattern: "docs**/*.md", path: "a.md", match: false },
+          { pattern: "docs**/*.md", path: "docsfoo.md", match: false },
         ];
         for (const { pattern, path, match } of cases) {
-          expect(globPatternToRegex(pattern).test(path), `${pattern} vs ${path}`).toBe(match);
+          expect(globPatternToRegex(pattern, { zeroDirectorySegments: true }).test(path), `${pattern} vs ${path}`).toBe(match);
         }
+      });
+
+      it("should keep requiring a directory for **/ by default, as protection exceptions and branch gates rely on", () => {
+        expect(globPatternToRegex("**/package.json").test("package.json")).toBe(false);
+        expect(globPatternToRegex("**/package.json").test("web/package.json")).toBe(true);
+        expect(globPatternToRegex("release/**/*", { caseSensitive: true }).test("release/x")).toBe(false);
+        expect(globPatternToRegex("release/**/*", { caseSensitive: true }).test("release/1.x/hotfix")).toBe(true);
       });
 
       it("should handle patterns with hyphens and underscores", () => {

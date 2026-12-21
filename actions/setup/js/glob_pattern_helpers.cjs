@@ -1,6 +1,17 @@
 // @ts-check
 
 /**
+ * Whether a "**\/" at offset starts a whole path segment.
+ * @param {string} pattern
+ * @param {number} offset
+ * @returns {boolean}
+ * @private
+ */
+function isWholeSegmentStart(pattern, offset) {
+  return offset === 0 || pattern[offset - 1] === "/";
+}
+
+/**
  * Internal helper to escape special regex characters in a pattern
  * @param {string} pattern - Pattern to escape
  * @returns {string} - Pattern with special characters escaped
@@ -20,6 +31,11 @@ function escapeRegexChars(pattern) {
  * @param {Object} [options] - Options for pattern conversion
  * @param {boolean} [options.pathMode=true] - If true, * matches non-slash chars; if false, * matches any char
  * @param {boolean} [options.caseSensitive=true] - Whether matching should be case-sensitive
+ * @param {boolean} [options.zeroDirectorySegments=false] - Path mode only. If true, a whole "**\/"
+ *   segment (at the start or after "/") matches zero or more directories, so "src/**\/*.go" also
+ *   matches "src/main.go". File-selection patterns (allowed-files, excluded-files, file-glob,
+ *   artifact filters) set it; protection exceptions and branch, ref and repository allow-lists
+ *   keep the default, where "**\/" requires at least one directory.
  * @param {boolean} [options.matchSubfolderRoot=false] - If true and the pattern contains no "/",
  *   the pattern is required to be prefixed by exactly one path segment (i.e. matches only at the
  *   root of a single memory subfolder: "subfolder/file.json").  Files at the artifact root (depth 0)
@@ -29,8 +45,7 @@ function escapeRegexChars(pattern) {
  * Supports:
  * - * matches any characters except / (in path mode) or any characters (in simple mode)
  * - ** matches any characters including / (only in path mode)
- * - a ** segment followed by / matches zero or more directories (path mode), so
- *   "src/**\/*.go" matches "src/main.go" and "src/pkg/main.go"
+ * - with zeroDirectorySegments, a whole "**\/" segment matches zero or more directories
  * - . is escaped to match literal dots
  * - \ is escaped properly
  *
@@ -51,15 +66,15 @@ function escapeRegexChars(pattern) {
  * regex.test("discussion-task-miner/archive/old.json"); // false  (depth 2 – not matched)
  */
 function globPatternToRegex(pattern, options) {
-  const { pathMode = true, caseSensitive = true, matchSubfolderRoot = false } = options || {};
+  const { pathMode = true, caseSensitive = true, matchSubfolderRoot = false, zeroDirectorySegments = false } = options || {};
 
   let regexPattern = escapeRegexChars(pattern);
 
   if (pathMode) {
-    // Path mode: a whole "**/" segment matches zero or more directories; any
-    // other ** matches across "/", and * stays within one segment.
+    // Path mode: ** matches across "/", * stays within one segment, and with
+    // zeroDirectorySegments a whole "**/" segment may match no directory.
     regexPattern = regexPattern.replace(/\*\*\/|\*\*|\*/g, (wildcard, offset, source) => {
-      if (wildcard === "**/") return offset === 0 || source[offset - 1] === "/" ? "(?:.*/)?" : ".*/";
+      if (wildcard === "**/") return zeroDirectorySegments && isWholeSegmentStart(source, offset) ? "(?:.*/)?" : ".*/";
       return wildcard === "**" ? ".*" : "[^/]*";
     });
   } else {
@@ -93,7 +108,37 @@ function parseGlobPatterns(fileGlobFilter) {
     .trim()
     .split(/\s+/)
     .filter(Boolean)
-    .map(pattern => globPatternToRegex(pattern));
+    .map(pattern => globPatternToRegex(pattern, { zeroDirectorySegments: true }));
+}
+
+/**
+ * Build git ":(exclude)" pathspecs that exclude what globPatternToRegex matches
+ * with zeroDirectorySegments. A default git pathspec "**\/" needs a "/", so each
+ * whole "**\/" segment also gets a variant without it; nothing else changes.
+ * @param {string[]} patterns - excluded-files patterns
+ * @returns {string[]} - ":(exclude)<pattern>" entries, without a leading "--"
+ *
+ * @example
+ * excludePathspecs(["src/**\/*.lock"]); // [":(exclude)src/**\/*.lock", ":(exclude)src/*.lock"]
+ */
+function excludePathspecs(patterns) {
+  /** @type {Set<string>} */
+  const pathspecs = new Set();
+  for (const pattern of patterns) {
+    /** @type {string[]} */
+    let variants = [""];
+    for (let index = 0; index < pattern.length;) {
+      if (pattern.startsWith("**/", index) && isWholeSegmentStart(pattern, index)) {
+        variants = variants.flatMap(prefix => [prefix + "**/", prefix]);
+        index += 3;
+      } else {
+        variants = variants.map(prefix => prefix + pattern[index]);
+        index++;
+      }
+    }
+    for (const variant of variants) pathspecs.add(`:(exclude)${variant}`);
+  }
+  return [...pathspecs];
 }
 
 /**
@@ -167,6 +212,7 @@ function matchesSimpleGlob(str, pattern, caseSensitive = false) {
 
 module.exports = {
   globPatternToRegex,
+  excludePathspecs,
   parseGlobPatterns,
   matchesGlobPattern,
   simpleGlobToRegex,

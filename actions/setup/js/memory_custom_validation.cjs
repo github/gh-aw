@@ -266,7 +266,8 @@ function memorySchemaFileMatchesGlob(file, pattern) {
   let expression = "^";
   for (let index = 0; index < pattern.length;) {
     if (pattern.startsWith("**/", index)) {
-      expression += "(?:.*/)?";
+      // Only a whole "**/" segment may match no directory.
+      expression += index === 0 || pattern[index - 1] === "/" ? "(?:.*/)?" : ".*/";
       index += 3;
     } else if (pattern.startsWith("**", index)) {
       expression += ".*";

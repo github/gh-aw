@@ -154,7 +154,7 @@ function checkAllowedFiles(patchContent, allowedFilePatterns) {
     return { hasDisallowedFiles: false, disallowedFiles: [] };
   }
   const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-  const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p));
+  const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
   const disallowedFiles = allPaths.filter(p => !compiledPatterns.some(re => re.test(p)));
   return { hasDisallowedFiles: disallowedFiles.length > 0, disallowedFiles };
 }
@@ -179,7 +179,7 @@ function checkExcludedFiles(patchContent, excludedFilePatterns) {
     return { excludedFiles: [] };
   }
   const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-  const compiledPatterns = excludedFilePatterns.map(p => globPatternToRegex(p));
+  const compiledPatterns = excludedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
   const excludedFiles = allPaths.filter(p => compiledPatterns.some(re => re.test(p)));
   return { excludedFiles };
 }
@@ -293,7 +293,7 @@ function checkFileProtectionPostApply(actualFiles, config) {
   const allowedFilePatterns = Array.isArray(config.allowed_files) ? config.allowed_files : [];
   if (allowedFilePatterns.length > 0) {
     const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-    const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p));
+    const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
     const disallowed = actualFiles.filter(file => {
       return !compiledPatterns.some(re => re.test(file));
     });
