@@ -360,6 +360,31 @@ exit 2
   const A = "a".repeat(40);
   const C = "c".repeat(40);
 
+  it.each([
+    ["exits without a header", "exit 1"],
+    ["fails after a header", `printf '%s commit 10\\n' "$A"; exit 1`],
+    ["ends before the object body", `printf '%s commit 10\\nabc' "$A"; exit 0`],
+  ])(
+    "reports a cat-file reader that %s as git_transport_failed",
+    async (_, catFile) => {
+      const { store } = fakeGitStore(
+        `for arg in "$@"; do
+  case "$arg" in
+    init|check-ref-format|fetch|fsck) exit 0 ;;
+    rev-parse) echo "$A"; exit 0 ;;
+    cat-file) ${catFile} ;;
+  esac
+done
+exit 2
+`,
+        { A }
+      );
+      const error = await store.read(A).catch(error => error);
+      expect(error).toMatchObject({ code: "git_transport_failed", message: "git_transport_failed: queue Git object reader failed; check the complete queue history and repository access" });
+    },
+    30_000
+  );
+
   // Deletions of TestBranchGitPushLostResponse (deleteRef is the store's direct push).
   it.each([
     { name: "deletion landed", expected: A, actual: "", result: "success" },

@@ -109,6 +109,23 @@ describe("work_queue_finish finishOperations", () => {
     expect(operations.map((/** @type {any} */ operation) => operation.kind)).toEqual(["Completion", "Work"]);
     expect(verified).toEqual([["Work", handle]]);
   });
+
+  it("plans an issue-route successor and refuses an unapproved destination", () => {
+    const fixture = lifecycleFixture();
+    const handle = fixture.handles[0];
+    const digest = routes.messageDigest("Audit page 2");
+    const issue = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "9", number: "4" };
+    const receipt = parseContinuationReceipt(JSON.stringify([{ claim_handle: handle, claim_id: fixture.claims[0], message_sha256: digest, status: "ready", issue }]));
+    /** @param {string} route */
+    const continuations = route => ({ config: { route, maxDepth: 1 }, missing: false, entry: { message: "Audit page 2", message_sha256: digest, index: 0, receipt } });
+    const operations = finishCommitOperations(replayText(fixture.ledger), fixture.dispatches[0], { [handle]: "completed" }, {}, lifecyclePolicy(16, 3), continuations("issue"), {});
+    expect(operations.map((/** @type {any} */ operation) => operation.kind)).toEqual(["Completion", "Work"]);
+    expect(operations[1].continuation).toMatchObject({ route: "issue", message: "Audit page 2", remaining: 0 });
+    const unapproved = validatePolicy(decodeStrict(`{"version":6,"pending_limit":16,"issues":false,"effect_scope":"owner/repo","workers":["other"],"pools":{"default":{"concurrency":4,"max_attempts":3}}}`));
+    expect(() => finishCommitOperations(replayText(fixture.ledger), fixture.dispatches[0], { [handle]: "completed" }, {}, unapproved, continuations("issue"), {})).toThrow(
+      "continuation_destination_invalid: worker worker or pool default is no longer approved"
+    );
+  });
 });
 
 describe("work_queue_finish continuation routes", () => {
@@ -265,6 +282,17 @@ describe("work_queue_finish continuation routes", () => {
     );
   });
 
+  it.each([
+    ["an oversized list", "[" + " ".repeat(65536) + "]", "continuation_receipt_invalid: work_queue_continuations is not bounded JSON"],
+    [
+      "an approval Issue on a depth_limit receipt",
+      JSON.stringify([{ claim_handle: "h1", claim_id: "c1", message_sha256: "ab".repeat(32), status: "depth_limit", issue: { kind: "issue" } }]),
+      "continuation_receipt_invalid: only a ready receipt carries an approval Issue",
+    ],
+  ])("rejects a receipt with %s", (_label, raw, message) => {
+    expect(() => parseContinuationReceipt(raw)).toThrow(message);
+  });
+
   it("reads the compiled route (golden continuation.readConfig)", () => {
     const envs = [
       {},
@@ -336,5 +364,130 @@ describe("work_queue_finish continuation admission", () => {
     expect(report.exit).toBe(1);
     expect(report.ledger).toBe(fixture.scenario.ledger);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+// The finish step of S9 with one input changed; the fake core of the step is
+// captured from createRuntime to read its log lines and failure.
+describe("work_queue_finish step", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const runtimeModule = require("./work_queue_runtime.cjs");
+  const fixture = JSON.parse(fs.readFileSync(path.join(SCENARIOS, "S9.json"), "utf8"));
+  const step = fixture.scenario.steps[0];
+  const receipt = JSON.parse(step.env.GH_AW_WORK_QUEUE_CONTINUATIONS)[0];
+  const dispatchId = JSON.parse(step.event.inputs.work_queue_assignment).dispatch_id;
+  const issue = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "9", number: "4" };
+  /** @param {Record<string, unknown>} fields */
+  const receipts = fields => JSON.stringify([{ ...receipt, ...fields }]);
+
+  /**
+   * Runs the S9 finish step with env overrides.
+   * @param {{env?: Record<string, string>, event?: unknown, args?: string[], policy?: unknown}} [change]
+   */
+  async function finish({ env = {}, event = step.event, args = [], policy = fixture.scenario.policy } = {}) {
+    /** @type {any} */
+    let core = null;
+    const create = runtimeModule.createRuntime;
+    vi.spyOn(runtimeModule, "createRuntime").mockImplementation((/** @type {any} */ options) => ((core = options.core), create(options)));
+    const [raw] = await runScenario({ ...fixture, scenario: { ...fixture.scenario, policy, steps: [{ ...step, env: { ...step.env, ...env }, event, args }] } });
+    const report = JSON.parse(raw);
+    const steps = core.records.info.filter((/** @type {string} */ line) => /^Work queue (finish|continuation)/.test(line));
+    return { report, records: core.records, steps, successor: report.ledger.includes('"continuation":{') };
+  }
+
+  it.each([
+    ["a receipt of another handle", { GH_AW_WORK_QUEUE_CONTINUATIONS: receipts({ claim_handle: "h2" }) }, "continuation_receipt_mismatch: receipt does not match a request of its original Claim"],
+    ["a receipt of another message", { GH_AW_WORK_QUEUE_CONTINUATIONS: receipts({ message_sha256: "ab".repeat(32) }) }, "continuation_receipt_mismatch: receipt message digest does not match the bound request"],
+    ["an issue route without an approval Issue", { GH_AW_CONTINUATION_ROUTE: "issue" }, "continuation_receipt_mismatch: receipt does not match the compiled issue route"],
+    ["a workqueue route with an approval Issue", { GH_AW_WORK_QUEUE_CONTINUATIONS: receipts({ issue }) }, "continuation_receipt_mismatch: receipt does not match the compiled workqueue route"],
+    ["no receipt for a completed request", { GH_AW_WORK_QUEUE_CONTINUATIONS: "" }, "continuation_receipt_missing: completed Claim h1 requested a continuation without an accepted receipt"],
+    ["a receipt without a request", { GH_AW_CONTINUATION_EVIDENCE: "", GH_AW_AGENT_OUTPUT: "" }, "continuation_receipt_mismatch: receipt does not match a request of its original Claim"],
+    ["agent output without evidence", { GH_AW_CONTINUATION_EVIDENCE: "" }, "continuation_evidence_invalid: agent output exists without its bound continuation evidence"],
+    ["a handler configuration that is not an object", { GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "[]" }, "continuation_config_invalid: safe-output handler configuration must be an object"],
+  ])("fails without publishing on %s", async (_label, env, message) => {
+    const { report, records } = await finish({ env });
+    expect(report.exit).toBe(1);
+    expect(report.ledger).toBe(fixture.scenario.ledger);
+    expect(records.failed).toEqual([message]);
+  });
+
+  it("fails on an unknown Dispatch", async () => {
+    const event = { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId.replace(/_1$/, "_9") }) } };
+    const { report, records } = await finish({ event });
+    expect(report.exit).toBe(1);
+    expect(records.failed).toEqual(["work_queue_assignment_unknown: the assigned Dispatch is not in the ledger"]);
+  });
+
+  it("warns about the orphaned approval Issue of an unpublished issue-route finish", async () => {
+    const { report, records } = await finish({ env: { GH_AW_CONTINUATION_ROUTE: "issue", GH_AW_WORK_QUEUE_CONTINUATIONS: receipts({ issue }), GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: "[]" } });
+    expect(report.exit).toBe(1);
+    expect(records.warning).toEqual(["Work queue finish was not published; continuation approval Issue(s) #4 pin no successor and cannot release work."]);
+  });
+
+  it("queues an issue-route successor awaiting its approval Issue", async () => {
+    const { report, records, successor } = await finish({ env: { GH_AW_CONTINUATION_ROUTE: "issue", GH_AW_WORK_QUEUE_CONTINUATIONS: receipts({ issue }) } });
+    expect(report.exit).toBe(0);
+    expect(successor).toBe(true);
+    expect(records.info.filter((/** @type {string} */ line) => line.startsWith("Work queue continuation of h1: queued Work ") && line.endsWith(" awaiting approval Issue #4"))).toHaveLength(1);
+  });
+
+  it.each([
+    ["no continuation route", { GH_AW_CONTINUATION_ROUTE: "" }, []],
+    ["no request and no receipt", { GH_AW_CONTINUATION_EVIDENCE: "", GH_AW_AGENT_OUTPUT: "", GH_AW_WORK_QUEUE_CONTINUATIONS: "" }, ["Work queue finish: no bound agent output; no continuation can be admitted"]],
+  ])("completes without a successor on %s", async (_label, env, infos) => {
+    const { report, steps, successor } = await finish({ env });
+    expect(report.exit).toBe(0);
+    expect(report.outputs.work_queue_outcome).toBe("completed");
+    expect(successor).toBe(false);
+    expect(steps).toEqual([...infos, `Work queue finish: ${dispatchId} completed (committed)`]);
+  });
+
+  it("completes without projecting Issues when no policy is compiled", async () => {
+    const { report, steps } = await finish({ env: { GH_AW_CONTINUATION_ROUTE: "" }, policy: null });
+    expect(report.exit).toBe(0);
+    expect(report.api_writes).toEqual([]);
+    expect(steps).toEqual([`Work queue finish: ${dispatchId} completed (committed)`]);
+  });
+
+  it.each([
+    ["no assignment", { inputs: {} }, [], 0, { info: ["Work queue finish: this run has no work_queue_assignment"], failed: [] }],
+    ["a required missing assignment", { inputs: {} }, ["--require-assignment"], 1, { info: [], failed: ["work_queue_assignment_required"] }],
+  ])("publishes nothing with %s", async (_label, event, args, exit, logs) => {
+    const { report, records } = await finish({ event, args });
+    expect(report.exit).toBe(exit);
+    expect(report.ledger).toBe(fixture.scenario.ledger);
+    expect({ info: records.info, failed: records.failed }).toEqual(logs);
+  });
+
+  it("publishes nothing in a staged preview", async () => {
+    const { report, records } = await finish({ env: { GH_AW_SAFE_OUTPUTS_STAGED: "true" } });
+    expect(report.exit).toBe(0);
+    expect(report.ledger).toBe(fixture.scenario.ledger);
+    expect(records.info).toEqual(["Work queue finish: staged preview; no finish commit published"]);
+  });
+
+  it("reads the authorization requirement of the routed handler", async () => {
+    const authorize = vi.spyOn(authorizer, "authorizeAdmission").mockResolvedValue({ decision: { state: "allowed" }, evidencePath: "/evidence.json", remaining_validity_ms: 60_000 });
+    vi.spyOn(authorizer, "recordAuthorizationOutcome").mockReturnValue({});
+    const config = JSON.stringify({ request_continuation: { authorization: { endpoint: "https://routed.example/decide" } }, authorization: { endpoint: "https://global.example/decide" } });
+    const { report, successor } = await finish({ env: { GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: config } });
+    expect(report.exit).toBe(0);
+    expect(successor).toBe(true);
+    expect(authorize.mock.calls[0][0].requirement).toEqual({ endpoint: "https://routed.example/decide" });
+  });
+
+  it.each([
+    ["an error with a code", Object.assign(new Error("authority unreachable"), { code: "authority_down" }), "authority_down: authority unreachable"],
+    ["an error without a code", new Error("authority unreachable"), "continuation_authorization_failed: authority unreachable"],
+    ["a non-error value", "refused", "continuation_authorization_failed: refused"],
+  ])("fails on an authorizer rejection with %s", async (_label, failure, message) => {
+    vi.spyOn(authorizer, "authorizeAdmission").mockRejectedValue(failure);
+    const { report, records } = await finish({ env: { GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: `{"authorization":{"endpoint":"https://authority.example/decide"}}` } });
+    expect(report.exit).toBe(1);
+    expect(report.ledger).toBe(fixture.scenario.ledger);
+    expect(records.failed).toEqual([message]);
   });
 });

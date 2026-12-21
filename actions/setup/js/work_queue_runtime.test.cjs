@@ -101,6 +101,14 @@ describe("createRuntime", () => {
     expect(() => runtimeOf({}).actor("dispatcher")).toThrow("context.repo requires a GITHUB_REPOSITORY");
   });
 
+  it("reads the repository of the actor from the event payload without GITHUB_REPOSITORY", () => {
+    const { GITHUB_REPOSITORY, ...env } = base;
+    const runtime = createRuntime({ env, core: { info: vi.fn() }, context: { payload: { repository: { owner: { login: "octo" }, name: "queue" } } }, getOctokit: () => ({}) });
+    expect(runtime.event()).toEqual({ repository: { owner: { login: "octo" }, name: "queue" } });
+    expect(runtime.actor("dispatcher")).toEqual({ role: "dispatcher", repository: "octo/queue", workflow: ".github/workflows/w.lock.yml", run_id: "42", run_attempt: 2 });
+    expect(createRuntime({ env: {}, core: { info: vi.fn() }, context: {}, getOctokit: () => ({}) }).event()).toEqual({});
+  });
+
   it("validates the compiled policy", () => {
     expect(runtimeOf({}).policy()).toBeNull();
     expect(runtimeOf({ GH_AW_WORK_QUEUE_POLICY: JSON.stringify(POLICY) }).policy()).toEqual(POLICY);

@@ -85,6 +85,53 @@ describe("work_queue_snapshot", () => {
   });
 });
 
+// The bind step of S6 on a ledger whose Work b depends on completed Work a and carries a steering message.
+describe("work_queue_snapshot worker assignment", () => {
+  const { runScenario } = require("./work_queue_scenario.test_helpers.cjs");
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "..", "specs", "work-queue", "fixtures", "scenarios", "S6.json"), "utf8"));
+
+  it("writes result references and steering in Go struct order", async () => {
+    const a = ledger.testWork("a");
+    const b = ledger.testWork("b", (/** @type {any} */ w) => (w.depends_on = [{ kind: "work", work_id: a.work_id }]));
+    let log = ledger.testSubmit([], a, b);
+    const first = ledger.testDispatchNext(log, ledger.testDispatchParameters());
+    const da = first.decision.dispatches[0];
+    log = ledger.testBind(ledger.testLaunch(first.log, da, "490"), da, ledger.testWorker("490", 1));
+    log = ledger.appendTestCommit(log, ledger.testWorker("490", 1), "finish", { dispatch_id: da }, ledger.testFinishOperations(log, da));
+    const steer = { kind: "WorkSteer", work_id: b.work_id, comment_id: "77", message: "Keep the docs short" };
+    log = ledger.appendTestCommit(log, ledger.TEST_ACTORS.projector, "tracker_link", { operations: [steer] }, [steer]);
+    const next = ledger.testDispatchNext(
+      log,
+      ledger.testDispatchParameters((/** @type {any} */ p) => (p.max_claims = 15))
+    );
+    const db = next.decision.dispatches[0];
+    log = ledger.testLaunch(next.log, db, "500");
+    const state = replay(log);
+    const bind = fixture.scenario.steps[0];
+    const event = { inputs: { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: db }) } };
+    const [report] = await runScenario({ scenario: { ...fixture.scenario, ledger: serialize(log), steps: [{ ...bind, event }] } });
+    const result = JSON.parse(report);
+    expect(result.exit).toBe(0);
+    const worker = JSON.parse(result.files["bind.snapshot.json"]).worker;
+    const claim = state.claims[Object.keys(state.claims).find(id => state.claims[id].work_id === b.work_id) ?? ""];
+    expect(worker).toEqual({
+      dispatch_id: db,
+      claims: [
+        {
+          handle: claim.handle,
+          claim_id: claim.claim_id,
+          work_id: b.work_id,
+          work: { task: "b" },
+          result_refs: [{ work_id: a.work_id, result_commit_id: state.works[a.work_id].completion_id, descriptor: [] }],
+          steering: [{ comment_id: "77", message: "Keep the docs short" }],
+        },
+      ],
+    });
+    expect(Object.keys(worker.claims[0])).toEqual(["handle", "claim_id", "work_id", "work", "result_refs", "steering"]);
+    expect(Object.keys(worker.claims[0].result_refs[0])).toEqual(["work_id", "result_commit_id", "descriptor"]);
+  });
+});
+
 // --visible-work-ids-file on the observer snapshot of S6.
 describe("work_queue_snapshot visible Work IDs", () => {
   const { runScenario } = require("./work_queue_scenario.test_helpers.cjs");

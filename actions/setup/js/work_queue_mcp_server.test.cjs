@@ -191,6 +191,18 @@ describe("work_queue_mcp_server", () => {
     );
   });
 
+  it("shows a Claim's steering as sanitized steer lines", () => {
+    const base = lifecycleFixture();
+    const assignment = assignmentForDispatch(base.state, base.dispatches[0]);
+    assignment.claims[0].steering = [
+      { comment_id: "77", message: "Keep the docs short" },
+      { comment_id: "78", message: "Ask @octocat first" },
+    ];
+    const snapshot = JSON.stringify({ version: 6, sha: "a".repeat(40), transactionLog: base.ledger, origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: assignment });
+    const output = runMCPCall({ snapshot, tool: "work_queue_read", args: {} });
+    expect(output.result.assignment.claims[0].steering).toEqual(["steer: Keep the docs short", "steer: Ask `@octocat` first"]);
+  });
+
   /** @param {Record<string, string>} env @param {string} input */
   const serve = (env, input) => spawnSync(process.execPath, [require.resolve("./work_queue_mcp_server.cjs")], { input, env: { PATH: process.env.PATH, ...env }, encoding: "utf8", timeout: 20000 });
 

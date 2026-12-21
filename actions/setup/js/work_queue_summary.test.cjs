@@ -6,6 +6,7 @@ const require = createRequire(import.meta.url);
 const { checkpointRestoredKeys, renderWorkQueue, writeUpdateSummary, runSummaryStep } = require("./work_queue_summary.cjs");
 const { replay } = require("./work_queue_replay.cjs");
 const ledger = require("./work_queue_ledger.test_helpers.cjs");
+const { checkpointCommit } = require("./work_queue_checkpoint.cjs");
 
 /** A runtime recording appended summaries and warnings; fail makes writes throw. */
 function summaryRuntime(fail = false) {
@@ -74,6 +75,17 @@ describe("work_queue_summary", () => {
 
   it("finds no checkpoint keys in a ledger without a leading Checkpoint", () => {
     expect(checkpointRestoredKeys(submitted().state, "works")).toEqual([]);
+  });
+
+  it("heads a checkpoint as a ledger change and lists restored Work before later Work", () => {
+    const prior = replay(ledger.testSubmit([], ledger.testWork("a"), ledger.testWork("b")));
+    const checkpoint = checkpointCommit(prior, ledger.TEST_ACTORS.reconciler, 1);
+    const state = replay(ledger.testSubmit([checkpoint], ledger.testWork("d"), ledger.testWork("c")));
+    expect(checkpointRestoredKeys(state, "works")).toEqual(Object.keys(prior.works).sort());
+    const rendered = renderWorkQueue(state, checkpoint, "b".repeat(40), "work-queue", "https://github.com");
+    expect(rendered).toContain("<summary>Ledger change recorded</summary>");
+    expect(rendered).toContain("| n/a | Ledger operation <code>Checkpoint</code> recorded. | n/a | none |");
+    expect([...rendered.matchAll(/\.\.\.<\/code> \/ <code>(\w)<\/code>/g)].map(match => match[1])).toEqual(["b", "a", "d", "c"]);
   });
 
   it("writes the unavailable summary and fails when the snapshot is unreadable", async () => {

@@ -10,6 +10,7 @@ const intents = require("./work_queue_intents.cjs");
 const { validatePolicy } = require("./work_queue_runtime.cjs");
 const { nodeId } = require("./work_queue_codec.cjs");
 const { LIMITS } = require("./work_queue_schema.cjs");
+const { LIMITS: RUNTIME_LIMITS } = require("./work_queue_runtime_schema.cjs");
 const { expectGolden, oracleResult } = require("./work_queue_golden.test_helpers.cjs");
 
 const POLICY = `{"version":6,"pending_limit":8,"issues":false,"effect_scope":"owner/repo","workers":["alpha","worker"],"pools":{"default":{"concurrency":2,"max_attempts":3},"timed":{"concurrency":1,"max_attempts":2,"deadline":60}}}`;
@@ -204,6 +205,16 @@ describe("work_queue_intents staging", () => {
     fs.writeFileSync(file, Array.from({ length: 256 }, (_, index) => submit.replace("intent:a", `intent:${index}`)).join("\n"));
     expect(() => intents.stageIntent(file, JSON.parse(dispatch))).toThrow("work_queue_intent_limit");
   });
+
+  it.each([
+    ["is not valid UTF-8", (/** @type {string} */ file) => fs.writeFileSync(file, Buffer.from([0x7b, 0xff, 0x7d, 0x0a])), "work_queue_intent_transport_invalid"],
+    ["is a directory", (/** @type {string} */ file) => fs.mkdirSync(file), "work_queue_intent_limit"],
+    ["exceeds the byte bound", (/** @type {string} */ file) => fs.writeFileSync(file, " ".repeat(RUNTIME_LIMITS.intentBytes + 1)), "work_queue_intent_limit"],
+  ])("rejects staging onto a file that %s", (_, prepare, message) => {
+    const file = path.join(dir, "intents.jsonl");
+    prepare(file);
+    expect(() => intents.stageIntent(file, JSON.parse(dispatch))).toThrow(message);
+  });
 });
 
 describe("work_queue_intents collection", () => {
@@ -239,6 +250,14 @@ describe("work_queue_intents collection", () => {
       { filename: "work-queue.finish.jsonl", status: "rejected" },
     ]);
     expect(host.errors).toEqual(["Work queue intent collection rejected work-queue.intents.jsonl", "Work queue intent collection rejected work-queue.finish.jsonl"]);
+  });
+
+  it("fails the collect step when a staged file is rejected", async () => {
+    const env = { RUNNER_TEMP: path.join(dir, "runner") };
+    fs.mkdirSync(path.join(intents.stagedIntentPath(env, ""), "work-queue.intents.jsonl"), { recursive: true });
+    const host = runtime();
+    expect(await intents.runCollectIntentsStep({ ...host, env })).toBe(1);
+    expect(host.errors).toEqual(["Work queue intent collection rejected work-queue.intents.jsonl"]);
   });
 
   it("requires RUNNER_TEMP", async () => {

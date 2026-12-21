@@ -252,6 +252,23 @@ describe("work_queue_claim artifacts and files", () => {
     expect({ ...claim.readFailureNotes(file, step) }).toEqual({});
     expect(step.warnings).toEqual(["Work queue failure notes are invalid; no reason is recorded: request_invalid: failure note has missing or unknown fields (missing: message; allowed: claim_handle, message)"]);
     expect({ ...claim.readFailureNotes(path.join(file, "absent"), step) }).toEqual({});
+    const directory = path.join(tempDir(), "notes.jsonl");
+    fs.mkdirSync(directory);
+    expect({ ...claim.readFailureNotes(directory, step) }).toEqual({});
+    expect(step.warnings.at(-1)).toBe("Work queue failure notes are invalid; no reason is recorded: the file is not a regular file of at most 65536 bytes");
+  });
+
+  it("refuses an activation snapshot that is not a bounded regular UTF-8 file", () => {
+    const dir = tempDir();
+    const read = (/** @type {string} */ file) => () => claim.readClaimScopeContext({ env: { ...ENABLED, GH_AW_WORK_QUEUE_SNAPSHOT: file } }, null, false);
+    const transport = "ERR_WORK_QUEUE_CLAIM_SCOPE: work_queue_claim_scope: trusted activation snapshot exceeds its bounded regular-file transport";
+    fs.mkdirSync(path.join(dir, "directory"));
+    expect(read(path.join(dir, "directory"))).toThrow(expect.objectContaining({ code: "claim_scope_invalid", message: transport }));
+    fs.writeFileSync(path.join(dir, "target.json"), snapshot("worker", ASSIGNMENT));
+    fs.symlinkSync(path.join(dir, "target.json"), path.join(dir, "link.json"));
+    expect(read(path.join(dir, "link.json"))).toThrow(expect.objectContaining({ code: "claim_scope_invalid", message: transport }));
+    fs.writeFileSync(path.join(dir, "latin1.json"), Buffer.from([0x7b, 0xff, 0x7d]));
+    expect(read(path.join(dir, "latin1.json"))).toThrow(expect.objectContaining({ code: "request_invalid", message: "request_invalid: activation snapshot must be valid UTF-8" }));
   });
 
   it("drops Claim branch metadata, then every effect, beyond the effect bound", () => {
