@@ -540,9 +540,6 @@ jobs:
     permissions:
       contents: read
     cache-mode: read
-    concurrency:
-      group: "gh-aw-claude-${{ github.workflow }}-${{ github.run_id }}"
-      queue: max
     timeout-minutes: 60
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

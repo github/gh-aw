@@ -61,6 +61,7 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 		{name: "centralized command", on: "  slash_command:\n    name: test-bot\n    strategy: centralized"},
 		{name: "centralized command and PR", on: "  slash_command:\n    name: test-bot\n    strategy: centralized\n  pull_request:\n    types: [opened, synchronize]", mixedPR: true},
 		{name: "label command only", on: "  label_command: test-bot"},
+		{name: "decentralized label command and schedule", on: "  label_command:\n    name: test-bot\n    strategy: decentralized\n  schedule: daily"},
 		{name: "label command and PR", on: "  label_command: test-bot\n  pull_request:\n    types: [labeled, unlabeled]", mixedPR: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -77,9 +78,14 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 					Cancel any    `yaml:"cancel-in-progress"`
 					Queue  string `yaml:"queue"`
 				} `yaml:"concurrency"`
+				Jobs map[string]struct {
+					Concurrency any `yaml:"concurrency"`
+				} `yaml:"jobs"`
 			}
 
 			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
+			require.Contains(t, workflow.Jobs, "agent")
+			require.Nil(t, workflow.Jobs["agent"].Concurrency)
 			if tt.mixedPR {
 				require.Equal(t, "${{ github.event_name == 'pull_request' }}", workflow.Concurrency.Cancel)
 				require.Contains(t, workflow.Concurrency.Group, "${{ github.event_name == 'pull_request' && 'pull_request' || 'command' }}")
