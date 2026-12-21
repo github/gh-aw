@@ -44,8 +44,7 @@ class WorkQueueError extends Error {
 }
 
 /**
- * A WorkQueueError; with `bare` its message is text alone, without the code
- * (Go messageError).
+ * A WorkQueueError; with `bare` its message is text alone, without the code.
  * @param {string} code
  * @param {string} text
  * @param {{bare?: boolean}} [options]

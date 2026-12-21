@@ -3,9 +3,7 @@
 
 // The job context of the work queue runtime under actions/github-script, and
 // the primitives every runtime module shares: bounded file reads, JSONL,
-// environment parsing and GitHub calls. Ports runtime_env.go (Token,
-// Repository, Host, RunID, RunAttempt), queue.go OpenQueue, policy_env.go and
-// policy_read.go (including Actor) of pkg/workqueue.
+// environment parsing and GitHub calls.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -427,7 +425,7 @@ function validatePolicy(value) {
 }
 
 /**
- * Whether policy approves worker profile id in pool (Go policyAllowsWorker).
+ * Whether policy approves worker profile id in pool.
  * @param {Policy | null} policy
  * @param {string} pool
  * @param {string} id
@@ -438,7 +436,7 @@ function policyAllowsWorker(policy, pool, id) {
 }
 
 /**
- * The attempt limits of policy (Go attemptsOf).
+ * The attempt limits of policy.
  * @param {Policy | null} policy
  * @returns {import("./work_queue_plan.cjs").MaxAttempts}
  */
@@ -542,7 +540,7 @@ function createRuntime({ core = global.core, context = global.context, getOctoki
   }
 
   /**
-   * The API client of a token, one per token (Go NewGitHub).
+   * The API client of a token, one per token.
    * @param {string} value
    * @returns {any}
    */

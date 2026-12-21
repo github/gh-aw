@@ -112,8 +112,8 @@ describe("config readers", () => {
   ])("configNumber(%j) = %s", (config, want) => expect(configNumber(config, "max", 7)).toBe(want));
 });
 
-// The consuming half of a Claim adapter (Go projectClaimAdapter,
-// loadPreparedPayload, projectAdapterMessage, builtinTargetNumber).
+// The consuming half of a Claim adapter: loading the prepared payload,
+// projecting the adapter message and the built-in target number.
 describe("adapterProject", () => {
   const assignment = { dispatch_id: "d1", claims: [{ handle: "h1", claim_id: "c1", work_id: "w1", work: { task: "x" }, result_refs: [] }] };
   const runtime = { env: {}, core: { info() {} } };
@@ -186,9 +186,8 @@ describe("adapterProject", () => {
   });
 });
 
-// The prepare job step of a Claim adapter (Go runPrepareClaimAdapter,
-// loadPartitionedAgentOutput, prepareAdapterContext) in the open Claim of the
-// effect scenario fixture.
+// The prepare job step of a Claim adapter in the open Claim of the effect
+// scenario fixture.
 describe("prepare-claim-adapter", () => {
   const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "..", "specs", "work-queue", "fixtures", "scenarios", "S16.json"), "utf8"));
   const base = fixture.scenario.steps[0];
@@ -322,8 +321,7 @@ describe("REST and GraphQL shapes", () => {
   });
 });
 
-// Go adapter_rest_test.go and adapter_graphql_test.go: github_rest and
-// github_graphql effects executed as the worker of the open Claim.
+// The github_rest and github_graphql effects executed as the worker of the open Claim.
 describe("trusted API adapters", () => {
   const { ADAPTERS: KINDS } = req("./work_queue_adapters.cjs");
   const { errorCode } = req("./work_queue_codec.cjs");

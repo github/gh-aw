@@ -4,30 +4,30 @@ package workqueue
 
 // Runtime bounds (runtime.tsp RuntimeLimits).
 const (
-	// Bytes of one staged intent file (intents.go maxIntentBytes).
+	// Bytes of one staged intent file.
 	runtimeIntentBytes = 4194304
-	// Nonblank lines of one staged intent file (intents.go maxIntents).
+	// Nonblank lines of one staged intent file.
 	runtimeIntents = 256
-	// Bytes of the ledger an activation snapshot carries (snapshot.go maxParseBytes).
+	// Bytes of the ledger an activation snapshot carries.
 	runtimeParseBytes = 83886080
-	// Bytes of one activation snapshot file (snapshot.go maxSnapshotParseBytes).
+	// Bytes of one activation snapshot file.
 	runtimeSnapshotParseBytes = 168820736
 	// Bytes of one snapshot assignment: protocol assignmentBytes plus 16 KiB of
-	// predecessor effects (claim_scope.go maxAssignmentBytes).
+	// predecessor effects.
 	runtimeAssignmentBytes = 65536
-	// Largest backoff size and step (settings_parse.go MaxBackoff).
+	// Largest backoff size and step.
 	runtimeBackoff = 4096
-	// Milliseconds one git process may run (branch_git.go gitCommandTimeout).
+	// Milliseconds one git process may run.
 	runtimeGitCommandTimeoutMs = 120000
-	// Bytes of one git process output (branch_git.go gitOutputBytes).
+	// Bytes of one git process output.
 	runtimeGitOutputBytes = 84934656
-	// Bytes of one git object (branch_git.go gitMaxObjectBytes).
+	// Bytes of one git object.
 	runtimeGitObjectBytes = 83886080
-	// Entries of the ledger commit tree (branch_git.go gitMaxTreeEntries).
+	// Entries of the ledger commit tree.
 	runtimeGitTreeEntries = 16384
-	// Bytes of one `git cat-file` object header (branch_git.go gitObjectHeaderMax).
+	// Bytes of one `git cat-file` object header.
 	runtimeGitObjectHeaderBytes = 128
-	// Protocol version of the compiled policy environment (policy_env.go PolicyEnvVersion).
+	// Protocol version of the compiled policy environment.
 	runtimePolicyEnvVersion = 6
 	// Bytes of the policy Issue label.
 	runtimePolicyIssueLabelBytes = 64
@@ -45,11 +45,11 @@ const (
 	runtimePolicyPoolConcurrency = 4096
 	// Largest pool max_attempts.
 	runtimePolicyPoolMaxAttempts = 16
-	// Rows of one Issue board (render.go renderBoardRows).
+	// Rows of one Issue board.
 	runtimeRenderBoardRows = 30
-	// Nested schemas of a declarative memory schema (memory_schema.go validateMemorySchema).
+	// Nested schemas of a declarative memory schema.
 	runtimeMemorySchemaDepth = 16
-	// Canonical bytes of a declarative memory schema (memory_schema.go compileMemorySchema).
+	// Canonical bytes of a declarative memory schema.
 	runtimeMemorySchemaBytes = 16384
 )
 

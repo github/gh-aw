@@ -1,8 +1,7 @@
 // @ts-check
 "use strict";
 
-// Issue projection and trusted Issue events (ports issues.go, issue_api.go and
-// issue_events.go). Work becomes task Issues ("cards") with lifecycle
+// Issue projection and trusted Issue events. Work becomes task Issues ("cards") with lifecycle
 // comments, each issue-mode pool gets a board Issue, and every Issue mutation
 // is recorded by its own tracker_link commit. A closed tracking Issue cancels
 // its Work; a writer's comment steers it.

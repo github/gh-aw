@@ -3,8 +3,7 @@
 
 // Trusted Claim adapters: validation of compiled adapter configurations, the
 // prepare job step, projection of prepared payloads, and the github_rest and
-// github_graphql effects. Ports pkg/workqueue/adapters.go, adapter_rest.go,
-// adapter_graphql.go and the adapter handlers of cli_claims.go.
+// github_graphql effects.
 
 const fs = require("node:fs");
 const path = require("node:path");

@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 /**
- * Compares fn over [label, ...args] cases with golden <family>/cases.jsonl (Go runClaimCases).
+ * Compares fn over [label, ...args] cases with golden <family>/cases.jsonl.
  * @param {string} family
  * @param {any[][]} cases
  * @param {(...args: any[]) => unknown} fn
@@ -170,7 +170,7 @@ describe("work_queue_effects goldens", () => {
 });
 
 describe("work_queue_effects GraphQL documents", () => {
-  // effect_graphql_test.go TestEffectGraphqlIsGraphMutation: [name, query, "mutation" | "query" | "invalid"].
+  // Mutation classification: [name, query, "mutation" | "query" | "invalid"].
   it.each([
     ["anonymous query", `{ viewer { login } }`, "query"],
     ["named query with inline fragment and directive", `query Q($skip: Boolean = false) { node(id: "x") { ... on Issue @skip(if: $skip) { title } } }`, "query"],
@@ -198,7 +198,7 @@ describe("work_queue_effects GraphQL documents", () => {
     }
   });
 
-  // TestEffectGraphqlCommitOnBranchReceipt: the receipt of a single createCommitOnBranch root, else null.
+  // The receipt of a single createCommitOnBranch root, else null.
   const commit = `mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }`;
   const input = { branch: { repositoryNameWithOwner: "o/r", branchName: "feature" }, expectedHeadOid: "abc", message: { headline: "x" } };
   it.each([
@@ -325,9 +325,8 @@ describe("work_queue_effects scenarios", () => {
   }, 60000);
 });
 
-// Go effect_gate.go gateREST/resolveRESTResource: a REST write is resolved
-// from the selectors its endpoint consumes and every target is re-proved;
-// the refusals carry effect_gate.go's texts.
+// A REST write is resolved from the selectors its endpoint consumes and every
+// target is re-proved.
 describe("work_queue_effects REST gate", () => {
   const issue = { host: "github.com", kind: "issue", number: "7", repository: SCENARIO_REPOSITORY, repository_id: "1", resource_id: "17" };
 

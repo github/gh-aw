@@ -2,9 +2,7 @@
 "use strict";
 
 // Claim adapters that deliver files: git_tree (code and parentless memory
-// snapshots), upload_asset, sarif and code_coverage. Ports
-// pkg/workqueue/adapter_git_tree.go, adapter_assets.go, adapter_sarif.go and
-// adapter_coverage.go.
+// snapshots), upload_asset, sarif and code_coverage.
 
 const fs = require("node:fs");
 const path = require("node:path");

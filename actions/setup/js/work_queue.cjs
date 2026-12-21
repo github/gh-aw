@@ -3,9 +3,7 @@
 
 // High-level operations of the work queue on one queue branch. Each operation
 // publishes one request kind with the planner of work_queue_plan.cjs; the
-// planners mirror pkg/workqueue/protocol/plan.go and the operations mirror
-// their callers in pkg/workqueue (api.go, control.go, finish.go,
-// dispatcher.go, reconcile.go).
+// planners mirror pkg/workqueue/protocol/plan.go.
 
 const { isUtf8 } = require("node:buffer");
 const { LIMITS } = require("./work_queue_schema.cjs");

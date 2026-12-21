@@ -176,8 +176,7 @@ describe("queue telemetry", () => {
   });
 });
 
-// Go differential_store_test.go TestDifferentialStore and
-// differential_lifecycle_test.go TestDifferentialLifecycleResolveRuntime.
+// The store and runtime-resolution goldens.
 describe("runtime goldens", () => {
   const valid = '{"effect_scope":"owner/repo","issues":false,"pending_limit":64,"pools":{"default":{"concurrency":2,"max_attempts":3}},"version":6,"workers":["worker"]}';
   /** @param {string} old @param {string} replacement */

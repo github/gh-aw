@@ -4,7 +4,7 @@
 // Worker termination and agentics maintenance (`main("terminate")`,
 // `main("maintain")`): release Dispatches whose worker is gone, prune the
 // Claim branches of completed Claims before a checkpoint drops their records,
-// and project Issues afterwards. Ports reconcile.go of pkg/workqueue.
+// and project Issues afterwards.
 
 const { LIMITS, PATTERNS } = require("./work_queue_runtime_schema.cjs");
 const { canonicalGeneric, utf8Compare } = require("./work_queue_codec.cjs");

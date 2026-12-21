@@ -1,9 +1,7 @@
 // @ts-check
 "use strict";
 
-// An in-memory queue branch (Go memoryLedgerStore of
-// pkg/workqueue/memory_ledger_store.go) for tests and the spec-triangulation
-// driver.
+// An in-memory queue branch for tests and the spec-triangulation driver.
 
 const { createHash } = require("node:crypto");
 const { queueError } = require("./work_queue_codec.cjs");

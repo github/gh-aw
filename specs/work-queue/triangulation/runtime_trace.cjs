@@ -34,7 +34,7 @@ const { errorKey } = require("./js_driver.cjs");
 
 const ENTRY = "runtime_trace";
 const HEAD_SHA = "c".repeat(40);
-/** Launch allowlist of a generated dispatcher of the one worker (Go dispatcherWorkflowConfig). */
+/** Launch allowlist of a generated dispatcher of the one worker. */
 const DISPATCHER_CONFIG = Object.freeze({ workflows: [PROFILE], work_queue_workflows: [PROFILE], aw_context_workflows: [PROFILE], workflow_files: { [PROFILE]: ".lock.yml" } });
 const CONTINUATION_MESSAGE = "next";
 const CONTINUATION_MAX_DEPTH = 16;
@@ -176,7 +176,7 @@ async function runtimeTrace(input) {
     }
   };
 
-  /** Dispatcher control options of Plan k (Go dispatchPoolTick). */
+  /** Dispatcher control options of Plan k. */
   async function dispatcherOptions(/** @type {any} */ runtime, /** @type {any} */ dispatchClient) {
     const resolver = await newCompilerDependencyResolver(runtime, runtime.github("queue"));
     return newControlOptions(runtime, { config: DISPATCHER_CONFIG, policy: runtime.policy(), role: "dispatcher", roleSet: true, resolver, dispatchClient });

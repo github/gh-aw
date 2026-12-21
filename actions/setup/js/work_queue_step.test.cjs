@@ -30,7 +30,7 @@ describe("work_queue_step main", () => {
     expect(runtime.closed).toBe(1);
   });
 
-  it("reports a step failure through setFailed and resolves 1 (Go runStep)", async () => {
+  it("reports a step failure through setFailed and resolves 1", async () => {
     const { runtime, failed } = fakeRuntime();
     const original = STEPS.summary.run;
     try {

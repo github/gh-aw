@@ -3,7 +3,7 @@
 
 // Producer backoff (step "backoff"): a scheduled producer with too much
 // pending Work produces only when its doubled schedule fired since its
-// previous scheduled run. Ports backoff.go of pkg/workqueue.
+// previous scheduled run.
 
 const { queueError } = require("./work_queue_codec.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");

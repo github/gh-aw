@@ -3,8 +3,7 @@
 
 // Declarative Claim memory: validation of a worker's memory output against its
 // compiled schema (the memory.prepare handler), and restoring a memory
-// history. Ports pkg/workqueue/memory.go, the value validation of
-// memory_schema.go, and the memory handlers of cli_claims.go.
+// history.
 
 const path = require("node:path");
 const { createHash } = require("node:crypto");

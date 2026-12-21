@@ -70,7 +70,7 @@ function snapshots() {
 }
 
 /**
- * One tool call over a snapshot (Go runMCPCall).
+ * One tool call over a snapshot.
  * @param {{snapshot: string, env?: Record<string, string>, finish?: string, tool: string, args: any}} input
  */
 function runMCPCall({ snapshot, env = {}, finish, tool, args }) {
@@ -225,7 +225,7 @@ describe("work_queue_mcp_server", () => {
   });
 });
 
-// Ports pkg/workqueue/mcp_test.go: the served tools over JSON-RPC, in process
+// The served tools over JSON-RPC, in process
 // (start is stubbed; requests go through mcp_server_core.handleMessage).
 describe("work_queue_mcp_server JSON-RPC", () => {
   const core = require("./mcp_server_core.cjs");
@@ -354,7 +354,7 @@ describe("work_queue_mcp_server JSON-RPC", () => {
   });
 
   const node = { payload: { task: "child" } };
-  // The handler failures of TestMcpCallToolErrors keep Go's messages; the
+  // The handler failures keep Go's messages; the
   // argument and tool-name rejections are the shared MCP server's.
   it.each([
     ["non-integer payload number", "dispatcher", {}, "work_queue_submit", { nodes: [{ payload: { ratio: 1.5 } }] }, "noncanonical_number: use safe integer numbers or canonical decimal strings"],

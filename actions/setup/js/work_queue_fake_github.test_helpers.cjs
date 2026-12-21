@@ -1,9 +1,7 @@
 // @ts-check
 "use strict";
 
-// The GitHub of work queue differential scenarios (Go fakeGitHub of
-// pkg/workqueue/fake_github_test.go and the routes every scenario test file
-// registers). It serves canned data, records a write log, and keeps the queue
+// The GitHub of work queue differential scenarios. It serves canned data, records a write log, and keeps the queue
 // ledger in Git Data objects (refs/commits/trees/blobs) whose identities follow
 // the Go fake's serial, so ledger heads equal the goldens. The client is a real
 // @octokit/core instance whose fetch is the fake: request parsing, errors and
@@ -44,7 +42,7 @@ const { FILE_NAME, DEFAULT_BRANCH } = require("./work_queue_schema.cjs");
 
 /** The API origin of fake responses (pagination links). */
 const API_URL = "https://api.github.com";
-/** The projector token's account ID (Go issueScenarioViewer). */
+/** The projector token's account ID. */
 const ISSUE_SCENARIO_VIEWER = 41898282;
 /** The default token of the fake's client. */
 const DEFAULT_TOKEN = "scenario-token";
@@ -71,7 +69,7 @@ function notFound() {
 }
 
 /**
- * A string or number as text, else "" (Go fakeString).
+ * A string or number as text, else "".
  * @param {unknown} value
  * @returns {string}
  */
@@ -143,7 +141,7 @@ function canonicalQuery(query) {
 }
 
 /**
- * The canned object at keys of data, creating maps (Go fakeGitHub.object).
+ * The canned object at keys of data, creating maps.
  * @param {FakeState} f
  * @param {...string} keys
  * @returns {Record<string, any>}
@@ -210,7 +208,7 @@ function routesOf(scope) {
 }
 
 /**
- * Serves one request (Go fakeGitHub.serve).
+ * Serves one request.
  * @param {FakeState} f
  * @param {string} method
  * @param {string} rawPath path with optional query
@@ -377,7 +375,7 @@ function pageSlice(request, list) {
   return [list.slice(start, end), pageLink(request, page, perPage, list.length)];
 }
 
-// Shared routes (fake_github_test.go, scenario_lifecycle_test.go).
+// Shared routes.
 route("", "GET", REPO, false, f => [200, { id: 1, node_id: "R_1", full_name: `${f.owner}/${f.repo}`, default_branch: "main", size: 1, ...object(f, "repository") }]);
 route("", "GET", `${REPO}/git/ref/(.+)`, true, (f, request) => {
   let ref = "";
@@ -446,7 +444,7 @@ route("", "GET", `${REPO}/actions/runs/([0-9]+)/attempts/([0-9]+)`, false, (f, r
   return Object.hasOwn(attempts, key) ? [200, attempts[key]] : notFound();
 });
 
-// Claim scenarios (scenario_claims_test.go). Git Data writes return native
+// Claim scenarios. Git Data writes return native
 // identities: blobs their Git object ID and created refs their object; they
 // precede the scope's other routes.
 route("claims", "POST", `${REPO}/git/refs`, true, (f, request) => {
@@ -541,7 +539,7 @@ route("claims", "POST", "/graphql", false, (f, request) => {
   return [200, { data: { addComment: { clientMutationId: null } } }];
 });
 
-// Control scenarios (scenario_control_test.go). Worker launch: the created run
+// Control scenarios. Worker launch: the created run
 // is canned under "runs"; "launches" lists per-launch overrides of the created
 // run ({"omit_run_id": true} drops the run identity from the response).
 route("control", "POST", `${REPO}/actions/workflows/([^/]+)/dispatches`, false, (f, request) => {
@@ -586,7 +584,7 @@ route("control", "GET", `${REPO}/collaborators/([^/]+)/permission`, false, (f, r
   return Object.hasOwn(permissions, request.match[3]) ? [200, permissions[request.match[3]]] : notFound();
 });
 
-// Issue scenarios (scenario_issues_test.go): "issues" (number → REST Issue),
+// Issue scenarios: "issues" (number → REST Issue),
 // "comments" (number → comments), "blocked_by", "planning_statuses",
 // "permissions" (login → permission response), "viewer" (account ID).
 /**
@@ -770,7 +768,7 @@ function nextRunID(f) {
 }
 
 /**
- * The fake's ledger store over its queue branch (Go fakeGitHubLedger).
+ * The fake's ledger store over its queue branch.
  * @param {FakeState} f
  * @param {() => any} client
  * @returns {import("./work_queue_store.cjs").LedgerStore & {close(): void}}
@@ -819,7 +817,7 @@ function ledgerStore(f, client) {
  * "refs", …), deep-copied; scope selects a scenario file's own routes ahead of
  * the shared ones ("claims", "control", "issues"). intercept sees every
  * request first; when it answers, its response replaces the routes' and a
- * non-GET request is recorded as a write (Go nativeEffectRig overrides).
+ * non-GET request is recorded as a write.
  * @param {{repository?: string, branch?: string, data?: Record<string, any> | null, ledger?: string, scope?: string, intercept?: FakeIntercept}} [options]
  */
 function createFakeGitHub({ repository = "owner/repo", branch = DEFAULT_BRANCH, data, ledger = "", scope = "", intercept } = {}) {
@@ -869,7 +867,7 @@ function createFakeGitHub({ repository = "owner/repo", branch = DEFAULT_BRANCH, 
     getOctokit,
     /** The canned data, mutable by routes and callers. */
     data: f.data,
-    /** Recorded writes in request order: {method, route, params} (Go fakeWrite). */
+    /** Recorded writes in request order: {method, route, params}. */
     writes: f.writes,
     /** A ledger store over the fake's queue branch. */
     store: () => ledgerStore(f, () => client),
@@ -900,7 +898,7 @@ function createFakeGitHub({ repository = "owner/repo", branch = DEFAULT_BRANCH, 
 }
 
 /**
- * A failure injection of data.fail (Go fakeFailure; an absent times is 0, every match).
+ * A failure injection of data.fail (an absent times is 0, every match).
  * @param {any} value
  * @returns {FakeFailure}
  */

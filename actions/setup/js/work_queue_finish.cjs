@@ -5,9 +5,7 @@
 // run's Dispatch and set work_queue_outcome. A routed request_continuation
 // (workqueue or issue route) admits at most one successor Work beside its
 // parent's Completion, matched to the manager's receipt and, under global
-// safe-output authorization, to an admission decision. Ports finish.go
-// (without its failure notes), continuation.go and cli_lifecycle.go
-// rpcAssertBudget of pkg/workqueue.
+// safe-output authorization, to an admission decision.
 
 const fs = require("node:fs");
 const { LIMITS: RUNTIME_LIMITS, ENUMS: RUNTIME_ENUMS, PATTERNS, fields } = require("./work_queue_runtime_schema.cjs");

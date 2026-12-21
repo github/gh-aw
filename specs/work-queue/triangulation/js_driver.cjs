@@ -26,7 +26,7 @@ const { createQueueStore } = require(`${JS}/work_queue_store.cjs`);
 const { openQueue, mintedDispatches, finishPlanner } = require(`${JS}/work_queue.cjs`);
 const { MemoryLedgerStore } = require(`${JS}/work_queue_memory_store.test_helpers.cjs`);
 
-/** The maximum size of one oracle request (Go maxRPCRequestBytes). */
+/** The maximum size of one oracle request. */
 const MAX_REQUEST_BYTES = 256 * 1024 * 1024;
 
 /**

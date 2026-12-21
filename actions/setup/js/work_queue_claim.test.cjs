@@ -30,7 +30,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** The context cases of differential_claims_test.go: [label, {env?, snapshot?, event?}]. */
+/** The context cases: [label, {env?, snapshot?, event?}]. */
 const CONTEXT_CASES = [
   ["disabled", { snapshot: snapshot("worker", ASSIGNMENT) }],
   ["worker", { env: ENABLED, snapshot: snapshot("worker", ASSIGNMENT), event: decodeStrict(INBOUND) }],

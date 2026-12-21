@@ -85,7 +85,7 @@ describe("work_queue_snapshot", () => {
   });
 });
 
-// Go readVisibleWorkIDs (snapshot_write.go): --visible-work-ids-file on the observer snapshot of S6.
+// --visible-work-ids-file on the observer snapshot of S6.
 describe("work_queue_snapshot visible Work IDs", () => {
   const { runScenario } = require("./work_queue_scenario.test_helpers.cjs");
   const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "..", "specs", "work-queue", "fixtures", "scenarios", "S6.json"), "utf8"));

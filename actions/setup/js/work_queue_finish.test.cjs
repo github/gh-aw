@@ -34,7 +34,7 @@ function lifecycleFixture() {
 }
 
 /**
- * The validated v6 policy of pool default (Go lifecyclePolicy).
+ * The validated v6 policy of pool default.
  * @param {number} pendingLimit
  * @param {number} maxAttempts
  */
@@ -283,7 +283,7 @@ describe("work_queue_finish continuation routes", () => {
   });
 });
 
-// Go TestFinishContinuationAdmissionHook: the routed finish of S9 under global
+// The routed finish of S9 under global
 // safe-output authorization, with the in-process authorizer stubbed.
 describe("work_queue_finish continuation admission", () => {
   afterEach(() => {

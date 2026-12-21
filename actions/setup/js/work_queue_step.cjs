@@ -56,7 +56,7 @@ async function main(name, options = {}, runtime = createRuntime()) {
     if (unknown !== undefined) {
       throw new Error(`unknown work queue step option "${unknown}"`);
     }
-    // A step that reported its own errors resolves 1 (Go ExitError).
+    // A step that reported its own errors resolves 1.
     return (await spec.run(runtime, options)) === 1 ? 1 : 0;
   } catch (error) {
     runtime.core.setFailed(error instanceof Error ? error.message : String(error));

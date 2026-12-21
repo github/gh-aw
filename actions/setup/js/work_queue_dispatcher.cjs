@@ -5,8 +5,7 @@
 // workflow collects garbage, then claims and launches, then projects Issues.
 // Scheduled queue workers (step "schedule") submit Work for themselves instead
 // of running the agent. Worker launches post workflow_dispatch and verify the
-// run GitHub reports creating. Ports dispatcher.go, schedule.go and native.go
-// of pkg/workqueue.
+// run GitHub reports creating.
 
 const path = require("node:path");
 const { queueError, plainError, errorCode } = require("./work_queue_codec.cjs");

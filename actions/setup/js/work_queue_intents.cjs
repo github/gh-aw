@@ -5,8 +5,6 @@
 // Claim outcomes a job stages under ${RUNNER_TEMP}/gh-aw/safeoutputs/work-queue,
 // trusted plans staged by workflow scripts, and the collect-intents step that
 // copies the agent's staged files out of the safe-outputs directory as bytes.
-// Ports intents.go, collect_intents*.go and planCommand (cli_control.go) of
-// pkg/workqueue.
 
 const fs = require("node:fs");
 const path = require("node:path");

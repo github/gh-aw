@@ -8,7 +8,7 @@ const { queueError, plainError, utf8Compare } = require("./work_queue_codec.cjs"
 const { expectGolden, oracleResult } = require("./work_queue_golden.test_helpers.cjs");
 
 /**
- * Golden lines of compute over every JSON case text (Go requireControlOp).
+ * Golden lines of compute over every JSON case text.
  * @param {string} family
  * @param {string[]} texts
  * @param {(input: any) => unknown} compute

@@ -80,7 +80,7 @@ describe("prepareMemorySnapshot", () => {
     expectGolden("prepareMemorySnapshot", "cases", lines);
   });
 
-  // Go readMemoryAssignment: GH_AW_CLAIM_ASSIGNMENT names the compiler-produced original assignment.
+  // GH_AW_CLAIM_ASSIGNMENT names the compiler-produced original assignment.
   describe("memory.prepare reads the original assignment file", () => {
     const UNREADABLE = "Memory preparation requires a readable bounded regular original assignment file";
     /** @param {(file: string) => void} write */
@@ -239,7 +239,7 @@ describe("restoreMemory", () => {
     h.g.responses[`${BASE}/git/blobs/${sha}`] = { sha, encoding: "base64", size: bytes.length, content: bytes.toString("base64") };
   }
 
-  // The readback checks of Go restoreMemory (memory.go).
+  // The readback checks of restoreMemory.
   it.each([
     ["a different native commit", (/** @type {any} */ h) => (h.g.responses[`${BASE}/git/commits/${h.legacyBase}`].sha = id("other")), "Memory history returned a different native commit"],
     ["a truncated tree", (/** @type {any} */ h) => (h.tree.truncated = true), "Memory history requires a complete bounded immutable tree"],

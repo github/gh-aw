@@ -1,8 +1,7 @@
 // @ts-check
 "use strict";
 
-// Differential scenario runner (Go runGoScenario of pkg/workqueue/scenario_test.go):
-// runs scripted steps of the work queue runtime in process against a fake
+// Differential scenario runner: runs scripted steps of the work queue runtime in process against a fake
 // GitHub and reports each step's observable effects {exit, outputs, summary,
 // files, ledger, api_writes} as canonical JSON, equal to the goldens
 // specs/work-queue/fixtures/golden/scenario/<name>.jsonl.
@@ -566,7 +565,7 @@ function stepOptions(args) {
 }
 
 /**
- * Step options with $DIR replaced by the step directory, the parent of RUNNER_TEMP (Go claimDirOptions).
+ * Step options with $DIR replaced by the step directory, the parent of RUNNER_TEMP.
  * @param {NodeJS.ProcessEnv} env
  * @param {Record<string, any>} options
  * @returns {Record<string, any>}
@@ -595,7 +594,7 @@ function claimScenarioFailure(error) {
 
 /**
  * Runs fn(execution, options) in the snapshot Claim's execution, publishing
- * output "result" and appending the recorded effects (Go runClaimScenario).
+ * output "result" and appending the recorded effects.
  * @param {ScenarioStep} step
  * @param {EntryScope} scope
  * @param {(execution: any, options: Record<string, any>) => Promise<Record<string, any>>} fn
@@ -675,7 +674,7 @@ const SCENARIO_ENTRIES = {
     const { state } = await queue.read();
     core.setOutput("projection", serializeProjection(state));
   },
-  // pkg/workqueue/scenario_issues_test.go: one projection pass with the queue token.
+  // One projection pass with the queue token.
   async project_issues(_step, { core, runtime }) {
     const { projectQueueIssues } = require("./work_queue_issues.cjs");
     const scope = runtime();
@@ -836,7 +835,7 @@ async function runScenario({ scope = "", scenario }) {
 /**
  * Runs fn in the execution of the open, bound and completed Claim of the
  * effect scenario fixture (S16), as the worker run bound to it, against the
- * claims-scoped fake (Go newAPIAdapterHarness, effectResourceExecution).
+ * claims-scoped fake.
  * env overrides the step environment, data and intercept configure the fake.
  * Resolves fn's value with the step's report (its api_writes are the
  * execution's writes); a failure of fn rejects.

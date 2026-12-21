@@ -3,9 +3,7 @@
 
 // The activation snapshot of a job (`main("snapshot")`): a worker proves it is
 // the run its dispatcher launched, binds its Dispatch to this run and captures
-// its open Claims; other roles capture a read-only snapshot. Ports
-// snapshot.go, snapshot_write.go and mcp.go loadActivationSnapshot of
-// pkg/workqueue.
+// its open Claims; other roles capture a read-only snapshot.
 
 const fs = require("node:fs");
 const path = require("node:path");

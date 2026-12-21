@@ -4,9 +4,7 @@
 // The Claim plane of the work queue runtime: assignment and safe-output
 // normalization against the trusted Claim scope, the per-Claim execution with
 // its authorization proof and effect inventory, Claim artifact namespaces, the
-// effects file and failure notes. Ports claim_scope.go, claim_authorize.go,
-// claim_files_*.go, effects_file.go, the failure notes of finish.go and the
-// Claim handlers of cli_claims.go and cli_lifecycle.go (pkg/workqueue).
+// effects file and failure notes.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -74,7 +72,7 @@ function accepts(validate, value) {
   }
 }
 
-/** Member key of an rpc request; an absent one fails as empty JSON input (Go genericJSON.required). @param {Record_} request @param {string} key */
+/** Member key of an rpc request; an absent one fails as empty JSON input. @param {Record_} request @param {string} key */
 function required(request, key) {
   return has(request, key) ? request[key] : decodeStrict("");
 }
@@ -352,7 +350,7 @@ class ClaimExecution {
     /** The 1-based number of this native effect within its handler factory. */
     this.ordinal = 0;
     /**
-     * The last replay of the running native effect, reused while the queue head is unchanged (Go claimLedger); null outside an effect.
+     * The last replay of the running native effect, reused while the queue head is unchanged; null outside an effect.
      * @type {{previous: any} | null}
      */
     this.ledger = null;
@@ -391,7 +389,7 @@ class ClaimExecution {
   }
 
   /**
-   * Proves one Claim-scoped output (Go authorizeWorkerClaim): the Claim is
+   * Proves one Claim-scoped output: the Claim is
    * open, its Dispatch is bound to this run attempt, the policy still routes
    * its pool to its worker, every target repository equals the effect scope
    * and, when completion is required, its finish intent is completed.
@@ -631,7 +629,7 @@ function cancellationMessage(text) {
   return accepts(validateCancellationMessage, message) ? message : null;
 }
 
-/** The worker's stated reason among one Claim's scoped outputs (Go failureNote): the text of the last noop/report_* item, or null. @param {unknown[]} messages @returns {string | null} */
+/** The worker's stated reason among one Claim's scoped outputs: the text of the last noop/report_* item, or null. @param {unknown[]} messages @returns {string | null} */
 function failureNoteText(messages) {
   for (const item of [...messages].reverse()) {
     const kind = plainObject(item) && typeof item.type === "string" ? item.type : "";

@@ -94,10 +94,9 @@ const codeOf = error => (error instanceof Error && "code" in error && typeof err
  */
 
 /**
- * Executes one Claim effect as the worker of the open Claim (Go
- * nativeEffectRig / apiAdapterHarness); %DIR% in config is the step directory.
- * Returns the result or error, the effect records, the API writes (Go
- * fakeWrite) and every request the client sent (Go h.requests).
+ * Executes one Claim effect as the worker of the open Claim; %DIR% in config
+ * is the step directory. Returns the result or error, the effect records, the
+ * API writes and every request the client sent.
  * @param {EffectCase} options
  * @returns {Promise<any>}
  */
@@ -152,7 +151,6 @@ function writeRigFile(rig, name, content) {
 /** A gunzipped JSON upload field. @param {any} params @param {string} field */
 const gunzipped = (params, field) => params[field].gunzipped;
 
-// Go adapter_sarif_test.go.
 describe("sarif adapter", () => {
   const CONFIG = `{"target-ref":"refs/heads/main","workflow_filename":"scan"}`;
   const MESSAGE = `{"type":"create_code_scanning_alert","file":"src/a.go","line":3,"column":5,"severity":"info","message":"finding <x> & y"}`;
@@ -302,7 +300,6 @@ describe("sarif adapter", () => {
   });
 });
 
-// Go adapter_coverage_test.go.
 describe("code coverage adapter", () => {
   const CONFIG = `{"target-ref":"refs/heads/main","coverage-dir":"%DIR%/coverage"}`;
   const MESSAGE = `{"type":"upload_code_coverage","file":"lcov.info","language":"go","label":"unit"}`;
@@ -407,7 +404,6 @@ describe("code coverage adapter", () => {
   });
 });
 
-// Go adapter_assets_test.go.
 describe("upload_asset adapter", () => {
   const CONFIG = `{"assets-dir":"%DIR%/assets"}`;
   const SOURCE = "/tmp/chart.png";
@@ -550,7 +546,6 @@ describe("upload_asset adapter", () => {
   });
 });
 
-// Go adapter_git_tree_test.go (TestAdapterGitTree*).
 describe("git_tree adapter", () => {
   const MEMORY = `{"mode":"script","effect-type":"git_tree","target-repo":"owner/repo","field-map":{"files":"files"},"git-tree":{"orphan-memory-path":"memory.json","branch-prefix":"memory/claims-test"}}`;
   const CODE = `{"mode":"prepared","effect-type":"git_tree","target-repo":"owner/repo","field-map":{"files":"files","title":"title","body":"body"},"git-tree":{"base-revision":"dddddddddddddddddddddddddddddddddddddddd","branch-prefix":"code/agent","pull-request":true,"base-branch":"main"}}`;
@@ -570,7 +565,7 @@ describe("git_tree adapter", () => {
   const mem = edit => adapterOf(MEMORY, edit);
   /** A message declaring files. @param {string} files */
   const filesMessage = files => `{"type":"git_tree","title":"Change","body":"Body","files":${files}}`;
-  /** Seeds the code adapter's base revision: README.md and docs/guide.md (Go newGitTreeAdapterHarness). @param {Rig} rig */
+  /** Seeds the code adapter's base revision: README.md and docs/guide.md. @param {Rig} rig */
   const seedBase = rig => {
     const { commits, trees } = rig.fake.objects();
     commits.set(REVISION, { tree: BASE_TREE, parents: [], message: "" });
@@ -582,7 +577,7 @@ describe("git_tree adapter", () => {
   };
   /** The Claim branch under prefix. @param {Rig} rig @param {string} prefix */
   const branchOf = (rig, prefix) => `${prefix}/claims/${rig.namespace}`;
-  /** Non-GET requests from index start on (Go h.writes). @param {any[]} requests @param {number} [start] */
+  /** Non-GET requests from index start on. @param {any[]} requests @param {number} [start] */
   const sent = (requests, start = 0) => requests.slice(start).filter(request => request.method !== "GET");
   /** Answers method requests whose path starts with prefix. @param {string} method @param {string} prefix @param {number} status @param {unknown} body */
   const on = (method, prefix, status, body) => (/** @type {Rig} */ _, /** @type {any} */ request) => (request.method === method && request.path.startsWith(prefix) ? [status, body] : undefined);
@@ -864,9 +859,7 @@ describe("git_tree adapter", () => {
   });
 });
 
-// Go adapter_git_tree_test.go TestMemoryEffectLedgerReuse and
-// TestMemoryEffectRechecksFinishIntentOnCacheHit: one effect reads the ledger
-// once while the queue head is unchanged, and re-reads it when the head moves.
+// One effect reads the ledger once while the queue head is unchanged, and re-reads it when the head moves.
 describe("Claim effect ledger reuse", () => {
   const { DEFAULT_BRANCH } = req("./work_queue_schema.cjs");
   const MEMORY = `{"mode":"script","effect-type":"git_tree","target-repo":"owner/repo","field-map":{"files":"files"},"git-tree":{"orphan-memory-path":"memory.json","branch-prefix":"memory/claims-test"}}`;
@@ -881,7 +874,7 @@ describe("Claim effect ledger reuse", () => {
       return { ...store, read: (/** @type {string} */ head) => (counts.reads++, store.read(head)) };
     };
   };
-  /** Non-GET requests (Go h.writes). @param {any[]} requests */
+  /** Non-GET requests. @param {any[]} requests */
   const sentCount = requests => requests.filter(request => request.method !== "GET").length;
   /** @param {any} rig @param {any} request */
   const isBlobWrite = (rig, request) => rig && request.method === "POST" && request.path === "/repos/owner/repo/git/blobs";

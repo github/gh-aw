@@ -10,7 +10,7 @@ const path = require("node:path");
 const { canonicalValue, errorCode, sha256Text } = require("./work_queue_codec.cjs");
 
 const GOLDEN_DIR = path.join(__dirname, "..", "..", "..", "specs", "work-queue", "fixtures", "golden");
-/** Bounds a golden line stored verbatim (Go goldenInlineBytes). */
+/** Bounds a golden line stored verbatim. */
 const GOLDEN_INLINE_BYTES = 2048;
 
 /**

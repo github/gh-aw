@@ -14,9 +14,7 @@ const { TEST_ACTORS, testWork, testSubmit, appendTestCommit, testDispatchNext, t
 const { commentMarker } = require("./work_queue_issue_messages.cjs");
 const { handleIssueEvent } = require("./work_queue_issues.cjs");
 
-// Projection cases of pkg/workqueue/scenario_issues_test.go
-// (TestFinishProjectsTrackedIssue) and issue_api_test.go the scenario goldens
-// do not pin.
+// Projection cases the scenario goldens do not pin.
 
 const POLICY = { version: 6, pending_limit: 100, issues: { label: "wq", title_prefix: "[wq]" }, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 4, max_attempts: 3 } } };
 const STEP_ENV = { GITHUB_REPOSITORY_ID: "1", GITHUB_WORKFLOW: "Queue events", GITHUB_JOB: "issue_events", GH_AW_WORKFLOW_ID: "queue-events", GH_AW_JOB_CHECK_RUN_ID: "7" };
@@ -105,7 +103,7 @@ describe("handleIssueEvent", () => {
   });
 });
 
-// Go TestIssueProjectionBlockedBy (blocked_by_test.go): task cards of blocked
+// Task cards of blocked
 // Work list their blockers and are linked through the dependency API.
 describe("projectQueueIssues blocked_by", () => {
   const DEPENDENCIES = "/dependencies/blocked_by";

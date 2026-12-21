@@ -13,8 +13,7 @@ const { expectGolden, resultLine, oracleResult } = require("./work_queue_golden.
 const { TEST_ACTORS, TEST_REPOSITORY, testWork, testSubmit, testDispatchNext, testDispatchParameters, testLaunch, testBind, testWorker, testFinishOperations, appendTestCommit } = require("./work_queue_ledger.test_helpers.cjs");
 const messages = require("./work_queue_issue_messages.cjs");
 
-// Differential rendering (pkg/workqueue/differential_issues_test.go,
-// render_parity_test.go): titles, card, board and comment bodies, and the pool
+// Differential rendering: titles, card, board and comment bodies, and the pool
 // kanban board.
 
 const BASE_ENV = {

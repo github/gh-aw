@@ -3,10 +3,7 @@
 
 // The effect gate of Claim executions: every REST and GraphQL write a Claim
 // handler makes is resolved to its native targets, re-authorized against the
-// ledger and recorded before it runs. Ports effect_gate.go, effect_graphql.go,
-// effect_resource.go and the effect handlers of cli_claims.go (rpcEffectGate,
-// rpcEffectExecute, rpcEffectResources, rpcGitAuthorizePush,
-// executeClaimEffect) of pkg/workqueue.
+// ledger and recorded before it runs.
 
 const { randomBytes } = require("node:crypto");
 const { ENUMS, PATTERNS } = require("./work_queue_runtime_schema.cjs");
@@ -60,7 +57,7 @@ const EFFECT_NODE_QUERY = `query WorkQueueEffectTargets($ids: [ID!]!) {
 }`;
 
 // ---------------------------------------------------------------------------
-// Effect targets (effect_resource.go)
+// Effect targets
 // ---------------------------------------------------------------------------
 
 /** GITHUB_API_URL (default https://api.github.com) without a trailing slash. @param {Env} env @returns {string} */
@@ -277,7 +274,7 @@ async function authorizeGitPush(x, remote, cwd, branch) {
 }
 
 // ---------------------------------------------------------------------------
-// REST effects (effect_gate.go)
+// REST effects
 // ---------------------------------------------------------------------------
 
 /** The origin of a URL: scheme, host and non-default port. @param {URL} parsed @returns {string} */
@@ -628,7 +625,7 @@ async function restCall(x, names, method, template, parameters) {
 }
 
 // ---------------------------------------------------------------------------
-// GraphQL effects (effect_graphql.go)
+// GraphQL effects
 // ---------------------------------------------------------------------------
 
 /** A sticky copy of an anchored pattern, matching at lastIndex. @param {RegExp} pattern @returns {RegExp} */
@@ -837,7 +834,7 @@ function collectNodeIDs(value, ids, depth) {
   }
 }
 
-/** A resolved transport object (Go requestObject): undefined is {}, a non-object fails. @param {unknown} value @returns {JSONObject} */
+/** A resolved transport object: undefined is {}, a non-object fails. @param {unknown} value @returns {JSONObject} */
 function resolvedObject(value) {
   if (value === undefined) return {};
   if (!plainObject(value)) throw plainError("Claim transport requires resolved object parameters");
@@ -1065,7 +1062,7 @@ async function graphCall(x, query, variables) {
 }
 
 // ---------------------------------------------------------------------------
-// Handlers (cli_claims.go)
+// Handlers
 // ---------------------------------------------------------------------------
 
 /** The effect gate's decision on one client call of a Claim's effect client. @param {any} runtime @param {JSONObject} request @returns {Promise<EffectGate>} */

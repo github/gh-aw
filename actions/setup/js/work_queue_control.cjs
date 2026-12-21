@@ -5,9 +5,7 @@
 // intents become ledger requests, dispatch_next launches one worker per
 // committed Dispatch, and every intent yields a control receipt. Also the
 // control receipts, error classification and the read-only dependency
-// resolver of external edges, subjects and trackers. Ports control.go,
-// control_errors.go, receipts.go, cli_control.go and dependency_resolver.go of
-// pkg/workqueue.
+// resolver of external edges, subjects and trackers.
 
 const { ENUMS, LIMITS: RUNTIME_LIMITS, PATTERNS } = require("./work_queue_runtime_schema.cjs");
 const { LIMITS } = require("./work_queue_schema.cjs");
@@ -517,7 +515,7 @@ async function resolveExternalEdges(resolver, edges, maxResources, maxReads) {
   return [...results.values()].flatMap(result => (result.observation ? [result.observation] : []));
 }
 
-/** The options of one control pass (Go controlOptions): runtime, its event payload, an empty dispatch-workflow config, then fields.
+/** The options of one control pass: runtime, its event payload, an empty dispatch-workflow config, then fields.
  * @param {Runtime} runtime @param {Partial<ControlOptions>} [fields] @returns {ControlOptions} */
 function newControlOptions(runtime, fields = {}) {
   return { runtime, payload: runtime.event(), config: {}, ...fields };
@@ -997,7 +995,7 @@ async function runControlsStep(runtime, { requireAssignment = false } = {}) {
   await runControls(options, env.GH_AW_WORK_QUEUE_DISPATCH_BUDGET || "1");
 }
 
-/** dispatch_workflow's work_queue_dispatch_next: {message, config, remaining_dispatches, staged} → receipt (Go rpcDispatchIntent).
+/** dispatch_workflow's work_queue_dispatch_next: {message, config, remaining_dispatches, staged} → receipt.
  * @param {Runtime} runtime @param {Record<string, any>} request @returns {Promise<ControlReceipt>} */
 async function dispatchIntent(runtime, request) {
   if (!plainObject(request.message)) {

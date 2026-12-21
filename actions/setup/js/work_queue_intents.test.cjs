@@ -36,7 +36,7 @@ function withFile(content, fn) {
 }
 
 /**
- * Golden lines of compute over every JSON case text (Go requireControlOp).
+ * Golden lines of compute over every JSON case text.
  * @param {string} family
  * @param {string[]} texts
  * @param {(input: any) => unknown} compute

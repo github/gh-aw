@@ -2,7 +2,7 @@
 "use strict";
 
 // Issue card, board and comment documents of the work queue projection, and
-// the pool kanban board (ports issue_messages.go and render.go). Documents are
+// the pool kanban board. Documents are
 // report ASTs rendered by report_ast.cjs with the run attribution footer and
 // execution provenance; ledger-origin text is tainted, projector text is not.
 
