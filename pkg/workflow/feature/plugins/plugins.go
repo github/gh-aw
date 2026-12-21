@@ -133,6 +133,14 @@ func ParseRef(spec string) ParsedRef {
 	return parsed
 }
 
+// DecodeImport reads one import before any cross-workflow merging or resolution.
+func DecodeImport(frontmatter map[string]any, relaxed bool) (Config, error) {
+	if relaxed {
+		return DecodeRelaxed(frontmatter[FieldName])
+	}
+	return Decode(frontmatter[FieldName])
+}
+
 // Decode decodes and validates a single workflow's plugins frontmatter section.
 // Absent, nil, or empty sections return the zero Config.
 func Decode(section any) (Config, error) {
