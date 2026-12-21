@@ -12,7 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/envutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var addInteractiveLog = logger.New("cli:add_interactive")
@@ -146,7 +146,7 @@ func (c *AddInteractiveConfig) configureDefaultGHHostFromRemote() {
 		return
 	}
 	addInteractiveLog.Printf("Auto-detected GHES host from git remote: %s", detectedHost)
-	workflow.SetDefaultGHHost(detectedHost)
+	ghcli.SetDefaultGHHost(detectedHost)
 	if c.Verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Auto-detected GitHub Enterprise host: "+detectedHost))
 	}

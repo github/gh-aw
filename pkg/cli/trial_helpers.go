@@ -20,7 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/goccy/go-yaml"
 )
 
@@ -269,7 +269,7 @@ func triggerWorkflowRun(repoSlug, workflowName, lockFilePath string, triggerCont
 		}
 	}
 
-	output, err := workflow.RunGHCombined("Triggering workflow...", args...)
+	output, err := ghcli.RunGHCombined("Triggering workflow...", args...)
 
 	if err != nil {
 		return "", fmt.Errorf("failed to trigger workflow run: %w (output: %s)", err, string(output))

@@ -14,7 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var updateOrgSearchLog = logger.New("cli:update_org_search")
@@ -33,7 +33,7 @@ type orgSearchResponse struct {
 }
 
 var searchOrgWorkflowReposFn = searchOrgWorkflowRepos
-var orgSearchAPIFn = workflow.RunGHContextWithHost
+var orgSearchAPIFn = ghcli.RunGHContextWithHost
 
 const orgSlugConstraintDescription = "must be 1-39 characters, contain only alphanumeric characters or single hyphens, and cannot start or end with a hyphen"
 

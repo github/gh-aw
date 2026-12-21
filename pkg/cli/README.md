@@ -4,6 +4,8 @@
 
 ## Overview
 
+Use `pkg/workflow/ghcli` directly to run GitHub CLI commands and select the host. The CLI registers the Git origin detector with `ghcli`; commands do not need to import the workflow compiler for GitHub access.
+
 Use `engineconfig.Read` for local declarations. Workflow and secret discovery default to Copilot, but `engineconfig.Names` reports no forecast names for an absent engine. Codemods can locate an authored model with `engineconfig.AutoModelPathFromFrontmatter`; when eligibility depends on includes or imports, resolve the file with the caller's read-only setting and skip edits if resolution fails.
 
 The `cli` package implements all commands exposed through the `gh aw` CLI extension. Each command is implemented as a Cobra command with a dedicated `New*Command()` constructor and a `Run*()` function that encapsulates the testable business logic.

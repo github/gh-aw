@@ -15,7 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var setupRepositoryLog = logger.New("cli:setup_repository")
@@ -27,9 +27,9 @@ func configureDefaultGHHostFromOriginRemoteIfUnset() {
 
 	if detectedHost := getHostFromOriginRemote(); detectedHost != "" && detectedHost != "github.com" {
 		setupRepositoryLog.Printf("Auto-detected GHES host from git remote: %s", detectedHost)
-		workflow.SetDefaultGHHost(detectedHost)
+		ghcli.SetDefaultGHHost(detectedHost)
 	} else if detectedHost == "github.com" {
-		workflow.SetDefaultGHHost("")
+		ghcli.SetDefaultGHHost("")
 	}
 }
 
@@ -119,7 +119,7 @@ func defaultSetupRepositoryRuntime() setupRepositoryRuntime {
 }
 
 func checkSetupRepositoryExists(ctx context.Context, repo string) (bool, error) {
-	output, err := workflow.RunGHCombinedContext(ctx, "Checking repository...", "repo", "view", repo, "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+	output, err := ghcli.RunGHCombinedContext(ctx, "Checking repository...", "repo", "view", repo, "--json", "nameWithOwner", "--jq", ".nameWithOwner")
 	if err == nil {
 		return strings.TrimSpace(string(output)) != "", nil
 	}
@@ -133,12 +133,12 @@ func checkSetupRepositoryExists(ctx context.Context, repo string) (bool, error) 
 }
 
 func checkSetupRepositoryOwnerType(ctx context.Context, owner string) (string, error) {
-	output, err := workflow.RunGHContext(ctx, "Checking owner type...", "api", "users/"+owner, "--jq", ".type")
+	output, err := ghcli.RunGHContext(ctx, "Checking owner type...", "api", "users/"+owner, "--jq", ".type")
 	if err == nil {
 		return strings.TrimSpace(string(output)), nil
 	}
 
-	output, err = workflow.RunGHContext(ctx, "Checking owner type...", "api", "orgs/"+owner, "--jq", ".type")
+	output, err = ghcli.RunGHContext(ctx, "Checking owner type...", "api", "orgs/"+owner, "--jq", ".type")
 	if err != nil {
 		return "", fmt.Errorf("failed to check owner type for %s: %w", owner, err)
 	}
@@ -146,7 +146,7 @@ func checkSetupRepositoryOwnerType(ctx context.Context, owner string) (string, e
 }
 
 func createSetupRepository(ctx context.Context, repo string, visibility string) error {
-	output, err := workflow.RunGHCombinedContext(ctx, "Creating repository...", "repo", "create", repo, "--"+visibility)
+	output, err := ghcli.RunGHCombinedContext(ctx, "Creating repository...", "repo", "create", repo, "--"+visibility)
 	if err != nil {
 		trimmed := strings.TrimSpace(string(output))
 		if trimmed == "" {
@@ -158,7 +158,7 @@ func createSetupRepository(ctx context.Context, repo string, visibility string) 
 }
 
 func cloneSetupRepository(ctx context.Context, repo string, dir string) error {
-	cmd := workflow.ExecGHContext(ctx, "repo", "clone", repo, dir)
+	cmd := ghcli.ExecGHContext(ctx, "repo", "clone", repo, dir)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		trimmed := strings.TrimSpace(string(output))

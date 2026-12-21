@@ -9,7 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var versionLabelLog = logger.New("cli:update_version_labels")
@@ -25,7 +25,7 @@ type repoTagEntry struct {
 var (
 	versionLabelMu    sync.Mutex
 	versionLabelCache = make(map[string]map[string]string) // repo -> sha -> tag name
-	runGHVersionLabel = workflow.RunGHContext
+	runGHVersionLabel = ghcli.RunGHContext
 )
 
 // resolveVersionLabel returns a human-readable label for a git ref in the given

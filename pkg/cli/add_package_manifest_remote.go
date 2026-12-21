@@ -13,7 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 func parseRepositoryPackageSpec(spec string) (*RepoSpec, bool, error) {
@@ -123,12 +123,12 @@ func resolveRepositoryPackageDefaultBranch(ctx context.Context, repoSlug, host s
 	var output []byte
 	var err error
 	if host != "" {
-		output, err = workflow.RunGHContextWithHost(ctx, "Resolving source repository default branch...", host, args...)
+		output, err = ghcli.RunGHContextWithHost(ctx, "Resolving source repository default branch...", host, args...)
 		if err != nil {
 			return "", err
 		}
 	} else {
-		output, err = workflow.RunGH("Resolving source repository default branch...", args...)
+		output, err = ghcli.RunGH("Resolving source repository default branch...", args...)
 		if err != nil {
 			return "", err
 		}
@@ -180,9 +180,9 @@ func resolveRepositoryPackageLatestRelease(ctx context.Context, repoSlug, host s
 		runReleasesAPI: func(innerCtx context.Context, repo string) ([]byte, error) {
 			args := []string{"api", fmt.Sprintf("/repos/%s/releases", repo), "--jq", ".[].tag_name"}
 			if host != "" {
-				return workflow.RunGHContextWithHost(innerCtx, "Fetching releases...", host, args...)
+				return ghcli.RunGHContextWithHost(innerCtx, "Fetching releases...", host, args...)
 			}
-			return workflow.RunGHContext(innerCtx, "Fetching releases...", args...)
+			return ghcli.RunGHContext(innerCtx, "Fetching releases...", args...)
 		},
 	}
 

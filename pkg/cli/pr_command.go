@@ -18,7 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
@@ -134,7 +134,7 @@ func checkRepositoryAccess(owner, repo string) (bool, error) {
 	prLog.Printf("Checking repository access: %s/%s", owner, repo)
 
 	// Get current user
-	output, err := workflow.RunGH("Fetching user info...", "api", "/user", "--jq", ".login")
+	output, err := ghcli.RunGH("Fetching user info...", "api", "/user", "--jq", ".login")
 	if err != nil {
 		prLog.Printf("Failed to get current user: %s", err)
 		return false, fmt.Errorf("could not get current user; ensure required prerequisites are configured, then retry: %w", err)
@@ -143,7 +143,7 @@ func checkRepositoryAccess(owner, repo string) (bool, error) {
 	prLog.Printf("Current user: %s", username)
 
 	// Check user's permission level for the repository
-	output, err = workflow.RunGH("Checking repository permissions...", "api", fmt.Sprintf("/repos/%s/%s/collaborators/%s/permission", owner, repo, username))
+	output, err = ghcli.RunGH("Checking repository permissions...", "api", fmt.Sprintf("/repos/%s/%s/collaborators/%s/permission", owner, repo, username))
 	if err != nil {
 		// If we get an error, it likely means we don't have access or the repo doesn't exist
 		prLog.Print("Repository access denied or repository not found")
@@ -169,7 +169,7 @@ func checkRepositoryAccess(owner, repo string) (bool, error) {
 // createForkIfNeeded creates a fork of the target repository and returns the fork repo name
 func createForkIfNeeded(targetOwner, targetRepo string, verbose bool) (forkOwner, forkRepo string, err error) {
 	// Get current user
-	output, err := workflow.RunGH("Fetching user info...", "api", "/user", "--jq", ".login")
+	output, err := ghcli.RunGH("Fetching user info...", "api", "/user", "--jq", ".login")
 	if err != nil {
 		return "", "", fmt.Errorf("could not get current user; ensure required prerequisites are configured, then retry: %w", err)
 	}
@@ -177,7 +177,7 @@ func createForkIfNeeded(targetOwner, targetRepo string, verbose bool) (forkOwner
 
 	// Check if fork already exists
 	forkRepoSpec := fmt.Sprintf("%s/%s", currentUser, targetRepo)
-	checkCmd := workflow.ExecGH("repo", "view", forkRepoSpec, "--json", "name")
+	checkCmd := ghcli.ExecGH("repo", "view", forkRepoSpec, "--json", "name")
 	if checkCmd.Run() == nil {
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Fork already exists: "+forkRepoSpec))
@@ -186,7 +186,7 @@ func createForkIfNeeded(targetOwner, targetRepo string, verbose bool) (forkOwner
 	}
 
 	// Create fork
-	_, err = workflow.RunGH(fmt.Sprintf("Creating fork of %s/%s...", targetOwner, targetRepo), "repo", "fork", fmt.Sprintf("%s/%s", targetOwner, targetRepo), "--clone=false")
+	_, err = ghcli.RunGH(fmt.Sprintf("Creating fork of %s/%s...", targetOwner, targetRepo), "repo", "fork", fmt.Sprintf("%s/%s", targetOwner, targetRepo), "--clone=false")
 	if err != nil {
 		return "", "", fmt.Errorf("could not create fork; ensure required prerequisites are configured, then retry: %w", err)
 	}
@@ -203,7 +203,7 @@ func fetchPRInfo(owner, repo string, prNumber int) (*PRInfo, error) {
 	prLog.Printf("Fetching PR info: %s/%s#%d", owner, repo, prNumber)
 
 	// Fetch PR details using gh API
-	output, err := workflow.RunGH("Fetching pull request info...", "api", fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, repo, prNumber),
+	output, err := ghcli.RunGH("Fetching pull request info...", "api", fmt.Sprintf("/repos/%s/%s/pulls/%d", owner, repo, prNumber),
 		"--jq", `{
 			number: .number,
 			title: .title,
@@ -241,7 +241,7 @@ func createPatchFromPR(sourceOwner, sourceRepo string, prInfo *PRInfo, verbose b
 	patchFile := filepath.Join(tempDir, "pr.patch")
 
 	// Use gh pr diff command directly - this is the most reliable method
-	diffContent, err := workflow.RunGH("Fetching pull request diff...", "pr", "diff", strconv.Itoa(prInfo.Number), "--repo", fmt.Sprintf("%s/%s", sourceOwner, sourceRepo))
+	diffContent, err := ghcli.RunGH("Fetching pull request diff...", "pr", "diff", strconv.Itoa(prInfo.Number), "--repo", fmt.Sprintf("%s/%s", sourceOwner, sourceRepo))
 	if err != nil {
 		return "", fmt.Errorf("could not get PR diff; ensure required prerequisites are configured, then retry: %w", err)
 	}
@@ -286,7 +286,7 @@ func resetGitWorktreeToHEAD() error {
 
 func checkoutUpdatedDefaultBranch(targetOwner, targetRepo string, verbose bool) error {
 	// Get the default branch of the target repository
-	defaultBranchOutput, err := workflow.RunGH("Fetching default branch...", "api", fmt.Sprintf("/repos/%s/%s", targetOwner, targetRepo), "--jq", ".default_branch")
+	defaultBranchOutput, err := ghcli.RunGH("Fetching default branch...", "api", fmt.Sprintf("/repos/%s/%s", targetOwner, targetRepo), "--jq", ".default_branch")
 	if err != nil {
 		return fmt.Errorf("could not get default branch; ensure required prerequisites are configured, then retry: %w", err)
 	}
@@ -533,7 +533,7 @@ func createTransferPRWithAutoMerge(ctx context.Context, targetOwner, targetRepo 
 		headRef = branchName
 	}
 
-	output, err := workflow.RunGHContext(ctx, "Creating pull request...", "pr", "create",
+	output, err := ghcli.RunGHContext(ctx, "Creating pull request...", "pr", "create",
 		"--repo", repoFlag,
 		"--title", prInfo.Title,
 		"--body-file", bodyFile,
@@ -571,7 +571,7 @@ func cloneTargetRepoToTemp(targetOwner, targetRepoName string, verbose bool) (st
 		}
 	}
 
-	cloneCmd := workflow.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
+	cloneCmd := ghcli.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
 	if err := cloneCmd.Run(); err != nil {
 		removeTempDir()
 		return "", fmt.Errorf("could not clone target repository; ensure required prerequisites are configured, then retry: %w", err)
@@ -744,7 +744,7 @@ func applyPatchAndCreateTransferPR(ctx context.Context, patchFile string, prInfo
 	return operationErr
 }
 
-var createPRRunGHContextWithHost = workflow.RunGHContextWithHost
+var createPRRunGHContextWithHost = ghcli.RunGHContextWithHost
 
 // createPR creates a pull request using GitHub CLI and returns the PR number.
 func createPR(ctx context.Context, branchName, title, body string, verbose bool) (int, string, error) {
