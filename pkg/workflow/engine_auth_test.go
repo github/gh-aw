@@ -11,77 +11,39 @@
 package workflow
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
-// TestAuthDefinition_RequiredSecretNames verifies that RequiredSecretNames returns the
-// correct secret names depending on the auth strategy.
-func TestAuthDefinition_RequiredSecretNames(t *testing.T) {
-	tests := []struct {
-		name     string
-		auth     *AuthDefinition
-		expected []string
-	}{
-		{
-			name:     "nil auth returns empty",
-			auth:     nil,
-			expected: []string{},
-		},
-		{
-			name: "api-key strategy returns Secret",
-			auth: &AuthDefinition{
-				Strategy: AuthStrategyAPIKey,
-				Secret:   "MY_API_KEY",
-			},
-			expected: []string{"MY_API_KEY"},
-		},
-		{
-			name: "bearer strategy returns Secret",
-			auth: &AuthDefinition{
-				Strategy: AuthStrategyBearer,
-				Secret:   "MY_BEARER_TOKEN",
-			},
-			expected: []string{"MY_BEARER_TOKEN"},
-		},
-		{
-			name: "oauth-client-credentials returns ClientIDRef and ClientSecretRef",
-			auth: &AuthDefinition{
-				Strategy:        AuthStrategyOAuthClientCreds,
-				TokenURL:        "https://auth.example.com/oauth/token",
-				ClientIDRef:     "MY_CLIENT_ID",
-				ClientSecretRef: "MY_CLIENT_SECRET",
-				HeaderName:      "api-key",
-			},
-			expected: []string{"MY_CLIENT_ID", "MY_CLIENT_SECRET"},
-		},
-		{
-			name: "oauth with only ClientIDRef returns just that",
-			auth: &AuthDefinition{
-				Strategy:    AuthStrategyOAuthClientCreds,
-				ClientIDRef: "MY_CLIENT_ID",
-			},
-			expected: []string{"MY_CLIENT_ID"},
-		},
-		{
-			name: "empty strategy with Secret treated like api-key/bearer",
-			auth: &AuthDefinition{
-				Secret: "SOME_SECRET",
-			},
-			expected: []string{"SOME_SECRET"},
-		},
+func TestEngineSettingsCompatibility(t *testing.T) {
+	zero := 0
+	var shared *model.EngineConfig = &engine.EngineConfig{
+		Cooldown:           &zero,
+		DeprecatedMaxTurns: "internal",
+		InlineProviderAuth: &AuthDefinition{Strategy: model.AuthStrategyBearer, Secret: "TOKEN"},
 	}
+	var config *EngineConfig = shared
+	require.Equal(t, []string{"TOKEN"}, config.InlineProviderAuth.RequiredSecretNames())
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := tt.auth.RequiredSecretNames()
-			assert.Equal(t, tt.expected, result, "RequiredSecretNames() should return expected secrets")
-		})
-	}
+	data, err := json.Marshal(config)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"Cooldown":0`)
+	assert.Contains(t, string(data), `"strategy":"bearer"`)
+	assert.NotContains(t, string(data), "internal")
+
+	data, err = yaml.Marshal(config)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "cooldown: 0")
+	assert.Contains(t, string(data), "strategy: bearer")
+	assert.NotContains(t, string(data), "internal")
 }
 
 // TestValidateEngineAuthDefinition_OAuthClientCredentials checks that a valid

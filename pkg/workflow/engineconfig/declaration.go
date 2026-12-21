@@ -6,13 +6,13 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 // Declaration describes the main workflow before imports, overrides and defaults.
 type Declaration struct {
 	Setting                     string
-	Config                      *model.EngineConfig
+	Config                      *engine.EngineConfig
 	Model                       string
 	AuthoredEnv                 map[string]string
 	Fields                      []string
@@ -138,7 +138,7 @@ func IsModelRoutingOverrideEnvKey(key string) bool {
 		strings.HasPrefix(upperKey, "GH_AW_DEFAULT_MODEL_")
 }
 
-func applyEngineModelsField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineModelsField(config *engine.EngineConfig, engineObj map[string]any) {
 	models, ok := engineObj["models"].(map[string]any)
 	if !ok {
 		return

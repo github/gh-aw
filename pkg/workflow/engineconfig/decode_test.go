@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/validationerror"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,7 +54,7 @@ func TestMainAuthoredChoices(t *testing.T) {
 func TestDecodeEngineValues(t *testing.T) {
 	id, config, choice := Decode("pi", "top")
 	assert.Equal(t, "pi", id)
-	assert.Equal(t, &model.EngineConfig{ID: "pi"}, config)
+	assert.Equal(t, &engine.EngineConfig{ID: "pi"}, config)
 	assert.Equal(t, "top", choice)
 
 	options := map[string]any{"model": "local", "provider": " OpenAI ", "cooldown": 0}
@@ -63,7 +63,7 @@ func TestDecodeEngineValues(t *testing.T) {
 	assert.NotContains(t, options, "id")
 	_, explicit, _ := Decode(map[string]any{"id": "pi", "model": "local", "provider": " OpenAI ", "cooldown": 0}, "top")
 	require.Equal(t, explicit, shorthand)
-	assert.Equal(t, model.LLMProvider("openai"), shorthand.LLMProvider)
+	assert.Equal(t, engine.LLMProvider("openai"), shorthand.LLMProvider)
 	require.NotNil(t, shorthand.Cooldown)
 	assert.Zero(t, *shorthand.Cooldown)
 }

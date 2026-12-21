@@ -8,14 +8,14 @@ import (
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/validationerror"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 type fieldError struct{ validationerror.Payload }
 
 func (e *fieldError) Error() string { return validationerror.FormatFieldError(e.Payload, true) }
 
-func applyEngineCooldownField(config *model.EngineConfig, obj map[string]any) {
+func applyEngineCooldownField(config *engine.EngineConfig, obj map[string]any) {
 	raw, exists := obj["cooldown"]
 	if !exists {
 		return
@@ -53,7 +53,7 @@ func applyEngineCooldownField(config *model.EngineConfig, obj map[string]any) {
 
 const defaultDurableRetentionDays = 7
 
-func applyEngineDurableField(config *model.EngineConfig, options map[string]any) {
+func applyEngineDurableField(config *engine.EngineConfig, options map[string]any) {
 	raw, exists := options["durable"]
 	if !exists {
 		return
@@ -74,7 +74,7 @@ func applyEngineDurableField(config *model.EngineConfig, options map[string]any)
 		config.DurableError = fmt.Errorf("invalid engine.durable configuration: %w", err)
 		return
 	}
-	durable := &model.DurableConfig{RetentionDays: defaultDurableRetentionDays}
+	durable := &engine.DurableConfig{RetentionDays: defaultDurableRetentionDays}
 	if err := json.Unmarshal(encoded, durable); err != nil {
 		config.DurableError = fmt.Errorf("engine.durable.retention-days must be an integer from 1 to 90: %w", err)
 		return

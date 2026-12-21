@@ -9,10 +9,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
-type DurableConfig = model.DurableConfig
+type DurableConfig = engine.DurableConfig
 
 const durableStateDirectory = "/tmp/gh-aw/agent/durable"
 

@@ -16,7 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 var modelRoutingLog = logger.New("workflow:model_routing")
@@ -25,7 +25,7 @@ const modelRoutingConversationFile = "/tmp/gh-aw/routing-conversation.json"
 
 var routingModelNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-type CopilotModelRoutingConfig = model.CopilotModelRoutingConfig
+type CopilotModelRoutingConfig = engine.CopilotModelRoutingConfig
 
 func decodeModelRoutingJSONDocument(raw string, value any) error {
 	decoder := json.NewDecoder(strings.NewReader(raw))

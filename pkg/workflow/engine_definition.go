@@ -45,30 +45,31 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 var engineCatalogLog = logger.New("workflow:engine_definition")
 
-type AuthStrategy = model.AuthStrategy
+type AuthStrategy = engine.AuthStrategy
 
 const (
-	AuthStrategyAPIKey           = model.AuthStrategyAPIKey
-	AuthStrategyOAuthClientCreds = model.AuthStrategyOAuthClientCreds
-	AuthStrategyBearer           = model.AuthStrategyBearer
+	AuthStrategyAPIKey           = engine.AuthStrategyAPIKey
+	AuthStrategyOAuthClientCreds = engine.AuthStrategyOAuthClientCreds
+	AuthStrategyBearer           = engine.AuthStrategyBearer
 )
 
 type (
-	AuthDefinition               = model.AuthDefinition
-	RequestShape                 = model.RequestShape
+	AuthDefinition               = engine.AuthDefinition
+	RequestShape                 = engine.RequestShape
 	ProviderSelection            = model.ProviderSelection
-	ModelSelection               = model.ModelSelection
+	ModelSelection               = engine.ModelSelection
 	EngineCapabilitiesDefinition = model.EngineCapabilitiesDefinition
 	EnginePluginsDefinition      = model.EnginePluginsDefinition
 	EngineManifestDefinition     = model.EngineManifestDefinition
 	EngineNetworkDefinition      = model.EngineNetworkDefinition
 	EnginePythonRequirement      = model.EnginePythonRequirement
 	EngineInstallationDefinition = model.EngineInstallationDefinition
-	EngineConfigFileDefinition   = model.EngineConfigFileDefinition
+	EngineConfigFileDefinition   = engine.EngineConfigFileDefinition
 	EngineExecutionDefinition    = model.EngineExecutionDefinition
 	EngineMCPDefinition          = model.EngineMCPDefinition
 	EngineBehaviorDefinition     = model.EngineBehaviorDefinition
