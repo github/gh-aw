@@ -7,7 +7,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 const copilotSDKNodeTargetDir = constants.GhAwRootDirShell + "/engine-cli/copilot-sdk"
@@ -19,7 +19,7 @@ type copilotSDKNPMProject struct {
 	version string
 }
 
-type copilotSDKNPMProjectPin = model.CopilotSDKNPMProjectPin
+type copilotSDKNPMProjectPin = engine.CopilotSDKNPMProjectPin
 
 func validateCopilotSDKPin(data *WorkflowData) error {
 	if data == nil || data.Engine == nil || data.Engine.CopilotSDKPin == nil {

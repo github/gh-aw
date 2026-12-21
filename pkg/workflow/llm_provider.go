@@ -7,12 +7,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 var llmProviderLog = logger.New("workflow:llm_provider")
 
-type LLMProvider = model.LLMProvider
+type LLMProvider = engine.LLMProvider
 
 const (
 	LLMProviderGitHub    LLMProvider = "github"

@@ -13,7 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/engineconfig"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 var engineLog = logger.New("workflow:engine")
@@ -28,9 +28,9 @@ func injectWorkflowCallNetworkAllowedEnv(env map[string]string, input engineInpu
 }
 
 type (
-	EngineConfig       = model.EngineConfig
-	InlineEngineDriver = model.InlineEngineDriver
-	EngineAuthConfig   = model.EngineAuthConfig
+	EngineConfig       = engine.EngineConfig
+	InlineEngineDriver = engine.InlineEngineDriver
+	EngineAuthConfig   = engine.EngineAuthConfig
 )
 
 // NetworkPermissions represents network access permissions for workflow execution

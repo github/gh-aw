@@ -11,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 )
 
 var engineLog = logger.New("workflow:engine")
@@ -21,22 +21,22 @@ const InlineDriverWrapperPath = InlineDriverDir + "/inline-driver"
 
 // Decode returns the engine ID, authored settings and model choice. Field
 // errors stay on the config until the caller's normal validation phase.
-func Decode(value any, topLevelModel string) (string, *model.EngineConfig, string) {
+func Decode(value any, topLevelModel string) (string, *engine.EngineConfig, string) {
 	switch v := value.(type) {
 	case string:
 		engineLog.Printf("Found engine in string format: %s", v)
-		return v, &model.EngineConfig{ID: v}, topLevelModel
+		return v, &engine.EngineConfig{ID: v}, topLevelModel
 	case map[string]any:
 		return extractObjectEngineConfig(v, topLevelModel)
 	}
 	if topLevelModel != "" {
-		return "", &model.EngineConfig{}, topLevelModel
+		return "", &engine.EngineConfig{}, topLevelModel
 	}
 	engineLog.Print("No engine configuration found in frontmatter")
 	return "", nil, ""
 }
 
-func extractObjectEngineConfig(engineObj map[string]any, topLevelModel string) (string, *model.EngineConfig, string) {
+func extractObjectEngineConfig(engineObj map[string]any, topLevelModel string) (string, *engine.EngineConfig, string) {
 	engineLog.Print("Found engine in object format, parsing configuration")
 	if pi, ok := engineObj["pi"].(map[string]any); ok {
 		options := make(map[string]any, len(pi)+1)
@@ -50,9 +50,9 @@ func extractObjectEngineConfig(engineObj map[string]any, topLevelModel string) (
 	return extractReferencedEngineConfig(engineObj, topLevelModel)
 }
 
-func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevelModel string) (string, *model.EngineConfig, string) {
+func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevelModel string) (string, *engine.EngineConfig, string) {
 	engineLog.Print("Found inline engine definition (engine.runtime sub-object)")
-	config := &model.EngineConfig{IsInlineDefinition: true}
+	config := &engine.EngineConfig{IsInlineDefinition: true}
 	if runtimeObj, ok := runtime.(map[string]any); ok {
 		if id, ok := runtimeObj["id"].(string); ok {
 			config.ID = id
@@ -69,7 +69,7 @@ func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevelMo
 	return config.ID, config, resolvedModel
 }
 
-func extractInlineProviderConfig(config *model.EngineConfig, provider any) string {
+func extractInlineProviderConfig(config *engine.EngineConfig, provider any) string {
 	switch providerTyped := provider.(type) {
 	case string:
 		config.InlineProviderID = string(normalizeEngineProvider(providerTyped))
@@ -94,7 +94,7 @@ func extractInlineProviderConfig(config *model.EngineConfig, provider any) strin
 	return ""
 }
 
-func parseNonEmptyAuthDefinition(authObj map[string]any) *model.AuthDefinition {
+func parseNonEmptyAuthDefinition(authObj map[string]any) *engine.AuthDefinition {
 	authDef := parseAuthDefinition(authObj)
 	if authDef.Strategy != "" || authDef.Secret != "" || authDef.TokenURL != "" ||
 		authDef.ClientIDRef != "" || authDef.ClientSecretRef != "" || authDef.HeaderName != "" ||
@@ -104,7 +104,7 @@ func parseNonEmptyAuthDefinition(authObj map[string]any) *model.AuthDefinition {
 	return nil
 }
 
-func applyInlineEngineFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyInlineEngineFields(config *engine.EngineConfig, engineObj map[string]any) {
 	applyEngineFeaturesField(config, engineObj)
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
@@ -113,8 +113,8 @@ func applyInlineEngineFields(config *model.EngineConfig, engineObj map[string]an
 	applyEngineContextWindowField(config, engineObj)
 }
 
-func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel string) (string, *model.EngineConfig, string) {
-	config := &model.EngineConfig{}
+func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel string) (string, *engine.EngineConfig, string) {
+	config := &engine.EngineConfig{}
 	if id, ok := engineObj["id"].(string); ok {
 		config.ID = id
 	}
@@ -130,7 +130,7 @@ func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel strin
 	return config.ID, config, resolvedModel
 }
 
-func applyReferencedEngineFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyReferencedEngineFields(config *engine.EngineConfig, engineObj map[string]any) {
 	applyEngineFeaturesField(config, engineObj)
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
@@ -157,7 +157,7 @@ func applyReferencedEngineFields(config *model.EngineConfig, engineObj map[strin
 	applyEngineBooleanFields(config, engineObj)
 }
 
-func applyEngineFeaturesField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineFeaturesField(config *engine.EngineConfig, engineObj map[string]any) {
 	if value, exists := engineObj["features"]; exists {
 		features, ok := value.(map[string]any)
 		if !ok {
@@ -168,7 +168,7 @@ func applyEngineFeaturesField(config *model.EngineConfig, engineObj map[string]a
 	}
 }
 
-func applyEngineModelRoutingField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineModelRoutingField(config *engine.EngineConfig, engineObj map[string]any) {
 	if disabled, ok := engineObj["model-routing"].(bool); ok && !disabled {
 		config.ModelRouting = nil
 		config.ModelRoutingDisabled = true
@@ -178,7 +178,7 @@ func applyEngineModelRoutingField(config *model.EngineConfig, engineObj map[stri
 	if !ok {
 		return
 	}
-	modelRouting := &model.CopilotModelRoutingConfig{}
+	modelRouting := &engine.CopilotModelRoutingConfig{}
 	if goal, ok := routing["goal"].(string); ok {
 		modelRouting.Goal = goal
 	}
@@ -209,7 +209,7 @@ func resolveEngineModel(engineObj map[string]any, topLevelModel string, fallback
 	return fallback
 }
 
-func applyEngineProviderFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineProviderFields(config *engine.EngineConfig, engineObj map[string]any) {
 	if providerStr, ok := engineObj["model-provider"].(string); ok {
 		config.LLMProvider = normalizeEngineProvider(providerStr)
 	}
@@ -218,23 +218,23 @@ func applyEngineProviderFields(config *model.EngineConfig, engineObj map[string]
 	}
 }
 
-func normalizeEngineProvider(provider string) model.LLMProvider {
-	return model.LLMProvider(strings.ToLower(strings.TrimSpace(provider)))
+func normalizeEngineProvider(provider string) engine.LLMProvider {
+	return engine.LLMProvider(strings.ToLower(strings.TrimSpace(provider)))
 }
 
-func applyEnginePermissionMode(config *model.EngineConfig, engineObj map[string]any) {
+func applyEnginePermissionMode(config *engine.EngineConfig, engineObj map[string]any) {
 	if permissionMode, ok := engineObj["permission-mode"].(string); ok {
 		config.PermissionMode = permissionMode
 	}
 }
 
-func applyEngineContextWindowField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineContextWindowField(config *engine.EngineConfig, engineObj map[string]any) {
 	if contextWindow, ok := engineObj["context-window"]; ok {
 		config.ContextWindow = parsePositiveIntValue(contextWindow, "context-window")
 	}
 }
 
-func applyEngineTurnFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineTurnFields(config *engine.EngineConfig, engineObj map[string]any) {
 	if maxTurns, hasMaxTurns := engineObj["max-turns"]; hasMaxTurns {
 		if parsed, err := budgets.DecodeMaxTurns(maxTurns); err == nil {
 			config.DeprecatedMaxTurns = parsed
@@ -251,7 +251,7 @@ func applyEngineTurnFields(config *model.EngineConfig, engineObj map[string]any)
 	}
 }
 
-func applyEngineConcurrencyField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineConcurrencyField(config *engine.EngineConfig, engineObj map[string]any) {
 	concurrency, hasConcurrency := engineObj["concurrency"]
 	if !hasConcurrency {
 		return
@@ -275,7 +275,7 @@ func applyEngineConcurrencyField(config *model.EngineConfig, engineObj map[strin
 	}
 }
 
-func applyEngineStringFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineStringFields(config *engine.EngineConfig, engineObj map[string]any) {
 	if userAgent, ok := engineObj["user-agent"].(string); ok {
 		config.UserAgent = userAgent
 	}
@@ -300,7 +300,7 @@ func applyEngineStringFields(config *model.EngineConfig, engineObj map[string]an
 	}
 }
 
-func applyEngineDriverField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineDriverField(config *engine.EngineConfig, engineObj map[string]any) {
 	driverValue, exists := engineObj["driver"]
 	if !exists {
 		return
@@ -338,7 +338,7 @@ func applyEngineDriverField(config *model.EngineConfig, engineObj map[string]any
 	}
 	// Preserve runtime even for empty source so validateInlineEngineDriver
 	// can reject it with a clear error rather than silently bypassing checks.
-	config.InlineDriver = &model.InlineEngineDriver{
+	config.InlineDriver = &engine.InlineEngineDriver{
 		Runtime:         runtime,
 		Source:          source,
 		MultipleRuntime: len(matched) > 1,
@@ -347,7 +347,7 @@ func applyEngineDriverField(config *model.EngineConfig, engineObj map[string]any
 	engineLog.Printf("Extracted inline engine.driver runtime: %s", runtime)
 }
 
-func applyEngineHarnessField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineHarnessField(config *engine.EngineConfig, engineObj map[string]any) {
 	harness, hasHarness := engineObj["harness"]
 	if !hasHarness {
 		return
@@ -392,13 +392,13 @@ func AuthoredEnv(engineObj map[string]any) map[string]string {
 	return env
 }
 
-func applyEngineEnvField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineEnvField(config *engine.EngineConfig, engineObj map[string]any) {
 	if env := AuthoredEnv(engineObj); env != nil {
 		config.Env = env
 	}
 }
 
-func applyEngineAuthField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineAuthField(config *engine.EngineConfig, engineObj map[string]any) {
 	authObj, ok := engineObj["auth"].(map[string]any)
 	if !ok {
 		return
@@ -407,7 +407,7 @@ func applyEngineAuthField(config *model.EngineConfig, engineObj map[string]any) 
 	ApplyAuthEnv(config)
 }
 
-func applyEngineArgsField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineArgsField(config *engine.EngineConfig, engineObj map[string]any) {
 	switch args := engineObj["args"].(type) {
 	case []any:
 		config.Args = make([]string, 0, len(args))
@@ -421,7 +421,7 @@ func applyEngineArgsField(config *model.EngineConfig, engineObj map[string]any) 
 	}
 }
 
-func applyEngineMCPField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineMCPField(config *engine.EngineConfig, engineObj map[string]any) {
 	mcpObj, ok := engineObj["mcp"].(map[string]any)
 	if !ok {
 		return
@@ -436,7 +436,7 @@ func applyEngineMCPField(config *model.EngineConfig, engineObj map[string]any) {
 	}
 }
 
-func applyEngineExtensionsField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineExtensionsField(config *engine.EngineConfig, engineObj map[string]any) {
 	switch v := engineObj["extensions"].(type) {
 	case []any:
 		config.Extensions = make([]string, 0, len(v))
@@ -461,7 +461,7 @@ func applyEngineExtensionsField(config *model.EngineConfig, engineObj map[string
 	engineLog.Printf("Extracted engine.extensions: %v", config.Extensions)
 }
 
-func applyEngineBooleanFields(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineBooleanFields(config *engine.EngineConfig, engineObj map[string]any) {
 	applyEngineBareField(config, engineObj)
 	applyEngineDynamicWorkflowsField(config, engineObj)
 	if sdkVal, ok := engineObj["copilot-sdk"].(bool); ok {
@@ -470,7 +470,7 @@ func applyEngineBooleanFields(config *model.EngineConfig, engineObj map[string]a
 	}
 	if sdk, ok := engineObj["copilot-sdk"].(map[string]any); ok {
 		config.CopilotSDK = true
-		pin := &model.CopilotSDKNPMProjectPin{}
+		pin := &engine.CopilotSDKNPMProjectPin{}
 		if version, ok := sdk["version"].(string); ok {
 			pin.Version = version
 		}
@@ -485,14 +485,14 @@ func applyEngineBooleanFields(config *model.EngineConfig, engineObj map[string]a
 	}
 }
 
-func applyEngineDynamicWorkflowsField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineDynamicWorkflowsField(config *engine.EngineConfig, engineObj map[string]any) {
 	if enabled, ok := engineObj["dynamic-workflows"].(bool); ok {
 		config.DynamicWorkflows = &enabled
 		engineLog.Printf("Extracted dynamic-workflows: %v", enabled)
 	}
 }
 
-func applyEngineBareField(config *model.EngineConfig, engineObj map[string]any) {
+func applyEngineBareField(config *engine.EngineConfig, engineObj map[string]any) {
 	if bare, ok := engineObj["bare"].(bool); ok {
 		config.Bare = bare
 		engineLog.Printf("Extracted bare mode: %v", config.Bare)
@@ -521,7 +521,7 @@ func toEngineEnvValueString(value any) (string, bool) {
 // ApplyAuthEnv populates config.Env with AWF_AUTH_* environment variables
 // derived from config.Auth. Existing config.Env values take precedence so users
 // can explicitly override auth-derived values via engine.env.
-func ApplyAuthEnv(config *model.EngineConfig) {
+func ApplyAuthEnv(config *engine.EngineConfig) {
 	if config == nil || config.Auth == nil {
 		return
 	}
