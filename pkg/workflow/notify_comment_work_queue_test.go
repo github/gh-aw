@@ -34,9 +34,8 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			}
 			require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 			require.Contains(t, job.Needs, "safe_outputs")
-			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always()")
-			require.Contains(t, steps, "Summarize work queue activity\n        if: always()")
-			require.Contains(t, steps, "Summarize work queue activity\n        if: always()\n        continue-on-error: true")
+			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always() && needs.activation.result != 'skipped'\n")
+			require.Contains(t, steps, "Summarize work queue activity\n        if: always() && needs.activation.result != 'skipped'\n        continue-on-error: true")
 			require.Contains(t, steps, `await main("summary", { snapshot: '${{ runner.temp }}/gh-aw-activation/work-queue.snapshot.json' });`)
 			require.Contains(t, steps, "path: ${{ runner.temp }}/gh-aw-activation\n")
 			require.NotContains(t, steps, "name: Copy gh-aw binary for MCP Server")

@@ -15,7 +15,12 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
-const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
+const (
+	conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
+	// A skipped activation job uploads no artifacts; reading them would only log errors.
+	// When activation ran, a missing artifact is a real failure and stays reported.
+	conclusionActivationRanCondition = "always() && needs.activation.result != 'skipped'"
+)
 
 func buildDetectionNoVerdictCondition() conditions.ConditionNode {
 	job := "needs." + string(constants.DetectionJobName)
@@ -183,11 +188,11 @@ func (c *compilerInputs) buildConclusionWorkQueueSummaryStep(data *WorkflowData)
 		ArtifactName: artifactPrefixExprForDownstreamJob(data) + constants.ActivationArtifactName.String(),
 		DownloadPath: conclusionWorkQueueActivationArtifactDir,
 		StepName:     "Download activation artifact for work queue summary",
-		IfCondition:  "always()",
+		IfCondition:  conclusionActivationRanCondition,
 	}, c.getActionPin)
 	return append(steps, workQueueStep{
 		Name:            "Summarize work queue activity",
-		If:              "always()",
+		If:              conclusionActivationRanCondition,
 		ContinueOnError: true,
 		Uses:            getCachedActionPinWithPins("actions/github-script", data, c.pinServices()),
 		Token:           workQueueDefaultToken,
