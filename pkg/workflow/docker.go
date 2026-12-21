@@ -112,12 +112,14 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 	if runFirewallEnabled(workflowData) {
 		firewallConfig := getFirewallConfig(workflowData)
 		awfImageTag := getAWFImageTag(firewallConfig)
-		sandboxImages := getSandboxAgentImagesWithCache(workflowData, pins.effectiveCache())
+		cache := pins.effectiveCache()
+		sidecar := hasAWFRouterSidecarWithCache(workflowData, cache)
+		sandboxImages := getSandboxAgentImagesForSidecarWithCache(workflowData, sidecar, cache)
 
 		// Use the same enabled-role ledger as manifest completeness validation so
 		// every AWF consumer is predownloaded under --skip-pull. A closed manifest
 		// is authoritative: its literal references bypass aw.json container_pins.
-		for _, role := range requiredAWFImageRolesWithCache(workflowData, pins.effectiveCache()) {
+		for _, role := range requiredAWFImageRolesForSidecar(workflowData, sidecar) {
 			// Cloud Hypervisor boots the agent from the bundle. Validation
 			// rules out Docker enclaves alongside a Cloud Hypervisor primary.
 			if role == awfImageRoleAgent && isCloudHypervisorRuntime(workflowData) {

@@ -336,6 +336,16 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 }
 
 func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
+	return []GitHubActionStep{e.buildPiExecutionStep(run, command, env)}
+}
+
+func (e *PiEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
+	_, _, env := e.preparePiExecution(data, constants.ThreatDetectionLogPath, pins)
+	return env
+}
+
+func (e *PiEngine) preparePiExecution(workflowData *EngineRun, logFile string, pins actionPinServices) (*EngineRun, string, map[string]string) {
 	modelCatalogDisabled := workflowData.EngineConfig() != nil && workflowData.EngineConfig().ModelCatalogDisabled
 	hasDeferredDefaultAlias := workflowData.Model() == "" && len(workflowData.ModelPolicy().Aliases[""]) > 0 && runFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model() == "" && !hasDeferredDefaultAlias {
@@ -385,8 +395,7 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 	command := e.buildPiExecutionCommand(workflowData, logFile, piCommand, firewallEnabled, modelConfigured, profile, pins)
 	env := e.buildPiExecutionEnv(workflowData, profile, backend, firewallEnabled, modelConfigured, piModelsJSONSetup != "")
 	applyDurableExecutionEnv(env, workflowData)
-	step := e.buildPiExecutionStep(workflowData, command, env)
-	return []GitHubActionStep{step}
+	return workflowData, command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData))
 }
 
 func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
@@ -745,10 +754,7 @@ func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string,
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
+	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), env))
 }
 
 // PiStreamingLogFile is the path where Pi CLI writes its streaming JSONL event log.

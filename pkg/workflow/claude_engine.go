@@ -237,9 +237,6 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	// Build environment variables map
-	env := e.buildClaudeCommandEnv(workflowData)
-
 	// Generate the step for Claude CLI execution
 	var stepLines []string
 	stepLines = append(stepLines, "      - name: Execute Claude Code CLI")
@@ -257,22 +254,18 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	// Add timeout at step level (GitHub Actions standard)
 	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
 
-	// Filter environment variables to only include allowed secrets.
-	// This is a security measure to prevent exposing unnecessary secrets to the AWF container.
+	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))
+	steps = append(steps, GitHubActionStep(stepLines))
+	return steps
+}
+
+func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string {
+	env := e.buildClaudeCommandEnv(workflowData)
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	if isDatabricksOIDC(workflowData) {
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
 	}
-	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-
-	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
-	// fallback expression that is always allowed when cli-proxy is enabled)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
-	steps = append(steps, GitHubActionStep(stepLines))
-	return steps
+	return filteredExecutionEnv(workflowData, env, allowedSecrets)
 }
 
 // buildClaudeCliArgs constructs the Claude CLI argument list and returns the args,

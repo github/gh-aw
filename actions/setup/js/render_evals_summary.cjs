@@ -20,6 +20,7 @@ const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
 const { EVALS_OUTPUT_PATH } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES, readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
+const { routingJudgeObservations } = require("./routing_judge_observations.cjs");
 const { buildStepSummaryDetailsSection } = require("./log_parser_step_summary_builder.cjs");
 
 /**
@@ -34,7 +35,7 @@ function readEvalsStatus() {
  * Reads and parses evals.jsonl records.
  * Returns an empty array when the file is absent or unparseable, or when the
  * run is marked not evaluated (the marker never yields answer records).
- * @returns {Array<{id: string, question: string, answer: string, model: string, timestamp: string}>}
+ * @returns {Array<{id: string, question: string, answer: string, model: string, timestamp: string, observations?: Record<string, string>}>}
  */
 function readEvalsResults() {
   if (!fs.existsSync(EVALS_OUTPUT_PATH) || readEvalsStatus()) {
@@ -45,6 +46,7 @@ function readEvalsResults() {
   try {
     for (const record of readJsonlFile(EVALS_OUTPUT_PATH)) {
       if (record && typeof record === "object") {
+        const observations = routingJudgeObservations(record.id, record.observations);
         results.push({
           id: String(record.id ?? ""),
           question: String(record.question ?? ""),
@@ -53,6 +55,7 @@ function readEvalsResults() {
             .toUpperCase(),
           model: String(record.model ?? ""),
           timestamp: String(record.timestamp ?? ""),
+          ...(observations && { observations }),
         });
       }
     }
@@ -67,7 +70,7 @@ function readEvalsResults() {
  * Builds the markdown body for the evals <details> section.
  * When a not-evaluated status is supplied, the body explains why no answers
  * were recorded instead of rendering an answer table.
- * @param {Array<{id: string, question: string, answer: string, model: string, timestamp: string}>} results
+ * @param {ReturnType<typeof readEvalsResults>} results
  * @param {import("./evals_status.cjs").EvalsNotEvaluatedStatus | null} [status]
  * @returns {string}
  */
@@ -88,7 +91,12 @@ function buildEvalsBody(results, status = null) {
   lines.push(`| --- | --- | --- |`);
   for (const r of results) {
     const answerEmoji = r.answer === "YES" ? "✅ YES" : r.answer === "NO" ? "❌ NO" : "❓ UNKNOWN";
-    lines.push(`| ${escapeMarkdownCell(r.id)} | ${escapeMarkdownCell(r.question)} | ${answerEmoji} |`);
+    const observations = r.observations
+      ? `<br>**Observations (not graded):** ${Object.entries(r.observations)
+          .map(([name, value]) => `${name}: ${value}`)
+          .join(", ")}`
+      : "";
+    lines.push(`| ${escapeMarkdownCell(r.id)} | ${escapeMarkdownCell(r.question)}${observations} | ${answerEmoji} |`);
   }
   lines.push("");
   lines.push(`**YES**: ${yesCount} | **NO**: ${noCount} | **UNKNOWN**: ${unknownCount}`);
