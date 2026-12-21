@@ -250,6 +250,55 @@ function renderJSON(classified) {
 }
 
 const RUNTIME_LITERALS = ["RuntimeLimits", "RuntimePatterns"];
+
+/** The runtime declarations pkg/workqueue reads; renderRuntimeGo emits only these. */
+const GO_RUNTIME = {
+  limits: [
+    "intentBytes",
+    "intents",
+    "parseBytes",
+    "snapshotParseBytes",
+    "assignmentBytes",
+    "backoff",
+    "gitCommandTimeoutMs",
+    "gitOutputBytes",
+    "gitObjectBytes",
+    "gitTreeEntries",
+    "gitObjectHeaderBytes",
+    "policyEnvVersion",
+    "policyIssueLabelBytes",
+    "policyIssueTitlePrefixBytes",
+    "policyOrphanedAfterDays",
+    "policyIdentityBytes",
+    "policyWorkers",
+    "policyPools",
+    "policyPoolConcurrency",
+    "policyPoolMaxAttempts",
+    "renderBoardRows",
+    "memorySchemaDepth",
+    "memorySchemaBytes",
+  ],
+  patterns: ["adapterField", "restRoute", "routeTemplateField", "graphQLName", "graphQLPath", "gitRevision", "gitBranch", "workerID", "branchForbiddenChars", "ledgerProtocol", "gitObjectHeader", "controlHeaderInteger", "telemetryTraceID"],
+  enums: [
+    "AdapterEffect",
+    "AdapterWritePermission",
+    "RESTAdapterMethod",
+    "RESTReservedField",
+    "GraphQLReservedField",
+    "GraphQLRepositoryInput",
+    "ResourceNumberField",
+    "FinishOutcome",
+    "MemorySchemaType",
+    "MemorySchemaKeyword",
+    "RuntimeRole",
+    "TelemetryOutcome",
+    "TelemetryReason",
+    "TelemetryRequest",
+    "TelemetryTransition",
+    "TelemetryQueueError",
+  ],
+  records: ["FinishIntent", "PolicyEnv", "PolicyIssues", "PolicyPool", "SnapshotEnvelope"],
+};
 const byName = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
@@ -294,23 +343,35 @@ function renderRuntimeJSON({ limits, patterns, enums, records }) {
 const goString = text => (text.includes("`") ? JSON.stringify(text) : `\`${text}\``);
 const goStrings = list => `{${list.map(item => JSON.stringify(item)).join(", ")}}`;
 
+/** The entries of table (a Map or an object) named in GO_RUNTIME[kind], in the table's order. */
+function goRuntimeEntries(kind, table, extra = []) {
+  const entries = table instanceof Map ? [...table] : Object.entries(table);
+  const declared = new Set(entries.map(([name]) => name));
+  for (const name of GO_RUNTIME[kind]) {
+    if (!declared.has(name)) throw new Error(`GO_RUNTIME.${kind} names undeclared ${name}`);
+  }
+  const wanted = new Set([...GO_RUNTIME[kind], ...extra]);
+  return entries.filter(([name]) => wanted.has(name));
+}
+
 function renderRuntimeGo({ limits, patterns, enums, records }) {
+  const effectRecords = enums.get("AdapterEffect").map(effect => `${effect.split("_").map(upperFirst).join("")}Effect`);
   const lines = [runtimeHeader, "", "package workqueue", ""];
   lines.push("// Runtime bounds (runtime.tsp RuntimeLimits).", "const (");
-  for (const [name, { value, description }] of Object.entries(limits)) {
+  for (const [name, { value, description }] of goRuntimeEntries("limits", limits)) {
     lines.push(...goDoc(description, `runtime${upperFirst(name)}`, "\t"), `\truntime${upperFirst(name)} = ${value}`);
   }
   lines.push(")", "");
   // Constants, so regexp.MustCompile call sites take compile-time patterns.
   lines.push("// Regular-expression sources of the runtime (runtime.tsp RuntimePatterns).", "const (");
-  for (const [name, { value }] of Object.entries(patterns).sort(byName)) lines.push(`\truntimePattern${upperFirst(name)} = ${goString(value)}`);
+  for (const [name, { value }] of goRuntimeEntries("patterns", patterns).sort(byName)) lines.push(`\truntimePattern${upperFirst(name)} = ${goString(value)}`);
   lines.push(")", "");
   lines.push("// runtimeEnums are the closed string sets of the runtime in declaration order.", "var runtimeEnums = map[string][]string{");
-  for (const [name, values] of enums) lines.push(`\t${JSON.stringify(name)}: ${goStrings(values)},`);
+  for (const [name, values] of goRuntimeEntries("enums", enums)) lines.push(`\t${JSON.stringify(name)}: ${goStrings(values)},`);
   lines.push("}", "");
   lines.push("// runtimeShape is the closed field sets of one runtime record, in declaration order.", "type runtimeShape struct{ Required, Optional []string }", "");
   lines.push("// runtimeRecords are the runtime records by name.", "var runtimeRecords = map[string]runtimeShape{");
-  for (const [name, { required, optional }] of records) {
+  for (const [name, { required, optional }] of goRuntimeEntries("records", records, effectRecords)) {
     lines.push(`\t${JSON.stringify(name)}: {Required: []string${goStrings(required)}, Optional: []string${goStrings(optional)}},`);
   }
   lines.push("}", "");
