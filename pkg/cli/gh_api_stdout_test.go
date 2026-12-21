@@ -47,6 +47,17 @@ func TestDownloadWorkflowContentIgnoresGHStderrWarnings(t *testing.T) {
 	assert.Equal(t, content, string(got), "stderr warnings must not corrupt the base64 workflow payload")
 }
 
+func TestFetchWorkflowRunMetadataIgnoresGHStderrWarnings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses a shell script")
+	}
+	writeFakeGHWithStderrWarning(t, `{"databaseId":42,"workflowName":"Daily report"}`)
+	run, err := fetchWorkflowRunMetadata(t.Context(), 42, "owner", "repo", "", false)
+	require.NoError(t, err)
+	assert.Equal(t, int64(42), run.DatabaseID)
+	assert.Equal(t, "Daily report", run.WorkflowName)
+}
+
 func TestGHAPIStderrFailures(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake gh uses a shell script")
@@ -56,6 +67,8 @@ func TestGHAPIStderrFailures(t *testing.T) {
 	t.Run("run metadata not found", func(t *testing.T) {
 		prependFakeGH(t, "echo 'gh: Could not resolve to a Repository' >&2\nexit 1")
 		_, err := fetchAndCacheWorkflowRunMetadata(t.Context(), WorkflowRun{DatabaseID: 42}, t.TempDir(), "owner", "repo", "", false)
+		require.ErrorContains(t, err, "workflow run 42 not found")
+		_, err = fetchWorkflowRunMetadata(t.Context(), 42, "owner", "repo", "", false)
 		require.ErrorContains(t, err, "workflow run 42 not found")
 	})
 

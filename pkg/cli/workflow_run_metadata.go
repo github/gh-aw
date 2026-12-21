@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -22,8 +24,9 @@ func fetchWorkflowRunMetadata(ctx context.Context, runID int64, owner, repo, hos
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Executing: gh "+strings.Join(args, " ")))
 	}
-	output, err := ghcli.RunGHCombinedContext(ctx, "Fetching run metadata...", args...)
+	output, err := ghcli.RunGHContext(ctx, "Fetching run metadata...", args...)
 	if err != nil {
+		output = workflowRunMetadataDiagnostics(output, err)
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(string(output)))
 		}
@@ -52,6 +55,14 @@ func buildWorkflowRunAPIArgs(runID int64, owner, repo, hostname string) []string
 		args = append(args, "--hostname", hostname)
 	}
 	return append(args, endpoint)
+}
+
+func workflowRunMetadataDiagnostics(stdout []byte, err error) []byte {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return combineDiagnostics(stdout, exitErr.Stderr)
+	}
+	return stdout
 }
 
 func classifyWorkflowRunMetadataError(runID int64, err error, output []byte) error {

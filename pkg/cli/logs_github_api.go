@@ -341,10 +341,7 @@ func fetchAndCacheWorkflowRunMetadata(ctx context.Context, currentRun WorkflowRu
 	}
 	output, err := workflow.RunGHContext(ctx, "Fetching run metadata...", args...)
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			output = combineDiagnostics(output, exitErr.Stderr)
-		}
+		output = workflowRunMetadataDiagnostics(output, err)
 		return WorkflowRun{}, classifyWorkflowRunMetadataError(currentRun.DatabaseID, err, output)
 	}
 	run, err := parseWorkflowRunAPIResponse(output)
