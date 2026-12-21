@@ -11,6 +11,8 @@ GitHub Agentic Workflows uses dual-level concurrency control to prevent resource
 
 ## Per-Workflow Concurrency
 
+Automatic workflow and agent concurrency depend on the events that can start the workflow, not on input names, descriptions, or YAML comments. For example, a manual-only workflow with the input description "Enter a pull_request number" still queues runs by workflow name without cancelling earlier runs.
+
 Workflow-level concurrency groups include the workflow name plus context-specific identifiers:
 
 | Trigger Type | Concurrency Group | Cancel In Progress |

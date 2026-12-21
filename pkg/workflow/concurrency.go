@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/triggers"
 )
 
 var concurrencyLog = logger.New("workflow:concurrency")
@@ -163,17 +164,17 @@ func hasSpecialTriggers(workflowData *WorkflowData) bool {
 
 // isPullRequestWorkflow checks if a workflow's "on" section contains pull_request triggers
 func isPullRequestWorkflow(on string) bool {
-	return strings.Contains(on, "pull_request")
+	return triggers.SectionHasAny(on, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
 }
 
 // isIssueWorkflow checks if a workflow's "on" section contains issue-related triggers
 func isIssueWorkflow(on string) bool {
-	return strings.Contains(on, "issues") || strings.Contains(on, "issue_comment")
+	return triggers.SectionHasAny(on, "issues", "issue_comment")
 }
 
 // isDiscussionWorkflow checks if a workflow's "on" section contains discussion-related triggers
 func isDiscussionWorkflow(on string) bool {
-	return strings.Contains(on, "discussion")
+	return triggers.SectionHasAny(on, "discussion", "discussion_comment")
 }
 
 // isWorkflowDispatchOnly returns true when workflow_dispatch is the only trigger in the
@@ -181,17 +182,11 @@ func isDiscussionWorkflow(on string) bool {
 // It handles both rendered YAML (standard GitHub Actions events) and input YAML
 // (which may contain synthetic events like slash_command before they are expanded).
 func isWorkflowDispatchOnly(on string) bool {
-	if !strings.Contains(on, "workflow_dispatch") {
+	if !triggers.SectionHasAny(on, "workflow_dispatch") {
 		return false
 	}
-	// If any other common trigger is present as a YAML key, this is not a
-	// workflow_dispatch-only workflow. We check for the trigger name followed by
-	// ':' (YAML key in object form) or as the sole inline value to avoid false
-	// matches from input parameter names (e.g., "push_branch" ≠ "push" trigger).
-	// slash_command is included here because it is a synthetic event that expands
-	// to issue_comment + workflow_dispatch at compile time; its presence means the
-	// workflow is not triggered solely by explicit user dispatch.
-	otherTriggers := []string{
+	// Preserve the concurrency policy's event set, excluding gh-aw options.
+	return !triggers.SectionHasAny(on,
 		"push", "pull_request", "pull_request_review", "pull_request_review_comment",
 		"pull_request_target", "issues", "issue_comment", "discussion",
 		"discussion_comment", "schedule", "repository_dispatch", "workflow_run",
@@ -199,23 +194,12 @@ func isWorkflowDispatchOnly(on string) bool {
 		"label", "milestone", "page_build", "public", "registry_package",
 		"status", "watch", "merge_group", "check_run", "check_suite",
 		"slash_command",
-	}
-	for _, trigger := range otherTriggers {
-		// Trigger in object format: "push:" / "  push:"
-		if strings.Contains(on, trigger+":") {
-			return false
-		}
-		// Trigger in inline format: "on: push" (no colon, trigger is the last token)
-		if strings.HasSuffix(strings.TrimSpace(on), " "+trigger) {
-			return false
-		}
-	}
-	return true
+	)
 }
 
 // isPushWorkflow checks if a workflow's "on" section contains push triggers
 func isPushWorkflow(on string) bool {
-	return strings.Contains(on, "push")
+	return triggers.SectionHasAny(on, "push")
 }
 
 // isSlashCommandWorkflow checks if a workflow's "on" section contains the slash_command
@@ -224,7 +208,7 @@ func isPushWorkflow(on string) bool {
 // the concurrency helpers to produce correct results even when they are called
 // with the pre-rendered "on" YAML (before the event expansion has taken place).
 func isSlashCommandWorkflow(on string) bool {
-	return strings.Contains(on, "slash_command")
+	return triggers.SectionHasAny(on, "slash_command")
 }
 
 // entityConcurrencyKey builds a ${{ ... }} concurrency-group expression for entity-number
@@ -267,8 +251,7 @@ func botIsolatedConcurrencyKey(primaryParts []string, tailParts []string, hasIte
 // group, creating the self-cancellation risk described in the issue.
 func hasIssueCommentTrigger(workflowData *WorkflowData) bool {
 	on := workflowData.Triggers.YAML
-	return strings.Contains(on, "issue_comment") ||
-		strings.Contains(on, "slash_command") ||
+	return triggers.SectionHasAny(on, "issue_comment", "slash_command") ||
 		workflowData.Triggers.Commands.Slash.Enabled()
 }
 

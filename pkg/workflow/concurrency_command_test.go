@@ -13,6 +13,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDispatchConcurrencyIgnoresInputText(t *testing.T) {
+	for _, description := range []string{"Enter a number", "Enter a pull_request number", "Enter the push branch", "issues discussion_comment slash_command"} {
+		t.Run(description, func(t *testing.T) {
+			path := filepath.Join(testutil.TempDir(t, "dispatch-concurrency"), "workflow.md")
+			content := `---
+on:
+  workflow_dispatch:
+    inputs:
+      schedule:
+        type: string
+        description: ` + description + `
+engine: copilot
+checkout: false
+---
+Test dispatch concurrency.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0644))
+			require.NoError(t, NewCompiler().CompileWorkflow(path))
+			compiled, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
+			require.NoError(t, err)
+			var workflow struct {
+				Concurrency map[string]any `yaml:"concurrency"`
+				Jobs        map[string]struct {
+					Concurrency any `yaml:"concurrency"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal(compiled, &workflow))
+			require.Equal(t, map[string]any{"group": "gh-aw-${{ github.workflow }}", "queue": "max"}, workflow.Concurrency)
+			require.Contains(t, workflow.Jobs, "agent")
+			require.Nil(t, workflow.Jobs["agent"].Concurrency)
+		})
+	}
+}
+
 func TestCommandConcurrencyCompilation(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
