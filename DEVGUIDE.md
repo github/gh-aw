@@ -1037,7 +1037,12 @@ Each AI engine follows a consistent pattern:
 - **Shared utilities**: `engine_helpers.go` contains common functionality
 - **Clear interfaces**: All engines implement common methods
 
-For Gemini, build the execution environment from the run for that role.
+Built-in engines supply filtered execution bindings directly from the run
+for each role. Imported harnesses use their declared execution environment.
+Only legacy step-only adapters need the rendered launch step. A detector
+override uses its own provider settings and tool grants, not the main
+agent's, because it inspects output rather than continuing the agent's work.
+
 The bundled detector supplies its own model, authentication, and generated
 `GH_AW_GEMINI_BASE_CONFIG` through its run. Use the same filtering and
 override rules as the main launch. The main settings step writes

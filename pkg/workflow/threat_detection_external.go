@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -717,8 +718,9 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	var env map[string]string
 	if importedHarness {
 		env = imported.externalDetectorExecutionEnv(threatDetectionData)
-	} else if gemini, ok := engine.(*GeminiEngine); ok {
-		env = gemini.buildExecutionEnv(threatDetectionData)
+	} else if provider, ok := engine.(builtinDetectorEnv); ok && reflect.TypeOf(engine) == reflect.TypeOf(builtin) {
+		// A registered adapter may embed a built-in but supply its own steps.
+		env = provider.executionBindings(threatDetectionData, pins)
 	}
 
 	var envLines []string
@@ -796,6 +798,10 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	return append(c.buildTokenBrokerRequestStep(threatDetectionData, executionCondition), steps...)
+}
+
+type builtinDetectorEnv interface {
+	executionBindings(*EngineRun, actionPinServices) map[string]string
 }
 
 // Use the typed execution definition, never a setup step or a key in its script.
