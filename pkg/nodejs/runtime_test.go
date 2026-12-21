@@ -520,7 +520,7 @@ func TestHostLaunchKeepsTempPathInArguments(t *testing.T) {
 	if string(args) != want {
 		t.Fatalf("host arguments = %q, want %q", args, want)
 	}
-	if _, err := os.Stat(filepath.Join(root, "unexpected")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(reply.CWD, "unexpected")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected shell side effect: %v", err)
 	}
 }
