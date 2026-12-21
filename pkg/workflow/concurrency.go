@@ -190,7 +190,7 @@ func isWorkflowDispatchOnly(on string) bool {
 		"push", "pull_request", "pull_request_review", "pull_request_review_comment",
 		"pull_request_target", "issues", "issue_comment", "discussion",
 		"discussion_comment", "schedule", "repository_dispatch", "workflow_run",
-		"create", "delete", "release", "deployment", "fork", "gollum",
+		"create", "delete", "release", "deployment", "deployment_status", "fork", "gollum",
 		"label", "milestone", "page_build", "public", "registry_package",
 		"status", "watch", "merge_group", "check_run", "check_suite",
 		"slash_command",
