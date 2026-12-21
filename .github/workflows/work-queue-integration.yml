@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - '.github/workflows/work-queue-integration.yml'
+      - 'actions/setup/js/work_queue_*.cjs'
+      - 'actions/setup/js/work_queue_*.test.cjs'
+      - 'actions/setup/js/smoke_work_queue_workflows.test.cjs'
+      - 'actions/setup/js/package.json'
+      - 'actions/setup/js/package-lock.json'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
@@ -16,6 +21,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/work-queue-integration.yml'
+      - 'actions/setup/js/work_queue_*.cjs'
+      - 'actions/setup/js/work_queue_*.test.cjs'
+      - 'actions/setup/js/smoke_work_queue_workflows.test.cjs'
+      - 'actions/setup/js/package.json'
+      - 'actions/setup/js/package-lock.json'
       - 'actions/setup/js/setup_sh_file_lists.test.cjs'
       - 'actions/setup/setup.sh'
       - 'pkg/constants/**'
@@ -44,5 +54,26 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Compile activation, agent, and safe-outputs phases
-        run: go test -tags=integration ./pkg/workflow -run '^TestWorkQueueCompilationPhases$' -count=1
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: actions/setup/js/package-lock.json
+
+      - name: Install JavaScript test dependencies
+        run: npm ci --prefix actions/setup/js
+
+      - name: Verify runtime parity, ledger recovery, and idempotency
+        run: >-
+          npm run test:js --prefix actions/setup/js --
+          work_queue_step.test.cjs
+          work_queue_effects.test.cjs
+          work_queue_reconcile.test.cjs
+          work_queue_finish.test.cjs
+          work_queue_intents.test.cjs
+          work_queue_git_store.test.cjs
+          smoke_work_queue_workflows.test.cjs
+
+      - name: Compile representative dispatcher and worker callers
+        run: go test -tags=integration ./pkg/workflow -run '^(TestWorkQueueCompilationPhases|TestWorkQueueDispatchTokenActualCompilation)$' -count=1
