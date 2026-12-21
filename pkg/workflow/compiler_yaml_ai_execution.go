@@ -725,6 +725,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	// even if a pre-agent step removed the workspace-root git repository.
 	if needsGitConfig {
 		gitConfigStepsAfterAgent := c.generateGitConfigurationStepsForData(data)
+		gitConfigStepsAfterAgent[0] = "      - name: Configure Git credentials after agent execution\n"
 		for _, line := range gitConfigStepsAfterAgent {
 			yaml.WriteString(line)
 		}

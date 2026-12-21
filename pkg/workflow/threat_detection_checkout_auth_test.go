@@ -183,6 +183,7 @@ func TestDetectionCheckoutAppScopePreservesRepositoryName(t *testing.T) {
 			var script string
 			for _, step := range detectionReviewSteps(t, steps) {
 				if step["id"] == "checkout-app-token-0-owner" {
+					require.Equal(t, "Derive GitHub App owner for checkout (0)", step["name"])
 					script = step["run"].(string)
 				}
 			}
