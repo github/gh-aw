@@ -1,11 +1,9 @@
 package workqueue
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -99,46 +97,6 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: pools, PruneClaimBranches: env.PruneClaimBranches})
 }
 
-// ParsePolicyEnv decodes and validates a closed v6 policy environment.
-func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
-	var wire policyEnvWire
-	if err := decodeClosedJSON(data, &wire); err != nil {
-		return PolicyEnv{}, fmt.Errorf("policy_invalid: %w", err)
-	}
-	pools := make(map[string]PoolEnv, len(wire.Pools))
-	for name, pool := range wire.Pools {
-		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
-		if len(pool.Deadline) > 0 {
-			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > protocol.DeadlineMinutesMax {
-				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, protocol.DeadlineMinutesMax)
-			}
-		}
-		pools[name] = decoded
-	}
-	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: pools, PruneClaimBranches: wire.PruneClaimBranches}
-	if trimmed := bytes.TrimSpace(wire.Issues); !bytes.Equal(trimmed, []byte("false")) {
-		issues := &IssuesEnv{}
-		if err := decodeClosedJSON(trimmed, issues); err != nil {
-			return PolicyEnv{}, fmt.Errorf("policy_invalid: issues: %w", err)
-		}
-		env.Issues = issues
-	}
-	return env, ValidatePolicyEnv(env)
-}
-
-// decodeClosedJSON decodes exactly one JSON value without unknown fields.
-func decodeClosedJSON(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return errors.New("trailing JSON data")
-	}
-	return nil
-}
-
 // ValidatePolicyEnv checks the closed v6 shape and bounds; repository-bound
 // templates must already be bound.
 func ValidatePolicyEnv(env PolicyEnv) error {
@@ -224,25 +182,4 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		env.Issues = &IssuesEnv{Label: settings.Issues.Label, TitlePrefix: settings.Issues.TitlePrefix, OrphanedAfterDays: settings.Issues.OrphanedAfterDays}
 	}
 	return env, nil
-}
-
-// poolEnvOf returns the configured pool of policy.
-func poolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
-	if policy != nil {
-		if pool, ok := policy.Pools[name]; ok {
-			return pool, nil
-		}
-	}
-	return PoolEnv{}, protocol.QueueError("pool_invalid", "pool %s is not configured", name)
-}
-
-// policyAllowsWorker reports whether policy still routes pool to worker id.
-func policyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
-	if policy == nil {
-		return false
-	}
-	if _, ok := policy.Pools[pool]; !ok {
-		return false
-	}
-	return slices.Contains(policy.Workers, id)
 }

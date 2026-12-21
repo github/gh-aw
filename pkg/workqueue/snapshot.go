@@ -12,16 +12,16 @@ var snapshotLog = logger.New("workqueue:snapshot")
 
 // Bounded host inputs of an activation snapshot.
 const (
-	maxParseBytes         = 80 * 1024 * 1024
-	maxSnapshotParseBytes = 161 * 1024 * 1024
+	maxParseBytes         = runtimeParseBytes
+	maxSnapshotParseBytes = runtimeSnapshotParseBytes
 )
 
 // snapshotRoles are the runtime roles an activation snapshot may carry.
-var snapshotRoles = []string{"observer", "dispatcher", "worker"}
+var snapshotRoles = runtimeEnums["RuntimeRole"]
 
 var (
-	snapshotRequired = []string{"version", "sha", "transactionLog", "origin", "role", "worker"}
-	snapshotOptional = []string{"visible_work_ids"}
+	snapshotRequired = runtimeRecords["SnapshotEnvelope"].Required
+	snapshotOptional = runtimeRecords["SnapshotEnvelope"].Optional
 )
 
 // snapshotEnvelope is a parsed v6 activation snapshot.

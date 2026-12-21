@@ -146,7 +146,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     expect(dispatcher).toContain("if: github.run_attempt == 1");
     expect(dispatcher).toContain("schedule: daily around 12:00");
     expect(dispatcher).toContain("Date.parse(run.created_at) - 86400000");
-    expect(dispatcher).toContain('["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/daily-report-plan.json"]');
+    expect(dispatcher).toContain('work_queue_scripts.cjs")).stagePlan("/tmp/gh-aw/agent/daily-report-plan.json");');
     expect(dispatcher).toContain("shared/work-queue-staged-plan.md");
     expect(fs.readFileSync(new URL("../../../.github/workflows/shared/work-queue-staged-plan.md", import.meta.url), "utf8")).toContain("Do not submit, dispatch, edit intent files");
     expect(dispatcher).not.toMatch(/^\s+workflow_dispatch:/m);

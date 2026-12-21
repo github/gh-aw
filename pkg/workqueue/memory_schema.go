@@ -2,11 +2,9 @@ package workqueue
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
@@ -14,8 +12,8 @@ import (
 )
 
 var (
-	memorySchemaTypes    = []string{"object", "array", "string", "number", "integer", "boolean", "null"}
-	memorySchemaOptional = []string{"description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"}
+	memorySchemaTypes    = runtimeEnums["MemorySchemaType"]
+	memorySchemaOptional = runtimeEnums["MemorySchemaKeyword"]
 )
 
 // ValidateMemorySchema checks an encoded declarative memory schema.
@@ -144,32 +142,4 @@ func validateMemorySchema(value any, depth int) error {
 		}
 	}
 	return nil
-}
-
-// validateMemoryValue checks memory against its compiled schema. The error
-// names the least failing location and keyword, never instance values.
-func validateMemoryValue(value any, schema *jsonschema.Schema) error {
-	err := schema.Validate(value)
-	var validation *jsonschema.ValidationError
-	if !errors.As(err, &validation) {
-		return err
-	}
-	return protocol.PlainError(memoryViolation(validation))
-}
-
-func memoryViolation(err *jsonschema.ValidationError) string {
-	if len(err.Causes) == 0 {
-		keyword := "schema"
-		if path := err.ErrorKind.KeywordPath(); len(path) > 0 {
-			keyword = path[0]
-		}
-		return strings.Join(append([]string{"memory"}, err.InstanceLocation...), "/") + ": violates " + keyword
-	}
-	least := ""
-	for _, cause := range err.Causes {
-		if message := memoryViolation(cause); least == "" || message < least {
-			least = message
-		}
-	}
-	return least
 }

@@ -28,7 +28,7 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 }
 
 func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
-	steps := c.checkoutActionsFolder(input.ActionTag(), false)
+	steps := c.checkoutActionsFolder(input.ActionTag())
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: input.SetupRef(), destination: SetupActionDestination,
 		env: setupWorkflowEnv(input.WorkflowName(), "", c.split),

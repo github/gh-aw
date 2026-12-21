@@ -1,0 +1,66 @@
+{
+  "scenario": {
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1,\"id\":\"q_8feae612f3455f7fa45099d4bef46f42d2e475333014b9900b40e81052fd9727\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w0\",\"payload\":{\"task\":\"w0\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w1\",\"payload\":{\"task\":\"w1\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"worker_profile\":\"worker\"},{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"w2\",\"payload\":{\"task\":\"w2\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:016ad52f2b5b57f3e7c184eb8635295f7814e5c9b50d92d3db5d1bcc3af69468\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\",\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\",\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\"]}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_5b8a63375adc714dd83876065e82c2c83dc11439785121591951dda1c8c242af\",\"operations\":[{\"claim_id\":\"c_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"a59d367cdfb136e976ee2a3c32f70d10a7943e704f958cebc8681850a8714cb4\"},{\"claim_id\":\"c_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"a64560d75d2d070605b0929aea1cb0bd0b0f1ba23ff0f0a02074ff81babead77\"},{\"claim_id\":\"c_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"handle\":\"h1\",\"kind\":\"Claim\",\"work_id\":\"7d9b88dad17b531bbbc399a83f85d5da1d9cf91d2ce67a90dab668e2f34caae5\"}],\"previous\":\"q_8feae612f3455f7fa45099d4bef46f42d2e475333014b9900b40e81052fd9727\",\"request\":{\"id\":\"request:9101b727b28f48f7257de205c414f2609e78e1c9cc88ec879228e43edc511c6f\",\"kind\":\"dispatch_next\",\"parameters\":{\"concurrency\":16,\"max_claims\":16,\"max_dispatches\":16,\"pool\":\"default\",\"profiles\":{\"worker\":{\"workflow\":\".github/workflows/worker.lock.yml\"}}}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_b701f1ea1fa806e8f117cfbdf46293b9eb475387ac4502ee9789a1e4ad914095\",\"operations\":[{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"500\",\"state\":\"started\"}],\"previous\":\"q_5b8a63375adc714dd83876065e82c2c83dc11439785121591951dda1c8c242af\",\"request\":{\"id\":\"request:6fa15dffb8c19f3601c32bc1d4567829989c17f126ff9e6d4855ee2858eb20c6\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_18c8a07982f12d88ba3f288280bff7445f41abcf360fdedb0fe2bcc3dd81098a\",\"operations\":[{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"501\",\"state\":\"started\"}],\"previous\":\"q_b701f1ea1fa806e8f117cfbdf46293b9eb475387ac4502ee9789a1e4ad914095\",\"request\":{\"id\":\"request:3e4109912db94001033911f0f0efe1a65a2f0e2afee617ee6e3ab5a41996a245\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"dispatcher\",\"run_attempt\":1,\"run_id\":\"100\",\"workflow\":\".github/workflows/dispatcher.lock.yml\"},\"at\":1,\"id\":\"q_b338f49b3fbde6a355a4c9814f4fae179f92835239e9a4f27f65c232f8765751\",\"operations\":[{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"kind\":\"Dispatch\",\"revision\":\"cccccccccccccccccccccccccccccccccccccccc\",\"run_id\":\"502\",\"state\":\"started\"}],\"previous\":\"q_18c8a07982f12d88ba3f288280bff7445f41abcf360fdedb0fe2bcc3dd81098a\",\"request\":{\"id\":\"request:b2c6eaf157aa10e330bfa1adbf3b073ed3515786db586947ef8b0e1aa797b76f\",\"kind\":\"launch\",\"parameters\":{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"500\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_1f915df4ba797ca2cb0b402a4f73457622349bb7871d05df2601f7c1d882fd23\",\"operations\":[{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"500\"}],\"previous\":\"q_b338f49b3fbde6a355a4c9814f4fae179f92835239e9a4f27f65c232f8765751\",\"request\":{\"id\":\"request:75fe6216a2a18ef5a07423115ab71afdd20fcfc929cd9de24c4de2648f6a0659\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"501\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_ad58ba9c67f2d2a82cb41e03becffbf435404adb2d1b45a9d7b6a9ada0894c4e\",\"operations\":[{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"501\"}],\"previous\":\"q_1f915df4ba797ca2cb0b402a4f73457622349bb7871d05df2601f7c1d882fd23\",\"request\":{\"id\":\"request:0d0821d2567e700ea882e1a5bb4802609c16ac4c4d8ac8068318c046f60ceafe\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\"}},\"version\":6}\n{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"worker\",\"run_attempt\":1,\"run_id\":\"502\",\"workflow\":\".github/workflows/worker.lock.yml\"},\"at\":1,\"id\":\"q_25f538b123c8dd5e33916810c0b504988d46325665154e3cd2d3a8eb539297ff\",\"operations\":[{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\",\"kind\":\"Bound\",\"run_attempt\":1,\"run_id\":\"502\"}],\"previous\":\"q_ad58ba9c67f2d2a82cb41e03becffbf435404adb2d1b45a9d7b6a9ada0894c4e\",\"request\":{\"id\":\"request:e08c0a4cdcc1b69685e1e8f0c68225cce26b2760114b584821375df2b7bda9c5\",\"kind\":\"bind\",\"parameters\":{\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\"}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 16, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "entry": "finish",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/noted.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/noted.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/noted.finish.jsonl",
+          "GH_AW_WORK_QUEUE_POLICY": "{\"version\":6,\"pending_limit\":16,\"issues\":false,\"effect_scope\":\"owner/repo\",\"workers\":[\"worker\"],\"pools\":{\"default\":{\"concurrency\":4,\"max_attempts\":1}}}",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/noted.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "500",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_2f263e68e50d14963a25f2d925c0208929f8a711fbeaeb28052b01212b3921d1_1\"}" } },
+        "files": {
+          "noted.notes.jsonl": "{\"claim_handle\":\"other\",\"message\":\"Not this Claim\"}\n{\"claim_handle\":\"h1\",\"message\":\"First reason\"}\n{\"claim_handle\":\"h1\",\"message\":\"Could not reach the API\"}\n",
+          "runner/gh-aw/prompts/work_queue_reconciliation_summary.md": "<details>\n<summary>Work queue finish</summary>\n\n### Claim outcomes\n\n{completed_claims} Claims completed with their recorded effects; {failed_claims} Claims failed and returned to the queue, or were cancelled after their last attempt.\n\n</details>\n"
+        },
+        "now": 10000
+      },
+      {
+        "entry": "finish",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/invalid.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/invalid.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/invalid.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/invalid.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "501",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_d4d4401473fafc914ae254750da5e3811ef35c020178d6496d30def2169edec7_1\"}" } },
+        "files": {
+          "invalid.finish.jsonl": "not json\n",
+          "invalid.notes.jsonl": "{not json}\n",
+          "runner/gh-aw/prompts/work_queue_reconciliation_summary.md": "<details>\n<summary>Work queue finish</summary>\n\n### Claim outcomes\n\n{completed_claims} Claims completed with their recorded effects; {failed_claims} Claims failed and returned to the queue, or were cancelled after their last attempt.\n\n</details>\n"
+        },
+        "now": 11000
+      },
+      {
+        "entry": "finish",
+        "env": {
+          "GH_AW_WORK_QUEUE_EFFECTS": "$DIR/failed.effects.jsonl",
+          "GH_AW_WORK_QUEUE_FAILURE_NOTES": "$DIR/failed.notes.jsonl",
+          "GH_AW_WORK_QUEUE_FINISH_INTENT": "$DIR/failed.finish.jsonl",
+          "GH_AW_WORK_QUEUE_SNAPSHOT": "$DIR/failed.snapshot.json",
+          "GITHUB_EVENT_NAME": "workflow_dispatch",
+          "GITHUB_RUN_ID": "502",
+          "GITHUB_WORKFLOW_REF": "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main"
+        },
+        "event": { "inputs": { "work_queue_assignment": "{\"version\":6,\"dispatch_id\":\"d_90f0dc4eaf631c18e954b40dbd2338411660414b42e57f577c3028e9a5cfcc92_1\"}" } },
+        "files": {
+          "failed.finish.jsonl": "{\"claim_handle\":\"h1\",\"outcome\":\"failed\",\"version\":6}\n",
+          "failed.notes.jsonl": "{\"claim_handle\":\"h1\",\"message\":\"   \"}\n",
+          "runner/gh-aw/prompts/work_queue_reconciliation_summary.md": "<details>\n<summary>Work queue finish</summary>\n\n### Claim outcomes\n\n{completed_claims} Claims completed with their recorded effects; {failed_claims} Claims failed and returned to the queue, or were cancelled after their last attempt.\n\n</details>\n"
+        },
+        "now": 12000
+      }
+    ]
+  },
+  "scope": ""
+}

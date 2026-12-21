@@ -68,7 +68,7 @@ func TestWorkQueueESLintRefinerPersistentSnapshotCompilation(t *testing.T) {
 	require.Contains(t, result, "memory/eslint-refiner-runs")
 	require.Contains(t, result, "create_discussion")
 	require.Contains(t, result, "create_issue")
-	require.Contains(t, result, `\"work-queue\", \"memory\", \"restore\"`)
+	require.Contains(t, result, `const history = await restoreMemory({`)
 	require.NotContains(t, result, "work_queue_restore_memory.cjs")
 	require.Contains(t, result, "Restore legacy and immutable Claim memory read-only")
 	require.Contains(t, result, `const directory = \"/tmp/gh-aw/agent/eslint-refiner-memory\";`)

@@ -1,0 +1,1536 @@
+{
+  "limits": {
+    "intentBytes": 4194304,
+    "intents": 256,
+    "parseBytes": 83886080,
+    "snapshotParseBytes": 168820736,
+    "mcpRead": 128,
+    "mcpReadDefault": 32,
+    "mcpReadOffset": 1000000,
+    "mcpSortTerms": 4,
+    "claimSnapshotFileBytes": 169869312,
+    "effectsFileBytes": 1048576,
+    "failureNotesFileBytes": 65536,
+    "adapterInputBytes": 1048576,
+    "preparedAdapterBytes": 1048576,
+    "preparedAdapterMessages": 128,
+    "claimAdapterSlots": 16,
+    "assignmentBytes": 65536,
+    "memoryAssignmentFileBytes": 65537,
+    "coverageReportBytes": 10485760,
+    "sarifMessageLength": 2048,
+    "backoffCrons": 16,
+    "backoffMinutes": 527040,
+    "backoff": 4096,
+    "gitCommandTimeoutMs": 120000,
+    "gitOutputBytes": 84934656,
+    "gitObjectBytes": 83886080,
+    "gitTreeEntries": 16384,
+    "gitObjectHeaderBytes": 128,
+    "routedMessageBytes": 16384,
+    "continuationDepth": 16,
+    "continuationReceipts": 65536,
+    "boundAgentOutputBytes": 67108864,
+    "tickClaims": 128,
+    "dispatcherParallel": 4096,
+    "dispatcherRetry": 16,
+    "dispatcherFrequency": 128,
+    "dispatchBudget": 4096,
+    "claimPrunesPerCheckpoint": 32,
+    "defaultMaxAttempts": 3,
+    "policyEnvVersion": 6,
+    "summaryRows": 32,
+    "summaryBytes": 32768,
+    "updateSummaries": 8,
+    "issueRecentComments": 30,
+    "issueLabelledPages": 3,
+    "issuePageSize": 100,
+    "issueProjected": 50,
+    "issueCardLayout": 2,
+    "issueBoardLayout": 2,
+    "renderBoardRows": 30,
+    "memoryMaxBytes": 262144,
+    "memoryPathBytes": 256,
+    "memoryDataDepth": 32,
+    "memoryArrayMembers": 16384,
+    "memoryHistoryFileBytes": 1048576,
+    "memoryHistoryBytes": 16777216,
+    "memorySnapshots": 128,
+    "memoryTreeEntries": 4096,
+    "memorySchemaDepth": 16,
+    "memorySchemaBytes": 16384,
+    "gitTreeBranchBytes": 128,
+    "gitTreePathBytes": 1024,
+    "gitTreeListEntries": 4096,
+    "gitTreeFiles": 128,
+    "gitTreeFileBytes": 1048576,
+    "gitTreeTitleLength": 256,
+    "gitTreeBodyBytes": 65536
+  },
+  "patterns": {
+    "adapterField": "^[A-Za-z_][A-Za-z_0-9]*$",
+    "restRoute": "^/repos/\\{owner\\}/\\{repo\\}/[A-Za-z0-9_{}./-]+$",
+    "routeTemplateField": "\\{([A-Za-z_][A-Za-z_0-9]*)\\}",
+    "graphQLName": "^[A-Za-z][A-Za-z_0-9]*$",
+    "graphQLPath": "^[A-Za-z][A-Za-z_0-9]*(?:\\.[A-Za-z][A-Za-z_0-9]*){0,7}$",
+    "gitRevision": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+    "gitBranch": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$",
+    "canonicalRepository": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+    "workerID": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+    "forbiddenPath": "[\\\\\\x00-\\x1f\\x7f]",
+    "ansi": "\\x1b\\[[0-?]*[ -/]*[@-~]",
+    "templateKey": "\\{(\\w+)\\}",
+    "adapterRepository": "^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$",
+    "coverageReceipt": "^[A-Za-z0-9_-]{1,256}$",
+    "trustedRef": "^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$",
+    "backoffCron": "^(\\*|\\d+)(\\/\\d+)?( (\\*|\\d+)(\\/\\d+)?){3} \\*$",
+    "backoffCronField": "^(\\*|\\d+)(?:/(\\d+))?$",
+    "branchForbiddenChars": "[\\s~^:?*\\[\\\\]",
+    "ledgerProtocol": ",\"version\":([0-9]+)}\\r?$",
+    "gitObjectHeader": "^([a-f0-9]+) ([a-z]+) (0|[1-9][0-9]*)$",
+    "continuationDepth": "^(?:[1-9]|1[0-6])$",
+    "continuationEvidence": "^([1-9][0-9]{0,19}):([1-9][0-9]{0,9}):([0-9a-f]{64})$",
+    "dispatchBudget": "^(?:0|[1-9][0-9]*)$",
+    "gitHubRequestID": "(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$",
+    "controlHeaderInteger": "^(?:0|[1-9][0-9]{0,15})$",
+    "dependencyHost": "^[a-z0-9.-]+$",
+    "dependencyRepo": "^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$",
+    "dependencyExternalCode": "^external_[a-z_]+$",
+    "dependencyAccount": "^[1-9][0-9]{0,19}$",
+    "dependencyCredentialRepo": "^[A-Za-z0-9_.-]+/[A-Za-z0-9._-]+$",
+    "dependencyCredentialEnvVar": "^GH_AW_WORK_QUEUE_DEPENDENCY_READ_TOKEN_(?:0|[1-9][0-9]*)$",
+    "dispatcherFrequency": "^[A-Za-z0-9:+*/, -]{1,128}$",
+    "dispatcherTraceID": "^[0-9a-f]{32}$",
+    "routeMethodPrefix": "^[A-Z]+\\s+",
+    "absoluteHTTP": "(?i)^https?://",
+    "scheme": "(?i)^[a-z][a-z0-9+.-]*:",
+    "routeRepository": "^/repos/([^/{}]+)/([^/{}]+)(?:/|$)",
+    "templateRepository": "^/repos/\\{owner\\}/\\{repo\\}(?:/|$)",
+    "concreteNumber": "/(?:issues|pulls|discussions)/([1-9][0-9]*)(?:/|$)",
+    "commentRoute": "/(issues|pulls)/comments/([1-9][0-9]*)(?:/|$)",
+    "actionsRun": "/actions/runs/([1-9][0-9]*)(?:/|$)",
+    "contents": "/contents/",
+    "concretePath": "/contents/(.+)$",
+    "gitRefs": "/git/refs(?:/|$)",
+    "concreteRef": "/git/refs/(.+)$",
+    "pullCreation": "/pulls/?$",
+    "sarifUpload": "/code-scanning/sarifs/?$",
+    "coverageUpload": "/code-coverage/report/?$",
+    "coverageRoute": "/code-coverage/report(?:$|\\?)",
+    "commentName": "(?i)comment",
+    "commentsRoute": "/comments(?:/|$)",
+    "checkRunsRoute": "/repos/[^/]+/[^/]+/check-runs(?:/|$)",
+    "releasesRoute": "/repos/[^/]+/[^/]+/releases(?:/|$)",
+    "deploymentsRoute": "/repos/[^/]+/[^/]+/deployments(?:/|$)",
+    "issuesRoute": "/repos/[^/]+/[^/]+/issues(?:/|$)",
+    "pullsRoute": "/repos/[^/]+/[^/]+/pulls(?:/|$)",
+    "gitTrees": "/git/trees/?$",
+    "gitObjects": "/git/(?:blobs|trees|commits)/?$",
+    "releaseAsset": "/releases/[1-9][0-9]*/assets/?$",
+    "semanticUpload": "/(?:code-scanning/sarifs|code-coverage/report)/?$",
+    "headsTags": "^(?:heads|tags)/",
+    "graphStringToken": "^\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"",
+    "graphNameToken": "^[_A-Za-z][_0-9A-Za-z]*",
+    "graphNumberToken": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?",
+    "graphNodeIDKey": "(?:^id$|Id$|Ids$|_id$|_ids$)",
+    "clientMutationKey": "(?i)^(?:clientMutationId|client_mutation_id)$",
+    "nativeDecimal": "^[1-9][0-9]{0,255}$",
+    "gitRemoteURL": "^(?:https?|ssh)://",
+    "scpRemote": "^(?:[^@/:]+@)?([^/:]+):(.+)$",
+    "gitRemoteAlias": "^[A-Za-z0-9_.-]{1,256}$",
+    "issueMarker": "<!-- gh-aw-work-queue-issue:([^\\s>]+) -->",
+    "boardMarker": "<!-- gh-aw-work-queue-board:([^\\s>]+) -->",
+    "renderMarker": "<!-- gh-aw-work-queue-render:([0-9a-f]{16}) -->",
+    "issueInlineBreaks": "[`\\r\\n]+",
+    "boardCellToken": "`[^`]*`|#[1-9][0-9]*",
+    "memoryHistoryFile": "\\.(json|jsonl)$",
+    "policyPart": "^GH_AW_WORK_QUEUE_POLICY_[0-9]+$",
+    "summaryState": "[^a-z_]",
+    "summaryBranch": "^[A-Za-z0-9._/-]+$",
+    "summaryHost": "^(?:[a-z0-9.-]+|\\[[0-9a-f:.]+\\])$",
+    "telemetryTraceID": "^[a-f0-9]{32}$"
+  },
+  "enums": {
+    "AdapterEffect": [
+      "create_issue",
+      "update_issue",
+      "close_issue",
+      "add_comment",
+      "add_labels",
+      "remove_labels",
+      "replace_label",
+      "github_rest",
+      "git_tree",
+      "github_graphql"
+    ],
+    "AdapterKind": [
+      "github_rest",
+      "github_graphql",
+      "git_tree",
+      "upload_asset",
+      "sarif",
+      "code_coverage"
+    ],
+    "AdapterMode": [
+      "prepared",
+      "script"
+    ],
+    "AdapterWritePermission": [
+      "checks",
+      "contents",
+      "issues",
+      "pull-requests",
+      "deployments",
+      "discussions"
+    ],
+    "ClaimAuthorityField": [
+      "work_queue_claim",
+      "work_queue_assignment",
+      "assignment",
+      "run_id",
+      "run_attempt",
+      "authorized"
+    ],
+    "CollectedIntentFile": [
+      "work-queue.intents.jsonl",
+      "work-queue.finish.jsonl"
+    ],
+    "CollectionStatus": [
+      "collected",
+      "rejected"
+    ],
+    "ContinuationReceiptStatus": [
+      "ready",
+      "depth_limit"
+    ],
+    "ContinuationResultStatus": [
+      "admitted",
+      "depth_limit"
+    ],
+    "ControlStatus": [
+      "committed",
+      "blocked"
+    ],
+    "CustomRoleBaseRepositoryRole": [
+      "maintain",
+      "write",
+      "triage",
+      "read"
+    ],
+    "DependencyApproverRole": [
+      "write",
+      "maintain",
+      "admin"
+    ],
+    "DispatcherTickState": [
+      "gc",
+      "dispatch"
+    ],
+    "EffectDecimalField": [
+      "repository_id",
+      "resource_id",
+      "number",
+      "comment_id",
+      "run_id"
+    ],
+    "EffectIdentityKind": [
+      "issue",
+      "pull_request",
+      "release",
+      "check_run",
+      "deployment",
+      "comment"
+    ],
+    "EffectReceiptKind": [
+      "comment",
+      "release",
+      "check_run",
+      "deployment",
+      "repository",
+      "unknown",
+      "graphql",
+      "git_blob",
+      "git_tree",
+      "git_commit",
+      "git_ref",
+      "queue_commit",
+      "sarif",
+      "code_coverage"
+    ],
+    "EffectResourceField": [
+      "repository",
+      "kind",
+      "host",
+      "repository_id",
+      "resource_id",
+      "number",
+      "comment_id",
+      "run_id",
+      "ref",
+      "path"
+    ],
+    "ExpectedEffectField": [
+      "title",
+      "body",
+      "state",
+      "state_reason",
+      "milestone",
+      "labels",
+      "assignees"
+    ],
+    "FailureNoteType": [
+      "noop",
+      "report_incomplete",
+      "report_missing_tool",
+      "report_missing_data"
+    ],
+    "FinishOutcome": [
+      "completed",
+      "failed"
+    ],
+    "GitAuthFailureMarker": [
+      "authentication failed",
+      "permission denied",
+      "repository not found",
+      "could not read username",
+      "returned error: 401",
+      "returned error: 403",
+      "returned error: 404",
+      "access denied",
+      "write access to repository not granted"
+    ],
+    "GitTreeWriteOperation": [
+      "rest.git.createBlob",
+      "rest.git.createTree",
+      "rest.git.createCommit",
+      "rest.git.createRef"
+    ],
+    "GraphQLDocumentKind": [
+      "query",
+      "mutation",
+      "subscription",
+      "fragment"
+    ],
+    "GraphQLRepositoryInput": [
+      "none",
+      "repositoryId",
+      "repositoryNameWithOwner"
+    ],
+    "GraphQLReservedField": [
+      "owner",
+      "repo",
+      "repositoryId",
+      "repositoryNameWithOwner",
+      "query",
+      "variables",
+      "method",
+      "url",
+      "baseUrl",
+      "headers",
+      "request",
+      "token",
+      "auth",
+      "data",
+      "mediaType",
+      "constructor",
+      "prototype",
+      "claim_handle",
+      "claim_id",
+      "work_id",
+      "dispatch_id",
+      "receipt_id"
+    ],
+    "IntentKind": [
+      "submit",
+      "dispatch_next",
+      "idle"
+    ],
+    "InternalEffectKind": [
+      "git_blob",
+      "git_tree",
+      "git_commit"
+    ],
+    "IssueEventStatus": [
+      "ignored",
+      "unbound",
+      "unauthorized",
+      "rejected",
+      "steered"
+    ],
+    "IssueSteeringRole": [
+      "admin",
+      "maintain",
+      "write"
+    ],
+    "LaunchFailureReason": [
+      "unverified",
+      "http_4xx",
+      "http_5xx",
+      "transport"
+    ],
+    "LaunchState": [
+      "started",
+      "launch_failed"
+    ],
+    "MemorySchemaKeyword": [
+      "description",
+      "properties",
+      "required",
+      "additionalProperties",
+      "items",
+      "enum",
+      "minimum",
+      "maximum",
+      "minLength",
+      "maxLength",
+      "minItems",
+      "maxItems"
+    ],
+    "MemorySchemaType": [
+      "object",
+      "array",
+      "string",
+      "number",
+      "integer",
+      "boolean",
+      "null"
+    ],
+    "ObserverControlType": [
+      "work_queue_submit",
+      "work_queue_dispatch_next",
+      "work_queue_claim_finish"
+    ],
+    "QueueTokenVariable": [
+      "GH_AW_WORK_QUEUE_TOKEN",
+      "GH_TOKEN",
+      "GITHUB_TOKEN"
+    ],
+    "RESTAdapterMethod": [
+      "POST",
+      "PUT",
+      "PATCH"
+    ],
+    "RESTReservedField": [
+      "owner",
+      "repo",
+      "method",
+      "url",
+      "baseUrl",
+      "headers",
+      "request",
+      "token",
+      "auth",
+      "data",
+      "mediaType",
+      "__proto__",
+      "constructor",
+      "prototype",
+      "claim_handle",
+      "claim_id",
+      "work_id",
+      "dispatch_id",
+      "receipt_id"
+    ],
+    "ReadSortDirection": [
+      "asc",
+      "desc"
+    ],
+    "ReadSortKey": [
+      "id",
+      "position",
+      "priority"
+    ],
+    "ResourceNumberField": [
+      "item_number",
+      "issue_number",
+      "pull_request_number"
+    ],
+    "RuntimeRole": [
+      "observer",
+      "dispatcher",
+      "worker"
+    ],
+    "SarifSeverity": [
+      "error",
+      "warning",
+      "info",
+      "note"
+    ],
+    "StandardRepositoryRole": [
+      "admin",
+      "maintain",
+      "write",
+      "triage",
+      "read"
+    ],
+    "StepName": [
+      "backoff",
+      "collect-intents",
+      "controls",
+      "dispatch",
+      "finish",
+      "issue-event",
+      "maintain",
+      "prepare-claim-adapter",
+      "schedule",
+      "snapshot",
+      "summary",
+      "terminate"
+    ],
+    "SummaryOperationKind": [
+      "Work",
+      "Observation",
+      "Claim",
+      "Dispatch",
+      "Bound",
+      "Completion",
+      "ClaimCancellation",
+      "WorkCancellation",
+      "Release",
+      "TrackerLink",
+      "TrackerUpdate",
+      "WorkSteer"
+    ],
+    "SuppressedClaimState": [
+      "cancelled",
+      "completed",
+      "failed"
+    ],
+    "TelemetryOutcome": [
+      "started",
+      "launch_failed",
+      "bound",
+      "released",
+      "settled",
+      "blocked"
+    ],
+    "TelemetryQueueError": [
+      "ledger_invalid",
+      "checkpoint_invalid",
+      "resource_limit",
+      "ledger_limit",
+      "repository_unavailable",
+      "branch_invalid",
+      "unsupported_protocol",
+      "cas_exhausted"
+    ],
+    "TelemetryReason": [
+      "no_work",
+      "no_eligible_work",
+      "capacity_blocked",
+      "claim_budget_reached",
+      "prefix_complete"
+    ],
+    "TelemetryRequest": [
+      "submit",
+      "dispatch_next",
+      "launch",
+      "bind",
+      "finish",
+      "release",
+      "cancel_work",
+      "checkpoint",
+      "tracker_link",
+      "migrate"
+    ],
+    "TelemetryTransition": [
+      "Work",
+      "Claim",
+      "Dispatch",
+      "Bound",
+      "Completion",
+      "ClaimCancellation",
+      "WorkCancellation",
+      "Release"
+    ],
+    "TokenPurpose": [
+      "queue",
+      "dispatch",
+      "projector"
+    ],
+    "ToolName": [
+      "work_queue_read",
+      "work_queue_submit",
+      "work_queue_dispatch_next",
+      "work_queue_idle",
+      "work_queue_claim_finish"
+    ]
+  },
+  "records": {
+    "AdapterProjectRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "type",
+        "message",
+        "adapter",
+        "file"
+      ]
+    },
+    "AdapterProjectResult": {
+      "required": [
+        "projected"
+      ],
+      "optional": []
+    },
+    "AddCommentEffect": {
+      "required": [],
+      "optional": [
+        "body"
+      ]
+    },
+    "AddLabelsEffect": {
+      "required": [],
+      "optional": [
+        "labels"
+      ]
+    },
+    "AddedTasks": {
+      "required": [
+        "work_ids",
+        "request_id"
+      ],
+      "optional": [
+        "commit_id"
+      ]
+    },
+    "AssertBudgetRequest": {
+      "required": [],
+      "optional": [
+        "payload",
+        "continuation"
+      ]
+    },
+    "AssertBudgetResult": {
+      "required": [],
+      "optional": []
+    },
+    "AssignmentInput": {
+      "required": [
+        "version",
+        "dispatch_id"
+      ],
+      "optional": []
+    },
+    "BackoffConfig": {
+      "required": [
+        "size",
+        "schedules"
+      ],
+      "optional": [
+        "step"
+      ]
+    },
+    "BackoffDecision": {
+      "required": [
+        "produce",
+        "pending",
+        "level"
+      ],
+      "optional": []
+    },
+    "ClaimAdapter": {
+      "required": [
+        "mode",
+        "effect-type",
+        "target-repo"
+      ],
+      "optional": [
+        "verifier-id",
+        "field-map",
+        "expected",
+        "request",
+        "verifier",
+        "git-tree",
+        "graphql"
+      ]
+    },
+    "ClaimArtifactRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "base",
+        "filename",
+        "check_dir",
+        "check_file"
+      ]
+    },
+    "ClaimArtifactResult": {
+      "required": [
+        "namespace",
+        "path"
+      ],
+      "optional": []
+    },
+    "ClaimAuthorizeRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "staged",
+        "output_type",
+        "message",
+        "resource",
+        "effect",
+        "require_completion"
+      ]
+    },
+    "ClaimAuthorizeResult": {
+      "required": [
+        "claim_handle",
+        "claim_id",
+        "work_id",
+        "run_id",
+        "run_attempt",
+        "authorized",
+        "state"
+      ],
+      "optional": [
+        "effect_scope",
+        "suppressed"
+      ]
+    },
+    "ClaimContext": {
+      "required": [
+        "role",
+        "assignment",
+        "snapshot"
+      ],
+      "optional": [
+        "identity",
+        "namespace",
+        "work"
+      ]
+    },
+    "ClaimContextRequest": {
+      "required": [],
+      "optional": [
+        "payload"
+      ]
+    },
+    "ClaimContextResult": {
+      "required": [],
+      "optional": [
+        "scope",
+        "role",
+        "assignment",
+        "snapshot",
+        "identity",
+        "namespace",
+        "work"
+      ]
+    },
+    "ClaimFinishInput": {
+      "required": [],
+      "optional": [
+        "claim_handle",
+        "outcome"
+      ]
+    },
+    "ClaimFinishResult": {
+      "required": [
+        "claim_handle",
+        "outcome",
+        "status"
+      ],
+      "optional": []
+    },
+    "ClaimIdentity": {
+      "required": [
+        "dispatch_id",
+        "claim_id",
+        "work_id",
+        "claim_handle"
+      ],
+      "optional": []
+    },
+    "ClaimNormalizeItem": {
+      "required": [
+        "ok",
+        "message"
+      ],
+      "optional": [
+        "code"
+      ]
+    },
+    "ClaimNormalizeRequest": {
+      "required": [],
+      "optional": [
+        "assignment",
+        "snapshot",
+        "role",
+        "current_handle",
+        "messages"
+      ]
+    },
+    "ClaimNormalizeResult": {
+      "required": [
+        "items"
+      ],
+      "optional": []
+    },
+    "ClaimProof": {
+      "required": [
+        "claim_handle",
+        "claim_id",
+        "work_id",
+        "run_id",
+        "run_attempt",
+        "authorized",
+        "state"
+      ],
+      "optional": [
+        "effect_scope",
+        "suppressed"
+      ]
+    },
+    "ClaimSnapshotSummary": {
+      "required": [
+        "sha",
+        "empty_log",
+        "worker_null"
+      ],
+      "optional": [
+        "visible_work_ids"
+      ]
+    },
+    "ClaimWork": {
+      "required": [
+        "node_key",
+        "graph_id",
+        "pool"
+      ],
+      "optional": []
+    },
+    "CloseIssueEffect": {
+      "required": [],
+      "optional": [
+        "state_reason"
+      ]
+    },
+    "CollectedContinuationRequest": {
+      "required": [
+        "message"
+      ],
+      "optional": [
+        "type",
+        "claim_handle",
+        "output_id",
+        "output_ids",
+        "timestamp"
+      ]
+    },
+    "ContinuationConfig": {
+      "required": [
+        "route",
+        "maxDepth"
+      ],
+      "optional": []
+    },
+    "ContinuationEvidence": {
+      "required": [
+        "run_id",
+        "run_attempt",
+        "sha256"
+      ],
+      "optional": []
+    },
+    "ContinuationReceipt": {
+      "required": [
+        "claim_handle",
+        "claim_id",
+        "message_sha256",
+        "status"
+      ],
+      "optional": [
+        "issue"
+      ]
+    },
+    "ControlConfig": {
+      "required": [],
+      "optional": [
+        "github-token",
+        "max",
+        "staged",
+        "workflows",
+        "workflow_files",
+        "work_queue_workflows",
+        "aw_context_workflows",
+        "target-ref"
+      ]
+    },
+    "ControlIntent": {
+      "required": [
+        "version",
+        "intent_id",
+        "kind",
+        "parameters"
+      ],
+      "optional": [
+        "claim_handle"
+      ]
+    },
+    "ControlReceipt": {
+      "required": [
+        "status"
+      ],
+      "optional": [
+        "intent_id",
+        "request_id",
+        "commit_id",
+        "reason",
+        "dispatches",
+        "launches"
+      ]
+    },
+    "ControlResult": {
+      "required": [
+        "version",
+        "success",
+        "status",
+        "receipts",
+        "remaining_dispatches",
+        "summary"
+      ],
+      "optional": []
+    },
+    "CreateIssueEffect": {
+      "required": [],
+      "optional": [
+        "title",
+        "body",
+        "labels",
+        "assignees",
+        "milestone"
+      ]
+    },
+    "DependencyFields": {
+      "required": [
+        "state"
+      ],
+      "optional": [
+        "state_reason",
+        "merged",
+        "merge_commit",
+        "approved_by"
+      ]
+    },
+    "DependencyScope": {
+      "required": [
+        "host",
+        "repository"
+      ],
+      "optional": []
+    },
+    "DispatchIntentRequest": {
+      "required": [
+        "message",
+        "remaining_dispatches"
+      ],
+      "optional": [
+        "config",
+        "staged"
+      ]
+    },
+    "DispatchIntentResult": {
+      "required": [
+        "status"
+      ],
+      "optional": [
+        "intent_id",
+        "request_id",
+        "commit_id",
+        "reason",
+        "dispatches",
+        "launches"
+      ]
+    },
+    "DispatchNextInput": {
+      "required": [
+        "pool",
+        "max_claims",
+        "max_dispatches"
+      ],
+      "optional": []
+    },
+    "DispatchOutcome": {
+      "required": [
+        "dispatches",
+        "launches"
+      ],
+      "optional": []
+    },
+    "DispatcherConfig": {
+      "required": [
+        "pool",
+        "parallel",
+        "retry",
+        "frequency"
+      ],
+      "optional": []
+    },
+    "EffectAppendRequest": {
+      "required": [],
+      "optional": [
+        "effects",
+        "file",
+        "graph_identity"
+      ]
+    },
+    "EffectAppendResult": {
+      "required": [
+        "lines"
+      ],
+      "optional": [
+        "id"
+      ]
+    },
+    "EffectExecuteRequest": {
+      "required": [
+        "assignment",
+        "kind",
+        "message"
+      ],
+      "optional": [
+        "staged",
+        "output_type",
+        "ordinal",
+        "adapter",
+        "config"
+      ]
+    },
+    "EffectExecuteResult": {
+      "required": [
+        "result",
+        "effects"
+      ],
+      "optional": []
+    },
+    "EffectGateRecord": {
+      "required": [
+        "repository",
+        "number",
+        "kind"
+      ],
+      "optional": [
+        "expected",
+        "operation",
+        "branch_name",
+        "expected_head_oid"
+      ]
+    },
+    "EffectGateRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "staged",
+        "output_type",
+        "protocol",
+        "names",
+        "method",
+        "url",
+        "route",
+        "params",
+        "body",
+        "query",
+        "variables",
+        "compiled_resources",
+        "target_repository"
+      ]
+    },
+    "EffectGateResult": {
+      "required": [
+        "kind"
+      ],
+      "optional": [
+        "record",
+        "targets"
+      ]
+    },
+    "EffectRecord": {
+      "required": [
+        "claim_handle",
+        "kind",
+        "resource"
+      ],
+      "optional": []
+    },
+    "EffectResource": {
+      "required": [
+        "repository"
+      ],
+      "optional": [
+        "number",
+        "id",
+        "claim_ref",
+        "claim_ref_prefix",
+        "commit",
+        "status"
+      ]
+    },
+    "EffectResourcesRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "staged",
+        "output_type",
+        "resources",
+        "operations",
+        "git"
+      ]
+    },
+    "EffectResourcesResult": {
+      "required": [
+        "targets"
+      ],
+      "optional": []
+    },
+    "ExecutionRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "staged",
+        "output_type"
+      ]
+    },
+    "FailureNote": {
+      "required": [
+        "claim_handle",
+        "message"
+      ],
+      "optional": []
+    },
+    "FailureNoteRequest": {
+      "required": [
+        "claim_handle",
+        "messages"
+      ],
+      "optional": [
+        "file"
+      ]
+    },
+    "FailureNoteResult": {
+      "required": [
+        "staged"
+      ],
+      "optional": []
+    },
+    "FinishIntent": {
+      "required": [
+        "version",
+        "claim_handle",
+        "outcome"
+      ],
+      "optional": []
+    },
+    "GarbageCounts": {
+      "required": [
+        "deadline_exceeded",
+        "dependency_failed"
+      ],
+      "optional": []
+    },
+    "GitAuthorizePushRequest": {
+      "required": [
+        "assignment"
+      ],
+      "optional": [
+        "staged",
+        "output_type",
+        "remote",
+        "branch",
+        "cwd"
+      ]
+    },
+    "GitAuthorizePushResult": {
+      "required": [
+        "repositories"
+      ],
+      "optional": []
+    },
+    "GitEffectScope": {
+      "required": [
+        "repository",
+        "branch",
+        "paths"
+      ],
+      "optional": []
+    },
+    "GitTreeCodeConfig": {
+      "required": [
+        "base-revision",
+        "branch-prefix"
+      ],
+      "optional": [
+        "pull-request",
+        "base-branch"
+      ]
+    },
+    "GitTreeMemoryConfig": {
+      "required": [
+        "orphan-memory-path",
+        "branch-prefix"
+      ],
+      "optional": []
+    },
+    "GraphIdentity": {
+      "required": [
+        "query",
+        "variables",
+        "response"
+      ],
+      "optional": []
+    },
+    "GraphQLAdapterConfig": {
+      "required": [
+        "mutation",
+        "input-type",
+        "response-field",
+        "resource-type",
+        "repository-field",
+        "repository-input",
+        "permission"
+      ],
+      "optional": [
+        "fields",
+        "number-field",
+        "resource-kind"
+      ]
+    },
+    "IdleInput": {
+      "required": [],
+      "optional": []
+    },
+    "IntentCollection": {
+      "required": [
+        "filename",
+        "status"
+      ],
+      "optional": [
+        "bytes"
+      ]
+    },
+    "IntentError": {
+      "required": [
+        "line",
+        "reason"
+      ],
+      "optional": [
+        "intent_id"
+      ]
+    },
+    "IssueBlocker": {
+      "required": [
+        "reason"
+      ],
+      "optional": [
+        "work_id",
+        "issue",
+        "resource",
+        "condition"
+      ]
+    },
+    "IssueCardBlocker": {
+      "required": [
+        "work_id"
+      ],
+      "optional": [
+        "issue",
+        "state"
+      ]
+    },
+    "IssueCardView": {
+      "required": [
+        "repository",
+        "branch",
+        "maxAttempts"
+      ],
+      "optional": [
+        "board",
+        "poolLabel",
+        "position",
+        "blocker",
+        "blockedBy",
+        "parentIssue",
+        "run",
+        "creator",
+        "attempts"
+      ]
+    },
+    "IssueEndedAttempt": {
+      "required": [
+        "number",
+        "reason"
+      ],
+      "optional": [
+        "message",
+        "run"
+      ]
+    },
+    "IssueFooterContext": {
+      "required": [
+        "workflow",
+        "serverUrl",
+        "runId",
+        "runAttempt",
+        "owner",
+        "repo"
+      ],
+      "optional": []
+    },
+    "IssueProjection": {
+      "required": [
+        "created",
+        "commented",
+        "closed",
+        "updated",
+        "warnings"
+      ],
+      "optional": []
+    },
+    "IssueRun": {
+      "required": [
+        "run_id"
+      ],
+      "optional": [
+        "run_attempt"
+      ]
+    },
+    "LaunchReceipt": {
+      "required": [
+        "dispatch_id",
+        "state"
+      ],
+      "optional": [
+        "reason"
+      ]
+    },
+    "MemoryConfig": {
+      "required": [
+        "max_bytes",
+        "path",
+        "schema"
+      ],
+      "optional": []
+    },
+    "MemoryFile": {
+      "required": [
+        "path",
+        "content"
+      ],
+      "optional": []
+    },
+    "MemoryPrepareRequest": {
+      "required": [
+        "config"
+      ],
+      "optional": [
+        "message",
+        "assignment"
+      ]
+    },
+    "MemoryPrepareResult": {
+      "required": [
+        "files"
+      ],
+      "optional": []
+    },
+    "MemoryRestore": {
+      "required": [
+        "repository",
+        "repositoryId",
+        "legacyRef",
+        "legacyBase",
+        "snapshotPrefix",
+        "file"
+      ],
+      "optional": []
+    },
+    "MemorySnapshot": {
+      "required": [
+        "files"
+      ],
+      "optional": []
+    },
+    "PlanFile": {
+      "required": [
+        "version",
+        "nodes"
+      ],
+      "optional": []
+    },
+    "PolicyEnv": {
+      "required": [
+        "version",
+        "pending_limit",
+        "issues",
+        "effect_scope",
+        "workers",
+        "pools"
+      ],
+      "optional": [
+        "prune_claim_branches"
+      ]
+    },
+    "PolicyIssues": {
+      "required": [
+        "label",
+        "title_prefix"
+      ],
+      "optional": [
+        "orphaned_after_days"
+      ]
+    },
+    "PolicyPool": {
+      "required": [
+        "concurrency",
+        "max_attempts"
+      ],
+      "optional": [
+        "mode",
+        "deadline"
+      ]
+    },
+    "PreparedAdapter": {
+      "required": [
+        "version",
+        "claim_handle",
+        "type",
+        "messages"
+      ],
+      "optional": []
+    },
+    "PreparedAdapterMessage": {
+      "required": [
+        "input",
+        "payload"
+      ],
+      "optional": []
+    },
+    "PreparedCodeFile": {
+      "required": [
+        "path"
+      ],
+      "optional": [
+        "content",
+        "encoding",
+        "mode",
+        "delete"
+      ]
+    },
+    "RESTAdapterRequest": {
+      "required": [
+        "method",
+        "route",
+        "permission"
+      ],
+      "optional": []
+    },
+    "ReadInput": {
+      "required": [],
+      "optional": [
+        "work",
+        "pool",
+        "limit",
+        "offset",
+        "sort"
+      ]
+    },
+    "ReadSort": {
+      "required": [
+        "key",
+        "direction"
+      ],
+      "optional": []
+    },
+    "RemoveLabelsEffect": {
+      "required": [],
+      "optional": [
+        "labels"
+      ]
+    },
+    "ReplaceLabelEffect": {
+      "required": [],
+      "optional": [
+        "label_to_add",
+        "label_to_remove"
+      ]
+    },
+    "RoutedRequest": {
+      "required": [
+        "message",
+        "message_sha256",
+        "index"
+      ],
+      "optional": [
+        "claim_handle"
+      ]
+    },
+    "SnapshotEnvelope": {
+      "required": [
+        "version",
+        "sha",
+        "transactionLog",
+        "origin",
+        "role",
+        "worker"
+      ],
+      "optional": [
+        "visible_work_ids"
+      ]
+    },
+    "StagedIntentResult": {
+      "required": [
+        "intent_id",
+        "status"
+      ],
+      "optional": [
+        "claim_handle"
+      ]
+    },
+    "StagedNode": {
+      "required": [
+        "payload"
+      ],
+      "optional": [
+        "graph_id",
+        "node_key",
+        "work_id",
+        "pool",
+        "priority",
+        "worker_profile",
+        "depends_on",
+        "subject",
+        "tracker",
+        "replacement_of",
+        "blocked_by"
+      ]
+    },
+    "SubmitInput": {
+      "required": [
+        "nodes"
+      ],
+      "optional": [
+        "claim_handle"
+      ]
+    },
+    "UpdateIssueEffect": {
+      "required": [],
+      "optional": [
+        "title",
+        "body",
+        "labels",
+        "assignees",
+        "milestone",
+        "state",
+        "status",
+        "state_reason"
+      ]
+    }
+  }
+}

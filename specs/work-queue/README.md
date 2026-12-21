@@ -171,8 +171,12 @@ names a scenario disables. The daily `spec-triangulation` workflow
 (`.github/scripts/spec_triangulation.cjs`) simulates it with TLC per scenario
 of `triangulation/scenarios/`, replays each trace on
 the Go and JavaScript implementations, and compares both with each other and
-with the TLA+ state. [`WorkQueueV6Trace.cfg`](WorkQueueV6Trace.cfg) holds the
-default simulation bounds.
+with the TLA+ state. Its refinement leg replays each trace once more through
+the JavaScript Actions runtime (`work_queue_step.cjs` steps against a fake
+GitHub API), compares the resulting ledger with the TLA+ state after every
+action, and validates the files the steps write against `runtime.tsp`.
+[`WorkQueueV6Trace.cfg`](WorkQueueV6Trace.cfg) holds the default simulation
+bounds.
 
 ## Limits
 

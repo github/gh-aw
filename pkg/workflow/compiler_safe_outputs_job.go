@@ -153,18 +153,15 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 }
 
 // buildSafeOutputsSetupSteps returns the setup action and OTLP header/attribute
-// masking steps that must run first in the consolidated safe-outputs job, then the
-// gh-aw CLI install of a queue workflow (its handlers and queue steps run the CLI).
+// masking steps that must run first in the consolidated safe-outputs job.
 func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) []string {
 	var steps []string
-	workQueueCLI := false
 
 	// Add setup action to copy JavaScript files
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		workQueueCLI = isWorkQueueEnabled(data)
 		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
+		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
 		// Enable artifact client flag if upload-artifact safe output is configured
 		enableArtifactClient := data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil
@@ -183,9 +180,6 @@ func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *Wo
 	// Mask custom OTLP attribute values so user-supplied values cannot leak into runner logs.
 	if isOTLPAttributesPresent(data) {
 		steps = append(steps, generateOTLPAttributesMaskStep())
-	}
-	if workQueueCLI {
-		steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
 	}
 
 	return steps

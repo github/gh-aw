@@ -3,27 +3,24 @@
 // @safe-outputs-exempt SEC-005 — a Claim adapter's target-repo is the literal repository pkg/workqueue/adapters.go validates ("fixed repository scope"); projection fixes that destination and assertClaimAuthorized enforces the per-Claim profile allowlist before effects.
 
 /**
- * JavaScript seam of the Go work queue runtime (`gh aw work-queue rpc <op>`).
+ * Seam between the safe-output handlers and the work queue runtime modules.
  *
- * Go owns every queue decision: Claim-scope normalization, authorization, the
- * effect gate, resource resolution, adapters, effects-file lines and memory.
- * This module keeps only what must live in the Node process: the per-Claim
- * AsyncLocalStorage state of a safe-output pass, the Octokit proxy that routes
- * each client call through the Go gate before forwarding it, and the transport.
+ * The runtime modules own every queue decision: Claim-scope normalization,
+ * authorization, the effect gate, resource resolution, adapters, effects-file
+ * lines and memory. This module keeps the per-Claim AsyncLocalStorage state of a
+ * safe-output pass and the Octokit proxy that routes each client call through
+ * the effect gate before forwarding it.
  */
 
 const fs = require("fs");
 const path = require("path");
-const { promisify } = require("util");
-const { execFile, spawnSync } = require("child_process");
 const { AsyncLocalStorage } = require("async_hooks");
 const { canonical, digest, identity, parseStrictJSON } = require("./strict_json.cjs");
+const { decodeStrict } = require("./work_queue_codec.cjs");
 const { ERR_SYSTEM, ERR_WORK_QUEUE_CLAIM_SCOPE, SAFE_OUTPUT_E001 } = require("./error_codes.cjs");
 const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
 const log = require("./github_request_log.cjs").createRequestLogger("effects");
 
-const RPC_MAX_BUFFER = 256 * 1024 * 1024;
-const RPC_TIMEOUT_MS = 120 * 1000;
 const READ_METHODS = new Set(["get", "list", "getSarif", "getAnalysis", "getComment", "getCommit", "getRef", "getTree", "getBlob", "getArtifact", "getBranch", "getByUsername", "getWorkflowRun", "getWorkflowRunAttempt", "compareCommits"]);
 // Native operations a Claim's git writes may use for one resolved branch.
 const GIT_EFFECT_OPERATIONS = Object.freeze(["rest.git.createBlob", "rest.git.createTree", "rest.git.createCommit", "rest.git.createRef", "git.push"]);
@@ -69,68 +66,34 @@ function scopeError(message, code = "claim_scope_invalid") {
   return Object.assign(new Error(`${ERR_WORK_QUEUE_CLAIM_SCOPE}: work_queue_claim_scope: ${message}`), { code });
 }
 
-// The binary is fixed for the process when this module loads; job steps do not move it.
-const LOADED_CLI_PATH = process.env.GH_AW_WORK_QUEUE_CLI || (process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw", "gh-aw") : undefined);
+/** Runtime modules owning the handlers, loaded on first use (they install the github-script globals). */
+const MODULES = {
+  adapters: () => require("./work_queue_adapters.cjs"),
+  claim: () => require("./work_queue_claim.cjs"),
+  control: () => require("./work_queue_control.cjs"),
+  effects: () => require("./work_queue_effects.cjs"),
+  finish: () => require("./work_queue_finish.cjs"),
+  memory: () => require("./work_queue_memory.cjs"),
+};
 
-function cliPath() {
-  const binary = LOADED_CLI_PATH || process.env.GH_AW_WORK_QUEUE_CLI || (process.env.RUNNER_TEMP && path.join(process.env.RUNNER_TEMP, "gh-aw", "gh-aw"));
-  if (!binary) throw new Error("Work queue runtime requires the gh-aw binary: set GH_AW_WORK_QUEUE_CLI or RUNNER_TEMP");
-  return binary;
-}
+/** @param {keyof typeof MODULES} module @param {string} name @returns {(runtime: any, request: any) => any} */
+const handler = (module, name) => /** @type {any} */ MODULES[module]()[name];
 
-/** @param {{code?: string, message: string, state?: string, suppressed?: boolean}} failure */
-function rpcError(failure) {
-  const error = new Error(failure.message);
-  if (failure.code) Object.assign(error, { code: failure.code });
-  if (failure.state !== undefined) Object.assign(error, { state: failure.state });
-  if (failure.suppressed !== undefined) Object.assign(error, { suppressed: failure.suppressed });
-  return error;
-}
+/** A JSON round trip with Go's strict decoding (rejects non-integer numbers). @param {unknown} value */
+const strict = value => decodeStrict(JSON.stringify(value));
 
-/** @param {string} op @param {string} stdout */
-function rpcResult(op, stdout) {
-  let response;
-  try {
-    response = JSON.parse(stdout);
-  } catch {
-    response = undefined;
-  }
-  if (response?.ok === true) return response.result;
-  if (response?.ok === false && object(response.error) && typeof response.error.message === "string") throw rpcError(response.error);
-  throw new Error(`Work queue rpc ${op} returned no valid response`);
-}
-
-/** @param {Record<string, string | undefined>} [extra] */
-function rpcEnv(extra = {}) {
-  return { ...process.env, ...extra };
-}
-
-/** @param {string} op @param {unknown} cause */
-function checkRpcTimeout(op, cause) {
-  if (!cause || typeof cause !== "object") return;
-  const code = "code" in cause ? cause.code : undefined;
-  // execFile kills the child for both timeouts and output buffer overflows.
-  if (code === "ETIMEDOUT" || ("killed" in cause && cause.killed && code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")) {
-    throw new Error(`${ERR_SYSTEM}: Work queue rpc ${op} timed out after ${RPC_TIMEOUT_MS} ms`, { cause });
-  }
-}
+/** A handler result as plain JSON data (the handlers build null-prototype records). @param {unknown} value */
+const plain = value => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 
 /**
- * Run one rpc synchronously (operations without GitHub access).
- * @param {string} op @param {Record<string, unknown>} request
+ * Run one runtime handler in process (operations without GitHub access).
+ * @param {keyof typeof MODULES} module @param {string} name @param {Record<string, unknown>} request
  */
-function rpcSync(op, request) {
-  const child = spawnSync(cliPath(), ["work-queue", "rpc", op], { input: JSON.stringify(request), env: rpcEnv(), encoding: "utf8", maxBuffer: RPC_MAX_BUFFER, timeout: RPC_TIMEOUT_MS });
-  if (child.stderr) process.stderr.write(child.stderr);
-  checkRpcTimeout(op, child.error);
-  if (child.error) throw new Error(`Work queue rpc ${op} could not run the gh-aw binary: ${child.error.message}`, { cause: child.error });
-  if (child.status !== 0) throw new Error(`Work queue rpc ${op} failed (${child.status === null ? `signal ${child.signal}` : `exit ${child.status}`})`);
-  return rpcResult(op, child.stdout);
+function callSync(module, name, request) {
+  return plain(handler(module, name)(require("./work_queue_runtime.cjs").createRuntime(), strict(request)));
 }
 
-const execFileAsync = promisify(execFile);
-
-/** The token of an Octokit client, for the Go child's GitHub requests. @param {any} client */
+/** The token of an Octokit client, for the runtime's GitHub requests. @param {any} client */
 async function clientToken(client) {
   if (!client || typeof client.auth !== "function") return undefined;
   const auth = await client.auth({ type: "token" });
@@ -138,54 +101,14 @@ async function clientToken(client) {
 }
 
 /**
- * Run one rpc that may reach GitHub; the token comes from `client`.
- * @param {string} op @param {Record<string, unknown>} request
+ * Run one runtime handler that may reach GitHub; the token comes from `client`.
+ * @param {keyof typeof MODULES} module @param {string} name @param {Record<string, unknown>} request
  * @param {{client?: any, env?: Record<string, string | undefined>}} [options]
  */
-async function rpcAsync(op, request, { client, env = {} } = {}) {
+async function callAsync(module, name, request, { client, env = {} } = {}) {
   const token = await clientToken(client);
-  const childEnv = rpcEnv({ ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) });
-  const input = JSON.stringify(request);
-  // Memory publication rechecks Claim authorization and cannot overwrite a Claim branch.
-  /** @type {Record<string, any> | undefined} */
-  const adapter = request.adapter && typeof request.adapter === "object" ? request.adapter : undefined;
-  const retryPipe =
-    op === "effect.execute" &&
-    request.kind === "git_tree" &&
-    adapter?.mode === "script" &&
-    adapter["field-map"]?.files === "files" &&
-    typeof adapter["git-tree"]?.["orphan-memory-path"] === "string" &&
-    adapter["git-tree"]["orphan-memory-path"].length > 0 &&
-    !adapter["git-tree"]?.["pull-request"];
-  for (let attempt = 0; ; attempt++) {
-    const pending = execFileAsync(cliPath(), ["work-queue", "rpc", op], {
-      env: childEnv,
-      encoding: "utf8",
-      maxBuffer: RPC_MAX_BUFFER,
-      timeout: RPC_TIMEOUT_MS,
-    });
-    /** @type {NodeJS.ErrnoException | undefined} */
-    let writeError;
-    pending.child.stdin?.once("error", error => {
-      writeError = error;
-    });
-    pending.child.stdin?.end(input);
-    let result;
-    try {
-      result = await pending;
-    } catch (error) {
-      if (typeof error?.stderr === "string" && error.stderr) process.stderr.write(error.stderr);
-      checkRpcTimeout(op, error);
-      if (retryPipe && !error?.killed && attempt < 2 && (error?.signal === "SIGPIPE" || (!error?.signal && (error?.code === "EPIPE" || writeError?.code === "EPIPE")))) {
-        const delay = 250 * 2 ** attempt;
-        await new Promise(resolve => setTimeout(resolve, delay + Math.random() * delay));
-        continue;
-      }
-      throw new Error(`Work queue rpc ${op} failed (${typeof error?.code === "number" ? `exit ${error.code}` : error?.signal ? `signal ${error.signal}` : error?.message})`, { cause: error });
-    }
-    if (result.stderr) process.stderr.write(result.stderr);
-    return rpcResult(op, result.stdout);
-  }
+  const runtime = require("./work_queue_runtime.cjs").createRuntime({ env: { ...process.env, ...env, ...(token ? { GH_AW_WORK_QUEUE_TOKEN: token } : {}) } });
+  return plain(await handler(module, name)(runtime, strict(request)));
 }
 
 function freeze(value) {
@@ -204,15 +127,11 @@ function validatedAssignment(value) {
   const key = canonical(value);
   let entry = assignments.get(key);
   if (!entry) {
-    const { namespace } = rpcSync("claim.artifact", { assignment: value });
+    const { namespace } = callSync("claim", "claimArtifact", { assignment: value });
     entry = { assignment: freeze(JSON.parse(key)), namespace };
     assignments.set(key, entry);
   }
   return entry;
-}
-
-function snapshotPath() {
-  return process.env.GH_AW_WORK_QUEUE_SNAPSHOT || "/tmp/gh-aw/work-queue.snapshot.json";
 }
 
 /**
@@ -220,10 +139,10 @@ function snapshotPath() {
  * when the queue is disabled or the process is an observer, else
  * `{role, assignment|null, snapshot, identity?, namespace?, work?}`.
  */
-function readClaimScopeContext() {
+function processClaimScope() {
   if (process.env.GH_AW_WORK_QUEUE_ENABLED !== "true") return null;
   const payload = global.context?.payload;
-  const filename = snapshotPath();
+  const filename = require("./work_queue_snapshot.cjs").snapshotPath(process.env);
   let stat;
   try {
     stat = fs.lstatSync(filename);
@@ -238,7 +157,7 @@ function readClaimScopeContext() {
     payload === undefined ? null : [payload?.inputs ?? null, payload?.client_payload ?? null],
   ]);
   if (contextMemo?.key === key) return contextMemo.scope;
-  const result = rpcSync("claim.context", payload === undefined ? {} : { payload });
+  const result = callSync("claim", "claimContext", payload === undefined ? {} : { payload });
   const scope = Object.hasOwn(result, "scope") ? null : freeze({ ...result });
   if (scope?.assignment) assignments.set(canonical(scope.assignment), { assignment: scope.assignment, namespace: scope.namespace });
   contextMemo = { key, scope };
@@ -248,7 +167,7 @@ function readClaimScopeContext() {
 /** The execution's (or the snapshot's) normalization scope for claim.normalize. */
 function normalizationScope(execution) {
   if (execution) return { assignment: execution.assignment, snapshot: { sha: null, empty_log: false, worker_null: false } };
-  const scope = readClaimScopeContext();
+  const scope = processClaimScope();
   return scope ? { assignment: scope.assignment, snapshot: scope.snapshot } : {};
 }
 
@@ -283,7 +202,7 @@ function normalizeRuntimeMessages(messages, options = {}) {
   if (!Object.hasOwn(options, "assignment") && !execution && process.env.GH_AW_WORK_QUEUE_ENABLED !== "true") return messages.map(message => ({ ok: true, message: withNormalizedType(message) }));
   if (!messages.length) return [];
   const scope = Object.hasOwn(options, "assignment") ? { assignment: options.assignment, snapshot: { sha: null, empty_log: false, worker_null: false } } : normalizationScope(execution);
-  const { items } = rpcSync("claim.normalize", {
+  const { items } = callSync("claim", "claimNormalize", {
     ...scope,
     ...(execution?.claim_handle ? { current_handle: execution.claim_handle } : {}),
     messages: messages.map(encodableMessage),
@@ -292,28 +211,22 @@ function normalizeRuntimeMessages(messages, options = {}) {
 }
 
 /** @param {any} message */
-function normalizeRuntimeMessage(message) {
+function normalizeMessage(message) {
   const [item] = normalizeRuntimeMessages([message]);
   if (!item.ok) throw item.error;
   return item.message;
 }
 
 /** @param {any} message @param {any} assignment */
-function normalizeClaimScope(message, assignment) {
+function normalizeAssignedMessage(message, assignment) {
   if (!object(message)) throw scopeError("safe-output message must be an object");
   const [item] = normalizeRuntimeMessages([message], { assignment });
   if (!item.ok) throw item.error;
   return item.message;
 }
 
-/** Whether a Work payload's effect_contract forbids resource writes. */
-function writesProhibited(work) {
-  const contract = work?.effect_contract;
-  return object(contract) && (contract.kind === "none" || contract.no_writes === true);
-}
-
 /** The decision of assertClaimAuthorized on an injected authorizer's proof. */
-function checkClaimProof(proof, handle) {
+function checkInjectedProof(proof, handle) {
   if (proof?.suppressed !== undefined && typeof proof.suppressed !== "boolean") throw scopeError("trusted per-Claim proof has an invalid suppression flag");
   if (proof?.suppressed === true && !SUPPRESSED_STATES.has(proof.state)) throw scopeError("trusted per-Claim proof cannot suppress an open Claim");
   if (proof?.authorized === true && proof.suppressed === true) throw scopeError("trusted per-Claim proof cannot authorize a suppressed Claim");
@@ -342,8 +255,9 @@ function executionClient(execution = claimExecution.getStore()) {
  * @param {{assignment: unknown, message: unknown, resource?: unknown, effect?: boolean, requireCompletion?: boolean, staged?: boolean, github?: unknown}} request
  */
 async function authorizeWorkerClaim(request) {
-  return rpcAsync(
-    "claim.authorize",
+  return callAsync(
+    "claim",
+    "claimAuthorize",
     {
       assignment: request.assignment,
       message: request.message,
@@ -364,9 +278,9 @@ async function authorizeWorkerClaim(request) {
  * @param {{authorize?: (request: Record<string, unknown>) => unknown, github?: unknown, context?: unknown, effect?: boolean, resource?: object, requireCompletion?: boolean}} [options]
  */
 async function assertClaimAuthorized(message, options = {}) {
-  const normalized = normalizeRuntimeMessage(message);
+  const normalized = normalizeMessage(message);
   const execution = claimExecution.getStore();
-  const scope = execution || readClaimScopeContext();
+  const scope = execution || processClaimScope();
   if (!scope?.assignment) return normalized;
   const authorize = options.authorize || execution?.authorize;
   if (!authorize) {
@@ -386,7 +300,7 @@ async function assertClaimAuthorized(message, options = {}) {
       console.log("🎭 Staged Mode Preview — blocking resource effects for read-only Claim preview");
       throw scopeError("read-only Claim preview cannot perform resource effects");
     }
-    if (writesProhibited(scope.assignment.claims[0].work)) throw scopeError("Work effect_contract prohibits resource writes");
+    if (MODULES.claim().writesProhibited(scope.assignment.claims[0].work)) throw scopeError("Work effect_contract prohibits resource writes");
     if (options.resource === undefined) throw scopeError("resource effects require an independently resolved target");
   }
   const proof = await authorize({
@@ -398,7 +312,7 @@ async function assertClaimAuthorized(message, options = {}) {
     ...(options.resource === undefined ? {} : { resource: options.resource }),
     requireCompletion: options.requireCompletion !== false,
   });
-  checkClaimProof(proof, normalized.claim_handle);
+  checkInjectedProof(proof, normalized.claim_handle);
   return normalized;
 }
 
@@ -433,7 +347,7 @@ function currentClaimAssignment() {
  */
 function claimIdentity(handle, suppliedAssignment) {
   identity(handle, "claim_handle");
-  const assignment = suppliedAssignment === undefined ? currentClaimAssignment() || readClaimScopeContext()?.assignment : validatedAssignment(suppliedAssignment).assignment;
+  const assignment = suppliedAssignment === undefined ? currentClaimAssignment() || processClaimScope()?.assignment : validatedAssignment(suppliedAssignment).assignment;
   if (!assignment) throw scopeError("Claim identity requires its original assignment");
   const [member] = assignment.claims;
   if (member.handle !== handle) throw scopeError("Claim identity is foreign to its original assignment");
@@ -447,29 +361,29 @@ function assertClaimIdentity(expected) {
 /** The assignment a Claim identity was taken from. */
 function identityAssignment(handle, suppliedAssignment) {
   claimIdentity(handle, suppliedAssignment);
-  return suppliedAssignment === undefined ? currentClaimAssignment() || readClaimScopeContext()?.assignment : suppliedAssignment;
+  return suppliedAssignment === undefined ? currentClaimAssignment() || processClaimScope()?.assignment : suppliedAssignment;
 }
 
 /** The Claim's private artifact directory under `base`. @param {string} base @param {string | undefined} handle @param {unknown} [assignment] */
-function claimArtifactPath(base, handle, assignment) {
+function claimDirectory(base, handle, assignment) {
   return path.join(base, "claims", validatedAssignment(identityAssignment(handle, assignment)).namespace);
 }
 
 /** @param {string} directory */
-function assertClaimArtifactDirectory(directory) {
-  rpcSync("claim.artifact", { assignment: identityAssignment(currentClaimHandle()), check_dir: directory });
+function assertOwnArtifactDirectory(directory) {
+  callSync("claim", "claimArtifact", { assignment: identityAssignment(currentClaimHandle()), check_dir: directory });
   return path.resolve(directory);
 }
 
 /** @param {string} filename @param {string} directory */
-function assertClaimArtifactFile(filename, directory) {
-  rpcSync("claim.artifact", { assignment: identityAssignment(currentClaimHandle()), check_dir: directory, check_file: filename });
+function assertOwnArtifactFile(filename, directory) {
+  callSync("claim", "claimArtifact", { assignment: identityAssignment(currentClaimHandle()), check_dir: directory, check_file: filename });
 }
 
 /** The Claim-private path of an artifact file inside a Claim execution. @param {string} filename */
-function scopedArtifactFilename(filename) {
+function claimScopedFilename(filename) {
   const handle = currentClaimHandle();
-  return handle ? path.join(claimArtifactPath(path.dirname(filename), handle), path.basename(filename)) : filename;
+  return handle ? path.join(claimDirectory(path.dirname(filename), handle), path.basename(filename)) : filename;
 }
 
 /**
@@ -510,7 +424,7 @@ async function withResourceTargets(targets, operations, callback) {
  * @returns {Promise<T>}
  */
 async function withClaimResourceEffects(resources, operations, callback) {
-  const { targets } = await rpcAsync("effect.resources", { ...executionRequest(), resources, operations }, { client: executionClient() });
+  const { targets } = await callAsync("effects", "effectResources", { ...executionRequest(), resources, operations }, { client: executionClient() });
   return withResourceTargets(targets, operations, callback);
 }
 
@@ -603,9 +517,9 @@ function discardClaimEffectBatch(batch) {
  * @param {ReadonlyArray<Record<string, any>>} effects
  * @param {string} [filename]
  */
-function appendClaimEffects(effects, filename) {
+function appendSucceededEffects(effects, filename) {
   if (!effects.some(effect => effect.outcome === "succeeded")) return 0;
-  return rpcSync("effect.append", { effects, ...(filename === undefined ? {} : { file: filename }) }).lines;
+  return callSync("claim", "effectAppend", { effects, ...(filename === undefined ? {} : { file: filename }) }).lines;
 }
 
 /** @param {unknown} value @returns {Record<string, unknown>} */
@@ -739,7 +653,7 @@ function wrapClaimEffectClient(client, options) {
   /** @param {Record<string, unknown>} request */
   const gate = request => {
     checkContext();
-    return rpcAsync("effect.gate", { ...executionRequest(), ...(options.targetRepository ? { target_repository: options.targetRepository } : {}), ...request }, { client: options.authorizeGithub || executionClient() || client });
+    return callAsync("effects", "effectGate", { ...executionRequest(), ...(options.targetRepository ? { target_repository: options.targetRepository } : {}), ...request }, { client: options.authorizeGithub || executionClient() || client });
   };
   /** @param {any} target @param {any} receiver @param {any[]} args @param {Record<string, any>} record @param {(effect: Record<string, any>, response: any) => void} complete @param {{dispatch_state: string}} [requestState] */
   const forward = async (target, receiver, args, record, complete, requestState) => {
@@ -920,9 +834,9 @@ function inventoryEffects(effects) {
  * @param {() => T | Promise<T>} callback
  */
 async function withGitClaimEffects(options, callback) {
-  if (!currentClaimHandle() && !readClaimScopeContext()) return callback();
+  if (!currentClaimHandle() && !processClaimScope()) return callback();
   const git = { repository: options.repository, branch: options.branch, paths: options.paths ?? [] };
-  const { targets } = await rpcAsync("effect.resources", { ...executionRequest(), git }, { client: options.github || executionClient() });
+  const { targets } = await callAsync("effects", "effectResources", { ...executionRequest(), git }, { client: options.github || executionClient() });
   return withResourceTargets(targets, GIT_EFFECT_OPERATIONS, callback);
 }
 
@@ -931,10 +845,11 @@ async function withGitClaimEffects(options, callback) {
  * @param {{remote?: string, cwd?: string, branch: string, gitAuthEnv?: NodeJS.ProcessEnv, github?: object}} options
  */
 async function assertGitPushAuthorized(options) {
-  if (!currentClaimHandle() && !readClaimScopeContext()) return;
+  if (!currentClaimHandle() && !processClaimScope()) return;
   if (!currentClaimHandle()) throw new Error("Queue git pushes require a trusted per-Claim context");
-  await rpcAsync(
-    "git.authorize-push",
+  await callAsync(
+    "effects",
+    "gitAuthorizePush",
     { ...executionRequest(), remote: options.remote || "origin", branch: options.branch, cwd: options.cwd || process.cwd() },
     { client: options.github || executionClient(), env: options.gitAuthEnv || {} }
   );
@@ -959,7 +874,7 @@ function createClaimEffectHandler(kind, config = {}, suppliedClient) {
       throw new Error(`${SAFE_OUTPUT_E001}: Queue ${kind} effects do not support safe-output authorization`);
     }
     if (!staged) ordinal++;
-    const { result, effects } = await rpcAsync("effect.execute", { ...executionRequest(), kind, config, message, ordinal: Math.max(ordinal, 1) }, { client: suppliedClient || executionClient() });
+    const { result, effects } = await callAsync("effects", "effectExecute", { ...executionRequest(), kind, config, message, ordinal: Math.max(ordinal, 1) }, { client: suppliedClient || executionClient() });
     inventoryEffects(effects);
     return result;
   };
@@ -982,11 +897,11 @@ async function createClaimAdapterHandler(options) {
   return async (message, resolvedIds, temporaryIds) => {
     if (currentClaimHandle() !== factoryClaim) throw new Error("Trusted Claim adapter cannot escape its factory Claim");
     assertClaimIdentity(factoryIdentity);
-    const original = normalizeRuntimeMessage(message);
+    const original = normalizeMessage(message);
     if (Object.hasOwn(original, "repo") && original.repo !== adapter["target-repo"]) throw new Error("Custom Claim output explicit repository conflicts with its trusted adapter");
     await assertClaimAuthorized({ ...original, repo: adapter["target-repo"] }, { requireCompletion: !stagedMode });
     if (stagedMode) return { success: true, staged: true, claim_handle: factoryClaim };
-    const { projected } = rpcSync("adapter.project", { assignment: currentClaimAssignment(), type: original.type, message: original, adapter, ...(options.filename ? { file: options.filename } : {}) });
+    const { projected } = callSync("adapters", "adapterProject", { assignment: currentClaimAssignment(), type: original.type, message: original, adapter, ...(options.filename ? { file: options.filename } : {}) });
     await assertClaimAuthorized(projected);
     const authorization = await require("./safe_output_execution.cjs").authorizeSafeOutputInvocation({
       config: options,
@@ -995,7 +910,7 @@ async function createClaimAdapterHandler(options) {
     });
     if (authorization.state === "allowed") await assertClaimAuthorized(projected);
     if (native) {
-      const { result, effects } = await rpcAsync("effect.execute", { ...executionRequest(), kind: adapter["effect-type"], adapter, message: projected }, { client: options.github || executionClient() });
+      const { result, effects } = await callAsync("effects", "effectExecute", { ...executionRequest(), kind: adapter["effect-type"], adapter, message: projected }, { client: options.github || executionClient() });
       inventoryEffects(effects);
       return result;
     }
@@ -1009,7 +924,7 @@ async function createClaimAdapterHandler(options) {
 
 /** The prepared-adapter artifact path of a Claim's adapter of `type`. @param {string} base @param {string | undefined} handle @param {string} type */
 function preparedAdapterPath(base, handle, type) {
-  return path.join(claimArtifactPath(base, handle), "adapters", require("crypto").createHash("sha256").update(type).digest("hex") + ".json");
+  return path.join(claimDirectory(base, handle), "adapters", require("crypto").createHash("sha256").update(type).digest("hex") + ".json");
 }
 
 /**
@@ -1017,8 +932,8 @@ function preparedAdapterPath(base, handle, type) {
  * @param {string} handle @param {Array<Record<string, unknown>>} messages @param {string} [filename]
  * @returns {boolean} whether a note was staged
  */
-function stageFailureNote(handle, messages, filename) {
-  return rpcSync("finish.failure-note", { claim_handle: handle, messages, ...(filename === undefined ? {} : { file: filename }) }).staged;
+function stageClaimFailureNote(handle, messages, filename) {
+  return callSync("claim", "failureNote", { claim_handle: handle, messages, ...(filename === undefined ? {} : { file: filename }) }).staged;
 }
 
 /**
@@ -1029,37 +944,41 @@ function stageFailureNote(handle, messages, filename) {
  * @returns {{files: Array<{path: string, content: string}>}}
  */
 function prepareMemorySnapshot(message, config, options = {}) {
-  return rpcSync("memory.prepare", { message, config, ...(options.assignment === undefined ? {} : { assignment: options.assignment }) });
+  return callSync("memory", "memoryPrepare", { message, config, ...(options.assignment === undefined ? {} : { assignment: options.assignment }) });
 }
 
 /**
  * Dispatch one `work_queue_dispatch_next` intent of the dispatch_workflow handler.
  * @param {{message: unknown, config: unknown, remainingDispatches: number, staged: boolean, queueClient: any, dispatchClient: any}} options
  */
-async function dispatchQueueIntent(options) {
+async function dispatchIntentMessage(options) {
   const dispatchToken = await clientToken(options.dispatchClient);
-  return rpcAsync(
-    "control.dispatch-intent",
+  return callAsync(
+    "control",
+    "dispatchIntent",
     { message: options.message, config: options.config, remaining_dispatches: options.remainingDispatches, staged: options.staged },
     { client: options.queueClient, env: dispatchToken ? { GH_AW_WORK_QUEUE_DISPATCH_TOKEN: dispatchToken } : {} }
   );
 }
 
-/** Synchronous continuation helpers of request_continuation_routes.cjs owned by Go. @param {string} fn @param {Record<string, unknown>} request */
+/** Synchronous continuation helpers of request_continuation_routes.cjs owned by work_queue_finish.cjs. @param {string} fn @param {Record<string, unknown>} request */
+/** @type {Record<string, string>} */
+const CONTINUATION_HANDLERS = { "assert-budget": "assertBudget" };
+
 function continuationCall(fn, request) {
-  return rpcSync(`continuation.${fn}`, request);
+  return callSync("finish", CONTINUATION_HANDLERS[fn], request);
 }
 
 module.exports = {
   CLAIM_EFFECT_KINDS,
-  appendClaimEffects,
-  assertClaimArtifactDirectory,
-  assertClaimArtifactFile,
+  appendClaimEffects: appendSucceededEffects,
+  assertClaimArtifactDirectory: assertOwnArtifactDirectory,
+  assertClaimArtifactFile: assertOwnArtifactFile,
   assertClaimAuthorized,
   assertClaimIdentity,
   assertGitPushAuthorized,
   authorizeWorkerClaim,
-  claimArtifactPath,
+  claimArtifactPath: claimDirectory,
   claimGraphqlRequestState,
   claimIdentity,
   continuationCall,
@@ -1070,18 +989,18 @@ module.exports = {
   currentClaimHandle,
   currentClaimResourceEffects,
   discardClaimEffectBatch,
-  dispatchQueueIntent,
+  dispatchQueueIntent: dispatchIntentMessage,
   isClaimEffectClient,
-  normalizeClaimScope,
-  normalizeRuntimeMessage,
+  normalizeClaimScope: normalizeAssignedMessage,
+  normalizeRuntimeMessage: normalizeMessage,
   normalizeRuntimeMessages,
   prepareMemorySnapshot,
   preparedAdapterPath,
-  readClaimScopeContext,
+  readClaimScopeContext: processClaimScope,
   reconcileClaimEffect,
   recordClaimEffect,
-  scopedArtifactFilename,
-  stageFailureNote,
+  scopedArtifactFilename: claimScopedFilename,
+  stageFailureNote: stageClaimFailureNote,
   withClaimEffectBatch,
   withClaimEffectClients,
   withClaimExecution,

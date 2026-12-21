@@ -235,13 +235,6 @@ func (s *gitLedgerStore) advertise(ctx context.Context) error {
 	return nil
 }
 
-func (s *gitLedgerStore) ensureAdvertised(ctx context.Context) error {
-	if s.advertisedOnce {
-		return nil
-	}
-	return s.advertise(ctx)
-}
-
 // head advertises the repository; an absent queue branch is "" only when the
 // repository is empty or its default branch is readable.
 func (s *gitLedgerStore) head(ctx context.Context) (string, error) {
@@ -255,20 +248,6 @@ func (s *gitLedgerStore) head(ctx context.Context) (string, error) {
 		return "", protocol.QueueError("repository_unavailable", "cannot establish contents access before treating the queue as absent")
 	}
 	return "", nil
-}
-
-func (s *gitLedgerStore) defaultBranch(ctx context.Context) (string, error) {
-	if err := s.ensureAdvertised(ctx); err != nil {
-		return "", err
-	}
-	return s.defaultName, nil
-}
-
-func (s *gitLedgerStore) advertisedRef(ctx context.Context, ref string) (string, error) {
-	if err := s.ensureAdvertised(ctx); err != nil {
-		return "", err
-	}
-	return s.advertised[ref], nil
 }
 
 func (s *gitLedgerStore) shallow() error {
@@ -570,8 +549,4 @@ func (s *gitLedgerStore) push(ctx context.Context, ref, sha, expected string) er
 		s.advertised[ref] = sha
 	}
 	return nil
-}
-
-func (s *gitLedgerStore) deleteRef(ctx context.Context, ref, expected string) error {
-	return s.push(ctx, ref, "", expected)
 }

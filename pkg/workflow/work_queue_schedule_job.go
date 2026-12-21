@@ -49,31 +49,26 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps := c.generateCheckoutActionsFolderForJob(data, true)
+	steps := c.generateCheckoutActionsFolder(data)
 	steps = append(steps, c.generateSetupStepForJob(workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
-	steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
-	steps = append(steps,
-		"      - name: Submit scheduled work\n",
-		"        id: work_queue_schedule\n",
-		"        env:\n",
-		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
+	env := []string{
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
-	)
+	}
 	if data.EffectiveTools().WorkQueue.HasBackoff() {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
+		env = append(env, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.EffectiveTools().WorkQueue.Backoff.Env))
 	}
 	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+		env = append(env, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
-	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
-	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-		steps = append(steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
-	}
-	steps = append(steps, workQueueStepRun("schedule")...)
+	steps = append(steps, workQueueStep{
+		Name:  "Submit scheduled work",
+		ID:    "work_queue_schedule",
+		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Token: workQueueDefaultToken,
+		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
+		Step:  "schedule",
+	}.lines()...)
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}

@@ -144,10 +144,13 @@ function runEvidence(dispatch) {
  *   attempts?: MaxAttempts,
  *   pendingLimit?: number,
  *   now?: () => number,
+ *   onPublished?: (publication: Publication) => void | Promise<void>,
+ *   observe?: import("./work_queue_store.cjs").Observe,
+ *   info?: (line: string) => void,
  * }} options
  */
-function openQueue({ store, repository, branch, actor, attempts = { default: 3, pools: {} }, pendingLimit = LIMITS.maxPendingWork, now = Date.now }) {
-  const queueStore = createQueueStore({ store, repository, branch, now });
+function openQueue({ store, repository, branch, actor, attempts = { default: 3, pools: {} }, pendingLimit = LIMITS.maxPendingWork, now = Date.now, onPublished, observe, info }) {
+  const queueStore = createQueueStore({ store, repository, branch, now, onPublished, observe, info });
 
   /**
    * @param {CallOptions | undefined} options
@@ -351,16 +354,38 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
   }
 
   /**
+   * Releases a non-closed Dispatch as reconciler while stillApplies holds
+   * (re-checked on every retry); replay cancels its open Claim with reason and
+   * Work whose attempts are exhausted is cancelled in the same commit.
+   * @param {string} dispatchId
+   * @param {string} reason
+   * @param {((state: Projection) => boolean) | null} [stillApplies]
+   * @param {CallOptions} [options]
+   * @returns {Promise<Publication>}
+   */
+  async function releaseAssignment(dispatchId, reason, stillApplies, options) {
+    const reconciler = { ...actorFor(options), role: "reconciler" };
+    return queueStore.publish(reconciler, "release", { dispatch_id: dispatchId, reason }, state => (stillApplies && !stillApplies(state) ? [] : releaseOperations(state, dispatchId, reason, attempts)));
+  }
+
+  /**
    * Maintenance as reconciler: releases every Dispatch with an open Claim whose
    * run runStatus judges gone ("run_terminal" or "run_missing"; "" keeps it),
    * while its run evidence is unchanged; then collects the garbage of each
-   * pool and checkpoints a long ledger. A runStatus rejection or a failed
-   * release leaves that Dispatch open and is listed in warnings.
-   * @param {{runStatus: (dispatch: WireRecord) => Promise<string>, pools?: string[], nowMs?: number}} request
+   * pool and checkpoints a ledger longer than minimumLines (beforeCheckpoint
+   * may defer it). A runStatus rejection or a failed release leaves that
+   * Dispatch open and is listed in warnings.
+   * @param {{
+   *   runStatus: (dispatch: WireRecord) => Promise<string>,
+   *   pools?: string[],
+   *   nowMs?: number,
+   *   minimumLines?: number,
+   *   beforeCheckpoint?: import("./work_queue_store.cjs").BeforeCheckpoint,
+   * }} request
    * @param {CallOptions} [options]
-   * @returns {Promise<{released: number, cancelled: number, checkpointed: boolean, warnings: string[]}>}
+   * @returns {Promise<{released: number, cancelled: number, checkpointed: boolean, checkpoint: import("./work_queue_store.cjs").CheckpointResult, warnings: string[]}>}
    */
-  async function maintain({ runStatus, pools = [], nowMs }, options) {
+  async function maintain({ runStatus, pools = [], nowMs, minimumLines = LIMITS.checkpointAfterLines, beforeCheckpoint }, options) {
     const reconciler = { ...actorFor(options), role: "reconciler" };
     const { state } = await queueStore.read();
     /** @type {string[]} */
@@ -375,26 +400,28 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
       let reason;
       try {
         reason = await runStatus(dispatch);
-      } catch (error) {
-        warnings.push(`could not read the judged run of dispatch ${dispatchId}; it stays open: ${error instanceof Error ? error.message : String(error)}`);
+      } catch {
+        warnings.push(`Work queue maintenance could not read the judged run of dispatch ${dispatchId}; it stays open.`);
         continue;
       }
       if (!reason) {
         continue;
       }
       try {
-        const published = await queueStore.publish(reconciler, "release", { dispatch_id: dispatchId, reason }, current => {
-          const latest = current.dispatches[dispatchId];
-          if (!latest || !openClaim(current, latest) || runEvidence(latest) !== observed) {
-            return [];
-          }
-          return releaseOperations(current, dispatchId, reason, attempts);
-        });
+        const published = await releaseAssignment(
+          dispatchId,
+          reason,
+          current => {
+            const latest = current.dispatches[dispatchId];
+            return Boolean(latest && openClaim(current, latest) && runEvidence(latest) === observed);
+          },
+          { actor: reconciler }
+        );
         if (published.committed) {
           released++;
         }
-      } catch (error) {
-        warnings.push(`could not release dispatch ${dispatchId}: ${error instanceof Error ? error.message : String(error)}`);
+      } catch {
+        warnings.push(`Work queue maintenance could not release dispatch ${dispatchId}.`);
       }
     }
     const cutoff = nowMs ?? now();
@@ -403,11 +430,11 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
       const counts = await collectGarbage(pool, cutoff, { actor: reconciler });
       cancelled += counts.deadline_exceeded + counts.dependency_failed;
     }
-    const checkpoint = await queueStore.checkpoint(reconciler, LIMITS.checkpointAfterLines);
-    return { released, cancelled, checkpointed: checkpoint.checkpointed, warnings };
+    const checkpoint = await queueStore.checkpoint(reconciler, minimumLines, beforeCheckpoint);
+    return { released, cancelled, checkpointed: checkpoint.checkpointed, checkpoint, warnings };
   }
 
-  return { queueStore, read, submitWork, submit, dispatchNext, launch, bind, finish, release, cancelWork, collectGarbage, maintain };
+  return { queueStore, read, submitWork, submit, dispatchNext, launch, bind, finish, release, cancelWork, collectGarbage, releaseAssignment, maintain };
 }
 
 module.exports = { MAX_INPUT_JSON_BYTES, LAUNCH_UNVERIFIED, mintedDispatches, finishPlanner, runEvidence, openQueue };

@@ -17,9 +17,6 @@ import (
 
 const conclusionWorkQueueActivationArtifactDir = "${{ runner.temp }}/gh-aw-activation"
 
-// conclusionWorkQueueActivationArtifactDirShell is conclusionWorkQueueActivationArtifactDir in shell form.
-const conclusionWorkQueueActivationArtifactDirShell = "${RUNNER_TEMP}/gh-aw-activation"
-
 func buildDetectionNoVerdictCondition() conditions.ConditionNode {
 	job := "needs." + string(constants.DetectionJobName)
 	reason := BuildPropertyAccess(job + ".outputs.detection_reason")
@@ -63,17 +60,13 @@ func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *Wor
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
 		// For dev mode (local action path), checkout the actions folder first
-		workQueueCLI := isWorkQueueEnabled(data)
-		steps = append(steps, c.generateCheckoutActionsFolderForJob(data, workQueueCLI)...)
+		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 
 		// Notify comment job doesn't need project support
 		// Conclusion/notify job depends on activation, reuse its trace ID
 		notifyTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		notifyParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
 		steps = append(steps, c.generateBoundSetupStep(engines, "conclusion", data, setupActionRef, SetupActionDestination, false, notifyTraceID, notifyParentSpanID, "")...)
-		if workQueueCLI {
-			steps = append(steps, c.generateWorkQueueCLIInstallSteps(data)...)
-		}
 	}
 
 	if usesTokenBrokerSafeOutputs(data) {
@@ -192,14 +185,15 @@ func (c *compilerInputs) buildConclusionWorkQueueSummaryStep(data *WorkflowData)
 		StepName:     "Download activation artifact for work queue summary",
 		IfCondition:  "always()",
 	}, c.getActionPin)
-	steps = append(steps,
-		"      - name: Summarize work queue activity\n",
-		"        if: always()\n",
-		"        continue-on-error: true\n",
-		"        env:\n",
-		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
-	)
-	return append(steps, workQueueStepRun("summary", "--snapshot", `"`+path.Join(conclusionWorkQueueActivationArtifactDirShell, "work-queue.snapshot.json")+`"`)...)
+	return append(steps, workQueueStep{
+		Name:            "Summarize work queue activity",
+		If:              "always()",
+		ContinueOnError: true,
+		Uses:            getCachedActionPinWithPins("actions/github-script", data, c.pinServices()),
+		Token:           workQueueDefaultToken,
+		Step:            "summary",
+		Options:         "{ snapshot: '" + conclusionWorkQueueActivationArtifactDir + "/work-queue.snapshot.json' }",
+	}.lines()...)
 }
 
 // serializeConclusionMessagesJSON serializes safe-output messages once for reuse.
