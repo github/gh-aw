@@ -66,6 +66,7 @@ package safeoutputs
 import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -89,7 +90,7 @@ type CloseEntityJobParams struct {
 	OutputURLKey     string // e.g., "issue_url", "pull_request_url"
 	EventNumberPath1 string // e.g., "github.event.issue.number"
 	EventNumberPath2 string // e.g., "github.event.comment.issue.number"
-	PermissionsFunc  func() *model.Permissions
+	PermissionsFunc  func() *permission.Permissions
 }
 
 // parseCloseEntityConfig is a generic function to parse close entity configurations
@@ -199,7 +200,7 @@ type closeEntityDefinition struct {
 	OutputURLKey     string
 	EventNumberPath1 string
 	EventNumberPath2 string
-	PermissionsFunc  func() *model.Permissions
+	PermissionsFunc  func() *permission.Permissions
 	Logger           *logger.Logger
 }
 

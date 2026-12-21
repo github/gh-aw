@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -108,7 +109,7 @@ var reportIncompleteHandler = staticSafeOutput[model.ReportIncompleteConfig]{
 		create := DefaultReportIncompleteCreateIssue(cfg)
 		return &model.ReportIncompleteConfig{CreateIssue: &create, Implicit: true}
 	},
-	permissions: func(c *model.ReportIncompleteConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.ReportIncompleteConfig, staged bool) *permission.Permissions {
 		if staged || (c.CreateIssue != nil && strings.EqualFold(strings.TrimSpace(*c.CreateIssue), "false")) {
 			return nil
 		}

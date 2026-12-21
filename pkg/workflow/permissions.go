@@ -1,80 +1,80 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/workflow/model"
+import "github.com/github/gh-aw/pkg/workflow/model/permission"
 
-type PermissionLevel = model.PermissionLevel
+type PermissionLevel = permission.PermissionLevel
 
 const (
-	PermissionRead  = model.PermissionRead
-	PermissionWrite = model.PermissionWrite
-	PermissionNone  = model.PermissionNone
+	PermissionRead  = permission.PermissionRead
+	PermissionWrite = permission.PermissionWrite
+	PermissionNone  = permission.PermissionNone
 )
 
-type PermissionScope = model.PermissionScope
+type PermissionScope = permission.PermissionScope
 
 const (
-	PermissionActions                             = model.PermissionActions
-	PermissionAttestations                        = model.PermissionAttestations
-	PermissionChecks                              = model.PermissionChecks
-	PermissionCodeQuality                         = model.PermissionCodeQuality
-	PermissionContents                            = model.PermissionContents
-	PermissionDeployments                         = model.PermissionDeployments
-	PermissionDiscussions                         = model.PermissionDiscussions
-	PermissionDrives                              = model.PermissionDrives
-	PermissionIdToken                             = model.PermissionIdToken
-	PermissionIssues                              = model.PermissionIssues
-	PermissionMetadata                            = model.PermissionMetadata
-	PermissionModels                              = model.PermissionModels
-	PermissionPackages                            = model.PermissionPackages
-	PermissionPages                               = model.PermissionPages
-	PermissionPullRequests                        = model.PermissionPullRequests
-	PermissionRepositoryProj                      = model.PermissionRepositoryProj
-	PermissionSecurityEvents                      = model.PermissionSecurityEvents
-	PermissionStatuses                            = model.PermissionStatuses
-	PermissionVulnerabilityAlerts                 = model.PermissionVulnerabilityAlerts
-	PermissionOrganizationProj                    = model.PermissionOrganizationProj
-	PermissionCopilotRequests                     = model.PermissionCopilotRequests
-	PermissionAdministration                      = model.PermissionAdministration
-	PermissionEnvironments                        = model.PermissionEnvironments
-	PermissionGitSigning                          = model.PermissionGitSigning
-	PermissionWorkflows                           = model.PermissionWorkflows
-	PermissionRepositoryHooks                     = model.PermissionRepositoryHooks
-	PermissionSingleFile                          = model.PermissionSingleFile
-	PermissionCodespaces                          = model.PermissionCodespaces
-	PermissionRepositoryCustomProperties          = model.PermissionRepositoryCustomProperties
-	PermissionSecretScanningAlerts                = model.PermissionSecretScanningAlerts
-	PermissionRepositoryAdvisories                = model.PermissionRepositoryAdvisories
-	PermissionMembers                             = model.PermissionMembers
-	PermissionOrganizationAdministration          = model.PermissionOrganizationAdministration
-	PermissionTeamDiscussions                     = model.PermissionTeamDiscussions
-	PermissionOrganizationHooks                   = model.PermissionOrganizationHooks
-	PermissionOrganizationMembers                 = model.PermissionOrganizationMembers
-	PermissionOrganizationPackages                = model.PermissionOrganizationPackages
-	PermissionOrganizationSelfHostedRunners       = model.PermissionOrganizationSelfHostedRunners
-	PermissionOrganizationCustomOrgRoles          = model.PermissionOrganizationCustomOrgRoles
-	PermissionOrganizationCustomProperties        = model.PermissionOrganizationCustomProperties
-	PermissionOrganizationCustomRepositoryRoles   = model.PermissionOrganizationCustomRepositoryRoles
-	PermissionOrganizationAnnouncementBanners     = model.PermissionOrganizationAnnouncementBanners
-	PermissionOrganizationEvents                  = model.PermissionOrganizationEvents
-	PermissionOrganizationPlan                    = model.PermissionOrganizationPlan
-	PermissionOrganizationUserBlocking            = model.PermissionOrganizationUserBlocking
-	PermissionOrganizationPersonalAccessTokenReqs = model.PermissionOrganizationPersonalAccessTokenReqs
-	PermissionOrganizationPersonalAccessTokens    = model.PermissionOrganizationPersonalAccessTokens
-	PermissionOrganizationCopilot                 = model.PermissionOrganizationCopilot
-	PermissionOrganizationCodespaces              = model.PermissionOrganizationCodespaces
-	PermissionEmailAddresses                      = model.PermissionEmailAddresses
-	PermissionCodespacesLifecycleAdmin            = model.PermissionCodespacesLifecycleAdmin
-	PermissionCodespacesMetadata                  = model.PermissionCodespacesMetadata
+	PermissionActions                             = permission.PermissionActions
+	PermissionAttestations                        = permission.PermissionAttestations
+	PermissionChecks                              = permission.PermissionChecks
+	PermissionCodeQuality                         = permission.PermissionCodeQuality
+	PermissionContents                            = permission.PermissionContents
+	PermissionDeployments                         = permission.PermissionDeployments
+	PermissionDiscussions                         = permission.PermissionDiscussions
+	PermissionDrives                              = permission.PermissionDrives
+	PermissionIdToken                             = permission.PermissionIdToken
+	PermissionIssues                              = permission.PermissionIssues
+	PermissionMetadata                            = permission.PermissionMetadata
+	PermissionModels                              = permission.PermissionModels
+	PermissionPackages                            = permission.PermissionPackages
+	PermissionPages                               = permission.PermissionPages
+	PermissionPullRequests                        = permission.PermissionPullRequests
+	PermissionRepositoryProj                      = permission.PermissionRepositoryProj
+	PermissionSecurityEvents                      = permission.PermissionSecurityEvents
+	PermissionStatuses                            = permission.PermissionStatuses
+	PermissionVulnerabilityAlerts                 = permission.PermissionVulnerabilityAlerts
+	PermissionOrganizationProj                    = permission.PermissionOrganizationProj
+	PermissionCopilotRequests                     = permission.PermissionCopilotRequests
+	PermissionAdministration                      = permission.PermissionAdministration
+	PermissionEnvironments                        = permission.PermissionEnvironments
+	PermissionGitSigning                          = permission.PermissionGitSigning
+	PermissionWorkflows                           = permission.PermissionWorkflows
+	PermissionRepositoryHooks                     = permission.PermissionRepositoryHooks
+	PermissionSingleFile                          = permission.PermissionSingleFile
+	PermissionCodespaces                          = permission.PermissionCodespaces
+	PermissionRepositoryCustomProperties          = permission.PermissionRepositoryCustomProperties
+	PermissionSecretScanningAlerts                = permission.PermissionSecretScanningAlerts
+	PermissionRepositoryAdvisories                = permission.PermissionRepositoryAdvisories
+	PermissionMembers                             = permission.PermissionMembers
+	PermissionOrganizationAdministration          = permission.PermissionOrganizationAdministration
+	PermissionTeamDiscussions                     = permission.PermissionTeamDiscussions
+	PermissionOrganizationHooks                   = permission.PermissionOrganizationHooks
+	PermissionOrganizationMembers                 = permission.PermissionOrganizationMembers
+	PermissionOrganizationPackages                = permission.PermissionOrganizationPackages
+	PermissionOrganizationSelfHostedRunners       = permission.PermissionOrganizationSelfHostedRunners
+	PermissionOrganizationCustomOrgRoles          = permission.PermissionOrganizationCustomOrgRoles
+	PermissionOrganizationCustomProperties        = permission.PermissionOrganizationCustomProperties
+	PermissionOrganizationCustomRepositoryRoles   = permission.PermissionOrganizationCustomRepositoryRoles
+	PermissionOrganizationAnnouncementBanners     = permission.PermissionOrganizationAnnouncementBanners
+	PermissionOrganizationEvents                  = permission.PermissionOrganizationEvents
+	PermissionOrganizationPlan                    = permission.PermissionOrganizationPlan
+	PermissionOrganizationUserBlocking            = permission.PermissionOrganizationUserBlocking
+	PermissionOrganizationPersonalAccessTokenReqs = permission.PermissionOrganizationPersonalAccessTokenReqs
+	PermissionOrganizationPersonalAccessTokens    = permission.PermissionOrganizationPersonalAccessTokens
+	PermissionOrganizationCopilot                 = permission.PermissionOrganizationCopilot
+	PermissionOrganizationCodespaces              = permission.PermissionOrganizationCodespaces
+	PermissionEmailAddresses                      = permission.PermissionEmailAddresses
+	PermissionCodespacesLifecycleAdmin            = permission.PermissionCodespacesLifecycleAdmin
+	PermissionCodespacesMetadata                  = permission.PermissionCodespacesMetadata
 )
 
-type Permissions = model.Permissions
+type Permissions = permission.Permissions
 
-type permissionLayout = model.PermissionLayout
+type permissionLayout = permission.PermissionLayout
 
 const (
-	standardPermissions      = model.StandardPermissions
-	contentsFirstPermissions = model.ContentsFirstPermissions
-	wideAgentPermissions     = model.WideAgentPermissions
+	standardPermissions      = permission.StandardPermissions
+	contentsFirstPermissions = permission.ContentsFirstPermissions
+	wideAgentPermissions     = permission.WideAgentPermissions
 )
 
 // hasCopilotRequestsWritePermission returns true when workflow permissions include

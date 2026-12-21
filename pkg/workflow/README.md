@@ -174,7 +174,7 @@ compiler notices and the feature lookup API.
 |------|------|-------------|
 | `FrontmatterConfig` | struct | Full parsed frontmatter with typed and legacy fields |
 | `runtimes.Config` | struct | Runtime versions, owned by `feature/runtimes`. |
-| `model.Permissions` | struct | GitHub Actions and GitHub App permissions, owned by `model`. |
+| `model.Permissions` | alias | GitHub Actions and GitHub App permissions, owned by `model/permission`. |
 | `CheckoutConfig` | struct | Parsed `checkout:` entry controlling repository/ref/path/auth/fetch behavior for generated checkout steps |
 | `CheckoutManager` | struct | Prepares job-specific checkout steps and credentials from merged requests |
 | `observability.Config` | struct | OTLP configuration, owned by `feature/observability`. |
@@ -228,7 +228,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 ### Permissions System
 
 Use [permissions](./permissions/) to parse GitHub token permissions and construct common sets.
-The returned [model](./model/) values provide `Get`, `Set` and `Merge`. The workflow package
+The returned [permission values](./model/permission/) provide `Get`, `Set` and `Merge`. The workflow package
 keeps the type aliases, validation, toolset requirements and generated comments.
 
 | Type | Kind | Description |

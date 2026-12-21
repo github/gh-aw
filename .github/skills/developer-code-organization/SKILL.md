@@ -24,7 +24,7 @@ Use this reference for gh-aw code organization patterns, file structure guidelin
 
 The codebase follows clear patterns for organizing code by functionality rather than type. This section provides guidance on maintaining code quality and structure.
 
-Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors and scope lookups. It uses `pkg/workflow/model` for permission values and their set operations and must not import `pkg/workflow`. Keep validation, engine checks, toolset data and generated permission comments in the compiler.
+Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors and activation overrides. Share values, scope membership and set operations through `pkg/workflow/model/permission`. Neither package nor its tests should import the aggregate model or compiler. Keep validation, engine checks, job construction, toolset data and generated permission comments in the compiler.
 
 Use `pkg/workflow/conditions` for condition trees, parsing, optimization and expression validation. It must not import `pkg/workflow`. Keep workflow settings, prompt preprocessing, compiler diagnostics and job YAML rendering in the compiler.
 
@@ -102,7 +102,7 @@ Tests live alongside implementation files:
 |----------|-------|----------|---------|
 | Small files | 50-200 | Utilities, simple features | `args.go` (65 lines) |
 | Medium files | 200-500 | Most feature implementations | `create_issue.go` (160 lines) |
-| Large files | 500-800 | Complex features | `model/permissions.go` |
+| Large files | 500-800 | Complex features | `model/permission/permissions.go` |
 | Very large files | 800+ | Core infrastructure only | `compiler.go` (1596 lines) |
 
 ### Decision Tree: Creating New Files

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -29,7 +29,7 @@ func TestNewPermissions(t *testing.T) {
 func TestNewPermissionsShorthand(t *testing.T) {
 	tests := []struct {
 		name      string
-		fn        func() *model.Permissions
+		fn        func() *permission.Permissions
 		shorthand string
 	}{
 		{"read-all", NewReadAll, "read-all"},
@@ -48,9 +48,9 @@ func TestNewPermissionsShorthand(t *testing.T) {
 }
 
 func TestNewPermissionsFromMap(t *testing.T) {
-	perms := map[model.PermissionScope]model.PermissionLevel{
-		model.PermissionContents: model.PermissionRead,
-		model.PermissionIssues:   model.PermissionWrite,
+	perms := map[permission.PermissionScope]permission.PermissionLevel{
+		permission.PermissionContents: permission.PermissionRead,
+		permission.PermissionIssues:   permission.PermissionWrite,
 	}
 
 	p := NewFromMap(perms)
@@ -61,40 +61,40 @@ func TestNewPermissionsFromMap(t *testing.T) {
 		t.Errorf("expected 2 permissions, got %d", len(p.Permissions))
 	}
 
-	level, exists := p.Get(model.PermissionContents)
-	if !exists || level != model.PermissionRead {
+	level, exists := p.Get(permission.PermissionContents)
+	if !exists || level != permission.PermissionRead {
 		t.Errorf("expected contents: read, got %v (exists: %v)", level, exists)
 	}
 
-	level, exists = p.Get(model.PermissionIssues)
-	if !exists || level != model.PermissionWrite {
+	level, exists = p.Get(permission.PermissionIssues)
+	if !exists || level != permission.PermissionWrite {
 		t.Errorf("expected issues: write, got %v (exists: %v)", level, exists)
 	}
 }
 
 func TestPermissionsSet(t *testing.T) {
 	p := New()
-	p.Set(model.PermissionContents, model.PermissionRead)
+	p.Set(permission.PermissionContents, permission.PermissionRead)
 
-	level, exists := p.Get(model.PermissionContents)
-	if !exists || level != model.PermissionRead {
+	level, exists := p.Get(permission.PermissionContents)
+	if !exists || level != permission.PermissionRead {
 		t.Errorf("expected contents: read, got %v (exists: %v)", level, exists)
 	}
 
 	// Test setting on shorthand converts to map
 	p2 := NewReadAll()
-	p2.Set(model.PermissionIssues, model.PermissionWrite)
+	p2.Set(permission.PermissionIssues, permission.PermissionWrite)
 	if p2.Shorthand != "" {
 		t.Error("expected shorthand to be cleared after Set")
 	}
-	level, exists = p2.Get(model.PermissionIssues)
-	if !exists || level != model.PermissionWrite {
+	level, exists = p2.Get(permission.PermissionIssues)
+	if !exists || level != permission.PermissionWrite {
 		t.Errorf("expected issues: write, got %v (exists: %v)", level, exists)
 	}
 
 	p3 := NewAllRead()
-	p3.Set(model.PermissionCopilotRequests, model.PermissionWrite)
-	if _, exists := p3.Get(model.PermissionIdToken); exists {
+	p3.Set(permission.PermissionCopilotRequests, permission.PermissionWrite)
+	if _, exists := p3.Get(permission.PermissionIdToken); exists {
 		t.Error("expected id-token to be excluded when converting all: read to explicit map")
 	}
 	if yaml := p3.RenderToYAML(); strings.Contains(yaml, "id-token: read") {
@@ -109,47 +109,47 @@ func TestPermissionsSet(t *testing.T) {
 func TestPermissionsSetPreservesShorthandPermissions(t *testing.T) {
 	tests := []struct {
 		name            string
-		base            *model.Permissions
-		setScope        model.PermissionScope
-		setLevel        model.PermissionLevel
-		checkScope      model.PermissionScope
-		wantPreserved   model.PermissionLevel
+		base            *permission.Permissions
+		setScope        permission.PermissionScope
+		setLevel        permission.PermissionLevel
+		checkScope      permission.PermissionScope
+		wantPreserved   permission.PermissionLevel
 		wantPreservedOK bool
 	}{
 		{
 			name:            "read-all: adding write scope preserves contents: read",
 			base:            NewReadAll(),
-			setScope:        model.PermissionCopilotRequests,
-			setLevel:        model.PermissionWrite,
-			checkScope:      model.PermissionContents,
-			wantPreserved:   model.PermissionRead,
+			setScope:        permission.PermissionCopilotRequests,
+			setLevel:        permission.PermissionWrite,
+			checkScope:      permission.PermissionContents,
+			wantPreserved:   permission.PermissionRead,
 			wantPreservedOK: true,
 		},
 		{
 			name:            "read-all: adding write scope preserves issues: read",
 			base:            NewReadAll(),
-			setScope:        model.PermissionCopilotRequests,
-			setLevel:        model.PermissionWrite,
-			checkScope:      model.PermissionIssues,
-			wantPreserved:   model.PermissionRead,
+			setScope:        permission.PermissionCopilotRequests,
+			setLevel:        permission.PermissionWrite,
+			checkScope:      permission.PermissionIssues,
+			wantPreserved:   permission.PermissionRead,
 			wantPreservedOK: true,
 		},
 		{
 			name:            "read-all: adding write scope preserves pull-requests: read",
 			base:            NewReadAll(),
-			setScope:        model.PermissionCopilotRequests,
-			setLevel:        model.PermissionWrite,
-			checkScope:      model.PermissionPullRequests,
-			wantPreserved:   model.PermissionRead,
+			setScope:        permission.PermissionCopilotRequests,
+			setLevel:        permission.PermissionWrite,
+			checkScope:      permission.PermissionPullRequests,
+			wantPreserved:   permission.PermissionRead,
 			wantPreservedOK: true,
 		},
 		{
 			name:            "write-all: adding extra write scope preserves contents: write",
 			base:            NewWriteAll(),
-			setScope:        model.PermissionCopilotRequests,
-			setLevel:        model.PermissionWrite,
-			checkScope:      model.PermissionContents,
-			wantPreserved:   model.PermissionWrite,
+			setScope:        permission.PermissionCopilotRequests,
+			setLevel:        permission.PermissionWrite,
+			checkScope:      permission.PermissionContents,
+			wantPreserved:   permission.PermissionWrite,
 			wantPreservedOK: true,
 		},
 	}
@@ -175,41 +175,41 @@ func TestPermissionsSetPreservesShorthandPermissions(t *testing.T) {
 }
 
 func TestPermissionsScopeExpansion(t *testing.T) {
-	shorthands := map[model.PermissionLevel]string{
-		model.PermissionRead:  "read-all",
-		model.PermissionWrite: "write-all",
-		model.PermissionNone:  "none",
+	shorthands := map[permission.PermissionLevel]string{
+		permission.PermissionRead:  "read-all",
+		permission.PermissionWrite: "write-all",
+		permission.PermissionNone:  "none",
 	}
 	operations := []struct {
 		name   string
-		expand func(*model.Permissions, model.PermissionLevel)
+		expand func(*permission.Permissions, permission.PermissionLevel)
 	}{
-		{"set shorthand", func(p *model.Permissions, level model.PermissionLevel) {
+		{"set shorthand", func(p *permission.Permissions, level permission.PermissionLevel) {
 			p.Shorthand = shorthands[level]
-			p.Set(model.PermissionCopilotRequests, model.PermissionWrite)
+			p.Set(permission.PermissionCopilotRequests, permission.PermissionWrite)
 		}},
-		{"set all", func(p *model.Permissions, level model.PermissionLevel) {
+		{"set all", func(p *permission.Permissions, level permission.PermissionLevel) {
 			p.HasAll, p.AllLevel = true, level
-			p.Set(model.PermissionCopilotRequests, model.PermissionWrite)
+			p.Set(permission.PermissionCopilotRequests, permission.PermissionWrite)
 		}},
-		{"merge receiver all", func(p *model.Permissions, level model.PermissionLevel) {
+		{"merge receiver all", func(p *permission.Permissions, level permission.PermissionLevel) {
 			p.HasAll, p.AllLevel = true, level
 			p.Merge(New())
 		}},
-		{"merge other all", func(p *model.Permissions, level model.PermissionLevel) {
-			p.Merge(&model.Permissions{HasAll: true, AllLevel: level})
+		{"merge other all", func(p *permission.Permissions, level permission.PermissionLevel) {
+			p.Merge(&permission.Permissions{HasAll: true, AllLevel: level})
 		}},
-		{"merge other shorthand", func(p *model.Permissions, level model.PermissionLevel) {
-			p.Merge(&model.Permissions{Shorthand: shorthands[level]})
+		{"merge other shorthand", func(p *permission.Permissions, level permission.PermissionLevel) {
+			p.Merge(&permission.Permissions{Shorthand: shorthands[level]})
 		}},
 	}
 
 	for _, operation := range operations {
-		for _, level := range []model.PermissionLevel{model.PermissionRead, model.PermissionWrite, model.PermissionNone} {
+		for _, level := range []permission.PermissionLevel{permission.PermissionRead, permission.PermissionWrite, permission.PermissionNone} {
 			t.Run(operation.name+"/"+string(level), func(t *testing.T) {
-				p := NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-					model.PermissionContents: model.PermissionNone,
-					model.PermissionIssues:   model.PermissionWrite,
+				p := NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+					permission.PermissionContents: permission.PermissionNone,
+					permission.PermissionIssues:   permission.PermissionWrite,
 				})
 				operation.expand(p, level)
 
@@ -219,15 +219,15 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 				for _, scope := range TokenScopes() {
 					want, wantExists := level, true
 					switch scope {
-					case model.PermissionContents:
+					case permission.PermissionContents:
 						if operation.name != "merge other all" {
-							want = model.PermissionNone
+							want = permission.PermissionNone
 						}
-					case model.PermissionIssues:
-						want = model.PermissionWrite
+					case permission.PermissionIssues:
+						want = permission.PermissionWrite
 					default:
-						if (scope == model.PermissionIdToken && level == model.PermissionRead) ||
-							(operation.name == "merge other shorthand" && level == model.PermissionNone) {
+						if (scope == permission.PermissionIdToken && level == permission.PermissionRead) ||
+							(operation.name == "merge other shorthand" && level == permission.PermissionNone) {
 							want, wantExists = "", false
 						}
 					}
@@ -242,11 +242,11 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 	t.Run("preserve explicit id-token during read expansion", func(t *testing.T) {
 		for _, operation := range operations {
 			t.Run(operation.name, func(t *testing.T) {
-				p := NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-					model.PermissionIdToken: model.PermissionWrite,
+				p := NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+					permission.PermissionIdToken: permission.PermissionWrite,
 				})
-				operation.expand(p, model.PermissionRead)
-				if got, exists := p.GetExplicit(model.PermissionIdToken); !exists || got != model.PermissionWrite {
+				operation.expand(p, permission.PermissionRead)
+				if got, exists := p.GetExplicit(permission.PermissionIdToken); !exists || got != permission.PermissionWrite {
 					t.Errorf("expected explicit id-token: write, got %q (exists=%v)", got, exists)
 				}
 			})
@@ -257,45 +257,45 @@ func TestPermissionsScopeExpansion(t *testing.T) {
 func TestPermissionsGet(t *testing.T) {
 	tests := []struct {
 		name        string
-		permissions *model.Permissions
-		scope       model.PermissionScope
-		wantLevel   model.PermissionLevel
+		permissions *permission.Permissions
+		scope       permission.PermissionScope
+		wantLevel   permission.PermissionLevel
 		wantExists  bool
 	}{
 		{
 			name:        "read-all shorthand",
 			permissions: NewReadAll(),
-			scope:       model.PermissionContents,
-			wantLevel:   model.PermissionRead,
+			scope:       permission.PermissionContents,
+			wantLevel:   permission.PermissionRead,
 			wantExists:  true,
 		},
 		{
 			name:        "write-all shorthand",
 			permissions: NewWriteAll(),
-			scope:       model.PermissionIssues,
-			wantLevel:   model.PermissionWrite,
+			scope:       permission.PermissionIssues,
+			wantLevel:   permission.PermissionWrite,
 			wantExists:  true,
 		},
 		{
 			name:        "none shorthand",
 			permissions: NewNone(),
-			scope:       model.PermissionContents,
-			wantLevel:   model.PermissionNone,
+			scope:       permission.PermissionContents,
+			wantLevel:   permission.PermissionNone,
 			wantExists:  true,
 		},
 		{
 			name: "specific permission",
-			permissions: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents: model.PermissionRead,
+			permissions: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents: permission.PermissionRead,
 			}),
-			scope:      model.PermissionContents,
-			wantLevel:  model.PermissionRead,
+			scope:      permission.PermissionContents,
+			wantLevel:  permission.PermissionRead,
 			wantExists: true,
 		},
 		{
 			name:        "non-existent permission",
 			permissions: New(),
-			scope:       model.PermissionContents,
+			scope:       permission.PermissionContents,
 			wantLevel:   "",
 			wantExists:  false,
 		},
@@ -317,103 +317,103 @@ func TestPermissionsGet(t *testing.T) {
 func TestPermissionsMerge(t *testing.T) {
 	tests := []struct {
 		name   string
-		base   *model.Permissions
-		merge  *model.Permissions
-		want   map[model.PermissionScope]model.PermissionLevel
+		base   *permission.Permissions
+		merge  *permission.Permissions
+		want   map[permission.PermissionScope]permission.PermissionLevel
 		wantSH string
 	}{
 		// Map-to-Map merges
 		{
 			name:  "merge two maps - write overrides read",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite},
 		},
 		{
 			name:  "merge two maps - read doesn't override write",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite},
 		},
 		{
 			name:  "merge two maps - different scopes",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite}),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents: model.PermissionRead,
-				model.PermissionIssues:   model.PermissionWrite,
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite}),
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents: permission.PermissionRead,
+				permission.PermissionIssues:   permission.PermissionWrite,
 			},
 		},
 		{
 			name: "merge two maps - multiple scopes with conflicts",
-			base: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:     model.PermissionRead,
-				model.PermissionIssues:       model.PermissionWrite,
-				model.PermissionPullRequests: model.PermissionRead,
+			base: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:     permission.PermissionRead,
+				permission.PermissionIssues:       permission.PermissionWrite,
+				permission.PermissionPullRequests: permission.PermissionRead,
 			}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:    model.PermissionWrite,
-				model.PermissionIssues:      model.PermissionRead,
-				model.PermissionDiscussions: model.PermissionWrite,
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:    permission.PermissionWrite,
+				permission.PermissionIssues:      permission.PermissionRead,
+				permission.PermissionDiscussions: permission.PermissionWrite,
 			}),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:     model.PermissionWrite, // write wins
-				model.PermissionIssues:       model.PermissionWrite, // write preserved
-				model.PermissionPullRequests: model.PermissionRead,  // kept from base
-				model.PermissionDiscussions:  model.PermissionWrite, // added from merge
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:     permission.PermissionWrite, // write wins
+				permission.PermissionIssues:       permission.PermissionWrite, // write preserved
+				permission.PermissionPullRequests: permission.PermissionRead,  // kept from base
+				permission.PermissionDiscussions:  permission.PermissionWrite, // added from merge
 			},
 		},
 		{
 			name:  "merge two maps - none overrides read",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionNone}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionNone}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead},
 		},
 		{
 			name:  "merge two maps - none overrides none",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionNone}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionNone}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionNone},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionNone}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionNone}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionNone},
 		},
 		{
 			name:  "merge two maps - write overrides none",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionNone}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionNone}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite},
 		},
 		{
 			name: "merge two maps - all permission scopes",
-			base: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionActions:     model.PermissionRead,
-				model.PermissionChecks:      model.PermissionRead,
-				model.PermissionContents:    model.PermissionRead,
-				model.PermissionDeployments: model.PermissionRead,
-				model.PermissionDiscussions: model.PermissionRead,
-				model.PermissionIssues:      model.PermissionRead,
-				model.PermissionPackages:    model.PermissionRead,
+			base: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionActions:     permission.PermissionRead,
+				permission.PermissionChecks:      permission.PermissionRead,
+				permission.PermissionContents:    permission.PermissionRead,
+				permission.PermissionDeployments: permission.PermissionRead,
+				permission.PermissionDiscussions: permission.PermissionRead,
+				permission.PermissionIssues:      permission.PermissionRead,
+				permission.PermissionPackages:    permission.PermissionRead,
 			}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionPages:          model.PermissionWrite,
-				model.PermissionPullRequests:   model.PermissionWrite,
-				model.PermissionRepositoryProj: model.PermissionWrite,
-				model.PermissionSecurityEvents: model.PermissionWrite,
-				model.PermissionStatuses:       model.PermissionWrite,
-				model.PermissionModels:         model.PermissionWrite,
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionPages:          permission.PermissionWrite,
+				permission.PermissionPullRequests:   permission.PermissionWrite,
+				permission.PermissionRepositoryProj: permission.PermissionWrite,
+				permission.PermissionSecurityEvents: permission.PermissionWrite,
+				permission.PermissionStatuses:       permission.PermissionWrite,
+				permission.PermissionModels:         permission.PermissionWrite,
 			}),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionActions:        model.PermissionRead,
-				model.PermissionChecks:         model.PermissionRead,
-				model.PermissionContents:       model.PermissionRead,
-				model.PermissionDeployments:    model.PermissionRead,
-				model.PermissionDiscussions:    model.PermissionRead,
-				model.PermissionIssues:         model.PermissionRead,
-				model.PermissionPackages:       model.PermissionRead,
-				model.PermissionPages:          model.PermissionWrite,
-				model.PermissionPullRequests:   model.PermissionWrite,
-				model.PermissionRepositoryProj: model.PermissionWrite,
-				model.PermissionSecurityEvents: model.PermissionWrite,
-				model.PermissionStatuses:       model.PermissionWrite,
-				model.PermissionModels:         model.PermissionWrite,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionActions:        permission.PermissionRead,
+				permission.PermissionChecks:         permission.PermissionRead,
+				permission.PermissionContents:       permission.PermissionRead,
+				permission.PermissionDeployments:    permission.PermissionRead,
+				permission.PermissionDiscussions:    permission.PermissionRead,
+				permission.PermissionIssues:         permission.PermissionRead,
+				permission.PermissionPackages:       permission.PermissionRead,
+				permission.PermissionPages:          permission.PermissionWrite,
+				permission.PermissionPullRequests:   permission.PermissionWrite,
+				permission.PermissionRepositoryProj: permission.PermissionWrite,
+				permission.PermissionSecurityEvents: permission.PermissionWrite,
+				permission.PermissionStatuses:       permission.PermissionWrite,
+				permission.PermissionModels:         permission.PermissionWrite,
 			},
 		},
 
@@ -512,158 +512,158 @@ func TestPermissionsMerge(t *testing.T) {
 		// Shorthand-to-Map merges
 		{
 			name:  "merge read-all shorthand into map - adds all missing scopes as read",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite}),
 			merge: NewReadAll(),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:            model.PermissionWrite, // preserved
-				model.PermissionActions:             model.PermissionRead,  // added
-				model.PermissionAttestations:        model.PermissionRead,
-				model.PermissionChecks:              model.PermissionRead,
-				model.PermissionCodeQuality:         model.PermissionRead,
-				model.PermissionDeployments:         model.PermissionRead,
-				model.PermissionDiscussions:         model.PermissionRead,
-				model.PermissionDrives:              model.PermissionRead,
-				model.PermissionIssues:              model.PermissionRead,
-				model.PermissionMetadata:            model.PermissionRead,
-				model.PermissionPackages:            model.PermissionRead,
-				model.PermissionPages:               model.PermissionRead,
-				model.PermissionPullRequests:        model.PermissionRead,
-				model.PermissionRepositoryProj:      model.PermissionRead,
-				model.PermissionSecurityEvents:      model.PermissionRead,
-				model.PermissionStatuses:            model.PermissionRead,
-				model.PermissionModels:              model.PermissionRead,
-				model.PermissionVulnerabilityAlerts: model.PermissionRead,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:            permission.PermissionWrite, // preserved
+				permission.PermissionActions:             permission.PermissionRead,  // added
+				permission.PermissionAttestations:        permission.PermissionRead,
+				permission.PermissionChecks:              permission.PermissionRead,
+				permission.PermissionCodeQuality:         permission.PermissionRead,
+				permission.PermissionDeployments:         permission.PermissionRead,
+				permission.PermissionDiscussions:         permission.PermissionRead,
+				permission.PermissionDrives:              permission.PermissionRead,
+				permission.PermissionIssues:              permission.PermissionRead,
+				permission.PermissionMetadata:            permission.PermissionRead,
+				permission.PermissionPackages:            permission.PermissionRead,
+				permission.PermissionPages:               permission.PermissionRead,
+				permission.PermissionPullRequests:        permission.PermissionRead,
+				permission.PermissionRepositoryProj:      permission.PermissionRead,
+				permission.PermissionSecurityEvents:      permission.PermissionRead,
+				permission.PermissionStatuses:            permission.PermissionRead,
+				permission.PermissionModels:              permission.PermissionRead,
+				permission.PermissionVulnerabilityAlerts: permission.PermissionRead,
 				// Note: id-token is NOT included because it doesn't support read level
 				// Note: organization-projects is NOT included because it's a GitHub App-only scope
 			},
 		},
 		{
 			name:  "merge write-all shorthand into map - adds all missing scopes as write",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
 			merge: NewWriteAll(),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:            model.PermissionRead, // preserved (not overwritten)
-				model.PermissionActions:             model.PermissionWrite,
-				model.PermissionAttestations:        model.PermissionWrite,
-				model.PermissionChecks:              model.PermissionWrite,
-				model.PermissionCodeQuality:         model.PermissionWrite,
-				model.PermissionDeployments:         model.PermissionWrite,
-				model.PermissionDiscussions:         model.PermissionWrite,
-				model.PermissionDrives:              model.PermissionWrite,
-				model.PermissionIdToken:             model.PermissionWrite, // id-token supports write
-				model.PermissionIssues:              model.PermissionWrite,
-				model.PermissionMetadata:            model.PermissionWrite,
-				model.PermissionPackages:            model.PermissionWrite,
-				model.PermissionPages:               model.PermissionWrite,
-				model.PermissionPullRequests:        model.PermissionWrite,
-				model.PermissionRepositoryProj:      model.PermissionWrite,
-				model.PermissionSecurityEvents:      model.PermissionWrite,
-				model.PermissionStatuses:            model.PermissionWrite,
-				model.PermissionModels:              model.PermissionWrite,
-				model.PermissionVulnerabilityAlerts: model.PermissionWrite,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:            permission.PermissionRead, // preserved (not overwritten)
+				permission.PermissionActions:             permission.PermissionWrite,
+				permission.PermissionAttestations:        permission.PermissionWrite,
+				permission.PermissionChecks:              permission.PermissionWrite,
+				permission.PermissionCodeQuality:         permission.PermissionWrite,
+				permission.PermissionDeployments:         permission.PermissionWrite,
+				permission.PermissionDiscussions:         permission.PermissionWrite,
+				permission.PermissionDrives:              permission.PermissionWrite,
+				permission.PermissionIdToken:             permission.PermissionWrite, // id-token supports write
+				permission.PermissionIssues:              permission.PermissionWrite,
+				permission.PermissionMetadata:            permission.PermissionWrite,
+				permission.PermissionPackages:            permission.PermissionWrite,
+				permission.PermissionPages:               permission.PermissionWrite,
+				permission.PermissionPullRequests:        permission.PermissionWrite,
+				permission.PermissionRepositoryProj:      permission.PermissionWrite,
+				permission.PermissionSecurityEvents:      permission.PermissionWrite,
+				permission.PermissionStatuses:            permission.PermissionWrite,
+				permission.PermissionModels:              permission.PermissionWrite,
+				permission.PermissionVulnerabilityAlerts: permission.PermissionWrite,
 				// Note: organization-projects is NOT included because it's a GitHub App-only scope
 			},
 		},
 		{
 			name:  "merge read shorthand into map - adds all missing scopes as read",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionWrite}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionWrite}),
 			merge: NewReadAll(),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:            model.PermissionWrite,
-				model.PermissionActions:             model.PermissionRead,
-				model.PermissionAttestations:        model.PermissionRead,
-				model.PermissionChecks:              model.PermissionRead,
-				model.PermissionCodeQuality:         model.PermissionRead,
-				model.PermissionDeployments:         model.PermissionRead,
-				model.PermissionDiscussions:         model.PermissionRead,
-				model.PermissionDrives:              model.PermissionRead,
-				model.PermissionIssues:              model.PermissionRead,
-				model.PermissionMetadata:            model.PermissionRead,
-				model.PermissionPackages:            model.PermissionRead,
-				model.PermissionPages:               model.PermissionRead,
-				model.PermissionPullRequests:        model.PermissionRead,
-				model.PermissionRepositoryProj:      model.PermissionRead,
-				model.PermissionSecurityEvents:      model.PermissionRead,
-				model.PermissionStatuses:            model.PermissionRead,
-				model.PermissionModels:              model.PermissionRead,
-				model.PermissionVulnerabilityAlerts: model.PermissionRead,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:            permission.PermissionWrite,
+				permission.PermissionActions:             permission.PermissionRead,
+				permission.PermissionAttestations:        permission.PermissionRead,
+				permission.PermissionChecks:              permission.PermissionRead,
+				permission.PermissionCodeQuality:         permission.PermissionRead,
+				permission.PermissionDeployments:         permission.PermissionRead,
+				permission.PermissionDiscussions:         permission.PermissionRead,
+				permission.PermissionDrives:              permission.PermissionRead,
+				permission.PermissionIssues:              permission.PermissionRead,
+				permission.PermissionMetadata:            permission.PermissionRead,
+				permission.PermissionPackages:            permission.PermissionRead,
+				permission.PermissionPages:               permission.PermissionRead,
+				permission.PermissionPullRequests:        permission.PermissionRead,
+				permission.PermissionRepositoryProj:      permission.PermissionRead,
+				permission.PermissionSecurityEvents:      permission.PermissionRead,
+				permission.PermissionStatuses:            permission.PermissionRead,
+				permission.PermissionModels:              permission.PermissionRead,
+				permission.PermissionVulnerabilityAlerts: permission.PermissionRead,
 				// Note: id-token is NOT included because it doesn't support read level
 				// Note: organization-projects is NOT included because it's a GitHub App-only scope
 			},
 		},
 		{
 			name:  "merge write shorthand into map - adds all missing scopes as write",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}),
 			merge: NewWriteAll(),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionIssues:              model.PermissionRead,
-				model.PermissionActions:             model.PermissionWrite,
-				model.PermissionAttestations:        model.PermissionWrite,
-				model.PermissionChecks:              model.PermissionWrite,
-				model.PermissionCodeQuality:         model.PermissionWrite,
-				model.PermissionContents:            model.PermissionWrite,
-				model.PermissionDeployments:         model.PermissionWrite,
-				model.PermissionDiscussions:         model.PermissionWrite,
-				model.PermissionDrives:              model.PermissionWrite,
-				model.PermissionIdToken:             model.PermissionWrite, // id-token supports write
-				model.PermissionMetadata:            model.PermissionWrite,
-				model.PermissionPackages:            model.PermissionWrite,
-				model.PermissionPages:               model.PermissionWrite,
-				model.PermissionPullRequests:        model.PermissionWrite,
-				model.PermissionRepositoryProj:      model.PermissionWrite,
-				model.PermissionSecurityEvents:      model.PermissionWrite,
-				model.PermissionStatuses:            model.PermissionWrite,
-				model.PermissionModels:              model.PermissionWrite,
-				model.PermissionVulnerabilityAlerts: model.PermissionWrite,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionIssues:              permission.PermissionRead,
+				permission.PermissionActions:             permission.PermissionWrite,
+				permission.PermissionAttestations:        permission.PermissionWrite,
+				permission.PermissionChecks:              permission.PermissionWrite,
+				permission.PermissionCodeQuality:         permission.PermissionWrite,
+				permission.PermissionContents:            permission.PermissionWrite,
+				permission.PermissionDeployments:         permission.PermissionWrite,
+				permission.PermissionDiscussions:         permission.PermissionWrite,
+				permission.PermissionDrives:              permission.PermissionWrite,
+				permission.PermissionIdToken:             permission.PermissionWrite, // id-token supports write
+				permission.PermissionMetadata:            permission.PermissionWrite,
+				permission.PermissionPackages:            permission.PermissionWrite,
+				permission.PermissionPages:               permission.PermissionWrite,
+				permission.PermissionPullRequests:        permission.PermissionWrite,
+				permission.PermissionRepositoryProj:      permission.PermissionWrite,
+				permission.PermissionSecurityEvents:      permission.PermissionWrite,
+				permission.PermissionStatuses:            permission.PermissionWrite,
+				permission.PermissionModels:              permission.PermissionWrite,
+				permission.PermissionVulnerabilityAlerts: permission.PermissionWrite,
 			},
 		},
 		{
 			name:  "merge none shorthand into map - no change",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
 			merge: NewNone(),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead},
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead},
 		},
 
 		// Map-to-Shorthand merges (shorthand converts to map)
 		{
 			name:  "merge map into read-all shorthand - shorthand cleared, map created",
 			base:  NewReadAll(),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite},
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite},
 		},
 		{
 			name:  "merge map into write-all shorthand - shorthand cleared, map created",
 			base:  NewWriteAll(),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead},
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead},
 		},
 		{
 			name:  "merge map into none shorthand - shorthand cleared, map created",
 			base:  NewNone(),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite},
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite},
 		},
 		{
 			name: "merge complex map into read shorthand",
 			base: NewReadAll(),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:     model.PermissionWrite,
-				model.PermissionIssues:       model.PermissionRead,
-				model.PermissionPullRequests: model.PermissionWrite,
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:     permission.PermissionWrite,
+				permission.PermissionIssues:       permission.PermissionRead,
+				permission.PermissionPullRequests: permission.PermissionWrite,
 			}),
-			want: map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents:     model.PermissionWrite,
-				model.PermissionIssues:       model.PermissionRead,
-				model.PermissionPullRequests: model.PermissionWrite,
+			want: map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents:     permission.PermissionWrite,
+				permission.PermissionIssues:       permission.PermissionRead,
+				permission.PermissionPullRequests: permission.PermissionWrite,
 			},
 		},
 
 		// Nil and edge cases
 		{
 			name:  "merge nil into map - no change",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
 			merge: nil,
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead},
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead},
 		},
 		{
 			name:   "merge nil into shorthand - no change",
@@ -673,15 +673,15 @@ func TestPermissionsMerge(t *testing.T) {
 		},
 		{
 			name:  "merge empty map into map - no change",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionContents: model.PermissionRead},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionContents: permission.PermissionRead},
 		},
 		{
 			name:  "merge map into empty map - scopes added",
-			base:  NewFromMap(map[model.PermissionScope]model.PermissionLevel{}),
-			merge: NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite}),
-			want:  map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionWrite},
+			base:  NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{}),
+			merge: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite}),
+			want:  map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionWrite},
 		},
 	}
 
@@ -717,52 +717,52 @@ func TestPermissionsMerge(t *testing.T) {
 func TestPermissions_AllRead(t *testing.T) {
 	tests := []struct {
 		name     string
-		perms    *model.Permissions
-		scope    model.PermissionScope
-		expected model.PermissionLevel
+		perms    *permission.Permissions
+		scope    permission.PermissionScope
+		expected permission.PermissionLevel
 		exists   bool
 	}{
 		{
 			name:     "all: read returns read for contents",
 			perms:    NewAllRead(),
-			scope:    model.PermissionContents,
-			expected: model.PermissionRead,
+			scope:    permission.PermissionContents,
+			expected: permission.PermissionRead,
 			exists:   true,
 		},
 		{
 			name:     "all: read returns read for issues",
 			perms:    NewAllRead(),
-			scope:    model.PermissionIssues,
-			expected: model.PermissionRead,
+			scope:    permission.PermissionIssues,
+			expected: permission.PermissionRead,
 			exists:   true,
 		},
 		{
 			name: "all: read with explicit override",
-			perms: func() *model.Permissions {
+			perms: func() *permission.Permissions {
 				p := NewAllRead()
-				p.Set(model.PermissionContents, model.PermissionWrite)
+				p.Set(permission.PermissionContents, permission.PermissionWrite)
 				return p
 			}(),
-			scope:    model.PermissionContents,
-			expected: model.PermissionWrite,
+			scope:    permission.PermissionContents,
+			expected: permission.PermissionWrite,
 			exists:   true,
 		},
 		{
 			name:     "all: read does not include id-token (not supported at read level)",
 			perms:    NewAllRead(),
-			scope:    model.PermissionIdToken,
+			scope:    permission.PermissionIdToken,
 			expected: "",    // Should be empty since the permission doesn't exist
 			exists:   false, // Should not exist because id-token doesn't support read
 		},
 		{
 			name: "all: read with explicit id-token: write override",
-			perms: func() *model.Permissions {
+			perms: func() *permission.Permissions {
 				p := NewAllRead()
-				p.Set(model.PermissionIdToken, model.PermissionWrite)
+				p.Set(permission.PermissionIdToken, permission.PermissionWrite)
 				return p
 			}(),
-			scope:    model.PermissionIdToken,
-			expected: model.PermissionWrite,
+			scope:    permission.PermissionIdToken,
+			expected: permission.PermissionWrite,
 			exists:   true,
 		},
 	}
@@ -878,7 +878,7 @@ func TestFilterJobLevelPermissions(t *testing.T) {
 func TestPermissions_HasContentsReadAccess(t *testing.T) {
 	tests := []struct {
 		name     string
-		perms    *model.Permissions
+		perms    *permission.Permissions
 		expected bool
 	}{
 		{
@@ -918,15 +918,15 @@ func TestPermissions_HasContentsReadAccess(t *testing.T) {
 		},
 		{
 			name: "no contents permission denies access",
-			perms: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionIssues: model.PermissionWrite,
+			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionIssues: permission.PermissionWrite,
 			}),
 			expected: false,
 		},
 		{
 			name: "contents: none denies access",
-			perms: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionContents: model.PermissionNone,
+			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionContents: permission.PermissionNone,
 			}),
 			expected: false,
 		},
@@ -937,19 +937,19 @@ func TestPermissions_HasContentsReadAccess(t *testing.T) {
 		},
 		{
 			name: "all: write grants contents read (write implies read)",
-			perms: func() *model.Permissions {
+			perms: func() *permission.Permissions {
 				p := New()
 				p.HasAll = true
-				p.AllLevel = model.PermissionWrite
+				p.AllLevel = permission.PermissionWrite
 				return p
 			}(),
 			expected: true,
 		},
 		{
 			name: "all: read with explicit contents: none denies access",
-			perms: func() *model.Permissions {
+			perms: func() *permission.Permissions {
 				p := NewAllRead()
-				p.Set(model.PermissionContents, model.PermissionNone)
+				p.Set(permission.PermissionContents, permission.PermissionNone)
 				return p
 			}(),
 			expected: false,
@@ -969,7 +969,7 @@ func TestPermissions_HasContentsReadAccess(t *testing.T) {
 func TestPermissions_HasCopilotRequestsWrite(t *testing.T) {
 	tests := []struct {
 		name     string
-		perms    *model.Permissions
+		perms    *permission.Permissions
 		expected bool
 	}{
 		{
@@ -989,25 +989,25 @@ func TestPermissions_HasCopilotRequestsWrite(t *testing.T) {
 		},
 		{
 			name: "explicit copilot requests write grants access",
-			perms: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionCopilotRequests: model.PermissionWrite,
+			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionCopilotRequests: permission.PermissionWrite,
 			}),
 			expected: true,
 		},
 		{
 			name: "explicit copilot requests none denies access",
-			perms: NewFromMap(map[model.PermissionScope]model.PermissionLevel{
-				model.PermissionCopilotRequests: model.PermissionNone,
+			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
+				permission.PermissionCopilotRequests: permission.PermissionNone,
 			}),
 			expected: false,
 		},
 		{
 			name: "all write with explicit copilot requests none denies access",
-			perms: func() *model.Permissions {
+			perms: func() *permission.Permissions {
 				p := New()
 				p.HasAll = true
-				p.AllLevel = model.PermissionWrite
-				p.Set(model.PermissionCopilotRequests, model.PermissionNone)
+				p.AllLevel = permission.PermissionWrite
+				p.Set(permission.PermissionCopilotRequests, permission.PermissionNone)
 				return p
 			}(),
 			expected: false,
@@ -1030,10 +1030,10 @@ func TestPermissions_Clone(t *testing.T) {
 		clone := original.Clone()
 
 		// Mutate the clone
-		clone.Set(model.PermissionIssues, model.PermissionWrite)
+		clone.Set(permission.PermissionIssues, permission.PermissionWrite)
 
 		// Original must be unchanged
-		if _, exists := original.Permissions[model.PermissionIssues]; exists {
+		if _, exists := original.Permissions[permission.PermissionIssues]; exists {
 			t.Error("Clone.Set() mutated the original Permissions object")
 		}
 	})
@@ -1054,7 +1054,7 @@ func TestPermissions_Clone(t *testing.T) {
 	})
 
 	t.Run("clone of nil returns empty permissions", func(t *testing.T) {
-		var p *model.Permissions
+		var p *permission.Permissions
 		clone := p.Clone()
 		if clone == nil {
 			t.Fatal("Clone of nil should return non-nil empty Permissions")
@@ -1067,7 +1067,7 @@ func TestPermissions_Clone(t *testing.T) {
 	t.Run("clone of all:read preserves hasAll flag", func(t *testing.T) {
 		original := NewAllRead()
 		clone := original.Clone()
-		if !clone.HasAll || clone.AllLevel != model.PermissionRead {
+		if !clone.HasAll || clone.AllLevel != permission.PermissionRead {
 			t.Errorf("Clone of all:read did not preserve hasAll/allLevel: hasAll=%v allLevel=%q", clone.HasAll, clone.AllLevel)
 		}
 	})
@@ -1079,8 +1079,8 @@ func TestPermissions_Clone(t *testing.T) {
 // is added when the existing permissions block does not include it.
 func TestMergeInferredPermissions_AddsNewScope(t *testing.T) {
 	existing := NewContentsRead()
-	inferred := map[model.PermissionScope]model.PermissionLevel{
-		model.PermissionPullRequests: model.PermissionRead,
+	inferred := map[permission.PermissionScope]permission.PermissionLevel{
+		permission.PermissionPullRequests: permission.PermissionRead,
 	}
 	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()
@@ -1091,9 +1091,9 @@ func TestMergeInferredPermissions_AddsNewScope(t *testing.T) {
 // TestMergeInferredPermissions_DoesNotOverride verifies that an explicitly
 // declared scope is never overridden by inferred values.
 func TestMergeInferredPermissions_DoesNotOverride(t *testing.T) {
-	existing := NewFromMap(map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead})
-	inferred := map[model.PermissionScope]model.PermissionLevel{
-		model.PermissionPullRequests: model.PermissionWrite,
+	existing := NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead})
+	inferred := map[permission.PermissionScope]permission.PermissionLevel{
+		permission.PermissionPullRequests: permission.PermissionWrite,
 	}
 	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()
@@ -1104,8 +1104,8 @@ func TestMergeInferredPermissions_DoesNotOverride(t *testing.T) {
 // TestMergeInferredPermissions_EmptyInputUnchanged verifies that an empty
 // permissions block stays omitted (no implicit block is created).
 func TestMergeInferredPermissions_EmptyInputUnchanged(t *testing.T) {
-	inferred := map[model.PermissionScope]model.PermissionLevel{
-		model.PermissionPullRequests: model.PermissionRead,
+	inferred := map[permission.PermissionScope]permission.PermissionLevel{
+		permission.PermissionPullRequests: permission.PermissionRead,
 	}
 	existing := New()
 	existing.MergeInferred(inferred)
@@ -1116,8 +1116,8 @@ func TestMergeInferredPermissions_EmptyInputUnchanged(t *testing.T) {
 // App-only scopes are not added to the job-level permissions block.
 func TestMergeInferredPermissions_SkipsAppOnlyScopes(t *testing.T) {
 	existing := NewContentsRead()
-	inferred := map[model.PermissionScope]model.PermissionLevel{
-		model.PermissionCodespaces: model.PermissionRead, // GitHub App-only
+	inferred := map[permission.PermissionScope]permission.PermissionLevel{
+		permission.PermissionCodespaces: permission.PermissionRead, // GitHub App-only
 	}
 	existing.MergeInferred(inferred)
 	result := existing.RenderToYAML()

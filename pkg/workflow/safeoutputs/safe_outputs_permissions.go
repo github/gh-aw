@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -99,11 +100,11 @@ func GetPushFallbackAsPullRequest(config *model.PushToPullRequestBranchConfig) b
 // permissions that are required by the configured safe outputs.
 // Handlers that are staged (globally or per-handler) only receive read
 // permissions needed for target lookups and filter validation before previews.
-func ComputePermissionsForSafeOutputs(safeOutputs *model.SafeOutputsConfig) *model.Permissions {
+func ComputePermissionsForSafeOutputs(safeOutputs *model.SafeOutputsConfig) *permission.Permissions {
 	return PermissionsForTarget(safeOutputs, false)
 }
 
-func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandlerApps bool) *model.Permissions { //nolint:largefunc // Permission aggregation is clearer as one sequential pass.
+func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandlerApps bool) *permission.Permissions { //nolint:largefunc // Permission aggregation is clearer as one sequential pass.
 	if safeOutputs == nil {
 		safeOutputsPermissionsLog.Print("No safe outputs configured, returning empty permissions")
 		return tokenperms.New()
@@ -113,16 +114,16 @@ func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandle
 	if len(safeOutputs.ClaimAdapters) > 0 && !TemplatableBoolIsTrue(safeOutputs.Staged) {
 		for _, adapter := range safeOutputs.ClaimAdapters {
 			if adapter != nil && adapter.EffectType == "github_rest" && adapter.Request != nil {
-				permissions.Set(model.PermissionScope(adapter.Request.Permission), model.PermissionWrite)
+				permissions.Set(permission.PermissionScope(adapter.Request.Permission), permission.PermissionWrite)
 			} else if adapter != nil && adapter.EffectType == "github_graphql" && adapter.GraphQL != nil {
-				permissions.Set(model.PermissionScope(adapter.GraphQL.Permission), model.PermissionWrite)
+				permissions.Set(permission.PermissionScope(adapter.GraphQL.Permission), permission.PermissionWrite)
 			} else if adapter != nil && adapter.EffectType == "git_tree" && adapter.GitTree != nil {
-				permissions.Set(model.PermissionContents, model.PermissionWrite)
+				permissions.Set(permission.PermissionContents, permission.PermissionWrite)
 				if adapter.GitTree.PullRequest {
-					permissions.Set(model.PermissionPullRequests, model.PermissionWrite)
+					permissions.Set(permission.PermissionPullRequests, permission.PermissionWrite)
 				}
 			} else {
-				permissions.Set(model.PermissionIssues, model.PermissionWrite)
+				permissions.Set(permission.PermissionIssues, permission.PermissionWrite)
 			}
 		}
 	}
@@ -140,8 +141,8 @@ func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandle
 		// Mention resolution fetches explicit comment targets through the Issues API,
 		// including when add-comment is configured for pull requests only. Add this
 		// only when the selected safe-output token does not already have Issues access.
-		if _, hasIssuesPermission := permissions.Get(model.PermissionIssues); !hasIssuesPermission {
-			permissions.Set(model.PermissionIssues, model.PermissionRead)
+		if _, hasIssuesPermission := permissions.Get(permission.PermissionIssues); !hasIssuesPermission {
+			permissions.Set(permission.PermissionIssues, permission.PermissionRead)
 		}
 	}
 
@@ -150,8 +151,8 @@ func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandle
 	permissions.Merge(ContinuationPermissions(safeOutputs, target))
 	if safeOutputs.WorkQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
-		if level, exists := permissions.Get(model.PermissionIssues); !exists || level == model.PermissionNone {
-			permissions.Set(model.PermissionIssues, model.PermissionRead)
+		if level, exists := permissions.Get(permission.PermissionIssues); !exists || level == permission.PermissionNone {
+			permissions.Set(permission.PermissionIssues, permission.PermissionRead)
 		}
 	}
 
@@ -165,10 +166,10 @@ func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandle
 		safeOutputsPermissionsLog.Print("id-token permission explicitly disabled (none)")
 	} else if safeOutputs.IDToken != nil && *safeOutputs.IDToken == "write" {
 		safeOutputsPermissionsLog.Print("id-token: write explicitly requested")
-		permissions.Set(model.PermissionIdToken, model.PermissionWrite)
+		permissions.Set(permission.PermissionIdToken, permission.PermissionWrite)
 	} else if StepsRequireIDToken(safeOutputs.Steps) || SafeOutputsAuthorizationNeedsOIDC(safeOutputs) {
 		safeOutputsPermissionsLog.Print("Auto-detected OIDC/vault action in steps; adding id-token: write")
-		permissions.Set(model.PermissionIdToken, model.PermissionWrite)
+		permissions.Set(permission.PermissionIdToken, permission.PermissionWrite)
 	}
 
 	// Auto-detect checkout actions in user-provided steps and add contents: read.
@@ -177,9 +178,9 @@ func PermissionsForTarget(safeOutputs *model.SafeOutputsConfig, excludePerHandle
 	// Only add contents: read when no contents permission is already present; a
 	// handler-derived contents: write must not be downgraded to read.
 	if stepsRequireContentsRead(safeOutputs.Steps) {
-		if _, exists := permissions.Get(model.PermissionContents); !exists {
+		if _, exists := permissions.Get(permission.PermissionContents); !exists {
 			safeOutputsPermissionsLog.Print("Auto-detected checkout action in steps; adding contents: read")
-			permissions.Set(model.PermissionContents, model.PermissionRead)
+			permissions.Set(permission.PermissionContents, permission.PermissionRead)
 		}
 	}
 

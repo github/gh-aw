@@ -4,12 +4,13 @@ import (
 	"iter"
 
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 )
 
 type HandlerGrant struct {
 	Key         string
 	App         *model.GitHubAppConfig
-	Permissions *model.Permissions
+	Permissions *permission.Permissions
 }
 
 // Catalog order is also the minting order for per-handler Apps.

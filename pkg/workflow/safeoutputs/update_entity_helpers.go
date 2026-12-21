@@ -77,6 +77,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 )
 
 var updateEntityHelpersLog = logger.New("workflow:update_entity_helpers")
@@ -110,7 +111,7 @@ type UpdateEntityJobParams struct {
 	JobName         string // e.g., "update_issue", "update_pull_request"
 	StepName        string // e.g., "Update Issue", "Update Pull Request"
 	ScriptGetter    func() string
-	PermissionsFunc func() *model.Permissions
+	PermissionsFunc func() *permission.Permissions
 	CustomEnvVars   []string                 // Type-specific environment variables
 	Outputs         map[string]string        // Type-specific outputs
 	Condition       conditions.ConditionNode // Job condition expression

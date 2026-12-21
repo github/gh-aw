@@ -6,19 +6,23 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 )
 
 var permissionsLog = logger.New("workflow:permissions")
 
 // TokenScopes returns the scopes expanded by read-all and write-all.
-func TokenScopes() []model.PermissionScope { return model.GetAllPermissionScopes() }
+func TokenScopes() []permission.PermissionScope { return permission.GetAllPermissionScopes() }
 
 // GitHubAppOnlyScopes returns the scopes that require a GitHub App token.
-func GitHubAppOnlyScopes() []model.PermissionScope { return model.GetAllGitHubAppOnlyScopes() }
+func GitHubAppOnlyScopes() []permission.PermissionScope {
+	return permission.GetAllGitHubAppOnlyScopes()
+}
 
 // IsGitHubAppOnlyScope reports whether scope requires a GitHub App token.
-func IsGitHubAppOnlyScope(scope model.PermissionScope) bool { return model.IsGitHubAppOnlyScope(scope) }
+func IsGitHubAppOnlyScope(scope permission.PermissionScope) bool {
+	return permission.IsGitHubAppOnlyScope(scope)
+}
 
 // ScopeNames returns the recognized scope names in diagnostic order.
 func ScopeNames() []string {
@@ -31,7 +35,7 @@ func ScopeNames() []string {
 		names = append(names, string(scope))
 	}
 	// copilot-requests must be recognized when explicit, but not granted by read-all.
-	return append(names, string(model.PermissionCopilotRequests))
+	return append(names, string(permission.PermissionCopilotRequests))
 }
 
 var validScopes = func() map[string]struct{} {
@@ -49,7 +53,7 @@ func IsValidScope(key string) bool {
 }
 
 // ParseScope returns the scope or an empty string for meta-keys and unknown names.
-func ParseScope(key string) model.PermissionScope {
+func ParseScope(key string) permission.PermissionScope {
 	if key == "all" {
 		return ""
 	}
@@ -57,10 +61,10 @@ func ParseScope(key string) model.PermissionScope {
 		permissionsLog.Printf("Unknown permission scope key: %s", key)
 		return ""
 	}
-	return model.PermissionScope(key)
+	return permission.PermissionScope(key)
 }
 
 // SortScopes sorts scopes alphabetically in place.
-func SortScopes(scopes []model.PermissionScope) {
+func SortScopes(scopes []permission.PermissionScope) {
 	slices.Sort(scopes)
 }

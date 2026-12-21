@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +19,7 @@ func TestDispatchPermissions(t *testing.T) {
 		},
 	}
 	require.Nil(t, DispatchPermissions(config, Job))
-	require.Equal(t, model.PermissionWrite, DispatchPermissions(config, SharedApp).Permissions[model.PermissionContents])
+	require.Equal(t, permission.PermissionWrite, DispatchPermissions(config, SharedApp).Permissions[permission.PermissionContents])
 	tool.GitHubApp = &model.GitHubAppConfig{}
 	require.Nil(t, DispatchPermissions(config, SharedApp))
 	require.Nil(t, DispatchPermissions(config, Job))

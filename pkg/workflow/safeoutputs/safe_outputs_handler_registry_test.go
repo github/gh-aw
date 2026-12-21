@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/stretchr/testify/require"
 )
 
@@ -153,7 +154,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	require.Equal(t, "dismiss-pull-request-review", h.Key)
 	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
-	require.Equal(t, map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}, perms.Permissions)
+	require.Equal(t, map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}, perms.Permissions)
 	runtime := dismissPullRequestReviewHandler.typed.build(cfg)
 	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }

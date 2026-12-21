@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -35,14 +36,14 @@ func (target GrantTarget) Includes(brokered, ownApp, explicitToken bool) bool {
 	}
 }
 
-func DispatchToolPermissions(config *model.SafeOutputsConfig, tool *model.DispatchRepositoryToolConfig, target GrantTarget) *model.Permissions {
+func DispatchToolPermissions(config *model.SafeOutputsConfig, tool *model.DispatchRepositoryToolConfig, target GrantTarget) *permission.Permissions {
 	if tool == nil || Staged(config.Staged, tool.Staged) || !target.Includes(config.TokenBroker, tool.GitHubApp != nil, tool.GitHubToken != "") {
 		return nil
 	}
 	return permissions.NewContentsWrite()
 }
 
-func DispatchPermissions(config *model.SafeOutputsConfig, target GrantTarget) *model.Permissions {
+func DispatchPermissions(config *model.SafeOutputsConfig, target GrantTarget) *permission.Permissions {
 	if config == nil || config.DispatchRepository == nil {
 		return nil
 	}
@@ -58,7 +59,7 @@ func DispatchPermissions(config *model.SafeOutputsConfig, target GrantTarget) *m
 // for a routed continuation: issues: write to open an approval Issue, actions: write to
 // dispatch a follow-up workflow. Queue successors use the ledger's existing grants.
 // Staged routes only preview and need no write.
-func ContinuationPermissions(safeOutputs *model.SafeOutputsConfig, target GrantTarget) *model.Permissions {
+func ContinuationPermissions(safeOutputs *model.SafeOutputsConfig, target GrantTarget) *permission.Permissions {
 	if safeOutputs == nil || target == HandlerApp {
 		return nil
 	}

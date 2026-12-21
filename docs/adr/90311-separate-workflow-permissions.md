@@ -24,4 +24,10 @@ Keeping the helpers in the compiler would avoid migrating callers but leave the 
 
 Tests of parsing and merging now run independently of the compiler. Go callers of the moved functions must import the new package. Existing type aliases still work, and workflows need no changes. When reading decoded frontmatter, omitting permissions and explicitly denying them with an empty map remain distinct.
 
+## Follow-up: shared permission values
+
+The aggregate model brings every workflow feature into parser tests. Use `pkg/workflow/model/permission` for levels, scopes, layouts and sets, including job filtering and rendering. The parser and its tests depend on these values directly. Activation overrides stay with parsing, and job construction stays with the compiler.
+
+Both `workflow` and `model` alias the shared types directly. Go requires separate constant declarations and four forwarding functions in `model` to preserve existing calls. Assignments and methods still work, but reflection reports the defining package `model/permission` rather than `model`. The serialized form is unchanged.
+
 Reviewed by the PR author.

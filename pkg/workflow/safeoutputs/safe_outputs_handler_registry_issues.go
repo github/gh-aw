@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -17,7 +18,7 @@ var createIssueHandler = staticSafeOutput[model.CreateIssuesConfig]{
 	repoTarget: func(c *model.CreateIssuesConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: fixedPermissions[model.CreateIssuesConfig](permissions.NewIssuesWrite, model.PermissionIssues),
+	permissions: fixedPermissions[model.CreateIssuesConfig](permissions.NewIssuesWrite, permission.PermissionIssues),
 	build: func(cfg *model.SafeOutputsConfig, c *model.CreateIssuesConfig) map[string]any {
 		builder := NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -88,7 +89,7 @@ var closeIssueHandler = staticSafeOutput[model.CloseIssuesConfig]{
 	parse:       (*safeOutputDecoder).parseCloseIssuesConfig,
 	constraints: closeIssueConstraints,
 	repoTarget:  (*model.CloseIssuesConfig).RepoTarget,
-	permissions: fixedPermissions[model.CloseIssuesConfig](permissions.NewIssuesWrite, model.PermissionIssues),
+	permissions: fixedPermissions[model.CloseIssuesConfig](permissions.NewIssuesWrite, permission.PermissionIssues),
 	build: func(_ *model.SafeOutputsConfig, c *model.CloseIssuesConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -115,7 +116,7 @@ var updateIssueHandler = staticSafeOutput[model.UpdateIssuesConfig]{
 	beforeMax:   func(c *model.UpdateIssuesConfig) error { return c.ArtifactSizeParseError },
 	constraints: updateIssueConstraints,
 	repoTarget:  (*model.UpdateIssuesConfig).RepoTarget,
-	permissions: func(c *model.UpdateIssuesConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.UpdateIssuesConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(len(c.RequiredLabels) > 0 || c.RequiredTitlePrefix != "")
 		}
@@ -157,7 +158,7 @@ var linkSubIssueHandler = staticSafeOutput[model.LinkSubIssueConfig]{
 	parse:       (*safeOutputDecoder).parseLinkSubIssueConfig,
 	constraints: linkSubIssueConstraints,
 	repoTarget:  (*model.LinkSubIssueConfig).RepoTarget,
-	permissions: fixedPermissions[model.LinkSubIssueConfig](permissions.NewIssuesWrite, model.PermissionIssues),
+	permissions: fixedPermissions[model.LinkSubIssueConfig](permissions.NewIssuesWrite, permission.PermissionIssues),
 	build: func(_ *model.SafeOutputsConfig, c *model.LinkSubIssueConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -181,7 +182,7 @@ var setIssueStatusHandler = staticSafeOutput[model.SetIssueStatusConfig]{
 	parse:       (*safeOutputDecoder).parseSetIssueStatusConfig,
 	constraints: setIssueStatusConstraints,
 	repoTarget:  (*model.SetIssueStatusConfig).RepoTarget,
-	permissions: fixedPermissions[model.SetIssueStatusConfig](permissions.NewIssuesWrite, model.PermissionIssues),
+	permissions: fixedPermissions[model.SetIssueStatusConfig](permissions.NewIssuesWrite, permission.PermissionIssues),
 	build: func(cfg *model.SafeOutputsConfig, c *model.SetIssueStatusConfig) map[string]any {
 		builder := NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -254,7 +255,7 @@ var addLabelsHandler = staticSafeOutput[model.AddLabelsConfig]{
 	parse:       (*safeOutputDecoder).parseAddLabelsConfig,
 	constraints: addLabelsConstraints,
 	repoTarget:  (*model.AddLabelsConfig).RepoTarget,
-	permissions: func(c *model.AddLabelsConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.AddLabelsConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(c.HasIssueFilters())
 		}
@@ -286,7 +287,7 @@ var removeLabelsHandler = staticSafeOutput[model.RemoveLabelsConfig]{
 	parse:       (*safeOutputDecoder).parseRemoveLabelsConfig,
 	constraints: removeLabelsConstraints,
 	repoTarget:  (*model.RemoveLabelsConfig).RepoTarget,
-	permissions: func(c *model.RemoveLabelsConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.RemoveLabelsConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(c.HasIssueFilters())
 		}
@@ -316,7 +317,7 @@ var replaceLabelHandler = staticSafeOutput[model.ReplaceLabelConfig]{
 	managerOptional: true,
 	constraints:     replaceLabelConstraints,
 	repoTarget:      (*model.ReplaceLabelConfig).RepoTarget,
-	permissions:     fixedPermissions[model.ReplaceLabelConfig](permissions.NewIssuesWritePRWrite, model.PermissionIssues),
+	permissions:     fixedPermissions[model.ReplaceLabelConfig](permissions.NewIssuesWritePRWrite, permission.PermissionIssues),
 	build: func(_ *model.SafeOutputsConfig, c *model.ReplaceLabelConfig) map[string]any {
 		transitions := make([]map[string]string, 0, len(c.AllowedTransitions))
 		for _, t := range c.AllowedTransitions {
@@ -348,7 +349,7 @@ var assignMilestoneHandler = staticSafeOutput[model.AssignMilestoneConfig]{
 	outputs:         map[string]string{"assign_milestone_milestone_assigned": "milestone_assigned"},
 	constraints:     assignMilestoneConstraints,
 	repoTarget:      (*model.AssignMilestoneConfig).RepoTarget,
-	permissions:     fixedPermissions[model.AssignMilestoneConfig](permissions.NewIssuesWrite, model.PermissionIssues),
+	permissions:     fixedPermissions[model.AssignMilestoneConfig](permissions.NewIssuesWrite, permission.PermissionIssues),
 	build: func(_ *model.SafeOutputsConfig, c *model.AssignMilestoneConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,39 +16,39 @@ import (
 func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 	handlers := []struct {
 		key         string
-		unfiltered  map[model.PermissionScope]model.PermissionLevel
-		filterScope model.PermissionScope
+		unfiltered  map[permission.PermissionScope]permission.PermissionLevel
+		filterScope permission.PermissionScope
 	}{
-		{key: "add-labels", filterScope: model.PermissionIssues},
-		{key: "remove-labels", filterScope: model.PermissionIssues},
-		{key: "update-issue", filterScope: model.PermissionIssues},
-		{key: "update-pull-request", filterScope: model.PermissionIssues},
-		{key: "assign-to-agent", filterScope: model.PermissionIssues},
-		{key: "assign-to-user", filterScope: model.PermissionIssues},
-		{key: "unassign-from-user", filterScope: model.PermissionIssues},
-		{key: "assign-milestone", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
-		{key: "add-reviewer", filterScope: model.PermissionIssues},
-		{key: "create-pull-request-review-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "reply-to-pull-request-review-comment", filterScope: model.PermissionIssues},
-		{key: "dismiss-pull-request-review", filterScope: model.PermissionIssues},
-		{key: "submit-pull-request-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "set-issue-type", filterScope: model.PermissionIssues},
-		{key: "set-issue-status", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
-		{key: "set-issue-field", filterScope: model.PermissionIssues},
-		{key: "close-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
-		{key: "link-sub-issue", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
-		{key: "replace-label", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}},
-		{key: "close-pull-request", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}},
-		{key: "close-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionDiscussions: model.PermissionRead}},
-		{key: "create-discussion", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionDiscussions: model.PermissionRead}},
-		{key: "create-project-status-update", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionOrganizationProj: model.PermissionRead}},
-		{key: "add-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "hide-comment", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionIssues: model.PermissionRead, model.PermissionPullRequests: model.PermissionRead}},
-		{key: "resolve-pull-request-review-thread", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
-		{key: "mark-pull-request-as-ready-for-review", unfiltered: map[model.PermissionScope]model.PermissionLevel{model.PermissionPullRequests: model.PermissionRead}, filterScope: model.PermissionIssues},
+		{key: "add-labels", filterScope: permission.PermissionIssues},
+		{key: "remove-labels", filterScope: permission.PermissionIssues},
+		{key: "update-issue", filterScope: permission.PermissionIssues},
+		{key: "update-pull-request", filterScope: permission.PermissionIssues},
+		{key: "assign-to-agent", filterScope: permission.PermissionIssues},
+		{key: "assign-to-user", filterScope: permission.PermissionIssues},
+		{key: "unassign-from-user", filterScope: permission.PermissionIssues},
+		{key: "assign-milestone", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}},
+		{key: "add-reviewer", filterScope: permission.PermissionIssues},
+		{key: "create-pull-request-review-comment", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead}, filterScope: permission.PermissionIssues},
+		{key: "reply-to-pull-request-review-comment", filterScope: permission.PermissionIssues},
+		{key: "dismiss-pull-request-review", filterScope: permission.PermissionIssues},
+		{key: "submit-pull-request-review", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead}, filterScope: permission.PermissionIssues},
+		{key: "set-issue-type", filterScope: permission.PermissionIssues},
+		{key: "set-issue-status", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}},
+		{key: "set-issue-field", filterScope: permission.PermissionIssues},
+		{key: "close-issue", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}},
+		{key: "link-sub-issue", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}},
+		{key: "replace-label", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}},
+		{key: "close-pull-request", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead}},
+		{key: "close-discussion", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionDiscussions: permission.PermissionRead}},
+		{key: "create-discussion", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionDiscussions: permission.PermissionRead}},
+		{key: "create-project-status-update", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionOrganizationProj: permission.PermissionRead}},
+		{key: "add-comment", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead}, filterScope: permission.PermissionIssues},
+		{key: "hide-comment", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionIssues: permission.PermissionRead, permission.PermissionPullRequests: permission.PermissionRead}},
+		{key: "resolve-pull-request-review-thread", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead}, filterScope: permission.PermissionIssues},
+		{key: "mark-pull-request-as-ready-for-review", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{permission.PermissionPullRequests: permission.PermissionRead}, filterScope: permission.PermissionIssues},
 		{key: "approve-workflow-run"},
-		{key: "merge-pull-request", unfiltered: map[model.PermissionScope]model.PermissionLevel{
-			model.PermissionPullRequests: model.PermissionRead, model.PermissionContents: model.PermissionRead, model.PermissionChecks: model.PermissionRead, model.PermissionAdministration: model.PermissionRead,
+		{key: "merge-pull-request", unfiltered: map[permission.PermissionScope]permission.PermissionLevel{
+			permission.PermissionPullRequests: permission.PermissionRead, permission.PermissionContents: permission.PermissionRead, permission.PermissionChecks: permission.PermissionRead, permission.PermissionAdministration: permission.PermissionRead,
 		}},
 	}
 	filters := []struct {
@@ -91,10 +92,10 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 						author.SetString("workflow-bot")
 						filterConfigured = true
 					}
-					expected := map[model.PermissionScope]model.PermissionLevel{}
+					expected := map[permission.PermissionScope]permission.PermissionLevel{}
 					maps.Copy(expected, handler.unfiltered)
 					if filterConfigured && handler.filterScope != "" {
-						expected[handler.filterScope] = model.PermissionRead
+						expected[handler.filterScope] = permission.PermissionRead
 					}
 					permissions := ComputePermissionsForSafeOutputs(safeOutputs)
 					assert.Equal(t, expected, permissions.Permissions)

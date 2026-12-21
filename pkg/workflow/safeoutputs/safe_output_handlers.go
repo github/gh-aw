@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 )
 
 var safeOutputHandlerLog = logger.New("workflow:safe_output_handlers")
@@ -85,7 +86,7 @@ type safeOutputHandlerDescriptor struct {
 	ToolName          string
 	Builtin           bool
 	NewConfig         func() any
-	PermissionBuilder func(*model.SafeOutputsConfig) *model.Permissions
+	PermissionBuilder func(*model.SafeOutputsConfig) *permission.Permissions
 	typed             *safeOutputBinding
 	maxOrder          int
 	promptOrder       int

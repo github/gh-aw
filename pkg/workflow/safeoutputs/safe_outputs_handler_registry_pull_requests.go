@@ -3,6 +3,7 @@ package safeoutputs
 import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -56,16 +57,16 @@ var createPullRequestHandler = staticSafeOutput[model.CreatePullRequestsConfig]{
 	repoTarget: func(c *model.CreatePullRequestsConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: func(c *model.CreatePullRequestsConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.CreatePullRequestsConfig, staged bool) *permission.Permissions {
 		if staged {
 			return nil
 		}
 		permissions := tokenperms.NewContentsWritePRWrite()
 		if getFallbackAsIssue(c) || isCloseOlderPullRequestsEnabled(c) {
-			permissions.Set(model.PermissionIssues, model.PermissionWrite)
+			permissions.Set(permission.PermissionIssues, permission.PermissionWrite)
 		}
 		if c.AllowWorkflows {
-			permissions.Set(model.PermissionWorkflows, model.PermissionWrite)
+			permissions.Set(permission.PermissionWorkflows, permission.PermissionWrite)
 		}
 		return permissions
 	},
@@ -86,7 +87,7 @@ var pushToPullRequestBranchHandler = staticSafeOutput[model.PushToPullRequestBra
 	repoTarget: func(c *model.PushToPullRequestBranchConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: func(c *model.PushToPullRequestBranchConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.PushToPullRequestBranchConfig, staged bool) *permission.Permissions {
 		if staged {
 			return nil
 		}
@@ -95,10 +96,10 @@ var pushToPullRequestBranchHandler = staticSafeOutput[model.PushToPullRequestBra
 			permissions.Merge(tokenperms.NewContentsWritePRWrite())
 		} else {
 			permissions.Merge(tokenperms.NewContentsWrite())
-			permissions.Set(model.PermissionPullRequests, model.PermissionRead)
+			permissions.Set(permission.PermissionPullRequests, permission.PermissionRead)
 		}
 		if c.AllowWorkflows {
-			permissions.Set(model.PermissionWorkflows, model.PermissionWrite)
+			permissions.Set(permission.PermissionWorkflows, permission.PermissionWrite)
 		}
 		return permissions
 	},
@@ -159,7 +160,7 @@ var updatePullRequestHandler = staticSafeOutput[model.UpdatePullRequestsConfig]{
 	parse:       (*safeOutputDecoder).parseUpdatePullRequestsConfig,
 	constraints: updatePullRequestConstraints,
 	repoTarget:  (*model.UpdatePullRequestsConfig).RepoTarget,
-	permissions: func(c *model.UpdatePullRequestsConfig, staged bool) *model.Permissions {
+	permissions: func(c *model.UpdatePullRequestsConfig, staged bool) *permission.Permissions {
 		if staged {
 			return stagedFilterReads(c.HasIssueFilters() || c.RequiredAuthor != "")
 		}
@@ -195,13 +196,13 @@ var mergePullRequestHandler = staticSafeOutput[model.MergePullRequestConfig]{
 	// Merge decisions are consumed by the runtime, not advertised to the agent.
 	runtimeOnly: true,
 	repoTarget:  (*model.MergePullRequestConfig).RepoTarget,
-	permissions: func(_ *model.MergePullRequestConfig, staged bool) *model.Permissions {
+	permissions: func(_ *model.MergePullRequestConfig, staged bool) *permission.Permissions {
 		if staged {
-			return stagedReads(model.PermissionPullRequests, model.PermissionContents, model.PermissionChecks, model.PermissionAdministration)
+			return stagedReads(permission.PermissionPullRequests, permission.PermissionContents, permission.PermissionChecks, permission.PermissionAdministration)
 		}
 		permissions := tokenperms.NewContentsWritePRWrite()
 		// Branch-policy check requirements are discovered at runtime.
-		permissions.Set(model.PermissionChecks, model.PermissionRead)
+		permissions.Set(permission.PermissionChecks, permission.PermissionRead)
 		return permissions
 	},
 	build: func(_ *model.SafeOutputsConfig, c *model.MergePullRequestConfig) map[string]any {
@@ -239,7 +240,7 @@ var closePullRequestHandler = staticSafeOutput[model.ClosePullRequestsConfig]{
 	parse:       (*safeOutputDecoder).parseClosePullRequestsConfig,
 	constraints: closePullRequestConstraints,
 	repoTarget:  (*model.ClosePullRequestsConfig).RepoTarget,
-	permissions: fixedPermissions[model.ClosePullRequestsConfig](tokenperms.NewPRWrite, model.PermissionPullRequests),
+	permissions: fixedPermissions[model.ClosePullRequestsConfig](tokenperms.NewPRWrite, permission.PermissionPullRequests),
 	build: func(_ *model.SafeOutputsConfig, c *model.ClosePullRequestsConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -313,7 +314,7 @@ var submitPullRequestReviewHandler = staticSafeOutput[model.SubmitPullRequestRev
 	parse:       (*safeOutputDecoder).parseSubmitPullRequestReviewConfig,
 	constraints: submitPullRequestReviewConstraints,
 	repoTarget:  (*model.SubmitPullRequestReviewConfig).RepoTarget,
-	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.SubmitPullRequestReviewConfig).HasIssueFilters, model.PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.SubmitPullRequestReviewConfig).HasIssueFilters, permission.PermissionPullRequests),
 	build: func(cfg *model.SafeOutputsConfig, c *model.SubmitPullRequestReviewConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -340,7 +341,7 @@ var resolvePullRequestReviewThreadHandler = staticSafeOutput[model.ResolvePullRe
 	parse:       (*safeOutputDecoder).parseResolvePullRequestReviewThreadConfig,
 	constraints: resolvePullRequestReviewThreadConstraints,
 	repoTarget:  (*model.ResolvePullRequestReviewThreadConfig).RepoTarget,
-	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.ResolvePullRequestReviewThreadConfig).HasIssueFilters, model.PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.ResolvePullRequestReviewThreadConfig).HasIssueFilters, permission.PermissionPullRequests),
 	build: func(_ *model.SafeOutputsConfig, c *model.ResolvePullRequestReviewThreadConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -366,7 +367,7 @@ var createPullRequestReviewCommentHandler = staticSafeOutput[model.CreatePullReq
 	repoTarget: func(c *model.CreatePullRequestReviewCommentsConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.CreatePullRequestReviewCommentsConfig).HasIssueFilters, model.PermissionPullRequests),
+	permissions: filteredPermissions(tokenperms.NewPRWrite, (*model.CreatePullRequestReviewCommentsConfig).HasIssueFilters, permission.PermissionPullRequests),
 	build: func(_ *model.SafeOutputsConfig, c *model.CreatePullRequestReviewCommentsConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

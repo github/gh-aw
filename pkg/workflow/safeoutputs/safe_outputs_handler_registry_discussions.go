@@ -2,6 +2,7 @@ package safeoutputs
 
 import (
 	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/permission"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -14,7 +15,7 @@ var createDiscussionHandler = staticSafeOutput[model.CreateDiscussionsConfig]{
 	repoTarget: func(c *model.CreateDiscussionsConfig) *model.SafeOutputTargetConfig {
 		return &model.SafeOutputTargetConfig{AllowedRepos: c.AllowedRepos, TargetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: fixedPermissions[model.CreateDiscussionsConfig](permissions.NewIssuesWriteDiscussionsWrite, model.PermissionDiscussions),
+	permissions: fixedPermissions[model.CreateDiscussionsConfig](permissions.NewIssuesWriteDiscussionsWrite, permission.PermissionDiscussions),
 	build: func(cfg *model.SafeOutputsConfig, c *model.CreateDiscussionsConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -45,7 +46,7 @@ var closeDiscussionHandler = staticSafeOutput[model.CloseDiscussionsConfig]{
 	parse:       (*safeOutputDecoder).parseCloseDiscussionsConfig,
 	constraints: closeDiscussionConstraints,
 	repoTarget:  (*model.CloseDiscussionsConfig).RepoTarget,
-	permissions: fixedPermissions[model.CloseDiscussionsConfig](permissions.NewDiscussionsWrite, model.PermissionDiscussions),
+	permissions: fixedPermissions[model.CloseDiscussionsConfig](permissions.NewDiscussionsWrite, permission.PermissionDiscussions),
 	build: func(_ *model.SafeOutputsConfig, c *model.CloseDiscussionsConfig) map[string]any {
 		return NewHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
