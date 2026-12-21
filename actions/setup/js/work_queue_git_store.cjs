@@ -8,6 +8,7 @@
 // the child environment (buildGitAuthEnv).
 
 const { execGitFileSync } = require("./git_helpers.cjs");
+const childProcess = require("node:child_process");
 const { mkdtempSync, rmSync, existsSync } = require("node:fs");
 const { devNull, tmpdir } = require("node:os");
 const path = require("node:path");
@@ -23,6 +24,103 @@ const { gitCommandTimeoutMs: COMMAND_TIMEOUT_MS, gitOutputBytes: OUTPUT_BYTES, g
 const DIAGNOSTIC_BYTES = 1024 * 1024;
 const COMMIT_IDENTITY = ["github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"];
 
+/** @type {Set<(code: string) => void>} */
+const runningGitCommands = new Set();
+const terminationSignals = /** @type {const} */ ["SIGINT", "SIGTERM"];
+
+/** @param {"SIGINT" | "SIGTERM"} signal */
+function terminateGitCommands(signal) {
+  for (const cancel of runningGitCommands) cancel("ECANCELED");
+  if (process.listenerCount(signal) === 1) {
+    process.removeListener(signal, signalHandlers[signal]);
+    process.kill(process.pid, signal);
+  }
+}
+
+const signalHandlers = {
+  SIGINT: () => terminateGitCommands("SIGINT"),
+  SIGTERM: () => terminateGitCommands("SIGTERM"),
+};
+
+/**
+ * @param {string[]} args
+ * @param {{env: NodeJS.ProcessEnv, input: Buffer | string, maxBuffer: number, timeout: number, stderr: boolean, onCancel: () => void}} options
+ * @returns {Promise<Buffer>}
+ */
+function queueGit(args, options) {
+  return new Promise((resolve, reject) => {
+    const detached = process.platform !== "win32";
+    /** @type {import("node:child_process").ChildProcess | undefined} */
+    let child;
+    /** @type {Buffer[]} */
+    const stdout = [];
+    /** @type {Buffer[]} */
+    const stderr = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let failureCode = "";
+    /** @type {NodeJS.ErrnoException | undefined} */
+    let spawnError;
+    const cancel = (/** @type {string} */ code) => {
+      if (code === "ECANCELED") options.onCancel();
+      if (failureCode) return;
+      failureCode = code;
+      if (!child) return;
+      try {
+        if (detached && child.pid && child.pid > 1) process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+      }
+    };
+    if (runningGitCommands.size === 0 && detached) {
+      for (const signal of terminationSignals) process.prependListener(signal, signalHandlers[signal]);
+    }
+    runningGitCommands.add(cancel);
+    try {
+      child = childProcess.spawn("git", args, {
+        env: { ...options.env, GIT_TERMINAL_PROMPT: options.env.GIT_TERMINAL_PROMPT ?? "0", GCM_INTERACTIVE: options.env.GCM_INTERACTIVE ?? "Never", GIT_ASKPASS: options.env.GIT_ASKPASS ?? "/bin/echo" },
+        detached,
+        stdio: ["pipe", "pipe", options.stderr ? "pipe" : "ignore"],
+      });
+    } catch (error) {
+      runningGitCommands.delete(cancel);
+      if (runningGitCommands.size === 0 && detached) {
+        for (const signal of terminationSignals) process.removeListener(signal, signalHandlers[signal]);
+      }
+      reject(error);
+      return;
+    }
+    const timer = setTimeout(() => cancel("ETIMEDOUT"), options.timeout);
+    child.stdout?.on("data", (/** @type {Buffer} */ chunk) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > options.maxBuffer) cancel("ENOBUFS");
+      else stdout.push(chunk);
+    });
+    child.stderr?.on("data", (/** @type {Buffer} */ chunk) => {
+      stderrBytes += chunk.length;
+      if (stderrBytes > options.maxBuffer) cancel("ENOBUFS");
+      if (stderrBytes - chunk.length < DIAGNOSTIC_BYTES) stderr.push(chunk.subarray(0, Math.max(0, DIAGNOSTIC_BYTES - (stderrBytes - chunk.length))));
+    });
+    child.on("error", error => {
+      spawnError = error;
+    });
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(options.input);
+    child.on("close", status => {
+      clearTimeout(timer);
+      runningGitCommands.delete(cancel);
+      if (runningGitCommands.size === 0 && detached) {
+        for (const signal of terminationSignals) process.removeListener(signal, signalHandlers[signal]);
+      }
+      const output = Buffer.concat(stdout);
+      if (!failureCode && !spawnError && status === 0) return resolve(output);
+      const error = Object.assign(new Error("queue Git command failed"), { code: failureCode || spawnError?.code, status, stdout: output, stderr: Buffer.concat(stderr) });
+      reject(error);
+    });
+  });
+}
+
 /** A lost compare-and-swap: the leased ref moved. */
 function ledgerConflict() {
   return queueError("publication_conflict", "reference update failed: queue head changed");
@@ -37,7 +135,7 @@ function objectInvalid() {
 }
 
 /**
- * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean}} GitFailure
+ * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean, cancelled?: boolean}} GitFailure
  * @typedef {{mode: string, kind: string, sha: string, path: string}} TreeEntry
  */
 
@@ -86,6 +184,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
   let defaultName = "";
   let fetched = false;
   let verifiedHead = "";
+  let cancelled = false;
 
   function close() {
     rmSync(dir, { recursive: true, force: true });
@@ -96,16 +195,20 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
    * @param {boolean} network
    * @param {Buffer | string | null} input
    * @param {string[]} args
-   * @returns {{output: Buffer, failure: GitFailure, error: Error | null}}
+   * @returns {Promise<{output: Buffer, failure: GitFailure, error: Error | null}>}
    */
-  function attempt(network, input, args) {
+  async function attempt(network, input, args) {
     try {
-      const output = execGitFileSync([...base, ...args], {
+      if (cancelled) throw Object.assign(new Error("queue Git store cancelled"), { code: "ECANCELED" });
+      const output = await queueGit([...base, ...args], {
         env: network ? networkEnv : baseEnv,
         input: input ?? "",
         maxBuffer: OUTPUT_BYTES,
         timeout: COMMAND_TIMEOUT_MS,
-        stdio: ["pipe", "pipe", network ? "pipe" : "ignore"],
+        stderr: network,
+        onCancel: () => {
+          cancelled = true;
+        },
       });
       return { output, failure: { retry: false, ambiguous: false, permanent: false }, error: null };
     } catch (error) {
@@ -116,7 +219,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
       const retry = network && status === "128" && !permanent;
       return {
         output: Buffer.alloc(0),
-        failure: { retry, ambiguous: network && (retry || status === "transport"), permanent },
+        failure: { retry, ambiguous: network && (retry || status === "transport"), permanent, cancelled: failed.code === "ECANCELED" },
         error: queueError("git_transport_failed", `queue Git ${args[0]} failed (${status}); check queue credentials and repository access`),
       };
     }
@@ -133,7 +236,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
   async function gitWithFailure(network, input, ...args) {
     let ambiguous = false;
     for (let index = 0; ; index++) {
-      const result = attempt(network, input, args);
+      const result = await attempt(network, input, args);
       ambiguous = ambiguous || result.failure.ambiguous;
       result.failure.ambiguous = ambiguous;
       if (!result.failure.retry || index >= 3) {
@@ -250,16 +353,20 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
       throw queueError("ledger_invalid", "invalid queue Git object identity");
     }
     await fetchObjects();
+    if (cancelled) throw objectReaderFailure();
     let data;
     let failed = false;
     let exceeded = false;
     try {
-      data = execGitFileSync([...base, "cat-file", "--batch"], {
+      data = await queueGit([...base, "cat-file", "--batch"], {
         env: baseEnv,
         input: `${oid}\n`,
         maxBuffer: MAX_OBJECT_BYTES + OBJECT_HEADER_MAX + 2,
         timeout: COMMAND_TIMEOUT_MS,
-        stdio: ["pipe", "pipe", "ignore"],
+        stderr: false,
+        onCancel: () => {
+          cancelled = true;
+        },
       });
     } catch (error) {
       const failure = /** @type {{stdout?: Buffer, code?: string}} */ error;
@@ -393,6 +500,9 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     }
     const { failure, error } = await gitWithFailure(true, null, "push", "--quiet", "--porcelain", `--force-with-lease=${name}:${expected}`, url, `${sha}:${name}`);
     if (error) {
+      if (failure.cancelled) {
+        throw queueError("git_transport_failed", "queue Git push was cancelled; publication outcome is unconfirmed");
+      }
       if (failure.permanent) {
         throw error;
       }
@@ -455,22 +565,65 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
   }
 
   try {
-    attemptOrThrow(["init", "--bare", "--quiet", "--template="]);
-    attemptOrThrow(["check-ref-format", ref]);
+    for (const args of [
+      ["init", "--bare", "--quiet", "--template="],
+      ["check-ref-format", ref],
+    ]) {
+      execGitFileSync([...base, ...args], { env: baseEnv, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_BYTES, stdio: "ignore" });
+    }
   } catch (error) {
     close();
-    throw error;
+    throw queueError("git_transport_failed", "queue Git initialization failed; check queue credentials and repository access");
   }
 
-  /** @param {string[]} args */
-  function attemptOrThrow(args) {
-    const { error } = attempt(false, null, args);
-    if (error) {
-      throw error;
+  function resetAdvertisement() {
+    advertisedOnce = false;
+    advertised.clear();
+    defaultName = "";
+    fetched = false;
+  }
+
+  return { head, read, write, defaultBranch, advertisedRef, deleteRef, close, resetAdvertisement, isCancelled: () => cancelled };
+}
+
+/** Lease isolated stores to successive runtimes in one safe-output pass. */
+function createGitStorePool() {
+  /** @type {Array<{options: Parameters<typeof createGitStore>[0], store: ReturnType<typeof createGitStore>, busy: boolean}>} */
+  const entries = [];
+  let closed = false;
+
+  /** @param {Parameters<typeof createGitStore>[0]} options */
+  function openStore(options) {
+    if (closed) throw queueError("git_transport_failed", "queue Git store pool is closed");
+    const { host, remote, branch, token, remoteURL } = options;
+    let entry = entries.find(({ busy, options: o }) => !busy && o.host === host && o.remote === remote && o.branch === branch && o.token === token && o.remoteURL === remoteURL);
+    if (!entry) {
+      entry = { options: { ...options }, store: createGitStore(options), busy: false };
+      entries.push(entry);
     }
+    entry.busy = true;
+    const leased = entry;
+    return {
+      ...leased.store,
+      close() {
+        if (leased.store.isCancelled()) {
+          const index = entries.indexOf(leased);
+          if (index >= 0) entries.splice(index, 1);
+          leased.store.close();
+          return;
+        }
+        leased.store.resetAdvertisement();
+        leased.busy = false;
+      },
+    };
   }
 
-  return { head, read, write, defaultBranch, advertisedRef, deleteRef, close };
+  function close() {
+    closed = true;
+    for (const { store } of entries.splice(0)) store.close();
+  }
+
+  return { openStore, close };
 }
 
 /**
@@ -484,4 +637,4 @@ function localGit(args, { cwd, env }) {
   return execGitFileSync(args, { cwd: cwd || undefined, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
 
-module.exports = { createGitStore, localGit };
+module.exports = { createGitStore, createGitStorePool, localGit };

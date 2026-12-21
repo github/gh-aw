@@ -307,10 +307,33 @@ describe("real immutable Claim routing", () => {
     const options = managerOptions();
     const result = await manager.main(options);
     expect(result.rejected).toEqual([]);
+    expect(options.authorize.mock.calls.map(([request]) => request.message.type)).toEqual(["work_queue_effect_pass"]);
     expect(result.settlements).toEqual([expect.objectContaining({ claim_handle: fixture.assignment.claims[0].handle, success: true })]);
     expect(JSON.parse(global.core.setOutput.mock.calls.find(([key]) => key === "claim_results")[1])).toEqual({ settlements: result.settlements });
     expect(global.core.setFailed).not.toHaveBeenCalled();
     expect(global.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it.each(["allowed", "denied"])("keeps explicit noop authorization %s without another ledger read", async decision => {
+    activate(1, () => [{ type: "noop", message: "first" }]);
+    Object.assign(process.env, {
+      GITHUB_WORKFLOW_REF: "owner/repo/.github/workflows/test.yml@refs/heads/main",
+      GITHUB_WORKFLOW_SHA: "a".repeat(40),
+      GH_AW_AUTHORIZATION_WORKFLOW_HASH: "b".repeat(64),
+      GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: JSON.stringify({ noop: { authorization: { endpoint: "https://authority.example/authorize", audience: "safe-outputs", source: "local" } } }),
+    });
+    const protocol = require("./safe_output_authorization.cjs");
+    const authority = vi.spyOn(protocol, "authorizePreparedInvocation").mockImplementation(async () => {
+      if (decision === "denied") throw new protocol.SafeOutputAuthorizationError("denied", { state: "denied", reason_code: "denied" });
+      return { state: "allowed" };
+    });
+    vi.spyOn(protocol, "assertAuthorizationFresh").mockImplementation(() => {});
+    vi.spyOn(protocol, "recordAuthorizationOutcome").mockReturnValue({ evidenceRecorded: true });
+    const options = managerOptions();
+    const result = await manager.main(options);
+    expect(authority).toHaveBeenCalledTimes(1);
+    expect(options.authorize.mock.calls.map(([request]) => request.message.type)).toEqual(["work_queue_effect_pass"]);
+    expect(result.settlements[0].success).toBe(decision === "allowed");
   });
 
   it("rejects a two-member snapshot before any handler, credential, authorization or artifact write", async () => {
