@@ -83,7 +83,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
-		// These domains are from known ecosystems (python, node) and will emit warnings suggesting ecosystem identifiers
+		// These domains are from known ecosystems (python, node).
 		networkPerms := &NetworkPermissions{
 			Allowed: []string{"pypi.org", "registry.npmjs.org"},
 			Firewall: &FirewallConfig{
@@ -121,7 +121,7 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
-		// These domains are from known ecosystems (python, node) and will emit warnings suggesting ecosystem identifiers
+		// These domains are from known ecosystems (python, node).
 		networkPerms := &NetworkPermissions{
 			Allowed: []string{"pypi.org", "registry.npmjs.org"},
 			Firewall: &FirewallConfig{
@@ -258,9 +258,9 @@ func TestValidateStrictFirewall_LLMGatewaySupport(t *testing.T) {
 	})
 }
 
-// TestValidateStrictFirewall_EcosystemSuggestions tests ecosystem suggestions in informational messages
+// TestValidateStrictFirewall_EcosystemSuggestions verifies literal domains do not prompt broader ecosystem substitutions.
 func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
-	t.Run("prints informational ecosystem suggestion when individual domain from ecosystem is used", func(t *testing.T) {
+	t.Run("individual ecosystem domain remains narrow without guidance", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -278,16 +278,14 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			}
 		})
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for an individual domain, got %d", compiler.BatchReport().WarningCount)
 		}
-		if !strings.Contains(output, "recommend using ecosystem identifiers") ||
-			!strings.Contains(output, "'pypi.org'") ||
-			!strings.Contains(output, "'python'") {
-			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
+		if output != "" {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion without strict mode warning prefix", func(t *testing.T) {
+	t.Run("multiple ecosystem domains remain narrow without guidance", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -304,18 +302,32 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 				t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 			}
 		})
-		if !strings.Contains(output, "recommend using ecosystem identifiers") {
-			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
-		}
-		if strings.Contains(output, "strict mode:") {
-			t.Errorf("Expected informational ecosystem guidance to omit strict mode warning prefix, got: %q", output)
-		}
-		if !strings.Contains(output, "'files.pythonhosted.org' → 'python', 'pypi.org' → 'python'") {
-			t.Errorf("Expected informational ecosystem guidance to include both python suggestions, got: %q", output)
+		if output != "" {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion for multiple domains from same ecosystem", func(t *testing.T) {
+	t.Run("GitHub literal remains narrow without guidance", func(t *testing.T) {
+		compiler := NewCompiler()
+		compiler.strictMode = true
+		networkPerms := &NetworkPermissions{
+			Allowed:  []string{"raw.githubusercontent.com"},
+			Firewall: &FirewallConfig{Enabled: true},
+		}
+		output := testutil.CaptureStderr(t, func() {
+			if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
+				t.Errorf("Expected no error for GitHub literal, got: %v", err)
+			}
+		})
+		if output != "" {
+			t.Errorf("Expected no ecosystem substitution guidance, got: %q", output)
+		}
+		if domains := GetAllowedDomains(networkPerms); len(domains) != 1 || domains[0] != "raw.githubusercontent.com" {
+			t.Errorf("Expected only the literal domain, got: %v", domains)
+		}
+	})
+
+	t.Run("allows multiple domains from same ecosystem", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -331,11 +343,11 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
-	t.Run("prints informational ecosystem suggestion for domains from different ecosystems", func(t *testing.T) {
+	t.Run("allows domains from different ecosystems", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -351,7 +363,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -377,7 +389,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		}
 	})
 
-	t.Run("mixed custom and ecosystem domains print informational guidance without warning count", func(t *testing.T) {
+	t.Run("mixed custom and ecosystem domains are allowed without warnings", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -393,7 +405,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 			t.Errorf("Expected no error for mixed domains in strict mode, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
@@ -473,7 +485,7 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 		}
 	})
 
-	t.Run("ecosystem domain with custom domains prints informational guidance without warning count", func(t *testing.T) {
+	t.Run("ecosystem domain with custom domains is allowed without warnings", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.strictMode = true
 
@@ -489,7 +501,7 @@ func TestValidateStrictFirewall_CustomDomainBehavior(t *testing.T) {
 			t.Errorf("Expected no error for ecosystem domain with custom domain, got: %v", err)
 		}
 		if compiler.BatchReport().WarningCount != 0 {
-			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.BatchReport().WarningCount)
+			t.Errorf("Expected no warnings for individual domains, got %d", compiler.BatchReport().WarningCount)
 		}
 	})
 
