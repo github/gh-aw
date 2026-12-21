@@ -10,6 +10,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { canonicalSessionJSON } = require("./canonical_session_json.cjs");
 const { redactArtifactToolCalls } = require("./agent_session.cjs");
+const { routingJudgeObservations } = require("./routing_judge_observations.cjs");
 
 /** @param {string[]} files @param {unknown} originalError */
 function removeFailedSessionArtifacts(files, originalError) {
@@ -40,6 +41,8 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   });
   const serialized = redacted.map((event, index) => {
     const original = events[index];
+    // A mask marker is not a valid observation answer.
+    if (original.type === "eval.result" && event?.data?.observations && !routingJudgeObservations(event.data.id, event.data.observations)) delete event.data.observations;
     if (original.type === "firewall.model_routing" || original.type === "firewall.token_usage") {
       const before = original.data?.modelFallback;
       const after = event?.data?.modelFallback;
