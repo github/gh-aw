@@ -9,15 +9,20 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"go.yaml.in/yaml/v3"
 )
 
+var artifactRetentionLog = logger.New("workflow:artifact_retention")
+
 func artifactRetentionDays(config *RepoConfig, fallback string) string {
 	if config != nil && config.ArtifactRetentionDays != nil {
+		artifactRetentionLog.Print("Using repo-configured artifact retention days")
 		return config.ArtifactRetentionDays.String()
 	}
+	artifactRetentionLog.Printf("Using fallback artifact retention days: %s", fallback)
 	if conditions.IsExpression(fallback) {
 		fallback = "(" + conditions.StripExpressionWrapper(fallback) + ")"
 	} else {
@@ -47,6 +52,7 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 	if config == nil || len(config.ActionPins) == 0 {
 		return config, nil
 	}
+	artifactRetentionLog.Print("Resolving upload-artifact action pins for retention mapping")
 	resolved := *config
 	resolved.ActionPins = maps.Clone(config.ActionPins)
 	for source := range config.ActionPins {
@@ -59,6 +65,7 @@ func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowD
 		}
 		if pin != "" {
 			ref, _, _ := strings.Cut(pin, " #")
+			artifactRetentionLog.Printf("Resolved upload-artifact mirror pin: source=%s ref=%s", source, ref)
 			resolved.ActionPins[source] = ref
 		}
 	}
