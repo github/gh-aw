@@ -61,7 +61,7 @@ func TestCommandConcurrencyCompilation(t *testing.T) {
 		{name: "centralized command", on: "  slash_command:\n    name: test-bot\n    strategy: centralized"},
 		{name: "centralized command and PR", on: "  slash_command:\n    name: test-bot\n    strategy: centralized\n  pull_request:\n    types: [opened, synchronize]", mixedPR: true},
 		{name: "label command only", on: "  label_command: test-bot"},
-		{name: "decentralized label command and schedule", on: "  label_command:\n    name: test-bot\n    strategy: decentralized\n  schedule: daily"},
+		{name: "decentralized label command and schedule", on: "  label_command:\n    name: test-bot\n    strategy: decentralized\n  schedule:\n    - cron: '15 9 * * *'"},
 		{name: "label command and PR", on: "  label_command: test-bot\n  pull_request:\n    types: [labeled, unlabeled]", mixedPR: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
