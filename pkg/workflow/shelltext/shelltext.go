@@ -1,0 +1,319 @@
+// Package shelltext interprets Bash scripts containing GitHub Actions expressions.
+package shelltext
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/gradershell"
+	"mvdan.cc/sh/v3/syntax"
+)
+
+var log = logger.New("workflow:template_injection_validation")
+
+// Expressions includes incomplete trailing wrappers so validation can reject them.
+func Expressions(source string) []string {
+	spans, err := actionslanguageservice.ExtractExpressions(source)
+	var expressions []string
+	last := 0
+	for _, span := range spans {
+		expressions = append(expressions, source[span.Start:span.End])
+		last = span.End
+	}
+	if err != nil {
+		if start := strings.Index(source[last:], "${{"); start >= 0 {
+			expressions = append(expressions, source[last+start:])
+		}
+	}
+	return expressions
+}
+
+// UsesCodeEvaluation conservatively includes scripts that fail to parse.
+func UsesCodeEvaluation(run string) bool {
+	masked := maskShellActionsExpressions(run)
+	tree, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(masked), "")
+	if err != nil {
+		return true
+	}
+
+	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(run, -1)
+	return gradershell.HasShellCodeEvaluation(tree, func(word *syntax.Word) bool {
+		if _, literal := gradershell.LiteralWord(word); !literal {
+			return true
+		}
+		start, end := int(word.Pos().Offset()), int(word.End().Offset())
+		for _, expression := range expressions {
+			if len(expression) >= 2 && start < expression[1] && expression[0] < end { //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func identity(s string) string { return s }
+
+// QuotedHeredocs returns literal bodies (including closing delimiters) in source order.
+// Unproven boundaries grant no exemption.
+func QuotedHeredocs(content string) ([]string, bool) {
+	spans, ok := regions(content, false)
+	if !ok {
+		return nil, false
+	}
+	var bodies []string
+	for _, span := range spans {
+		bodies = append(bodies, content[span.start:span.end])
+	}
+	return bodies, true
+}
+
+// WithoutQuotedHeredocs retains comments because Actions expands them before Bash runs.
+func WithoutQuotedHeredocs(content string) (string, bool) {
+	spans, ok := regions(content, false)
+	if !ok {
+		return content, false
+	}
+	return transformShellRegions(content, spans, identity, true), true
+}
+
+// TransformOutsideQuoted leaves the original script intact on uncertain boundaries.
+func TransformOutsideQuoted(content string, transform func(string) string) string {
+	spans, ok := regions(content, false)
+	if !ok {
+		return content
+	}
+	return transformShellRegions(content, spans, transform, false)
+}
+
+type region struct {
+	start, end int
+}
+
+func maskShellActionsExpressions(content string) []byte {
+	masked := []byte(content)
+	for _, loc := range conditions.ExpressionPattern.FindAllStringSubmatchIndex(content, -1) {
+		if len(loc) < 2 {
+			continue
+		}
+		for i := loc[0]; i < loc[1]; i++ { //nolint:uncheckedsliceindex // Match index pairs are byte offsets into this same content.
+			if masked[i] != '\n' && masked[i] != '\r' { //nolint:uncheckedsliceindex // The matching span bounds i within masked.
+				masked[i] = 'a' //nolint:uncheckedsliceindex // The matching span bounds i within masked.
+			}
+		}
+	}
+	return masked
+}
+
+// regions uses Bash syntax rather than delimiter heuristics. Masking
+// Actions expressions preserves byte offsets while avoiding shell parse errors.
+// A parse failure grants no heredoc exemption.
+func regions(content string, includeComments bool) ([]region, bool) {
+	if !strings.Contains(content, "<<") {
+		return nil, true
+	}
+	masked := maskShellActionsExpressions(content)
+	file, err := syntax.NewParser(syntax.KeepComments(true)).Parse(bytes.NewReader(masked), "")
+	if err != nil {
+		log.Printf("Cannot identify safe heredoc regions; scanning entire script")
+		return nil, false
+	}
+	var regions []region
+	valid := true
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if comment, ok := node.(*syntax.Comment); ok && includeComments {
+			regions = append(regions, region{
+				start: int(comment.Pos().Offset()), end: int(comment.End().Offset()),
+			})
+		}
+		redirect, ok := node.(*syntax.Redirect)
+		if !ok || redirect.Hdoc == nil || len(redirect.Hdoc.Parts) == 0 {
+			return true
+		}
+		start, end := int(redirect.Hdoc.Pos().Offset()), int(redirect.Hdoc.End().Offset())
+		delimiter := content[redirect.Word.Pos().Offset():redirect.Word.End().Offset()]
+		quoted, delimiterValid := shellHeredocDelimiterQuoted(redirect.Word, content)
+		valid = valid && delimiterValid
+		if quoted && !conditions.HasExpressionMarker(delimiter) {
+			// mvdan can treat prefix-quoted delimiters as expanding, joining
+			// body lines across continuations. Bash instead stops at the
+			// first literal delimiter line. Never exempt an overlong body.
+			if !quotedHeredocBoundaryMatches(content, start, end, redirect.Op == syntax.DashHdoc) {
+				valid = false
+			}
+			regions = append(regions, region{start: start, end: end})
+		}
+		// Walk expanding bodies too: they may contain quoted inner heredocs.
+		return true
+	})
+	slices.SortFunc(regions, func(a, b region) int {
+		if a.start == b.start {
+			return b.end - a.end
+		}
+		return a.start - b.start
+	})
+	return regions, valid
+}
+
+func shellHeredocDelimiterQuoted(word *syntax.Word, content string) (bool, bool) {
+	quoted := false
+	for _, part := range word.Parts {
+		switch part := part.(type) {
+		case *syntax.Lit:
+			// The parser removes unquoted backslash-newline continuations.
+			quoted = quoted || strings.Contains(part.Value, "\\")
+		case *syntax.SglQuoted:
+			quoted = true
+			// Bash decodes ANSI-C escapes that mvdan may retain.
+			if part.Dollar && strings.Contains(part.Value, "\\") {
+				return true, false
+			}
+		case *syntax.DblQuoted:
+			quoted = true
+			// Double-quoted escapes can likewise disagree with Bash.
+			if strings.Contains(content[part.Pos().Offset():part.End().Offset()], "\\") {
+				return true, false
+			}
+		default:
+			return false, false
+		}
+	}
+	return quoted, true
+}
+
+func quotedHeredocBoundaryMatches(content string, start, end int, stripTabs bool) bool {
+	if start < 0 || end < start || end > len(content) {
+		return false
+	}
+	if end < len(content) && !strings.HasPrefix(content[end:], "\n") {
+		return false
+	}
+	// Hdoc.End includes the closing delimiter, but not its newline.
+	closeStart := strings.LastIndex(content[:end], "\n") + 1
+	if closeStart < start {
+		return false
+	}
+	stop := content[closeStart:end]
+	if stripTabs {
+		stop = strings.TrimLeft(stop, "\t")
+	}
+	for line := range strings.SplitSeq(strings.TrimSuffix(content[start:closeStart], "\n"), "\n") {
+		if stripTabs {
+			line = strings.TrimLeft(line, "\t")
+		}
+		if line == stop {
+			return false
+		}
+	}
+	return true
+}
+
+func transformShellRegions(content string, regions []region, transform func(string) string, skipQuoted bool) string {
+	var result strings.Builder
+	pos := 0
+	for _, region := range regions {
+		if region.start < pos {
+			continue // A containing protected region already covered this span.
+		}
+		result.WriteString(transform(content[pos:region.start]))
+		if skipQuoted {
+			result.WriteByte('\n')
+		} else {
+			result.WriteString(content[region.start:region.end])
+		}
+		pos = region.end
+	}
+	result.WriteString(transform(content[pos:]))
+	return result.String()
+}
+
+// TransformExecutable shares the compiler's Bash heredoc and comment
+// boundaries with source migrations. Unproven boundaries return the original
+// script and an actionable, value-free error before invoking transform.
+func TransformExecutable(content string, transform func(string) string) (string, error) {
+	regions, parsed := regions(content, true)
+	if !parsed {
+		return content, errors.New("cannot prove Bash heredoc boundaries; manually use a literal, simply quoted delimiter with an exact closing line, or move dynamic data into env bindings")
+	}
+	if !strings.Contains(content, "<<") {
+		return transformOutsideShellLineComments(content, transform), nil
+	}
+	return transformShellRegions(content, regions, transform, false), nil
+}
+
+func isShellCommentStart(content string, index int) bool {
+	if index == 0 {
+		return true
+	}
+	if index < 0 || index >= len(content) {
+		return false
+	}
+	prev := content[index-1] //nolint:uncheckedsliceindex // index is checked above.
+	return prev == ' ' || prev == '\t' || prev == '\n' || prev == '\r' || prev == ';'
+}
+
+func transformOutsideShellLineComments(content string, transform func(string) string) string {
+	var result strings.Builder
+	result.Grow(len(content))
+
+	inSingleQuote := false
+	inDoubleQuote := false
+	escaped := false
+	segmentStart := 0
+
+	for i := 0; i < len(content); {
+		ch := content[i] //nolint:uncheckedsliceindex // i is bounded by the loop condition.
+
+		if ch == '\n' {
+			escaped = false
+			i++
+			continue
+		}
+
+		if escaped {
+			escaped = false
+			i++
+			continue
+		}
+
+		if ch == '\\' && !inSingleQuote {
+			escaped = true
+			i++
+			continue
+		}
+
+		if ch == '\'' && !inDoubleQuote {
+			inSingleQuote = !inSingleQuote
+			i++
+			continue
+		}
+
+		if ch == '"' && !inSingleQuote {
+			inDoubleQuote = !inDoubleQuote
+			i++
+			continue
+		}
+
+		if ch == '#' && !inSingleQuote && !inDoubleQuote && isShellCommentStart(content, i) {
+			result.WriteString(transform(content[segmentStart:i]))
+
+			commentEnd := i
+			for commentEnd < len(content) && content[commentEnd] != '\n' { //nolint:uncheckedsliceindex // commentEnd is bounded by the loop condition.
+				commentEnd++
+			}
+			result.WriteString(content[i:commentEnd])
+			segmentStart = commentEnd
+			i = commentEnd
+			continue
+		}
+
+		i++
+	}
+
+	result.WriteString(transform(content[segmentStart:]))
+	return result.String()
+}

@@ -5,7 +5,7 @@ package engineconfig
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/model"
+	"github.com/github/gh-aw/pkg/workflow/model/engine"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,24 +61,24 @@ func TestParseIntOrExpressionValues(t *testing.T) {
 }
 
 // TestParseAuthDefinition verifies that parseAuthDefinition correctly maps YAML map keys
-// to model.AuthDefinition fields.
+// to engine.AuthDefinition fields.
 func TestParseAuthDefinition(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    map[string]any
-		expected model.AuthDefinition
+		expected engine.AuthDefinition
 	}{
 		{
-			name:     "empty map produces zero-value model.AuthDefinition",
+			name:     "empty map produces zero-value engine.AuthDefinition",
 			input:    map[string]any{},
-			expected: model.AuthDefinition{},
+			expected: engine.AuthDefinition{},
 		},
 		{
 			name: "simple secret only (backwards compat)",
 			input: map[string]any{
 				"secret": "MY_API_KEY",
 			},
-			expected: model.AuthDefinition{Secret: "MY_API_KEY"},
+			expected: engine.AuthDefinition{Secret: "MY_API_KEY"},
 		},
 		{
 			name: "full oauth-client-credentials config",
@@ -90,8 +90,8 @@ func TestParseAuthDefinition(t *testing.T) {
 				"token-field":   "access_token",
 				"header-name":   "api-key",
 			},
-			expected: model.AuthDefinition{
-				Strategy:        model.AuthStrategyOAuthClientCreds,
+			expected: engine.AuthDefinition{
+				Strategy:        engine.AuthStrategyOAuthClientCreds,
 				TokenURL:        "https://auth.example.com/oauth/token",
 				ClientIDRef:     "MY_CLIENT_ID",
 				ClientSecretRef: "MY_CLIENT_SECRET",
@@ -106,8 +106,8 @@ func TestParseAuthDefinition(t *testing.T) {
 				"secret":      "CUSTOM_API_KEY",
 				"header-name": "x-api-key",
 			},
-			expected: model.AuthDefinition{
-				Strategy:   model.AuthStrategyAPIKey,
+			expected: engine.AuthDefinition{
+				Strategy:   engine.AuthStrategyAPIKey,
 				Secret:     "CUSTOM_API_KEY",
 				HeaderName: "x-api-key",
 			},
@@ -118,30 +118,30 @@ func TestParseAuthDefinition(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parseAuthDefinition(tt.input)
 			require.NotNil(t, result, "parseAuthDefinition should never return nil")
-			assert.Equal(t, tt.expected, *result, "parsed model.AuthDefinition should match expected")
+			assert.Equal(t, tt.expected, *result, "parsed engine.AuthDefinition should match expected")
 		})
 	}
 }
 
 // TestParseRequestShape verifies that parseRequestShape correctly maps YAML map keys
-// to model.RequestShape fields.
+// to engine.RequestShape fields.
 func TestParseRequestShape(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    map[string]any
-		expected model.RequestShape
+		expected engine.RequestShape
 	}{
 		{
-			name:     "empty map produces zero-value model.RequestShape",
+			name:     "empty map produces zero-value engine.RequestShape",
 			input:    map[string]any{},
-			expected: model.RequestShape{},
+			expected: engine.RequestShape{},
 		},
 		{
 			name: "path-template only",
 			input: map[string]any{
 				"path-template": "/openai/deployments/{model}/chat/completions",
 			},
-			expected: model.RequestShape{
+			expected: engine.RequestShape{
 				PathTemplate: "/openai/deployments/{model}/chat/completions",
 			},
 		},
@@ -156,7 +156,7 @@ func TestParseRequestShape(t *testing.T) {
 					"appKey": "{APP_KEY_SECRET}",
 				},
 			},
-			expected: model.RequestShape{
+			expected: engine.RequestShape{
 				PathTemplate: "/openai/deployments/{model}/chat/completions",
 				Query:        map[string]string{"api-version": "2024-10-01-preview"},
 				BodyInject:   map[string]string{"appKey": "{APP_KEY_SECRET}"},
@@ -168,7 +168,7 @@ func TestParseRequestShape(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			result := parseRequestShape(tt.input)
 			require.NotNil(t, result, "parseRequestShape should never return nil")
-			assert.Equal(t, tt.expected, *result, "parsed model.RequestShape should match expected")
+			assert.Equal(t, tt.expected, *result, "parsed engine.RequestShape should match expected")
 		})
 	}
 }
@@ -184,32 +184,32 @@ func TestDecodeEngineConfigRejectsInvalidValues(t *testing.T) {
 		{
 			name:   "auth field wrong type",
 			input:  map[string]any{"secret": 42},
-			target: &model.AuthDefinition{},
+			target: &engine.AuthDefinition{},
 		},
 		{
 			name:   "request map value wrong type",
 			input:  map[string]any{"query": map[string]any{"api-version": 42}},
-			target: &model.RequestShape{},
+			target: &engine.RequestShape{},
 		},
 		{
 			name:   "engine auth field wrong type",
 			input:  map[string]any{"audience": 42},
-			target: &model.EngineAuthConfig{},
+			target: &engine.EngineAuthConfig{},
 		},
 		{
 			name:   "engine auth null scalar field",
 			input:  map[string]any{"audience": nil},
-			target: &model.EngineAuthConfig{},
+			target: &engine.EngineAuthConfig{},
 		},
 		{
 			name:   "auth null scalar field",
 			input:  map[string]any{"secret": nil},
-			target: &model.AuthDefinition{},
+			target: &engine.AuthDefinition{},
 		},
 		{
 			name:   "request null map value",
 			input:  map[string]any{"query": map[string]any{"api-version": nil}},
-			target: &model.RequestShape{},
+			target: &engine.RequestShape{},
 		},
 	}
 
@@ -227,11 +227,11 @@ func TestDecodeEngineConfigRejectsInvalidValues(t *testing.T) {
 func TestDecodeEngineConfigDoesNotPartiallyPopulateTargetOnError(t *testing.T) {
 	t.Parallel()
 
-	auth := &model.AuthDefinition{}
+	auth := &engine.AuthDefinition{}
 	err := decodeEngineConfig(map[string]any{
 		"secret":      "MY_SECRET",
 		"token-field": 42, // invalid type: should abort the whole decode
 	}, auth)
 	require.Error(t, err)
-	assert.Equal(t, model.AuthDefinition{}, *auth, "target should remain zero-valued when decode fails")
+	assert.Equal(t, engine.AuthDefinition{}, *auth, "target should remain zero-valued when decode fails")
 }

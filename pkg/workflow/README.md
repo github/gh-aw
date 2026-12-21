@@ -8,6 +8,8 @@
 
 For standalone frontmatter, use `engineconfig.Read` for local settings or `engineconfig.Names` for sorted, unique forecast names including fallbacks. Neither follows imports or selects a default. Use `ResolveEffectiveEngineConfig` when a file's inherited engine matters.
 
+[Declaration tests](./engineconfig/declaration_test.go) check authored arguments, options, versions, commands, API targets and concurrency directly. Compiler tests cover inherited settings, public cooldown errors and the commands each engine generates.
+
 `engineconfig.DecodeMain` also captures main-only `engine.models`, authored environment values and explicit choices. A nonempty object containing only `model` or `mcp` (or both) supplies preferences without selecting an engine. For example, a local model can override the model of an imported Claude engine without replacing its authentication. An absent engine, an empty object and an explicit ID are distinct. This declaration is not the effective engine: the compiler resolves ordered imports, connectors, overrides and defaults, and reports field errors at the original validation stage.
 
 **Package decision ([#90579](https://github.com/github/gh-aw/issues/90579), [#90660](https://github.com/github/gh-aw/issues/90660)).** Register each built-in once in the [private catalog](./safeoutputs/safe_output_handlers.go). Keep decoding, selection, merging, validation, permissions, constraints and handler settings beside it. Run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler supplies resolved targets and protected files, emits diagnostics and constructs jobs. Custom and per-target tools are not static registrations.
@@ -754,7 +756,7 @@ The [triggers package](./triggers) parses shorthand and returns event maps and c
 | `InferGitHubAppTokenPermissionsFromShellScripts` | `func(scripts []string) (map[string]string, bool)` | Infers GitHub App token permissions for scripts containing only GitHub CLI read operations. |
 | `ParseWebhookSubscriptions` | `func(on any, workflowID string) ([]WebhookSubscription, error)` | Validates and normalizes webhook triggers without fetching or hydrating payload fields. |
 | `ParseExperimentMetricOutcomeReference` | `func(metric string) (string, bool)` | Returns the recognized outcome kind for an `outcome:` metric; reports a prefix match with an empty kind for an unknown outcome. |
-| `TransformExecutableShellContent` | `func(content string, transform func(string) string) (string, error)` | Applies a transformation to executable shell content while preserving recognized heredoc and comment boundaries. |
+| `TransformExecutableShellContent` | `func(content string, transform func(string) string) (string, error)` | Compatibility entry point for `shelltext.TransformExecutable`. |
 | `ValidatePostStepsSafeOutputs` | `func(steps []any) error` | Checks user-provided post-steps for disallowed safe-output access. |
 | `WebhookCatalog` | `func() (map[string]WebhookEvent, error)` | Returns an independent copy of the embedded webhook event catalog. |
 | `WebhookDispatchEventType` | `func(workflowID string) string` | Returns the repository-dispatch event type scoped to one workflow. |
@@ -854,6 +856,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/github/gh-aw/pkg/workflow/cachepolicy` — cache writer event policy
 - `github.com/github/gh-aw/pkg/workflow/checkoutpolicy` — checkout input policy
 - `github.com/github/gh-aw/pkg/workflow/compilerenv` — enterprise compiler-default and model-override helpers
+- [`shelltext`](shelltext/README.md) — Bash text boundaries shared with CLI migrations
 - `github.com/github/gh-aw/pkg/workflow/gradershell` — Bash AST helpers for grader steps
 - `github.com/github/gh-aw/pkg/workflow/lint` — workflow AST linting
 - `github.com/github/gh-aw/pkg/workflow/shellpattern` — shell expansion detection

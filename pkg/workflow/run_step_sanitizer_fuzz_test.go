@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
 
 // FuzzSanitizeRunStepExpressions performs fuzz testing on the run-step sanitizer.
@@ -120,7 +121,10 @@ func FuzzSanitizeRunStepExpressions(f *testing.F) {
 		}
 
 		// Quoted bodies remain literal; expanding bodies must be sanitized.
-		sanitizedScan := shellExpansionContent(sanitizedRun)
+		sanitizedScan, proven := shelltext.WithoutQuotedHeredocs(sanitizedRun)
+		if !proven {
+			t.Fatal("rewritten script has uncertain heredoc boundaries")
+		}
 		if strings.Contains(sanitizedScan, "${{") {
 			if len(conditions.ExpressionPattern.FindAllString(sanitizedScan, -1)) > 0 {
 				t.Errorf("executable portion of sanitized run field still contains a complete expression: %q", sanitizedRun)

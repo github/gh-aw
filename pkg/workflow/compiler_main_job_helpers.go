@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -425,7 +426,7 @@ func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData) (*Permissio
 	}
 	compilerMainJobLog.Printf("Analyzing %d agent job script(s) for gh command permissions", len(agentAllScripts))
 
-	writeCmds, err := detectWriteCommandsInShellScripts(agentAllScripts)
+	writeCmds, err := ghaccess.WriteCommands(agentAllScripts)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +440,7 @@ func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData) (*Permissio
 
 	// A required checkout may have added contents: read to an explicit denial.
 	if !data.Permissions.IsExplicitEmpty() && permissions.HasJobPermissions() {
-		inferred, err := inferPermissionsFromShellScripts(agentAllScripts)
+		inferred, err := ghaccess.SuggestReads(agentAllScripts)
 		if err != nil {
 			return nil, err
 		}
