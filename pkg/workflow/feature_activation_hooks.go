@@ -5,13 +5,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
-
-var activationHooksLog = logger.New("workflow:activation_hooks")
 
 func (c *Compiler) resolveActivationHooks(
 	frontmatter map[string]any,
