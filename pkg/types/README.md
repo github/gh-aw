@@ -8,7 +8,7 @@ This package defines common data structures shared between the `parser` and `wor
 
 The primary types are `BaseMCPServerConfig` (the foundation for all MCP server configurations), `MCPAuthConfig` (OIDC authentication for HTTP MCP servers), `TokenWeights` with `TokenClassWeights` (AI Credits cost ratio configuration used in run metadata), and `InputDefinition` (workflow dispatch input parameters following the GitHub Actions schema).
 
-All struct fields carry both `json` and `yaml` struct tags, ensuring types can be round-tripped through both serialization formats. `BaseMCPServerConfig` is designed to be embedded rather than used directly — consumer packages (`parser`, `workflow`) add domain-specific fields and validation on top of the shared base.
+`MCPServerConfig` embeds `BaseMCPServerConfig` for authored custom servers. The parser uses a separate `RegistryMCPServerConfig` for startup. The declaration's additional fields retain their Go names in JSON; YAML uses `mode`, `toolsets`, `guard-policies` and inline extension fields.
 
 ## Public API
 
@@ -178,7 +178,6 @@ weights := types.TokenWeights{
 ## Design Notes
 
 - This package keeps internal dependencies minimal and currently only imports `pkg/logger` for debug logging. This minimal dependency footprint keeps it safe to import broadly without introducing package cycles.
-- All struct fields use both `json` and `yaml` struct tags so they can be round-tripped through both serialization formats.
 - `BaseMCPServerConfig` is designed to be embedded — packages add domain-specific fields and validation on top of the shared base.
 
 ---
