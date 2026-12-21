@@ -3,7 +3,7 @@
 **Date**: 2026-12-18\
 **Status**: Draft\
 **Deciders**: lpcox (PR author)\
-**Related**: [PR #89990](https://github.com/github/gh-aw/pull/89990), [Issue #89989](https://github.com/github/gh-aw/issues/89989), [ADR-88109](docs/adr/88109-support-standalone-awf-http-server-enclaves.md)
+**Related**: [PR #89990](https://github.com/github/gh-aw/pull/89990), [Issue #89989](https://github.com/github/gh-aw/issues/89989), [ADR-88109](88109-support-standalone-awf-http-server-enclaves.md)
 
 ## Context
 
