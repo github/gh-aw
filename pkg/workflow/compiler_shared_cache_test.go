@@ -368,7 +368,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 	t.Run("sub-agent-only auto routing activates router sidecar with cache-only pins", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "cache-only-subagent-routing")
 		wfPath := filepath.Join(tmpDir, "subagent.md")
-		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  model: gpt-5.2\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nDelegate review.\n\n## agent: `reviewer`\n---\nmodel: auto\ndescription: Reviews diffs\n---\nReview the changes.\n"
+		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  model: gpt-5.2\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nDelegate review.\n\n## agent: `reviewer`\n---\nname: diff-review\nmodel: auto\ndescription: Reviews diffs\n---\nReview the changes.\n"
 		require.NoError(t, os.WriteFile(wfPath, []byte(content), 0o600))
 
 		compiler := NewCompiler()
@@ -390,5 +390,15 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 		images := configs[0]["container"].(map[string]any)["images"].(map[string]any)
 		require.Contains(t, images[awfImageRoleRouter], defaultAWFImageForRole(awfImageRoleRouter, syntheticTag)+"@sha256:")
 		require.Contains(t, yamlOut, `GH_AW_ROUTING_SUBAGENTS_AUTO: "reviewer"`)
+		require.Contains(t, yamlOut, `\"name\":\"diff-review\"`)
+
+		fresh := NewCompiler()
+		fresh.gitRoot = testutil.TempDir(t, "fresh-subagent-routing")
+		fresh.skipValidation = true
+		plain, err := fresh.CompileToYAML(data, wfPath)
+		require.NoError(t, err)
+		require.NotContains(t, plain, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+		require.Contains(t, plain, `\"name\":\"reviewer\"`)
+		require.NotContains(t, plain, defaultAWFImageForRole(awfImageRoleRouter, syntheticTag))
 	})
 }
