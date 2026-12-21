@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/contentscan"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var trialRepoLog = logger.New("cli:trial_repository")
@@ -83,7 +84,7 @@ func ensureTrialRepository(repoSlug string, cloneRepoSlug string, forceDeleteHos
 	}
 
 	// Check if repository already exists
-	cmd := workflow.ExecGH("repo", "view", repoSlug)
+	cmd := ghcli.ExecGH("repo", "view", repoSlug)
 	output, err := cmd.CombinedOutput()
 	repoExists := err == nil
 
@@ -107,7 +108,7 @@ func ensureTrialRepository(repoSlug string, cloneRepoSlug string, forceDeleteHos
 			if dryRun {
 				fmt.Fprintln(os.Stderr, console.FormatInfoMessage("[DRY RUN] Would delete repository: "+repoSlug))
 			} else {
-				if deleteOutput, deleteErr := workflow.RunGHCombined("Deleting repository...", "repo", "delete", repoSlug, "--yes"); deleteErr != nil {
+				if deleteOutput, deleteErr := ghcli.RunGHCombined("Deleting repository...", "repo", "delete", repoSlug, "--yes"); deleteErr != nil {
 					return fmt.Errorf("failed to force delete existing host repository %s: %w (output: %s)", repoSlug, deleteErr, string(deleteOutput))
 				}
 
@@ -152,7 +153,7 @@ func ensureTrialRepository(repoSlug string, cloneRepoSlug string, forceDeleteHos
 	}
 
 	// Use gh CLI to create private repo with initial README using full OWNER/REPO format
-	output, err = workflow.RunGHCombined("Creating repository...", "repo", "create", repoSlug, "--private", "--add-readme", "--description", "GitHub Agentic Workflows host repository")
+	output, err = ghcli.RunGHCombined("Creating repository...", "repo", "create", repoSlug, "--private", "--add-readme", "--description", "GitHub Agentic Workflows host repository")
 
 	if err != nil {
 		// Check if the error is because the repository already exists
@@ -190,7 +191,7 @@ func ensureTrialRepository(repoSlug string, cloneRepoSlug string, forceDeleteHos
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Enabling discussions in repository: "+repoSlug))
 	}
 
-	if discussionsOutput, discussionsErr := workflow.RunGHCombined("Enabling discussions...", "repo", "edit", repoSlug, "--enable-discussions"); discussionsErr != nil {
+	if discussionsOutput, discussionsErr := ghcli.RunGHCombined("Enabling discussions...", "repo", "edit", repoSlug, "--enable-discussions"); discussionsErr != nil {
 		// Non-fatal error, just warn
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to enable discussions: %v (output: %s)", discussionsErr, string(discussionsOutput))))
 	} else if verbose {
@@ -210,7 +211,7 @@ func cleanupTrialRepository(repoSlug string, verbose bool) error {
 	}
 
 	// Use gh CLI to delete the repository with proper username/repo format
-	output, err := workflow.RunGHCombined("Deleting repository...", "repo", "delete", repoSlug, "--yes")
+	output, err := ghcli.RunGHCombined("Deleting repository...", "repo", "delete", repoSlug, "--yes")
 
 	if err != nil {
 		trialRepoLog.Printf("Failed to delete trial repository %s: %v", repoSlug, err)

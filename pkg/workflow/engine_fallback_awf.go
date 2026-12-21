@@ -23,7 +23,7 @@ func nativeAWFFallbackModels(data *EngineRun) []string {
 }
 
 func validateAWFFallbackModelsWithPins(data *EngineRun, pins actionPinServices) error {
-	if !isFirewallEnabled(data) {
+	if !runFirewallEnabled(data) {
 		return errors.New("engine.fallback-models requires AWF request-level recovery; enable sandbox.agent")
 	}
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFFallbackModelsMinVersion) {

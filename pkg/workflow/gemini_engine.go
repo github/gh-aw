@@ -43,7 +43,7 @@ func NewGeminiEngine() *GeminiEngine {
 }
 
 func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
-	return isFirewallEnabled(data)
+	return runFirewallEnabled(data)
 }
 
 func configureGeminiDetection(opts *detectorSettings, data *WorkflowData) {
@@ -227,7 +227,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string
 }
 
 func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
-	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), isFirewallEnabled(workflowData))
+	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
 
@@ -281,7 +281,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 
 	// Build the full command with AWF wrapping if enabled
 	var command string
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 	if firewallEnabled {
 		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.

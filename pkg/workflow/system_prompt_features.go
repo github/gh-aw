@@ -65,7 +65,7 @@ func lazySystemPromptSupported(data *WorkflowData, useSamples ...bool) bool {
 		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
 		effectiveSamplesFlag(data, useSamples...) || enclavesEnabled(data) ||
-		!isFirewallEnabled(data) || isArcDindTopology(data) ||
+		!workflowFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.EffectiveTools().BashDisabled {
 		return false
@@ -106,7 +106,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		return "sample and detection jobs are unsupported"
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"
-	case enclavesEnabled(data) || !isFirewallEnabled(data) || isArcDindTopology(data) ||
+	case enclavesEnabled(data) || !workflowFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
 		return "requires the standard AWF Docker sandbox without custom mounts, MCP scripts, or sandbox overrides"
 	}
@@ -149,7 +149,7 @@ func (c *compilerInputs) systemPromptFeatures(catalog *EngineCatalog, data *Work
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
 		"playwright":           hasPlaywrightTool(data.Tools),
 		"playwright-cli":       hasPlaywrightTool(data.Tools),
-		"firewall":             isFirewallEnabled(data),
+		"firewall":             workflowFirewallEnabled(data),
 		"github":               hasGitHubTool(data.Tools),
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),

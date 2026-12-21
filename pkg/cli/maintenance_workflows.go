@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // toggleRemoteWorkflows selects registered agentic workflows without requiring a local checkout.
@@ -79,7 +79,7 @@ func toggleRemoteWorkflows(ctx context.Context, names []string, enable bool, rep
 				continue
 			}
 		}
-		cmd := workflow.ExecGHContext(ctx, "workflow", action, id, "--repo", repo)
+		cmd := ghcli.ExecGHContext(ctx, "workflow", action, id, "--repo", repo)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -105,7 +105,7 @@ func cancelMaintenanceWorkflowRuns(ctx context.Context, id, repo string) error {
 	if hostname != "" {
 		args = append(args, "--hostname", hostname)
 	}
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	cmd.Stderr = os.Stderr
 	output, err := cmd.Output()
 	if err != nil {
@@ -141,7 +141,7 @@ func cancelMaintenanceWorkflowRuns(ctx context.Context, id, repo string) error {
 			if repo != "" {
 				args = append(args, "--repo", repo)
 			}
-			cmd := workflow.ExecGHContext(ctx, args...)
+			cmd := ghcli.ExecGHContext(ctx, args...)
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
 			if err := cmd.Run(); err != nil {

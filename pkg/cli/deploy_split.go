@@ -16,10 +16,11 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
-var splitDeployAPI = workflow.RunGHContext
+var splitDeployAPI = ghcli.RunGHContext
 
 // Resolve the published template once so every target in a rollout gets the
 // same caller even when the requested branch moves during deployment.

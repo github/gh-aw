@@ -7,5 +7,5 @@ func isAzureOIDCWithAWF(input engineInput) bool {
 	}
 	auth := workflowData.EngineConfig().Auth
 	return auth.Type == "github-oidc" && auth.Provider == "azure" &&
-		auth.AzureTenantID != "" && auth.AzureClientID != "" && isFirewallEnabled(workflowData)
+		auth.AzureTenantID != "" && auth.AzureClientID != "" && runFirewallEnabled(workflowData)
 }

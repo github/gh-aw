@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var secretsLog = logger.New("cli:secrets")
@@ -31,7 +32,7 @@ func checkSecretExists(secretName string) (bool, error) {
 	secretsLog.Printf("Checking if secret exists: %s", secretName)
 
 	// Use gh CLI to list repository secrets
-	output, err := workflow.RunGH("Listing secrets...", "secret", "list", "--json", "name")
+	output, err := ghcli.RunGH("Listing secrets...", "secret", "list", "--json", "name")
 	if err != nil {
 		// Check if it's a 403 error by examining the error
 		var exitError *exec.ExitError

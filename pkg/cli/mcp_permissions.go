@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 )
 
@@ -33,7 +33,7 @@ func queryActorRole(ctx context.Context, actor string, repo string) (string, err
 	apiPath := fmt.Sprintf("/repos/%s/collaborators/%s/permission", repo, actor)
 	mcpLog.Printf("Querying GitHub API for %s's permission in %s", actor, repo)
 
-	cmd := workflow.ExecGHContext(ctx, "api", apiPath, "--jq", ".permission")
+	cmd := ghcli.ExecGHContext(ctx, "api", apiPath, "--jq", ".permission")
 	output, err := runMCPSubprocessOutput(ctx, cmd)
 	if err != nil {
 		mcpLog.Printf("Failed to query actor permission: %v", err)

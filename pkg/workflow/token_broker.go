@@ -51,7 +51,7 @@ func usesTokenBrokerInference(input engineInput) bool {
 		return true
 	}
 	engineID := ResolveEngineID(data)
-	if engineID == "copilot" && isCopilotBYOKMode(data, isFirewallEnabled(data)) {
+	if engineID == "copilot" && isCopilotBYOKMode(data, runFirewallEnabled(data)) {
 		return false
 	}
 	if provider, known := resolveWorkflowEngineProvider(data, engineID); known {
@@ -93,7 +93,7 @@ func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
 		if config.GitHubApp != nil || config.GitHubToken != "" {
 			return errors.New("tools.github.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 		}
-		if !isFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
+		if !workflowFirewallEnabled(data) || !awfSupportsExcludeEnv(getFirewallConfig(data)) {
 			return fmt.Errorf("tools.github.token-broker: true requires an enabled AWF sandbox at version %s or newer to keep Actions OIDC credentials out of the agent; enable sandbox.agent and update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
 		}
 	}

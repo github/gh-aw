@@ -48,7 +48,7 @@ func NewCodexEngine() *CodexEngine {
 }
 
 func (e *CodexEngine) UsesWebFetchFallback(data *EngineRun) bool {
-	return isFirewallEnabled(data)
+	return runFirewallEnabled(data)
 }
 
 // GetModelEnvVarName returns an empty string because the Codex CLI does not support
@@ -201,7 +201,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 	}
 
 	// Add AWF installation step if firewall is enabled
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		firewallConfig := getFirewallConfig(workflowData)
 		var awfVersion string
 		if firewallConfig != nil {
@@ -323,7 +323,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string)
 
 func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
 		workflowData.Name(), modelConfigured, firewallEnabled)
 

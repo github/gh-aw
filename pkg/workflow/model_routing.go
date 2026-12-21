@@ -451,7 +451,7 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 				fmt.Sprintf("Import an updated shared/%s.md definition and use model: router, or choose a non-routed model such as copilot/auto.", engineName))
 		}
 	}
-	if !isFirewallEnabled(workflowData) {
+	if !runFirewallEnabled(workflowData) {
 		return NewValidationError("engine.model-routing", "", "task-level model routing requires the AWF firewall", "Enable the AWF firewall for this workflow.")
 	}
 	if workflowData.EngineConfig().ModelCatalogDisabled {

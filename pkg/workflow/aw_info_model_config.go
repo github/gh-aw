@@ -85,7 +85,7 @@ func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *actioncache.Acti
 		}
 	}
 	budget := ""
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		allowed, blocked := resolveModelPolicyForAWFConfig(data)
 		// Expression rules resolve at runtime; omit the policy rather than record a partial one.
 		if !slices.ContainsFunc(allowed, conditions.ContainsExpression) && !slices.ContainsFunc(blocked, conditions.ContainsExpression) {

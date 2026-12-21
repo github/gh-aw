@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // DoctorAgentAssignmentCheck reports configuration presence, not credential validity.
@@ -202,7 +203,7 @@ func listDoctorAssignmentSecrets(ctx context.Context, repo, host string) (map[st
 	if err != nil {
 		return names, err
 	}
-	owner, err := workflow.RunGHContext(ctx, "Checking repository owner type...", "api", "--hostname", strings.TrimPrefix(host, "https://"),
+	owner, err := ghcli.RunGHContext(ctx, "Checking repository owner type...", "api", "--hostname", strings.TrimPrefix(host, "https://"),
 		path.Join("repos", repo), "--jq", ".owner.type")
 	if err != nil {
 		return names, fmt.Errorf("cannot determine repository owner type for organization secret metadata: %w", err)
@@ -230,7 +231,7 @@ func listDoctorAssignmentEnvironmentSecrets(ctx context.Context, repo, host, env
 
 func listDoctorAssignmentSecretScope(ctx context.Context, host, endpoint, scope string) (map[string]struct{}, error) {
 	names := make(map[string]struct{})
-	output, err := workflow.RunGHContext(ctx, "Checking assignment secrets...", "api", "--hostname", strings.TrimPrefix(host, "https://"),
+	output, err := ghcli.RunGHContext(ctx, "Checking assignment secrets...", "api", "--hostname", strings.TrimPrefix(host, "https://"),
 		"--paginate", "--slurp", endpoint+"?per_page=100")
 	if err != nil {
 		return names, fmt.Errorf("cannot inspect Actions %s; verify access to secret metadata: %w", scope, err)

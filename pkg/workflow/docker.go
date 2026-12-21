@@ -109,7 +109,7 @@ func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inven
 
 	// Collect AWF (firewall) container images when firewall is enabled
 	// AWF uses three containers: squid (proxy), agent, and api-proxy (for engines with LLM gateway support)
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		firewallConfig := getFirewallConfig(workflowData)
 		awfImageTag := getAWFImageTag(firewallConfig)
 		sandboxImages := getSandboxAgentImagesWithCache(workflowData, pins.effectiveCache())

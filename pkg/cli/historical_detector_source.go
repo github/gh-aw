@@ -18,7 +18,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 const (
@@ -90,7 +90,7 @@ func listDetectorArtifacts(ctx context.Context, runID int64, scope parser.GitHub
 	if scope.Host != "" {
 		args = append(args, "--hostname", scope.Host)
 	}
-	output, err := workflow.ExecGHContext(ctx, args...).Output()
+	output, err := ghcli.ExecGHContext(ctx, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to list available artifacts for run %d: %w", runID, err)
 	}
@@ -146,7 +146,7 @@ func detectorArtifactPrefix(ctx context.Context, run WorkflowRun, scope parser.G
 	if scope.Host != "" {
 		args = append(args, "--hostname", scope.Host)
 	}
-	output, err := workflow.ExecGHContext(ctx, args...).Output()
+	output, err := ghcli.ExecGHContext(ctx, args...).Output()
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve the detector artifact prefix for run %d: %w", run.DatabaseID, err)
 	}
@@ -201,7 +201,7 @@ func downloadDetectorArtifact(ctx context.Context, dir string, artifactID int64,
 	if scope.Host != "" {
 		args = append(args, "--hostname", scope.Host)
 	}
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	writer := &detectorSizeWriter{writer: file, limit: limit}
 	cmd.Stdout = writer
 	cmd.Stderr = io.Discard

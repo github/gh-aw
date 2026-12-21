@@ -15,7 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 type updateGitHubClientKey struct{}
@@ -35,7 +35,7 @@ func withUpdateGitHubClient(ctx context.Context, verbose bool) context.Context {
 	}
 	finish := ctxutil.StartOperation(ctx, "GitHub API client setup")
 	opts := api.ClientOptions{
-		Host:    workflow.GitHubCLIHost(),
+		Host:    ghcli.GitHubCLIHost(),
 		Timeout: constants.DefaultHTTPClientTimeout,
 	}
 	if rollout := orgRolloutFromContext(ctx); rollout != nil && rollout.worker && rollout.cacheDir != "" {

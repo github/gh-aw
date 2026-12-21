@@ -18,7 +18,7 @@ func (c *compilerInputs) validateBYOKProviderHostAllowlist(engines engineBinding
 		return nil
 	}
 	target := ""
-	if ResolveEngineID(workflowData) == "copilot" && isFirewallEnabled(workflowData) {
+	if ResolveEngineID(workflowData) == "copilot" && workflowFirewallEnabled(workflowData) {
 		env := make(map[string]string)
 		applyEngineAndAgentEnv(env, workflowData, nil)
 		if strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
@@ -30,7 +30,7 @@ func (c *compilerInputs) validateBYOKProviderHostAllowlist(engines engineBinding
 		detector := newDetectionBase(workflowData, "copilot", c.detectorSetupPins())
 		detectionConfig := resolveExternalDetectorEngineConfig(workflowData, "copilot")
 		env := mergeThreatDetectionEngineEnv(workflowData, "copilot", detectionConfig.Env)
-		if isFirewallEnabled(detector) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
+		if runFirewallEnabled(detector) && strings.Contains(strings.TrimSpace(env[constants.CopilotProviderBaseURL]), "${{") {
 			target = "threat detection"
 		}
 	}
