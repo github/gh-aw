@@ -4,9 +4,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
+
+var authorizationInventoryLog = logger.New("workflow:authorization_inventory")
 
 // AuthorizationRoute describes a compiler-resolved output or generated executor.
 // Authority values are deliberately excluded from JSON; callers publish fingerprints.
@@ -24,9 +27,11 @@ type AuthorizationRoute struct {
 func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 	routes := []AuthorizationRoute{}
 	if data.SafeOutputs == nil {
+		authorizationInventoryLog.Print("No safe outputs configured; authorization inventory is empty")
 		return routes
 	}
 	config := data.SafeOutputs
+	authorizationInventoryLog.Printf("Inspecting effective authorization: coverage_entries=%d", len(config.AuthorizationCoverage))
 	for name, coverage := range config.AuthorizationCoverage {
 		base, _, _ := strings.Cut(name, ":")
 		requirement := config.AuthorizationRequirements[base]
