@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -561,7 +562,7 @@ func TestSanitizeRunStepExpressions_SanitizedRunHasNoInlineExpressions(t *testin
 			require.True(t, changed, "expected change for script containing expressions")
 			// Only check the non-heredoc portion; heredoc content is intentionally left.
 			sanitizedRun := result["run"].(string)
-			assert.NotContains(t, shellExpansionContent(sanitizedRun), "${{",
+			assert.NotContains(t, shelltext.ExpansionContent(sanitizedRun), "${{",
 				"non-heredoc portion of sanitized run field must not contain any ${{ }} markers")
 		})
 	}

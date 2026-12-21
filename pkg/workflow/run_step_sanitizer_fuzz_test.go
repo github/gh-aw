@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func FuzzSanitizeRunStepExpressions(f *testing.F) {
 		}
 
 		// Quoted bodies remain literal; expanding bodies must be sanitized.
-		sanitizedScan := shellExpansionContent(sanitizedRun)
+		sanitizedScan := shelltext.ExpansionContent(sanitizedRun)
 		if strings.Contains(sanitizedScan, "${{") {
 			if len(conditions.ExpressionPattern.FindAllString(sanitizedScan, -1)) > 0 {
 				t.Errorf("executable portion of sanitized run field still contains a complete expression: %q", sanitizedRun)

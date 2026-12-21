@@ -3,7 +3,7 @@
 package workflow
 
 import (
-	"os"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"os/exec"
 	"strings"
 	"testing"
@@ -69,13 +69,13 @@ func TestHeredocInjectionControls(t *testing.T) {
 			assert.True(t, scan.hasDisallowed, "raw YAML expression guardrail")
 
 			sanitized, warnings, changed := sanitizeRunStepExpressions(step)
-			_, parsedShell := shellHeredocRegions(tt.script, false)
+			_, parsedShell := shelltext.QuotedHeredocs(tt.script)
 			assert.Equal(t, tt.rewrite && parsedShell, changed)
 			assert.Equal(t, tt.script, step["run"], "input must not be mutated")
 			if tt.rewrite && parsedShell {
 				require.Len(t, warnings, 1)
 				assert.Equal(t, expression, sanitized["env"].(map[string]any)["GH_AW_GITHUB_EVENT_ISSUE_TITLE"])
-				assert.NotContains(t, shellExpansionContent(sanitized["run"].(string)), expression)
+				assert.NotContains(t, shelltext.ExpansionContent(sanitized["run"].(string)), expression)
 				if strings.Contains(sanitized["run"].(string), expression) {
 					require.Error(t, validateRunScriptTemplateInjection(map[string]any{"steps": []any{sanitized}}, true))
 				} else {
@@ -123,7 +123,7 @@ func TestHeredocUnknownBoundariesPreserveScript(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, parsed := shellHeredocRegions(tt.script, false)
+			_, parsed := shelltext.QuotedHeredocs(tt.script)
 			require.False(t, parsed, "unproven Bash boundaries must not grant an exemption")
 			assert.Contains(t, tt.script, expression)
 			step := map[string]any{"run": tt.script}
@@ -157,43 +157,8 @@ func TestHeredocCommentsPreserveFullScriptContext(t *testing.T) {
 	sanitized, _, changed := sanitizeRunStepExpressions(map[string]any{"run": script})
 	require.True(t, changed)
 	assert.Equal(t, "# $GH_AW_GITHUB_EVENT_ISSUE_TITLE\necho \"$(cat <<'EOF'\nliteral\nEOF\n) # $GH_AW_GITHUB_EVENT_ISSUE_TITLE\"\n# $GH_AW_GITHUB_EVENT_ISSUE_TITLE", sanitized["run"])
-	assert.NotContains(t, shellExpansionContent(sanitized["run"].(string)), expression)
+	assert.NotContains(t, shelltext.ExpansionContent(sanitized["run"].(string)), expression)
 	require.NoError(t, validateRunScriptExpressions(map[string]any{"steps": []any{sanitized}}, true))
-}
-
-func TestHeredocParserFailureDoesNotLogScript(t *testing.T) {
-	const secret = "sensitive_delimiter_7498"
-	const child = "GH_AW_TEST_HEREDOC_LOG_CHILD"
-	if os.Getenv(child) == "1" {
-		_, parsed := shellHeredocRegions("cat <<'"+secret+"'\nunterminated", false)
-		require.False(t, parsed)
-		return
-	}
-	command := exec.Command(os.Args[0], "-test.run=^TestHeredocParserFailureDoesNotLogScript$")
-	command.Env = append(command.Environ(), child+"=1", "DEBUG=workflow:template_injection_validation", "DEBUG_COLORS=0")
-	output, err := command.CombinedOutput()
-	require.NoError(t, err)
-	assert.Contains(t, string(output), "Cannot identify safe heredoc regions; scanning entire script")
-	assert.NotContains(t, string(output), secret)
-	assert.NotContains(t, string(output), "unterminated")
-}
-
-func TestHeredocDelimiterSemanticsMatchBash(t *testing.T) {
-	tests := []struct {
-		name, script, output string
-	}{
-		{"prefix quote", "cat <<'E'OF\nliteral\\\nEOF\nprintf later", "literal\\\nlater"},
-		{"continued unquoted delimiter", "cat <<EO\\\nF\n$(printf expanded)\nEOF", "expanded\n"},
-		{"ANSI quoted escaped delimiter", "cat <<$'E\\x4fF'\nliteral\nEOF\nprintf later", "literal\nlater"},
-		{"double quoted escaped delimiter", "cat <<\"E\\$OF\"\nliteral\nE$OF\nprintf later", "literal\nlater"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			output, err := exec.Command("bash", "-c", tt.script).CombinedOutput()
-			require.NoError(t, err)
-			assert.Equal(t, tt.output, string(output))
-		})
-	}
 }
 
 func TestUnquotedHeredocSanitizerPreventsCommandSubstitution(t *testing.T) {

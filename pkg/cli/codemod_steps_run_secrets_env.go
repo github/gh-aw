@@ -9,10 +9,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/codemod"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
 
 var stepsRunExpressionsLog = logger.New("cli:codemod_steps_run_secrets_env")
@@ -91,7 +91,7 @@ func hoistStepRunExpressions(step map[string]any) error {
 		updatedRun = strings.Join(lines, "\n")
 	} else {
 		var err error
-		updatedRun, err = workflow.TransformExecutableShellContent(run, transform)
+		updatedRun, err = shelltext.TransformExecutable(run, transform)
 		if err != nil {
 			return err
 		}

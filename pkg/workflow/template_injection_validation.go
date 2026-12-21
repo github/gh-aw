@@ -48,6 +48,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"regexp"
 	"strings"
 
@@ -77,34 +78,14 @@ func mayContainInlineExpression(s string) bool {
 	return strings.Contains(s, "${{")
 }
 
-func runScriptExpressions(source string) []string {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	var expressions []string
-	last := 0
-	for _, span := range spans {
-		expressions = append(expressions, source[span.Start:span.End])
-		last = span.End
-	}
-	if err != nil {
-		if start := strings.Index(source[last:], "${{"); start >= 0 {
-			expressions = append(expressions, source[last+start:])
-		}
-	}
-	return expressions
-}
-
 func runScriptHeredocExpressionSnippets(source string) (map[string]string, bool) {
-	regions, parsed := shellHeredocRegions(source, false)
+	bodies, parsed := shelltext.QuotedHeredocs(source)
 	if !parsed {
 		return nil, false
 	}
 	snippets := make(map[string]string)
-	for _, region := range regions {
-		if !region.quoted || region.start < 0 || region.end < region.start || region.end > len(source) {
-			continue
-		}
-		body := source[region.start:region.end]
-		for _, expression := range runScriptExpressions(body) {
+	for _, body := range bodies {
+		for _, expression := range shelltext.Expressions(body) {
 			if _, exists := snippets[expression]; !exists {
 				snippets[expression] = extractRunSnippet(body, expression)
 			}
@@ -318,7 +299,7 @@ func scanRunContentExpressions(yamlContent string) runContentExpressionScan {
 		}
 
 		quotedHeredocSnippets, boundariesProven := runScriptHeredocExpressionSnippets(runContent)
-		for _, expr := range runScriptExpressions(runContent) {
+		for _, expr := range shelltext.Expressions(runContent) {
 			context := unsafeRunScriptExpressionContextInScript(expr, quotedHeredocSnippets, boundariesProven)
 			if !scan.hasUnsafe && context != "" {
 				scan.hasUnsafe = true
@@ -349,9 +330,9 @@ func validateRunScriptTemplateInjection(workflow map[string]any, checkShellEvalu
 			continue
 		}
 
-		expressions := runScriptExpressions(runContent)
+		expressions := shelltext.Expressions(runContent)
 		quotedHeredocSnippets, boundariesProven := runScriptHeredocExpressionSnippets(runContent)
-		shellCodeEvaluation := checkShellEvaluation && runStepUsesShellCodeEvaluation(runContent)
+		shellCodeEvaluation := checkShellEvaluation && shelltext.UsesCodeEvaluation(runContent)
 
 		// Check each expression for unsafe contexts
 		for _, expr := range expressions {
@@ -397,9 +378,9 @@ func validateRunScriptExpressions(workflow map[string]any, checkShellEvaluation 
 			continue
 		}
 
-		expressions := runScriptExpressions(runContent)
+		expressions := shelltext.Expressions(runContent)
 		quotedHeredocSnippets, boundariesProven := runScriptHeredocExpressionSnippets(runContent)
-		shellCodeEvaluation := checkShellEvaluation && runStepUsesShellCodeEvaluation(runContent)
+		shellCodeEvaluation := checkShellEvaluation && shelltext.UsesCodeEvaluation(runContent)
 		for _, expr := range expressions {
 			_, hasQuotedSnippet := quotedHeredocSnippets[expr]
 			quotedEnv := isRunScriptEnvExpression(expr) &&
@@ -470,10 +451,10 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 
 	var violations []TemplateInjectionViolation
 	for _, run := range runBlocks {
-		if !mayContainInlineExpression(run) || !runStepUsesShellCodeEvaluation(run) {
+		if !mayContainInlineExpression(run) || !shelltext.UsesCodeEvaluation(run) {
 			continue
 		}
-		for _, expression := range runScriptExpressions(run) {
+		for _, expression := range shelltext.Expressions(run) {
 			violations = append(violations, TemplateInjectionViolation{
 				Expression: expression,
 				Snippet:    extractRunSnippet(run, expression),

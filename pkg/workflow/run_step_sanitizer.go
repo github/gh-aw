@@ -47,7 +47,6 @@
 package workflow
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"slices"
@@ -58,9 +57,8 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/gradershell"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"github.com/goccy/go-yaml"
-	"mvdan.cc/sh/v3/syntax"
 )
 
 var runStepSanitizerLog = logger.New("workflow:run_step_sanitizer")
@@ -94,7 +92,7 @@ func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, 
 	if !ok || !conditions.HasExpressionMarker(runVal) {
 		return step, nil, false
 	}
-	regions, parsed := shellHeredocRegions(runVal, false)
+	scanContent, parsed := shelltext.WithoutQuotedHeredocs(runVal)
 	if !parsed {
 		// Without reliable boundaries, rewriting could corrupt quoted data.
 		// Leave the script intact for the fail-closed expression validators.
@@ -104,7 +102,6 @@ func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, 
 	// GitHub evaluates expressions before the shell sees comments or heredoc
 	// bodies. Scan comments and expanding heredocs as well as executable code,
 	// but leave quoted heredocs for validation to reject without rewriting them.
-	scanContent := transformShellRegions(runVal, regions, func(content string) string { return content }, true)
 	if !conditions.HasExpressionMarker(scanContent) {
 		return step, nil, false
 	}
@@ -117,7 +114,7 @@ func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, 
 	// Environment-variable expansion is not safe when its result is subsequently
 	// parsed as shell code (for example, by eval or bash -c). Leave these expressions
 	// intact so the compiler's raw run-expression validator rejects the step.
-	if runStepUsesShellCodeEvaluation(runVal) {
+	if shelltext.UsesCodeEvaluation(runVal) {
 		return step, nil, false
 	}
 
@@ -142,28 +139,6 @@ func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, 
 	sanitized["env"] = newEnv
 
 	return sanitized, sanitizedRunStepDescriptions(step, ordered), true
-}
-
-func runStepUsesShellCodeEvaluation(run string) bool {
-	masked := maskShellActionsExpressions(run)
-	tree, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(bytes.NewReader(masked), "")
-	if err != nil {
-		return true
-	}
-
-	expressions := conditions.ExpressionPattern.FindAllStringSubmatchIndex(run, -1)
-	return gradershell.HasShellCodeEvaluation(tree, func(word *syntax.Word) bool {
-		if _, literal := gradershell.LiteralWord(word); !literal {
-			return true
-		}
-		start, end := int(word.Pos().Offset()), int(word.End().Offset())
-		for _, expression := range expressions {
-			if len(expression) >= 2 && start < expression[1] && expression[0] < end { //nolint:uncheckedsliceindex // The guard requires the complete match offset pair.
-				return true
-			}
-		}
-		return false
-	})
 }
 
 func runStepExpressionsToExtract(scanContent string) []sanitizedExpression {
@@ -286,11 +261,7 @@ func sanitizedRunStepDescriptions(step map[string]any, ordered []sanitizedExpres
 func replaceSanitizedRunStepExpression(run string, expression sanitizedExpression, shellValue any) string {
 	shell, shellIsString := shellValue.(string)
 	powershell := shellIsString && (strings.EqualFold(shell, "pwsh") || strings.EqualFold(shell, "powershell"))
-	regions, parsed := shellHeredocRegions(run, false)
-	if !parsed {
-		return run
-	}
-	return transformShellRegions(run, regions, func(segment string) string {
+	return shelltext.TransformOutsideQuoted(run, func(segment string) string {
 		var result strings.Builder
 		for {
 			before, after, found := strings.Cut(segment, expression.Original)
@@ -309,7 +280,7 @@ func replaceSanitizedRunStepExpression(run string, expression sanitizedExpressio
 			segment = after
 		}
 		return result.String()
-	}, false)
+	})
 }
 
 // sanitizeCustomStepsYAML parses a raw "steps: ..." YAML string (as produced by
