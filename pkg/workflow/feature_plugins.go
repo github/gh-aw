@@ -21,19 +21,13 @@ func (c *Compiler) resolvePlugins(
 	var importedCfgs []plugins.Config
 	if importsResult != nil {
 		for _, imp := range importsResult.Frontmatters {
-			section, exists := imp.Frontmatter[plugins.FieldName]
-			if !exists {
-				continue
-			}
-			decode := plugins.Decode
-			if imp.RelaxedRuntimeValidation {
-				decode = plugins.DecodeRelaxed
-			}
-			cfg, err := decode(section)
+			cfg, err := plugins.DecodeImport(imp.Frontmatter, imp.RelaxedRuntimeValidation)
 			if err != nil {
 				return fmt.Errorf("import %q: %w", imp.Path, err)
 			}
-			importedCfgs = append(importedCfgs, cfg)
+			if cfg.Enabled() {
+				importedCfgs = append(importedCfgs, cfg)
+			}
 		}
 	}
 	var opts plugins.Options

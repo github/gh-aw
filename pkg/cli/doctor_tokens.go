@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/goccy/go-yaml"
 )
@@ -288,6 +289,15 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
 	for _, imported := range imports.Frontmatters {
+		cfg, err := plugins.DecodeImport(imported.Frontmatter, imported.RelaxedRuntimeValidation)
+		if err != nil {
+			return fmt.Errorf("import %q: %w", imported.Path, err)
+		}
+		for _, ref := range cfg.References {
+			if err := scanDoctorPluginCredentials(ref, names); err != nil {
+				return fmt.Errorf("import %q: %w", imported.Path, err)
+			}
+		}
 		if env, ok := imported.Frontmatter["env"].(map[string]any); ok {
 			if err := scanDoctorTokenValues(env, "env", names, environments); err != nil {
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
@@ -345,6 +355,34 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 	}
 	if token := firstImportedActivationGitHubToken(imports.Frontmatters); token != "" {
 		if err := scanDoctorTokenValues(token, "github-token", names, environments); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scanDoctorPluginCredentials(ref plugins.Reference, names map[string]struct{}) error {
+	if ref.GitHubToken != "" {
+		return scanDoctorTokenExpression(ref.GitHubToken, "github-token", names)
+	}
+	app := ref.GitHubApp
+	if app == nil {
+		return nil
+	}
+	for field, value := range map[string]string{
+		"client-id": app.AppID, "private-key": app.PrivateKey, "owner": app.Owner, "audience": app.Audience,
+	} {
+		if err := scanDoctorTokenExpression(value, field, names); err != nil {
+			return err
+		}
+	}
+	for _, repo := range app.Repositories {
+		if err := scanDoctorTokenExpression(repo, "repositories", names); err != nil {
+			return err
+		}
+	}
+	for field, value := range app.Permissions {
+		if err := scanDoctorTokenExpression(value, field, names); err != nil {
 			return err
 		}
 	}
