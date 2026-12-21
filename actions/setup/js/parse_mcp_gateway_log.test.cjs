@@ -2695,6 +2695,79 @@ Some content here.`;
       expect(generateTokenUsageSummary(summary)).toContain("**0.944492**");
     });
 
+    test("warns for a ten-micro-credit mismatch across two requests", () => {
+      const content = [0.2, 0.8]
+        .map((delta, index) =>
+          JSON.stringify({
+            model: "gpt-4o-mini",
+            provider: "copilot",
+            ai_credits_this_response: delta,
+            ai_credits_total: index === 0 ? 0.2 : 1.00001,
+          })
+        )
+        .join("\n");
+
+      const summary = parseTokenUsageJsonl(content);
+
+      expect(summary.byModel["gpt-4o-mini"].aic).toBe(1);
+      expect(summary.totalAIC).toBe(1.00001);
+      expect(summary.aiCreditsWarnings).toEqual([expect.stringContaining("differs from the sum")]);
+    });
+
+    test("accepts long-log rounding within the bound and warns just beyond it", () => {
+      const count = 2000;
+      const makeContent = total =>
+        Array.from({ length: count }, (_, index) =>
+          JSON.stringify({
+            model: "gpt-4o-mini",
+            provider: "copilot",
+            ai_credits_this_response: 0.000001,
+            ai_credits_total: index === count - 1 ? total : (index + 1) * 0.000001,
+          })
+        ).join("\n");
+
+      // 2000 deltas and one total each allow half a micro-credit: 0.0010005.
+      const within = parseTokenUsageJsonl(makeContent(0.003));
+      const beyond = parseTokenUsageJsonl(makeContent(0.003002));
+
+      expect(within.totalAIC).toBe(0.003);
+      expect(within.aiCreditsWarnings).toEqual([]);
+      expect(beyond.totalAIC).toBe(0.003002);
+      expect(beyond.aiCreditsWarnings).toEqual([expect.stringContaining("differs from the sum")]);
+    });
+
+    test("uses the observed precision of higher-precision reported credits", () => {
+      const count = 1000;
+      const content = Array.from({ length: count }, (_, index) =>
+        JSON.stringify({
+          model: "gpt-4o-mini",
+          provider: "copilot",
+          ai_credits_this_response: 0.000001001,
+          ai_credits_total: index === count - 1 ? 0.001011 : 0,
+        })
+      ).join("\n");
+
+      const summary = parseTokenUsageJsonl(content);
+
+      expect(summary.byModel["gpt-4o-mini"].aic).toBeCloseTo(0.001001, 12);
+      expect(summary.totalAIC).toBe(0.001011);
+      expect(summary.aiCreditsWarnings).toEqual([expect.stringContaining("differs from the sum")]);
+    });
+
+    test("retains the relative tolerance for large totals", () => {
+      const summary = parseTokenUsageJsonl(
+        JSON.stringify({
+          model: "gpt-4o-mini",
+          provider: "copilot",
+          ai_credits_this_response: 100,
+          ai_credits_total: 100.00009,
+        })
+      );
+
+      expect(summary.totalAIC).toBe(100.00009);
+      expect(summary.aiCreditsWarnings).toEqual([]);
+    });
+
     test("warns when AWF cumulative and per-request reported credits diverge", () => {
       const content = [
         {

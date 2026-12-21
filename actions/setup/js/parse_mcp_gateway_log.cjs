@@ -91,6 +91,16 @@ function parseNonNegativeFiniteNumber(value) {
 }
 
 /**
+ * @param {number} value
+ * @returns {number}
+ */
+function creditRoundingAllowance(value) {
+  const [mantissa, exponent = "0"] = value.toString().split("e");
+  const decimalPlaces = (mantissa.split(".")[1]?.length ?? 0) - Number(exponent);
+  return 0.5 * 10 ** -Math.max(6, decimalPlaces);
+}
+
+/**
  * Preserve AWF's reported six-decimal precision while retaining the
  * historical three-decimal export for recomputed legacy records.
  *
@@ -326,6 +336,8 @@ function parseTokenUsageJsonl(jsonlContent) {
     }
     let runningAIC = 0;
     let fallbackRecordCount = 0;
+    let deltaRoundingAllowance = 0;
+    let totalRoundingAllowance = 0;
     for (const usage of Object.values(summary.byModel)) {
       usage.aic = 0;
     }
@@ -337,6 +349,7 @@ function parseTokenUsageJsonl(jsonlContent) {
 
       if (entry.reportedDeltaAIC !== null) {
         entry.deltaAIC = entry.reportedDeltaAIC;
+        deltaRoundingAllowance += creditRoundingAllowance(entry.reportedDeltaAIC);
       } else {
         if (!findModelPricing(entry.provider || "", entry.model)) summary.aiCreditsAvailable = false;
         if (entry.hasInputTokensIncludeCacheField && typeof entry.inputTokensIncludeCache !== "boolean") {
@@ -355,6 +368,7 @@ function parseTokenUsageJsonl(jsonlContent) {
       }
       summary.byModel[entry.model].aic += entry.deltaAIC;
       runningAIC = entry.reportedTotalAIC ?? runningAIC + entry.deltaAIC;
+      if (entry.reportedTotalAIC !== null) totalRoundingAllowance = creditRoundingAllowance(entry.reportedTotalAIC);
       // A reported cumulative total covers earlier requests with unknown pricing.
       if (entry.reportedTotalAIC !== null) summary.aiCreditsAvailable = true;
       entry.runningAIC = runningAIC;
@@ -367,9 +381,11 @@ function parseTokenUsageJsonl(jsonlContent) {
     }
     const summedDeltaAIC = Object.values(summary.byModel).reduce((total, usage) => total + (usage.aic || 0), 0);
     const totalScale = Math.max(1, Math.abs(summary.totalAIC));
-    // Each delta and the cumulative total can independently round by half a micro-credit.
+    // Independent rounding errors can add: each six-decimal delta and the last
+    // cumulative total contributes up to half a micro-credit. Values with more
+    // decimal places contribute at most half a unit of their observed precision.
     const roundedValues = summary.entries.length + 1;
-    const mismatchTolerance = Math.max(1e-6 * totalScale, roundedValues * 0.5e-6) + roundedValues * Number.EPSILON * totalScale;
+    const mismatchTolerance = Math.max(1e-6 * totalScale, deltaRoundingAllowance + totalRoundingAllowance) + roundedValues * Number.EPSILON * totalScale;
     if (summary.aiCreditsSource === "awf_reported" && Math.abs(summedDeltaAIC - summary.totalAIC) > mismatchTolerance) {
       summary.aiCreditsWarnings.push("The AWF-reported cumulative AI Credits total differs from the sum of per-request credits; the cumulative total was preserved for reporting.");
     }
