@@ -58,6 +58,7 @@ func classifyWorkflowRunMetadataError(runID int64, err error, output []byte) err
 	outputStr := string(output)
 	if errorutil.IsNotFoundError(err) ||
 		errorutil.IsNotFoundOutput(outputStr) ||
+		strings.Contains(err.Error(), "Could not resolve") ||
 		strings.Contains(outputStr, "Could not resolve") {
 		return fmt.Errorf("workflow run %d not found. Please verify the run ID is correct and that you have access to the repository", runID)
 	}
