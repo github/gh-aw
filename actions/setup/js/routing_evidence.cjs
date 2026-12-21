@@ -6,6 +6,7 @@ const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
+const { routingJudgeObservations } = require("./routing_judge_observations.cjs");
 const { detectionVerdict } = require("./routing_observation.cjs");
 const { isAdaptiveRoutingReceiptType, normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
@@ -95,13 +96,25 @@ function hasConfirmedThreat(events) {
   return detectionVerdict(results) === "threat";
 }
 
-/** @param {unknown[]} events */
-function routingJudgeAnswers(events) {
+/** @param {unknown[]} events @param {{id: string, attempt: number}} [run] */
+function routingJudgeAnswers(events, run) {
+  /** @type {Map<string, {answer: string, observations?: Record<string, string>}>} */
   const answers = new Map();
   for (const event of events) {
-    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
-    const { id, answer } = event.data ?? {};
-    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
+    if (!isRecord(event)) continue;
+    // The collector checks attempts before emitting eval.result; only workflow.info retains the attempt.
+    if (run && event.type === "workflow.info" && event.provenance?.component === "workflow") {
+      const { runId, runAttempt } = event.data ?? {};
+      if ((runId != null && String(runId) !== run.id) || (runAttempt != null && String(runAttempt) !== String(run.attempt))) {
+        answers.clear();
+        return answers;
+      }
+    }
+    if (event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    const { id, answer, runId, observations } = event.data ?? {};
+    if (!ROUTING_JUDGE_IDS.includes(id) || !["YES", "NO", "UNKNOWN"].includes(answer)) continue;
+    if (run && runId != null && String(runId) !== run.id) continue;
+    answers.set(id, { answer, observations: runId != null ? routingJudgeObservations(id, observations) : undefined });
   }
   return answers;
 }
@@ -156,10 +169,9 @@ function isPreSelectionFailure({ events, routingEvents, usageEvents, routing }) 
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
  * detection's are not the agent's.
  * @param {unknown[]} events
- * @param {unknown} subAgentModels the compiled sub-agent model declarations, as aw_info records them
- * @param {(message: string) => void} warn
+ * @param {{subAgentModels?: unknown, warn: (message: string) => void, run?: {id: string, attempt: number}}} options
  */
-function sessionEvidence(events, subAgentModels, warn) {
+function sessionEvidence(events, { subAgentModels, warn, run }) {
   /**
    * @param {string} type
    * @returns {Record<string, any>[]}
@@ -193,11 +205,13 @@ function sessionEvidence(events, subAgentModels, warn) {
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
-  const answers = routingJudgeAnswers(events);
+  const answers = routingJudgeAnswers(events, run);
+  const quality = answers.get(QUALITY_ID);
+  const environment = answers.get(ENVIRONMENT_ID);
   const threatDetected = hasConfirmedThreat(events);
   // Keep the failure verdict when the judge has already excused it as environmental,
   // unless threat detection confirmed a threat (never excusable by the environment judge).
-  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES" && !threatDetected)) {
+  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && environment?.answer === "YES" && !threatDetected)) {
     observation = { outcome: "skip", reason: "unknown_evidence" };
   }
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
@@ -210,6 +224,7 @@ function sessionEvidence(events, subAgentModels, warn) {
   } catch {
     warn("Ignoring invalid agent execution categories in the routing history");
   }
+  const observations = observation?.outcome === "success" ? quality?.observations : observation?.outcome === "failure" && environment?.observations;
   return {
     observation,
     pair,
@@ -222,8 +237,9 @@ function sessionEvidence(events, subAgentModels, warn) {
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackTier ? { fallbackTier } : {}),
-    ...(answers.has(QUALITY_ID) ? { quality: answers.get(QUALITY_ID) } : {}),
-    ...(answers.has(ENVIRONMENT_ID) ? { environment: answers.get(ENVIRONMENT_ID) } : {}),
+    ...(quality ? { quality: quality.answer } : {}),
+    ...(environment ? { environment: environment.answer } : {}),
+    ...(observations ? { observations } : {}),
     ...(errors?.length ? { errors } : {}),
   };
 }

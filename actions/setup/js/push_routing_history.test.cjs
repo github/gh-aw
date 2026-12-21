@@ -11,11 +11,12 @@ const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { sessionEvidence: extractSessionEvidence } = req("./routing_evidence.cjs");
 const { BOUNDS, applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
 const { annotateRecordedLines, collectTransitionAnomalies, formatRunSummary, ineligibility, isReadOnlyTokenWriteError, listRuns, main, readConfig, readHistory, verifyTrustMain } = req("./push_routing_history.cjs");
-const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(events, subAgentModels, global.core.warning);
+const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(events, { subAgentModels, warn: global.core.warning });
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
 const PAIR = "github-copilot/model-a@high";
+const observations = { access: "YES", prereq: "NO", policy: "UNKNOWN", delivery: "UNAVAILABLE", recovered: "NO", gap: "YES", progress: "YES", limit: "NO", noop: "NO" };
 const MALFORMED_CHARGE_WINDOW = { runs: "bad", charged: [99, 100] };
 
 let root;
@@ -478,15 +479,17 @@ describe("push_routing_history saves", () => {
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
     const remote = bareRemote();
     const session = sessionFile("judged", outcome, { number: 1 });
-    const result = (id, answer, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer }, provenance: { component, phase } });
+    const result = (id, answer, values, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer, runId: "9001", observations: values }, provenance: { component, phase } });
+    const failureObservations = { ...observations, prereq: "YES" };
     const execution = (categories, phase) => ({ type: "agent.execution", data: { categories, errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
     const events = [
-      result("routing_quality", "YES"),
-      result("routing_quality", "NO"),
-      result("routing_quality", "YES", "agent"),
-      result("routing_environment", "YES"),
-      result("routing_environment", "NO", "eval", "agent"),
+      result("routing_quality", "YES", failureObservations),
+      result("routing_quality", "NO", { ...observations, details: "PRIVATE TRACE" }),
+      result("routing_quality", "YES", failureObservations, "agent"),
+      result("routing_environment", "YES", failureObservations),
+      result("routing_environment", "NO", observations, "eval", "agent"),
       result("routing_environment", "invalid"),
+      result("progress", "NO", observations),
       execution(["invocation_cap_exceeded", "transport_wedge", "UNTRUSTED DIAGNOSTIC"], "agent"),
       execution(["model_policy_violation"], "evals"),
     ];
@@ -507,9 +510,30 @@ describe("push_routing_history saves", () => {
       expect(state.scopes["copilot/cost/shared"]).toBeUndefined();
     }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
-    if (summary) expect(rendered).toContain(summary);
-    else expect(rendered).not.toContain("Routing judge:");
+    if (summary) {
+      expect(rendered).toContain(summary);
+      expect(line.observations).toEqual(outcome === "success" ? observations : failureObservations);
+      for (const [name, answer] of Object.entries(line.observations)) expect(rendered.split(`${name}: ${answer}`)).toHaveLength(2);
+      expect(rendered).not.toContain("PRIVATE TRACE");
+      expect(remoteFile(remote, "state.json")).not.toContain("observations");
+    } else {
+      expect(line).not.toHaveProperty("observations");
+      expect(rendered).not.toContain("Routing judge:");
+      expect(rendered).not.toContain("Observations");
+    }
     if (outcome === "failure") expect(rendered).toContain("not counted (environment_failure)");
+  });
+
+  it("does not borrow observations from another run, attempt or superseded answer", () => {
+    const run = { id: "9001", attempt: 1 };
+    const result = { type: "eval.result", data: { id: "routing_environment", answer: "YES", runId: run.id, observations }, provenance: { component: "eval", phase: "evals" } };
+    const evidence = (...events) => extractSessionEvidence([{ type: "routing.observation", data: { outcome: "failure" }, provenance: { component: "collector", phase: "conclusion" } }, ...events], { run, warn: global.core.warning });
+    expect(evidence(result).observations).toEqual(observations);
+    expect(evidence({ ...result, data: { ...result.data, runId: "9002" } })).not.toHaveProperty("observations");
+    expect(evidence({ type: "workflow.info", data: { runId: run.id, runAttempt: 2 }, provenance: { component: "workflow", phase: "activation" } }, result)).not.toHaveProperty("observations");
+    const legacy = evidence(result, { ...result, data: { ...result.data, observations: undefined } });
+    expect(legacy.environment).toBe("YES");
+    expect(legacy).not.toHaveProperty("observations");
   });
 
   it("creates the branch on the first write and records the run", async () => {
@@ -880,8 +904,13 @@ describe("push_routing_history saves", () => {
       return basePush(args);
     };
 
-    await save(remote, 102, "success", { github, push: conflictingPush });
+    const session = sessionFile("retry", "success", { number: 102 });
+    const result = { type: "eval.result", data: { id: "routing_quality", answer: "YES", runId: "9102", observations }, provenance: { component: "eval", phase: "evals" } };
+    fs.appendFileSync(session, `${JSON.stringify(result)}\n`);
+    await save(remote, 102, "success", { github, push: conflictingPush, session });
     expect(github.calls.lists.length).toBe(2);
+    expect(remoteRuns(remote).filter(line => line.observations)).toEqual([expect.objectContaining({ number: 102, quality: "YES", observations })]);
+    expect(global.core.summary.addRaw.mock.calls.filter(([text]) => text.includes("progress: YES"))).toHaveLength(1);
     expect(remoteRuns(remote).map(({ number, note }) => ({ number, note }))).toEqual([
       { number: 100, note: null },
       { number: 103, note: null },
@@ -3561,7 +3590,9 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         reason: "challenger_hopeful_clears_need",
       })}\n`
     );
-    fs.writeFileSync(path.join(runDir, "evals/evals.jsonl"), `${JSON.stringify({ id: "routing_quality", answer: "YES", runid: "9002" })}\n`);
+    const judged = { id: "routing_quality", answer: "YES", runid: "9002", run_attempt: "1", observations };
+    const otherAttempt = { ...judged, run_attempt: "2", answer: "NO", observations: { ...observations, progress: "NO" } };
+    fs.writeFileSync(path.join(runDir, "evals/evals.jsonl"), `${JSON.stringify(judged)}\n${JSON.stringify(otherAttempt)}\n`);
 
     const session = path.join(runDir, "usage/aw_session.jsonl");
     writeUnifiedSession({
@@ -3586,6 +3617,6 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     const runLines = remoteFile(remote, "runs.jsonl").split("\n");
     expect(runLines).toHaveLength(2);
     expect(runLines[0]).toBe(priorRunLine);
-    expect(JSON.parse(runLines[1])).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
+    expect(JSON.parse(runLines[1])).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", observations, unexplained: false });
   });
 });
