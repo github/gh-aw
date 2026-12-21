@@ -301,6 +301,11 @@ protect the writer environment and restrict its separate application's
 federated credential to the exact environment subject. Client IDs alone do
 not isolate identities when their federated subject rules overlap.
 
+Reader and writer `azure-oidc` routes MUST NOT share an `azure-client-id`.
+Every Azure broker step MUST receive the opposite tier's identities, and the
+broker MUST fail closed when its resolved client ID equals one of them, with or
+without `azure-agent-id`.
+
 When any `azure-oidc` route sets `azure-agent-id`, reader and writer routes
 MUST NOT share an `azure-client-id` or an `azure-agent-id`. Every Azure broker
 step MUST receive an explicit agent identity binding and a literal required

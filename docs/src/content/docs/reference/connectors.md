@@ -472,6 +472,11 @@ branches and require reviewers, and limit the writer's Azure permissions. Where
 supported, bind federation to a workflow-specific custom OIDC subject or trusted
 broker and verify the Entra trust matches it.
 
+Readers and writers must use different `azure-client-id` values. The compiler
+rejects identical values, and each broker refuses to start if its resolved
+client ID matches one used by the opposite tier, so two `vars` holding the
+same ID fail closed.
+
 Do not grant the agent job access to that environment. If both applications trust
 the same repository/branch subject, a job with OIDC access could request a token
 for either application by changing the client ID. Verify resolved IDs, federation
