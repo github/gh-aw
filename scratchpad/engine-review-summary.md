@@ -254,7 +254,7 @@ All implementations follow established patterns and are thoroughly tested.
    - TestEngineRegistryCustomEngine
    - TestEngineOutputFileDeclarations
    - TestEngineAWFEnableApiProxy
-   - TestEngineArgsFieldExtraction
+   - [TestEngineArgsFieldExtraction](../pkg/workflow/engineconfig/declaration_test.go)
    - TestEngineConfigurationWithModel
    - TestEngineConfigurationWithCustomEnvVars
    - TestEngineInheritanceFromIncludes

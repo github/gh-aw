@@ -8,6 +8,8 @@
 
 For standalone frontmatter, use `engineconfig.Read` for local settings or `engineconfig.Names` for sorted, unique forecast names including fallbacks. Neither follows imports or selects a default. Use `ResolveEffectiveEngineConfig` when a file's inherited engine matters.
 
+[Declaration tests](./engineconfig/declaration_test.go) check authored arguments, options, versions, commands, API targets and concurrency directly. Compiler tests cover inherited settings, public cooldown errors and the commands each engine generates.
+
 `engineconfig.DecodeMain` also captures main-only `engine.models`, authored environment values and explicit choices. A nonempty object containing only `model` or `mcp` (or both) supplies preferences without selecting an engine. For example, a local model can override the model of an imported Claude engine without replacing its authentication. An absent engine, an empty object and an explicit ID are distinct. This declaration is not the effective engine: the compiler resolves ordered imports, connectors, overrides and defaults, and reports field errors at the original validation stage.
 
 **Package decision ([#90579](https://github.com/github/gh-aw/issues/90579), [#90660](https://github.com/github/gh-aw/issues/90660)).** Register each built-in once in the [private catalog](./safeoutputs/safe_output_handlers.go). Keep decoding, selection, merging, validation, permissions, constraints and handler settings beside it. Run `go test ./pkg/workflow/safeoutputs` without building the compiler. The compiler supplies resolved targets and protected files, emits diagnostics and constructs jobs. Custom and per-target tools are not static registrations.
