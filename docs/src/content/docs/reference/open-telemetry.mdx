@@ -41,7 +41,7 @@ Once configured, gh-aw exports built-in workflow spans such as setup and conclus
 
 Use the bare secret expression for authorization headers, as shown above, rather than adding an authentication scheme prefix. For Sentry endpoints, gh-aw automatically rewrites `Authorization` to `x-sentry-auth`, so no prefix is needed.
 
-OTLP header credentials of at least four characters are masked before setup exports spans, including encoded Basic-auth credentials, decoded passwords, and JSON-escaped values. Artifact and step-summary redaction also derives these values from the configured headers rather than relying on setup logs or recognizable token prefixes. OTLP endpoint and header environment variables, including multi-endpoint aggregated headers, are excluded from the eval agent sandbox.
+OTLP header credentials of at least four characters are masked before setup exports spans, including encoded Basic-auth credentials, decoded passwords, and JSON-escaped values. Artifact and step-summary redaction also derives these values from the configured headers rather than relying on setup logs or recognizable token prefixes. For the effective AWF version v0.25.3 or later, OTLP endpoint and header environment variables, including multi-endpoint aggregated headers, are excluded from the agent, engine, and detection sandboxes. Older AWF pins may inherit them; see [Copilot CLI spans in AWF-sandboxed runs](#copilot-cli-spans-in-awf-sandboxed-runs).
 
 If a credential was exposed in an earlier run, revoke or rotate it and remove the affected logs and artifacts. Updated redaction does not sanitize retained output from previous runs.
 
@@ -318,23 +318,25 @@ For deprecated and superseded notation, use the specification's [GenAI migration
 
 You usually do not need to configure or memorize these built-in attributes. They are mainly useful when building backend queries, dashboards, or deeper debugging workflows. For the exhaustive built-in inventory, see the [OpenTelemetry attribute reference](/gh-aw/reference/open-telemetry-attributes/).
 
-**Trace files and artifacts**
+### Trace files and artifacts
 
 When observability is enabled, trace data is also mirrored to local JSONL files and uploaded in the `agent` artifact:
 
 - `otel.jsonl` for spans emitted by gh-aw JavaScript helpers
 
-**Copilot CLI spans in AWF-sandboxed runs**
+### Copilot CLI spans in AWF-sandboxed runs
 
-In default AWF-sandboxed Copilot runs with OTLP configured (for example, `OTEL_EXPORTER_OTLP_ENDPOINT` in workflow `env:`), gh-aw exports its own workflow and agent spans, such as the `invoke_agent` span and gh-aw metrics. Copilot CLI's own spans are not exported to your collector. gh-aw removes the OTLP endpoint and header variables from the sandboxed agent, engine, and detection steps. This keeps collector credentials out of the sandbox and prevents duplicate telemetry. Copilot CLI still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, and `TRACEPARENT`, but without an endpoint or headers it cannot send spans to the backend.
+In default/current AWF-sandboxed Copilot runs with OTLP configured (for example, `OTEL_EXPORTER_OTLP_ENDPOINT` in workflow `env:`), gh-aw exports its own workflow and agent spans, such as the `invoke_agent` span and gh-aw metrics. With an effective AWF version of v0.25.3 or later, gh-aw excludes OTLP endpoint and header variables from the sandboxed agent, engine, and detection steps. Copilot CLI still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, and `TRACEPARENT`, but not the endpoint or headers needed to export its own spans.
 
-Do not expect these in your backend for AWF-sandboxed Copilot runs:
+This exclusion depends on AWF's `--exclude-env` support, introduced in v0.25.3. If a workflow pins an older effective AWF version, the builder skips those flags and OTLP endpoint and header variables may remain available in the sandbox. Unsandboxed runs are not subject to this AWF exclusion. In either case, Copilot CLI spans can be sent directly to the configured backend when CLI telemetry is enabled and endpoint configuration is available, but export depends on the CLI and workflow configuration and is not guaranteed. When such spans are present, search the backend for Copilot CLI spans such as `chat` and `execute_tool`, correlating with `github.run_id` where available.
+
+Do not expect these in default/current AWF-sandboxed Copilot runs using AWF v0.25.3 or later:
 
 - Per-call `chat` and `execute_tool` spans.
 - Copilot token metrics and `github.copilot.*` metrics.
 - A separate local Copilot trace file.
 
-Adding `COPILOT_OTEL_ENABLED` to the workflow does not restore export, because the endpoint and headers are still removed. Query the gh-aw spans that do export, filtered by the `github.run_id` resource attribute (see [ADR-34450](https://github.com/github/gh-aw/blob/main/docs/adr/34450-inject-otel-resource-attributes-for-child-otel-sdk-correlation.md)). Tracking work for engine-native export is in [github/gh-aw#38915](https://github.com/github/gh-aw/issues/38915) and [github/gh-aw#38925](https://github.com/github/gh-aw/issues/38925). A credential-isolated OTLP gateway is tracked in [github/gh-aw-firewall#10445](https://github.com/github/gh-aw-firewall/issues/10445).
+Setting `COPILOT_OTEL_ENABLED` alone does not restore export in these sandboxed runs because the endpoint and headers are still removed. Query the gh-aw spans that do export, filtered by the `github.run_id` resource attribute (see [ADR-34450](https://github.com/github/gh-aw/blob/main/docs/adr/34450-inject-otel-resource-attributes-for-child-otel-sdk-correlation.md)).
 
 See [Artifacts](/gh-aw/reference/artifacts/) for artifact download details.
 
@@ -442,7 +444,7 @@ await otlp.logSpan('my-scanner', {
 
 Attribute values are sanitized automatically before the payload is exported or mirrored. Matching secret-like keys are redacted, and very long string values are truncated. The same sanitization is applied to both OTLP export and the local JSONL mirror.
 
-For debugging, every span emitted by `logSpan` is appended as a sanitized JSON line to `/tmp/gh-aw/otel.jsonl`, even when `OTEL_EXPORTER_OTLP_ENDPOINT` is not set. This file is included in the `agent` artifact when OTLP is enabled. Copilot CLI spans are not mirrored to a local file, and in AWF-sandboxed runs they are not exported to the configured OTLP backend either (see the Copilot CLI note in this section).
+For debugging, every span emitted by `logSpan` is appended as a sanitized JSON line to `/tmp/gh-aw/otel.jsonl`, even when `OTEL_EXPORTER_OTLP_ENDPOINT` is not set. This file is included in the `agent` artifact when OTLP is enabled. Copilot CLI spans are not mirrored to a local file; for export conditions, see the [Copilot CLI sandbox note](#copilot-cli-spans-in-awf-sandboxed-runs).
 
 ```bash
 # Download agent artifacts for a run
