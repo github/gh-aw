@@ -207,7 +207,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 			}
 		}
 	}
-	if (hasReader || len(writers) > 0) && !isFirewallEnabled(data) {
+	if (hasReader || len(writers) > 0) && !workflowFirewallEnabled(data) {
 		return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 	}
 	if hasReader {

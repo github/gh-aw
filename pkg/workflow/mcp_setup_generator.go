@@ -129,7 +129,7 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 	// provider, even when the main workflow configures no MCP tools.
 	// A cache share still triggers bootstrap, but is never a gateway backend.
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
-	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
+	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {

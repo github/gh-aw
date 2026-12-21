@@ -273,7 +273,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil {
 		return "inline engine definition"
 	}
-	if !isFirewallEnabled(data) {
+	if !workflowFirewallEnabled(data) {
 		return "AWF firewall is disabled"
 	}
 	if modelRoutingProvider(engineID, data) != LLMProviderGitHub || modelRoutingEngineCredentialProvider(engineID, data) != LLMProviderGitHub {

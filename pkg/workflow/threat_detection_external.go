@@ -934,7 +934,7 @@ func (c *compilerInputs) buildUploadDetectionArtifactStep(data *WorkflowData) []
 	// logs) so detection-phase usage surfaces in the usage artifact and counts toward the
 	// AI-credits budget cap (see gh-aw#54047). These files are collected before the
 	// detection-specific redaction passes; console masking cannot sanitize artifacts.
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		threatLog.Print("Including firewall logs in detection artifact upload")
 		steps = append(steps,
 			"            "+detectionFirewallLogsDir+"/logs/\n",

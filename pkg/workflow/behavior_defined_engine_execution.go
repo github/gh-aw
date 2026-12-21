@@ -87,7 +87,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedEngineCommand(exec *EngineEx
 }
 
 func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *EngineRun) bool {
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 	if behavior := e.behavior(); behavior != nil && (behavior.HarnessScript != "" || e.protectedSessionCaptureEnabled()) && !isFirewallDisabledBySandboxAgent(workflowData) {
 		firewallEnabled = true
 	}

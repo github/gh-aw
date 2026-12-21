@@ -169,7 +169,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 
 	// Firewall type
 	firewallType := ""
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		firewallType = "squid"
 	}
 

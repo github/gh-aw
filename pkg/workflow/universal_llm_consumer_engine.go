@@ -256,7 +256,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	cfg UniversalCLIEngineExecutionConfig,
 ) []GitHubActionStep {
 	universalLLMConsumerLog.Printf("Generating execution steps for %s engine: workflow=%s, firewall=%v",
-		cfg.DefaultCommandName, workflowData.Name(), isFirewallEnabled(workflowData))
+		cfg.DefaultCommandName, workflowData.Name(), runFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
 
@@ -278,7 +278,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	engineCommand = getWorkspaceCommandPrefixFor(workflowData.EngineConfig()) + engineCommand
 
 	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 	var command string
 	if firewallEnabled {
 		model := ""

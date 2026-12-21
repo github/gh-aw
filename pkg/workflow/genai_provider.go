@@ -49,7 +49,7 @@ func resolveBYOKGenAIEndpoint(workflowData *WorkflowData) string {
 // BYOK inference. It returns "" when the run is not Copilot BYOK, so telemetry
 // keeps the engine-derived provider for GitHub-hosted inference.
 func resolveBYOKGenAIProviderName(workflowData *WorkflowData) string {
-	if ResolveEngineID(workflowData) != "copilot" || !isCopilotBYOKMode(workflowData, isFirewallEnabled(workflowData)) {
+	if ResolveEngineID(workflowData) != "copilot" || !isCopilotBYOKMode(workflowData, workflowFirewallEnabled(workflowData)) {
 		return ""
 	}
 	authProvider := resolveEngineAuthProvider(workflowData)

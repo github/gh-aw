@@ -36,7 +36,7 @@ func (e *CopilotEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]
 	//
 	// When the firewall is disabled, both steps use the runner's default HOME (/home/runner),
 	// and no override is needed because they already agree on the path.
-	if isArcDindTopology(workflowData) && isFirewallEnabled(workflowData) {
+	if isArcDindTopology(workflowData) && workflowFirewallEnabled(workflowData) {
 		fmt.Fprintf(yaml, "          export HOME=%s\n", awfArcDindHomePathExpr)
 	}
 

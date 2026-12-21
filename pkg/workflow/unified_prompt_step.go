@@ -68,7 +68,7 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 	}
 	sections = append(sections, PromptSection{Content: markdownPromptFile, IsFile: true})
 	if hasPlaywrightTool(data.Tools) {
-		sections = append(sections, buildPlaywrightPromptSections(isFirewallEnabled(data))...)
+		sections = append(sections, buildPlaywrightPromptSections(workflowFirewallEnabled(data))...)
 	}
 	if c.trialMode {
 		unifiedPromptLog.Print("Adding trial mode section")

@@ -159,7 +159,7 @@ func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logge
 	var steps []GitHubActionStep
 
 	// Only add upload and parsing steps if firewall is enabled
-	if isFirewallEnabled(workflowData) {
+	if workflowFirewallEnabled(workflowData) {
 		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.DisplayName)
 
 		squidLogsUpload := generateSquidLogsUploadStep(workflowData.DisplayName, workflowData, pins...)
