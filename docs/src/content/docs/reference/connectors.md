@@ -2166,10 +2166,21 @@ Provision a paid Azure Web IQ resource, connect it in the Web IQ portal, bind an
 exactly one Web IQ AppID, and enable the selected services. Store the unprefixed token as
 `AZURE_WEB_IQ_READ_ACCESS_TOKEN`; `reader-secret` overrides only its name. Multi-AppID selection and API
 keys are unsupported: the documented `x-apikey` header differs from the contract's `X-API-Key`.
-The shipped `token` route requires external acquisition and renewal. For
-federation in a reviewed local declaration, replace `reader.token` with
-`azure-oidc` using that scope and the client ID bound to the approved AppID;
-never fall back to a different application.
+The shipped `token` route requires external acquisition and renewal.
+
+To avoid a stored token, select `search-federated` instead of `search`, for example
+`tools.azure-web-iq: {search-federated: [web, news]}`. It exposes the same methods and argument
+bounds and uses [`azure-oidc`](#microsoft-entra-workload-identity-federation) for
+`https://api.microsoft.ai/.default`, so each run exchanges its GitHub OIDC token for a short-lived
+app-only Entra token, renewed before expiry, and never reads `AZURE_WEB_IQ_READ_ACCESS_TOKEN`.
+Add a federated credential for the approved repository branch or environment to the Entra
+application whose client ID is bound to the approved Web IQ AppID; never use a different
+application. Its tenant and client IDs default to the `WEB_IQ_TENANT_ID` and `WEB_IQ_CLIENT_ID`
+variables; override them with the `azure-tenant-id` and `azure-client-id` inputs. The agent job
+then requests `id-token: write`; the compiler excludes OIDC request variables from the AWF agent
+container. Select one server; the compiler rejects selecting both, and neither falls back to the
+other on denial. Adding this credential changes the imported frontmatter hash, so recompile and
+review existing locks even when retaining `search`.
 
 The [golden consumer](https://github.com/github/gh-aw/blob/main/pkg/cli/workflows/azure-web-iq-golden.md)
 stages one cited GitHub research issue from web and news passages. Staging suppresses publication,

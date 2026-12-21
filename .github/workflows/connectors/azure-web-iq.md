@@ -20,6 +20,15 @@ connectors:
         scopes: [https://api.microsoft.ai/.default]
         token:
           secret: ${{ github.aw.import-inputs.reader-secret }}
+      federated-reader:
+        phase: agent
+        header: Authorization
+        scheme: bearer
+        scopes: [https://api.microsoft.ai/.default]
+        azure-oidc:
+          azure-tenant-id: ${{ github.aw.import-inputs.azure-tenant-id }}
+          azure-client-id: ${{ github.aw.import-inputs.azure-client-id }}
+          azure-scope: https://api.microsoft.ai/.default
     resources:
       queries: ${{ github.aw.import-inputs.queries }}
       urls: ${{ github.aw.import-inputs.urls }}
@@ -52,7 +61,7 @@ connectors:
                 required: true
                 minimum: 1
                 maximum: 3000
-              safeSearch:
+              safeSearch: &web-iq-safe-search
                 type: string
                 required: true
                 maxLength: 6
@@ -65,7 +74,7 @@ connectors:
               maxResults: *web-iq-max-results
               contentFormat: *web-iq-content-format
               maxLength: *web-iq-max-length
-              freshness:
+              freshness: &web-iq-freshness
                 type: string
                 maxLength: 5
                 enum: [day, week, month, year]
@@ -73,7 +82,7 @@ connectors:
               query: queries
           browse:
             inputs:
-              url:
+              url: &web-iq-url
                 type: string
                 required: true
                 minLength: 9
@@ -82,11 +91,45 @@ connectors:
               query: *web-iq-query
               contentFormat: *web-iq-content-format
               maxLength: *web-iq-max-length
-              liveCrawl:
+              liveCrawl: &web-iq-live-crawl
                 type: string
                 required: true
                 maxLength: 4
                 enum: [none]
+            resources:
+              url: urls
+              query: queries
+        maxResponseBytes: 131072
+      search-federated:
+        url: https://api.microsoft.ai/v3/mcp
+        credential: federated-reader
+        readOnly: true
+        tools:
+          web:
+            inputs:
+              query: *web-iq-query
+              maxResults: *web-iq-max-results
+              contentFormat: *web-iq-content-format
+              maxLength: *web-iq-max-length
+              safeSearch: *web-iq-safe-search
+            resources:
+              query: queries
+          news:
+            inputs:
+              query: *web-iq-query
+              maxResults: *web-iq-max-results
+              contentFormat: *web-iq-content-format
+              maxLength: *web-iq-max-length
+              freshness: *web-iq-freshness
+            resources:
+              query: queries
+          browse:
+            inputs:
+              url: *web-iq-url
+              query: *web-iq-query
+              contentFormat: *web-iq-content-format
+              maxLength: *web-iq-max-length
+              liveCrawl: *web-iq-live-crawl
             resources:
               url: urls
               query: queries
@@ -108,6 +151,14 @@ import-schema:
     type: string
     default: AZURE_WEB_IQ_READ_ACCESS_TOKEN
     description: Actions secret containing an unprefixed Entra app-only access token for https://api.microsoft.ai/.default, bound to exactly one Web IQ AppID; not an API key, client secret or GitHub JWT.
+  azure-tenant-id:
+    type: string
+    default: "${{ vars.WEB_IQ_TENANT_ID }}"
+    description: Entra tenant ID of the Web IQ-bound application, for search-federated only.
+  azure-client-id:
+    type: string
+    default: "${{ vars.WEB_IQ_CLIENT_ID }}"
+    description: Application (client) ID bound to exactly one Web IQ AppID and holding a GitHub federated credential, for search-federated only.
 ---
 
 <!--
@@ -131,6 +182,24 @@ import-schema:
       performs no login, consent, token acquisition, exchange, refresh or fallback.
       The scope describes token acquisition, not a local permission grant.
     </credential>
+    <credential id="federated-reader" phase="agent" azure-oidc="true">
+      Preferred keyless route: select search-federated instead of search. Bind
+      the Web IQ-bound Entra application's client ID to exactly one Web IQ AppID
+      as above, then add a federated identity credential to that application for
+      issuer https://token.actions.githubusercontent.com, the exact approved
+      repository branch or environment subject, and audience
+      api://AzureADTokenExchange. Bind azure-tenant-id and azure-client-id to
+      that application. A trusted host-side broker exchanges the run's GitHub
+      OIDC token for a short-lived app-only https://api.microsoft.ai/.default
+      token, renews it before expiry, and never reads reader-secret, so no stored
+      token or client secret is needed. The compiled agent job requests
+      id-token: write; the compiler excludes the OIDC request variables from the
+      AWF agent container so only the broker socket crosses that boundary.
+      Select one server, not both; the compiler rejects selecting both. Adding
+      this credential changes the imported frontmatter hash, so consumers must
+      recompile and review their lock even when retaining search. Managed
+      identity binding is not documented by Web IQ and is not claimed here.
+    </credential>
     <unsupported>
       API-key authentication requires the documented x-apikey header, which the
       shared credential contract cannot express. X-API-Key is a different header.
@@ -148,6 +217,9 @@ import-schema:
     granted. These string constraints are not enforced at import time.
     Both inputs default to empty arrays and accept only string items.
     reader-secret changes the stored access-token name only.
+    azure-tenant-id and azure-client-id default to the WEB_IQ_TENANT_ID and
+    WEB_IQ_CLIENT_ID variables; they are identifiers, not secrets, and only
+    search-federated uses them.
     Independent lists permit any approved query with any approved browse URL;
     they do not establish query/URL pairs. Operators must approve only public,
     non-sensitive inputs. URL validation does not classify IP literals, resolve
@@ -157,6 +229,8 @@ import-schema:
   <read-tools>
     Select tools.azure-web-iq: {search: [web]}, {search: [news]} or
     {search: [browse]}, or an exact subset combining those native method names.
+    search-federated exposes the same methods and argument bounds with the
+    federated-reader credential, for example {search-federated: [web]}.
     Search requires query, maxResults from 1 to 10, contentFormat passage and
     maxLength from 1 to 3000. web additionally requires safeSearch strict.
     news optionally accepts freshness day, week, month or year. Browse requires

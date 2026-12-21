@@ -361,3 +361,73 @@ func TestAzureWebIQConnectorBundledNode(t *testing.T) {
 	require.NoError(t, err, "%s", output)
 	require.Empty(t, string(output), "offline checks must not log provider content or credentials")
 }
+
+func webIQFederatedScenario(t *testing.T, servers map[string]any) (*Compiler, string) {
+	t.Helper()
+	return prepareConnectorScenario(t, connectorCompilerScenario{provider: "azure-web-iq"}, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-web-iq"] = servers
+	})
+}
+
+func TestAzureWebIQFederatedSelection(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search-federated": []any{"web"}})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-web-iq"]
+	require.Equal(t, []string{"search-federated__web"}, config.Agent.ToolNames())
+	require.NotContains(t, config.Agent.Secrets(), "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "federation must not provision the stored-token reader")
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	require.Contains(t, env, connectorAzureSocketPrefix+connectorAppSecret(config.Alias, "federated-reader"))
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, output, "id-token: write")
+	require.Contains(t, output, "name: Start connector Azure OIDC broker azure-web-iq/federated-reader")
+	require.Contains(t, output, "name: Stop connector Azure OIDC broker azure-web-iq/federated-reader")
+	require.Contains(t, output, `GH_AW_AZURE_SCOPE: "https://api.microsoft.ai/.default"`)
+	require.Contains(t, output, "vars.WEB_IQ_TENANT_ID")
+	require.Contains(t, output, "vars.WEB_IQ_CLIENT_ID")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+	require.NotContains(t, output, "AZURE_WEB_IQ_READ_ACCESS_TOKEN")
+}
+
+func TestAzureWebIQRejectsBothServers(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search": []any{"web"}, "search-federated": []any{"news"}})
+	_, err := compiler.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "select either search or search-federated, not both")
+}
+
+func TestAzureWebIQStoredTokenCompatibility(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search": []any{"web"}})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-web-iq"]
+	require.Equal(t, []string{"AZURE_WEB_IQ_READ_ACCESS_TOKEN"}, config.Agent.Secrets())
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, output, "Start connector Azure OIDC broker azure-web-iq/")
+	require.NotContains(t, output, "WEB_IQ_CLIENT_ID")
+}
+
+func TestAzureWebIQFederatedBundledNodeRuntime(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search-federated": []any{"web"}})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-web-iq"]
+	encoded, err := config.Agent.Encode()
+	require.NoError(t, err)
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
+	require.Contains(t, env, socketKey)
+	payload, err := json.Marshal(map[string]any{"plan": encoded, "args": webIQArguments("web"), "socketKey": socketKey})
+	require.NoError(t, err)
+	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
+	require.NoError(t, err)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_web_iq_federated_bundled_node_runtime.cjs"), runtime)
+	command.Env = []string{}
+	command.Stdin = strings.NewReader(string(payload))
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+}
