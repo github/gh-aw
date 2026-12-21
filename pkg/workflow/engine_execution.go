@@ -83,7 +83,7 @@ func executionStartIndex(lines []string) int {
 func (main *mainLaunch) legacySteps(steps []GitHubActionStep) []GitHubActionStep {
 	steps = slices.Clone(steps)
 	for i, step := range steps {
-		if !slices.ContainsFunc(step, func(line string) bool { return strings.Contains(line, "id: agentic_execution") }) {
+		if !slices.ContainsFunc(step, func(line string) bool { return strings.TrimSpace(line) == "id: agentic_execution" }) {
 			continue
 		}
 		step = slices.Clone(step)
