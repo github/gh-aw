@@ -3,10 +3,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/base64"
 	"runtime"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +25,7 @@ func TestFetchRunEvidenceIgnoresGHStderrWarnings(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake gh uses a shell script")
 	}
-	const payload = `[[{"number":7,"state":"closed"}]]`
+	const payload = `[[{"number":7,"state":"closed"}],[{"number":3,"state":"open"}]]`
 	writeFakeGHWithStderrWarning(t, payload)
 
 	for _, repo := range []string{"", "owner/repo"} {
@@ -33,6 +35,43 @@ func TestFetchRunEvidenceIgnoresGHStderrWarnings(t *testing.T) {
 			assert.Equal(t, payload, string(output), "stderr warnings must not be spliced into the JSON evidence payload")
 		})
 	}
+}
+
+func TestFetchRunEvidenceRequestHost(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses a shell script")
+	}
+	defer ghcli.SetDefaultGHHost(ghcli.DefaultHost())
+	ghcli.SetDefaultGHHost("default.example.com")
+	prependFakeGH(t, `printf '%s' "$GH_HOST"`)
+
+	for _, tc := range []struct{ env, bound, want string }{
+		{"explicit.example.com", "request.example.com", "explicit.example.com"},
+		{"", "request.example.com", "request.example.com"},
+		{"", "", ""},
+	} {
+		t.Setenv("GH_HOST", tc.env)
+		ctx := ghcli.WithHost(t.Context(), tc.bound)
+		output, err := fetchRunEvidence(ctx, "", "Fetching job details...", "actions/runs/42/jobs?per_page=100")
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, string(output))
+	}
+}
+
+func TestGHAPIReadersRespectCancellation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses a shell script")
+	}
+	prependFakeGH(t, "echo '[]'")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := downloadWorkflowContent(ctx, "owner/repo", "workflow.md", "main", false)
+	require.ErrorIs(t, err, context.Canceled)
+	_, err = fetchRunEvidence(ctx, "owner/repo", "Checking PR lifecycle...", "commits/abc/pulls?per_page=100")
+	require.ErrorIs(t, err, context.Canceled)
+	_, _, err = listWorkflowRunsWithPagination(ListWorkflowRunsOptions{Context: ctx, RepoOverride: "owner/repo"})
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestDownloadWorkflowContentIgnoresGHStderrWarnings(t *testing.T) {

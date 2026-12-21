@@ -17,7 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var downloadLog = logger.New("cli:download_workflow")
@@ -209,7 +209,7 @@ func downloadWorkflowContent(ctx context.Context, repo, path, ref string, verbos
 			output = []byte(*result.Content)
 		}
 	} else {
-		output, err = workflow.RunGHContext(ctx, "Downloading workflow...", "api", fmt.Sprintf("/repos/%s/contents/%s?ref=%s", repo, path, ref), "--jq", ".content")
+		output, err = ghcli.RunGHContext(ctx, "Downloading workflow...", "api", fmt.Sprintf("/repos/%s/contents/%s?ref=%s", repo, path, ref), "--jq", ".content")
 	}
 	if err != nil {
 		// Check if this is an authentication error
