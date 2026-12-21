@@ -1059,6 +1059,14 @@ override rules as the main launch. The main settings step writes
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 
+For inline sub-agents the compiler supplies effective roles, provider and
+alias matches, runtime capabilities and image availability for each run.
+`pkg/workflow/subagentrouting` reserves explicit slots first, then admits
+automatic prompts before size aliases in filename order. Restore, AWF
+configuration and launch share that decision. Only the host stager sees
+expanded prompts, so it rechecks names, content and payload limits and
+handles empty automatic staging. AWF selects the models.
+
 ```mermaid
 graph LR
     A[Workflow] --> D[Document.Source]
