@@ -320,11 +320,11 @@ touch %s
 		"        id: agentic_execution",
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.buildExecutionEnv(workflowData))
+	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))
 	return append(steps, GitHubActionStep(stepLines))
 }
 
-func (e *GeminiEngine) buildExecutionEnv(workflowData *EngineRun) map[string]string { //nolint:largefunc // Keep override precedence and post-filter bindings visible in one sequence.
+func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string { //nolint:largefunc // Keep override precedence and post-filter bindings visible in one sequence.
 	vertexWIF := isGeminiVertexWIF(workflowData)
 	env := map[string]string{
 		"GH_AW_PROMPT": constants.AwPromptsFile,

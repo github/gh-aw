@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -717,8 +718,9 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	var env map[string]string
 	if importedHarness {
 		env = imported.externalDetectorExecutionEnv(threatDetectionData)
-	} else if gemini, ok := engine.(*GeminiEngine); ok {
-		env = gemini.buildExecutionEnv(threatDetectionData)
+	} else if provider, ok := engine.(builtinDetectorEnv); ok && reflect.TypeOf(engine) == reflect.TypeOf(builtin) {
+		// A registered adapter may embed a built-in but supply its own steps.
+		env = provider.executionBindings(threatDetectionData, pins)
 	}
 
 	var envLines []string
@@ -727,7 +729,7 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 		for _, key := range sliceutil.SortedKeys(env) {
 			envLines = appendEnvVarLine(envLines, key, env[key])
 		}
-	} else if executionSteps := getEngineExecutionStepsWithPins(engine, threatDetectionData, constants.ThreatDetectionLogPath, pins); len(executionSteps) > 0 {
+	} else if executionSteps := legacyDetectorSteps(engine, threatDetectionData, pins); len(executionSteps) > 0 {
 		// Adapters that only supply rendered steps may also emit setup steps.
 		for _, step := range executionSteps {
 			if strings.Contains(strings.Join(step, "\n"), "id: agentic_execution") {
@@ -796,6 +798,19 @@ func (c *compilation) executeDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	return append(c.buildTokenBrokerRequestStep(threatDetectionData, executionCondition), steps...)
+}
+
+type builtinDetectorEnv interface {
+	executionBindings(*EngineRun, actionPinServices) map[string]string
+}
+
+func legacyDetectorSteps(engine CodingAgentEngine, run *EngineRun, pins actionPinServices) []GitHubActionStep {
+	if imported, ok := engine.(*BehaviorDefinedEngine); ok {
+		return imported.getExecutionSteps(run, constants.ThreatDetectionLogPath, pins)
+	}
+	// A Go adapter embedding a built-in inherits its private pin-aware method,
+	// which would bypass the adapter's public override.
+	return engine.GetExecutionSteps(run, constants.ThreatDetectionLogPath)
 }
 
 // Use the typed execution definition, never a setup step or a key in its script.
