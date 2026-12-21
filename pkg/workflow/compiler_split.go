@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"strings"
@@ -213,7 +214,17 @@ func marshalSplitYAML(on map[string]any, fields any) ([]byte, error) {
 		return nil, err
 	}
 	root.Content = append([]*yaml.Node{{Kind: yaml.ScalarNode, Value: "on"}, &trigger}, root.Content...)
-	return yaml.Marshal(&root)
+	// yaml.v3 defaults to 4-space indentation; use 2 to match the rest of the lock file.
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&root); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func (doc *yamlFinalization) assembleSplit(preamble string) error {
