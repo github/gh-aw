@@ -159,7 +159,7 @@ describe("push_repo_memory.cjs - trusted daily AIC ledger persistence", () => {
         name: "JSON-only recursive glob",
         fileGlobFilter: "**/*.json",
         allowedExtensions: '[".json", ".jsonl"]',
-        expectedAgentFiles: [],
+        expectedAgentFiles: ["agent.json"],
         coveragePassesFilters: true,
         usagePassesFilters: false,
       },
@@ -482,16 +482,11 @@ describe("push_repo_memory.cjs - globPatternToRegex helper", () => {
     it("should match nested metrics files", () => {
       const regex = globPatternToRegex("metrics/**/*.json");
 
-      // metrics/**/*.json = metrics/ + .* + / + [^/]*.json
-      // The ** matches any path (including empty), but literal / after ** must exist
+      expect(regex.test("metrics/2024-12-26.json")).toBe(true);
       expect(regex.test("metrics/daily/2024-12-26.json")).toBe(true);
       expect(regex.test("metrics/subdir/another/file.json")).toBe(true);
-
-      // This won't match because we need the / after ** even if ** matches empty
-      expect(regex.test("metrics/2024-12-26.json")).toBe(false);
       expect(regex.test("data/metrics.json")).toBe(false);
 
-      // To match both nested and direct children, use: metrics/**
       const flexibleRegex = globPatternToRegex("metrics/**");
       expect(flexibleRegex.test("metrics/2024-12-26.json")).toBe(true);
       expect(flexibleRegex.test("metrics/daily/file.json")).toBe(true);
@@ -570,13 +565,9 @@ describe("push_repo_memory.cjs - globPatternToRegex helper", () => {
     it("should handle complex nested patterns", () => {
       const regex = globPatternToRegex("data/**/archive/*.csv");
 
-      // data/**/archive/*.csv = data/ + .* + /archive/ + [^/]*.csv
-      // The ** matches any path, but literal /archive/ must follow
+      expect(regex.test("data/archive/metrics.csv")).toBe(true);
       expect(regex.test("data/2024/archive/metrics.csv")).toBe(true);
       expect(regex.test("data/2024/12/archive/metrics.csv")).toBe(true);
-
-      // This won't match - ** matches empty but /archive/ must still be literal
-      expect(regex.test("data/archive/metrics.csv")).toBe(false);
 
       expect(regex.test("data/metrics.csv")).toBe(false);
       expect(regex.test("data/archive/metrics.json")).toBe(false);

@@ -95,16 +95,12 @@ describe("glob_pattern_helpers.cjs", () => {
       it("should match nested metrics files", () => {
         const regex = globPatternToRegex("metrics/**/*.json");
 
-        // metrics/**/*.json = metrics/ + .* + / + [^/]*.json
-        // The ** matches any path (including empty), but literal / after ** must exist
+        expect(regex.test("metrics/2024-12-26.json")).toBe(true);
         expect(regex.test("metrics/daily/2024-12-26.json")).toBe(true);
         expect(regex.test("metrics/subdir/another/file.json")).toBe(true);
-
-        // This won't match because we need the / after ** even if ** matches empty
-        expect(regex.test("metrics/2024-12-26.json")).toBe(false);
         expect(regex.test("data/metrics.json")).toBe(false);
+        expect(regex.test("metrics.json")).toBe(false);
 
-        // To match both nested and direct children, use: metrics/**
         const flexibleRegex = globPatternToRegex("metrics/**");
         expect(flexibleRegex.test("metrics/2024-12-26.json")).toBe(true);
         expect(flexibleRegex.test("metrics/daily/file.json")).toBe(true);
@@ -163,20 +159,39 @@ describe("glob_pattern_helpers.cjs", () => {
       it("should handle complex nested patterns", () => {
         const regex = globPatternToRegex("data/**/archive/*.csv");
 
-        // data/**/archive/*.csv = data/ + .* + /archive/ + [^/]*.csv
-        // The ** matches any path, but literal /archive/ must follow
+        expect(regex.test("data/archive/metrics.csv")).toBe(true);
         expect(regex.test("data/2024/archive/metrics.csv")).toBe(true);
         expect(regex.test("data/2024/12/archive/metrics.csv")).toBe(true);
 
-        // This won't match - ** matches empty but /archive/ must still be literal
-        expect(regex.test("data/archive/metrics.csv")).toBe(false);
-
         expect(regex.test("data/metrics.csv")).toBe(false);
+        expect(regex.test("data/2024/metrics.csv")).toBe(false);
         expect(regex.test("data/archive/metrics.json")).toBe(false);
 
         // Test with a simpler pattern for direct match
         const directRegex = globPatternToRegex("data/archive/*.csv");
         expect(directRegex.test("data/archive/metrics.csv")).toBe(true);
+      });
+
+      it("should match a **/ segment against zero or more directories", () => {
+        const cases = [
+          { pattern: "**/package.json", path: "package.json", match: true },
+          { pattern: "**/package.json", path: "web/package.json", match: true },
+          { pattern: "**/package.json", path: "web/app/package.json", match: true },
+          { pattern: "**/package.json", path: "web/package.json.bak", match: false },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/operator.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/query/native.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/query/a/b/native.go", match: true },
+          { pattern: "internal/cli/**/*.go", path: "internal/clix/operator.go", match: false },
+          { pattern: "internal/cli/**/*.go", path: "internal/operator.go", match: false },
+          { pattern: "internal/cli/**/*.go", path: "internal/cli/operator.md", match: false },
+          // ** that is not a whole segment keeps requiring the literal "/".
+          { pattern: "docs**/*.md", path: "docs/a.md", match: true },
+          { pattern: "docs**/*.md", path: "docs-site/a.md", match: true },
+          { pattern: "docs**/*.md", path: "a.md", match: false },
+        ];
+        for (const { pattern, path, match } of cases) {
+          expect(globPatternToRegex(pattern).test(path), `${pattern} vs ${path}`).toBe(match);
+        }
       });
 
       it("should handle patterns with hyphens and underscores", () => {

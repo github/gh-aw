@@ -29,6 +29,8 @@ function escapeRegexChars(pattern) {
  * Supports:
  * - * matches any characters except / (in path mode) or any characters (in simple mode)
  * - ** matches any characters including / (only in path mode)
+ * - a ** segment followed by / matches zero or more directories (path mode), so
+ *   "src/**\/*.go" matches "src/main.go" and "src/pkg/main.go"
  * - . is escaped to match literal dots
  * - \ is escaped properly
  *
@@ -54,8 +56,12 @@ function globPatternToRegex(pattern, options) {
   let regexPattern = escapeRegexChars(pattern);
 
   if (pathMode) {
-    // Path mode: handle ** and * differently
-    regexPattern = regexPattern.replace(/\*\*|\*/g, wildcard => (wildcard === "**" ? ".*" : "[^/]*"));
+    // Path mode: a whole "**/" segment matches zero or more directories; any
+    // other ** matches across "/", and * stays within one segment.
+    regexPattern = regexPattern.replace(/\*\*\/|\*\*|\*/g, (wildcard, offset, source) => {
+      if (wildcard === "**/") return offset === 0 || source[offset - 1] === "/" ? "(?:.*/)?" : ".*/";
+      return wildcard === "**" ? ".*" : "[^/]*";
+    });
   } else {
     // Simple mode: * matches any character
     regexPattern = regexPattern.replace(/\*/g, ".*");

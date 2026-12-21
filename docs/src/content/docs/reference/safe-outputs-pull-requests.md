@@ -910,7 +910,7 @@ safe-outputs:
       - .github/aw/instructions.md  # only this one file may be modified
 ```
 
-Patterns support `*` (any characters except `/`) and `**` (any characters, including `/`):
+Patterns support `*` (any characters except `/`) and `**` (any characters, including `/`). A whole `**/` segment matches zero or more directories:
 
 | Pattern | Matches |
 |---------|---------|
@@ -919,7 +919,8 @@ Patterns support `*` (any characters except `/`) and `**` (any characters, inclu
 | `go.*` | `go.mod`, `go.sum`, etc. at the root |
 | `.github/**` | All files under `.github/` at any depth |
 | `.github/workflows/*.yml` | Only YAML files directly in `.github/workflows/` |
-| `**/package.json` | `package.json` at any path depth |
+| `**/package.json` | `package.json` at any path depth, including the root |
+| `src/**/*.go` | Go files directly in `src/` and in any subdirectory |
 
 > [!NOTE]
 > When `allowed-files` is not set, only the `protected-files` policy applies, and all non-protected files are permitted.
