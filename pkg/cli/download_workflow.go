@@ -209,7 +209,7 @@ func downloadWorkflowContent(ctx context.Context, repo, path, ref string, verbos
 			output = []byte(*result.Content)
 		}
 	} else {
-		output, err = workflow.RunGHCombinedContext(ctx, "Downloading workflow...", "api", fmt.Sprintf("/repos/%s/contents/%s?ref=%s", repo, path, ref), "--jq", ".content")
+		output, err = workflow.RunGHContext(ctx, "Downloading workflow...", "api", fmt.Sprintf("/repos/%s/contents/%s?ref=%s", repo, path, ref), "--jq", ".content")
 	}
 	if err != nil {
 		// Check if this is an authentication error
@@ -228,7 +228,9 @@ func downloadWorkflowContent(ctx context.Context, repo, path, ref string, verbos
 		return nil, fmt.Errorf("failed to fetch file content: %w", err)
 	}
 
-	// The content is base64 encoded, decode it
+	// The content is base64 encoded, decode it. The gh call above parses stdout only:
+	// gh warnings on stderr must not be spliced into the base64 payload. Auth errors
+	// still match because RunGHContext's error includes stderr (EnrichGHError).
 	return decodeBase64FileContent(string(output))
 }
 
