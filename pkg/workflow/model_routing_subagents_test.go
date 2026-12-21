@@ -47,7 +47,7 @@ func TestInlineSubAgentDeclarations(t *testing.T) {
 		if fromFile {
 			baseline = yaml
 		} else {
-			require.Equal(t, baseline, yaml)
+			require.Equal(t, baseline, yaml) //nolint:testifylint // Lock bytes, including key order, must match.
 		}
 		data.Engine.ID = "codex"
 		require.Equal(t, "review", inlineSubAgentRoutingMetadata(data)[0].role)
