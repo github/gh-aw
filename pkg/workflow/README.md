@@ -1879,6 +1879,11 @@ GitHub reaction values (`activationfeedback.ReactionType`).
 
 ## Workflow Subpackages
 
+Run `go test ./pkg/workflow/feature/memory` for standalone memory settings,
+including identifiers, branch prefixes, file policies, timeouts and schema parsing.
+Keep tests that use shared schema fixtures, convert timeouts for generated scripts
+or check compiled jobs in `pkg/workflow`.
+
 Subpackages have separate specifications for their package-level contracts: [`actions`](actions/README.md), [`actionslanguageservice`](actionslanguageservice/README.md), [`aw`](aw/README.md), [`cachepolicy`](cachepolicy/README.md), [`checkoutpolicy`](checkoutpolicy/README.md), [`codemod`](codemod/README.md), [`compilerenv`](compilerenv/README.md), [`gradershell`](gradershell/README.md), [`lint`](lint/README.md), [`shellpattern`](shellpattern/README.md), and [`taint`](taint/README.md).
 
 ## Source Synchronization

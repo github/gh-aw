@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -670,122 +669,6 @@ func TestRepoMemoryMaxPatchSizeValidationArray(t *testing.T) {
 	}
 }
 
-// TestBranchPrefixValidation tests the validateBranchPrefix function
-func TestBranchPrefixValidation(t *testing.T) {
-	tests := []struct {
-		name    string
-		prefix  string
-		wantErr bool
-		errMsg  string
-	}{
-		{
-			name:    "empty prefix (use default)",
-			prefix:  "",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - alphanumeric",
-			prefix:  "memories",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - daily (5 chars)",
-			prefix:  "daily",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - with hyphens",
-			prefix:  "my-memory",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - with underscores",
-			prefix:  "my_memory",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - mixed",
-			prefix:  "test_mem-123",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - exactly 4 chars",
-			prefix:  "mem1",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - 5 chars",
-			prefix:  "mem12",
-			wantErr: false,
-		},
-		{
-			name:    "valid prefix - exactly 32 chars",
-			prefix:  "12345678901234567890123456789012",
-			wantErr: false,
-		},
-		{
-			name:    "invalid - too short (3 chars)",
-			prefix:  "mem",
-			wantErr: true,
-			errMsg:  "must be at least 4 characters long",
-		},
-		{
-			name:    "invalid - too long (33 chars)",
-			prefix:  "123456789012345678901234567890123",
-			wantErr: true,
-			errMsg:  "must be at most 32 characters long",
-		},
-		{
-			name:    "invalid - contains slash",
-			prefix:  "memory/branch",
-			wantErr: true,
-			errMsg:  "must contain only alphanumeric characters",
-		},
-		{
-			name:    "invalid - contains space",
-			prefix:  "my memory",
-			wantErr: true,
-			errMsg:  "must contain only alphanumeric characters",
-		},
-		{
-			name:    "invalid - contains special char",
-			prefix:  "memory@branch",
-			wantErr: true,
-			errMsg:  "must contain only alphanumeric characters",
-		},
-		{
-			name:    "invalid - reserved word 'copilot'",
-			prefix:  "copilot",
-			wantErr: true,
-			errMsg:  "cannot be 'copilot' (reserved)",
-		},
-		{
-			name:    "invalid - reserved word 'Copilot' (case-insensitive)",
-			prefix:  "Copilot",
-			wantErr: true,
-			errMsg:  "cannot be 'copilot' (reserved)",
-		},
-		{
-			name:    "invalid - reserved word 'COPILOT' (case-insensitive)",
-			prefix:  "COPILOT",
-			wantErr: true,
-			errMsg:  "cannot be 'copilot' (reserved)",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := memory.ValidateBranchPrefix(tt.prefix)
-			if tt.wantErr {
-				require.Error(t, err, "Expected error for prefix: %s", tt.prefix)
-				require.ErrorContains(t, err, tt.errMsg, "Error message should contain: %s", tt.errMsg)
-			} else {
-				require.NoError(t, err, "Expected no error for prefix: %s", tt.prefix)
-			}
-		})
-	}
-}
-
 // TestBranchPrefixInConfig tests branch-prefix in object configuration
 func TestBranchPrefixInConfig(t *testing.T) {
 	toolsMap := map[string]any{
@@ -1125,72 +1008,6 @@ func TestRepoMemoryFormatJSONArrayConfig(t *testing.T) {
 
 	assert.True(t, config.Memories[0].FormatJSON, "Expected notes memory to have format-json=true")
 	assert.False(t, config.Memories[1].FormatJSON, "Expected logs memory to have format-json=false by default")
-}
-
-// TestValidateFileGlobPatterns tests the validateFileGlobPatterns function
-func TestValidateFileGlobPatterns(t *testing.T) {
-	tests := []struct {
-		name     string
-		patterns []string
-		wantErr  bool
-		errMsg   string
-	}{
-		{
-			name:     "empty patterns list",
-			patterns: []string{},
-			wantErr:  false,
-		},
-		{
-			name:     "valid slashless extension glob",
-			patterns: []string{"*.json", "*.md"},
-			wantErr:  false,
-		},
-		{
-			name:     "valid subfolder-scoped pattern",
-			patterns: []string{"metrics/**"},
-			wantErr:  false,
-		},
-		{
-			name:     "valid mixed patterns",
-			patterns: []string{"*.json", "*.jsonl", "*.csv", "*.md"},
-			wantErr:  false,
-		},
-		{
-			name:     "valid depth-1 exact pattern",
-			patterns: []string{"discussion-task-miner/processed-discussions.json"},
-			wantErr:  false,
-		},
-		{
-			name:     "invalid - pattern starts with /",
-			patterns: []string{"/etc/passwd"},
-			wantErr:  true,
-			errMsg:   "must not start with '/'",
-		},
-		{
-			name:     "invalid - absolute path /file.json",
-			patterns: []string{"/file.json"},
-			wantErr:  true,
-			errMsg:   "must not start with '/'",
-		},
-		{
-			name:     "invalid - second pattern starts with /",
-			patterns: []string{"*.json", "/absolute/path.md"},
-			wantErr:  true,
-			errMsg:   "must not start with '/'",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := memory.ValidateFileGlobPatterns(tt.patterns)
-			if tt.wantErr {
-				require.Error(t, err, "Expected error for patterns: %v", tt.patterns)
-				require.ErrorContains(t, err, tt.errMsg, "Error message should contain: %s", tt.errMsg)
-			} else {
-				require.NoError(t, err, "Expected no error for patterns: %v", tt.patterns)
-			}
-		})
-	}
 }
 
 // TestFileGlobPatternValidationInConfig tests that invalid file-glob patterns are rejected
