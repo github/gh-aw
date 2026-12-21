@@ -163,6 +163,8 @@ Behavior and limitations:
 
 Define custom jobs that run before agentic execution. The agentic execution job waits for all custom jobs to complete. Custom jobs can share data with the agent through artifacts or job outputs.
 
+Each custom job can define a `container` and named `services`. Specify each image as a string or use a mapping with `image` and options such as `ports` for a service.
+
 To run a custom job after agentic execution, add `needs: [agent, detection]` (or `needs: detection` if agent outputs are not referenced directly). The compiler also recognizes transitive post-agent dependencies. When detection is enabled, every downstream custom job gets a direct detection dependency and a non-overridable success guard. Failed, cancelled, skipped, missing, or warn-mode flagged results block it, including reusable workflow calls and `if: always()` jobs. Custom jobs cannot run between agent and detection. Disabling detection removes this gate.
 
 For notifications that must run even when detection fails or flags warn-mode findings, mark a leaf custom job `detection-gate: status-only`:

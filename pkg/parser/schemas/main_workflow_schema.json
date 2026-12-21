@@ -3131,17 +3131,10 @@
             "description": "Continue workflow on job failure"
           },
           "container": {
-            "type": "object",
-            "description": "Container to run the job in",
-            "additionalProperties": false
+            "$ref": "#/properties/container"
           },
           "services": {
-            "type": "object",
-            "description": "Service containers for the job",
-            "additionalProperties": {
-              "type": "object",
-              "additionalProperties": false
-            }
+            "$ref": "#/properties/services"
           },
           "outputs": {
             "type": "object",

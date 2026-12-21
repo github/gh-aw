@@ -231,11 +231,10 @@ func extractCustomJobContainer(job *Job, jobName string, configMap map[string]an
 		return nil
 	}
 
-	switch v := container.(type) {
-	case string:
-		job.Container = "container: " + v
-	case map[string]any:
-		formattedContainer, err := formatIndentedYAMLField("container", v, false)
+	switch container.(type) {
+	case string, map[string]any:
+		_, shorthand := container.(string)
+		formattedContainer, err := formatIndentedYAMLField("container", container, shorthand)
 		if err != nil {
 			return fmt.Errorf("container field for job '%s' could not be converted to YAML: %w. Check that container is a valid object, for example: container:\n  image: node:20", jobName, err)
 		}
@@ -255,7 +254,15 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 		return nil
 	}
 
-	formattedServices, err := formatIndentedYAMLField("services", servicesMap, false)
+	// The lock-file validator expects each service to be a mapping.
+	normalized := make(map[string]any, len(servicesMap))
+	for name, service := range servicesMap {
+		if image, ok := service.(string); ok {
+			service = map[string]any{"image": image}
+		}
+		normalized[name] = service
+	}
+	formattedServices, err := formatIndentedYAMLField("services", normalized, false)
 	if err != nil {
 		return fmt.Errorf("services field for job '%s' could not be converted to YAML: %w. Check that services is a valid object, for example: services:\n  redis:\n    image: redis", jobName, err)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // ========================================
@@ -525,6 +526,94 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("insertSetupStepsAtStart() mismatch\nwant:\n%q\ngot:\n%q", want, got)
+	}
+}
+
+func TestCustomJobContainersWithValidation(t *testing.T) {
+	tests := []struct {
+		name      string
+		builtin   bool
+		config    string
+		container any
+		service   any
+		wantError string
+	}{
+		{
+			name:      "image shorthand",
+			config:    "    container: node:24\n    services:\n      cache: redis:7\n",
+			container: "node:24",
+			service:   map[string]any{"image": "redis:7"},
+		},
+		{
+			name:      "image mappings with a service port",
+			config:    "    container:\n      image: node:24\n    services:\n      cache:\n        image: redis:7\n        ports: ['6379:6379']\n",
+			container: map[string]any{"image": "node:24"},
+			service:   map[string]any{"image": "redis:7", "ports": []any{"6379:6379"}},
+		},
+		{
+			name:      "unknown container key",
+			config:    "    container:\n      image: node:24\n      unexpected-container-key: true\n",
+			wantError: "unexpected-container-key",
+		},
+		{
+			name:      "unknown service key",
+			config:    "    services:\n      cache:\n        image: redis:7\n        unexpected-service-key: true\n",
+			wantError: "unexpected-service-key",
+		},
+		{
+			name:      "built-in job container",
+			builtin:   true,
+			config:    "    container: node:24\n",
+			wantError: "jobs.agent.container is not supported on built-in jobs",
+		},
+		{
+			name:      "built-in job services",
+			builtin:   true,
+			config:    "    services:\n      cache: redis:7\n",
+			wantError: "jobs.agent.services is not supported on built-in jobs",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := testutil.TempDir(t, "custom-job-containers")
+			job := "  extra:\n    runs-on: ubuntu-latest\n" + tt.config + "    steps:\n      - run: echo extra\n"
+			if tt.builtin {
+				job = "  agent:\n" + tt.config
+			}
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+strict: false
+jobs:
+` + job + `---
+# Test workflow
+
+Say hello.
+`
+			path := filepath.Join(tmpDir, "test.md")
+			require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+			err := NewCompiler(WithSkipValidation(false)).CompileWorkflow(path)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+
+			require.NoError(t, err)
+			lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+			require.NoError(t, err)
+			var compiled struct {
+				Jobs map[string]struct {
+					Container any            `yaml:"container"`
+					Services  map[string]any `yaml:"services"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal(lock, &compiled))
+			require.Contains(t, compiled.Jobs, "extra")
+			assert.Equal(t, tt.container, compiled.Jobs["extra"].Container)
+			assert.Equal(t, map[string]any{"cache": tt.service}, compiled.Jobs["extra"].Services)
+		})
 	}
 }
 
