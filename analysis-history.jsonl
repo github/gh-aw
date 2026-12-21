@@ -8,3 +8,4 @@
 {"date":"2026-10-28","pr_count":75,"avg_sentiment":0.005,"top_topic":"safe_outputs","discussion_comments":0}
 {"date": "2026-11-10", "pr_count": 209, "avg_sentiment": 0.021, "top_topic": "workflow_package_update", "discussion_comments": 0}
 {"date":"2026-12-02","pr_count":182,"avg_sentiment":0.026,"top_topic":"issue_output_safe_agent","discussion_comments":0}
+{"date":"2026-12-21","pr_count":86,"avg_sentiment":0.202,"scorer":"lexicon (conversation) / TextBlob (PR text -0.005)","top_topic":"testing and bug-fix conversation; awf/arc/dind PR cluster","discussion_comments":0,"prs_partial_access":20}
