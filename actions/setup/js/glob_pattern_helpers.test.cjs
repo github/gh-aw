@@ -8,6 +8,12 @@ describe("glob_pattern_helpers.cjs", () => {
       expect(excludePathspecs(["**/*.lock"])).toEqual([":(exclude)**/*.lock", ":(exclude)*.lock"]);
       expect(excludePathspecs(["a/**/b/**/c"])).toEqual([":(exclude)a/**/b/**/c", ":(exclude)a/**/b/c", ":(exclude)a/b/**/c", ":(exclude)a/b/c"]);
     });
+
+    it("fails closed instead of expanding more than 64 variants", () => {
+      const segments = (/** @type {number} */ count) => Array.from({ length: count }, (_, index) => `d${index}/**/`).join("") + "x";
+      expect(excludePathspecs([segments(6)])).toHaveLength(64);
+      expect(() => excludePathspecs([segments(7)])).toThrow(/more than 64 git pathspecs/);
+    });
   });
 
   describe("globPatternToRegex", () => {

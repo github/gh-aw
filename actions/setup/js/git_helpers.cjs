@@ -7,6 +7,7 @@ const path = require("path");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isTransientError } = require("./error_recovery.cjs");
+const { zeroDirectoryPathspecs } = require("./glob_pattern_helpers.cjs");
 const { buildGitAuthEnv } = require("./git_auth_env.cjs");
 const { withGuardedDirectory } = require("./symlink_guard.cjs");
 const { AsyncLocalStorage } = require("async_hooks");
@@ -936,8 +937,8 @@ async function backfillCommitObjects(execApi, commitShas, options = {}) {
  *   When omitted, exec calls are made without additional options.
  * @param {string[]} [opts.commitFlags] - Extra flags prepended before `-m` in the `git commit`
  *   invocation (e.g. `["--allow-empty", "--no-verify"]`).
- * @param {string[]} [opts.excludedFiles] - Paths that should be removed from the staged rewrite
- *   before creating the linearized commit.
+ * @param {string[]} [opts.excludedFiles] - excluded-files globs whose matches are removed from
+ *   the staged rewrite before creating the linearized commit.
  * @param {string} [opts.rebaseOnto] - Optional ref to replay the synthesized commit onto after
  *   it has been linearized relative to `baseRef`. Use this when `baseRef` captures the agent's
  *   actual change base but the resulting single commit must sit on a newer branch tip.
@@ -997,20 +998,21 @@ async function linearizeRangeAsCommit(baseRef, commitMessage, execApi, opts = {}
   try {
     await execApi.exec("git", ["reset", "--soft", baseRef], ...execArgs);
     if (Array.isArray(excludedFiles) && excludedFiles.length > 0) {
-      const { stdout: excludedStagedOut } = await execApi.getExecOutput("git", ["diff", "--cached", "--name-only", "--", ...excludedFiles], ...execArgs);
+      const excludedPathspecs = zeroDirectoryPathspecs(excludedFiles);
+      const { stdout: excludedStagedOut } = await execApi.getExecOutput("git", ["diff", "--cached", "--name-only", "--", ...excludedPathspecs], ...execArgs);
       if (excludedStagedOut.trim()) {
         // Use `git reset HEAD -- <files>` rather than `git checkout HEAD -- <files>`.
         // For newly-added excluded files (not present in HEAD), `checkout` fails with
         // "pathspec did not match any file(s) known to git". `reset HEAD --` handles
         // both cases: removes new files from the index and restores modified files to
         // the HEAD version, without touching the working tree.
-        await execApi.exec("git", ["reset", "HEAD", "--", ...excludedFiles], ...execArgs);
+        await execApi.exec("git", ["reset", "HEAD", "--", ...excludedPathspecs], ...execArgs);
         // For excluded files that were modifications (not new additions), the working tree
         // still has the agent's version while the index was just restored to HEAD. This
         // creates an unstaged change that would cause `git rebase --onto` to fail.
         // Detect any such unstaged changes among the excluded files and restore them from
         // the index so the working tree stays in sync before the commit and rebase steps.
-        const { stdout: modifiedExcludedOut } = await execApi.getExecOutput("git", ["diff", "--name-only", "--", ...excludedFiles], ...execArgs);
+        const { stdout: modifiedExcludedOut } = await execApi.getExecOutput("git", ["diff", "--name-only", "--", ...excludedPathspecs], ...execArgs);
         const modifiedExcluded = modifiedExcludedOut.trim().split("\n").filter(Boolean);
         if (modifiedExcluded.length > 0) {
           await execApi.exec("git", ["checkout", "--", ...modifiedExcluded], ...execArgs);

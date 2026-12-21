@@ -2005,8 +2005,11 @@ segments. Accordingly, `**/package.json` MUST match both `package.json` and
 This zero-directory behavior applies to `allowed-files`, `excluded-files`,
 repository-memory `file-glob` filters, `upload_artifact` file filters, and
 memory JSON-schema file targets. Implementations MUST apply the same behavior
-when generating Git exclude pathspecs for `excluded-files`, so patch generation
-excludes the same paths selected by the file-selection rule.
+when generating Git pathspecs for `excluded-files`, both for patch generation
+and for removing excluded paths from a linearized commit, so Git excludes every
+path the file-selection rule selects. Those pathspecs otherwise keep Git's
+default pathspec semantics, in which `*` also matches `/`; `*.yml` therefore
+excludes nested YAML files.
 
 A `**/` sequence glued to a preceding name, such as `docs**/`, is not a whole
 path segment and MUST retain the requirement for a following `/`. This

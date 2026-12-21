@@ -111,17 +111,20 @@ function parseGlobPatterns(fileGlobFilter) {
     .map(pattern => globPatternToRegex(pattern, { zeroDirectorySegments: true }));
 }
 
+const MAX_PATHSPEC_VARIANTS = 64;
+
 /**
- * Build git ":(exclude)" pathspecs that exclude what globPatternToRegex matches
- * with zeroDirectorySegments. A default git pathspec "**\/" needs a "/", so each
- * whole "**\/" segment also gets a variant without it; nothing else changes.
+ * Expand excluded-files globs into git pathspecs that keep git's default pathspec
+ * semantics (a "*" may cross "/") and also cover the zero-directory form of each
+ * whole "**\/" segment, which a default git pathspec "**\/" cannot match. Each such
+ * segment doubles the variants, so a pattern needing more than 64 fails closed.
  * @param {string[]} patterns - excluded-files patterns
- * @returns {string[]} - ":(exclude)<pattern>" entries, without a leading "--"
+ * @returns {string[]} - pathspecs, without a leading "--"
  *
  * @example
- * excludePathspecs(["src/**\/*.lock"]); // [":(exclude)src/**\/*.lock", ":(exclude)src/*.lock"]
+ * zeroDirectoryPathspecs(["src/**\/*.lock"]); // ["src/**\/*.lock", "src/*.lock"]
  */
-function excludePathspecs(patterns) {
+function zeroDirectoryPathspecs(patterns) {
   /** @type {Set<string>} */
   const pathspecs = new Set();
   for (const pattern of patterns) {
@@ -130,15 +133,30 @@ function excludePathspecs(patterns) {
     for (let index = 0; index < pattern.length;) {
       if (pattern.startsWith("**/", index) && isWholeSegmentStart(pattern, index)) {
         variants = variants.flatMap(prefix => [prefix + "**/", prefix]);
+        if (variants.length > MAX_PATHSPEC_VARIANTS) {
+          throw new Error(`Glob pattern "${pattern}" needs more than ${MAX_PATHSPEC_VARIANTS} git pathspecs; use at most 6 "**/" segments`);
+        }
         index += 3;
       } else {
         variants = variants.map(prefix => prefix + pattern[index]);
         index++;
       }
     }
-    for (const variant of variants) pathspecs.add(`:(exclude)${variant}`);
+    for (const variant of variants) pathspecs.add(variant);
   }
   return [...pathspecs];
+}
+
+/**
+ * Build git ":(exclude)" pathspecs for excluded-files; see zeroDirectoryPathspecs.
+ * @param {string[]} patterns - excluded-files patterns
+ * @returns {string[]} - ":(exclude)<pattern>" entries, without a leading "--"
+ *
+ * @example
+ * excludePathspecs(["src/**\/*.lock"]); // [":(exclude)src/**\/*.lock", ":(exclude)src/*.lock"]
+ */
+function excludePathspecs(patterns) {
+  return zeroDirectoryPathspecs(patterns).map(pathspec => `:(exclude)${pathspec}`);
 }
 
 /**
@@ -213,6 +231,7 @@ function matchesSimpleGlob(str, pattern, caseSensitive = false) {
 module.exports = {
   globPatternToRegex,
   excludePathspecs,
+  zeroDirectoryPathspecs,
   parseGlobPatterns,
   matchesGlobPattern,
   simpleGlobToRegex,

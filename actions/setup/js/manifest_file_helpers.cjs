@@ -160,31 +160,6 @@ function checkAllowedFiles(patchContent, allowedFilePatterns) {
 }
 
 /**
- * Identifies which files in a patch match the given list of excluded-file glob patterns.
- * Matching is done against the full file path (e.g. `.github/workflows/ci.yml`).
- *
- * Glob matching supports `*` (matches any characters except `/`) and `**` (matches
- * any characters including `/`).
- *
- * @param {string} patchContent - The git patch content
- * @param {string[]} excludedFilePatterns - Glob patterns for files to exclude
- * @returns {{ excludedFiles: string[] }}
- */
-function checkExcludedFiles(patchContent, excludedFilePatterns) {
-  if (!excludedFilePatterns || excludedFilePatterns.length === 0) {
-    return { excludedFiles: [] };
-  }
-  const allPaths = extractPathsFromPatch(patchContent);
-  if (allPaths.length === 0) {
-    return { excludedFiles: [] };
-  }
-  const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-  const compiledPatterns = excludedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
-  const excludedFiles = allPaths.filter(p => compiledPatterns.some(re => re.test(p)));
-  return { excludedFiles };
-}
-
-/**
  * Checks whether any files modified in the patch reside inside a top-level
  * directory whose name starts with ".".  For example, `.cursor/settings.json`
  * or `.vscode/extensions.json` would both match.
@@ -364,7 +339,6 @@ module.exports = {
   checkForProtectedPaths,
   checkForTopLevelDotFolders,
   checkAllowedFiles,
-  checkExcludedFiles,
   checkFileProtection,
   checkFileProtectionPostApply,
 };
