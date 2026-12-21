@@ -26,7 +26,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var logsDownloadLog = logger.New("cli:logs_download")
@@ -125,7 +125,7 @@ func fetchWorkflowRunLogsArchive(ctx context.Context, runID int64, verbose bool,
 		args = append(args, "--hostname", hostname)
 	}
 
-	output, err := workflow.RunGHContext(ctx, "Downloading workflow logs...", args...)
+	output, err := ghcli.RunGHContext(ctx, "Downloading workflow logs...", args...)
 	if err != nil {
 		// Check for authentication errors
 		if isPermissionError(err) {
@@ -554,7 +554,7 @@ func bulkDownloadArtifacts(ctx context.Context, opts downloadArtifactsOptions, s
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Executing: gh "+strings.Join(ghArgs, " ")))
 	}
 
-	cmd := workflow.ExecGHContext(ctx, ghArgs...)
+	cmd := ghcli.ExecGHContext(ctx, ghArgs...)
 	output, err := cmd.CombinedOutput()
 
 	// skippedNonZipArtifacts is set when gh run download fails due to non-zip artifacts

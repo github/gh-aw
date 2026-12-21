@@ -14,12 +14,12 @@ import (
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
 var projectLog = logger.New("cli:project")
-var projectCommandRunGHInputContext = workflow.RunGHInputContext
+var projectCommandRunGHInputContext = ghcli.RunGHInputContext
 
 // ProjectConfig holds configuration for creating a GitHub Project
 type ProjectConfig struct {
@@ -215,7 +215,7 @@ func RunProjectNew(ctx context.Context, config ProjectConfig) error {
 func getCurrentUser(ctx context.Context) (string, error) {
 	projectLog.Print("Getting current user")
 
-	output, err := workflow.RunGH("Fetching user info...", "api", "user", "--jq", ".login")
+	output, err := ghcli.RunGH("Fetching user info...", "api", "user", "--jq", ".login")
 	if err != nil {
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}
@@ -378,7 +378,7 @@ func createProject(ctx context.Context, ownerId, title string, verbose bool) (ma
 		return nil, fmt.Errorf("failed to marshal GraphQL request: %w", err)
 	}
 
-	output, err := workflow.RunGHInputContext(ctx, "Creating project...", bytes.NewReader(requestJSON), "api", "graphql", "--input", "-")
+	output, err := ghcli.RunGHInputContext(ctx, "Creating project...", bytes.NewReader(requestJSON), "api", "graphql", "--input", "-")
 	if err != nil {
 		// Check for permission errors
 		if errorutil.IsInsufficientScopesError(err) || errorutil.IsNotFoundError(err) {
@@ -437,7 +437,7 @@ func linkProjectToRepo(ctx context.Context, projectId, repoSlug string, verbose 
 	if err != nil {
 		return fmt.Errorf("failed to marshal repository ID GraphQL request: %w", err)
 	}
-	output, err := workflow.RunGHInputContext(ctx, "Getting repository ID...", bytes.NewReader(repoIdJSON), "api", "graphql", "--input", "-", "--jq", ".data.repository.id")
+	output, err := ghcli.RunGHInputContext(ctx, "Getting repository ID...", bytes.NewReader(repoIdJSON), "api", "graphql", "--input", "-", "--jq", ".data.repository.id")
 	if err != nil {
 		return fmt.Errorf("repository '%s' not found: %w", repoSlug, err)
 	}
@@ -468,7 +468,7 @@ func linkProjectToRepo(ctx context.Context, projectId, repoSlug string, verbose 
 		return fmt.Errorf("failed to marshal GraphQL request: %w", err)
 	}
 
-	_, err = workflow.RunGHInputContext(ctx, "Linking project to repository...", bytes.NewReader(mutationJSON), "api", "graphql", "--input", "-")
+	_, err = ghcli.RunGHInputContext(ctx, "Linking project to repository...", bytes.NewReader(mutationJSON), "api", "graphql", "--input", "-")
 	if err != nil {
 		return fmt.Errorf("failed to link project to repository: %w", err)
 	}
@@ -561,7 +561,7 @@ func createView(ctx context.Context, info projectURLInfo, name, layout string, v
 		path = fmt.Sprintf("/users/%s/projectsV2/%d/views", info.ownerLogin, info.projectNumber)
 	}
 
-	_, err := workflow.RunGH(
+	_, err := ghcli.RunGH(
 		fmt.Sprintf("Creating view %s...", name),
 		"api",
 		"--method", "POST",
@@ -629,7 +629,7 @@ func createField(ctx context.Context, projectNumber int, owner, name, dataType s
 		}
 	}
 
-	_, err := workflow.RunGH(fmt.Sprintf("Creating field %s...", name), args...)
+	_, err := ghcli.RunGH(fmt.Sprintf("Creating field %s...", name), args...)
 	if err != nil {
 		return fmt.Errorf("failed to create field: %w", err)
 	}
@@ -859,7 +859,7 @@ func updateSingleSelectFieldOptions(ctx context.Context, fieldID string, options
 	}
 
 	// Use ExecGH to create command and pipe input
-	cmd := workflow.ExecGH("api", "graphql", "--input", "-")
+	cmd := ghcli.ExecGH("api", "graphql", "--input", "-")
 	cmd.Stdin = bytes.NewReader(requestJSON)
 
 	output, err := cmd.CombinedOutput()

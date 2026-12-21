@@ -16,7 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 // orgUpdateLog logs org-mode update progress and rate-limit telemetry for debugging.
@@ -270,7 +270,7 @@ func getLatestWorkflowEditTimeFromCheckout(ctx context.Context, checkoutDir, wor
 }
 
 func waitForOrgRateLimit(ctx context.Context, resource string, verbose bool) error {
-	output, err := workflow.RunGHContextWithHost(ctx, "Checking rate limit...", getHostFromOriginRemote(), "api", "rate_limit")
+	output, err := ghcli.RunGHContextWithHost(ctx, "Checking rate limit...", getHostFromOriginRemote(), "api", "rate_limit")
 	if err != nil {
 		return err
 	}

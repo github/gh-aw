@@ -10,7 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var runWorkflowTrackingLog = logger.New("cli:run_workflow_tracking")
@@ -76,9 +76,9 @@ func getLatestWorkflowRunWithRetry(lockFileName string, repo string, verbose boo
 		// Build command with optional repo parameter
 		var cmd *exec.Cmd
 		if repo != "" {
-			cmd = workflow.ExecGH("run", "list", "--repo", repo, "--workflow", lockFileName, "--limit", "1", "--json", "url,databaseId,status,conclusion,createdAt")
+			cmd = ghcli.ExecGH("run", "list", "--repo", repo, "--workflow", lockFileName, "--limit", "1", "--json", "url,databaseId,status,conclusion,createdAt")
 		} else {
-			cmd = workflow.ExecGH("run", "list", "--workflow", lockFileName, "--limit", "1", "--json", "url,databaseId,status,conclusion,createdAt")
+			cmd = ghcli.ExecGH("run", "list", "--workflow", lockFileName, "--limit", "1", "--json", "url,databaseId,status,conclusion,createdAt")
 		}
 
 		output, err := cmd.Output()

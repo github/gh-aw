@@ -14,7 +14,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/errorutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var ensureInteractivePullRequestMerged = func(c *AddInteractiveConfig, prNumber int, prURL string) error {
@@ -258,7 +258,7 @@ func (c *AddInteractiveConfig) configureRepositorySecret(secretName, secretValue
 // resolveDefaultBranch queries GitHub and falls back to the local origin, then main on failure.
 func (c *AddInteractiveConfig) resolveDefaultBranch() string {
 	// Get the default branch name using gh
-	output, err := workflow.RunGHCombined("Getting default branch...", "repo", "view", "--repo", c.RepoOverride, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	output, err := ghcli.RunGHCombined("Getting default branch...", "repo", "view", "--repo", c.RepoOverride, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 	defaultBranch := ""
 	if err == nil {
 		defaultBranch = strings.TrimSpace(string(output))
@@ -504,7 +504,7 @@ const squashMergeNotAllowedErr = "squash merges are not allowed"
 // falling back to a merge commit if squash merges are not allowed on the repository.
 func (c *AddInteractiveConfig) mergePullRequest(prNumber int) error {
 	prArg := strconv.Itoa(prNumber)
-	squashOutput, squashErr := workflow.RunGHCombined("Merging pull request (squash)...", "pr", "merge", prArg, "--repo", c.RepoOverride, "--squash")
+	squashOutput, squashErr := ghcli.RunGHCombined("Merging pull request (squash)...", "pr", "merge", prArg, "--repo", c.RepoOverride, "--squash")
 	if squashErr == nil {
 		return nil
 	}
@@ -516,7 +516,7 @@ func (c *AddInteractiveConfig) mergePullRequest(prNumber int) error {
 	if strings.Contains(combinedText, squashMergeNotAllowedErr) {
 		addInteractiveLog.Printf("Squash merge rejected for PR #%d, retrying with merge commit", prNumber)
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Squash merges are not allowed on this repository, retrying with merge commit"))
-		mergeOutput, mergeErr := workflow.RunGHCombined("Merging pull request...", "pr", "merge", prArg, "--repo", c.RepoOverride, "--merge")
+		mergeOutput, mergeErr := ghcli.RunGHCombined("Merging pull request...", "pr", "merge", prArg, "--repo", c.RepoOverride, "--merge")
 		if mergeErr != nil {
 			return fmt.Errorf("merge failed: %w (output: %s)", mergeErr, string(mergeOutput))
 		}
@@ -532,7 +532,7 @@ func editPRTitle(prNumber int, newTitle, repoOverride string) error {
 	if repoOverride != "" {
 		args = append(args, "--repo", repoOverride)
 	}
-	output, err := workflow.RunGHCombined("Updating PR title...", args...)
+	output, err := ghcli.RunGHCombined("Updating PR title...", args...)
 	if err != nil {
 		return fmt.Errorf("failed to update PR title: %w (output: %s)", err, string(output))
 	}

@@ -14,12 +14,12 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var prAutomergeLog = logger.New("cli:pr_automerge")
 
-var autoMergeRunGH = workflow.RunGHContext
+var autoMergeRunGH = ghcli.RunGHContext
 
 type prAutoMergeRepository struct {
 	AutoMergeAllowed         bool   `json:"autoMergeAllowed"`
@@ -164,7 +164,7 @@ func AutoMergePullRequestsCreatedAfter(repoSlug string, createdAfter time.Time, 
 	}
 
 	// List open PRs with creation time information
-	output, err := workflow.RunGH("Listing pull requests...", "pr", "list", "--repo", repoSlug, "--json", "number,title,isDraft,mergeable,createdAt,updatedAt")
+	output, err := ghcli.RunGH("Listing pull requests...", "pr", "list", "--repo", repoSlug, "--json", "number,title,isDraft,mergeable,createdAt,updatedAt")
 	if err != nil {
 		prAutomergeLog.Printf("Failed to list pull requests: %v", err)
 		return fmt.Errorf("could not list pull requests; ensure required prerequisites are configured, then retry: %w", err)
@@ -212,7 +212,7 @@ func AutoMergePullRequestsCreatedAfter(repoSlug string, createdAfter time.Time, 
 		// Convert from draft to non-draft if necessary
 		if pr.IsDraft {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Converting PR #%d from draft to ready for review", pr.Number)))
-			if output, err := workflow.RunGHCombined("Converting draft to ready...", "pr", "ready", strconv.Itoa(pr.Number), "--repo", repoSlug); err != nil {
+			if output, err := ghcli.RunGHCombined("Converting draft to ready...", "pr", "ready", strconv.Itoa(pr.Number), "--repo", repoSlug); err != nil {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to convert PR #%d from draft: %v (output: %s)", pr.Number, err, string(output))))
 				continue
 			}
@@ -226,7 +226,7 @@ func AutoMergePullRequestsCreatedAfter(repoSlug string, createdAfter time.Time, 
 
 		// Auto-merge the PR
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Auto-merging PR #%d", pr.Number)))
-		if output, err := workflow.RunGHCombined("Auto-merging pull request...", "pr", "merge", strconv.Itoa(pr.Number), "--repo", repoSlug, "--auto", "--squash"); err != nil {
+		if output, err := ghcli.RunGHCombined("Auto-merging pull request...", "pr", "merge", strconv.Itoa(pr.Number), "--repo", repoSlug, "--auto", "--squash"); err != nil {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to auto-merge PR #%d: %v (output: %s)", pr.Number, err, string(output))))
 			continue
 		}
@@ -256,7 +256,7 @@ func WaitForWorkflowCompletion(ctx context.Context, repoSlug, runID string, time
 		PollFunc: func(ctx context.Context) (PollResult, error) {
 			// Check workflow status with context-aware GH execution.
 			// ctx is cancelled on Ctrl-C, which causes RunGHContext to abort the gh subprocess.
-			output, err := workflow.RunGHContext(ctx, "Checking workflow status...", "run", "view", runID, "--repo", repoSlug, "--json", "status,conclusion")
+			output, err := ghcli.RunGHContext(ctx, "Checking workflow status...", "run", "view", runID, "--repo", repoSlug, "--json", "status,conclusion")
 			if err != nil {
 				return PollFailure, fmt.Errorf("could not check workflow status; ensure required prerequisites are configured, then retry: %w", err)
 			}

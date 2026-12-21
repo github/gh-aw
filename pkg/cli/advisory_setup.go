@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/spf13/cobra"
 )
 
@@ -108,5 +108,5 @@ func (a advisoryAccount) verifySideRepositoryAccess(ctx context.Context, repo st
 
 func advisorySetupAPI(ctx context.Context, endpoint string, options ...string) ([]byte, error) {
 	args := append([]string{"api", "--hostname", "github.com", endpoint}, options...)
-	return workflow.RunGHContextWithHost(ctx, "Checking personal advisory setup", "github.com", args...)
+	return ghcli.RunGHContextWithHost(ctx, "Checking personal advisory setup", "github.com", args...)
 }

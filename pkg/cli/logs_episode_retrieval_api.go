@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 type episodeAPIRequest func(context.Context, string, string) ([]byte, error)
 
 func requestEpisodeAPI(ctx context.Context, host, endpoint string) ([]byte, error) {
-	return workflow.RunGHContext(ctx, "Retrieving episode evidence...", "api", "--hostname", host, endpoint)
+	return ghcli.RunGHContext(ctx, "Retrieving episode evidence...", "api", "--hostname", host, endpoint)
 }
 
 func (c *episodeCollector) api(ctx context.Context, endpoint string) ([]byte, error) {

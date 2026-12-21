@@ -10,7 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var preconditionsLog = logger.New("cli:preconditions")
@@ -19,7 +19,7 @@ var preconditionsLog = logger.New("cli:preconditions")
 func checkGHAuthStatusShared(verbose bool) error {
 	preconditionsLog.Print("Checking GitHub CLI authentication status")
 
-	output, err := workflow.RunGHCombined("Checking GitHub authentication...", "auth", "status")
+	output, err := ghcli.RunGHCombined("Checking GitHub authentication...", "auth", "status")
 
 	if err != nil {
 		fmt.Fprintln(os.Stderr, console.FormatErrorMessage("You are not logged in to GitHub CLI."))
@@ -45,7 +45,7 @@ func checkActionsEnabledShared(repoSlug string, verbose bool) error {
 	preconditionsLog.Print("Checking if GitHub Actions is enabled")
 
 	// Use gh api to check Actions permissions - get the full JSON response
-	output, err := workflow.RunGH("Checking GitHub Actions status...", "api", fmt.Sprintf("/repos/%s/actions/permissions", repoSlug))
+	output, err := ghcli.RunGH("Checking GitHub Actions status...", "api", fmt.Sprintf("/repos/%s/actions/permissions", repoSlug))
 	if err != nil {
 		preconditionsLog.Printf("Failed to check Actions status: %v", err)
 		// If we can't check, warn but continue - actual operations will fail if Actions is disabled
@@ -117,7 +117,7 @@ func checkSelectedActionsPermissions(selectedActionsURL string, verbose bool) er
 
 	preconditionsLog.Printf("Checking selected actions permissions at: %s", selectedActionsURL)
 
-	output, err := workflow.RunGH("Checking selected actions...", "api", selectedActionsURL)
+	output, err := ghcli.RunGH("Checking selected actions...", "api", selectedActionsURL)
 	if err != nil {
 		preconditionsLog.Printf("Failed to check selected actions: %v", err)
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Could not verify selected actions settings. Proceeding anyway..."))
@@ -196,7 +196,7 @@ func getRepoVisibilityShared(repoSlug string) string {
 	preconditionsLog.Print("Checking repository visibility")
 
 	// Use gh api to check repository visibility
-	output, err := workflow.RunGH("Checking repository visibility...", "api", "/repos/"+repoSlug, "--jq", ".visibility")
+	output, err := ghcli.RunGH("Checking repository visibility...", "api", "/repos/"+repoSlug, "--jq", ".visibility")
 	if err != nil {
 		preconditionsLog.Printf("Could not check repository visibility: %v", err)
 		return "unknown"
