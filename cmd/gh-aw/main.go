@@ -848,7 +848,7 @@ func configureRootCommand() {
 	rootCmd.PersistentFlags().BoolVarP(&verboseFlag, "verbose", "v", false, "Enable verbose output showing detailed information")
 	rootCmd.PersistentFlags().BoolVar(&bannerFlag, "banner", false, "Display ASCII logo banner with purple GitHub color theme")
 	rootCmd.PersistentFlags().BoolVar(&ignoreGHAWVersion, "ignore-gh-aw-version", false, "Skip the gh_aw_version compatibility check for this invocation")
-	rootCmd.PersistentFlags().StringVar(&updateGHAWVersion, "update-gh-aw-version", "", "Set gh_aw_version in aw.json to the running version or a compatible range supplied with =")
+	rootCmd.PersistentFlags().StringVar(&updateGHAWVersion, "update-gh-aw-version", "", "Set gh_aw_version in aw.json to the running version or a compatible range supplied with --update-gh-aw-version=<range>")
 	rootCmd.PersistentFlags().Lookup("update-gh-aw-version").NoOptDefVal = "current"
 	rootCmd.Flags().Bool("version", false, "Print the current version")
 	rootCmd.SetOut(os.Stderr)

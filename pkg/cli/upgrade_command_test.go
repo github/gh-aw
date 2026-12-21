@@ -38,6 +38,11 @@ func TestUpgradeCommandHelpTextConsistency(t *testing.T) {
 	assert.Contains(t, preReleasesFlag.Usage, "installed by exact tag", "--pre-releases description should explain prerelease pinning")
 	assert.Contains(t, cmd.Example, "stable releases are the default", "help text should distinguish stable releases from prereleases")
 
+	jsonFlag := cmd.Flags().Lookup("json")
+	require.NotNil(t, jsonFlag, "--json flag should exist")
+	assert.Contains(t, jsonFlag.Usage, "dependency audit results as JSON")
+	assert.Contains(t, jsonFlag.Usage, "when used with --audit")
+
 	disableCodemodFlag := cmd.Flags().Lookup("disable-codemod")
 	require.NotNil(t, disableCodemodFlag, "--disable-codemod flag should exist")
 	assert.Equal(t, "stringSlice", disableCodemodFlag.Value.Type())

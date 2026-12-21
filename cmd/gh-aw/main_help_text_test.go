@@ -38,6 +38,19 @@ func TestRunCommandHelpTextConsistency(t *testing.T) {
 	assert.Contains(t, runRef.Usage, "repository default with --repo")
 }
 
+func TestGlobalVersionFlagHelpText(t *testing.T) {
+	t.Parallel()
+
+	ignoreFlag := rootCmd.PersistentFlags().Lookup("ignore-gh-aw-version")
+	require.NotNil(t, ignoreFlag)
+	assert.Equal(t, "Skip the gh_aw_version compatibility check for this invocation", ignoreFlag.Usage)
+
+	updateFlag := rootCmd.PersistentFlags().Lookup("update-gh-aw-version")
+	require.NotNil(t, updateFlag)
+	assert.Contains(t, updateFlag.Usage, "--update-gh-aw-version=<range>")
+	assert.NotContains(t, updateFlag.Usage, "supplied with =")
+}
+
 func TestRootHelpCommonTasksUsesSpaces(t *testing.T) {
 	t.Parallel()
 	start := strings.Index(rootCmd.Long, "Common Tasks:")

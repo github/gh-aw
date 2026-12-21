@@ -130,6 +130,8 @@ See the [setup-cli action README](https://github.com/github/gh-aw/blob/main/acti
 | `-v`, `--verbose` | Enable verbose output showing detailed information |
 | `--banner` | Display ASCII logo banner with purple GitHub color theme |
 | `--version` | Print the current version |
+| `--ignore-gh-aw-version` | Skip the `gh_aw_version` compatibility check for this invocation |
+| `--update-gh-aw-version[=<range>]` | Set `gh_aw_version` in `aw.json` to the running version or a supplied compatible range; without a value, use the running version |
 
 For invalid nested command paths, `gh aw` now fails explicitly instead of falling back to parent help output. For example, `gh aw secrets gh --help` returns an unknown-command error rather than reprinting `gh aw secrets` help.
 

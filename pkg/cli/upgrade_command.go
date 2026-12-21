@@ -255,6 +255,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 	RegisterEngineFlagCompletion(cmd)
 	RegisterDirFlagCompletion(cmd, "dir")
 	addUpdateJSONLFlag(cmd)
+	cmd.Flags().Lookup("json").Usage = "Report dependency audit results as JSON when used with --audit"
 
 	return cmd
 }
