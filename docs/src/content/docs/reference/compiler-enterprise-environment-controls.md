@@ -39,6 +39,7 @@ OTLP defaults can use an endpoint variable at repository, organization, or enter
 | `GH_AW_OTLP_LOGS_ENABLED` | GitHub Actions `vars.*` at runtime | Opt in to compact unified-session OTLP logs (`true`); unset or `false` disables export | The conclusion job has a published unified session and configured OTLP endpoints |
 | `GH_AW_OTLP_LOGS_MAX_BYTES` | GitHub Actions `vars.*` at runtime | Maximum serialized OTLP session-log request size in bytes (default `65536`) | Session-log export is enabled |
 | `GH_AW_REQUIRE_SELF_HOSTED_RUNNERS` | Compiler process environment | Fail compilation unless every generated job selects a self-hosted runner | Set to `true` in a trusted compile environment to enforce self-hosted-only runners |
+| `GHAW_POLICY_ENGINES_ALLOWED` | Compiler process environment | Fail compilation unless the resolved engine ID is in a comma- or newline-separated allowlist (for example `copilot,claude`) | Set in a trusted compile environment; unset means unrestricted, and a malformed value fails compilation |
 
 Use `gh aw env get` and `gh aw env update` to manage `GH_AW_DEFAULT_*`, `OTEL_EXPORTER_OTLP_PROTOCOL`, and `GH_AW_OTEL_METRICS`
 variables in batch. These commands operate on GitHub Actions variables and support repo, org, or enterprise scope. Set OTLP secrets separately with `gh secret set`, or use [the operational `gh aw env otel` command](/gh-aw/reference/open-telemetry/#configure-defaults-in-one-command) to validate an endpoint and configure its existing secrets and variables without changing workflows. The defaults file uses
@@ -47,6 +48,8 @@ variables in batch. These commands operate on GitHub Actions variables and suppo
 `gh secret set` at repository or organization scope instead. `GH_AW_DEFAULT_OTLP_HEADERS` is a secret.
 
 `default_otlp_protocol` is the defaults-file key for the standard `OTEL_EXPORTER_OTLP_PROTOCOL` Actions variable (not a `GH_AW_DEFAULT_*` variable). It accepts `http/json` or `http/protobuf`; null or omission deletes the variable at the selected scope. Recompile existing workflows to add the runtime variable lookup. Explicit workflow `env` takes precedence. See [OpenTelemetry](/gh-aw/reference/open-telemetry/#protobuf-encoding-and-azure-monitor) for details.
+
+`GHAW_POLICY_ENGINES_ALLOWED` is a compile-time policy, not a runtime variable, and is not managed by `gh aw env`. It checks the engine finally resolved after imports and overrides, including the default engine, and does not restrict models or MCP servers. Anyone who controls the compiling process can change or unset it, so set it in CI or a managed compile environment and pair it with branch protection or rulesets that require compiled lock files to be reviewed. It supports [SSDF](/gh-aw/reference/ssdf/) task PO.3.1 and does not by itself establish conformance.
 
 `GH_AW_REQUIRE_SELF_HOSTED_RUNNERS` is a compile-time enforcement setting, not a `GH_AW_DEFAULT_*` default, and is not managed by `gh aw env`. The same policy can be enabled persistently with `require_self_hosted_runners: true` in `.github/workflows/aw.json`, or for a single invocation with `gh aw compile --require-self-hosted-runners`.
 

@@ -122,6 +122,10 @@ const (
 	// It unions with workflow models.blocked and does not change models.allowed
 	// unless PolicyModelsAllowed is also set.
 	PolicyModelsBlocked = "GHAW_POLICY_MODELS_BLOCKED"
+	// PolicyEnginesAllowed is a compile-time allowlist of agentic engine IDs
+	// (comma- or newline-separated). When set, a workflow whose resolved engine
+	// is not listed fails compilation. Unset means unrestricted.
+	PolicyEnginesAllowed = "GHAW_POLICY_ENGINES_ALLOWED"
 	// PolicyAllowCreatePullRequest controls whether create-pull-request safe-outputs
 	// remain runtime-compliant. Set to the string value "false" to disable the
 	// create_pull_request safe-output tool at runtime.
@@ -151,6 +155,46 @@ func (m *Manager) ResolveRequireSelfHostedRunners() (bool, error) {
 // default process-environment Manager.
 func ResolveRequireSelfHostedRunners() (bool, error) {
 	return defaultManager.ResolveRequireSelfHostedRunners()
+}
+
+// ResolvePolicyEnginesAllowed returns the compile-time engine allowlist. An unset or
+// blank value reports ok=false (unrestricted). A set value that contains an entry
+// that is not a plain engine ID returns an error so a typo cannot silently disable
+// the policy. Entries are lowercased and deduplicated.
+func (m *Manager) ResolvePolicyEnginesAllowed() (allowed []string, ok bool, err error) {
+	raw := strings.TrimSpace(m.getenv(PolicyEnginesAllowed))
+	if raw == "" {
+		return nil, false, nil
+	}
+	seen := map[string]struct{}{}
+	for part := range strings.FieldsFuncSeq(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
+		trimmed := strings.TrimSpace(part)
+		if trimmed == "" {
+			continue
+		}
+		id := strings.ToLower(trimmed)
+		for _, r := range id {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.' {
+				return nil, false, fmt.Errorf("%s contains invalid engine ID %q; use comma-separated engine IDs such as \"copilot,claude\"", PolicyEnginesAllowed, trimmed)
+			}
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		allowed = append(allowed, id)
+	}
+	if len(allowed) == 0 {
+		return nil, false, fmt.Errorf("%s is set but lists no engine IDs; unset it to disable the policy", PolicyEnginesAllowed)
+	}
+	managerLog.Printf("Applying engine allowlist %s with %d engine(s)", PolicyEnginesAllowed, len(allowed))
+	return allowed, true, nil
+}
+
+// ResolvePolicyEnginesAllowed is a convenience wrapper that delegates to the
+// default process-environment Manager.
+func ResolvePolicyEnginesAllowed() ([]string, bool, error) {
+	return defaultManager.ResolvePolicyEnginesAllowed()
 }
 
 // ResolveDefaultMaxTurns returns fallback when the env var is unset/invalid,

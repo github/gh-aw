@@ -642,6 +642,9 @@ func (c engineResolution) resolveEngineRuntimeConfig(engineSetting string, engin
 		return nil, err
 	}
 	agenticEngine := resolvedEngine.Runtime
+	if err := validateEngineAllowedByPolicy(agenticEngine.GetID()); err != nil {
+		return nil, err
+	}
 	if _, ok := agenticEngine.(*BehaviorDefinedEngine); ok && engineConfig != nil && engineConfig.Version == "" && parser.BuiltinVirtualFileExists(builtinEnginePath(agenticEngine.GetID())) {
 		engineConfig.Version = resolvedEngine.Definition.Version
 	}

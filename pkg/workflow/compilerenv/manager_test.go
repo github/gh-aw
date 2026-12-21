@@ -114,6 +114,39 @@ func TestManager_PolicyModelsAllowed(t *testing.T) {
 	})
 }
 
+func TestManager_PolicyEnginesAllowed(t *testing.T) {
+	resolve := func(raw string) ([]string, bool, error) {
+		return New(func(key string) string {
+			if key == PolicyEnginesAllowed {
+				return raw
+			}
+			return ""
+		}).ResolvePolicyEnginesAllowed()
+	}
+
+	t.Run("unset is unrestricted", func(t *testing.T) {
+		got, ok, err := resolve("  ")
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Empty(t, got)
+	})
+
+	t.Run("normalizes and deduplicates", func(t *testing.T) {
+		got, ok, err := resolve("Copilot, claude\ncopilot")
+		require.NoError(t, err)
+		assert.True(t, ok)
+		assert.Equal(t, []string{"copilot", "claude"}, got)
+	})
+
+	t.Run("malformed entries fail closed", func(t *testing.T) {
+		for _, raw := range []string{"copilot claude", "*", "co$pilot", ",,"} {
+			_, ok, err := resolve(raw)
+			require.Error(t, err, raw)
+			assert.False(t, ok, raw)
+		}
+	})
+}
+
 // TestManager_PolicyModelsBlocked exercises ResolvePolicyModelsBlocked on a
 // Manager with an injected getter.
 func TestManager_PolicyModelsBlocked(t *testing.T) {

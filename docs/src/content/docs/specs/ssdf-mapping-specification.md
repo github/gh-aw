@@ -8,9 +8,9 @@ sidebar:
 
 # SSDF Mapping Specification
 
-**Version**: 1.2.1\
+**Version**: 1.2.2\
 **Status**: Working Draft\
-**Publication Date**: 2026-12-02\
+**Publication Date**: 2026-12-21\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [ssdf-mapping-specification](/gh-aw/specs/ssdf-mapping-specification/)\
 **Latest Published Version**: This document\
@@ -191,7 +191,7 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 
 | Task | Summary | Class | gh-aw features | Residual responsibility |
 |---|---|---|---|---|
-| PO.3.1 | Specify tools and tool types required | Supported | Engine selection (`engine:`), explicit [`tools`](/gh-aw/reference/tools/), [MCP servers via MCP Gateway](/gh-aw/reference/mcp-gateway/), pinned [AWF version](/gh-aw/reference/sandbox/) | Approve the list of permitted engines, models, and MCP servers. |
+| PO.3.1 | Specify tools and tool types required | Supported | Engine selection (`engine:`) with an optional compile-time engine allowlist (`GHAW_POLICY_ENGINES_ALLOWED`, see [compiler environment controls](/gh-aw/reference/compiler-enterprise-environment-controls/)), explicit [`tools`](/gh-aw/reference/tools/), [MCP servers via MCP Gateway](/gh-aw/reference/mcp-gateway/), pinned [AWF version](/gh-aw/reference/sandbox/) | Approve the list of permitted engines, models, and MCP servers, and set the compile environment that enforces the engine list; model and MCP server lists are not centrally enforced. |
 | PO.3.2 | Securely deploy, operate, and maintain tools | Enforced | Actions pinned to commit SHAs with committed [`actions-lock.json`](/gh-aw/reference/compilation-process/); embedded compiler version checked against `.github/aw/compat.json` (`blockedVersions`, `minimumVersion`) per [Version Enforcement](/gh-aw/reference/releases/); `sandbox.agent.checksums-sha256` release integrity; [`gh aw upgrade`](/gh-aw/reference/releases/) | Keep the CLI and lock files current. |
 | PO.3.3 | Configure tools to generate evidence artifacts | Evidence | Run artifacts (agent output, firewall audit logs, unified session) per [Artifacts](/gh-aw/reference/artifacts/); [CycloneDX workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`) and [audit operational BOMs](/gh-aw/reference/audit/#operational-inventories) (`gh aw audit`); [OpenTelemetry export](/gh-aw/reference/open-telemetry/); [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/) | Configure retention and evidence storage. |
 
@@ -434,7 +434,7 @@ This appendix is normative. It is maintained according to [Section 4.5](#45-gap-
 | G-002 | PS.3.2, PW.4.1 | Agentic inventory generation is supported: `gh aw compile --sbom` emits lock-bound CycloneDX 1.7 workflow SBOMs and full single-run `gh aw audit` emits run OBOMs linked to historical workflow SBOMs when recoverable. Remaining gaps are opt-in workflow SBOM generation; unresolved transitive action/script dependencies, recursive imports, container packages (unless separately scanned with `--syft`), and dynamic expressions; unavailable historical or runtime evidence; unverified runner telemetry; and organization-owned product-release SBOMs. See [Section 6.1](#61-agentic-inventory-evidence-informative). | Partial | 1.2.0 |
 | G-003 | PW.8.2 | Safe outputs do not require tests to pass before creating or pushing a change; merge gating depends on CI and rulesets configured outside gh-aw. | Partial | 1.1.0 |
 | G-004 | PW.7.2 | Threat detection is model-based and not deterministic; in default warning mode (`continue-on-error: true`) reviewable outputs are annotated rather than blocked, and `request-review` on protected-file changes submits a `REQUEST_CHANGES` review without preventing merge unless branch protection or rulesets require approval. | Partial | 1.1.0 |
-| G-005 | PO.3.1, PO.1.1 | No organization-wide allowlist of approved engines, models, or MCP servers is enforced at compile time or runtime. Defaults via `gh aw env` set values but do not prohibit overrides; runtime policy variables cover only pull request creation. | Partial | 1.1.0 |
+| G-005 | PO.3.1, PO.1.1 | A compile-time engine allowlist is available: when `GHAW_POLICY_ENGINES_ALLOWED` is set in the compile environment, a workflow whose resolved engine is not listed fails compilation, and a malformed value fails closed. Remaining gaps: it is an environment setting of the compiling process, so it protects only compilations that run with it and is not repository-committed or tamper-evident; there is no equivalent allowlist for MCP servers; model allow and block policy is experimental and applies only to AWF configuration; defaults via `gh aw env` set values but do not prohibit overrides; and runtime policy variables cover only strict-mode and pull request creation. | Partial | 1.2.2 |
 | G-006 | PO.3.3, PO.4.2 | Run evidence is stored as Actions artifacts subject to configurable retention (`artifact_retention_days`) without tamper-evident or long-term storage. OpenTelemetry export moves evidence to an organization-operated backend. | Partial | 1.1.0 |
 | G-007 | PO.1.3 | No machine-readable format communicates security requirements to third parties beyond shared workflow imports. | Open | 1.1.0 |
 | G-008 | PO.5.2 | gh-aw does not verify the hardening of self-hosted runner hosts or developer endpoints. | Out of scope | 1.1.0 |
@@ -518,6 +518,11 @@ gh aw compile --sbom --actionlint --zizmor --poutine
 ---
 
 ## Change Log
+
+### Version 1.2.2 (Working Draft)
+
+- **Added**: Compile-time engine allowlist `GHAW_POLICY_ENGINES_ALLOWED`, referenced from `PO.3.1`; a non-listed engine fails compilation and a malformed value fails closed.
+- **Clarified**: Remaining `G-005` limitations. The gap remains `Partial`, and coverage classes are unchanged (`PO.3.1` stays `Supported` because the control depends on the compile environment).
 
 ### Version 1.2.1 (Working Draft)
 
