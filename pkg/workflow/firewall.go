@@ -20,29 +20,32 @@ func isFirewallDisabledBySandboxAgent(input engineInput) bool {
 	return workflowData != nil && workflowData.Sandbox().AgentDisabled()
 }
 
-// isFirewallEnabled checks if AWF firewall is enabled for the workflow
-// Firewall is enabled if:
-// - network.firewall is explicitly set to true or an object
-// - sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
-// Firewall is disabled if sandbox.agent is explicitly set to false
-func isFirewallEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	// Check if sandbox.agent: false (new way to disable firewall)
-	if isFirewallDisabledBySandboxAgent(workflowData) {
+func workflowFirewallEnabled(data *WorkflowData) bool {
+	return data != nil && isFirewallEnabled(data.Sandbox, data.Network)
+}
+
+func runFirewallEnabled(run *EngineRun) bool {
+	return run != nil && isFirewallEnabled(run.Sandbox(), run.Network())
+}
+
+// Engine defaults populate the network settings before this check. Here an
+// explicit agent disable wins over the firewall choice, then sandbox defaults apply.
+func isFirewallEnabled(sandbox SandboxConfig, net network.Config) bool {
+	if sandbox.AgentDisabled() {
 		firewallLog.Print("Firewall disabled via sandbox.agent: false")
 		return false
 	}
 
 	// Check network.firewall configuration (deprecated)
-	if workflowData != nil && workflowData.Network().Firewall != nil {
-		enabled := workflowData.Network().Firewall.Enabled
+	if net.Firewall != nil {
+		enabled := net.Firewall.Enabled
 		firewallLog.Printf("Firewall enabled check: %v", enabled)
 		return enabled
 	}
 
 	// Check if sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 	// When sandbox is enabled, the firewall is implicitly enabled
-	if workflowData != nil && isSandboxEnabled(new(workflowData.Sandbox()), new(workflowData.Network())) {
+	if isSandboxEnabled(&sandbox, &net) {
 		firewallLog.Print("Firewall implicitly enabled via sandbox configuration")
 		return true
 	}
@@ -91,7 +94,7 @@ func getFirewallConfig(input engineInput) *FirewallConfig {
 	if agentVersion != "" {
 		firewallLog.Printf("Using sandbox.agent.version override: %s", agentVersion)
 		return &FirewallConfig{
-			Enabled: isFirewallEnabled(workflowData),
+			Enabled: runFirewallEnabled(workflowData),
 			Version: agentVersion,
 		}
 	}

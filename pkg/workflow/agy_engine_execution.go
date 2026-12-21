@@ -13,7 +13,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) [
 }
 
 func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
-	firewallEnabled := isFirewallEnabled(workflowData)
+	firewallEnabled := runFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		commandName = workflowData.EngineConfig().Command

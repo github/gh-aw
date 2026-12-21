@@ -283,7 +283,7 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engine
 	// otherwise it is at /usr/local/bin/copilot.
 	// On ARC/DinD, the AWF command references ${RUNNER_TEMP}/gh-aw/bin/copilot which is
 	// daemon-visible, so copy only when the installed CLI is a different file.
-	if stageCopilotCLI && isFirewallEnabled(workflowData) && isArcDindTopology(workflowData) {
+	if stageCopilotCLI && runFirewallEnabled(workflowData) && isArcDindTopology(workflowData) {
 		copyStep := GitHubActionStep([]string{
 			"      - name: Copy Copilot CLI to daemon-visible path",
 			"        run: |",
@@ -300,7 +300,7 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engine
 }
 
 func appendAWFInstallationSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
-	if !isFirewallEnabled(workflowData) {
+	if !runFirewallEnabled(workflowData) {
 		return steps
 	}
 

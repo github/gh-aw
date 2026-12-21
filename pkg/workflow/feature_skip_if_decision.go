@@ -23,7 +23,7 @@ func (c *Compiler) resolveSkipIfDecision(
 		}
 	}
 	resolved, err := skipifdecision.Resolve(cfg, skipifdecision.Capabilities{
-		FirewallEnabled:         isFirewallEnabled(workflowData),
+		FirewallEnabled:         workflowFirewallEnabled(workflowData),
 		ProtectedSessionCapture: engineHasProtectedSessionCapture(engine),
 	})
 	if err != nil {

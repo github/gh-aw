@@ -158,7 +158,7 @@ func (c *compilerInputs) warnBuiltinJobEnvReferences(depends []string, engineEnv
 // buildMainJobCoreOutputs returns the fixed output declarations that every main agent job exposes.
 func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 	usageStepID := constants.ParseMCPGatewayStepID
-	if isFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
+	if workflowFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
 		usageStepID = constants.ParseTokenUsageStepID
 	}
 	outputs := map[string]string{
@@ -244,7 +244,7 @@ func (c *compilerInputs) buildMainJobOutputs(engines engineBinding, data *Workfl
 	if data.EffectiveTools().LSP.StructuralDiffs && !c.effectiveUseSamples(data) {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
-	if isFirewallEnabled(data) {
+	if workflowFirewallEnabled(data) {
 		outputs["awf_agent_runtime_invocation_id"] = "${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}"
 	}
 
