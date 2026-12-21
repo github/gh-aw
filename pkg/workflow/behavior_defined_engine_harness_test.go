@@ -47,7 +47,10 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	require.NotContains(t, setup, agentExecutionEvidencePath)
 	require.Equal(t, 1, strings.Count(launch, `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`))
 
-	legacy := newMainLaunch(data).legacySteps(engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/test.log"))
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/test.log")
+	steps[0] = append(steps[0], "          id: agentic_execution")
+	steps[1][1] = "        id: agentic_execution # adapter launch"
+	legacy := newMainLaunch(data).legacySteps(steps)
 	require.Len(t, legacy, 2)
 	legacySetup := strings.Join(legacy[0], "\n")
 	legacyLaunch := strings.Join(legacy[1], "\n")
