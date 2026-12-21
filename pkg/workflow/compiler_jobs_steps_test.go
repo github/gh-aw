@@ -563,6 +563,17 @@ func TestCustomJobContainersWithValidation(t *testing.T) {
 			wantError: "unexpected-service-key",
 		},
 		{
+			name: "untrusted container credential expression",
+			config: "    container:\n      image: alpine:3\n      credentials:\n" +
+				"        username: ${{ github.event.issue.title }}\n        password: ${{ secrets.REGISTRY_PASSWORD }}\n",
+			wantError: "untrusted context",
+		},
+		{
+			name:      "untrusted service expression",
+			config:    "    services:\n      cache:\n        image: ${{ steps.build.outputs.image }}\n",
+			wantError: "untrusted context",
+		},
+		{
 			name:      "built-in job container",
 			builtin:   true,
 			config:    "    container: node:24\n",

@@ -177,12 +177,11 @@ jobs:
     services:
       redis:
         image: redis:7
-        ports: ["6379:6379"]
     steps:
       - run: echo "Run integration checks"
 ```
 
-These settings are supported only on ordinary custom jobs. Compiler-owned built-in jobs reject `container` and `services`; other job fields and permissions are unchanged. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
+Container and service values cannot reference untrusted contexts such as `github.event`, `inputs`, or step outputs. Secret references remain supported for registry credentials. These settings are supported only on ordinary custom jobs; compiler-owned built-in jobs reject `container` and `services`. Other job fields and permissions are unchanged. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
 
 To run a custom job after agentic execution, add `needs: [agent, detection]` (or `needs: detection` if agent outputs are not referenced directly). The compiler also recognizes transitive post-agent dependencies. When detection is enabled, every downstream custom job gets a direct detection dependency and a non-overridable success guard. Failed, cancelled, skipped, missing, or warn-mode flagged results block it, including reusable workflow calls and `if: always()` jobs. Custom jobs cannot run between agent and detection. Disabling detection removes this gate.
 

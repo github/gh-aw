@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -230,6 +231,9 @@ func extractCustomJobContainer(job *Job, jobName string, configMap map[string]an
 	if !hasContainer {
 		return nil
 	}
+	if err := validateCustomJobInputExpressions(container, fmt.Sprintf("jobs.%s.container", jobName)); err != nil {
+		return err
+	}
 
 	switch container.(type) {
 	case string, map[string]any:
@@ -257,6 +261,9 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 	// The lock-file validator expects each service to be a mapping.
 	normalized := make(map[string]any, len(servicesMap))
 	for name, service := range servicesMap {
+		if err := validateCustomJobInputExpressions(service, fmt.Sprintf("jobs.%s.services.%s", jobName, name)); err != nil {
+			return err
+		}
 		if image, ok := service.(string); ok {
 			service = map[string]any{"image": image}
 		}
@@ -267,6 +274,33 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 		return fmt.Errorf("services field for job '%s' could not be converted to YAML: %w. Check that services is a valid object, for example: services:\n  redis:\n    image: redis", jobName, err)
 	}
 	job.Services = formattedServices
+	return nil
+}
+
+func validateCustomJobInputExpressions(value any, fieldPath string) error {
+	switch typed := value.(type) {
+	case string:
+		if conditions.UnsafeContextPattern.MatchString(typed) {
+			return fmt.Errorf("%s contains an expression referencing an untrusted context", fieldPath)
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
+			if err := validateCustomJobInputExpressions(typed[key], fieldPath+"."+key); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for index, item := range typed {
+			if err := validateCustomJobInputExpressions(item, fmt.Sprintf("%s[%d]", fieldPath, index)); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

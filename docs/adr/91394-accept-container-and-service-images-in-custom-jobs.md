@@ -6,21 +6,23 @@
 
 ## Context
 
-Custom jobs declared under frontmatter `jobs:` rejected the GitHub Actions forms for `container` and `services`. In `pkg/parser/schemas/main_workflow_schema.json`, the custom-job `container` was an object with `additionalProperties: false` and no `properties`, and each `services` entry had the same shape. Both `container: node:24` and `container: {image: node:24}` failed validation, as did `services: {cache: redis:7}`. Issue #91279 reports this and proposes mirroring GitHub's container and service-container schemas.
+Custom jobs declared under frontmatter `jobs:` rejected the GitHub Actions forms for `container` and `services`. In `pkg/parser/schemas/main_workflow_schema.json`, the custom-job `container` was an object with `additionalProperties: false` and no `properties`, and each `services` entry had the same shape. Both `container: node:24` and `container: {image: node:24}` failed validation, as did `services: {cache: redis:7}`. Issue #91279 reports this and proposes support for these image forms in ordinary custom jobs.
 
 Built-in jobs (for example `agent`) are augmented by the compiler, so their container configuration is compiler-owned. Lock-file validation also expects every service entry to be a mapping, not a string. Container and service inputs remain schema-validated, including unknown-key rejection, and the existing credential lint rejects literal registry credentials while allowing secret references.
 
+The supported custom-job subset reuses the top-level schemas for the `container` and `services` fields. It is not intended to provide parity for other job fields or compiler-owned built-in jobs.
+
 Forces:
 
-- Users expect the same container and service forms that GitHub Actions accepts.
+- Users need common container and service image forms in ordinary custom jobs.
 - Top-level `container` and `services` already define the complete valid shape, including `ports`.
 - Compiler-owned built-in jobs must not accept user-supplied containers.
 - The injected GH_HOST step must run in minimal container images that provide POSIX `sh` but not Bash.
 
 ## Decision
 
-1. **Scope and schema**: Only ordinary custom jobs accept `container` and named `services`. They reference the top-level `#/properties/container` and `#/properties/services` definitions instead of inline empty objects. String shorthand and mappings validate against the supported image, credentials, environment, port, volume, and options fields; unknown nested keys still fail. Registry credentials must use secret references rather than literals.
-2. **Lock output**: Container shorthand and mappings are emitted through the existing container formatter. Service shorthand (`cache: redis:7`) is normalized to `{image: redis:7}` before emission so the lock-file validator accepts it. For example, a service can expose `ports: ["6379:6379"]`.
+1. **Scope and schema**: Only ordinary custom jobs accept `container` and named `services`. They reference the top-level `#/properties/container` and `#/properties/services` definitions instead of inline empty objects. String shorthand and mappings validate against the supported image, credentials, environment, port, volume, and options fields; unknown nested keys still fail. Untrusted contexts such as `github.event`, `inputs`, and step outputs are rejected throughout these values, while registry credentials can use secret references. Literal credential values are reported by the existing lint rule.
+2. **Lock output**: Container shorthand and mappings are emitted through the existing container formatter. Service shorthand (`cache: redis:7`) is normalized to `{image: redis:7}` before emission so the lock-file validator accepts it. Service ports remain supported; the documentation example omits host-port publication because a container job reaches its service by name.
 3. **Runtime compatibility**: The injected GH_HOST setup selects POSIX `sh` for custom container jobs, which may not include Bash. Host-runner jobs and safe-output jobs retain Bash.
 4. **Built-in jobs**: `container` and `services` on built-in jobs are rejected at compile time with a message directing users to a custom job.
 5. Safe-output job configuration, `permissions`, and other job fields are unchanged.
