@@ -1081,6 +1081,12 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
+When steps arrive late, record a named `jobStepSlot` between complete steps
+in the builder. Use `insertStepsAtSlot` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 

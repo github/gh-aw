@@ -19,12 +19,42 @@ func ContainsCheckout(customSteps string) bool {
 	return found
 }
 
-// customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
-func customCheckoutHasRootGoMod(customSteps string) bool {
-	return checkoutStepsHaveRootGoMod(customSteps, true)
+type agentCheckouts struct {
+	defaultEmitted bool
+	rootHasGoMod   bool
 }
 
-func checkoutStepsHaveRootGoMod(checkoutSteps string, firstCheckoutOnly bool) bool {
+// Generated agent checkouts use cone mode, which keeps root files. Only
+// the last static checkout at the root determines which repository supplies them.
+func (cm *CheckoutManager) agentCheckouts(trial bool, trialRepo string) agentCheckouts {
+	selected := agentCheckouts{defaultEmitted: !cm.skipDefaultCheckout}
+	if selected.defaultEmitted {
+		repo, ref := "", cm.defaultRefOverride
+		if trial {
+			repo = trialRepo
+		} else if override := cm.GetDefaultCheckoutOverride(); override != nil {
+			repo = override.RepositoryName()
+			if ref == "" {
+				ref = override.Ref
+			}
+		}
+		selected.rootHasGoMod = checkoutCanSupplyGoMod(repo, ref)
+	}
+	for _, entry := range cm.merged.Ordered {
+		if !entry.IsDefault() && !entry.Multi && filepath.Clean(entry.Path) == "." {
+			selected.rootHasGoMod = checkoutCanSupplyGoMod(entry.RepositoryName(), entry.Ref)
+		}
+	}
+	return selected
+}
+
+func checkoutCanSupplyGoMod(repository, ref string) bool {
+	repository = strings.Join(strings.Fields(repository), "")
+	return ref == "" && (repository == "" || repository == "${{github.repository}}")
+}
+
+// customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
+func customCheckoutHasRootGoMod(checkoutSteps string) bool {
 	var wrapper struct {
 		Steps []struct {
 			Uses string `yaml:"uses"`
@@ -43,24 +73,15 @@ func checkoutStepsHaveRootGoMod(checkoutSteps string, firstCheckoutOnly bool) bo
 			return false
 		}
 	}
-	hasRootGoMod := false
 	for _, step := range wrapper.Steps {
 		if !isCheckoutActionReference(step.Uses) {
 			continue
 		}
-		atRoot := step.With.Path == "" || filepath.Clean(step.With.Path) == "."
-		if atRoot || firstCheckoutOnly {
-			repository := strings.Join(strings.Fields(step.With.Repository), "")
-			hasRootGoMod = atRoot &&
-				(repository == "" || repository == "${{github.repository}}") &&
-				step.If == nil && step.With.Ref == "" &&
-				sparseCheckoutIncludesRootGoMod(step.With.SparseCheckout, step.With.ConeMode)
-		}
-		if firstCheckoutOnly {
-			break
-		}
+		return filepath.Clean(step.With.Path) == "." && step.If == nil &&
+			checkoutCanSupplyGoMod(step.With.Repository, step.With.Ref) &&
+			sparseCheckoutIncludesRootGoMod(step.With.SparseCheckout, step.With.ConeMode)
 	}
-	return hasRootGoMod
+	return false
 }
 
 func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
