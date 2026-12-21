@@ -24,7 +24,7 @@ Use this reference for gh-aw code organization patterns, file structure guidelin
 
 The codebase follows clear patterns for organizing code by functionality rather than type. This section provides guidance on maintaining code quality and structure.
 
-Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors and activation overrides. Share values, scope membership and set operations through `pkg/workflow/model/permission`. Neither package nor its tests should import the aggregate model or compiler. Keep validation, engine checks, job construction, toolset data and generated permission comments in the compiler.
+Test GitHub token permission parsing, constructors and activation overrides in `pkg/workflow/permissions`. Test values, scope membership, set operations and rendering in `pkg/workflow/model/permission` using value fixtures, not parser factories. Neither package nor its tests should import the aggregate model or compiler. Keep validation, engine checks, job construction, toolset data and generated permission comments in the compiler.
 
 Use `pkg/workflow/conditions` for condition trees, parsing, optimization and expression validation. It must not import `pkg/workflow`. Keep workflow settings, prompt preprocessing, compiler diagnostics and job YAML rendering in the compiler.
 

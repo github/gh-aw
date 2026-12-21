@@ -1,18 +1,16 @@
 //go:build !integration
 
-package permissions
+package permission
 
 import (
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/pkg/workflow/model/permission"
 )
 
 func TestPermissionsRenderToYAML(t *testing.T) {
 	tests := []struct {
 		name        string
-		permissions *permission.Permissions
+		permissions *Permissions
 		want        string
 	}{
 		{
@@ -22,33 +20,33 @@ func TestPermissionsRenderToYAML(t *testing.T) {
 		},
 		{
 			name:        "read-all shorthand",
-			permissions: NewReadAll(),
+			permissions: &Permissions{Shorthand: "read-all"},
 			want:        "permissions: read-all",
 		},
 		{
 			name:        "write-all shorthand",
-			permissions: NewWriteAll(),
+			permissions: &Permissions{Shorthand: "write-all"},
 			want:        "permissions: write-all",
 		},
 		{
 			name:        "empty permissions",
-			permissions: New(),
+			permissions: NewPermissions(),
 			want:        "",
 		},
 		{
 			name: "single permission",
-			permissions: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
-				permission.PermissionContents: permission.PermissionRead,
-			}),
+			permissions: &Permissions{Permissions: map[PermissionScope]PermissionLevel{
+				PermissionContents: PermissionRead,
+			}},
 			want: "permissions:\n      contents: read",
 		},
 		{
 			name: "multiple permissions - sorted",
-			permissions: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
-				permission.PermissionIssues:       permission.PermissionWrite,
-				permission.PermissionContents:     permission.PermissionRead,
-				permission.PermissionPullRequests: permission.PermissionWrite,
-			}),
+			permissions: &Permissions{Permissions: map[PermissionScope]PermissionLevel{
+				PermissionIssues:       PermissionWrite,
+				PermissionContents:     PermissionRead,
+				PermissionPullRequests: PermissionWrite,
+			}},
 			want: "permissions:\n      contents: read\n      issues: write\n      pull-requests: write",
 		},
 	}
@@ -68,40 +66,40 @@ func TestPermissions_AllReadWithIdTokenWrite(t *testing.T) {
 	// id-token is special because it only supports write and none, not read
 
 	// Create permissions with all: read and id-token: write
-	perms := &permission.Permissions{
+	perms := &Permissions{
 		HasAll:   true,
-		AllLevel: permission.PermissionRead,
-		Permissions: map[permission.PermissionScope]permission.PermissionLevel{
-			permission.PermissionIdToken: permission.PermissionWrite,
+		AllLevel: PermissionRead,
+		Permissions: map[PermissionScope]PermissionLevel{
+			PermissionIdToken: PermissionWrite,
 		},
 	}
 
 	// Test that all normal scopes have read access
 	// Note: discussions is NOT included in all: read expansion by default
 	// (to support GitHub Enterprise where discussions may not be available)
-	normalScopes := []permission.PermissionScope{
-		permission.PermissionActions, permission.PermissionAttestations, permission.PermissionChecks, permission.PermissionContents,
-		permission.PermissionDeployments, permission.PermissionIssues, permission.PermissionPackages,
-		permission.PermissionPages, permission.PermissionPullRequests, permission.PermissionRepositoryProj,
-		permission.PermissionSecurityEvents, permission.PermissionStatuses, permission.PermissionModels,
+	normalScopes := []PermissionScope{
+		PermissionActions, PermissionAttestations, PermissionChecks, PermissionContents,
+		PermissionDeployments, PermissionIssues, PermissionPackages,
+		PermissionPages, PermissionPullRequests, PermissionRepositoryProj,
+		PermissionSecurityEvents, PermissionStatuses, PermissionModels,
 	}
 
 	for _, scope := range normalScopes {
 		level, allowed := perms.Get(scope)
-		if !allowed || level != permission.PermissionRead {
+		if !allowed || level != PermissionRead {
 			t.Errorf("scope %s should have read access, got allowed=%v, level=%s", scope, allowed, level)
 		}
 	}
 
 	// Test that id-token has write access (explicit override)
-	level, allowed := perms.Get(permission.PermissionIdToken)
-	if !allowed || level != permission.PermissionWrite {
+	level, allowed := perms.Get(PermissionIdToken)
+	if !allowed || level != PermissionWrite {
 		t.Errorf("id-token should have write access, got allowed=%v, level=%s", allowed, level)
 	}
 
 	// Test that id-token does NOT get read access from all: read
 	// This should return false because id-token doesn't support read
-	if level, allowed := perms.Get(permission.PermissionIdToken); allowed && level == permission.PermissionRead {
+	if level, allowed := perms.Get(PermissionIdToken); allowed && level == PermissionRead {
 		t.Errorf("id-token should NOT have read access from all: read")
 	}
 
@@ -147,13 +145,13 @@ func TestPermissions_AllReadWithIdTokenWrite(t *testing.T) {
 func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 	tests := []struct {
 		name        string
-		perms       *permission.Permissions
+		perms       *Permissions
 		contains    []string // Check that output contains these lines
 		notContains []string // Check that output does NOT contain these lines
 	}{
 		{
 			name:  "all: read expands to individual permissions",
-			perms: NewAllRead(),
+			perms: &Permissions{HasAll: true, AllLevel: PermissionRead},
 			contains: []string{
 				"permissions:",
 				"      actions: read",
@@ -176,9 +174,9 @@ func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 		},
 		{
 			name: "all: read with explicit override - write overrides read",
-			perms: func() *permission.Permissions {
-				p := NewAllRead()
-				p.Set(permission.PermissionContents, permission.PermissionWrite)
+			perms: func() *Permissions {
+				p := &Permissions{HasAll: true, AllLevel: PermissionRead}
+				p.Set(PermissionContents, PermissionWrite)
 				return p
 			}(),
 			contains: []string{
@@ -193,10 +191,10 @@ func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 		},
 		{
 			name: "all: read with multiple explicit overrides",
-			perms: func() *permission.Permissions {
-				p := NewAllRead()
-				p.Set(permission.PermissionContents, permission.PermissionWrite)
-				p.Set(permission.PermissionIssues, permission.PermissionWrite)
+			perms: func() *Permissions {
+				p := &Permissions{HasAll: true, AllLevel: PermissionRead}
+				p.Set(PermissionContents, PermissionWrite)
+				p.Set(PermissionIssues, PermissionWrite)
 				return p
 			}(),
 			contains: []string{
@@ -213,9 +211,9 @@ func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 		},
 		{
 			name: "all: read with id-token: write - id-token should be excluded from all: read expansion but included when explicitly set to write",
-			perms: func() *permission.Permissions {
-				p := NewAllRead()
-				p.Set(permission.PermissionIdToken, permission.PermissionWrite)
+			perms: func() *Permissions {
+				p := &Permissions{HasAll: true, AllLevel: PermissionRead}
+				p.Set(PermissionIdToken, PermissionWrite)
 				return p
 			}(),
 			contains: []string{
@@ -231,7 +229,7 @@ func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 		},
 		{
 			name:  "all: read excludes id-token since it doesn't support read level",
-			perms: NewAllRead(),
+			perms: &Permissions{HasAll: true, AllLevel: PermissionRead},
 			contains: []string{
 				"permissions:",
 				"      actions: read",
@@ -275,17 +273,17 @@ func TestPermissions_AllReadRenderToYAML(t *testing.T) {
 func TestPermissions_MetadataExcluded(t *testing.T) {
 	tests := []struct {
 		name        string
-		perms       *permission.Permissions
+		perms       *Permissions
 		contains    []string
 		notContains []string
 	}{
 		{
 			name: "metadata permission should be excluded from YAML output",
-			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
-				permission.PermissionContents: permission.PermissionRead,
-				permission.PermissionMetadata: permission.PermissionRead,
-				permission.PermissionIssues:   permission.PermissionWrite,
-			}),
+			perms: &Permissions{Permissions: map[PermissionScope]PermissionLevel{
+				PermissionContents: PermissionRead,
+				PermissionMetadata: PermissionRead,
+				PermissionIssues:   PermissionWrite,
+			}},
 			contains: []string{
 				"permissions:",
 				"      contents: read",
@@ -297,7 +295,7 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 		},
 		{
 			name:  "all: read should expand without metadata",
-			perms: NewAllRead(),
+			perms: &Permissions{HasAll: true, AllLevel: PermissionRead},
 			contains: []string{
 				"permissions:",
 				"      contents: read",
@@ -309,10 +307,10 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 		},
 		{
 			name: "metadata: write should also be excluded",
-			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
-				permission.PermissionContents: permission.PermissionRead,
-				permission.PermissionMetadata: permission.PermissionWrite,
-			}),
+			perms: &Permissions{Permissions: map[PermissionScope]PermissionLevel{
+				PermissionContents: PermissionRead,
+				PermissionMetadata: PermissionWrite,
+			}},
 			contains: []string{
 				"permissions:",
 				"      contents: read",
@@ -323,9 +321,9 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 		},
 		{
 			name: "only metadata permission should render empty permissions",
-			perms: NewFromMap(map[permission.PermissionScope]permission.PermissionLevel{
-				permission.PermissionMetadata: permission.PermissionRead,
-			}),
+			perms: &Permissions{Permissions: map[PermissionScope]PermissionLevel{
+				PermissionMetadata: PermissionRead,
+			}},
 			contains:    []string{},
 			notContains: []string{"metadata"},
 		},
@@ -351,35 +349,35 @@ func TestPermissions_MetadataExcluded(t *testing.T) {
 func TestGitHubAppOnlyPermissionsRenderToYAML(t *testing.T) {
 	tests := []struct {
 		name          string
-		permissions   *permission.Permissions
+		permissions   *Permissions
 		expectEmpty   bool
 		shouldContain []string
 		shouldSkip    []string
 	}{
 		{
 			name: "members permission is skipped in GitHub Actions YAML",
-			permissions: func() *permission.Permissions {
-				p := New()
-				p.Set(permission.PermissionMembers, permission.PermissionRead)
+			permissions: func() *Permissions {
+				p := NewPermissions()
+				p.Set(PermissionMembers, PermissionRead)
 				return p
 			}(),
 			shouldSkip: []string{"members: read"},
 		},
 		{
 			name: "administration permission is skipped in GitHub Actions YAML",
-			permissions: func() *permission.Permissions {
-				p := New()
-				p.Set(permission.PermissionAdministration, permission.PermissionRead)
+			permissions: func() *Permissions {
+				p := NewPermissions()
+				p.Set(PermissionAdministration, PermissionRead)
 				return p
 			}(),
 			shouldSkip: []string{"administration: read"},
 		},
 		{
 			name: "only App-only scopes returns empty string (not bare 'permissions:')",
-			permissions: func() *permission.Permissions {
-				p := New()
-				p.Set(permission.PermissionMembers, permission.PermissionRead)
-				p.Set(permission.PermissionAdministration, permission.PermissionRead)
+			permissions: func() *Permissions {
+				p := NewPermissions()
+				p.Set(PermissionMembers, PermissionRead)
+				p.Set(PermissionAdministration, PermissionRead)
 				return p
 			}(),
 			expectEmpty: true,
@@ -387,21 +385,21 @@ func TestGitHubAppOnlyPermissionsRenderToYAML(t *testing.T) {
 		},
 		{
 			name: "contents permission IS included in GitHub Actions YAML",
-			permissions: func() *permission.Permissions {
-				p := New()
-				p.Set(permission.PermissionContents, permission.PermissionRead)
+			permissions: func() *Permissions {
+				p := NewPermissions()
+				p.Set(PermissionContents, PermissionRead)
 				return p
 			}(),
 			shouldContain: []string{"contents: read"},
 		},
 		{
 			name: "mixed permissions - only Actions scopes rendered",
-			permissions: func() *permission.Permissions {
-				p := New()
-				p.Set(permission.PermissionContents, permission.PermissionRead)
-				p.Set(permission.PermissionIssues, permission.PermissionRead)
-				p.Set(permission.PermissionMembers, permission.PermissionRead)
-				p.Set(permission.PermissionAdministration, permission.PermissionRead)
+			permissions: func() *Permissions {
+				p := NewPermissions()
+				p.Set(PermissionContents, PermissionRead)
+				p.Set(PermissionIssues, PermissionRead)
+				p.Set(PermissionMembers, PermissionRead)
+				p.Set(PermissionAdministration, PermissionRead)
 				return p
 			}(),
 			shouldContain: []string{"contents: read", "issues: read"},
