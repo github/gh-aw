@@ -8,7 +8,7 @@ sidebar:
 
 # Graders Specification
 
-**Version**: 0.10.0
+**Version**: 0.11.0
 **Publication Date**: 2026-12-10
 **Status**: Draft Specification
 **Feature Status**: Experimental
@@ -513,6 +513,11 @@ The following policies apply wherever referenced in the table:
 
 ### Default tool and token evidence
 
+The tool graders count recorded attempts, not just failures the agent never
+recovers from. A completed call with a structured nonzero numeric `exitCode`
+counts as failed even if it reports success, and a later successful call does
+not erase that failure. Output text is not used to infer exit codes.
+
 When no tool calls are recorded, `tool-success-rate` and
 `trajectory-efficiency` return `unavailable` with `no tool calls recorded`:
 neither ratio has a denominator. The `tool-failure-count` and `loops` counts
@@ -530,11 +535,18 @@ providers are treated as already including cache reads (not writes).
 If any selected request lacks valid input or a required cache count, or if the
 denominator is zero, the result is `unavailable`.
 
-These semantics use `gh-aw/graders` implementation version 3. Do not compare
-the changed measurements with version 2 as if the formulas were unchanged.
-The result schema remains version 2.
+These semantics use `gh-aw/graders` implementation version 4. Version 4 counts
+structured nonzero tool exit codes as failures; version 3 did not. Do not compare
+changed measurements across implementation versions as if the formulas were
+unchanged. Recorded results MUST retain their original identity and values;
+regrading produces separate results. The result schema remains version 2.
 
 ## 10. Change log
+
+### Version 0.11.0
+
+- Advance the built-in implementation identity to version 4 for nonzero tool
+  exit failure semantics, without rewriting prior results or changing the schema.
 
 ### Version 0.10.0 — 2026-12-10
 

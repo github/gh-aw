@@ -37,6 +37,11 @@ func TestNativeBuiltinGradersMatchJavaScript(t *testing.T) {
 						var got graderOutcome
 						require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &got))
 						require.Equal(t, want, got.Value, "%s", got)
+						if fixture.name == "recovered-shell-failure" {
+							var result nativeGraderResult
+							require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &result))
+							require.Equal(t, nativeImplementation{ID: "gh-aw/graders", Version: 4}, result.Implementation)
+						}
 						if want == nil {
 							require.Equal(t, "unavailable", got.Status)
 							require.Nil(t, got.Passed)
@@ -184,6 +189,25 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 					leanCompletedTool("view", "s1/main/agent.jsonl/a1|view|{path:same}", false),
 					leanCompletedTool("view", "s1/main/agent.jsonl/a2|view|{path:same}", true),
 				},
+			},
+		},
+		{
+			name: "recovered-shell-failure",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"first","input":{"command":"git status"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolCallId":"first","success":true,"exitCode":128},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"second","input":{"command":"git -C repo status"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"tool.execution_complete","data":{"toolCallId":"second","success":true,"exitCode":0},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+			evidence: &leanGraderEvidence{
+				Tools: []leanToolEvidence{
+					leanCompletedTool("bash", "//agent.jsonl/|bash|{command:git status}", true),
+					leanCompletedTool("bash", "//agent.jsonl/|bash|{command:git -C repo status}", false),
+				},
+			},
+			expectedValues: map[string]*float64{
+				"tool-failure-count": new(1.0),
+				"tool-success-rate":  new(0.5),
 			},
 		},
 		{
