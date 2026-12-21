@@ -48,12 +48,12 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
 
 var templateInjectionValidationLog = logger.New("workflow:template_injection_validation")

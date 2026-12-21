@@ -3,11 +3,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
 
 // FuzzSanitizeRunStepExpressions performs fuzz testing on the run-step sanitizer.

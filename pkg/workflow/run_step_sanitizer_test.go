@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
