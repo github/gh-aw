@@ -153,8 +153,9 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 // slash_command, or workflow_dispatch-only)
 func hasSpecialTriggers(workflowData *WorkflowData) bool {
 	on := workflowData.Triggers.YAML
-	// Decentralized label commands lower to dispatch even alongside a schedule.
-	return workflowData.Triggers.Commands.Label.Enabled() ||
+	// Slash commands take precedence over label commands during trigger lowering.
+	commands := workflowData.Triggers.Commands
+	return (commands.Label.Enabled() && !commands.Slash.Enabled()) ||
 		isIssueWorkflow(on) ||
 		isPullRequestWorkflow(on) ||
 		isDiscussionWorkflow(on) ||
