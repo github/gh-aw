@@ -118,7 +118,6 @@ func TestNativePeripheralWholeExpressionBoundaries(t *testing.T) {
 
 func TestNativePeripheralShellReferencePolicy(t *testing.T) {
 	assert.Equal(t, `node "${RUNNER_TEMP}/gh-aw/actions/script.cjs"`, rewriteShellActionCommands("node ${{ runner['temp'] }}/gh-aw/actions/script.cjs"))
-	assert.True(t, postStepIssueAPI("repos/${{ github['repository'] }}/issues"))
 	assert.True(t, postStepArtifactPath("${{ runner['temp'] }}/gh-aw/**"))
 	assert.False(t, postStepArtifactPath("${{ 'runner.temp' }}/gh-aw/**"))
 	assert.True(t, slices.Equal(extractNeedsJobReferencesFromPrompt("${{ needs['a'].outputs.x || needs.b.outputs.y }}"), []string{"a", "b"}))

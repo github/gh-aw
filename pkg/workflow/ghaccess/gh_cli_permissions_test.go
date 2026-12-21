@@ -19,6 +19,10 @@ func TestKnownReadsRejectsPartialSuggestions(t *testing.T) {
 	assert.False(t, known)
 }
 
+func TestCreatesIssueWithRepositoryExpression(t *testing.T) {
+	assert.True(t, CreatesIssue(`gh api -X POST "repos/${{ github['repository'] }}/issues"`))
+}
+
 func TestCreatesIssueWithInput(t *testing.T) {
 	const command = "gh api --input payload.json repos/octo/repo/issues"
 	assert.True(t, CreatesIssue(command))
