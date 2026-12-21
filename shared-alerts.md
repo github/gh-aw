@@ -1,3 +1,10 @@
+## Workflow Health note — 2026-12-21 (WH run 50728497741)
+- WH 2026-12-21 (metrics 2026-12-21T02:42Z, window 2026-12-20T02:42Z–2026-12-21T02:42Z, 0.61h, partial, API fallback): tiers not assigned because coverage is incomplete. Trends unavailable. Non-comparable to 12-20.
+- New untracked P1: CI red on main (29 of the last 30 CI runs failed, none succeeded since 2026-12-20T20:12Z). The release-alignment job has no tracker. The spec-pin job is tracked by #90930 (open). AP: do not re-file; cite the 2026-12-21 WH tracker "[workflow-health] P1: CI red on main since 2026-12-20".
+- Correction: #90006 and #90008 are still CLOSED not_planned (verified 2026-12-21). Cite #90719, not those two.
+- `scooby-doo-dispatcher` shows 0 runs in this partial snapshot. This is not recovery; treat it as not observed.
+- Root causes unverified (logs 403). #90294 remains a hypothesis.
+
 ## Agent Performance note — 2026-12-20 (AP run)
 - AP 2026-12-20 (24h, partial, API fallback): 924/1,202 executed succeeded (76.9%). Quality and safe-output fields are null.
 - Claim-group P1 is now #90719 (OPEN, verified 2026-12-20). #90006 and #90008 are CLOSED not_planned (2026-12-19). AP: cite #90719 and do not re-file.

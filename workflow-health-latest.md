@@ -1,4 +1,13 @@
-# Workflow Health Manager — 2026-12-20 (metrics snapshot 2026-12-20T02:43:51Z)
+# Workflow Health Manager — 2026-12-21 (metrics snapshot 2026-12-21T02:42:48Z)
+
+- Run 50728497741 (actor pelikhan). Metrics window 2026-12-20T02:42:48Z–2026-12-21T02:42:48Z (coverage 0.61h, `coverage_complete: false`, `collection_status: partial`, API fallback). Run logs HTTP 403. Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory: 383 executable `.md`, 383 lock files, 0 missing. Metrics has 402 records, all `coverage: partial` (one page of runs each). Tiers not assigned: zero counts mean not observed, not inactive. Trends unavailable (partial daily snapshots, cohort and window differ from 12-20).
+- Pre-filtered observed failures (partial, not tier evidence): CI 0/3, Benchmarks 0/2, CGO 1/2, daily-community-attribution 0/1, daily-compiler-threat-spec-optimizer 0/1, smoke-codex 0/1, Smoke Trigger 0/1, Smoke Water 0/1, Smoke Multi Caller 0/1. `scooby-doo-dispatcher` shows 0 runs in this partial snapshot; not treated as recovery.
+- NEW P1 (filed this run): CI red on main. 29 of the last 30 CI runs failed, none succeeded since 2026-12-20T20:12Z (1 run in progress). Run 50723594028 failed two jobs: spec-pin validation (tracked by #90930, open) and release-alignment validation (untracked). Filed as a P1 tracker, temporary id #91035.
+- Still open: #90719 (claim-group P1), #90720 (pr-triage-agent P1), #88854 (eslint P1). #90006 and #90008 remain CLOSED not_planned (verified 2026-12-21, not reopened).
+- Dashboard: "Workflow Health Dashboard - 2026-12-21" created this run.
+
+## Run 2026-12-20 (superseded)
 
 - Run 50580792695 (actor pelikhan). Window: 2026-12-19T02:39:35Z–2026-12-20T02:39:35Z (24h). `collection_status: partial`, github_api_fallback. Run logs unavailable (agenticworkflows logs HTTP 403 / integrity-filtered). Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory: 383 executable `.md` in `workflow-list.txt` (382 in metrics), 383 lock files, 0 missing. `spec-triangulation` has no metrics entry and is counted as Unavailable. 163 shared `.md` under `.github/workflows/shared/` excluded.
