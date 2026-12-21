@@ -124,31 +124,6 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
 }
 
-func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
-	return routedInlineSubAgentRolesWithCache(data, nil)
-}
-
-func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *actioncache.ActionCache) map[string]string {
-	roles := make(map[string]string)
-	for _, agent := range bindInlineRouting(engineSettings(data), "", cache).Implicit {
-		roles[agent.Stem] = agent.Role
-	}
-	autoProvider := ""
-	if data.Engine != nil && !data.Engine.ModelRoutingDisabled &&
-		isDirectAutoAliasUnshadowed(data.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
-		if provider, err := subagentRoutingProvider(data, data.Engine.ID); err == nil {
-			autoProvider = provider
-		}
-	}
-	for _, agent := range inlineSubAgentRoutingMetadata(data) {
-		if isReservedRouterModelName(agent.model) ||
-			(autoProvider != "" && isMatchingAutoSubagentModel(agent.model, autoProvider) && subagentrouting.ValidRole(agent.role)) {
-			roles[agent.name] = agent.role
-		}
-	}
-	return roles
-}
-
 // hasAWFRouterSidecar reports whether the workflow needs the AWF router
 // sidecar and its closed router image pin (either for the main agent or for
 // routed inline sub-agents).
@@ -438,8 +413,6 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 	return provider, nil
 }
 
-// validateSubagentModelRouting enforces the single compiler-side eligibility
-// contract for inline sub-agents that declare `router` or `router/*`.
 type inlineRouting struct {
 	subagentrouting.Decision
 	provider string
@@ -456,13 +429,14 @@ func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.Ac
 	if len(agents) == 0 {
 		return inlineRouting{Decision: subagentrouting.Decision{Sidecar: main}}
 	}
-	if engineName == "" && data.EngineConfig() != nil {
-		engineName = data.EngineConfig().ID
+	cfg := data.EngineConfig()
+	if engineName == "" && cfg != nil {
+		engineName = cfg.ID
 	}
 	provider, eligibility := subagentRoutingWorkflowEligibility(data, engineName, nil)
 	implicitProvider, implicitEngine := provider, engineName
 	in := subagentrouting.Inputs{MainRouted: main, EligibilityError: eligibility}
-	if cfg := data.EngineConfig(); cfg != nil {
+	if cfg != nil {
 		in.Disabled = cfg.ModelRoutingDisabled
 		// Explicit requests validate against the launcher. Optional routing
 		// needs support on the configured ID, not just its prefix match.
@@ -474,6 +448,12 @@ func bindInlineRouting(data *EngineRun, engineName string, cache *actioncache.Ac
 		}
 	}
 	auto := isDirectAutoAliasUnshadowed(data.ModelPolicy().Aliases)
+	// A running router can serve auto roles even on versions too old to stage prompts.
+	if cfg != nil && auto && !in.Disabled && implicitProvider == "" {
+		if p, err := subagentRoutingProvider(data, cfg.ID); err == nil {
+			implicitProvider = p
+		}
+	}
 	facts := make([]subagentrouting.Agent, len(agents))
 	var explicit, implicit bool
 	for i, agent := range agents {

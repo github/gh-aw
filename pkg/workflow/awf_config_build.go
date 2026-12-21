@@ -66,7 +66,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	if config.Run != nil {
 		awfConfig.Enclaves = buildAWFEnclavesConfig(config.Run.Enclaves())
-		if err := validateEnclaveDiagnosticsWithCache(config.Run, actionCache); err != nil {
+		if err := validateEnclaveDiagnosticsForSidecar(config.Run, inline.Sidecar); err != nil {
 			return "", err
 		}
 		if len(awfConfig.Enclaves) > 0 && awfVersionAtLeast(firewallConfig, constants.AWFDockerEnclaveSetupMinVersion) {
@@ -383,7 +383,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfig.APIProxy = apiProxy
 
 	// ── Container section ─────────────────────────────────────────────────────
-	awfImageTag, containerImages := resolveAWFContainerImages(config.Run, firewallConfig, actionCache)
+	awfImageTag, containerImages := resolveAWFContainerImages(config.Run, firewallConfig, inline.Sidecar, actionCache)
 	agentTimeout := resolveAWFAgentTimeoutMinutes(config.Run, firewallConfig)
 	if awfImageTag != "" || isArcDindTopology(config.Run) || agentTimeout > 0 || len(containerImages) > 0 || isNVXRuntime(config.Run) {
 		container := &AWFContainerConfig{
@@ -471,12 +471,11 @@ func buildAWFAllowDomains(domains []string) []string {
 
 // resolveAWFContainerImages returns the container image tag (with pinned digests)
 // and the custom image manifest for the AWF container section.
-func resolveAWFContainerImages(input engineInput, firewallConfig *FirewallConfig, cache *actioncache.ActionCache) (string, map[string]string) {
-	workflowData := engineSettings(input)
+func resolveAWFContainerImages(workflowData *EngineRun, firewallConfig *FirewallConfig, sidecar bool, cache *actioncache.ActionCache) (string, map[string]string) {
 	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
 	// references. AWF rejects it alongside imageTag, which would select a different
 	// effective image, so the compiler-owned tag is suppressed when it is configured.
-	containerImages := getSandboxAgentImagesWithCache(workflowData, cache)
+	containerImages := getSandboxAgentImagesForSidecarWithCache(workflowData, sidecar, cache)
 	if len(containerImages) > 0 {
 		return "", containerImages
 	}

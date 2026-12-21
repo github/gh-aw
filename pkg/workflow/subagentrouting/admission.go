@@ -43,9 +43,28 @@ type Inputs struct {
 type Decision struct {
 	Sidecar, Explicit bool
 	Implicit          []Agent
+	Roles             map[string]string
 }
 
 func (d Decision) Staged() bool { return d.Explicit || len(d.Implicit) != 0 }
+
+// routedRoles includes valid auto roles beyond the staging cap. Size aliases
+// only use the router when their prompts were admitted.
+func (d Decision) routedRoles(agents []Agent, disabled bool) map[string]string {
+	if !d.Sidecar {
+		return nil
+	}
+	roles := make(map[string]string)
+	for _, a := range d.Implicit {
+		roles[a.Stem] = a.Role
+	}
+	for _, a := range agents {
+		if a.Kind == Explicit || (a.Kind == Auto && !disabled && ValidRole(a.Role)) {
+			roles[a.Stem] = a.Role
+		}
+	}
+	return roles
+}
 
 type Problem int
 
@@ -67,6 +86,12 @@ type Rejection struct {
 // Decide counts all names, even pinned ones. Only an explicit request can
 // fail the run; optional prompts fall back to ordinary model resolution.
 func Decide(in Inputs, agents []Agent) (Decision, *Rejection) {
+	d, rejection := admit(in, agents)
+	d.Roles = d.routedRoles(agents, in.Disabled)
+	return d, rejection
+}
+
+func admit(in Inputs, agents []Agent) (Decision, *Rejection) {
 	counts := make(map[string]int, len(agents))
 	explicit := 0
 	for _, a := range agents {
