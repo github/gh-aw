@@ -252,6 +252,14 @@ describe("memory_custom_validation", () => {
     expect(result.stderr).toContain("ok");
   });
 
+  it("keeps a ** glued to a name from matching files outside its directories", () => {
+    fs.mkdirSync(path.join(tempDir, "events", "nested"), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, "events", "nested", "first.json"), '{"ok":true}');
+    fs.writeFileSync(path.join(tempDir, "eventsfoo.json"), '{"ok":"outside"}');
+    const jsonSchemas = [{ file: "events**/*.json", format: "json", schema: { type: "object", properties: { ok: { type: "boolean" } } } }];
+    expect(runCustomMemoryValidation({ jsonSchemas, memoryDir: tempDir, kind: "repo" }).ok).toBe(true);
+  });
+
   it("fails when a schema glob matches no files", () => {
     const result = runCustomMemoryValidation({
       jsonSchemas: [{ file: "events/**/*.json", format: "json", schema: { type: "object" } }],

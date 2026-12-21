@@ -578,6 +578,17 @@ describe("generateGitPatch – excludedFiles option", () => {
     expect(patch).not.toContain("dist/bundle.js");
   });
 
+  it("returns a failure result for an excluded-files pattern needing too many pathspecs", async () => {
+    commitFiles({ "src/index.js": "console.log('hello');\n" });
+
+    const { generateGitPatch } = require("./generate_git_patch.cjs");
+    const pattern = Array.from({ length: 7 }, (_, index) => `d${index}/**/`).join("") + "x";
+    const result = await generateGitPatch(null, "main", { cwd: repoDir, excludedFiles: [pattern] });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/^Invalid excluded-files: .*more than 64 git pathspecs/);
+  });
+
   it("should return no patch when all files are ignored", async () => {
     commitFiles({
       "dist/bundle.js": "/* bundled */\n",

@@ -1016,14 +1016,10 @@ func validateOpenAIWIFVersionSupport(workflowData engineInput, engineConfigPath 
 }
 
 func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, minVersion string) error {
-	firewallConfig := getFirewallConfig(workflowData)
-	configuredVersion := ""
-	if firewallConfig != nil {
-		configuredVersion = firewallConfig.Version
-	}
-	effectiveVersion := configuredVersion
-	if effectiveVersion == "" {
-		effectiveVersion = string(constants.DefaultFirewallVersion)
+	sandbox, net := firewallSettings(workflowData)
+	effectiveVersion := string(constants.DefaultFirewallVersion)
+	if config := effectiveFirewallConfig(sandbox, net); config != nil && config.Version != "" {
+		effectiveVersion = config.Version
 	}
 	if !isFullSemanticVersion(effectiveVersion) || semverutil.Compare(effectiveVersion, minVersion) < 0 {
 		return NewValidationError(
@@ -1034,7 +1030,7 @@ func validateAWFFeatureVersion(workflowData engineInput, configPath, feature, mi
 		)
 	}
 
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+	if agentConfig := sandbox.Agent; agentConfig != nil {
 		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
 			imageTag, found := imageReferenceTag(image)
 			if !found || !isFullSemanticVersion(imageTag) || semverutil.Compare(imageTag, minVersion) < 0 {

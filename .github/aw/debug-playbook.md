@@ -258,8 +258,7 @@ or bypass profiles/effect scope.
 | `request_invalid`, `request_reused`, `reason_invalid`, `usage`|Kind/params/ops, request ID, reason enum, argv, stdin shape.|Fix argv/request; same intent retries are idempotent.|
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
-| `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
-| `work_queue_graph_limit`|Node count.|Split submissions.|
+| `resource_limit`, `assignment_limit`, `work_queue_pending_limit`, `work_queue_graph_limit`, `work_queue_intent_limit`, `work_queue_collection_limit`|Nodes, pending, 48 KiB assignment, 4 MiB intents.|Drain, split, batch.|
 | `work_queue_intent_invalid`, `finish_intents_invalid`|Calls/finish records.|Fix producer; no replay.|
 | `snapshot_invalid`|Size/schema/origin/role.|Recapture at activation.|
 | `dispatcher_invalid`|`GH_AW_WORK_QUEUE_DISPATCHER` JSON: pool, parallel, retry, frequency.|Fix and recompile.|

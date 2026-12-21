@@ -11,7 +11,7 @@ import (
 
 // renderBoardRows bounds the card rows of each kanban column, keeping the board readable
 // and well inside GitHub's Issue body limit for any pool size.
-const renderBoardRows = 30
+const renderBoardRows = runtimeRenderBoardRows
 
 // renderColumns are the board columns: the issue status of each Work state, in board order.
 var renderColumns = [...][2]string{{"available", "Todo"}, {"claimed", "In progress"}, {"completed", "Done"}, {"cancelled", "Not planned"}}

@@ -202,7 +202,7 @@ describe("ESLint factory producer and dispatcher", () => {
     expect(source).toContain("repos.listCommits");
     expect(source).toContain("registryRevision");
     expect(source).toContain("cat /tmp/gh-aw/agent/eslint-factory-plan.json");
-    expect(source).toContain('["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/eslint-factory-plan.json"]');
+    expect(source).toContain('work_queue_scripts.cjs")).stagePlan("/tmp/gh-aw/agent/eslint-factory-plan.json");');
     expect(source).toContain("shared/work-queue-staged-plan.md");
     expect(source).not.toContain("work-queue-policy:");
   });
@@ -255,13 +255,11 @@ describe("ESLint factory producer and dispatcher", () => {
         };
       if (name === "node:path") return { join: (...parts) => parts.join("/") };
       if (name === "/fixture/gh-aw/actions/eslint_factory_portfolio.cjs") return { buildESLintFactoryPlan, parseESLintRuleIds };
-      if (name === "node:child_process")
+      if (name === "/fixture/gh-aw/actions/work_queue_scripts.cjs")
         return {
-          execFileSync: (file, args) => {
-            expect(file).toBe("/fixture/gh-aw/gh-aw");
-            expect(args.slice(0, 4)).toEqual(["work-queue", "plan", "stage", "--file"]);
-            intents.push(JSON.parse(files.get(args[4])));
-            return "";
+          stagePlan: file => {
+            intents.push(JSON.parse(files.get(file)));
+            return { intent_id: "plan" };
           },
         };
       throw new Error(`Unreviewed preparation dependency: ${name}`);

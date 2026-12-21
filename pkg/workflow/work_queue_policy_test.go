@@ -225,11 +225,11 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NoError(t, err)
 	step := strings.Join(controlSteps, "")
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_CONTROL_CONFIG")
-	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls --require-assignment`)
+	require.Contains(t, step, `await main("controls", { requireAssignment: true });`)
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_TOKEN: ")
 	require.NotContains(t, step, "work_queue_dispatch_credential")
 	require.NotContains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN")
-	require.NotContains(t, step, "uses:")
+	require.Contains(t, step, "uses: actions/github-script@")
 
 	setup := &Job{}
 	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engineBinding, setup, data, ""))
@@ -239,7 +239,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	all := strings.Join(handler, "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))
 	require.Contains(t, all, "id: work_queue_finish")
-	require.Contains(t, all, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step finish --require-assignment`)
+	require.Contains(t, all, `await main("finish", { requireAssignment: true });`)
 	intentEnv := "GH_AW_WORK_QUEUE_FINISH_INTENT: /tmp/gh-aw/work-queue.finish.jsonl"
 	require.Equal(t, 2, strings.Count(all, intentEnv))
 	manager := all[strings.Index(all, "id: process_safe_outputs"):strings.Index(all, "- name: Finish work queue claim")]
@@ -257,7 +257,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	controlSteps, err = compiler.buildWorkQueueControlProcessingStep(dispatcher)
 	require.NoError(t, err)
 	step = strings.Join(controlSteps, "")
-	require.Contains(t, step, `"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls`+"\n")
+	require.Contains(t, step, `await main("controls");`+"\n")
 	// The worker-launch credential is its own variable, never part of the control config.
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
 	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))

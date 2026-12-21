@@ -123,12 +123,13 @@ function resolveTemporaryArtifactId(message) {
  * Check whether a relative path matches any of the provided glob patterns.
  * @param {string} relPath - Path relative to the staging root
  * @param {string[]} patterns
+ * @param {{ zeroDirectorySegments?: boolean }} [options] - filters opt in; allowed-paths keeps the strict "**\/"
  * @returns {boolean}
  */
-function matchesAnyPattern(relPath, patterns) {
+function matchesAnyPattern(relPath, patterns, options) {
   if (patterns.length === 0) return false;
   return patterns.some(pattern => {
-    const regex = globPatternToRegex(pattern);
+    const regex = globPatternToRegex(pattern, options);
     return regex.test(relPath);
   });
 }
@@ -571,7 +572,8 @@ function resolveFiles(request, allowedPaths, defaultInclude, defaultExclude) {
     const include = /** @type {string[]} */ requestFilters.include || defaultInclude;
     const exclude = /** @type {string[]} */ requestFilters.exclude || defaultExclude;
 
-    candidateRelPaths = allFiles.filter(f => (include.length === 0 || matchesAnyPattern(f, include)) && (exclude.length === 0 || !matchesAnyPattern(f, exclude)));
+    const filterOptions = { zeroDirectorySegments: true };
+    candidateRelPaths = allFiles.filter(f => (include.length === 0 || matchesAnyPattern(f, include, filterOptions)) && (exclude.length === 0 || !matchesAnyPattern(f, exclude, filterOptions)));
   }
 
   // Apply allowed-paths policy filter.

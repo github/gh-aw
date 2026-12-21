@@ -49,28 +49,26 @@ function workerStepScript(kind) {
 const SMOKE_PAYLOAD = { task: "Complete the synthetic work queue smoke task.", smoke: "work-queue-v1", effect_contract: { kind: "none" } };
 const FAIL_ONCE_PAYLOAD = { ...SMOKE_PAYLOAD, smoke_mode: "fail-once" };
 const smokeMessage = parent => `Smoke continuation of ${parent}: run the synthetic smoke task once more.`;
-/** A replayed Work record as `gh aw work-queue snapshot show` prints it under projection.works. */
+/** A replayed Work record as `showSnapshot()` returns it under projection.works. */
 const workRecord = (work_id, overrides = {}) => ({ work_id, graph_id: "g", node_key: "smoke-2", state: "claimed", payload: SMOKE_PAYLOAD, depends_on: [], attempts: 0, ...overrides });
 
 /**
- * `execFileSync` of `${RUNNER_TEMP}/gh-aw/gh-aw` for workflow scripts: `plan stage --file` stages the
- * in-memory plan file with the real binary, `snapshot show` serves `works()`, and `replay --json`
- * is the engine's projection of `ledger()`.
+ * `work_queue_scripts.cjs` under `${RUNNER_TEMP}/gh-aw/actions` for workflow scripts, required at
+ * `path`: `stagePlan(file)` stages the in-memory plan file, `showSnapshot()` serves `works()`, and
+ * `replayQueue()` is the engine's projection of `ledger()`. `parse` decodes the snapshot in the
+ * calling script's realm.
  */
-function workQueueCli({ runnerTemp, readFile = () => undefined, works = () => [], ledger = () => undefined }) {
-  return (file, args) => {
-    expect(file).toBe(path.join(runnerTemp, "gh-aw/gh-aw"));
-    const command = args
-      .filter(arg => !arg.startsWith("-"))
-      .slice(0, 3)
-      .join(" ");
-    if (command === "work-queue plan stage") return stagePlan(runnerTemp, readFile(args[args.indexOf("--file") + 1]));
-    if (command === "work-queue snapshot show") return JSON.stringify({ projection: { works: Object.fromEntries(works().map(work => [work.work_id, work])) } });
-    if (args[1] === "replay" && args.includes("--json")) {
-      const contents = ledger();
-      return JSON.stringify({ projection: contents === undefined ? { works: {} } : projectLedger(contents) });
-    }
-    throw new Error(`Unexpected work-queue command ${args.join(" ")}`);
+function workQueueScripts({ runnerTemp, readFile = () => undefined, works = () => [], ledger = () => undefined, parse = JSON.parse }) {
+  return {
+    path: path.join(runnerTemp, "gh-aw/actions/work_queue_scripts.cjs"),
+    module: {
+      stagePlan: file => stagePlan(runnerTemp, readFile(file)),
+      showSnapshot: () => parse(JSON.stringify({ projection: { works: Object.fromEntries(works().map(work => [work.work_id, work])) } })),
+      replayQueue: async () => {
+        const contents = ledger();
+        return { projection: contents === undefined ? { works: {} } : projectLedger(contents) };
+      },
+    },
   };
 }
 
@@ -84,13 +82,13 @@ function runWorkerPreAgent(claim, records) {
     "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 6, worker: { dispatch_id: "d1", claims: [claim] } }),
   };
   const written = {};
-  const execFileSync = workQueueCli({ runnerTemp: "/tmp", works: () => records });
+  const scripts = workQueueScripts({ runnerTemp: "/tmp", works: () => records, parse: text => runInContext("JSON", sandbox).parse(text) });
   const sandbox = createContext({
     require: name => {
       if (name === "node:assert/strict") return assert;
       if (name === "node:path") return path;
       if (name === "node:fs") return { readFileSync: file => files[file], writeFileSync: (file, text) => (written[file] = text), mkdirSync() {} };
-      if (name === "node:child_process") return { execFileSync };
+      if (name === scripts.path) return scripts.module;
       throw new Error(`Unexpected module ${name}`);
     },
     process: { env: { GH_AW_WORK_QUEUE_ROLE: "worker", GITHUB_EVENT_PATH: "/event", RUNNER_TEMP: "/tmp" } },
@@ -120,10 +118,11 @@ describe("native work queue smoke verification", () => {
     const runnerTemp = mkdtempSync(path.join(os.tmpdir(), "smoke-admission-"));
     const files = {};
     try {
+      const scripts = workQueueScripts({ runnerTemp, readFile: file => files[file] });
       const require = name => {
         if (name === "node:fs") return { mkdirSync() {}, writeFileSync: (file, text) => (files[file] = text) };
         if (name === "node:path") return path;
-        if (name === "node:child_process") return { execFileSync: workQueueCli({ runnerTemp, readFile: file => files[file] }) };
+        if (name === scripts.path) return scripts.module;
         throw new Error(`Unexpected module ${name}`);
       };
       new Function("require", "process", "context", "core", script)(require, { env: { RUNNER_TEMP: runnerTemp } }, { runId: "123", repo: { owner: "owner", repo: "repo" }, payload: { repository: { id: 456 } } }, { info() {} });
@@ -416,11 +415,11 @@ describe("native work queue smoke verification", () => {
       const controls = steps.find(step => step.id === "work_queue_controls");
       expect(controls.env.GH_AW_WORK_QUEUE_ROLE).toBe(name === "worker" ? "worker" : "dispatcher");
       expect(compiledPolicy(controls.env).version).toBe(6);
-      expect(controls.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step controls');
+      expect(controls.with.script).toContain('await main("controls"');
       if (name === "worker") {
         expect(compiled.jobs[id].needs).toContain("activation");
         const activation = compiled.jobs.activation.steps.find(step => step.id === "work_queue_snapshot");
-        expect(activation.run).toContain('"${RUNNER_TEMP}/gh-aw/gh-aw" work-queue step snapshot');
+        expect(activation.with.script).toContain('await main("snapshot");');
         expect(compiled.jobs.activation.outputs.work_queue_assignment_settled).toBe("${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}");
         expect(compiled.jobs.agent.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
         expect(compiled.jobs.safe_outputs.if).toContain("needs.activation.outputs.work_queue_assignment_settled != 'true'");
@@ -1026,10 +1025,10 @@ describe("smoke work queue monitor collector", () => {
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
     const idle = async ledger => {
       const outputs = {};
-      const execFileSync = workQueueCli({ runnerTemp: "/runner", ledger: () => ledger.git.contents() });
+      const scripts = workQueueScripts({ runnerTemp: "/runner", ledger: () => ledger.git.contents() });
       const require = name => {
         if (name === "node:path") return path;
-        if (name === "node:child_process") return { execFileSync };
+        if (name === scripts.path) return scripts.module;
         throw new Error(`Unexpected module ${name}`);
       };
       const core = { info() {}, setOutput: (key, value) => (outputs[key] = value) };
@@ -1111,11 +1110,11 @@ describe("code scanning work queue regression", () => {
         return JSON.stringify({ version: 6, worker: assignment });
       },
     };
-    const execFileSync = workQueueCli({ runnerTemp, readFile: file => JSON.stringify(written.get(file)), works: () => works });
+    const scripts = workQueueScripts({ runnerTemp, readFile: file => JSON.stringify(written.get(file)), works: () => works });
     const require = name => {
       if (name === "node:fs") return fs;
       if (name === "node:path") return path;
-      if (name === "node:child_process") return { execFileSync };
+      if (name === scripts.path) return scripts.module;
       if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
       throw new Error(`Unexpected module ${name}`);
     };

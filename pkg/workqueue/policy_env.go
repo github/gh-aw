@@ -1,11 +1,9 @@
 package workqueue
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -13,7 +11,7 @@ import (
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
-const PolicyEnvVersion = 6
+const PolicyEnvVersion = runtimePolicyEnvVersion
 
 // PolicyEnv is the compiled per-invocation queue policy carried in
 // GH_AW_WORK_QUEUE_POLICY. It replaces any installed ledger Policy: pool limits
@@ -99,72 +97,32 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: pools, PruneClaimBranches: env.PruneClaimBranches})
 }
 
-// ParsePolicyEnv decodes and validates a closed v6 policy environment.
-func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
-	var wire policyEnvWire
-	if err := decodeClosedJSON(data, &wire); err != nil {
-		return PolicyEnv{}, fmt.Errorf("policy_invalid: %w", err)
-	}
-	pools := make(map[string]PoolEnv, len(wire.Pools))
-	for name, pool := range wire.Pools {
-		decoded := PoolEnv{Concurrency: pool.Concurrency, MaxAttempts: pool.MaxAttempts, Mode: pool.Mode}
-		if len(pool.Deadline) > 0 {
-			if err := json.Unmarshal(pool.Deadline, &decoded.Deadline); err != nil || decoded.Deadline < 1 || decoded.Deadline > protocol.DeadlineMinutesMax {
-				return PolicyEnv{}, fmt.Errorf("policy_invalid: pool %s deadline must be an integer in 1..%d", name, protocol.DeadlineMinutesMax)
-			}
-		}
-		pools[name] = decoded
-	}
-	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: pools, PruneClaimBranches: wire.PruneClaimBranches}
-	if trimmed := bytes.TrimSpace(wire.Issues); !bytes.Equal(trimmed, []byte("false")) {
-		issues := &IssuesEnv{}
-		if err := decodeClosedJSON(trimmed, issues); err != nil {
-			return PolicyEnv{}, fmt.Errorf("policy_invalid: issues: %w", err)
-		}
-		env.Issues = issues
-	}
-	return env, ValidatePolicyEnv(env)
-}
-
-// decodeClosedJSON decodes exactly one JSON value without unknown fields.
-func decodeClosedJSON(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return errors.New("trailing JSON data")
-	}
-	return nil
-}
-
 // ValidatePolicyEnv checks the closed v6 shape and bounds; repository-bound
 // templates must already be bound.
 func ValidatePolicyEnv(env PolicyEnv) error {
 	if env.Version != PolicyEnvVersion {
 		return errors.New("unsupported_protocol: work queue policy environment v6 required")
 	}
-	if env.PendingLimit < 1 || env.PendingLimit > 4096 {
-		return errors.New("policy_invalid: pending_limit must be an integer in 1..4096")
+	if env.PendingLimit < 1 || env.PendingLimit > protocol.MaxPendingWork {
+		return fmt.Errorf("policy_invalid: pending_limit must be an integer in 1..%d", protocol.MaxPendingWork)
 	}
 	if env.Issues != nil {
-		if env.Issues.Label == "" || len(env.Issues.Label) > 64 || env.Issues.TitlePrefix == "" || len(env.Issues.TitlePrefix) > 128 {
+		if env.Issues.Label == "" || len(env.Issues.Label) > runtimePolicyIssueLabelBytes || env.Issues.TitlePrefix == "" || len(env.Issues.TitlePrefix) > runtimePolicyIssueTitlePrefixBytes {
 			return errors.New("policy_invalid: issues require a label and title_prefix")
 		}
-		if env.Issues.OrphanedAfterDays < 0 || env.Issues.OrphanedAfterDays > 3650 {
-			return errors.New("policy_invalid: orphaned_after_days must be an integer in 1..3650")
+		if env.Issues.OrphanedAfterDays < 0 || env.Issues.OrphanedAfterDays > runtimePolicyOrphanedAfterDays {
+			return fmt.Errorf("policy_invalid: orphaned_after_days must be an integer in 1..%d", runtimePolicyOrphanedAfterDays)
 		}
 	}
 	if !protocol.RepositoryPattern.MatchString(env.EffectScope) {
 		return errors.New("policy_invalid: effect_scope must be owner/name")
 	}
-	if len(env.Workers) == 0 || len(env.Workers) > 256 {
-		return errors.New("policy_invalid: policy must approve 1..256 workers")
+	if len(env.Workers) == 0 || len(env.Workers) > runtimePolicyWorkers {
+		return fmt.Errorf("policy_invalid: policy must approve 1..%d workers", runtimePolicyWorkers)
 	}
 	previous := ""
 	for _, worker := range env.Workers {
-		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
+		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, runtimePolicyIdentityBytes) {
 			return fmt.Errorf("policy_invalid: invalid worker %q", worker)
 		}
 		// Worker IDs are nonempty, so the first always sorts after "".
@@ -173,14 +131,14 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		}
 		previous = worker
 	}
-	if len(env.Pools) == 0 || len(env.Pools) > 64 {
-		return errors.New("policy_invalid: policy must define 1..64 pools")
+	if len(env.Pools) == 0 || len(env.Pools) > runtimePolicyPools {
+		return fmt.Errorf("policy_invalid: policy must define 1..%d pools", runtimePolicyPools)
 	}
 	for name, pool := range env.Pools {
-		if !validIdentity(name, false, 256) {
+		if !validIdentity(name, false, runtimePolicyIdentityBytes) {
 			return fmt.Errorf("policy_invalid: invalid pool %q", name)
 		}
-		if pool.Concurrency < 1 || pool.Concurrency > 4096 || pool.MaxAttempts < 1 || pool.MaxAttempts > 16 {
+		if pool.Concurrency < 1 || pool.Concurrency > runtimePolicyPoolConcurrency || pool.MaxAttempts < 1 || pool.MaxAttempts > runtimePolicyPoolMaxAttempts {
 			return fmt.Errorf("policy_invalid: pool %s limits are out of range", name)
 		}
 		if pool.Mode != "" && pool.Mode != ModeProject {
@@ -201,8 +159,8 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 	names := slices.Clone(workflows)
 	slices.Sort(names)
 	names = slices.Compact(names)
-	if len(names) == 0 || len(names) > 256 {
-		return PolicyEnv{}, errors.New("work_queue.pools: AW must approve 1..256 worker workflows; update .github/workflows/aw.json")
+	if len(names) == 0 || len(names) > runtimePolicyWorkers {
+		return PolicyEnv{}, fmt.Errorf("work_queue.pools: AW must approve 1..%d worker workflows; update .github/workflows/aw.json", runtimePolicyWorkers)
 	}
 	for _, name := range names {
 		if !workerIDPattern.MatchString(name) || strings.Contains(name, "..") {
@@ -224,25 +182,4 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		env.Issues = &IssuesEnv{Label: settings.Issues.Label, TitlePrefix: settings.Issues.TitlePrefix, OrphanedAfterDays: settings.Issues.OrphanedAfterDays}
 	}
 	return env, nil
-}
-
-// poolEnvOf returns the configured pool of policy.
-func poolEnvOf(policy *PolicyEnv, name string) (PoolEnv, error) {
-	if policy != nil {
-		if pool, ok := policy.Pools[name]; ok {
-			return pool, nil
-		}
-	}
-	return PoolEnv{}, protocol.QueueError("pool_invalid", "pool %s is not configured", name)
-}
-
-// policyAllowsWorker reports whether policy still routes pool to worker id.
-func policyAllowsWorker(policy *PolicyEnv, pool, id string) bool {
-	if policy == nil {
-		return false
-	}
-	if _, ok := policy.Pools[pool]; !ok {
-		return false
-	}
-	return slices.Contains(policy.Workers, id)
 }

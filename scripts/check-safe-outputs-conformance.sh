@@ -4,8 +4,8 @@ set +o histexpand
 # Safe Outputs Specification Conformance Checker
 # This script implements automated checks for the Safe Outputs specification
 # Specification: docs/src/content/docs/specs/safe-outputs-specification.md
-# Spec Version: 1.40.0 (2026-12-09)
-# Script Version: 1.40.0 (2026-12-14)
+# Spec Version: 1.44.1 (2026-12-20)
+# Script Version: 1.44.1 (2026-12-21)
 
 set -euo pipefail
 
@@ -4783,6 +4783,607 @@ check_comment_memory_code_fence() {
     fi
 }
 check_comment_memory_code_fence
+
+# TYPE-031: report_incomplete Canonical reason Field (Section 7.2 report_incomplete, v1.44.1)
+# reason is the canonical required field; message is accepted only as an internal legacy
+# synonym normalized to reason, with canonical reason taking precedence when both are supplied.
+# x-synonyms is internal schema metadata and MUST NOT be exposed in public schemas.
+echo "Running TYPE-031: report_incomplete Canonical reason Field..."
+check_report_incomplete_reason_synonym() {
+    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local args_helper="actions/setup/js/safe_outputs_mcp_arguments.cjs"
+    local failed=0
+
+    if [ ! -f "$tools_json" ] || [ ! -f "$args_helper" ]; then
+        log_high "TYPE-031: Missing $tools_json or $args_helper"
+        return
+    fi
+    if ! python3 - "$tools_json" >/dev/null 2>&1 <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as schema_file:
+    tools = json.load(schema_file)
+tool = next(tool for tool in tools if tool.get("name") == "report_incomplete")
+schema = tool["inputSchema"]
+properties = schema["properties"]
+required = schema.get("required", [])
+assert "reason" in properties and "reason" in required
+assert "message" not in properties and "message" not in required
+assert "message" in properties["reason"].get("x-synonyms", [])
+PY
+    then
+        log_high "TYPE-031: report_incomplete must require reason and expose message only as an internal x-synonyms alias"
+        failed=1
+    fi
+    # Canonical precedence: a synonym MUST NOT overwrite an already supplied canonical field.
+    if ! grep -qF 'if (remappedArgs[mappedName] === undefined)' "$args_helper"; then
+        log_high "TYPE-031: Synonym normalization may overwrite the canonical field (canonical reason must take precedence)"
+        failed=1
+    fi
+    # x-synonyms MUST be stripped from public tool schemas served by both MCP transports.
+    if ! sed -n '/^function stripInternalSafeOutputSchemaMetadata(/,/^}/p' "$args_helper" | grep -qF 'key === "x-synonyms"'; then
+        log_high "TYPE-031: x-synonyms is not stripped from public safe-output tool schemas"
+        failed=1
+    fi
+    for server in actions/setup/js/safe_outputs_mcp_server.cjs actions/setup/js/safe_outputs_mcp_server_http.cjs; do
+        if [ ! -f "$server" ] || ! grep -q 'publicSafeOutputToolSchema(tool.name' "$server"; then
+            log_high "TYPE-031: $server does not publish tools through publicSafeOutputToolSchema (x-synonyms exposure risk)"
+            failed=1
+        fi
+    done
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-031: report_incomplete uses canonical reason with internal-only message synonym"
+    fi
+}
+check_report_incomplete_reason_synonym
+
+# TYPE-032: create_pull_request Inline Artifacts (Section 7.3 create_pull_request, v1.44.0)
+# max-artifacts (0-5, default 0) gates the artifacts field; non-empty artifacts MUST be rejected
+# when disabled. Compilation MUST require AI threat detection for opt-in inline artifacts.
+# Publication MUST require a success detection conclusion, the workflow repository, and a
+# confirmed head SHA; failures are isolated per artifact; staged runs MUST NOT publish.
+echo "Running TYPE-032: create_pull_request Inline Artifacts..."
+check_create_pull_request_inline_artifacts() {
+    local handler="actions/setup/js/create_pull_request.cjs"
+    local validators="pkg/workflow/compiler_validators.go"
+    local registry="pkg/workflow/safeoutputs/safe_outputs_handler_registry_pull_requests.go"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-032: create_pull_request handler missing: $handler"
+        return
+    fi
+    if [ ! -f "$registry" ] || ! grep -q 'EffectiveMaxArtifacts()' "$registry"; then
+        log_high "TYPE-032: Handler config does not emit effective max-artifacts limit"
+        failed=1
+    fi
+    if ! grep -q 'artifacts are disabled by max-artifacts' "$handler" || ! grep -q 'length > maxArtifacts' "$handler"; then
+        log_high "TYPE-032: create_pull_request does not reject artifacts exceeding max-artifacts (or when disabled)"
+        failed=1
+    fi
+    if [ ! -f "$validators" ] || ! grep -A2 'EffectiveMaxArtifacts() > 0' "$validators" | grep -q 'requires threat detection'; then
+        log_high "TYPE-032: Compiler does not require AI threat detection for opt-in inline pull request artifacts"
+        failed=1
+    fi
+    local publisher
+    publisher=$(sed -n '/^async function publishCreatedPullRequestArtifacts(/,/^}/p' "$handler")
+    if [ -z "$publisher" ]; then
+        log_high "TYPE-032: publishCreatedPullRequestArtifacts not found in $handler"
+        failed=1
+    else
+        if ! echo "$publisher" | grep -qF 'detectionConclusion !== "success"'; then
+            log_critical "TYPE-032: Inline artifact publication does not require a success threat detection conclusion"
+            failed=1
+        fi
+        if ! echo "$publisher" | grep -q 'only supported in the workflow repository'; then
+            log_high "TYPE-032: Inline artifact publication is not restricted to the workflow repository"
+            failed=1
+        fi
+        if ! echo "$publisher" | grep -q 'head commit is unavailable'; then
+            log_high "TYPE-032: Inline artifact publication does not require a confirmed pull request head"
+            failed=1
+        fi
+        if ! echo "$publisher" | grep -qF 'results.push({ name, success: false, error: "artifact publication failed" });'; then
+            log_medium "TYPE-032: Inline artifact failures may not be isolated per artifact"
+            failed=1
+        fi
+    fi
+    if ! python3 - "$handler" >/dev/null 2>&1 <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("// If in staged mode, emit step summary instead of creating PR")
+end = source.find("// Extract title, body", start)
+if start < 0 or end < 0:
+    raise SystemExit(1)
+preview = source[start:end]
+staged_return = preview.find("return { success: true, staged: true };")
+create = source.find("createOrUpdatePullRequest(", start)
+publish = source.find("publishCreatedPullRequestArtifacts(", start)
+if "if (isStaged)" not in preview or staged_return < 0:
+    raise SystemExit(1)
+if create < 0 or publish < 0 or staged_return >= create - start or staged_return >= publish - start:
+    raise SystemExit(1)
+PY
+    then
+        log_high "TYPE-032: Normal staged preview does not return before pull request creation and artifact publication"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-032: create_pull_request inline artifacts are opt-in, detection-gated, and isolated per artifact"
+    fi
+}
+check_create_pull_request_inline_artifacts
+
+# SEC-018: Unsigned Pushes from Runtime Checkouts (Section 7.3 "Unsigned Pushes from Runtime Checkouts", v1.44.0)
+# With signed-commits: false, pushes from manifest-identified runtime checkouts MUST use the PR
+# API credential unless an explicit or destination-scoped checkout credential exists; MUST verify
+# selected path and effective fetch/push origin; MUST fail closed without a PR credential; MUST
+# disable HTTP redirects; MUST NOT persist Git configuration; MUST reject LFS-enabled checkouts.
+echo "Running SEC-018: Unsigned Pushes from Runtime Checkouts..."
+check_runtime_checkout_unsigned_push() {
+    local helper="actions/setup/js/git_auth_helpers.cjs"
+    local signed="actions/setup/js/push_signed_commits.cjs"
+    local failed=0
+
+    if [ ! -f "$helper" ]; then
+        log_high "SEC-018: Git auth helper missing: $helper"
+        return
+    fi
+    local fn
+    fn=$(sed -n '/^async function pushWithRuntimeCheckoutToken(/,/^}/p' "$helper")
+    if [ -z "$fn" ]; then
+        log_high "SEC-018: pushWithRuntimeCheckoutToken not found in $helper"
+        return
+    fi
+    if ! echo "$fn" | grep -q 'runtime_selected' || ! echo "$fn" | grep -q 'scoped_push_credential' || ! echo "$fn" | grep -q 'explicit_push_credential'; then
+        log_high "SEC-018: Runtime checkout push does not respect manifest runtime/explicit/scoped credential flags"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -qF 'fs.realpathSync(path.resolve(workspace, entry.path)) !== fs.realpathSync(cwd)' ||
+        ! echo "$fn" | grep -qF 'resolveMappedCheckout(repo, entry.path)'; then
+        log_high "SEC-018: Runtime checkout push does not verify that the manifest checkout maps to the selected working directory"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -qF '![destination, `${destination}.git`].includes(url.toLowerCase())' ||
+        ! echo "$fn" | grep -qF -- '"--push"'; then
+        log_high "SEC-018: Runtime checkout push does not verify selected path and effective fetch/push origin URLs"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -q 'if (!token) throw'; then
+        log_critical "SEC-018: Missing PR API credential does not fail closed for runtime checkout pushes"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -q 'followRedirects=false'; then
+        log_critical "SEC-018: Runtime checkout push does not disable HTTP redirects for the PR credential"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -q 'entry.lfs) throw'; then
+        log_high "SEC-018: LFS-enabled runtime checkouts are not rejected when using the PR credential"
+        failed=1
+    fi
+    if ! echo "$fn" | grep -q 'GIT_CONFIG_COUNT' || echo "$fn" | grep -qE '"config",[[:space:]]*"--(local|global)"'; then
+        log_high "SEC-018: PR credential may be persisted to Git configuration (must be push-scoped via GIT_CONFIG_* env)"
+        failed=1
+    fi
+    for consumer in "$signed" actions/setup/js/push_to_pull_request_branch.cjs; do
+        if [ ! -f "$consumer" ] || ! grep -qE 'pushWithRuntimeCheckoutToken[[:space:]]*\(' "$consumer"; then
+            log_high "SEC-018: $consumer does not route unsigned runtime checkout pushes through pushWithRuntimeCheckoutToken"
+            failed=1
+        fi
+    done
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SEC-018: Unsigned runtime checkout pushes verify origin, disable redirects, reject LFS, and fail closed"
+    fi
+}
+check_runtime_checkout_unsigned_push
+
+# TYPE-033: allowed-branches Path-Segment Glob Semantics (Sections 7.1/7.3, v1.43.1)
+# Matching MUST be case-sensitive; * MUST NOT match "/", while ** MAY match across "/".
+echo "Running TYPE-033: allowed-branches Path-Segment Glob Semantics..."
+check_allowed_branches_glob_semantics() {
+    local glob_helper="actions/setup/js/glob_pattern_helpers.cjs"
+    local failed=0
+
+    if [ ! -f "$glob_helper" ] || ! grep -q 'pathMode = true' "$glob_helper"; then
+        log_high "TYPE-033: Glob helper missing or path mode is not the default: $glob_helper"
+        return
+    fi
+    if ! grep -qF 'pathMode: true, caseSensitive: true' actions/setup/js/safe_outputs_handlers.cjs 2>/dev/null; then
+        log_high "TYPE-033: create_pull_request allowed-branches matching is not case-sensitive path-segment glob"
+        failed=1
+    fi
+    if ! grep -qF 'pathMode: true, caseSensitive: true' actions/setup/js/merge_pull_request.cjs 2>/dev/null; then
+        log_high "TYPE-033: merge_pull_request allowed-branches matching is not case-sensitive path-segment glob"
+        failed=1
+    fi
+    if command -v node >/dev/null 2>&1; then
+        if ! node -e '
+            const { globPatternToRegex } = require("./actions/setup/js/glob_pattern_helpers.cjs");
+            const m = (p, s) => globPatternToRegex(p, { pathMode: true, caseSensitive: true }).test(s);
+            const ok = m("*", "fix-foo") && !m("*", "fix/foo") && m("**", "fix/foo") && !m("fix-*", "FIX-foo");
+            process.exit(ok ? 0 : 1);
+        ' 2>/dev/null; then
+            log_high "TYPE-033: Glob semantics violate spec (* must not cross /, ** may, matching case-sensitive)"
+            failed=1
+        fi
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-033: allowed-branches uses case-sensitive path-segment glob semantics"
+    fi
+}
+check_allowed_branches_glob_semantics
+
+# TYPE-034: create_issue Initial Planning Status and Draft (Section 7.3 CIS1-CIS4, v1.43.0)
+# Draft requires features.draft-issues: true; draft: true enforces Draft; draft: false rejects
+# Draft; configured planning-status conflicting with draft policy MUST be rejected at compile time;
+# only open categories (backlog/planned/started) are valid initial statuses; Draft MUST be backlog;
+# allowed-statuses enforced; ID 0 only valid for Draft.
+echo "Running TYPE-034: create_issue Initial Planning Status and Draft..."
+check_create_issue_planning_status() {
+    local handler="actions/setup/js/create_issue.cjs"
+    local helper="actions/setup/js/planning_status.cjs"
+    local compiler="pkg/workflow/set_issue_status.go"
+    local failed=0
+
+    if [ ! -f "$handler" ] || [ ! -f "$helper" ]; then
+        log_high "TYPE-034: Missing $handler or $helper"
+        return
+    fi
+    if ! grep -qF 'config.draft === true ? "Draft"' "$handler"; then
+        log_high "TYPE-034: draft: true does not enforce Draft over the agent selector (CIS1)"
+        failed=1
+    fi
+    if ! grep -q 'Draft is not allowed with safe-outputs.create-issue.draft: false' "$handler"; then
+        log_high "TYPE-034: draft: false does not reject a selected Draft status (CIS1)"
+        failed=1
+    fi
+    if ! grep -q 'Draft requires features.draft-issues: true' "$helper"; then
+        log_high "TYPE-034: Draft selection does not require features.draft-issues opt-in (CIS1)"
+        failed=1
+    fi
+    if ! grep -qF 'new Set(["backlog", "planned", "started"])' "$helper" || ! grep -q 'initial && !OPEN_CATEGORIES.has' "$helper"; then
+        log_high "TYPE-034: Initial planning status is not restricted to open categories (CIS2)"
+        failed=1
+    fi
+    if ! grep -q 'must belong to the backlog category' "$helper"; then
+        log_high "TYPE-034: Draft status is not required to belong to the backlog category (CIS2)"
+        failed=1
+    fi
+    if ! grep -q 'not in the allowed list' "$helper"; then
+        log_high "TYPE-034: allowed-statuses is not enforced against the resolved status (CIS2)"
+        failed=1
+    fi
+    if ! grep -qF 'status.id === 0 && !draft' "$helper"; then
+        log_medium "TYPE-034: Native ID 0 is not restricted to Draft (CIS2)"
+        failed=1
+    fi
+    if [ ! -f "$compiler" ] || ! grep -q 'planning-status conflicts with draft' "$compiler"; then
+        log_high "TYPE-034: Compiler does not reject planning-status conflicting with draft policy (CIS1)"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-034: create_issue planning status enforces Draft opt-in, open categories, and allowlists"
+    fi
+}
+check_create_issue_planning_status
+
+# SCD-002: Confirmed Recovery of Unacknowledged Signed Publication (Section 7.3 SCD-004, v1.42.0)
+# New signed GraphQL branch publications MUST carry a unique GH-AW-Publication-ID marker; only
+# ambiguous (timeout/5xx/network) failures are reconciled; recovery MUST verify single exact
+# parent, verified signature, and exact message; otherwise the outcome MUST be
+# operation_outcome: "indeterminate" and the PR MUST NOT be created.
+echo "Running SCD-002: Signed Publication Recovery (SCD-004)..."
+check_signed_publication_recovery() {
+    local signed="actions/setup/js/push_signed_commits.cjs"
+    local handler="actions/setup/js/create_pull_request.cjs"
+    local failed=0
+
+    if [ ! -f "$signed" ]; then
+        log_high "SCD-002: Signed commit helper missing: $signed"
+        return
+    fi
+    if ! grep -qF 'GH-AW-Publication-ID ${randomUUID()}' "$signed"; then
+        log_high "SCD-002: New signed publications do not include a unique GH-AW-Publication-ID marker (SCD-004)"
+        failed=1
+    fi
+    if ! grep -q '^function isAmbiguousPublicationError(' "$signed"; then
+        log_high "SCD-002: Recovery is not restricted to ambiguous publication errors (SCD-004)"
+        failed=1
+    fi
+    if ! grep -qF 'const acknowledgmentLost = isAmbiguousPublicationError(error);' "$signed" ||
+        ! grep -qF 'if (!canReconcile || !acknowledgmentLost) throw error;' "$signed"; then
+        log_high "SCD-002: Recovery is not gated on an ambiguous publication error (SCD-004)"
+        failed=1
+    fi
+    if ! grep -qF 'commit.parents?.length !== 1' "$signed" || ! grep -qF 'commit.verification?.verified !== true' "$signed" || ! grep -qF 'commit.message?.trimEnd() !== message' "$signed"; then
+        log_critical "SCD-002: Recovery does not verify single exact parent, verified signature, and exact message (SCD-004 1-4)"
+        failed=1
+    fi
+    if ! grep -qF 'commit.parents[0]?.sha !== parent' "$signed"; then
+        log_critical "SCD-002: Recovery does not verify the exact expected parent SHA (SCD-004 2)"
+        failed=1
+    fi
+    if ! grep -qF 'operation_outcome = "indeterminate"' "$signed"; then
+        log_high "SCD-002: Unconfirmed publication is not reported as operation_outcome indeterminate (SCD-004)"
+        failed=1
+    fi
+    if [ ! -f "$handler" ] || ! grep -q 'SignedCommitPublicationUnconfirmed' "$handler" || ! grep -q 'signed_commit_publication_indeterminate' "$handler"; then
+        log_high "SCD-002: create_pull_request does not handle indeterminate signed publication distinctly (SCD-004)"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SCD-002: Signed publication recovery is marker-based, fully verified, and indeterminate otherwise"
+    fi
+}
+check_signed_publication_recovery
+
+# TYPE-035: Maintainer Editability for Credentialed Forks (Section 7.3 create_pull_request item 13, v1.42.0)
+# When head-repo differs and a head-repository credential is effective, new PR creation MUST set
+# maintainer_can_modify: false; updates of existing PRs MUST NOT set the field.
+echo "Running TYPE-035: Maintainer Editability for Credentialed Forks..."
+check_fork_maintainer_edits() {
+    local creator="actions/setup/js/create_or_update_pull_request.cjs"
+    local handler="actions/setup/js/create_pull_request.cjs"
+    local failed=0
+
+    if [ ! -f "$creator" ]; then
+        log_high "TYPE-035: PR creation helper missing: $creator"
+        return
+    fi
+    if ! grep -qF 'disableMaintainerEdits ? { maintainer_can_modify: false }' "$creator"; then
+        log_high "TYPE-035: New fork-backed PR creation does not set maintainer_can_modify: false"
+        failed=1
+    fi
+    local update_call
+    update_call=$(python3 - "$creator" <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("pulls.update(")
+if start < 0:
+    raise SystemExit(1)
+depth = 0
+quote = None
+escaped = False
+for index in range(start, len(source)):
+    char = source[index]
+    if quote:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            quote = None
+        continue
+    if char in "'\"`":
+        quote = char
+    elif char == "(":
+        depth += 1
+    elif char == ")":
+        depth -= 1
+        if depth == 0:
+            print(source[start:index + 1])
+            break
+else:
+    raise SystemExit(1)
+PY
+    ) || update_call=""
+    if [ -z "$update_call" ]; then
+        log_high "TYPE-035: Existing pull request update call is missing or malformed"
+        failed=1
+    elif echo "$update_call" | grep -q 'maintainer_can_modify'; then
+        log_high "TYPE-035: Existing PR updates must not change maintainer_can_modify"
+        failed=1
+    fi
+    if [ ! -f "$handler" ] || ! grep -qF 'disableMaintainerEdits: Boolean(headRepo && headGitHubToken)' "$handler"; then
+        log_high "TYPE-035: maintainer_can_modify restriction is not scoped to credentialed cross-repository creation"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-035: Credentialed fork PR creation disables maintainer edits only on new PRs"
+    fi
+}
+check_fork_maintainer_edits
+
+# TYPE-036: create_pull_request_artifact Handler (Section 7.3 create_pull_request_artifact, experimental)
+# Opt-in handler with max 1-5; names <= 231 chars, not digit-only; publish via PUT by name with
+# commit_oid; never replay indeterminate writes; missing/degraded/unsuccessful detection MUST
+# prevent publication; compile requires AI threat detection; staged previews do not mutate.
+echo "Running TYPE-036: create_pull_request_artifact Handler..."
+check_create_pull_request_artifact_handler() {
+    local handler="actions/setup/js/create_pull_request_artifact.cjs"
+    local manager="actions/setup/js/safe_output_handler_manager.cjs"
+    local validators="pkg/workflow/compiler_validators.go"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-036: create_pull_request_artifact handler missing: $handler"
+        return
+    fi
+    if ! grep -qF 'max < 1 || max > 5' "$handler"; then
+        log_high "TYPE-036: max is not bounded to 1-5"
+        failed=1
+    fi
+    if ! grep -qF 'Array.from(name).length > 231' "$handler" || ! grep -qF '/^\d+$/.test(name)' "$handler"; then
+        log_high "TYPE-036: Artifact name length/digit-only constraints not enforced"
+        failed=1
+    fi
+    if ! grep -qF 'PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}' "$handler" || ! grep -q 'commit_oid: oid' "$handler"; then
+        log_high "TYPE-036: Publication does not PUT by name with commit_oid"
+        failed=1
+    fi
+    if ! grep -q 'Never replay an ambiguous write' "$handler"; then
+        log_medium "TYPE-036: No evidence that indeterminate writes are not replayed"
+        failed=1
+    fi
+    local publisher
+    publisher=$(sed -n '/^async function publishPullRequestArtifact(/,/^}/p' "$handler")
+    if [ -z "$publisher" ]; then
+        log_high "TYPE-036: publishPullRequestArtifact not found in $handler"
+        failed=1
+    elif echo "$publisher" | grep -q 'withRetry(' ||
+        ! echo "$publisher" | grep -qF 'request: { retries: 0, redirect: "error" }'; then
+        log_high "TYPE-036: Artifact PUT may be retried after an ambiguous write"
+        failed=1
+    elif ! python3 - "$handler" >/dev/null 2>&1 <<'PY'
+import pathlib
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+start = source.find("async function publishPullRequestArtifact(")
+end = source.find("\n}", start)
+if start < 0 or end < 0:
+    raise SystemExit(1)
+publisher = source[start:end]
+staged_return = publisher.find("return { success: true, staged: true, target: targetInfo, artifact };")
+upload = publisher.find("uploadImage(client")
+put = publisher.find('client.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}"')
+if staged_return < 0 or upload < 0 or put < 0 or not staged_return < upload < put:
+    raise SystemExit(1)
+PY
+    then
+        log_high "TYPE-036: Staged mode does not return before attachment uploads and the artifact PUT"
+        failed=1
+    fi
+    if [ ! -f "$manager" ] || ! grep -qF '["create_issue_artifact", "create_pull_request_artifact"].includes(messageType) && detectionConclusion !== "success"' "$manager"; then
+        log_critical "TYPE-036: Missing/unsuccessful threat detection does not block create_pull_request_artifact"
+        failed=1
+    fi
+    if ! sed -n '/^const THREAT_WARNING_ABORT_TYPES = new Set(\[/,/^\]);/p' "$manager" | grep -q '"create_pull_request_artifact"'; then
+        log_critical "TYPE-036: create_pull_request_artifact is not Abort-classified under degraded (warning) detection"
+        failed=1
+    fi
+    if [ ! -f "$validators" ] || ! grep -q 'create-pull-request-artifact requires threat detection' "$validators"; then
+        log_high "TYPE-036: Compiler does not require AI threat detection for create-pull-request-artifact"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-036: create_pull_request_artifact is bounded, detection-gated, and non-replaying"
+    fi
+}
+check_create_pull_request_artifact_handler
+
+# PTI-002: Incremental Bundle Previews and Merge Patch Diagnostics (Section 7.3 push_to_pull_request_branch items 6-8, PTI-002, v1.41.0)
+# Merge-containing incremental ranges emit "GH-AW incremental bundle preview v1"; a compact
+# preview MUST NOT be applied with git am and MUST be rejected when the bundle is absent;
+# incremental ENOBUFS failures MUST produce the distinct patch_too_large diagnostic.
+echo "Running PTI-002: Incremental Bundle Previews and Diagnostics..."
+check_incremental_bundle_preview() {
+    local utils="actions/setup/js/git_patch_utils.cjs"
+    local generator="actions/setup/js/generate_git_patch.cjs"
+    local push_handler="actions/setup/js/push_to_pull_request_branch.cjs"
+    local failed=0
+
+    if [ ! -f "$utils" ] || ! grep -qF 'BUNDLE_PREVIEW_HEADER = "GH-AW incremental bundle preview v1"' "$utils"; then
+        log_high "PTI-002: Versioned incremental bundle preview marker not defined"
+        failed=1
+    fi
+    if [ ! -f "$generator" ] || ! grep -qF 'return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;' "$generator"; then
+        log_high "PTI-002: Patch generator does not emit the versioned bundle preview marker in its return value"
+        failed=1
+    fi
+    if [ ! -f "$push_handler" ] || ! grep -q 'cannot be applied with git am' "$push_handler"; then
+        log_critical "PTI-002: Compact bundle preview without its bundle is not rejected (must not be applied with git am)"
+        failed=1
+    fi
+    if [ ! -f "$generator" ] || ! grep -q 'ENOBUFS' "$generator" || ! grep -qF 'errorCode: "patch_too_large"' "$generator"; then
+        log_high "PTI-002: Incremental ENOBUFS failures do not produce the patch_too_large diagnostic"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "PTI-002: Incremental bundle previews are versioned, never applied as patches, and ENOBUFS is distinct"
+    fi
+}
+check_incremental_bundle_preview
+
+# TYPE-037: recreate-ref Guarded In-Place Replacement (Section 7.3 create_pull_request, v1.41.0)
+# recreate-ref MUST replace a colliding remote ref in place (no DELETE of the ref); unsigned
+# replacements use an explicit Git lease; protected-file fallback MUST NOT replace a branch.
+echo "Running TYPE-037: recreate-ref Guarded In-Place Replacement..."
+check_recreate_ref_in_place() {
+    local handler="actions/setup/js/create_pull_request.cjs"
+    local signed="actions/setup/js/push_signed_commits.cjs"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-037: create_pull_request handler missing: $handler"
+        return
+    fi
+    if grep -qE 'DELETE /repos/\{owner\}/\{repo\}/git/refs|git\.deleteRef' "$handler"; then
+        log_critical "TYPE-037: create_pull_request still deletes remote refs for recreate-ref"
+        failed=1
+    fi
+    if ! grep -q 'expectedRemoteHead' "$handler"; then
+        log_high "TYPE-037: recreate-ref replacement is not bound to the observed remote head"
+        failed=1
+    fi
+    if [ ! -f "$signed" ] || ! grep -qF -- '--force-with-lease=refs/heads/${branch}:${expectedRemoteHead}' "$signed"; then
+        log_high "TYPE-037: Unsigned replacements do not use an explicit Git lease"
+        failed=1
+    fi
+    if ! grep -q 'Protected changes cannot replace an existing branch' "$handler"; then
+        log_medium "TYPE-037: Protected-file fallback may replace an existing branch"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-037: recreate-ref performs guarded in-place replacement with a lease"
+    fi
+}
+check_recreate_ref_in_place
+
+# SEC-019: Built-in MCP Backend Identity on Rootless Docker (Section 9 safeoutputs backend identity, v1.41.0)
+# Rootless detection MUST query the resolved backend Docker socket; rootless uses 0:0 with
+# --cap-drop ALL and --security-opt no-new-privileges; rootful/failed detection uses the runner
+# UID:GID; missing/invalid runner identity MUST fail startup.
+echo "Running SEC-019: Built-in MCP Backend Rootless Identity..."
+check_builtin_backend_rootless_identity() {
+    local gateway="actions/setup/js/start_mcp_gateway.cjs"
+    local failed=0
+
+    if [ ! -f "$gateway" ]; then
+        log_high "SEC-019: MCP gateway startup script missing: $gateway"
+        return
+    fi
+    if ! grep -qF 'function isRootlessDockerDaemon(runDockerInfo, dockerHost = `unix://${process.env.DOCKER_SOCK_PATH' "$gateway"; then
+        log_high "SEC-019: Rootless detection does not query the resolved backend Docker socket"
+        failed=1
+    fi
+    if ! sed -n '/^function isRootlessDockerDaemon(/,/^}/p' "$gateway" | grep -qF 'execFileSync("docker", ["--host", dockerHost, "info"'; then
+        log_high "SEC-019: docker info does not use the resolved backend Docker host"
+        failed=1
+    fi
+    if ! grep -qF '["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]' "$gateway"; then
+        log_critical "SEC-019: Rootless built-in backends do not drop all capabilities with no-new-privileges"
+        failed=1
+    fi
+    if ! grep -qF '["--user", `${uid}:${gid}`]' "$gateway"; then
+        log_high "SEC-019: Rootful built-in backends do not use the runner UID:GID"
+        failed=1
+    fi
+    if ! sed -n '/^function applyBuiltinMCPRunnerIdentity(/,/^}/p' "$gateway" | grep -q 'uid < 0 || gid < 0'; then
+        log_high "SEC-019: Missing or invalid runner identity does not fail startup"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SEC-019: Built-in MCP backends use rootless-aware hardened identity"
+    fi
+}
+check_builtin_backend_rootless_identity
 
 # Summary
 echo ""

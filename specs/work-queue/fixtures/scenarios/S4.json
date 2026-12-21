@@ -1,0 +1,94 @@
+{
+  "scenario": {
+    "github": { "issues": { "1": { "id": 11, "number": 1, "state": "open" } } },
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1000,\"id\":\"q_e7b8cf6c72f614f969e79a1c140fd2a443b50a259e9eb3b41cb0236a9709331c\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"graph\",\"kind\":\"Work\",\"node_key\":\"existing\",\"payload\":{\"task\":\"existing\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"1973cb59c4f1739784ca404b87d7e3b2c82a51870fa0bece47fdbd3489e85852\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:9f09d62ad757e66c7a5571ee0a6006693ca486fc6f6afaf9b1c10a5df117d352\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"1973cb59c4f1739784ca404b87d7e3b2c82a51870fa0bece47fdbd3489e85852\"]}},\"version\":6}\n",
+    "policy": { "effect_scope": "owner/repo", "issues": false, "pending_limit": 5, "pools": { "default": { "concurrency": 4, "max_attempts": 3 } }, "version": 6, "workers": ["worker"] },
+    "steps": [
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "2",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:submit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"a\"}},{\"payload\":{\"task\":\"b\"}},{\"depends_on\":[{\"condition\":\"completed\",\"kind\":\"issue\",\"resource\":{\"host\":\"github.com\",\"kind\":\"issue\",\"number\":\"1\",\"repository\":\"OWNER/repo\"}}],\"payload\":{\"task\":\"external\"}}]},\"version\":6}\n{not json\n{\"intent_id\":\"intent:next\",\"kind\":\"dispatch_next\",\"parameters\":{\"max_claims\":2,\"max_dispatches\":1,\"pool\":\"default\"},\"version\":6}\n{\"intent_id\":\"intent:over\",\"kind\":\"dispatch_next\",\"parameters\":{\"max_claims\":1,\"max_dispatches\":5,\"pool\":\"default\"},\"version\":6}\n{\"intent_id\":\"intent:missing\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"missing\"},\"subject\":{\"host\":\"github.com\",\"kind\":\"issue\",\"number\":\"404\",\"repository\":\"owner/repo\"}}]},\"version\":6}"
+        },
+        "now": 10000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:limit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"c\"}},{\"payload\":{\"task\":\"d\"}}]},\"version\":6}\n{\"intent_id\":\"intent:again\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"a\"}}]},\"version\":6}"
+        },
+        "now": 20000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_SAFE_OUTPUTS_STAGED": "true",
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": {
+          "intents.jsonl": "{\"intent_id\":\"intent:staged-submit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"e\"}}]},\"version\":6}\n{\"intent_id\":\"intent:staged-next\",\"kind\":\"dispatch_next\",\"parameters\":{\"max_claims\":1,\"max_dispatches\":1,\"pool\":\"default\"},\"version\":6}"
+        },
+        "now": 30000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": { "intents.jsonl": "" },
+        "now": 40000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "observer"
+        },
+        "files": { "intents.jsonl": "{\"intent_id\":\"intent:observer\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{\"task\":\"f\"}}]},\"version\":6}" },
+        "now": 50000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": { "intents.jsonl": "{\"intent_id\":\"intent:pool\",\"kind\":\"dispatch_next\",\"parameters\":{\"max_claims\":1,\"max_dispatches\":1,\"pool\":\"other\"},\"version\":6}" },
+        "now": 60000
+      },
+      {
+        "entry": "controls",
+        "env": {
+          "GH_AW_WORK_QUEUE_CONTROL_CONFIG": "{\"aw_context_workflows\":[\"worker\"],\"work_queue_enabled\":true,\"work_queue_workflows\":[\"worker\"],\"workflow_files\":{\"worker\":\".lock.yml\"},\"workflows\":[\"worker\"]}",
+          "GH_AW_WORK_QUEUE_DISPATCH_BUDGET": "1",
+          "GH_AW_WORK_QUEUE_INTENTS": "$DIR/intents.jsonl",
+          "GH_AW_WORK_QUEUE_ROLE": "dispatcher"
+        },
+        "files": { "intents.jsonl": "{\"version\":6,\"intent_id\":\"plan:x:submit\",\"kind\":\"submit\",\"parameters\":{\"nodes\":[{\"payload\":{}}]}}" },
+        "now": 70000
+      }
+    ]
+  },
+  "scope": "control"
+}

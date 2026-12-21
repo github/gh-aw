@@ -1732,7 +1732,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
             .filter(Boolean);
 
           if (agentFiles.length > 0) {
-            const allowedPatterns = pushConfig.allowed_files.map(p => globPatternToRegex(p));
+            const allowedPatterns = pushConfig.allowed_files.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
             const uniqueFiles = [...new Set(agentFiles)];
             const disallowedFiles = uniqueFiles.filter(f => !allowedPatterns.some(re => re.test(f)));
 

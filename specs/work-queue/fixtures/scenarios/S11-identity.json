@@ -1,0 +1,29 @@
+{
+  "scenario": {
+    "github": {
+      "issues": {
+        "30": {
+          "body": "<!-- gh-aw-work-queue-issue:ff7326476898074c24fe4e2a1b6c4c45d8df964f9d0e2c190866b947ad6fc04c -->",
+          "id": 5030,
+          "labels": ["wq"],
+          "number": 30,
+          "state": "open",
+          "title": "[wq] Task lost",
+          "user": { "id": 41898282, "login": "github-actions[bot]", "type": "Bot" }
+        }
+      },
+      "viewer": 0
+    },
+    "ledger": "{\"actor\":{\"repository\":\"owner/repo\",\"role\":\"producer\",\"run_attempt\":1,\"run_id\":\"10\",\"workflow\":\".github/workflows/producer.lock.yml\"},\"at\":1,\"id\":\"q_f0bd648b28ba0e66604143328fa8ea7da6301db055895c4deae80c66043106b9\",\"operations\":[{\"depends_on\":[],\"graph_id\":\"default-graph\",\"kind\":\"Work\",\"node_key\":\"lost\",\"payload\":{\"task\":\"Handle the lost shard.\",\"title\":\"Task lost\"},\"pool\":\"default\",\"priority\":3,\"work_id\":\"ff7326476898074c24fe4e2a1b6c4c45d8df964f9d0e2c190866b947ad6fc04c\",\"worker_profile\":\"worker\"}],\"previous\":null,\"request\":{\"id\":\"request:7610a3ac9daf292b39cfecf820df8804720b7903ee725f90914d325d78c229dc\",\"kind\":\"submit\",\"parameters\":{\"work_ids\":[\"ff7326476898074c24fe4e2a1b6c4c45d8df964f9d0e2c190866b947ad6fc04c\"]}},\"version\":6}\n",
+    "policy": {
+      "effect_scope": "owner/repo",
+      "issues": { "label": "wq", "title_prefix": "[wq]" },
+      "pending_limit": 100,
+      "pools": { "default": { "concurrency": 4, "max_attempts": 3 }, "proj": { "concurrency": 2, "max_attempts": 2, "mode": "project" } },
+      "version": 6,
+      "workers": ["worker"]
+    },
+    "steps": [{ "entry": "project_issues", "env": { "GH_AW_JOB_CHECK_RUN_ID": "7", "GH_AW_WORKFLOW_ID": "queue-events", "GITHUB_JOB": "issue_events", "GITHUB_REPOSITORY_ID": "1", "GITHUB_WORKFLOW": "Queue events" }, "now": 1000000 }]
+  },
+  "scope": "issues"
+}

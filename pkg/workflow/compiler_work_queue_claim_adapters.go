@@ -165,21 +165,23 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
 		DownloadPath: constants.TmpGhAwDirSlash, StepName: "Download immutable Claim adapter snapshot",
 	}, c.getActionPin)...)
-	steps = append(steps,
-		"      - name: Prepare isolated Claim adapter context\n",
-		"        id: claim_adapter_context\n",
-		"        env:\n",
-		"          GH_AW_WORK_QUEUE_TOKEN: "+workQueueCLIDefaultToken+"\n",
+	env := []string{
 		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),
 		"          GH_AW_CLAIM_ADAPTER_INDEX: \"0\"\n",
-	)
-	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
 	}
-	steps = append(steps, workQueueStepRun("prepare-claim-adapter")...)
-	return steps
+	if data.EffectiveTools().WorkQueue.HasPolicy() && c.compileState.features.queue.PolicyJSON != "" {
+		env = append(env, workQueuePolicyJSONEnvironment(c.compileState.features.queue.PolicyJSON)...)
+	}
+	return append(steps, workQueueStep{
+		Name:  "Prepare isolated Claim adapter context",
+		ID:    "claim_adapter_context",
+		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Token: workQueueDefaultToken,
+		Env:   env,
+		Step:  "prepare-claim-adapter",
+	}.lines()...)
 }
 
 func workQueuePreparedCustomJobSteps(data *WorkflowData, name string, job *Job) []any {

@@ -154,34 +154,9 @@ function checkAllowedFiles(patchContent, allowedFilePatterns) {
     return { hasDisallowedFiles: false, disallowedFiles: [] };
   }
   const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-  const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p));
+  const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
   const disallowedFiles = allPaths.filter(p => !compiledPatterns.some(re => re.test(p)));
   return { hasDisallowedFiles: disallowedFiles.length > 0, disallowedFiles };
-}
-
-/**
- * Identifies which files in a patch match the given list of excluded-file glob patterns.
- * Matching is done against the full file path (e.g. `.github/workflows/ci.yml`).
- *
- * Glob matching supports `*` (matches any characters except `/`) and `**` (matches
- * any characters including `/`).
- *
- * @param {string} patchContent - The git patch content
- * @param {string[]} excludedFilePatterns - Glob patterns for files to exclude
- * @returns {{ excludedFiles: string[] }}
- */
-function checkExcludedFiles(patchContent, excludedFilePatterns) {
-  if (!excludedFilePatterns || excludedFilePatterns.length === 0) {
-    return { excludedFiles: [] };
-  }
-  const allPaths = extractPathsFromPatch(patchContent);
-  if (allPaths.length === 0) {
-    return { excludedFiles: [] };
-  }
-  const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-  const compiledPatterns = excludedFilePatterns.map(p => globPatternToRegex(p));
-  const excludedFiles = allPaths.filter(p => compiledPatterns.some(re => re.test(p)));
-  return { excludedFiles };
 }
 
 /**
@@ -293,7 +268,7 @@ function checkFileProtectionPostApply(actualFiles, config) {
   const allowedFilePatterns = Array.isArray(config.allowed_files) ? config.allowed_files : [];
   if (allowedFilePatterns.length > 0) {
     const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-    const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p));
+    const compiledPatterns = allowedFilePatterns.map(p => globPatternToRegex(p, { zeroDirectorySegments: true }));
     const disallowed = actualFiles.filter(file => {
       return !compiledPatterns.some(re => re.test(file));
     });
@@ -364,7 +339,6 @@ module.exports = {
   checkForProtectedPaths,
   checkForTopLevelDotFolders,
   checkAllowedFiles,
-  checkExcludedFiles,
   checkFileProtection,
   checkFileProtectionPostApply,
 };

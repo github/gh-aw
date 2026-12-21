@@ -9,7 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 var resolutionLog = logger.New("cli:add_workflow_resolution")
@@ -351,7 +351,7 @@ func resolvePackageOrActionWorkflow(spec, resolvedSpec *WorkflowSpec, fetched *F
 	}
 
 	if spec.IsPackageResourceFile {
-		isProjectFile := filepath.ToSlash(filepath.Clean(spec.DestinationPath)) == workflow.RepoConfigFileName
+		isProjectFile := filepath.ToSlash(filepath.Clean(spec.DestinationPath)) == repoconfig.RepoConfigFileName
 		resolutionLog.Printf("Resolved package resource file: spec=%s, destination=%s, content_size=%d bytes",
 			spec.String(), spec.DestinationPath, len(fetched.Content))
 		return &ResolvedWorkflow{

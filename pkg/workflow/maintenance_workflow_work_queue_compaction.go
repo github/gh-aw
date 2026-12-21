@@ -20,22 +20,24 @@ func buildMaintenanceWorkQueueCompactionJobs(ctx context.Context, opts buildMain
       issues: write
     steps:
 `)
-	writeWorkQueueActionsCheckoutStep(&b, opts.actionMode)
+	writeConditionalActionsCheckoutStep(&b, opts.actionMode, []string{"actions"})
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
-	writeWorkQueueCLISteps(&b, opts.actionMode, generatedWorkQueueCLISetupConfig(ctx, opts.version, opts.actionTag, opts.resolver))
-	b.WriteString(`
-      - name: Reconcile and checkpoint work queue
-        env:
-          GH_AW_WORK_QUEUE_TOKEN: ` + workQueueCLIDefaultToken + "\n")
+	var env []string
 	if opts.workQueuePolicy != "" {
-		b.WriteString(`          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "agentics-maintenance"
-`)
-		for _, line := range workQueuePolicyJSONEnvironment(opts.workQueuePolicy) {
-			b.WriteString(line)
-		}
+		env = append(env,
+			"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
+			"          GH_AW_WORKFLOW_ID: \"agentics-maintenance\"\n",
+		)
+		env = append(env, workQueuePolicyJSONEnvironment(opts.workQueuePolicy)...)
 	}
-	b.WriteString(strings.Join(workQueueStepRun("maintain", "--project-issues"), ""))
+	b.WriteString(strings.Join(workQueueStep{
+		Name:    "Reconcile and checkpoint work queue",
+		Uses:    getCachedActionPinFromResolver("actions/github-script", opts.resolver),
+		Token:   workQueueDefaultToken,
+		Env:     env,
+		Step:    "maintain",
+		Options: "{ projectIssues: true }",
+	}.lines(), ""))
 	return b.String()
 }
 

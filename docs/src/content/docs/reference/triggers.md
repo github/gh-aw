@@ -317,6 +317,8 @@ Non-stacked PRs and non-`pull_request`/`pull_request_review` events are unaffect
 
 The triggers `issue_comment:`, `pull_request_review_comment:`, and `discussion_comment:` activate workflows when comments are created or edited.
 
+When checkout and contents read access are available, `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and slash commands enable pull request checkout instructions. In trial mode, `issues` and `issue_comment` add a required `issue_number` input for manual runs. Mentioning an event in an input name, description, or YAML comment does not enable either behavior.
+
 Note that `issue_comment` events also fire for comments on pull requests (GitHub models PR comments as issue comments). When a comment is on a pull request, the coding agent has access to both the PR branch and the default branch.
 
 ```yaml wrap
