@@ -69,7 +69,7 @@ type (
 	EngineNetworkDefinition      = model.EngineNetworkDefinition
 	EnginePythonRequirement      = model.EnginePythonRequirement
 	EngineInstallationDefinition = model.EngineInstallationDefinition
-	EngineConfigFileDefinition   = engine.EngineConfigFileDefinition
+	EngineConfigFileDefinition   = model.EngineConfigFileDefinition
 	EngineExecutionDefinition    = model.EngineExecutionDefinition
 	EngineMCPDefinition          = model.EngineMCPDefinition
 	EngineBehaviorDefinition     = model.EngineBehaviorDefinition
