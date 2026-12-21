@@ -1,0 +1,5 @@
+CRLF smoke test for multi-PR workflow
+Run ID: 50772791163
+Created at: Mon Dec 21 09:48:05 UTC 2026
+PR: 2 of 2
+Line ending: CRLF (Windows-style \r\n)
