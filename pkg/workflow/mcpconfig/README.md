@@ -1,7 +1,7 @@
 # Custom MCP server settings
 
 Keep both readers here so contributors can test server settings without importing
-the workflow compiler. They serve different consumers:
+the workflow compiler, assembled model or workflow features. They serve different consumers:
 
 - Use `ReadDeclaration` for discovery and inspection, or `DecodeInventory` for
   a resolved server map. Preserve extensions and authored commands, even for
@@ -10,6 +10,11 @@ the workflow compiler. They serve different consumers:
   It checks supported properties, infers HTTP from a URL and turns `npx` into a
   container entrypoint with the original arguments. Never write this result back
   into the declaration.
+
+`model.MCPServerConfig` and `workflow.MCPServerConfig` remain aliases, so callers
+need no conversions. Go reflection now reports `types.MCPServerConfig` from
+`github.com/github/gh-aw/pkg/types` instead of `model.MCPServerConfig` from
+`github.com/github/gh-aw/pkg/workflow/model`.
 
 ## Validation
 

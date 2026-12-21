@@ -557,26 +557,8 @@ type CommentMemoryToolConfig struct {
 	Raw any `yaml:"-"`
 }
 
-// MCPServerConfig represents the configuration for a custom MCP server.
-// It embeds BaseMCPServerConfig for common fields and adds workflow-specific fields.
-// This provides partial type safety for common MCP configuration fields
-// while maintaining flexibility for truly dynamic configurations.
-type MCPServerConfig struct {
-	types.BaseMCPServerConfig
-
-	// Workflow-specific fields
-	Mode     string   `yaml:"mode,omitempty"`     // MCP server mode (stdio, http, remote, local)
-	Toolsets []string `yaml:"toolsets,omitempty"` // Toolsets to enable
-
-	// Guard policies for access control at the MCP gateway level
-	// This is a general field that can hold server-specific policy configurations
-	// For GitHub: policies are represented via GitHubAllowOnlyPolicy on GitHubToolConfig
-	// For Jira/WorkIQ: define similar server-specific policy types
-	GuardPolicies map[string]any `yaml:"guard-policies,omitempty"`
-
-	// For truly dynamic configuration (server-specific fields not covered above)
-	CustomFields map[string]any `yaml:",inline"`
-}
+// MCPServerConfig preserves the model name for the shared custom MCP declaration.
+type MCPServerConfig = types.MCPServerConfig
 
 // HasTool checks if a tool is present in the configuration
 func (t *Tools) HasTool(name string) bool {
