@@ -1,7 +1,8 @@
 # ADR-90963: Separate engine settings from the assembled workflow
 
 **Date**: 2026-12-21
-**Status**: Draft
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **PR**: [#90963](https://github.com/github/gh-aw/pull/90963)
 **Linked issue**: [#90957](https://github.com/github/gh-aw/issues/90957)
 
@@ -28,7 +29,7 @@ Move the engine settings types and constants into a new package, `pkg/workflow/m
 - `pkg/workflow/model` and `pkg/workflow` keep type aliases and constants for the moved names, so existing Go source compiles unchanged.
 - The package comment in `pkg/workflow/model/engine/engine.go` records ownership: the package holds settings shared by the authored engine decoder and the resolved workflow.
 
-Reason: separating the settings from the assembled model lets the reader depend only on the settings, which is the driver stated in #90957.
+The decoder still owns authored input. Engine definitions, capabilities and the resolved workflow remain in `pkg/workflow/model`.
 
 ## Alternatives Considered
 
@@ -46,6 +47,7 @@ Reason: separating the settings from the assembled model lets the reader depend 
 
 **Negative**
 
-- Go reflection and `%T` report `pkg/workflow/model/engine` as the defining package of the moved types. Code that compares package paths or type names will see the new path, as the package comment notes.
-- Alias layers in `pkg/workflow/model` and `pkg/workflow` add indirection. Two packages now sit under `pkg/workflow/model/`, which may make ownership less obvious to new contributors.
-- Not verified from the diff: the issue asks for documentation of who owns engine settings. The only ownership documentation visible in this PR is the package comment in `engine.go`. Any separate docs page is not part of the 18 changed files.
+- Reflection reports the new defining package for the moved types. For example, `%T` prints `engine.EngineConfig` instead of `model.EngineConfig`.
+- Go callers following an alias must navigate to the new package to find the definition.
+
+Drafted by the Design Decision Gate and reviewed by the PR author.
