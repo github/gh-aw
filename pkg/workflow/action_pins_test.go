@@ -619,6 +619,17 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	}
 }
 
+func TestApplyActionPinToTypedStep_ParallelPinErrorIncludesChildIndex(t *testing.T) {
+	step := &WorkflowStep{
+		Parallel: []*WorkflowStep{
+			{Uses: "gh-aw-test/unversioned-action"},
+		},
+	}
+
+	_, err := applyActionPinToTypedStep(step, &WorkflowData{})
+	require.EqualError(t, err, `parallel: step 0: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`)
+}
+
 // TestGetActionPinWithData_SemverPreference tests that getActionPinWithData
 // resolves actions using the exact version tag specified, and only falls back
 // to compatible versions when the exact tag doesn't exist in hardcoded pins

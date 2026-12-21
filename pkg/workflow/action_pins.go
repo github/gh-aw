@@ -686,7 +686,7 @@ func (c *compilation) applyActionPinToTypedStep(step *WorkflowStep, data *Workfl
 
 func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, pins actionPinServices) (*WorkflowStep, error) {
 	if step != nil && len(step.Parallel) > 0 {
-		children, err := applyActionPinsToTypedStepsWithPins(step.Parallel, data, pins)
+		children, err := applyActionPinsToParallelTypedStepsWithPins(step.Parallel, data, pins)
 		if err != nil {
 			return nil, fmt.Errorf("parallel: %w", err)
 		}
@@ -776,6 +776,26 @@ func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowDa
 }
 
 func applyActionPinsToTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
+	if steps == nil {
+		return nil, nil
+	}
+
+	result := make([]*WorkflowStep, 0, len(steps))
+	for _, step := range steps {
+		if step == nil {
+			result = append(result, nil)
+			continue
+		}
+		pinned, err := applyActionPinToTypedStepWithPins(step, data, pins)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, pinned)
+	}
+	return result, nil
+}
+
+func applyActionPinsToParallelTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
 	if steps == nil {
 		return nil, nil
 	}
