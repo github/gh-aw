@@ -2153,6 +2153,7 @@ function appendSafeOutputLine(appendFileSync, safeOutputsPath, payload) {
 
 /**
  * Check the launch location for an executable without changing the command passed to spawn.
+ * Framework POSIX steps on windows-latest run in Ubuntu WSL, so lookup there uses POSIX semantics.
  * @param {string} command
  * @param {string} cwd
  * @param {NodeJS.ProcessEnv} env
