@@ -235,24 +235,12 @@ func (e *ClaudeEngine) prepareExecution(workflowData *EngineRun, logFile string,
 	// Build the full command based on whether firewall is enabled
 	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
-	// Generate the step for Claude CLI execution
-	var stepLines []string
-	stepLines = append(stepLines, "      - name: Execute Claude Code CLI")
-	stepLines = append(stepLines, "        id: agentic_execution")
-
-	// Add allowed tools comment before the run section.
-	// Reuse the already-computed allowedTools string (computed earlier for --allowed-tools flag)
-	// to avoid redundant allocations from calling computeAllowedClaudeToolsStringWithDynamicWorkflows twice.
-	if allowedToolsComment := e.generateAllowedToolsComment(allowedTools, "        "); allowedToolsComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(allowedToolsComment, "\n"), "\n") {
-			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))
-		}
+	comment := e.generateAllowedToolsComment(allowedTools, "        ")
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute Claude Code CLI", comment),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
 	}
-
-	// Add timeout at step level (GitHub Actions standard)
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-
-	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: e.executionBindings(workflowData, pins)}
 }
 
 func (e *ClaudeEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string {

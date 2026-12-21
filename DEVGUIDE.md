@@ -1057,6 +1057,14 @@ must leave the agent marked as not started, even if its script mentions
 `id: agentic_execution`. Public `GetExecutionSteps` uses `steps(nil)` to
 render without main-job additions.
 
+Use `executionHeader` for the launch name, tool comment and step timeout.
+For example, a 20-minute AWF budget can give the step 22 minutes for
+cleanup. Test that shared rule in `TestAWFStepAndJobTimeoutHeadroom`.
+Pass the engine's bindings and approved names to `filteredExecutionEnv`
+so gateway and CLI proxy bindings are added only after filtering.
+Provider arguments stay in the engine: test Claude's extra CLI arguments
+in `TestClaudeEngineArgsInjection`.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation
