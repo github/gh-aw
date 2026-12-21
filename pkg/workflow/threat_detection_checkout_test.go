@@ -102,6 +102,17 @@ func detectionReviewSteps(t *testing.T, content string) []map[string]any {
 	return document.Steps
 }
 
+func TestDetectionCheckoutIgnoresStepLabelsInSparsePatterns(t *testing.T) {
+	const pattern = "name: Clear partial clone markers"
+	checkout, err := parseDetectionAuthoredCheckout(map[string]any{"sparse-checkout": pattern})
+	require.NoError(t, err)
+	steps := NewCompiler().buildStaticDetectionCheckoutSteps(*checkout.entry, *checkout, "snapshot")
+	require.Len(t, steps, 2)
+	require.Contains(t, steps[0], "uses: actions/checkout@")
+	require.Contains(t, steps[0], pattern)
+	require.Contains(t, steps[1], "restoreRefs(")
+}
+
 func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	depth := 12
 	data := &WorkflowData{

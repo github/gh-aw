@@ -1076,6 +1076,13 @@ in `TestClaudeEngineArgsInjection`.
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 
+Ordinary checkout and static threat detection share `renderCheckoutAction`,
+not a list of rendered steps. Add ordinary operations such as extra fetches
+in `renderCheckoutStepLines`. Detection uses the validated repository, path
+and recorded commit, then restores recorded refs and clears sparse markers
+in `restoreRefs`. It verifies credentials even after failure. Choose labels
+at the call site; never filter generated YAML by step name.
+
 For inline sub-agents the compiler supplies effective roles, provider and
 alias matches, runtime capabilities and image availability for each run.
 `pkg/workflow/subagentrouting` reserves explicit slots first, then admits
