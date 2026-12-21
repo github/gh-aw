@@ -153,6 +153,41 @@ const harnessChildEnv = {
   GH_AW_SKIP_REFLECT: "true",
 };
 
+describe.skipIf(process.platform === "win32")("Copilot command pre-flight", () => {
+  it.each([
+    ["copilot", 0, "command is accessible and executable"],
+    ["absent-copilot", 1, "command not found"],
+    ["./missing-copilot", 1, "command not found"],
+    ["./blocked-copilot", 1, "command exists but is not executable"],
+  ])("diagnoses %s using the child launch location", (command, exitCode, diagnostic) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-command-"));
+    try {
+      const cwd = path.join(directory, "workspace");
+      const bin = path.join(directory, "bin");
+      fs.mkdirSync(cwd);
+      fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "copilot"), "#!/bin/sh\nprintf 'stub copilot launched\\n'\n", { mode: 0o755 });
+      fs.writeFileSync(path.join(cwd, "copilot"), "", { mode: 0o644 });
+      fs.writeFileSync(path.join(cwd, "blocked-copilot"), "", { mode: 0o644 });
+      const result = spawnProcessSync(process.execPath, [require.resolve("./copilot_harness.cjs"), command, "--prompt", "test"], {
+        cwd: directory,
+        env: { ...harnessChildEnv, PATH: [".", "../bin"].join(path.delimiter), GITHUB_WORKSPACE: cwd, GH_AW_ENGINE_CWD: cwd, GH_AW_TMP_DIR: directory, GH_AW_PHASE: "detection" },
+        encoding: "utf8",
+        timeout: 10000,
+      });
+
+      expect(result.status, result.stderr).toBe(exitCode);
+      expect(result.stderr).toContain(`pre-flight: ${diagnostic}: ${command}`);
+      if (exitCode === 0) {
+        expect(result.stdout).toContain("stub copilot launched");
+        expect(result.stderr).not.toContain("pre-flight: command not found");
+      }
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("native Copilot model effort suffix", () => {
   it.each([
     ["gpt-6-luna?effort=high", ["--prompt", "test"], "gpt-6-luna", ["--prompt", "test", "--reasoning-effort", "high"]],

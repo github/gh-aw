@@ -2152,26 +2152,31 @@ function appendSafeOutputLine(appendFileSync, safeOutputsPath, payload) {
 }
 
 /**
- * Check whether a command path is accessible and executable, logging the result.
- * Returns true if the command is usable, false otherwise.
- * @param {string} command - Absolute or relative path to the executable
- * @returns {Promise<boolean>}
+ * Check the launch location for an executable without changing the command passed to spawn.
+ * @param {string} command
+ * @param {string} cwd
+ * @param {NodeJS.ProcessEnv} env
  */
-async function checkCommandAccessible(command) {
-  try {
-    await fs.promises.access(command, fs.constants.F_OK);
-  } catch {
-    log(`pre-flight: command not found: ${command} (F_OK check failed — binary does not exist at this path)`);
-    return false;
-  }
-  try {
-    await fs.promises.access(command, fs.constants.X_OK);
+async function checkCommandAccessible(command, cwd, env) {
+  const explicitPath = path.isAbsolute(command) || command.includes("/") || command.includes(path.sep);
+  const candidates = explicitPath ? [command] : (env.PATH ?? "/usr/bin:/bin").split(path.delimiter).map(dir => (dir ? `${dir}${path.sep}${command}` : command));
+  let found = false;
+  for (const candidate of candidates) {
+    const location = path.isAbsolute(candidate) ? candidate : `${cwd}${path.sep}${candidate}`;
+    const stat = await fs.promises.stat(location).catch(() => undefined);
+    if (!stat) continue;
+    found = true;
+    if (!stat.isFile()) continue;
+    try {
+      await fs.promises.access(location, fs.constants.X_OK);
+    } catch {
+      continue;
+    }
     log(`pre-flight: command is accessible and executable: ${command}`);
-    return true;
-  } catch {
-    log(`pre-flight: command exists but is not executable: ${command} (X_OK check failed — permission denied)`);
-    return false;
+    return;
   }
+  const searched = explicitPath ? "at this path" : "on PATH";
+  log(found ? `pre-flight: command exists but is not executable: ${command} (${searched})` : `pre-flight: command not found: ${command} (${searched})`);
 }
 
 /**
@@ -2331,8 +2336,6 @@ async function main() {
   if (!harness) return;
   const { command, args, safeOutputsPath, softTimeoutGuard } = harness;
   const { maxRetries } = harness.retryConfig;
-
-  await checkCommandAccessible(command);
 
   // Build SDK env additions. When COPILOT_SDK_URI is set the harness will start a separate
   // headless Copilot CLI sidecar and this helper merges COPILOT_SDK_URI into the child
@@ -2686,6 +2689,7 @@ async function main() {
   // The SDK driver records model-selection evidence against the requested model (`auto` when routed).
   if (copilotSDKMode) sdkChildEnv.GH_AW_COPILOT_CONFIGURED_MODEL = selectionConfiguredModel;
   const childEnv = Object.keys(sdkChildEnv).length > 0 ? buildCopilotEngineChildEnv(process.env, sdkChildEnv) : undefined;
+  await checkCommandAccessible(command, process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_WORKSPACE || process.cwd(), childEnv ?? process.env);
 
   let lastExitCode = 1;
   let lastHasOutput = false;
