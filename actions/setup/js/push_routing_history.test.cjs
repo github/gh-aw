@@ -529,11 +529,12 @@ describe("push_routing_history saves", () => {
     const result = { type: "eval.result", data: { id: "routing_environment", answer: "YES", runId: run.id, observations }, provenance: { component: "eval", phase: "evals" } };
     const evidence = (...events) => extractSessionEvidence([{ type: "routing.observation", data: { outcome: "failure" }, provenance: { component: "collector", phase: "conclusion" } }, ...events], { run, warn: global.core.warning });
     expect(evidence(result).observations).toEqual(observations);
-    expect(evidence({ ...result, data: { ...result.data, runId: "9002" } })).not.toHaveProperty("observations");
-    expect(evidence({ type: "workflow.info", data: { runId: run.id, runAttempt: 2 }, provenance: { component: "workflow", phase: "activation" } }, result)).not.toHaveProperty("observations");
-    const legacy = evidence(result, { ...result, data: { ...result.data, observations: undefined } });
-    expect(legacy.environment).toBe("YES");
-    expect(legacy).not.toHaveProperty("observations");
+    const otherAttempt = { type: "workflow.info", data: { runId: run.id, runAttempt: 2 }, provenance: { component: "workflow", phase: "activation" } };
+    const legacy = { ...result, data: { ...result.data, observations: undefined } };
+    for (const saved of [evidence({ ...result, data: { ...result.data, runId: "9002" } }), evidence(otherAttempt, result), evidence(result, otherAttempt), evidence(result, legacy)]) {
+      expect(saved).not.toHaveProperty("observations");
+      expect(saved).toMatchObject({ environment: "YES", observation: { outcome: "failure" } });
+    }
   });
 
   it("creates the branch on the first write and records the run", async () => {

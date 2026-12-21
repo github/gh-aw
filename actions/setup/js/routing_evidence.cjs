@@ -98,23 +98,21 @@ function hasConfirmedThreat(events) {
 
 /** @param {unknown[]} events @param {{id: string, attempt: number}} [run] */
 function routingJudgeAnswers(events, run) {
+  // The collector checks attempts before emitting eval.result. Only workflow.info retains
+  // the attempt, and a conflict must suppress diagnostics without changing the grade.
+  const matchingSession =
+    run &&
+    events.every(event => {
+      if (!isRecord(event) || event.type !== "workflow.info" || event.provenance?.component !== "workflow") return true;
+      return String(event.data?.runId) === run.id && String(event.data?.runAttempt) === String(run.attempt);
+    });
   /** @type {Map<string, {answer: string, observations?: Record<string, string>}>} */
   const answers = new Map();
   for (const event of events) {
-    if (!isRecord(event)) continue;
-    // The collector checks attempts before emitting eval.result; only workflow.info retains the attempt.
-    if (run && event.type === "workflow.info" && event.provenance?.component === "workflow") {
-      const { runId, runAttempt } = event.data ?? {};
-      if ((runId != null && String(runId) !== run.id) || (runAttempt != null && String(runAttempt) !== String(run.attempt))) {
-        answers.clear();
-        return answers;
-      }
-    }
-    if (event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
     const { id, answer, runId, observations } = event.data ?? {};
     if (!ROUTING_JUDGE_IDS.includes(id) || !["YES", "NO", "UNKNOWN"].includes(answer)) continue;
-    if (run && runId != null && String(runId) !== run.id) continue;
-    answers.set(id, { answer, observations: runId != null ? routingJudgeObservations(id, observations) : undefined });
+    answers.set(id, { answer, observations: matchingSession && String(runId) === run.id ? routingJudgeObservations(id, observations) : undefined });
   }
   return answers;
 }
