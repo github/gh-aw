@@ -40,6 +40,7 @@ type preparedAgent struct {
 	data             *WorkflowData
 	engine           CodingAgentEngine
 	durablePlan      *DurableExecutionPlan
+	inlineRouting    *inlineRouting
 	safeOutputInputs map[string]string
 	afterAgent       agentSteps
 	afterGatewayStop agentSteps

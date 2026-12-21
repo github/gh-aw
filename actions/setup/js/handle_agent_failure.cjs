@@ -551,7 +551,7 @@ const ROUTING_JUDGE_FAILURE_NOTES = Object.freeze({
 /** @param {unknown[]} events @param {string} [agentConclusion] @returns {ReportBlock[]} */
 function buildAdaptiveRoutingContext(events, agentConclusion = "") {
   if (agentConclusion !== "failure") return [];
-  const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID);
+  const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID)?.answer;
   const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
   if (!sentence) return [];
   return [{ type: "alert", kind: "NOTE", children: [{ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false }], agentTainted: false }];

@@ -165,6 +165,10 @@ gh aw routing status issue-triage
 gh aw routing status issue-triage --json --since 2026-12-01T00:00:00Z
 ```
 
+The routing history step summary and `runs.jsonl` show the nine observations alongside the run's quality or environment answer when available. For example, an outage can leave both `progress: YES` and `gap: YES` on a run excused by `environment: YES`. Neither observation changes the verdict.
+
+Text status counts each recorded answer in the last 20 runs. For example, `progress YES 2, NO 1` means three runs reported progress answers. The other 17 have no answer, not `NO`. An explicit `UNKNOWN` or `UNAVAILABLE` counts separately. JSON includes the optional `observations` map on both `recent.lines` and `window.records`. `--since` filters the window, not the recent counts.
+
 In `--json` output, `gh aw routing status <workflow> --json` exports top-level `mode` (`live`, `observe`, or empty), `unexplained_paused`, `save_coverage_pending`, `latest_selection_reason`, and a `window` object covering the current generation above `reset_after_run` (or runs recorded at or after `--since` when specified). Because history timestamps reflect save time on the history branch, `--since` is a coarse filter; callers that need strict executing-revision isolation after a tier-only edit still verify each run's revision separately.
 
 If a run in the current generation above `reset_after_run` has an invalid or missing save timestamp, `--since` reports an error rather than returning incomplete totals. Omit `--since` to inspect the unfiltered history.

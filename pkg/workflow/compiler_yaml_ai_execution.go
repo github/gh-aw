@@ -86,6 +86,7 @@ func (c *compilation) generateEngineExecutionSteps(engines engineBinding, yaml *
 		}
 	} else {
 		pins := c.pinServicesFor(engines)
+		pins.inlineRouting = agent.inlineRouting
 		run := newMainEngineRun(data, pins, agent.safeOutputInputs)
 		main := newMainLaunch(data)
 		if p, ok := engine.(actionPinExecEngine); ok {
@@ -432,6 +433,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
+	routing := bindInlineRouting(engineSettings(data), engine.GetID(), pins.effectiveCache())
 	var plan *DurableExecutionPlan
 	if data.Engine != nil && data.Engine.Durable != nil {
 		// The durable plan historically precedes MCP setup, so its cached execution
@@ -441,6 +443,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 			return nil, domainErr
 		}
 		durablePins := pins
+		durablePins.inlineRouting = &routing
 		durablePins.allowedDomains = &durableDomains
 		plan, err = validatedDurablePlan(engine, data, durablePins)
 		if err != nil {
@@ -510,7 +513,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		c.generateRestoreInlineSubAgentsStep(in.engineBinding, yaml, data)
+		generateRestoreInlineSubAgentsStep(in.engineBinding, yaml, data, routing)
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
@@ -545,7 +548,8 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 
 	return &preparedAgent{
 		data: data, engine: engine, durablePlan: plan, safeOutputInputs: inputs,
-		afterAgent: nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
+		inlineRouting: &routing,
+		afterAgent:    nvx.afterAgent, afterGatewayStop: lsp.afterGatewayStop,
 	}, nil
 }
 
