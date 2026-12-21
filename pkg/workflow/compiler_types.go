@@ -175,6 +175,7 @@ type compileState struct {
 	features                featureBindings
 	policy                  compilePolicy // effective host compilation policy bound for this compile run
 	jobEnv                  *workflowEnvView
+	connectorRoutes         map[string]connectorJobRoutes
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
