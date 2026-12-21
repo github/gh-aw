@@ -94,8 +94,8 @@ async function sendSessionLogs({ sessionPath = "/tmp/gh-aw/usage/aw_session.json
     const exporterMasks = [...getOTLPSecretValues(), ...endpoints.map(endpoint => endpoint.url)];
     const redacted = serializeSessionArtifact(events, exporterMasks);
     const observedTimeUnixNano = otlp.toNanoString(Date.now());
+    // Buffered events belong to the workflow trace, not the conclusion setup span.
     const traceId = process.env.GITHUB_AW_OTEL_TRACE_ID || "";
-    const spanId = process.env.GITHUB_AW_OTEL_PARENT_SPAN_ID || "";
     const retainedEvents = [...iterateJsonl(redacted, { strict: true })].map(removeRunIdentity);
     const logRecords = retainedEvents.map(event => {
       const timeUnixNano = eventTimeUnixNano(event);
@@ -104,7 +104,7 @@ async function sendSessionLogs({ sessionPath = "/tmp/gh-aw/usage/aw_session.json
         observedTimeUnixNano,
         severityNumber: 9,
         severityText: "INFO",
-        ...(otlp.isValidTraceId(traceId) ? { traceId, ...(otlp.isValidSpanId(spanId) ? { spanId } : {}) } : {}),
+        ...(otlp.isValidTraceId(traceId) ? { traceId } : {}),
         body: anyValue(event),
         attributes: [
           otlp.buildAttr("gh-aw.session.event_type", event.type),

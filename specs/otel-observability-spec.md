@@ -1,7 +1,7 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.12.1
+version: 0.13.1
 status: Working Draft
 date: 2026-12-21
 last_updated: 2026-12-21
@@ -11,11 +11,11 @@ editors:
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.12.1
+**Version**: 0.13.1
 **Status**: Working Draft  
 **Publication Date**: December 21, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.12.0
+**Previous Version**: 0.13.0
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -28,13 +28,13 @@ This specification defines the compatibility-first OpenTelemetry observability c
 
 This document is a **Working Draft** maintained by the GitHub `gh-aw` Team. It may be changed, replaced, or made obsolete by subsequent versions.
 
-Version 0.11.1 clarifies endpoint normalization and serialization semantics for omitted versus explicitly empty `metrics-url` values, including imported endpoints. Version 0.11.0 renamed the routing-learning attributes introduced in version 0.10.0 to adaptive routing attributes and removed the mode attribute. Model-selection provenance and the span, mirror, metrics, and privacy contracts are unchanged. Version 0.9.0 added model-routing observation attributes to conclusion spans, and version 0.8.0 added the explicit `observability.otlp: false` opt-out and GenAI semantic-convention alignment.
+Version 0.13.1 clarifies gateway resource-attribute inheritance and explicit overrides. Version 0.13.0 clarifies compact unified session-log correlation: valid records MUST carry the workflow trace ID and MUST omit the span ID because buffered events may predate the conclusion setup span. Earlier version 0.12.0 introduced the GenAI default-mode change. Endpoint, serialization, span, metrics, mirror, and privacy contracts remain unchanged except where this version explicitly states otherwise.
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.12.1 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.13.1 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.12.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.13.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -1070,9 +1070,11 @@ Full session artifacts MUST remain unchanged.
 
 Each retained event MUST be an OTLP structured log body under instrumentation
 scope `gh-aw.session`, with `gh-aw.session.event_type` as a log attribute.
-Valid current trace/span IDs SHOULD be included. Export MUST use the existing
-endpoint list and isolated per-endpoint headers, posting to `/v1/logs` instead
-of `/v1/traces`. A trailing signal path MUST be replaced, not duplicated.
+Records MUST include the workflow trace ID when valid and MUST omit the span
+ID. Buffered events are correlated with the workflow trace, not the conclusion
+setup span. Export MUST use the existing endpoint list and isolated per-endpoint
+headers, posting to `/v1/logs` instead of `/v1/traces`. A trailing signal path
+MUST be replaced, not duplicated.
 
 The serialized UTF-8 JSON request MUST NOT exceed `GH_AW_OTLP_LOGS_MAX_BYTES`
 per endpoint. Whole low-priority records MUST be omitted to meet the limit,
@@ -1470,11 +1472,6 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ## 19. Change Log
 
-### Version 0.12.1 (Working Draft, December 21, 2026)
-
-- **Clarified**: MCP gateway OTLP setup inherits `OTEL_RESOURCE_ATTRIBUTES` from the trusted workflow runtime when OTLP is enabled, while an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value takes precedence; duplicate forwarding is prohibited (§6.1, §6.5, §8.1).
-- **Added**: T-OT-024 coverage for inherited resource attributes, explicit gateway overrides, OTLP opt-out, duplicate suppression, and preservation of gateway `service.name` behavior (§17.1.2).
-
 ### Unreleased
 
 - **Breaking**: GenAI mode is the default (§6.7). Built-in agent spans are `invoke_agent <gen_ai.agent.name>` (`INTERNAL`, sibling of the conclusion span), `gen_ai.usage.input_tokens` includes cache tokens, scope `schemaUrl` is set, and compatibility-only names and metrics are no longer emitted unless `OTEL_SEMCONV_STABILITY_OPT_IN` contains `gen_ai_compat`. `gen_ai_v1` and `gen_ai_latest_experimental` remain accepted; `gen_ai_latest_experimental` was previously ignored, so workflows that set only that value also change. Supersedes the version 0.8.0 default-change schedule, including its precondition that semantic-conventions-genai publish a release (§18.1 still pins a commit). §2.3 records this as the only exception to the additive rule, and sections now name GenAI mode and compatibility mode instead of "with/without the opt-in".
@@ -1485,6 +1482,18 @@ which has no release tag, and semantic-conventions v1.45.0.
 - **Added**: Backend service correlation through W3C `traceparent`, header-safe job baggage using `cicd.pipeline.task.name`, and JSON `job_id` (§7.7.1), with endpoint coverage and trust-boundary requirements.
 - **Added**: Additive, data-minimized `server.address` attribution for Copilot BYOK setup and conclusion spans (§10.3), with compiler propagation through `GH_AW_INFO_GENAI_ENDPOINT` and runtime normalization that excludes credentials, ports, paths, queries, fragments, invalid values, and unresolved expressions.
 - **Clarified**: Outbound `traceparent` and `tracestate` forwarding to Copilot BYOK endpoints remains out of scope pending `github/gh-aw-firewall` support.
+
+### Version 0.13.1 (Working Draft, December 21, 2026)
+
+- **Clarified**: MCP gateway OTLP setup inherits `OTEL_RESOURCE_ATTRIBUTES` from the trusted workflow runtime when OTLP is enabled, while an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value takes precedence; duplicate forwarding is prohibited (§6.1, §6.5, §8.1).
+- **Added**: T-OT-024 coverage for inherited resource attributes, explicit gateway overrides, OTLP opt-out, duplicate suppression, and preservation of gateway `service.name` behavior (§17.1.2).
+
+### Version 0.13.0 (Working Draft, December 21, 2026)
+
+- **Changed (Normative)**: Compact unified session-log records MUST include the
+  workflow trace ID when valid and MUST omit the span ID. Buffered events are
+  correlated with the workflow trace rather than the conclusion setup span,
+  because some events can predate that span (§12.5).
 
 ### Version 0.11.1 (Working Draft, December 14, 2026)
 

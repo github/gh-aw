@@ -765,9 +765,13 @@ export interface GraderResultData extends GraderMeasurementData {
   results?: GraderMeasurementData[];
 }
 
+export type RoutingObservationName = "access" | "prereq" | "policy" | "delivery" | "recovered" | "gap" | "progress" | "limit" | "noop";
+export type RoutingObservationAnswer = "YES" | "NO" | "UNKNOWN" | "UNAVAILABLE";
+
 export interface EvalResultData {
   id?: JsonValue;
   answer?: JsonValue;
+  observations?: Record<RoutingObservationName, RoutingObservationAnswer>;
   model?: JsonValue;
   error?: JsonValue;
   runId?: JsonValue;
