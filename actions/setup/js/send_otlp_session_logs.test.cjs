@@ -8,7 +8,7 @@ const { encodeOTLPLogsRequest } = require("./otlp_protobuf.cjs");
 const { serializeSessionArtifact } = require("./session_artifact.cjs");
 const nativeFetch = globalThis.fetch;
 const traceId = "0123456789abcdef0123456789abcdef";
-const spanId = "0123456789abcdef";
+const setupSpanId = "fedcba9876543210";
 const decode = value => {
   if (value.kvlistValue) return Object.fromEntries(value.kvlistValue.values.map(entry => [entry.key, decode(entry.value)]));
   if (value.arrayValue) return value.arrayValue.values.map(decode);
@@ -36,7 +36,7 @@ describe("compact unified session OTLP logs", () => {
     vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://collector.example/otlp", headers: "Authorization=Bearer%20private-credential" }]));
     vi.stubEnv("GH_AW_OTLP_IF_MISSING", "ignore");
     vi.stubEnv("GITHUB_AW_OTEL_TRACE_ID", traceId);
-    vi.stubEnv("GITHUB_AW_OTEL_PARENT_SPAN_ID", spanId);
+    vi.stubEnv("GITHUB_AW_OTEL_PARENT_SPAN_ID", setupSpanId);
     fs.writeFileSync(sessionPath, JSON.stringify({ type: "session.format", data: { version: 1 } }) + "\n");
   });
   afterEach(() => {
@@ -82,7 +82,7 @@ describe("compact unified session OTLP logs", () => {
     write([source]);
     const original = fs.readFileSync(sessionPath, "utf8");
     await sendSessionLogs({ sessionPath });
-    expect(records()[0]).toMatchObject({ timeUnixNano: expected, observedTimeUnixNano: "1800000000000000000", traceId, spanId });
+    expect(records()[0]).toMatchObject({ timeUnixNano: expected, observedTimeUnixNano: "1800000000000000000", traceId });
     expect(decode(records()[0].body)).toEqual(source);
     expect(payload().resourceLogs[0].resource.attributes).toContainEqual({ key: "gh-aw.session.untimed_events", value: { intValue: 0 } });
     expect(fs.readFileSync(sessionPath, "utf8")).toBe(original);
@@ -167,7 +167,7 @@ describe("compact unified session OTLP logs", () => {
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer private-credential" });
     expect(fetchMock.mock.calls[0][1].body).not.toContain("PRIVATE");
     expect(records()).toHaveLength(4);
-    expect(records()[2]).toMatchObject({ traceId, spanId, severityNumber: 9, observedTimeUnixNano: expect.stringMatching(/^[0-9]+$/) });
+    expect(records()[2]).toMatchObject({ traceId, severityNumber: 9, observedTimeUnixNano: expect.stringMatching(/^[0-9]+$/) });
     expect(decode(records()[2].body)).toEqual({ type: "session.result", data: { numTurns: 0, usage: { inputTokens: 10, inputTokensIncludeCache: false } }, provenance: { component: "agent" } });
     const attributes = Object.fromEntries(payload().resourceLogs[0].resource.attributes.map(entry => [entry.key, decode(entry.value)]));
     expect(attributes).toMatchObject({ "service.name": "gh-aw", "gh-aw.session.included_events": 4, "gh-aw.session.omitted_events": 2, "gh-aw.session.truncated": false });
@@ -489,7 +489,12 @@ describe("compact unified session OTLP logs", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["http/json", "http/protobuf"])("delivers bounded OTLP %s to a real local logs collector", async protocol => {
+  it.each([
+    { protocol: "http/json", validTrace: true },
+    { protocol: "http/json", validTrace: false },
+    { protocol: "http/protobuf", validTrace: true },
+    { protocol: "http/protobuf", validTrace: false },
+  ])("delivers buffered events over $protocol with trace context only when valid ($validTrace)", async ({ protocol, validTrace }) => {
     let received;
     const server = http.createServer((request, response) => {
       const chunks = [];
@@ -503,15 +508,25 @@ describe("compact unified session OTLP logs", () => {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     try {
       write([
-        { type: "session.result", timestamp: "2026-10-20T19:00:00.123456789Z", data: { numTurns: 0 } },
+        { type: "session.result", timestamp: "2026-10-20T19:00:00.123456789Z", data: { numTurns: 0, sessionId: "PRIVATE_SESSION" } },
         { type: "session.format", data: { version: 1 } },
       ]);
       vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: `http://127.0.0.1:${server.address().port}`, headers: "x-api-key=local-test" }]));
       vi.stubEnv("GH_AW_OTLP_LOGS_MAX_BYTES", "2048");
-      vi.spyOn(Date, "now").mockReturnValue(1700000000000);
+      vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "gh-aw.run.id=PRIVATE_RESOURCE_ATTRIBUTE");
+      if (!validTrace) vi.stubEnv("GITHUB_AW_OTEL_TRACE_ID", "0".repeat(32));
+      // The conclusion job has already set its setup span ID, after the event occurred.
+      vi.spyOn(Date, "now").mockReturnValue(1800000000000);
       await sendSessionLogs({ sessionPath });
       const jsonPayload = payload();
-      expect(jsonPayload.resourceLogs[0].scopeLogs[0].logRecords[0]).toMatchObject({ timeUnixNano: "1792522800123456789", observedTimeUnixNano: "1700000000000000000", traceId, spanId });
+      expect(JSON.stringify(jsonPayload)).not.toContain("PRIVATE_RESOURCE_ATTRIBUTE");
+      const [eventRecord, formatRecord] = records();
+      expect(eventRecord).toMatchObject({ timeUnixNano: "1792522800123456789", observedTimeUnixNano: "1800000000000000000" });
+      for (const record of [eventRecord, formatRecord]) {
+        expect(record).not.toHaveProperty("spanId");
+        if (validTrace) expect(record.traceId).toBe(traceId);
+        else expect(record).not.toHaveProperty("traceId");
+      }
       expect(jsonPayload.resourceLogs[0].resource.attributes).toContainEqual({ key: "gh-aw.session.untimed_events", value: { intValue: 1 } });
       fetchMock.mockClear();
       vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol);
@@ -522,6 +537,12 @@ describe("compact unified session OTLP logs", () => {
       expect(received.headers["content-type"]).toBe(protocol === "http/protobuf" ? "application/x-protobuf" : "application/json");
       expect(Buffer.byteLength(received.body)).toBeLessThanOrEqual(2048);
       expect(received.body).toEqual(protocol === "http/protobuf" ? encodeOTLPLogsRequest(jsonPayload) : Buffer.from(JSON.stringify(jsonPayload)));
+      expect(received.body.includes(Buffer.from("PRIVATE_"))).toBe(false);
+      expect(received.body.includes(Buffer.from("PRIVATE_RESOURCE_ATTRIBUTE"))).toBe(false);
+      if (protocol === "http/protobuf") {
+        expect(received.body.includes(Buffer.from(traceId, "hex"))).toBe(validTrace);
+        expect(received.body.includes(Buffer.from(setupSpanId, "hex"))).toBe(false);
+      }
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

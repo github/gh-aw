@@ -1,6 +1,11 @@
 // Package workqueue owns decoding, policy validation, producer backoff
 // configuration, schedule-pool defaults, and dry-run suppression for
 // tools.work-queue.
+//
+// Add queue operations to mcpTools in compiler output order. Memory names
+// must avoid every operation, even ones absent from the current inventory.
+// Listing a tool does not grant access: for example, workers list dispatch-next
+// but the runtime server offers it only to dispatchers.
 package workqueue
 
 import (
@@ -170,6 +175,50 @@ func (r Resolved) RuntimeRole(hasDispatchTargets bool) string {
 		return RoleDispatcher
 	}
 	return RoleObserver
+}
+
+var mcpTools = []struct {
+	name                                   string
+	observer, worker, dispatcher, noSubmit bool
+}{
+	{name: "work_queue_read", observer: true, worker: true, dispatcher: true, noSubmit: true},
+	{name: "work_queue_submit", worker: true, dispatcher: true},
+	{name: "work_queue_dispatch_next", worker: true, dispatcher: true},
+	{name: "work_queue_claim_finish", worker: true, dispatcher: true, noSubmit: true},
+	{name: "work_queue_idle", dispatcher: true},
+}
+
+// MCPToolNames returns the ordered compiler inventory for an enabled queue.
+func (r Resolved) MCPToolNames(hasDispatchTargets bool) []string {
+	role := r.RuntimeRole(hasDispatchTargets)
+	names := make([]string, 0, len(mcpTools))
+	for _, tool := range mcpTools {
+		var listed bool
+		switch {
+		case r.Config.DisableSubmit:
+			listed = tool.noSubmit
+		case role == RoleWorker:
+			listed = tool.worker
+		case role == RoleDispatcher:
+			listed = tool.dispatcher
+		default:
+			listed = tool.observer
+		}
+		if listed {
+			names = append(names, tool.name)
+		}
+	}
+	return names
+}
+
+// IsReservedToolName includes operations not listed for the current role.
+func IsReservedToolName(name string) bool {
+	for _, tool := range mcpTools {
+		if tool.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // IsParticipant reports whether this workflow actively participates in the queue

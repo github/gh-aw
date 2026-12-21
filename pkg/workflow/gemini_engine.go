@@ -240,12 +240,6 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	// Build gemini CLI arguments based on configuration
 	var geminiArgs []string
 
-	// Model is passed via the native GEMINI_MODEL environment variable only when explicitly
-	// configured. When not configured, the Gemini CLI uses its built-in default model.
-	// This avoids embedding the value directly in the shell command (which fails template injection
-	// validation for GitHub Actions expressions like ${{ inputs.model }}).
-	modelConfigured := workflowData.Model() != ""
-
 	// Gemini CLI reads MCP config from .gemini/settings.json (project-level)
 	// The conversion script (convert_gateway_config_gemini.sh) writes settings.json
 	// during the MCP setup step, so no --mcp-config flag is needed here.
@@ -321,7 +315,16 @@ touch %s
 %s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("gemini", geminiCommand), logFile)
 	}
 
-	// Build environment variables
+	stepLines := []string{
+		"      - name: Execute Gemini CLI",
+		"        id: agentic_execution",
+		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
+	}
+	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), e.executionBindings(workflowData, pins))
+	return append(steps, GitHubActionStep(stepLines))
+}
+
+func (e *GeminiEngine) executionBindings(workflowData *EngineRun, _ actionPinServices) map[string]string { //nolint:largefunc // Keep override precedence and post-filter bindings visible in one sequence.
 	vertexWIF := isGeminiVertexWIF(workflowData)
 	env := map[string]string{
 		"GH_AW_PROMPT": constants.AwPromptsFile,
@@ -365,7 +368,7 @@ touch %s
 
 	// When the firewall (AWF) is enabled with --enable-api-proxy, point Gemini CLI at the
 	// LLM gateway sidecar instead of the real googleapis.com endpoint.
-	if firewallEnabled {
+	if runFirewallEnabled(workflowData) {
 		env["GEMINI_API_BASE_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, workflowData)
 
 		// Set git identity environment variables so the first git commit succeeds inside the
@@ -389,7 +392,7 @@ touch %s
 	// directly, avoiding the need to embed the value in the shell command (which would fail
 	// template injection validation for GitHub Actions expressions like ${{ inputs.model }}).
 	// When model is not configured, let the Gemini CLI use its built-in default model.
-	if modelConfigured {
+	if workflowData.Model() != "" {
 		geminiLog.Printf("Setting %s env var for model: %s", constants.GeminiCLIModelEnvVar, workflowData.Model())
 		env[constants.GeminiCLIModelEnvVar] = workflowData.Model()
 	}
@@ -426,15 +429,6 @@ touch %s
 
 	applyDurableExecutionEnv(env, workflowData)
 
-	// Generate the execution step
-	stepLines := []string{
-		"      - name: Execute Gemini CLI",
-		"        id: agentic_execution",
-	}
-
-	// Add timeout at step level (GitHub Actions standard)
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-
 	// Filter environment variables for security
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
@@ -444,11 +438,7 @@ touch %s
 	// fallback expression that is always allowed when cli-proxy is enabled)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 
-	// Format step with command and env
-	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
-
-	steps = append(steps, GitHubActionStep(stepLines))
-	return steps
+	return filteredEnv
 }
 
 // GetLogParserScriptId returns the script ID for parsing Gemini logs

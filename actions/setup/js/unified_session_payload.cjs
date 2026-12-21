@@ -44,6 +44,7 @@ const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
 const { normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
+const { routingJudgeObservations } = require("./routing_judge_observations.cjs");
 const { projectSafeOutputData, projectPullRequestArtifact } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -967,6 +968,10 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
         : known
           ? selectFields(source, EVENT_FIELDS[event.type])
           : structuredClone(source);
+  if (event.type === "eval.result") {
+    const observations = routingJudgeObservations(data.id, source.observations);
+    if (observations) data.observations = observations;
+  }
   if (event.type === "context.inference") data.usage = selectFields(source.usage, exactFields(CONTEXT_USAGE_FIELDS));
   if (event.type === "history.retrieval") {
     for (const [field, keys] of Object.entries({ attributions: ["callId", "tokens"], evidence: ["id", "sourceId", "sequence"] })) {

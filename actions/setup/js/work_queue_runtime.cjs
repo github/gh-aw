@@ -464,7 +464,7 @@ function once(compute) {
 /**
  * The runtime of one queue step. Its members read the job environment, the
  * github-script context and clients; ledger access goes through queue(role).
- * openStore replaces the Git transport (tests).
+ * openStore replaces the Git transport (tests, a Claim pass's store pool); ledger is a Claim pass's shared last replay.
  * @param {{
  *   core?: any,
  *   context?: any,
@@ -473,15 +473,20 @@ function once(compute) {
  *   now?: () => number,
  *   newUUID?: () => string,
  *   openStore?: (options: {remote: string, branch: string, host: string, token: string}) => import("./work_queue_store.cjs").LedgerStore & {close?(): void},
+ *   ledger?: {previous: any} | null,
  * }} [options]
  */
-function createRuntime({ core = global.core, context = global.context, getOctokit = global.getOctokit, env = process.env, now = Date.now, newUUID = randomUUID, openStore } = {}) {
+function createRuntime({ core = global.core, context = global.context, getOctokit = global.getOctokit, env = process.env, now = Date.now, newUUID = randomUUID, openStore, ledger = null } = {}) {
   /** @type {Map<string, any>} */
   const clients = new Map();
   /** @type {Map<string, ReturnType<typeof openQueue>>} */
   const queues = new Map();
-  /** @type {Array<{close?(): void}>} */
-  const stores = [];
+  /**
+   * The Git ledger store every role's queue shares: a step fetches and verifies the queue history once.
+   * It must hold no per-role or per-actor state; queue(name) passes the actor and options of a role to openQueue.
+   * @type {(import("./work_queue_store.cjs").LedgerStore & {close?(): void}) | null}
+   */
+  let ledgerStore = null;
 
   /**
    * GITHUB_REPOSITORY as owner and name.
@@ -648,8 +653,8 @@ function createRuntime({ core = global.core, context = global.context, getOctoki
     const { owner, repo } = repository();
     const remote = `${owner}/${repo}`;
     const publisher = actor(name);
-    const store = (openStore ?? createGitStore)({ remote, branch: DEFAULT_BRANCH, host: host(), token: token("queue") });
-    stores.push(store);
+    ledgerStore ??= (openStore ?? createGitStore)({ remote, branch: DEFAULT_BRANCH, host: host(), token: token("queue") });
+    const store = ledgerStore;
     const current = policy();
     const opened = openQueue({
       store,
@@ -672,15 +677,14 @@ function createRuntime({ core = global.core, context = global.context, getOctoki
     return opened;
   }
 
-  /** Removes the temporary repositories of every opened queue. */
+  /** Removes the temporary repository of the opened queues. */
   function close() {
-    for (const store of stores.splice(0)) {
-      store.close?.();
-    }
+    ledgerStore?.close?.();
+    ledgerStore = null;
     queues.clear();
   }
 
-  const runtime = { core, context, env, now, newUUID, repository, host, token, github, newGitHub, runID, runAttempt, event, staged, policy, role, actor, queue, close };
+  const runtime = { core, context, env, now, newUUID, repository, host, token, github, newGitHub, runID, runAttempt, event, staged, policy, role, actor, queue, close, ledger };
   return runtime;
 }
 
