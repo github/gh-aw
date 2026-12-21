@@ -25,7 +25,7 @@ func TestParseMatchesFile(t *testing.T) {
 		{"range first", `{"gh_aw_version":"latest","work_queue":{"concurrency":0}}`, "gh_aw_version", ErrCompilerVersion},
 		{"queue before schema", `{"work_queue":{"concurrency":0},"unknown":true}`, "work_queue", ErrWorkQueueConfig},
 		{"schema", `{"unknown":true}`, "expected schema", nil},
-		{"values", `{"maintenance":{"disabled_jobs":["create_labels","create_labels"]}}`, "duplicate", nil},
+		{"values", `{"maintenance":{"disabled_jobs":["close-expired-entities","close_expired_entities"]}}`, "duplicate", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeAWJSON(t, dir, tc.input)

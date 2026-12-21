@@ -2,9 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 	"strconv"
 	"time"
+
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 // NormalizeUTCOffset validates and normalizes a numeric UTC offset.

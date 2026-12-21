@@ -3,8 +3,9 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.

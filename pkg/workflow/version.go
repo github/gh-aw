@@ -1,9 +1,10 @@
 package workflow
 
 import (
+	"sync"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/repoconfig"
-	"sync"
 )
 
 var versionLog = logger.New("workflow:version")

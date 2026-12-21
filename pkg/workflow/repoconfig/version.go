@@ -3,9 +3,10 @@ package repoconfig
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/semverutil"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/semverutil"
 )
 
 // ErrCompilerVersion identifies a repository requirement that must stop CLI startup.
