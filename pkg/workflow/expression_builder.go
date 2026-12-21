@@ -419,15 +419,17 @@ func BuildSafeOutputType(outputType string) cond.ConditionNode {
 	// Always check that the output type is present in agent outputs
 	// This prevents the job from running when the agent didn't produce any outputs of this type
 	// The min constraint is enforced by the job itself, not by skipping this check
-	containsFunc := BuildFunctionCall("contains",
+	return &cond.AndNode{
+		Left:  baseCondition,
+		Right: buildAgentHasSafeOutputType(outputType),
+	}
+}
+
+func buildAgentHasSafeOutputType(outputType string) cond.ConditionNode {
+	return BuildFunctionCall("contains",
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.output_types", constants.AgentJobName)),
 		BuildStringLiteral(outputType),
 	)
-
-	return &cond.AndNode{
-		Left:  baseCondition,
-		Right: containsFunc,
-	}
 }
 
 // BuildFromAllowedForks creates a condition to check if a pull request is from an allowed fork

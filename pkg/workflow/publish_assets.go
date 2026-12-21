@@ -16,6 +16,10 @@ var publishAssetsLog = logger.New("workflow:publish_assets")
 
 type UploadAssetsConfig = model.UploadAssetsConfig
 
+func hasStandaloneAssetUploadJob(data *WorkflowData) bool {
+	return data.SafeOutputs != nil && data.SafeOutputs.UploadAssets != nil && !isWorkQueueParticipant(data)
+}
+
 // buildUploadAssetsJob creates the publish_assets job
 func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowData, mainJobName string, threatDetectionEnabled bool) (*Job, error) {
 	publishAssetsLog.Printf("Building upload_assets job: workflow=%s, main_job=%s, threat_detection=%v", data.DisplayName, mainJobName, threatDetectionEnabled)

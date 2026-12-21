@@ -93,7 +93,7 @@ func messagesContainPreActivationRef(cfg *SafeOutputMessagesConfig) bool {
 
 // buildSafeOutputsJobCondition constructs the "if" expression for the safe_outputs job.
 // The job runs when the agent job completed (not skipped) and, when threat detection is enabled,
-// when the detection job passed.
+// when the detection job passed. Requested asset uploads must also succeed first.
 func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled bool) conditions.ConditionNode {
 	agentNotSkipped := BuildAnd(
 		&conditions.NotNode{Child: BuildFunctionCall("cancelled")},
@@ -105,6 +105,16 @@ func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled boo
 	agentNotSkipped = requireSafeOutputsAgentSuccess(agentNotSkipped, data.SafeOutputs)
 	if workQueueRequiresAssignment(data) {
 		agentNotSkipped = BuildAnd(agentNotSkipped, workQueueAssignmentOpenCondition())
+	}
+	if hasStandaloneAssetUploadJob(data) {
+		// The agent can embed staged asset URLs in any safe-output body.
+		agentNotSkipped = BuildAnd(agentNotSkipped, BuildOr(
+			&conditions.NotNode{Child: buildAgentHasSafeOutputType("upload_asset")},
+			BuildEquals(
+				BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.UploadAssetsJobName)),
+				BuildStringLiteral("success"),
+			),
+		))
 	}
 	if IsConditionalDetection(data.SafeOutputs) {
 		// When detection is expression-controlled, the detection job may be skipped at runtime
@@ -141,6 +151,9 @@ func buildSafeOutputsJobNeeds(jobs *JobManager, data *WorkflowData, mainJobName 
 	if data.Triggers.ActivationFeedback.LockForAgent {
 		needs = append(needs, "unlock")
 		consolidatedSafeOutputsJobLog.Print("Added unlock job dependency to safe_outputs job")
+	}
+	if hasStandaloneAssetUploadJob(data) {
+		needs = append(needs, string(constants.UploadAssetsJobName))
 	}
 	seenNeeds := make(map[string]struct{}, len(needs))
 	for _, need := range needs {

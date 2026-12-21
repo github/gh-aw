@@ -322,6 +322,7 @@ Test publication gate.
 								"needs.agent.result":                        result,
 								"needs.detection.result":                    detectionResult,
 								"needs.detection.outputs.detection_success": "true",
+								"needs.upload_assets.result":                "success",
 								"vars.DETECT":                               "true",
 							}), "%s agent=%s detection=%s", name, result, detectionResult)
 						}
@@ -330,6 +331,57 @@ Test publication gate.
 				assert.NotContains(t, jobs["conclusion"].(map[string]any)["if"], "needs.agent.result == 'success'")
 			})
 		}
+	}
+}
+
+func TestSafeOutputsWaitForRequestedAssetUpload(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+safe-outputs:
+  threat-detection: false
+  create-discussion:
+  upload-asset:
+---
+Create a discussion with an image.
+`
+	compiler := NewCompiler()
+	path := filepath.Join(t.TempDir(), "workflow.md")
+	data, err := compiler.ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	var compiled map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(output), &compiled))
+	jobs := compiled["jobs"].(map[string]any)
+	job := jobs["safe_outputs"].(map[string]any)
+	assert.Contains(t, job["needs"], "upload_assets")
+	assert.NotContains(t, jobs["upload_assets"].(map[string]any)["needs"], "safe_outputs")
+	for _, tt := range []struct {
+		name, uploadResult string
+		requested, allowed bool
+	}{
+		{"published", "success", true, true},
+		{"failed", "failure", true, false},
+		{"unexpectedly skipped", "skipped", true, false},
+		{"no asset requested", "skipped", false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			contains := "('true' == 'false')"
+			if tt.requested {
+				contains = "('true' == 'true')"
+			}
+			condition := strings.NewReplacer(
+				"!cancelled()", "('true' == 'true')",
+				"contains(needs.agent.outputs.output_types, 'upload_asset')", contains,
+			).Replace(strings.Join(strings.Fields(job["if"].(string)), " "))
+			assert.Equal(t, tt.allowed, evaluateTestCondition(t, condition, map[string]string{
+				"needs.agent.result":         "success",
+				"needs.upload_assets.result": tt.uploadResult,
+			}))
+		})
 	}
 }
 

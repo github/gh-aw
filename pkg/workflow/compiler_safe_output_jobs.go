@@ -142,7 +142,7 @@ func (c *compilation) buildSafeOutputUploadJobs(in outputJobInputs, data *Workfl
 	// 1. Git configuration for pushing to orphaned branches
 	// 2. Checkout with proper credentials
 	// 3. Different permissions (contents: write)
-	if data.SafeOutputs != nil && data.SafeOutputs.UploadAssets != nil && !isWorkQueueParticipant(data) {
+	if hasStandaloneAssetUploadJob(data) {
 		compilerSafeOutputJobsLog.Print("Building separate upload_assets job")
 		uploadAssetsJob, err := c.buildUploadAssetsJob(in, data, jobName, threatDetectionEnabled)
 		if err != nil {

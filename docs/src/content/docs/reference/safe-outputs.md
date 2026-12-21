@@ -1536,6 +1536,8 @@ git checkout --orphan my-custom-branch && git rm -rf . && git commit --allow-emp
 
 When [threat detection](/gh-aw/reference/threat-detection/) is enabled, the `upload_assets` job publishes files only after detection succeeds and accepts the agent output. A detection warning or failure skips publication even with `continue-on-error: true`. If a `safe-outputs.threat-detection.enabled` expression evaluates to `false` at runtime, the skipped detection job does not block publication.
 
+When the agent requests an asset upload, the `safe_outputs` job waits for `upload_assets` to succeed before publishing content that may embed those URLs. If the agent requests no uploads, the skipped upload job does not block other safe outputs.
+
 **Platform support**: Asset staging and publication require Linux with `/proc/self/fd` available for descriptor-relative access. macOS and Windows fail closed with `ERR_VALIDATION` before guarded file access; absolute-path checks cannot prevent concurrent ancestor replacement, and POSIX no-follow flags do not protect against Windows junctions. Policy and size-limit failures use `ERR_VALIDATION`; upload-handler I/O failures use `ERR_SYSTEM`.
 
 **Outputs**: `published_count`, `branch_name`. **Limits**: Same-repo only, max 50MB/file, 100 assets/run.
