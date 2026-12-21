@@ -1073,13 +1073,16 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
-When a job needs steps whose content is known only later, reserve a named
-`jobStepSlot` at `len(job.Steps)` between complete operations. For example,
-safe outputs reserve the token slot after downloads and issue projection
-preparation, before queue controls and checkout. Once handlers are known,
-use `insertLegacySteps` so checkout origins and later slots move together.
-Test the parsed step order with and without artifact staging. Adding a setup
-step should never require rebuilding setup to count its YAML fragments.
+When steps arrive late, record a named `jobStepSlot` between complete steps
+in the builder. Use `insertStepsAtSlot` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
+Safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Fill it once handlers are
+known. Test the parsed step order with and without artifact staging. Adding
+a setup step should never require rebuilding setup to count YAML fragments.
 
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.

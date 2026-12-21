@@ -288,11 +288,9 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		slot := job.stepSlot(safeOutputsTokenSlot)
-		if slot == nil || slot.before < 0 || slot.before > len(job.Steps) {
-			return nil, nil, fmt.Errorf("invalid token insertion boundary for %s", job.Name)
+		if err := job.insertStepsAtSlot(safeOutputsTokenSlot, preambleTokenSteps); err != nil {
+			return nil, nil, err
 		}
-		job.insertLegacySteps(slot.before, preambleTokenSteps)
 	}
 
 	job.Steps = c.appendFinalSafeOutputSteps(opts.in.order, data, job.Steps, agentArtifactPrefix)

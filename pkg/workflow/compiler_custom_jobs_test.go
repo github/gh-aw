@@ -3,6 +3,9 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1089,41 +1092,94 @@ func TestInsertPreStepsAtEarliestBoundary(t *testing.T) {
 	}
 }
 
-func TestInsertActivationStepsBeforeArtifactStaging(t *testing.T) {
-	steps := []string{
-		"      - name: Generate prompt\n",
-		"        run: echo prompt\n",
-		"      - name: Stage ambient folders for activation artifact\n",
-		"        run: echo stage\n",
-		"      - name: Upload activation artifact\n",
-		"        run: echo upload\n",
+func TestInsertStepsAtSlot(t *testing.T) {
+	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
+	slot := jobStepSlot{name: activationContentSlot, before: 2}
+	for _, slots := range [][]jobStepSlot{nil, {slot, slot}, {{name: slot.name, before: 1}}, {{name: slot.name, before: -1}}, {{name: slot.name, before: 4}}} {
+		job := Job{Steps: slices.Clone(steps), stepSlots: slots}
+		require.ErrorContains(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}), slot.name)
+		require.Equal(t, steps, job.Steps)
 	}
-	activationSteps := []string{
-		"      - name: Initialize Squad team\n",
-		"        run: echo squad\n",
-	}
-
-	job := Job{Name: string(constants.ActivationJobName), Steps: steps}
-	job.insertActivationStepsBeforeArtifactStaging(activationSteps)
-	result := job.Steps
-
-	squadIndex := indexOfStep(result, "Initialize Squad team")
-	stageIndex := indexOfStep(result, "Stage ambient folders for activation artifact")
-	uploadIndex := indexOfStep(result, "Upload activation artifact")
-	require.NotEqual(t, -1, squadIndex)
-	require.NotEqual(t, -1, stageIndex)
-	require.NotEqual(t, -1, uploadIndex)
-	assert.Less(t, squadIndex, stageIndex, "activation steps should run before ambient folders are staged")
-	assert.Less(t, stageIndex, uploadIndex, "ambient folders should still stage before upload")
+	job := Job{Steps: steps, stepSlots: []jobStepSlot{slot}}
+	job.insertLegacySteps(0, []string{"- run: echo earlier\n"})
+	require.NoError(t, job.insertStepsAtSlot(slot.name, []string{"- run: echo user\n"}))
+	require.Equal(t, "- run: echo user\n", job.Steps[3])
 }
 
-func indexOfStep(steps []string, needle string) int {
-	for i, step := range steps {
-		if strings.Contains(step, needle) {
-			return i
+func TestInsertStepsAtSlotEnd(t *testing.T) {
+	job := Job{Steps: []string{"- run: echo existing"}, stepSlots: []jobStepSlot{{name: "end", before: 1}}}
+	user := []string{"- run: echo user\n"}
+	require.ErrorContains(t, job.insertStepsAtSlot("end", user), "line boundary")
+	require.Equal(t, []string{"- run: echo existing"}, job.Steps)
+	job.Steps[0] += "\n"
+	require.NoError(t, job.insertStepsAtSlot("end", user))
+	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.Steps, ""))
+}
+
+func TestActivationContentOrder(t *testing.T) {
+	const prompt = "Stage prompt files for artifact upload"
+	for _, tc := range []struct {
+		config string
+		want   []string
+	}{
+		{"", []string{prompt, "Imported", "Local", constants.ActivationUploadArtifactStepName}},
+		{"ambient-folders: [docs]", []string{"Imported", "Local", constants.ActivationStageAmbientFoldersStepName, prompt, constants.ActivationUploadArtifactStepName}},
+	} {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+jobs:
+  activation:
+    steps:
+      - name: Imported
+        run: echo imported
+---
+`), 0o600))
+		lock := compileAndReadLock(t, filepath.Join(dir, "main.md"), `---
+on:
+  workflow_dispatch:
+  admission: true
+strict: false
+engine: copilot
+inlined-imports: true
+imports: [shared.md]
+`+tc.config+`
+jobs:
+  activation:
+    pre-steps:
+      - name: Early
+        run: echo early
+    steps:
+      - name: Local
+        run: echo local
+---
+# Activation order
+
+## agent: reader
+---
+model: reader-model
+tools: [Read]
+---
+Read files.
+`)
+		job := lockJobs(t, lock)["activation"]
+		var names []string
+		for _, raw := range job["steps"].([]any) {
+			step := raw.(map[string]any)
+			name, _ := step["name"].(string)
+			if step["id"] == "admission" || step["id"] == "generate_aw_info" {
+				name = step["id"].(string)
+			}
+			names = append(names, name)
 		}
+		require.Contains(t, names, "admission")
+		require.Less(t, slices.Index(names, "admission"), slices.Index(names, "Early"))
+		require.Less(t, slices.Index(names, "Early"), slices.Index(names, "generate_aw_info"))
+		require.Contains(t, stepEnv(t, job, "generate_aw_info"), "GH_AW_INFO_MARKDOWN_METADATA")
+		start := slices.Index(names, tc.want[0])
+		require.Greater(t, start, slices.Index(names, "generate_aw_info"))
+		require.GreaterOrEqual(t, len(names), start+len(tc.want))
+		require.Equal(t, tc.want, names[start:start+len(tc.want)])
 	}
-	return -1
 }
 
 // ========================================
