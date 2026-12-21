@@ -1037,6 +1037,12 @@ Each AI engine follows a consistent pattern:
 - **Shared utilities**: `engine_helpers.go` contains common functionality
 - **Clear interfaces**: All engines implement common methods
 
+For Gemini, build the execution environment from the run for that role.
+The bundled detector supplies its own model, authentication, and generated
+`GH_AW_GEMINI_BASE_CONFIG` through its run. Use the same filtering and
+override rules as the main launch. The main settings step writes
+`.gemini/settings.json` separately; never copy its environment into detection.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation
