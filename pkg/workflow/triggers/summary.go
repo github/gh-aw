@@ -48,7 +48,7 @@ func HasAny(on any, events ...string) bool {
 func SectionHasAny(section string, events ...string) bool {
 	var on any
 	if err := yaml.Unmarshal([]byte(section), &on); err != nil {
-		triggerParserLog.Debug("Failed to parse rendered on section for event lookup", "events", events)
+		triggerParserLog.Printf("Failed to parse rendered on section when checking events %v", events)
 		return false
 	}
 	if mapping, ok := on.(map[string]any); ok {
