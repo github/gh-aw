@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 )
 
 // compiler_activation_context contains activation job build context initialization and engine-resolution helpers.
@@ -130,7 +131,7 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(ctx.data.Jobs, activationJobName, "pre-steps")...)
 	ctx.activationAllScripts = append(ctx.activationAllScripts, extractRunScriptsFromJobSection(ctx.data.Jobs, activationJobName, "steps")...)
 	if len(ctx.activationAllScripts) > 0 {
-		inferredPerms, err := inferPermissionsFromShellScripts(ctx.activationAllScripts)
+		inferredPerms, err := ghaccess.SuggestReads(ctx.activationAllScripts)
 		if err != nil {
 			return err
 		}
