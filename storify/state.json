@@ -1,18 +1,18 @@
 {
   "last_run_window": {
-    "start": "2026-12-19T07:52:43Z",
-    "end": "2026-12-20T07:52:43Z",
-    "coverage": "Partial: 380 cached run records created 2026-12-19T20:10:27Z to 2026-12-20T07:50:46Z. Count-limited continuation 2026-12-19T07:56:24Z to 20:05:34Z before 50534112659 not fetched; earliest window and intervening gaps not fully observed. Some outcomes updated after window end."
+    "start": "2026-12-20T07:52:47Z",
+    "end": "2026-12-21T07:52:47Z",
+    "coverage": "Partial: 332 cached run records created 2026-12-21T01:42:00Z to 07:52:47Z, including in-progress Storify. Count limit left continuation start 2026-12-20T07:55:56Z end 2026-12-21T01:41:52Z before run 50709194478 unfetched; window start and gap before earliest cached record not fully observed."
   },
   "key_themes": [
-    "PR #90679 review fan-out led to reported human fixes and merge; full review and merged-head validation remain uncertain.",
-    "12 Scooby and 7 smoke worker runs repeat distinct queue boundary failures; 23 runs across 8 workflows failed post-build.",
-    "Step Name Alignment downstream token generation failed again.",
-    "Count-limited collection leaves much of the window unobserved."
+    "PR #91099 merged after two human-requested review fan-outs; security coverage incomplete and follow-up issues #91109 and #91119 remain open.",
+    "Six post-merge smoke workers succeeded, but Scooby dispatcher and separate post-build boundaries still failed.",
+    "Step Name Alignment again failed downstream token generation.",
+    "Count-limited collection leaves most of the window unobserved."
   ],
   "carry_forward_questions": [
-    "Did PR #90679 receive complete security review and merged-head validation?",
-    "Were recurring queue and post-build failures repaired and are they related?",
+    "Did the unreviewed PR #91099 changes receive complete security review and merged-head validation?",
+    "Do smoke successes persist, and were Scooby and post-build failures resolved independently?",
     "Did Step Name Alignment publication recover?"
   ]
 }
