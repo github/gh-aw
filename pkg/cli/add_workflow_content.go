@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 )
 
 // This file owns the markdown workflow add pipeline: destination validation,
@@ -127,12 +128,12 @@ func compileAddedWorkflow(ctx context.Context, destFile string, workflowSpec *Wo
 
 func validateWorkflowSecurity(resolved *ResolvedWorkflow, opts AddOptions) error {
 	if !opts.DisableSecurityScanner {
-		var findings []workflow.SecurityFinding
+		var findings []contentscan.SecurityFinding
 		isResource := resolved.IsPackageResourceFile && !strings.EqualFold(filepath.Ext(resolved.Spec.DestinationPath), ".md")
 		if isResource {
-			findings = workflow.ScanResourceSecurity(resolved.Content)
+			findings = contentscan.ScanResourceSecurity(resolved.Content)
 		} else {
-			findings = workflow.ScanMarkdownSecurity(string(resolved.Content))
+			findings = contentscan.ScanMarkdownSecurity(string(resolved.Content))
 		}
 		if len(findings) > 0 {
 			addLog.Printf("Security scan failed for file %s: %d finding(s)", resolved.Spec.WorkflowPath, len(findings))

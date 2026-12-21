@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 )
 
 var (
@@ -41,7 +43,7 @@ func nestedPublicationAlertLine(source string, afterLine int) int {
 			line = strings.TrimSpace(line[1:])
 		}
 		if fence != "" {
-			if isClosingCodeFence(line, fence) {
+			if contentscan.IsClosingCodeFence(line, fence) {
 				fence = ""
 			}
 			continue
@@ -49,7 +51,7 @@ func nestedPublicationAlertLine(source string, afterLine int) int {
 		if indent >= 4 && !inList {
 			continue
 		}
-		if _, ok := markdownCodeFence(line); ok {
+		if _, ok := contentscan.MarkdownCodeFence(line); ok {
 			fence = line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
 			continue
 		}

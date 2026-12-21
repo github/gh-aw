@@ -524,7 +524,11 @@ The MCP renderer subsystem provides unified rendering for MCP server configurati
 
 ### Markdown Security Scanner
 
-Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh aw add` or `gh aw trial`) and produces hard errors that cannot be overridden.
+[`contentscan`](./contentscan) accepts Markdown text or resource bytes and returns ordered
+findings with original 1-based lines and excerpts. Markdown skips frontmatter; resources
+receive only Unicode checks and invalid UTF-8 returns no findings. `ToFinding` reports
+high severity at column 1. The compiler and CLI select the input, format diagnostics and
+decide whether to reject it. The workflow package retains the original Go API.
 
 | Type | Kind | Description |
 |------|------|-------------|

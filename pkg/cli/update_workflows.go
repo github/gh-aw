@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/contentscan"
 )
 
 var defaultBranchCache sync.Map
@@ -997,7 +998,7 @@ func updateWorkflow(ctx context.Context, wf *workflowWithSource, opts UpdateWork
 
 	// Security scan: reject workflows containing malicious or dangerous content
 	if !opts.DisableSecurityScanner {
-		if findings := workflow.ScanMarkdownSecurity(finalContent); len(findings) > 0 {
+		if findings := contentscan.ScanMarkdownSecurity(finalContent); len(findings) > 0 {
 			fmt.Fprintln(os.Stderr, console.FormatErrorMessage("Security scan failed for workflow"))
 			fmt.Fprintln(os.Stderr, workflow.FormatSecurityFindings(findings, wf.Path))
 			return fmt.Errorf("workflow '%s' failed security scan: %d issue(s) detected", wf.Name, len(findings))
