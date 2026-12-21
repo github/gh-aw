@@ -1,21 +1,21 @@
 ---
 title: gh-aw OpenTelemetry Observability Specification
 description: Formal W3C-style specification for observability contract for GitHub Agentic Workflows using OpenTelemetry traces, metrics, logs, and OTLP export.
-version: 0.12.0
+version: 0.12.1
 status: Working Draft
-date: 2026-06-18
-last_updated: 2026-12-14
+date: 2026-12-21
+last_updated: 2026-12-21
 editors:
   - GitHub gh-aw Team
 ---
 
 # gh-aw OpenTelemetry Observability Specification
 
-**Version**: 0.12.0
+**Version**: 0.12.1
 **Status**: Working Draft  
-**Publication Date**: December 14, 2026
+**Publication Date**: December 21, 2026
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/otel-observability-spec.md  
-**Previous Version**: 0.11.1
+**Previous Version**: 0.12.0
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -32,9 +32,9 @@ Version 0.11.1 clarifies endpoint normalization and serialization semantics for 
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.11.1 specification as one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.12.1 specification as one authoritative contract.
 
-Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.11.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
+Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.12.1 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
 ## Table of Contents
 
@@ -366,7 +366,7 @@ When observability is enabled, the compiler MUST make the following non-secret v
 | Variable | Requirement |
 |---|---|
 | `OTEL_SERVICE_NAME` | MUST be `gh-aw.<sanitized-workflow-id>` or `gh-aw` when no identifier is available. |
-| `OTEL_RESOURCE_ATTRIBUTES` | SHOULD contain stable gh-aw resource attributes when OTLP is configured. |
+| `OTEL_RESOURCE_ATTRIBUTES` | SHOULD contain stable gh-aw resource attributes when OTLP is configured. When gateway OTLP is enabled, the MCP gateway invocation MUST inherit this value unless `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` explicitly defines a value. |
 | `GITHUB_AW_OTEL_TRACE_ID` | MUST contain the active gh-aw trace ID when a trace has been created. |
 | `GITHUB_AW_OTEL_PARENT_SPAN_ID` | MUST contain the active setup or parent span ID when available. |
 | `TRACEPARENT` | SHOULD be emitted or forwarded where child tools can consume W3C Trace Context. |
@@ -415,6 +415,13 @@ In direct mode:
 The MCP gateway SHOULD export to the local Collector rather than directly to an external vendor.
 
 The gateway configuration MUST NOT embed exporter authentication headers.
+
+When gateway OTLP is enabled, the MCP gateway invocation MUST inherit the trusted
+runtime `OTEL_RESOURCE_ATTRIBUTES` value. An explicit
+`sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value MUST take precedence over the
+inherited value. Gateway environment construction MUST emit at most one effective
+mapping for `OTEL_RESOURCE_ATTRIBUTES`; this behavior MUST NOT alter the gateway's
+`service.name` handling.
 
 When direct gateway export is explicitly configured, credentials MUST be scoped to the gateway process and MUST NOT be inherited by backend tool processes.
 
@@ -587,6 +594,11 @@ supplied through `OTEL_RESOURCE_ATTRIBUTES`. §8.3 still removes them from metri
 | `vcs.ref.head.name` | Same value as `github.ref_name`. |
 | `vcs.ref.head.revision` | Same value as `github.sha`. |
 | `deployment.environment.name` | Same value as `deployment.environment`. In compatibility mode (§6.7) both are emitted; in GenAI mode only `deployment.environment.name` is emitted. |
+
+For gateway telemetry, inherited `OTEL_RESOURCE_ATTRIBUTES` remains the
+authoritative resource-attribute input unless the workflow explicitly supplies
+`sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES`. An explicit gateway value MUST NOT be
+replaced by the inherited value.
 
 ### 8.2 GitHub Compatibility Attributes
 
@@ -1386,6 +1398,7 @@ attribute-level checks mapped directly to Section 10 requirements:
 | **T-OT-021** | §10.3.1 model-routing observation attributes | For a valid collector/conclusion `routing.observation`, `gh-aw.conclusion.conclusion` contains `gh-aw.model_routing.observation.outcome` with value `success`, `failure`, or `skip`; `skip` also contains the permitted `gh-aw.model_routing.observation.skip_reason`, while `success` and `failure` do not. Missing, unreadable, malformed, untrusted, invalid, or non-conclusion evidence omits both attributes; no skip is synthesized and no metrics are added. Multiple collector/conclusion candidate records evaluate the last collector/conclusion event and fail closed if it is invalid. | Runtime OTLP contract tests covering provenance, malformed records, invalid verdicts, non-conclusion spans, absent files, and last-collector-event fail-closed behavior |
 | **T-OT-022** | §10.3.2 model-selection provenance and adaptive routing attributes | On the agent job's `gh-aw.agent.conclusion` span, valid protected AWF and trusted prepare-output evidence emits only the applicable bounded attributes. `selection_source` is `router` or `fallback`; `fallback_reason` is present only for `fallback` and matches the identifier bound; adaptive routing values use only their declared vocabularies; `selection_differs` is boolean and appears only when comparison evidence is valid. Missing, malformed, invalid, untrusted, unbound, or writable-path evidence omits the affected attributes. No other span, metric, metric dimension, log, or event receives these attributes. | `send_otlp_span` and model-attribution regression tests covering valid values, invalid vocabularies, protected-path enforcement, missing/untrusted evidence, run/attempt binding, conclusion-only emission, and absence from metrics and other spans |
 | **T-OT-023** | §5.1 and §5.2 endpoint normalization | For main-workflow and imported object-form endpoints, an explicitly empty `metrics-url: ''` is serialized as `metrics_url:""`, while an omitted `metrics-url` remains absent. | Resolver and compiler regression tests for main and imported endpoints |
+| **T-OT-024** | §6.1, §6.5, §8.1 gateway resource-attribute propagation | When OTLP is enabled, the generated MCP gateway invocation forwards inherited `OTEL_RESOURCE_ATTRIBUTES`, including configured stable attributes such as `service.namespace` and the workflow run identifier; an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value overrides inheritance; the generated invocation contains no duplicate forwarding entry and does not alter gateway `OTEL_SERVICE_NAME`. | `pkg/workflow/feature_observability_test.go` gateway propagation, opt-out, and explicit-override cases |
 
 
 ### 17.2 Optional Extension Tests
@@ -1456,6 +1469,11 @@ which has no release tag, and semantic-conventions v1.45.0.
 ---
 
 ## 19. Change Log
+
+### Version 0.12.1 (Working Draft, December 21, 2026)
+
+- **Clarified**: MCP gateway OTLP setup inherits `OTEL_RESOURCE_ATTRIBUTES` from the trusted workflow runtime when OTLP is enabled, while an explicit `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` value takes precedence; duplicate forwarding is prohibited (§6.1, §6.5, §8.1).
+- **Added**: T-OT-024 coverage for inherited resource attributes, explicit gateway overrides, OTLP opt-out, duplicate suppression, and preservation of gateway `service.name` behavior (§17.1.2).
 
 ### Unreleased
 
