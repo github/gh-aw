@@ -30,9 +30,8 @@ func TestSandboxRuntimeProfiles(t *testing.T) {
 		}
 		require.ElementsMatch(t, sandbox.SupportedRuntimeNames(), profileNames)
 
-		for _, runtime := range supportedAgentRuntimes {
-			assert.True(t, isSupportedAgentRuntime(runtime), "runtime %q must be supported", runtime)
-
+		for _, name := range sandbox.SupportedRuntimeNames() {
+			runtime := AgentRuntime(name)
 			profile := resolveSandboxRuntimeProfile(&AgentSandboxConfig{Runtime: runtime})
 			assert.Equal(t, runtime, profile.Runtime, "runtime %q must resolve to its own profile", runtime)
 			assert.True(t, profile.NetworkIsolation, "runtime %q must keep network isolation", runtime)
@@ -47,19 +46,38 @@ func TestSandboxRuntimeProfiles(t *testing.T) {
 		assert.True(t, profile.SupportsHostAccess)
 		assert.False(t, profile.Rootless)
 
-		for _, runtime := range supportedAgentRuntimes {
+		for runtime, other := range sandboxRuntimeProfiles {
 			if runtime == AgentRuntimeDockerSudoIptables {
 				continue
 			}
-			other := resolveSandboxRuntimeProfile(&AgentSandboxConfig{Runtime: runtime})
 			assert.False(t, other.LegacySecurity, "runtime %q must not use legacy security", runtime)
 			assert.False(t, other.SupportsHostAccess, "runtime %q must not allow host access", runtime)
 		}
 	})
 
-	t.Run("unsupported runtime is rejected", func(t *testing.T) {
-		assert.False(t, isSupportedAgentRuntime(AgentRuntime("podman")))
-	})
+}
+
+func TestSandboxRuntimeNetworking(t *testing.T) {
+	for _, tt := range []struct {
+		name                 string
+		agent                *AgentSandboxConfig
+		isolated, standalone bool
+	}{
+		{"absent", nil, false, false},
+		{"disabled", &AgentSandboxConfig{Disabled: true, Runtime: AgentRuntimeNVX}, false, false},
+		{"default", &AgentSandboxConfig{}, true, false},
+		{"legacy", &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}, false, false},
+		{"cloud", &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}, true, false},
+		{"nvx", &AgentSandboxConfig{Runtime: AgentRuntimeNVX}, true, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			profile := activeSandboxProfile(tt.agent)
+			assert.Equal(t, tt.isolated, profile.isolatedAgent())
+			assert.Equal(t, tt.isolated, profile.isolateSidecars(runPhaseAgent))
+			assert.Equal(t, tt.standalone, profile.isolateSidecars(runPhaseDetection))
+			assert.Equal(t, tt.standalone, profile.isolateSidecars(runPhaseEvals))
+		})
+	}
 }
 
 func TestValidateSandboxRuntimeProfile(t *testing.T) {
