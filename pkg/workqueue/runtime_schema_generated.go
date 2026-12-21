@@ -59,14 +59,10 @@ const (
 	runtimeGitTreeEntries = 16384
 	// Bytes of one `git cat-file` object header (branch_git.go gitObjectHeaderMax).
 	runtimeGitObjectHeaderBytes = 128
-	// Bytes of a routed request_continuation message (continuation.go maxRoutedMessageBytes).
-	runtimeRoutedMessageBytes = 16384
 	// Largest compiled continuation depth (continuation.go maxContinuationDepth).
 	runtimeContinuationDepth = 16
 	// Bytes of the work_queue_continuations receipts (continuation.go maxContinuationReceipts).
 	runtimeContinuationReceipts = 65536
-	// Bytes of the bound agent output a continuation reads (continuation.go maxBoundAgentOutputBytes).
-	runtimeBoundAgentOutputBytes = 67108864
 	// Claims of one dispatcher tick (dispatcher.go maxTickClaims).
 	runtimeTickClaims = 128
 	// Largest dispatcher parallelism (dispatcher.go parseDispatcherConfig).
@@ -83,6 +79,22 @@ const (
 	runtimeDefaultMaxAttempts = 3
 	// Protocol version of the compiled policy environment (policy_env.go PolicyEnvVersion).
 	runtimePolicyEnvVersion = 6
+	// Bytes of the policy Issue label.
+	runtimePolicyIssueLabelBytes = 64
+	// Bytes of the policy Issue title prefix.
+	runtimePolicyIssueTitlePrefixBytes = 128
+	// Largest policy orphaned_after_days.
+	runtimePolicyOrphanedAfterDays = 3650
+	// Bytes of a policy effect scope, worker ID, worker workflow path or pool name.
+	runtimePolicyIdentityBytes = 256
+	// Workers one policy approves.
+	runtimePolicyWorkers = 256
+	// Pools of one policy.
+	runtimePolicyPools = 64
+	// Largest pool concurrency.
+	runtimePolicyPoolConcurrency = 4096
+	// Largest pool max_attempts.
+	runtimePolicyPoolMaxAttempts = 16
 	// Rows of one summary table (summary_renderer.go maxSummaryRows).
 	runtimeSummaryRows = 32
 	// Bytes of one step summary (summary_renderer.go maxSummaryBytes).
@@ -145,12 +157,11 @@ const (
 	runtimePatternActionsRun                 = `/actions/runs/([1-9][0-9]*)(?:/|$)`
 	runtimePatternAdapterField               = `^[A-Za-z_][A-Za-z_0-9]*$`
 	runtimePatternAdapterRepository          = `^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$`
-	runtimePatternAnsi                       = `\x1b\[[0-?]*[ -/]*[@-~]`
 	runtimePatternBackoffCron                = `^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$`
 	runtimePatternBackoffCronField           = `^(\*|\d+)(?:/(\d+))?$`
 	runtimePatternBoardCellToken             = "`[^`]*`|#[1-9][0-9]*"
 	runtimePatternBoardMarker                = `<!-- gh-aw-work-queue-board:([^\s>]+) -->`
-	runtimePatternBranchForbiddenChars       = `[\s~^:?*\[\\]`
+	runtimePatternBranchForbiddenChars       = `[\t\n\f\r ~^:?*\[\\]`
 	runtimePatternCanonicalRepository        = `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`
 	runtimePatternCheckRunsRoute             = `/repos/[^/]+/[^/]+/check-runs(?:/|$)`
 	runtimePatternClientMutationKey          = `(?i)^(?:clientMutationId|client_mutation_id)$`
@@ -162,7 +173,6 @@ const (
 	runtimePatternConcreteRef                = `/git/refs/(.+)$`
 	runtimePatternContents                   = `/contents/`
 	runtimePatternContinuationDepth          = `^(?:[1-9]|1[0-6])$`
-	runtimePatternContinuationEvidence       = `^([1-9][0-9]{0,19}):([1-9][0-9]{0,9}):([0-9a-f]{64})$`
 	runtimePatternControlHeaderInteger       = `^(?:0|[1-9][0-9]{0,15})$`
 	runtimePatternCoverageReceipt            = `^[A-Za-z0-9_-]{1,256}$`
 	runtimePatternCoverageRoute              = `/code-coverage/report(?:$|\?)`
@@ -179,7 +189,6 @@ const (
 	runtimePatternDispatcherTraceID          = `^[0-9a-f]{32}$`
 	runtimePatternForbiddenPath              = `[\\\x00-\x1f\x7f]`
 	runtimePatternGitBranch                  = `^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$`
-	runtimePatternGitHubRequestID            = `(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$`
 	runtimePatternGitObjectHeader            = `^([a-f0-9]+) ([a-z]+) (0|[1-9][0-9]*)$`
 	runtimePatternGitObjects                 = `/git/(?:blobs|trees|commits)/?$`
 	runtimePatternGitRefs                    = `/git/refs(?:/|$)`
@@ -200,7 +209,6 @@ const (
 	runtimePatternLedgerProtocol             = `,"version":([0-9]+)}\r?$`
 	runtimePatternMemoryHistoryFile          = `\.(json|jsonl)$`
 	runtimePatternNativeDecimal              = `^[1-9][0-9]{0,255}$`
-	runtimePatternPolicyPart                 = `^GH_AW_WORK_QUEUE_POLICY_[0-9]+$`
 	runtimePatternPullCreation               = `/pulls/?$`
 	runtimePatternPullsRoute                 = `/repos/[^/]+/[^/]+/pulls(?:/|$)`
 	runtimePatternReleaseAsset               = `/releases/[1-9][0-9]*/assets/?$`
@@ -218,7 +226,6 @@ const (
 	runtimePatternSummaryHost                = `^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$`
 	runtimePatternSummaryState               = `[^a-z_]`
 	runtimePatternTelemetryTraceID           = `^[a-f0-9]{32}$`
-	runtimePatternTemplateKey                = `\{(\w+)\}`
 	runtimePatternTemplateRepository         = `^/repos/\{owner\}/\{repo\}(?:/|$)`
 	runtimePatternTrustedRef                 = `^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$`
 	runtimePatternWorkerID                   = `^[A-Za-z0-9][A-Za-z0-9._-]*$`
@@ -226,59 +233,53 @@ const (
 
 // runtimeEnums are the closed string sets of the runtime in declaration order.
 var runtimeEnums = map[string][]string{
-	"AdapterEffect":                {"create_issue", "update_issue", "close_issue", "add_comment", "add_labels", "remove_labels", "replace_label", "github_rest", "git_tree", "github_graphql"},
-	"AdapterKind":                  {"github_rest", "github_graphql", "git_tree", "upload_asset", "sarif", "code_coverage"},
-	"AdapterMode":                  {"prepared", "script"},
-	"AdapterWritePermission":       {"checks", "contents", "issues", "pull-requests", "deployments", "discussions"},
-	"ClaimAuthorityField":          {"work_queue_claim", "work_queue_assignment", "assignment", "run_id", "run_attempt", "authorized"},
-	"CollectedIntentFile":          {"work-queue.intents.jsonl", "work-queue.finish.jsonl"},
-	"CollectionStatus":             {"collected", "rejected"},
-	"ContinuationReceiptStatus":    {"ready", "depth_limit"},
-	"ContinuationResultStatus":     {"admitted", "depth_limit"},
-	"ControlStatus":                {"committed", "blocked"},
-	"CustomRoleBaseRepositoryRole": {"maintain", "write", "triage", "read"},
-	"DependencyApproverRole":       {"write", "maintain", "admin"},
-	"DispatcherTickState":          {"gc", "dispatch"},
-	"EffectDecimalField":           {"repository_id", "resource_id", "number", "comment_id", "run_id"},
-	"EffectIdentityKind":           {"issue", "pull_request", "release", "check_run", "deployment", "comment"},
-	"EffectReceiptKind":            {"comment", "release", "check_run", "deployment", "repository", "unknown", "graphql", "git_blob", "git_tree", "git_commit", "git_ref", "queue_commit", "sarif", "code_coverage"},
-	"EffectResourceField":          {"repository", "kind", "host", "repository_id", "resource_id", "number", "comment_id", "run_id", "ref", "path"},
-	"ExpectedEffectField":          {"title", "body", "state", "state_reason", "milestone", "labels", "assignees"},
-	"FailureNoteType":              {"noop", "report_incomplete", "report_missing_tool", "report_missing_data"},
-	"FinishOutcome":                {"completed", "failed"},
-	"GitAuthFailureMarker":         {"authentication failed", "permission denied", "repository not found", "could not read username", "returned error: 401", "returned error: 403", "returned error: 404", "access denied", "write access to repository not granted"},
-	"GitTreeWriteOperation":        {"rest.git.createBlob", "rest.git.createTree", "rest.git.createCommit", "rest.git.createRef"},
-	"GraphQLDocumentKind":          {"query", "mutation", "subscription", "fragment"},
-	"GraphQLRepositoryInput":       {"none", "repositoryId", "repositoryNameWithOwner"},
-	"GraphQLReservedField":         {"owner", "repo", "repositoryId", "repositoryNameWithOwner", "query", "variables", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"},
-	"IntentKind":                   {"submit", "dispatch_next", "idle"},
-	"InternalEffectKind":           {"git_blob", "git_tree", "git_commit"},
-	"IssueEventStatus":             {"ignored", "unbound", "unauthorized", "rejected", "steered"},
-	"IssueSteeringRole":            {"admin", "maintain", "write"},
-	"LaunchFailureReason":          {"unverified", "http_4xx", "http_5xx", "transport"},
-	"LaunchState":                  {"started", "launch_failed"},
-	"MemorySchemaKeyword":          {"description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"},
-	"MemorySchemaType":             {"object", "array", "string", "number", "integer", "boolean", "null"},
-	"ObserverControlType":          {"work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"},
-	"QueueTokenVariable":           {"GH_AW_WORK_QUEUE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
-	"RESTAdapterMethod":            {"POST", "PUT", "PATCH"},
-	"RESTReservedField":            {"owner", "repo", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "__proto__", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"},
-	"ReadSortDirection":            {"asc", "desc"},
-	"ReadSortKey":                  {"id", "position", "priority"},
-	"ResourceNumberField":          {"item_number", "issue_number", "pull_request_number"},
-	"RuntimeRole":                  {"observer", "dispatcher", "worker"},
-	"SarifSeverity":                {"error", "warning", "info", "note"},
-	"StandardRepositoryRole":       {"admin", "maintain", "write", "triage", "read"},
-	"StepName":                     {"backoff", "collect-intents", "controls", "dispatch", "finish", "issue-event", "maintain", "prepare-claim-adapter", "schedule", "snapshot", "summary", "terminate"},
-	"SummaryOperationKind":         {"Work", "Observation", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release", "TrackerLink", "TrackerUpdate", "WorkSteer"},
-	"SuppressedClaimState":         {"cancelled", "completed", "failed"},
-	"TelemetryOutcome":             {"started", "launch_failed", "bound", "released", "settled", "blocked"},
-	"TelemetryQueueError":          {"ledger_invalid", "checkpoint_invalid", "resource_limit", "ledger_limit", "repository_unavailable", "branch_invalid", "unsupported_protocol", "cas_exhausted"},
-	"TelemetryReason":              {"no_work", "no_eligible_work", "capacity_blocked", "claim_budget_reached", "prefix_complete"},
-	"TelemetryRequest":             {"submit", "dispatch_next", "launch", "bind", "finish", "release", "cancel_work", "checkpoint", "tracker_link", "migrate"},
-	"TelemetryTransition":          {"Work", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release"},
-	"TokenPurpose":                 {"queue", "dispatch", "projector"},
-	"ToolName":                     {"work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle", "work_queue_claim_finish"},
+	"AdapterEffect":             {"create_issue", "update_issue", "close_issue", "add_comment", "add_labels", "remove_labels", "replace_label", "github_rest", "git_tree", "github_graphql"},
+	"AdapterKind":               {"github_rest", "github_graphql", "git_tree", "upload_asset", "sarif", "code_coverage"},
+	"AdapterMode":               {"prepared", "script"},
+	"AdapterWritePermission":    {"checks", "contents", "issues", "pull-requests", "deployments", "discussions"},
+	"ClaimAuthorityField":       {"work_queue_claim", "work_queue_assignment", "assignment", "run_id", "run_attempt", "authorized"},
+	"CollectedIntentFile":       {"work-queue.intents.jsonl", "work-queue.finish.jsonl"},
+	"CollectionStatus":          {"collected", "rejected"},
+	"ContinuationReceiptStatus": {"ready", "depth_limit"},
+	"ControlStatus":             {"committed", "blocked"},
+	"DependencyApproverRole":    {"write", "maintain", "admin"},
+	"EffectDecimalField":        {"repository_id", "resource_id", "number", "comment_id", "run_id"},
+	"EffectIdentityKind":        {"issue", "pull_request", "release", "check_run", "deployment", "comment"},
+	"EffectReceiptKind":         {"comment", "release", "check_run", "deployment", "repository", "unknown", "graphql", "git_blob", "git_tree", "git_commit", "git_ref", "queue_commit", "sarif", "code_coverage"},
+	"EffectResourceField":       {"repository", "kind", "host", "repository_id", "resource_id", "number", "comment_id", "run_id", "ref", "path"},
+	"ExpectedEffectField":       {"title", "body", "state", "state_reason", "milestone", "labels", "assignees"},
+	"FailureNoteType":           {"noop", "report_incomplete", "report_missing_tool", "report_missing_data"},
+	"FinishOutcome":             {"completed", "failed"},
+	"GitAuthFailureMarker":      {"authentication failed", "permission denied", "repository not found", "could not read username", "returned error: 401", "returned error: 403", "returned error: 404", "access denied", "write access to repository not granted"},
+	"GitTreeWriteOperation":     {"rest.git.createBlob", "rest.git.createTree", "rest.git.createCommit", "rest.git.createRef"},
+	"GraphQLDocumentKind":       {"query", "mutation", "subscription", "fragment"},
+	"GraphQLRepositoryInput":    {"none", "repositoryId", "repositoryNameWithOwner"},
+	"GraphQLReservedField":      {"owner", "repo", "repositoryId", "repositoryNameWithOwner", "query", "variables", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"},
+	"IntentKind":                {"submit", "dispatch_next", "idle"},
+	"InternalEffectKind":        {"git_blob", "git_tree", "git_commit"},
+	"IssueSteeringRole":         {"admin", "maintain", "write"},
+	"LaunchFailureReason":       {"unverified", "http_4xx", "http_5xx", "transport"},
+	"LaunchState":               {"started", "launch_failed"},
+	"MemorySchemaKeyword":       {"description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"},
+	"MemorySchemaType":          {"object", "array", "string", "number", "integer", "boolean", "null"},
+	"ObserverControlType":       {"work_queue_submit", "work_queue_dispatch_next", "work_queue_claim_finish"},
+	"QueueTokenVariable":        {"GH_AW_WORK_QUEUE_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
+	"RESTAdapterMethod":         {"POST", "PUT", "PATCH"},
+	"RESTReservedField":         {"owner", "repo", "method", "url", "baseUrl", "headers", "request", "token", "auth", "data", "mediaType", "__proto__", "constructor", "prototype", "claim_handle", "claim_id", "work_id", "dispatch_id", "receipt_id"},
+	"ReadSortDirection":         {"asc", "desc"},
+	"ReadSortKey":               {"id", "position", "priority"},
+	"ResourceNumberField":       {"item_number", "issue_number", "pull_request_number"},
+	"RuntimeRole":               {"observer", "dispatcher", "worker"},
+	"SarifSeverity":             {"error", "warning", "info", "note"},
+	"StepName":                  {"backoff", "collect-intents", "controls", "dispatch", "finish", "issue-event", "maintain", "prepare-claim-adapter", "schedule", "snapshot", "summary", "terminate"},
+	"SummaryOperationKind":      {"Work", "Observation", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release", "TrackerLink", "TrackerUpdate", "WorkSteer"},
+	"SuppressedClaimState":      {"cancelled", "completed", "failed"},
+	"TelemetryOutcome":          {"started", "launch_failed", "bound", "released", "settled", "blocked"},
+	"TelemetryQueueError":       {"ledger_invalid", "checkpoint_invalid", "resource_limit", "ledger_limit", "repository_unavailable", "branch_invalid", "unsupported_protocol", "cas_exhausted"},
+	"TelemetryReason":           {"no_work", "no_eligible_work", "capacity_blocked", "claim_budget_reached", "prefix_complete"},
+	"TelemetryRequest":          {"submit", "dispatch_next", "launch", "bind", "finish", "release", "cancel_work", "checkpoint", "tracker_link", "migrate"},
+	"TelemetryTransition":       {"Work", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release"},
+	"ToolName":                  {"work_queue_read", "work_queue_submit", "work_queue_dispatch_next", "work_queue_idle", "work_queue_claim_finish"},
 }
 
 // runtimeShape is the closed field sets of one runtime record, in declaration order.

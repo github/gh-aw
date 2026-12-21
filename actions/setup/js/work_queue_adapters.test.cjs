@@ -6,8 +6,20 @@ import os from "node:os";
 import path from "node:path";
 
 const req = createRequire(import.meta.url);
-const { validateClaimAdapter, configNumber, graphSelection, restRouteFields, builtinAdapterFields, preparedAdapterFile, adapterProject, prepareAdapterContext, loadPartitionedAgentOutput, runPrepareClaimAdapter } =
-  req("./work_queue_adapters.cjs");
+const {
+  ADAPTERS: ADAPTER_TABLE,
+  validateClaimAdapter,
+  configNumber,
+  graphSelection,
+  restRouteFields,
+  builtinAdapterFields,
+  preparedAdapterFile,
+  adapterProject,
+  prepareAdapterContext,
+  loadPartitionedAgentOutput,
+  runPrepareClaimAdapter,
+} = req("./work_queue_adapters.cjs");
+const { ENUMS } = req("./work_queue_runtime_schema.cjs");
 const claim = req("./work_queue_claim.cjs");
 const { SCENARIO_ENTRIES, SCENARIO_REPOSITORY, runScenarioStep } = req("./work_queue_scenario.test_helpers.cjs");
 const { createFakeGitHub } = req("./work_queue_fake_github.test_helpers.cjs");
@@ -63,6 +75,10 @@ const ADAPTERS = [
 ];
 
 describe("validateClaimAdapter", () => {
+  it("implements exactly the declared adapter kinds", () => {
+    expect(Object.keys(ADAPTER_TABLE).sort()).toEqual([...ENUMS.AdapterKind].sort());
+  });
+
   it("reproduces golden validateAdapter/cases", () => {
     const lines = ADAPTERS.map(text => oracleResult(() => (validateClaimAdapter(decodeStrict(text)), true)));
     expectGolden("validateAdapter", "cases", lines, ADAPTERS);

@@ -13,7 +13,8 @@ const { assignmentForDispatch } = require("./work_queue_selection.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
 const { expectGolden, errorKey, resultLine } = require("./work_queue_golden.test_helpers.cjs");
 const ledger = require("./work_queue_ledger.test_helpers.cjs");
-const { STARTUP_FAILURE, workQueueTools, serveWorkQueueMCP } = require("./work_queue_mcp_server.cjs");
+const { STARTUP_FAILURE, TOOLS, workQueueTools, serveWorkQueueMCP } = require("./work_queue_mcp_server.cjs");
+const { ENUMS } = require("./work_queue_runtime_schema.cjs");
 
 /** @param {Record<string, any>[]} log @param {string[]} dispatches */
 function fixture(log, dispatches) {
@@ -113,6 +114,10 @@ function runMCPCall({ snapshot, env = {}, finish, tool, args }) {
 }
 
 describe("work_queue_mcp_server", () => {
+  it("serves exactly the declared tool names", () => {
+    expect(TOOLS.map(tool => tool.name).sort()).toEqual([...ENUMS.ToolName].sort());
+  });
+
   it("matches the mcpCall golden", () => {
     const s = snapshots();
     const node = { payload: { task: "child" } };

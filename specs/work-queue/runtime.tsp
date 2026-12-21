@@ -102,17 +102,11 @@ model RuntimeLimits {
   /** Bytes of one `git cat-file` object header (branch_git.go gitObjectHeaderMax). */
   gitObjectHeaderBytes: 128;
 
-  /** Bytes of a routed request_continuation message (continuation.go maxRoutedMessageBytes). */
-  routedMessageBytes: 16384;
-
   /** Largest compiled continuation depth (continuation.go maxContinuationDepth). */
   continuationDepth: 16;
 
   /** Bytes of the work_queue_continuations receipts (continuation.go maxContinuationReceipts). */
   continuationReceipts: 65536;
-
-  /** Bytes of the bound agent output a continuation reads (continuation.go maxBoundAgentOutputBytes). */
-  boundAgentOutputBytes: 67108864;
 
   /** Claims of one dispatcher tick (dispatcher.go maxTickClaims). */
   tickClaims: 128;
@@ -137,6 +131,30 @@ model RuntimeLimits {
 
   /** Protocol version of the compiled policy environment (policy_env.go PolicyEnvVersion). */
   policyEnvVersion: 6;
+
+  /** Bytes of the policy Issue label. */
+  policyIssueLabelBytes: 64;
+
+  /** Bytes of the policy Issue title prefix. */
+  policyIssueTitlePrefixBytes: 128;
+
+  /** Largest policy orphaned_after_days. */
+  policyOrphanedAfterDays: 3650;
+
+  /** Bytes of a policy effect scope, worker ID, worker workflow path or pool name. */
+  policyIdentityBytes: 256;
+
+  /** Workers one policy approves. */
+  policyWorkers: 256;
+
+  /** Pools of one policy. */
+  policyPools: 64;
+
+  /** Largest pool concurrency. */
+  policyPoolConcurrency: 4096;
+
+  /** Largest pool max_attempts. */
+  policyPoolMaxAttempts: 16;
 
   /** Rows of one summary table (summary_renderer.go maxSummaryRows). */
   summaryRows: 32;
@@ -255,12 +273,6 @@ model RuntimePatterns {
   /** Characters a relative path cannot contain (patterns.go forbiddenPathPattern). */
   forbiddenPath: "[\\\\\\x00-\\x1f\\x7f]";
 
-  /** An ANSI escape sequence (patterns.go ansiPattern). */
-  ansi: "\\x1b\\[[0-?]*[ -/]*[@-~]";
-
-  /** One {key} of a message template (patterns.go templateKeyPattern). */
-  templateKey: "\\{(\\w+)\\}";
-
   /** The fixed target repository of a Claim adapter (adapters.go adapterRepository). */
   adapterRepository: "^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$";
 
@@ -277,7 +289,7 @@ model RuntimePatterns {
   backoffCronField: "^(\\*|\\d+)(?:/(\\d+))?$";
 
   /** Characters a queue branch name cannot contain (branch.go branchForbiddenChars). */
-  branchForbiddenChars: "[\\s~^:?*\\[\\\\]";
+  branchForbiddenChars: "[\\t\\n\\f\\r ~^:?*\\[\\\\]";
 
   /** The protocol version suffix of a ledger line (branch.go protocolPattern). */
   ledgerProtocol: ",\"version\":([0-9]+)}\\r?$";
@@ -288,14 +300,8 @@ model RuntimePatterns {
   /** GH_AW_CONTINUATION_MAX_DEPTH (continuation.go continuationDepthPattern). */
   continuationDepth: "^(?:[1-9]|1[0-6])$";
 
-  /** A `<run_id>:<run_attempt>:<sha256>` continuation binding (continuation.go continuationEvidencePattern). */
-  continuationEvidence: "^([1-9][0-9]{0,19}):([1-9][0-9]{0,9}):([0-9a-f]{64})$";
-
   /** GH_AW_WORK_QUEUE_MAX_DISPATCHES (control.go dispatchBudgetPattern). */
   dispatchBudget: "^(?:0|[1-9][0-9]*)$";
-
-  /** An x-github-request-id header (control_errors.go gitHubRequestIDPattern). */
-  gitHubRequestID: "(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$";
 
   /** An integer rate-limit header (control_errors.go controlHeaderIntegerPattern). */
   controlHeaderInteger: "^(?:0|[1-9][0-9]{0,15})$";
@@ -452,9 +458,6 @@ model RuntimePatterns {
 
   /** A memory history file (memory.go memoryHistoryFile). */
   memoryHistoryFile: "\\.(json|jsonl)$";
-
-  /** One part of a split policy environment (policy_read.go policyPartPattern). */
-  policyPart: "^GH_AW_WORK_QUEUE_POLICY_[0-9]+$";
 
   /** Characters a summary state drops (summary.go summaryStatePattern). */
   summaryState: "[^a-z_]";
@@ -650,21 +653,9 @@ union ControlStatus {
   "blocked",
 }
 
-/** States of one pool dispatcher tick, in order (dispatcher.go dispatcherTickStates). */
-union DispatcherTickState {
-  "gc",
-  "dispatch",
-}
-
 /** Statuses of a manager continuation receipt (continuation.go parseContinuationReceipt). */
 union ContinuationReceiptStatus {
   "ready",
-  "depth_limit",
-}
-
-/** Statuses of a committed continuation (finish.go continuationResult). */
-union ContinuationResultStatus {
-  "admitted",
   "depth_limit",
 }
 
@@ -797,13 +788,6 @@ union QueueTokenVariable {
   "GITHUB_TOKEN",
 }
 
-/** Credential purposes of the runtime's GitHub clients (runtime_env.go tokenQueue, tokenDispatch, tokenProjector). */
-union TokenPurpose {
-  "queue",
-  "dispatch",
-  "projector",
-}
-
 /** Repository roles whose approval satisfies an Issue gate (dependency_resolver.go dependencyApproverRoles). */
 union DependencyApproverRole {
   "write",
@@ -816,32 +800,6 @@ union IssueSteeringRole {
   "admin",
   "maintain",
   "write",
-}
-
-/** Outcomes of an Issue event handler besides a Work state (issue_events.go issueEventResult). */
-union IssueEventStatus {
-  "ignored",
-  "unbound",
-  "unauthorized",
-  "rejected",
-  "steered",
-}
-
-/** Standard repository roles (repository_role.go standardRepositoryRoles). */
-union StandardRepositoryRole {
-  "admin",
-  "maintain",
-  "write",
-  "triage",
-  "read",
-}
-
-/** Base roles of a custom repository role (repository_role.go customRoleBaseRepositoryRoles). */
-union CustomRoleBaseRepositoryRole {
-  "maintain",
-  "write",
-  "triage",
-  "read",
 }
 
 /** Ledger operation kinds a summary counts, in order (summary.go summaryOperationKinds). */

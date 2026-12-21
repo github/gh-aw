@@ -41,11 +41,11 @@ type gitLedgerStore struct {
 }
 
 const (
-	gitCommandTimeout  = 120 * time.Second
-	gitOutputBytes     = 81 * 1024 * 1024
-	gitMaxObjectBytes  = 80 * 1024 * 1024
-	gitMaxTreeEntries  = 16384
-	gitObjectHeaderMax = 128
+	gitCommandTimeout  = runtimeGitCommandTimeoutMs * time.Millisecond
+	gitOutputBytes     = runtimeGitOutputBytes
+	gitMaxObjectBytes  = runtimeGitObjectBytes
+	gitMaxTreeEntries  = runtimeGitTreeEntries
+	gitObjectHeaderMax = runtimeGitObjectHeaderBytes
 )
 
 // gitCommitIdentity is the author and committer of queue commits.
@@ -295,7 +295,7 @@ func gitObjectInvalid() error {
 	return protocol.QueueError("ledger_invalid", "queue Git object has an invalid identity, type or size")
 }
 
-var gitObjectHeaderPattern = regexp.MustCompile(`^([a-f0-9]+) ([a-z]+) (0|[1-9][0-9]*)$`)
+var gitObjectHeaderPattern = regexp.MustCompile(runtimePatternGitObjectHeader)
 
 // object reads one verified object of the fetched history with cat-file --batch.
 func (s *gitLedgerStore) object(ctx context.Context, oid, kind string) ([]byte, error) {

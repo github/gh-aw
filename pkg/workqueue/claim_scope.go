@@ -8,7 +8,7 @@ import (
 
 // maxAssignmentBytes bounds a snapshot assignment: its Claim's payload plus
 // predecessor effects.
-const maxAssignmentBytes = protocol.AssignmentBytes + 16*1024
+const maxAssignmentBytes = runtimeAssignmentBytes
 
 var (
 	assignmentKeys      = []string{"dispatch_id", "claims"}

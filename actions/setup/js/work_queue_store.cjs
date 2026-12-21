@@ -56,9 +56,6 @@ const { PATTERNS } = require("./work_queue_runtime_schema.cjs");
  * @typedef {<T extends {state?: Projection}>(operation: string, execute: () => Promise<T>) => Promise<T>} Observe
  */
 
-// Go RE2 \s is ASCII white space only.
-const BRANCH_FORBIDDEN_CHARS = /[\t\n\f\r ~^:?*[\\]/;
-const PROTOCOL_PATTERN = /,"version":([0-9]+)}\r?$/;
 const MAX_INT64 = (1n << 63n) - 1n;
 
 /**
@@ -67,7 +64,7 @@ const MAX_INT64 = (1n << 63n) - 1n;
  */
 function validateQueueBranchName(name) {
   identity(name, "queue branch");
-  if (name === "@" || name.startsWith("-") || name.startsWith("/") || name.endsWith("/") || name.includes("//") || name.includes("..") || BRANCH_FORBIDDEN_CHARS.test(name) || name.includes("@{")) {
+  if (name === "@" || name.startsWith("-") || name.startsWith("/") || name.endsWith("/") || name.includes("//") || name.includes("..") || PATTERNS.branchForbiddenChars.test(name) || name.includes("@{")) {
     throw queueError("branch_invalid", "invalid queue branch");
   }
   for (const part of name.split("/")) {
@@ -105,7 +102,7 @@ function ledgerProtocol(data) {
   if (line.length > 32) {
     line = line.subarray(line.length - 32);
   }
-  const match = PROTOCOL_PATTERN.exec(line.toString("latin1"));
+  const match = PATTERNS.ledgerProtocol.exec(line.toString("latin1"));
   if (!match) {
     return null;
   }

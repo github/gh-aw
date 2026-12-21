@@ -36,7 +36,11 @@ const readRef = (x, [owner, repo], ref) => rest(x.client, "GET", `/repos/${owner
 /** A clean repository-relative path without a .git component. @param {unknown} value */
 function validGitPath(value) {
   return (
-    typeof value === "string" && value !== "" && value.length <= 1024 && !PATTERNS.forbiddenPath.test(value) && !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || segment.toLowerCase() === ".git")
+    typeof value === "string" &&
+    value !== "" &&
+    value.length <= LIMITS.gitTreePathBytes &&
+    !PATTERNS.forbiddenPath.test(value) &&
+    !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || segment.toLowerCase() === ".git")
   );
 }
 
@@ -53,7 +57,7 @@ function validateGitTreeAdapter(adapter) {
     closed(config, ["base-revision", "branch-prefix"], ["pull-request", "base-branch"], "trusted code adapter", "ledger_invalid");
     if (typeof record["base-revision"] !== "string" || !PATTERNS.gitRevision.test(record["base-revision"])) throw plainError("E001: Trusted code adapter requires an immutable base revision");
   }
-  const branchName = /** @param {unknown} value */ value => typeof value === "string" && PATTERNS.gitBranch.test(value) && value.length <= 128;
+  const branchName = /** @param {unknown} value */ value => typeof value === "string" && PATTERNS.gitBranch.test(value) && value.length <= LIMITS.gitTreeBranchBytes;
   if (!branchName(record["branch-prefix"])) throw plainError("E001: Trusted code adapter requires an immutable base revision and fixed branch namespace");
   const pull = record["pull-request"];
   if (has(record, "pull-request") && typeof pull !== "boolean") throw plainError("Trusted code adapter pull-request must be boolean");
@@ -66,7 +70,7 @@ function validateGitTreeAdapter(adapter) {
 /** Validates a complete recursive tree and returns its leaves by path. @param {Obj | null | undefined} data @param {string} sha @returns {Map<string, TreeLeaf>} */
 function gitTreeLeaves(data, sha) {
   const entries = data?.tree;
-  if (!data || data.sha !== sha || data.truncated !== false || !Array.isArray(entries) || entries.length > 4096) throw plainError("Code delivery requires a complete immutable native tree");
+  if (!data || data.sha !== sha || data.truncated !== false || !Array.isArray(entries) || entries.length > LIMITS.gitTreeListEntries) throw plainError("Code delivery requires a complete immutable native tree");
   /** @type {Map<string, TreeLeaf>} */
   const leaves = new Map();
   /** @type {string[]} */
@@ -105,7 +109,7 @@ function parentDirectories(paths) {
 
 /** Validates a prepared file declaration against the base tree. @param {unknown} value @param {Map<string, TreeLeaf>} base @returns {PreparedFile[]} */
 function normalizeGitFiles(value, base) {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 128) throw plainError("Trusted code adapter requires a bounded nonempty file declaration");
+  if (!Array.isArray(value) || value.length === 0 || value.length > LIMITS.gitTreeFiles) throw plainError("Trusted code adapter requires a bounded nonempty file declaration");
   let total = 0;
   /** @type {PreparedFile[]} */
   const files = [];
@@ -128,7 +132,7 @@ function normalizeGitFiles(value, base) {
       if (content.toString("base64") !== entry.content) throw plainError("Prepared binary code requires exact canonical base64");
     }
     total += content.length;
-    if (total > 1024 * 1024) throw plainError("Prepared code content exceeds the Claim byte ceiling");
+    if (total > LIMITS.gitTreeFileBytes) throw plainError("Prepared code content exceeds the Claim byte ceiling");
     files.push({ path: entry.path, mode, kind: "blob", content, deleted: false });
   }
   const expected = new Set(base.keys());
@@ -137,7 +141,7 @@ function normalizeGitFiles(value, base) {
   }
   const directories = parentDirectories(expected);
   if ([...directories].some(directory => expected.has(directory))) throw plainError("Prepared code conflicts with an existing file or directory");
-  if (expected.size + directories.size > 4096) throw plainError("Prepared code cannot exceed the complete native tree readback bound");
+  if (expected.size + directories.size > LIMITS.gitTreeListEntries) throw plainError("Prepared code cannot exceed the complete native tree readback bound");
   return files;
 }
 
@@ -210,7 +214,7 @@ async function executeGitTreeAdapter(x, effect, staged) {
   const pull = config["pull-request"] === true;
   if (pull) {
     const { title, body } = message;
-    if (typeof title !== "string" || title === "" || title.length > 256 || (has(message, "body") && (typeof body !== "string" || Buffer.byteLength(body) > 65536)))
+    if (typeof title !== "string" || title === "" || title.length > LIMITS.gitTreeTitleLength || (has(message, "body") && (typeof body !== "string" || Buffer.byteLength(body) > LIMITS.gitTreeBodyBytes)))
       throw plainError("Prepared code pull request requires bounded declared title and body");
   }
   const ref = `refs/heads/${branch}`;
@@ -433,7 +437,7 @@ async function executeSARIF(x, effect, staged) {
   const column = has(message, "column") ? positiveSafeInteger(message.column) : 1;
   const { severity, message: text, file } = message;
   const relative = typeof file === "string" && file !== "" && file.length <= 256 && !file.startsWith("/") && !PATTERNS.forbiddenPath.test(file) && !file.split("/").some(part => part === "" || part === "." || part === "..");
-  if (!relative || line === null || !["error", "warning", "info", "note"].includes(severity) || typeof text !== "string" || text === "" || text.length > LIMITS.sarifMessageLength || column === null)
+  if (!relative || line === null || !ENUMS.SarifSeverity.includes(severity) || typeof text !== "string" || text === "" || text.length > LIMITS.sarifMessageLength || column === null)
     throw plainError("Queue code scanning finding is malformed");
   const resource = effects().canonicalResourceTarget(x.runtime.env, { repository, ref, path: file });
   await assertRefRevision(x, target, ref, revision, "code scanning ref");

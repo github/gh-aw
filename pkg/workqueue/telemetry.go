@@ -21,12 +21,12 @@ import (
 const telemetryPrefix = "gh-aw.work_queue."
 
 var (
-	telemetryTraceIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
-	telemetryOutcomes       = []string{"started", "launch_failed", "bound", "released", "settled", "blocked"}
-	telemetryReasons        = []string{"no_work", "no_eligible_work", "capacity_blocked", "claim_budget_reached", "prefix_complete"}
-	telemetryRequests       = []string{"submit", "dispatch_next", "launch", "bind", "finish", "release", "cancel_work", "checkpoint", "tracker_link", "migrate"}
-	telemetryTransitions    = []string{"Work", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release"}
-	telemetryQueueErrors    = []string{"ledger_invalid", "checkpoint_invalid", "resource_limit", "ledger_limit", "repository_unavailable", "branch_invalid", "unsupported_protocol", "cas_exhausted"}
+	telemetryTraceIDPattern = regexp.MustCompile(runtimePatternTelemetryTraceID)
+	telemetryOutcomes       = runtimeEnums["TelemetryOutcome"]
+	telemetryReasons        = runtimeEnums["TelemetryReason"]
+	telemetryRequests       = runtimeEnums["TelemetryRequest"]
+	telemetryTransitions    = runtimeEnums["TelemetryTransition"]
+	telemetryQueueErrors    = runtimeEnums["TelemetryQueueError"]
 )
 
 // telemetryAttribute is one span attribute; Value is a string, int64 or bool.

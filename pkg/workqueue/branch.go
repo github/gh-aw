@@ -19,8 +19,8 @@ import (
 var branchLog = logger.New("workqueue:store")
 
 var (
-	branchForbiddenChars = regexp.MustCompile(`[\s~^:?*\[\\]`)
-	protocolPattern      = regexp.MustCompile(`,"version":([0-9]+)}\r?$`)
+	branchForbiddenChars = regexp.MustCompile(runtimePatternBranchForbiddenChars)
+	protocolPattern      = regexp.MustCompile(runtimePatternLedgerProtocol)
 )
 
 // errLedgerConflict reports a lost compare-and-swap: the leased ref moved.

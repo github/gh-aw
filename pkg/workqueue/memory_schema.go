@@ -36,7 +36,7 @@ func compileMemorySchema(value any) (*jsonschema.Schema, error) {
 	if err != nil {
 		return nil, err
 	}
-	if schema, _ := value.(object); schema["type"] != "object" || len(encoded) > 16384 {
+	if schema, _ := value.(object); schema["type"] != "object" || len(encoded) > runtimeMemorySchemaBytes {
 		return nil, protocol.PlainError("Memory requires a bounded object schema")
 	}
 	compiler := jsonschema.NewCompiler()
@@ -53,8 +53,8 @@ func compileMemorySchema(value any) (*jsonschema.Schema, error) {
 
 // validateMemorySchema checks the declarative JSON-schema subset of memory.
 func validateMemorySchema(value any, depth int) error {
-	if depth > 16 {
-		return protocol.PlainError("Memory schema exceeds 16 nested schemas")
+	if depth > runtimeMemorySchemaDepth {
+		return protocol.PlainError(fmt.Sprintf("Memory schema exceeds %d nested schemas", runtimeMemorySchemaDepth))
 	}
 	schema, err := protocol.Closed(value, []string{"type"}, memorySchemaOptional, "declarative memory schema", "ledger_invalid")
 	if err != nil {

@@ -9,10 +9,9 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const { createHash } = require("node:crypto");
 const { errorCode, goJSON } = require("./work_queue_codec.cjs");
 const otlp = require("./otlp.cjs");
-const { ENUMS } = require("./work_queue_runtime_schema.cjs");
+const { ENUMS, PATTERNS } = require("./work_queue_runtime_schema.cjs");
 
 const PREFIX = "gh-aw.work_queue.";
-const TRACE_ID = /^[a-f0-9]{32}$/;
 const SNAPSHOT_KEYS = ["work.available", "work.claimed", "work.completed", "work.cancelled", "claims.open", "dispatches.reserved", "dispatches.started", "dispatches.bound"];
 
 /**
@@ -128,7 +127,7 @@ function snapshotAttributes(state) {
  */
 async function observeQueueOperation({ env, repository, branch, operation, errorType }, execute) {
   const traceId = env.GITHUB_AW_OTEL_TRACE_ID ?? "";
-  if (!TRACE_ID.test(traceId) || traceId === "0".repeat(32)) {
+  if (!PATTERNS.telemetryTraceID.test(traceId) || traceId === "0".repeat(32)) {
     return execute();
   }
   const parent = active.getStore();

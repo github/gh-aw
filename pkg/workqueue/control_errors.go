@@ -139,7 +139,7 @@ func controlErrorCode(err error) string {
 	return "queue_control_authority_or_publication_failed"
 }
 
-var controlHeaderIntegerPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,15})$`)
+var controlHeaderIntegerPattern = regexp.MustCompile(runtimePatternControlHeaderInteger)
 
 // controlHeaderInteger parses a rate-limit header as a nonnegative safe integer.
 func controlHeaderInteger(value string) (int64, bool) {

@@ -11,7 +11,7 @@ import (
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
-const PolicyEnvVersion = 6
+const PolicyEnvVersion = runtimePolicyEnvVersion
 
 // PolicyEnv is the compiled per-invocation queue policy carried in
 // GH_AW_WORK_QUEUE_POLICY. It replaces any installed ledger Policy: pool limits
@@ -103,26 +103,26 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 	if env.Version != PolicyEnvVersion {
 		return errors.New("unsupported_protocol: work queue policy environment v6 required")
 	}
-	if env.PendingLimit < 1 || env.PendingLimit > 4096 {
-		return errors.New("policy_invalid: pending_limit must be an integer in 1..4096")
+	if env.PendingLimit < 1 || env.PendingLimit > protocol.MaxPendingWork {
+		return fmt.Errorf("policy_invalid: pending_limit must be an integer in 1..%d", protocol.MaxPendingWork)
 	}
 	if env.Issues != nil {
-		if env.Issues.Label == "" || len(env.Issues.Label) > 64 || env.Issues.TitlePrefix == "" || len(env.Issues.TitlePrefix) > 128 {
+		if env.Issues.Label == "" || len(env.Issues.Label) > runtimePolicyIssueLabelBytes || env.Issues.TitlePrefix == "" || len(env.Issues.TitlePrefix) > runtimePolicyIssueTitlePrefixBytes {
 			return errors.New("policy_invalid: issues require a label and title_prefix")
 		}
-		if env.Issues.OrphanedAfterDays < 0 || env.Issues.OrphanedAfterDays > 3650 {
-			return errors.New("policy_invalid: orphaned_after_days must be an integer in 1..3650")
+		if env.Issues.OrphanedAfterDays < 0 || env.Issues.OrphanedAfterDays > runtimePolicyOrphanedAfterDays {
+			return fmt.Errorf("policy_invalid: orphaned_after_days must be an integer in 1..%d", runtimePolicyOrphanedAfterDays)
 		}
 	}
 	if !protocol.RepositoryPattern.MatchString(env.EffectScope) {
 		return errors.New("policy_invalid: effect_scope must be owner/name")
 	}
-	if len(env.Workers) == 0 || len(env.Workers) > 256 {
-		return errors.New("policy_invalid: policy must approve 1..256 workers")
+	if len(env.Workers) == 0 || len(env.Workers) > runtimePolicyWorkers {
+		return fmt.Errorf("policy_invalid: policy must approve 1..%d workers", runtimePolicyWorkers)
 	}
 	previous := ""
 	for _, worker := range env.Workers {
-		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, 256) {
+		if !workerIDPattern.MatchString(worker) || strings.Contains(worker, "..") || !validIdentity(worker, false, runtimePolicyIdentityBytes) {
 			return fmt.Errorf("policy_invalid: invalid worker %q", worker)
 		}
 		// Worker IDs are nonempty, so the first always sorts after "".
@@ -131,14 +131,14 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		}
 		previous = worker
 	}
-	if len(env.Pools) == 0 || len(env.Pools) > 64 {
-		return errors.New("policy_invalid: policy must define 1..64 pools")
+	if len(env.Pools) == 0 || len(env.Pools) > runtimePolicyPools {
+		return fmt.Errorf("policy_invalid: policy must define 1..%d pools", runtimePolicyPools)
 	}
 	for name, pool := range env.Pools {
-		if !validIdentity(name, false, 256) {
+		if !validIdentity(name, false, runtimePolicyIdentityBytes) {
 			return fmt.Errorf("policy_invalid: invalid pool %q", name)
 		}
-		if pool.Concurrency < 1 || pool.Concurrency > 4096 || pool.MaxAttempts < 1 || pool.MaxAttempts > 16 {
+		if pool.Concurrency < 1 || pool.Concurrency > runtimePolicyPoolConcurrency || pool.MaxAttempts < 1 || pool.MaxAttempts > runtimePolicyPoolMaxAttempts {
 			return fmt.Errorf("policy_invalid: pool %s limits are out of range", name)
 		}
 		if pool.Mode != "" && pool.Mode != ModeProject {
@@ -159,8 +159,8 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 	names := slices.Clone(workflows)
 	slices.Sort(names)
 	names = slices.Compact(names)
-	if len(names) == 0 || len(names) > 256 {
-		return PolicyEnv{}, errors.New("work_queue.pools: AW must approve 1..256 worker workflows; update .github/workflows/aw.json")
+	if len(names) == 0 || len(names) > runtimePolicyWorkers {
+		return PolicyEnv{}, fmt.Errorf("work_queue.pools: AW must approve 1..%d worker workflows; update .github/workflows/aw.json", runtimePolicyWorkers)
 	}
 	for _, name := range names {
 		if !workerIDPattern.MatchString(name) || strings.Contains(name, "..") {

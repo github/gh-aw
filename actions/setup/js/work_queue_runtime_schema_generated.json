@@ -27,10 +27,8 @@
     "gitObjectBytes": 83886080,
     "gitTreeEntries": 16384,
     "gitObjectHeaderBytes": 128,
-    "routedMessageBytes": 16384,
     "continuationDepth": 16,
     "continuationReceipts": 65536,
-    "boundAgentOutputBytes": 67108864,
     "tickClaims": 128,
     "dispatcherParallel": 4096,
     "dispatcherRetry": 16,
@@ -39,6 +37,14 @@
     "claimPrunesPerCheckpoint": 32,
     "defaultMaxAttempts": 3,
     "policyEnvVersion": 6,
+    "policyIssueLabelBytes": 64,
+    "policyIssueTitlePrefixBytes": 128,
+    "policyOrphanedAfterDays": 3650,
+    "policyIdentityBytes": 256,
+    "policyWorkers": 256,
+    "policyPools": 64,
+    "policyPoolConcurrency": 4096,
+    "policyPoolMaxAttempts": 16,
     "summaryRows": 32,
     "summaryBytes": 32768,
     "updateSummaries": 8,
@@ -78,20 +84,16 @@
     "canonicalRepository": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
     "workerID": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
     "forbiddenPath": "[\\\\\\x00-\\x1f\\x7f]",
-    "ansi": "\\x1b\\[[0-?]*[ -/]*[@-~]",
-    "templateKey": "\\{(\\w+)\\}",
     "adapterRepository": "^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$",
     "coverageReceipt": "^[A-Za-z0-9_-]{1,256}$",
     "trustedRef": "^refs/(?:heads|tags)/[A-Za-z0-9._/-]+$",
     "backoffCron": "^(\\*|\\d+)(\\/\\d+)?( (\\*|\\d+)(\\/\\d+)?){3} \\*$",
     "backoffCronField": "^(\\*|\\d+)(?:/(\\d+))?$",
-    "branchForbiddenChars": "[\\s~^:?*\\[\\\\]",
+    "branchForbiddenChars": "[\\t\\n\\f\\r ~^:?*\\[\\\\]",
     "ledgerProtocol": ",\"version\":([0-9]+)}\\r?$",
     "gitObjectHeader": "^([a-f0-9]+) ([a-z]+) (0|[1-9][0-9]*)$",
     "continuationDepth": "^(?:[1-9]|1[0-6])$",
-    "continuationEvidence": "^([1-9][0-9]{0,19}):([1-9][0-9]{0,9}):([0-9a-f]{64})$",
     "dispatchBudget": "^(?:0|[1-9][0-9]*)$",
-    "gitHubRequestID": "(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$",
     "controlHeaderInteger": "^(?:0|[1-9][0-9]{0,15})$",
     "dependencyHost": "^[a-z0-9.-]+$",
     "dependencyRepo": "^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$",
@@ -144,7 +146,6 @@
     "issueInlineBreaks": "[`\\r\\n]+",
     "boardCellToken": "`[^`]*`|#[1-9][0-9]*",
     "memoryHistoryFile": "\\.(json|jsonl)$",
-    "policyPart": "^GH_AW_WORK_QUEUE_POLICY_[0-9]+$",
     "summaryState": "[^a-z_]",
     "summaryBranch": "^[A-Za-z0-9._/-]+$",
     "summaryHost": "^(?:[a-z0-9.-]+|\\[[0-9a-f:.]+\\])$",
@@ -203,28 +204,14 @@
       "ready",
       "depth_limit"
     ],
-    "ContinuationResultStatus": [
-      "admitted",
-      "depth_limit"
-    ],
     "ControlStatus": [
       "committed",
       "blocked"
-    ],
-    "CustomRoleBaseRepositoryRole": [
-      "maintain",
-      "write",
-      "triage",
-      "read"
     ],
     "DependencyApproverRole": [
       "write",
       "maintain",
       "admin"
-    ],
-    "DispatcherTickState": [
-      "gc",
-      "dispatch"
     ],
     "EffectDecimalField": [
       "repository_id",
@@ -350,13 +337,6 @@
       "git_tree",
       "git_commit"
     ],
-    "IssueEventStatus": [
-      "ignored",
-      "unbound",
-      "unauthorized",
-      "rejected",
-      "steered"
-    ],
     "IssueSteeringRole": [
       "admin",
       "maintain",
@@ -456,13 +436,6 @@
       "info",
       "note"
     ],
-    "StandardRepositoryRole": [
-      "admin",
-      "maintain",
-      "write",
-      "triage",
-      "read"
-    ],
     "StepName": [
       "backoff",
       "collect-intents",
@@ -542,11 +515,6 @@
       "ClaimCancellation",
       "WorkCancellation",
       "Release"
-    ],
-    "TokenPurpose": [
-      "queue",
-      "dispatch",
-      "projector"
     ],
     "ToolName": [
       "work_queue_read",

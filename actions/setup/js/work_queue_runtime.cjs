@@ -148,9 +148,9 @@ function appendJSONL(file, values, { limit, code = "" } = {}) {
 /**
  * The strictly decoded JSON of variable name, or undefined when it is unset
  * or empty. With parts the value may instead come in chunks <name>_0.. of
- * <name>_PARTS (Go readPolicyConfig; label names the configuration in its
- * errors, and an empty complete value is an error). A decoding failure is
- * code's error with message invalid when code is given.
+ * <name>_PARTS (label names the configuration in its errors, and an empty
+ * complete value is an error). A decoding failure is code's error with
+ * message invalid when code is given.
  * @param {Env} env
  * @param {string} name
  * @param {{parts?: number, label?: string, code?: string, invalid?: string}} [options]
@@ -379,25 +379,25 @@ function validatePolicy(value) {
   if (policy.issues !== false) {
     const issuesShape = fields("PolicyIssues");
     const issues = closed(policy.issues, issuesShape.required, issuesShape.optional, "work queue issues", "policy_invalid");
-    policyIdentity(issues.label, "Issue label", 64);
-    policyIdentity(issues.title_prefix, "Issue title prefix", 128);
+    policyIdentity(issues.label, "Issue label", RUNTIME_LIMITS.policyIssueLabelBytes);
+    policyIdentity(issues.title_prefix, "Issue title prefix", RUNTIME_LIMITS.policyIssueTitlePrefixBytes);
     if (Object.hasOwn(issues, "orphaned_after_days")) {
-      policyInteger(issues.orphaned_after_days, 1, 3650, "orphaned_after_days");
+      policyInteger(issues.orphaned_after_days, 1, RUNTIME_LIMITS.policyOrphanedAfterDays, "orphaned_after_days");
     }
   }
-  if (!REPOSITORY_PATTERN.test(policyIdentity(policy.effect_scope, "effect scope", 256))) {
+  if (!REPOSITORY_PATTERN.test(policyIdentity(policy.effect_scope, "effect scope", RUNTIME_LIMITS.policyIdentityBytes))) {
     throw queueError("policy_invalid", "effect_scope must be owner/name");
   }
   const workers = policy.workers;
-  if (!Array.isArray(workers) || workers.length === 0 || workers.length > 256) {
-    throw queueError("policy_invalid", "policy must approve 1..256 workers");
+  if (!Array.isArray(workers) || workers.length === 0 || workers.length > RUNTIME_LIMITS.policyWorkers) {
+    throw queueError("policy_invalid", `policy must approve 1..${RUNTIME_LIMITS.policyWorkers} workers`);
   }
   workers.forEach((value, index) => {
-    const worker = policyIdentity(value, "worker", 256);
+    const worker = policyIdentity(value, "worker", RUNTIME_LIMITS.policyIdentityBytes);
     if (!PATTERNS.workerID.test(worker) || worker.includes("..")) {
       throw queueError("policy_invalid", `invalid worker ${worker}`);
     }
-    policyIdentity(`.github/workflows/${worker}.lock.yml`, "worker workflow", 256);
+    policyIdentity(`.github/workflows/${worker}.lock.yml`, "worker workflow", RUNTIME_LIMITS.policyIdentityBytes);
     if (index > 0 && typeof workers[index - 1] === "string" && workers[index - 1] >= worker) {
       throw queueError("policy_invalid", "workers must be sorted and unique");
     }
@@ -407,18 +407,18 @@ function validatePolicy(value) {
     throw queueError("policy_invalid", "pools must be an object");
   }
   const names = Object.keys(pools);
-  if (names.length === 0 || names.length > 64) {
-    throw queueError("policy_invalid", "policy must define 1..64 pools");
+  if (names.length === 0 || names.length > RUNTIME_LIMITS.policyPools) {
+    throw queueError("policy_invalid", `policy must define 1..${RUNTIME_LIMITS.policyPools} pools`);
   }
   const poolShape = fields("PolicyPool");
   for (const name of names) {
-    policyIdentity(name, "pool", 256);
+    policyIdentity(name, "pool", RUNTIME_LIMITS.policyIdentityBytes);
     const pool = closed(pools[name], poolShape.required, poolShape.optional, `pool ${name}`, "policy_invalid");
     if (Object.hasOwn(pool, "mode") && pool.mode !== MODE_PROJECT) {
       throw queueError("policy_invalid", `${name}.mode must be project when set`);
     }
-    policyInteger(pool.concurrency, 1, 4096, `${name}.concurrency`);
-    policyInteger(pool.max_attempts, 1, 16, `${name}.max_attempts`);
+    policyInteger(pool.concurrency, 1, RUNTIME_LIMITS.policyPoolConcurrency, `${name}.concurrency`);
+    policyInteger(pool.max_attempts, 1, RUNTIME_LIMITS.policyPoolMaxAttempts, `${name}.max_attempts`);
     if (Object.hasOwn(pool, "deadline")) {
       policyInteger(pool.deadline, 1, LIMITS.deadlineMinutesMax, `${name}.deadline`);
     }
