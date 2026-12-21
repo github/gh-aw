@@ -21,6 +21,10 @@ func TestEffectiveFirewallConfig(t *testing.T) {
 	require.Equal(t, &FirewallConfig{Version: "v0.29.22", Args: []string{"--verbose"}}, getFirewallConfig(&data))
 	require.Empty(t, getAWFVersionForSetup(&data))
 	require.Equal(t, []string{"--debug", "--verbose"}, customAWFArgs(&data))
+	getFirewallConfig(&data).Args[0] = "--changed"
+	getAgentConfig(&data).Args[0] = "--changed"
+	require.Equal(t, []string{"--debug"}, data.Sandbox.Agent.Args)
+	require.Equal(t, []string{"--verbose"}, data.Network.Firewall.Args)
 	require.Equal(t, "v0.29.10", data.Network.Firewall.Version)
 }
 

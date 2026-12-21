@@ -60,7 +60,7 @@ func firewallSettings(input engineInput) (SandboxConfig, network.Config) {
 	switch data := input.(type) {
 	case *WorkflowData:
 		if data != nil {
-			return data.Sandbox, data.Network
+			return data.Sandbox.Clone(), data.Network.Clone()
 		}
 	case *EngineRun:
 		if data != nil {
