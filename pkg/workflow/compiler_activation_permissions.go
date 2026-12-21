@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -270,7 +271,7 @@ func (c *compilerInputs) addActivationScriptPermissions(permsMap map[PermissionS
 	if len(ctx.activationAllScripts) > 0 {
 		// Detect write commands first — these are not permitted in the activation job
 		// because it intentionally operates with read-only permissions.
-		writeCmds, err := detectWriteCommandsInShellScripts(ctx.activationAllScripts)
+		writeCmds, err := ghaccess.WriteCommands(ctx.activationAllScripts)
 		if err != nil {
 			return err
 		}

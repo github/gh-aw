@@ -14,7 +14,9 @@ The `gh aw compile` command emits an activation job and an agent job with `permi
 
 ### Decision
 
-We will introduce a static, JSON-driven inference layer (`pkg/workflow/data/gh_cli_permissions.json` + `gh_cli_permissions.go`) that scans every `run:` script in the activation and agent jobs' step sections for `gh` subcommands and `gh api` REST path patterns, then merges the inferred minimum `permissions:` scopes into each job's compiled permission map. The scanner is regex-based, derives the `gh <group> <action>` alternation dynamically from the JSON's subcommand-group keys, and recognises two failure modes: (1) any inferred *write* command in either job is a compile-time error directing the author to safe-outputs, because both jobs run with read-only permissions by contract; (2) inferred *read* scopes are merged additively into the existing permission map, never overriding scopes already set by higher-level features. GitHub-App-only scopes (e.g. `codespaces`, `environments`, organisation membership) discovered in activation job scripts are additionally injected into the App token mint step so the minted token covers what the script will call.
+`pkg/workflow/ghaccess` owns the embedded command catalog (`pkg/workflow/ghaccess/gh_cli_permissions.json`) and recognizes GitHub operations in supplied scripts. The compiler selects the scripts for each job, merges suggested reads and reports writes. App token fixes require known read-only operations, not just suggested reads. Post-step validation uses the same package to detect direct issue creation and retains responsibility for enforcing safe outputs.
+
+The scanner is regex-based, derives the `gh <group> <action>` alternation dynamically from the JSON's subcommand-group keys, and recognises two failure modes: (1) any inferred *write* command in either job is a compile-time error directing the author to safe-outputs, because both jobs run with read-only permissions by contract; (2) inferred *read* scopes are merged additively into the existing permission map, never overriding scopes already set by higher-level features. GitHub-App-only scopes (e.g. `codespaces`, `environments`, organisation membership) discovered in activation job scripts are additionally injected into the App token mint step so the minted token covers what the script will call.
 
 ### Alternatives Considered
 
@@ -49,7 +51,7 @@ Have the activation job attempt the operation and escalate permissions on failur
 - `pre-agent-steps` is scanned for the agent job but intentionally skipped for the activation job (the section has no meaning there). This asymmetry is documented in code comments but is a latent footgun for anyone adding new job types in the future.
 
 #### Neutral
-- The activation job and the agent job now share the same write-command detector and read-permission inferrer, applied through separate call sites. Future changes to inference rules need to be made in one place (`gh_cli_permissions.go`) but verified at two call sites.
+- The activation job and the agent job now share the same write-command detector and read-permission inferrer, applied through separate call sites. Future changes to inference rules need to be made in one place (`pkg/workflow/ghaccess`) but verified at two call sites.
 - Existing workflows that already declared `permissions:` for `gh` operations will continue to work; the inferred scopes merge additively and do not override explicit declarations.
 - The `permissions: {}` opt-out is preserved for the agent job: an author who explicitly zeroed out permissions will not have inferred scopes injected. The activation job has no equivalent opt-out because its permission block is compiler-owned.
 
@@ -61,7 +63,7 @@ Have the activation job attempt the operation and escalate permissions on failur
 
 ### Permission Inference Source of Truth
 
-1. Implementations **MUST** load the `gh` subcommand-to-permission mapping from `pkg/workflow/data/gh_cli_permissions.json` at package init time and **MUST NOT** hardcode subcommand-to-permission mappings elsewhere in the compiler.
+1. Implementations **MUST** load the `gh` subcommand-to-permission mapping from `pkg/workflow/ghaccess/gh_cli_permissions.json` once on first use and **MUST NOT** hardcode subcommand-to-permission mappings elsewhere in the compiler.
 2. The JSON schema **MUST** preserve the existing top-level fields: `version`, `description`, `subcommand_groups`, and `api_path_patterns`.
 3. Each subcommand group entry **MUST** declare `read_subcommands`, `write_subcommands`, `read_permissions`, `write_permissions`, `app_read_permissions`, and `app_write_permissions`. Empty arrays are permitted.
 4. Implementations **MUST** dynamically build the `gh <group>` regex alternation from the JSON's `subcommand_groups` keys, so that adding a new group requires no Go code change.
