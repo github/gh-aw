@@ -330,6 +330,31 @@ func TestRoutingStatusListsHistories(t *testing.T) {
 		LastRun: 812, UpdatedAt: "2026-11-19T17:02:40Z"}}, entries)
 }
 
+func TestRoutingListOutputStreams(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		api  *fakeRoutingAPI
+		want string
+	}{
+		{"populated", exampleRoutingAPI(), "pr-sous-chef"},
+		{"empty", &fakeRoutingAPI{}, "No routing histories found (branches matching memory/adaptive-routing/*)."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			stderr := captureStderrForGuardPolicyReportTest(func() {
+				require.NoError(t, runRoutingList(context.Background(), tt.api, &out, false))
+			})
+			assert.Empty(t, out.String())
+			assert.Contains(t, stderr, tt.want)
+			if tt.name == "populated" {
+				assert.Contains(t, stderr, "Routing histories")
+				assert.Contains(t, stderr, "812")
+				assert.Contains(t, stderr, "2026-11-19T17:02:40Z")
+			}
+		})
+	}
+}
+
 func TestRoutingCommandsRefuseMissingHistoriesAndBadIDs(t *testing.T) {
 	t.Parallel()
 
