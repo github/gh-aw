@@ -2673,6 +2673,28 @@ Some content here.`;
       expect(summary.aiCreditsWarnings).toEqual([]);
     });
 
+    test("preserves AWF cumulative credits without warning on per-request rounding", () => {
+      const deltas = [0.67928, 0.021755, 0.077842, 0.029562, 0.034874, 0.030181, 0.070997];
+      const cumulative = [0.67928, 0.701035, 0.778877, 0.808439, 0.843313, 0.873494, 0.944492];
+      const content = deltas
+        .map((delta, index) =>
+          JSON.stringify({
+            model: "gpt-4o-mini",
+            provider: "copilot",
+            ai_credits_this_response: delta,
+            ai_credits_total: cumulative[index],
+          })
+        )
+        .join("\n");
+
+      const summary = parseTokenUsageJsonl(content);
+
+      expect(summary.byModel["gpt-4o-mini"].aic).toBeCloseTo(0.944491, 10);
+      expect(summary.totalAIC).toBe(0.944492);
+      expect(summary.aiCreditsWarnings).toEqual([]);
+      expect(generateTokenUsageSummary(summary)).toContain("**0.944492**");
+    });
+
     test("warns when AWF cumulative and per-request reported credits diverge", () => {
       const content = [
         {

@@ -366,7 +366,11 @@ function parseTokenUsageJsonl(jsonlContent) {
       summary.aiCreditsWarnings.push(`${fallbackRecordCount} token usage record(s) had missing or invalid AWF-reported AI Credits fields; fallback accounting was used for the missing values.`);
     }
     const summedDeltaAIC = Object.values(summary.byModel).reduce((total, usage) => total + (usage.aic || 0), 0);
-    if (summary.aiCreditsSource === "awf_reported" && Math.abs(summedDeltaAIC - summary.totalAIC) > 1e-6 * Math.max(1, Math.abs(summary.totalAIC))) {
+    const totalScale = Math.max(1, Math.abs(summary.totalAIC));
+    // Each delta and the cumulative total can independently round by half a micro-credit.
+    const roundedValues = summary.entries.length + 1;
+    const mismatchTolerance = Math.max(1e-6 * totalScale, roundedValues * 0.5e-6) + roundedValues * Number.EPSILON * totalScale;
+    if (summary.aiCreditsSource === "awf_reported" && Math.abs(summedDeltaAIC - summary.totalAIC) > mismatchTolerance) {
       summary.aiCreditsWarnings.push("The AWF-reported cumulative AI Credits total differs from the sum of per-request credits; the cumulative total was preserved for reporting.");
     }
   }
