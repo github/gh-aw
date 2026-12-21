@@ -78,6 +78,31 @@ describe("Azure Monitor OTLP token refresh", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("refreshes exactly at the skew boundary and retries a failed refresh after the cooldown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      stubMetadata(nowSeconds() + refresh.REFRESH_SKEW_MS / 1000 + 1);
+      const fetchMock = stubNetwork({ entraStatus: 400 });
+      expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("initial-token"));
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1000);
+      await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"));
+      expect(callsTo(fetchMock, "https://login.microsoftonline.com/")).toHaveLength(1);
+
+      vi.advanceTimersByTime(refresh.FAILURE_COOLDOWN_MS - 1);
+      await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"));
+      expect(callsTo(fetchMock, "https://login.microsoftonline.com/")).toHaveLength(1);
+
+      vi.advanceTimersByTime(1);
+      stubNetwork();
+      expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("fresh-token"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refreshes a token within the expiry skew window and masks it", async () => {
     stubMetadata(nowSeconds() + 60);
     const fetchMock = stubNetwork();

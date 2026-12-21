@@ -24,8 +24,12 @@ const crypto = require("crypto");
 const { maskSecret } = require("./actions_secret_masking.cjs");
 const { parseOTLPHeaders } = require("./otlp_header_helpers.cjs");
 
+// Matches the default refresh offset of the Azure SDKs for .NET, Python and Go.
+// Entra access tokens live at least 10 minutes (default 60-90), so the window
+// never covers more than half a token's lifetime.
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
-const FAILURE_COOLDOWN_MS = 60 * 1000;
+// Matches the Azure.Core (.NET) token refresh retry delay.
+const FAILURE_COOLDOWN_MS = 30 * 1000;
 const MAX_RESPONSE_BYTES = 65536;
 const BEARER = /^\s*bearer\s+([A-Za-z0-9._~+/-]+=*)\s*$/i;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
