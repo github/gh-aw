@@ -217,7 +217,7 @@ func isCopilotBYOKMode(input engineInput, sandboxEnabled bool) bool {
 // GitHub-hosted setup via BYOK routing and/or explicit Copilot API target overrides.
 func isCopilotCustomConfig(input engineInput) bool {
 	workflowData := engineSettings(input)
-	return isCopilotBYOKMode(workflowData, isFirewallEnabled(workflowData)) || GetCopilotAPITarget(workflowData) != ""
+	return isCopilotBYOKMode(workflowData, runFirewallEnabled(workflowData)) || GetCopilotAPITarget(workflowData) != ""
 }
 
 func extractLiteralEngineEnvHost(input engineInput, envVar string) string {

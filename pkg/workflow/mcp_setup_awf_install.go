@@ -19,6 +19,26 @@ func generateAgenticWorkflowsInstallStep(c *compilation, yaml *strings.Builder, 
 	writeCopyGhAwBinaryStep(yaml)
 }
 
+// writeCopyGhAwBinaryStep copies the installed gh-aw extension binary to GhAwBinaryPath.
+func writeCopyGhAwBinaryStep(b *strings.Builder) {
+	b.WriteString("      - name: Copy gh-aw binary for MCP Server\n")
+	b.WriteString("        run: |\n")
+	b.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh\"\n")
+}
+
+// ghAwCLISetupConfig is the setup-cli configuration that installs the gh-aw binary in a compiled job.
+func (c *compilation) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwSetupStepConfig {
+	cliVersion := resolveAgenticWorkflowsCLIVersion(c, data)
+	return ghAwSetupStepConfig{
+		cliVersion:           cliVersion,
+		actionRepo:           GitHubActionsOrgRepo + "/setup-cli",
+		fallbackActionRefTag: cliVersion,
+		workflowData:         data,
+		withFields:           map[string]string{"github-token": token},
+		actionPins:           c.pinServices(),
+	}
+}
+
 func resolveAgenticWorkflowsCLIVersion(c *compilation, workflowData *WorkflowData) string {
 	cliVersion := c.actionTag
 	if cliVersion == "" {

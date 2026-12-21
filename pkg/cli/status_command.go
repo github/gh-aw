@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/styles"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var statusLog = logger.New("cli:status_command")
@@ -474,7 +475,7 @@ func fetchLatestRunsByRef(ctx context.Context, ref string, repoOverride string, 
 	if repoOverride != "" {
 		args = append(args, "--repo", repoOverride)
 	}
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	output, err := cmd.Output()
 
 	if err != nil {

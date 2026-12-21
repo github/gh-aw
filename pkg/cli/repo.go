@@ -12,7 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/syncutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var repoLog = logger.New("cli:repo")
@@ -34,7 +34,7 @@ func getCurrentRepoSlugWithContext(ctx context.Context) (string, error) {
 	repoLog.Print("Fetching current repository slug")
 
 	repoLog.Print("Attempting to get repository slug via gh CLI")
-	output, err := workflow.RunGHContext(ctx, "Fetching repository info...", "repo", "view", "--json", "owner,name", "--jq", ".owner.login + \"/\" + .name")
+	output, err := ghcli.RunGHContext(ctx, "Fetching repository info...", "repo", "view", "--json", "owner,name", "--jq", ".owner.login + \"/\" + .name")
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}

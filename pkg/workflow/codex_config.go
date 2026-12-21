@@ -101,7 +101,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
 	}
 	config.Defaults["features"] = features
-	if isFirewallEnabled(workflowData) {
+	if runFirewallEnabled(workflowData) {
 		config.Defaults["model_provider"] = codexOpenAIProxyProviderID
 		proxy := map[string]any{
 			"name":                 codexOpenAIProxyProviderName,
@@ -127,7 +127,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []stri
 			return nil, err
 		}
 
-		if err := validateCodexManagedConfig(config, isFirewallEnabled(workflowData), e.ResolveLLMProvider(workflowData) == LLMProviderGitHub); err != nil {
+		if err := validateCodexManagedConfig(config, runFirewallEnabled(workflowData), e.ResolveLLMProvider(workflowData) == LLMProviderGitHub); err != nil {
 			return nil, err
 		}
 	}
@@ -402,7 +402,7 @@ func (c *compilerInputs) validateCodexCompatibility(engines engineBinding, workf
 			"Codex requires an OpenAI Responses-compatible provider",
 			"Use openai or github, or configure a Responses-compatible bridge with engine.env.OPENAI_BASE_URL.\n\nExample:\nengine:\n  id: codex\n  model-provider: openai")
 	}
-	if provider == LLMProviderGitHub && !isFirewallEnabled(workflowData) {
+	if provider == LLMProviderGitHub && !workflowFirewallEnabled(workflowData) {
 		return NewValidationError("sandbox.agent", "false",
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")

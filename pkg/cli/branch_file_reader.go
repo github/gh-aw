@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/repoutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var branchFileReaderLog = logger.New("cli:branch_file_reader")
@@ -47,7 +47,7 @@ func readRemoteRepoBranchFileContext(ctx context.Context, repoOverride, branchNa
 	if err != nil {
 		return nil, err
 	}
-	cmd := workflow.ExecGHContext(ctx, args...)
+	cmd := ghcli.ExecGHContext(ctx, args...)
 	// Decode stdout only: gh warnings on stderr must not corrupt the base64 payload.
 	stdout, stderr, err := runCommandSeparateStreams(cmd)
 	out := stdout

@@ -411,9 +411,6 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
     sourceFiles.add(filename);
     return require(filename);
   };
-  // The work queue runtime is the Go engine in pkg/workqueue: the JavaScript Claim client and the
-  // test builders call the gh-aw binary named by GH_AW_WORK_QUEUE_CLI.
-  assert.ok(process.env.GH_AW_WORK_QUEUE_CLI, "Set GH_AW_WORK_QUEUE_CLI to a gh-aw binary built from this checkout");
   const scope = load("work_queue_client.cjs");
   const queue = load("work_queue_client.test_helpers.cjs");
   const { ESLINT_WORKERS, FACTORY_POOL, buildESLintFactoryPlan, parseESLintRuleIds } = load("eslint_factory_portfolio.cjs");

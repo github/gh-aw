@@ -13,6 +13,10 @@ on:
     types: [opened]
 ```
 
+Declared triggers are the events you write under `on:`. Effective triggers are the events the compiler uses after expanding shorthands or adding events such as `workflow_dispatch` for a dry run.
+
+Only event names count. For example, changing a `workflow_dispatch` input description from "Enter a number" to "Enter a workflow_call number" keeps the same manual concurrency group. To make the workflow reusable, declare `workflow_call` under `on:`.
+
 ## Trigger Types
 
 GitHub Agentic Workflows supports all standard GitHub Actions triggers plus additional enhancements for reactions, cost control, and advanced filtering.
@@ -312,6 +316,8 @@ Non-stacked PRs and non-`pull_request`/`pull_request_review` events are unaffect
 ### Comment Triggers
 
 The triggers `issue_comment:`, `pull_request_review_comment:`, and `discussion_comment:` activate workflows when comments are created or edited.
+
+When checkout and contents read access are available, `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and slash commands enable pull request checkout instructions. In trial mode, `issues` and `issue_comment` add a required `issue_number` input for manual runs. Mentioning an event in an input name, description, or YAML comment does not enable either behavior.
 
 Note that `issue_comment` events also fire for comments on pull requests (GitHub models PR comments as issue comments). When a comment is on a pull request, the coding agent has access to both the PR branch and the default branch.
 

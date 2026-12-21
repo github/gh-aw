@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
@@ -30,7 +30,7 @@ func NewWorkCommand() *cobra.Command {
 			"clear, and compact (checkpoint).",
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			if workQueueRuntimeCommand(cmd) {
+			if cmd.Annotations[workqueue.StandaloneAnnotation] == "true" {
 				return nil
 			}
 			repo, _ := cmd.Flags().GetString("repo")
@@ -52,40 +52,8 @@ func NewWorkCommand() *cobra.Command {
 	root.AddCommand(workReplayCommand(), workStatsCommand(), workStateCommand(), workInspectCommand(), workTUICommand(),
 		workSubmitCommand(), workSubmitGraphCommand(), workCancelCommand(), workReleaseCommand(), workClearCommand(),
 		workCompactCommand(), workDispatchCommand(), workGraphCommand())
-	for _, command := range workqueue.RuntimeCommands() {
-		wrapWorkQueueRuntimeExit(command)
-		root.AddCommand(command)
-	}
+	root.AddCommand(workqueue.OracleCommand())
 	return root
-}
-
-// workQueueRuntimeCommand reports whether cmd is a job-side runtime command,
-// which takes its repository from GITHUB_REPOSITORY rather than --repo.
-func workQueueRuntimeCommand(cmd *cobra.Command) bool {
-	for ; cmd != nil; cmd = cmd.Parent() {
-		if cmd.Annotations[workqueue.RuntimeAnnotation] == "true" {
-			return true
-		}
-	}
-	return false
-}
-
-// wrapWorkQueueRuntimeExit maps a runtime command's ExitError, whose diagnostics
-// are already printed, to an exit code without another error message.
-func wrapWorkQueueRuntimeExit(command *cobra.Command) {
-	if run := command.RunE; run != nil {
-		command.RunE = func(cmd *cobra.Command, args []string) error {
-			err := run(cmd, args)
-			var exit *workqueue.ExitError
-			if errors.As(err, &exit) {
-				return &ExitCodeError{Code: exit.Code}
-			}
-			return err
-		}
-	}
-	for _, child := range command.Commands() {
-		wrapWorkQueueRuntimeExit(child)
-	}
 }
 
 func workBranch(cmd *cobra.Command) workqueue.Branch {
@@ -149,7 +117,7 @@ var workQueueCommitSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 func workMaxAttempts() protocol.MaxAttempts {
 	settings, _ := workqueue.ParseSettings(nil)
 	if root, err := gitutil.FindGitRoot(); err == nil {
-		if config, err := workflow.LoadRepoConfig(root); err == nil && config != nil {
+		if config, err := repoconfig.LoadRepoConfig(root); err == nil && config != nil {
 			if parsed, err := workqueue.ParseSettings(config.WorkQueue); err == nil {
 				settings = parsed
 			}

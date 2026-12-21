@@ -54,7 +54,7 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 			Sandbox:    cfg,
 		}
 		require.False(t, isFirewallDisabledBySandboxAgent(data))
-		require.False(t, isFirewallEnabled(data))
+		require.False(t, workflowFirewallEnabled(data))
 		plan, err := NewPiEngine().GetDurableExecutionPlan(data, "")
 		require.NoError(t, err)
 		require.Equal(t, []string{"/tmp/gh-aw/agent/durable-sessions/pi/session.jsonl"}, plan.Files)

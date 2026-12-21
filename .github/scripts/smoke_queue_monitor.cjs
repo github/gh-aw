@@ -85,8 +85,8 @@ function plannedFailure(claim, works, claims) {
 }
 
 /**
- * Projections are the serialized form `gh aw work-queue snapshot show` and `replay --json`
- * print (records keyed by ID), plus `transactions`: the segment's ledger commits.
+ * Projections are what `showSnapshot()` and `replayQueue()` of `work_queue_scripts.cjs`
+ * return (records keyed by ID), plus `transactions`: the segment's ledger commits.
  * @param {{github: any, context: any, core: any, loadSnapshot: () => {sha: string | null, projection: any}, readStateAtSHA: (sha: string) => Promise<any>}} options
  */
 async function collectSmokeCycle({ github, context, core, loadSnapshot, readStateAtSHA }) {

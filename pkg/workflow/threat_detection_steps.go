@@ -266,7 +266,7 @@ const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewa
 // it is not part of any uploaded artifact, so the usage artifact and the AI-credits budget
 // cap have nothing to observe for the detection phase (see gh-aw#54047/#54046).
 func (c *compilerInputs) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
-	if !isFirewallEnabled(data) {
+	if !runFirewallEnabled(data) {
 		threatLog.Print("Firewall disabled, skipping detection firewall log copy step")
 		return nil
 	}

@@ -129,7 +129,7 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 	// provider, even when the main workflow configures no MCP tools.
 	// A cache share still triggers bootstrap, but is never a gateway backend.
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
-	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
+	needsSetupWithoutMCPTools := noServers && builtinEngineCapabilities(engine.GetID()).MCPBootstrapWithFirewall && workflowFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {
@@ -146,10 +146,7 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 	}
 
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
-	// A queue agent job that installed the release binary before any user-authored
-	// step installs no second one; a dev-mode queue build installs no extension.
-	queueInstalledCLI := isWorkQueueEnabled(workflowData) && !c.workQueueCLIBuildsFromSource(workflowData)
-	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows && !queueInstalledCLI, workflowData)
+	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
 
 	inputs, err := generateSafeOutputsSetup(c, in.markdownPath, yaml, safeOutputConfig, workflowData)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var trialConfirmationLog = logger.New("cli:trial_confirmation")
@@ -129,7 +129,7 @@ func showTrialConfirmation(opts trialConfirmationOptions) error {
 
 	// Check if host repository already exists to update messaging
 	hostRepoExists := false
-	checkCmd := workflow.ExecGH("repo", "view", opts.hostRepoSlug)
+	checkCmd := ghcli.ExecGH("repo", "view", opts.hostRepoSlug)
 	if err := checkCmd.Run(); err == nil {
 		hostRepoExists = true
 	}

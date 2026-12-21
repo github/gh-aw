@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
@@ -519,10 +520,31 @@ func ValidateSchemaTargets(config *ValidationConfig, allowedExtensions, fileGlob
 }
 
 func schemaFileMatchesGlob(file, glob string) bool {
-	pattern := regexp.QuoteMeta(glob)
-	pattern = strings.ReplaceAll(pattern, `\*\*/`, `(?:.*/)?`)
-	pattern = strings.ReplaceAll(pattern, `\*\*`, `.*`)
-	pattern = strings.ReplaceAll(pattern, `\*`, `[^/]*`)
-	matched, err := regexp.MatchString("^"+pattern+"$", file)
+	var pattern strings.Builder
+	pattern.WriteString("^")
+	for index := 0; index < len(glob); {
+		switch {
+		case strings.HasPrefix(glob[index:], "**/"):
+			// Only a whole "**/" segment may match no directory.
+			if index == 0 || glob[index-1] == '/' {
+				pattern.WriteString(`(?:.*/)?`)
+			} else {
+				pattern.WriteString(`.*/`)
+			}
+			index += 3
+		case strings.HasPrefix(glob[index:], "**"):
+			pattern.WriteString(`.*`)
+			index += 2
+		case glob[index] == '*':
+			pattern.WriteString(`[^/]*`)
+			index++
+		default:
+			_, size := utf8.DecodeRuneInString(glob[index:])
+			pattern.WriteString(regexp.QuoteMeta(glob[index : index+size]))
+			index += size
+		}
+	}
+	pattern.WriteString("$")
+	matched, err := regexp.MatchString(pattern.String(), file)
 	return err == nil && matched
 }

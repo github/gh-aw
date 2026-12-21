@@ -46,17 +46,15 @@ steps:
       script: |
         const fs = require("node:fs");
         const path = require("node:path");
-        const { execFileSync } = require("node:child_process");
-        const restored = execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), [
-          "work-queue", "memory", "restore",
-          "--repository", "github/gh-aw",
-          "--repository-id", "1036865607",
-          "--legacy-ref", "heads/memory/eslint-refiner",
-          "--legacy-base", "46b68a61c366a01d86dc319b8e689d09a48bad04",
-          "--snapshot-prefix", "heads/memory/eslint-refiner-runs/claims/",
-          "--file", "eslint-refiner.json",
-        ], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-        const history = JSON.parse(restored);
+        const { restoreMemory } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_scripts.cjs"));
+        const history = await restoreMemory({
+          repository: "github/gh-aw",
+          repositoryId: "1036865607",
+          legacyRef: "heads/memory/eslint-refiner",
+          legacyBase: "46b68a61c366a01d86dc319b8e689d09a48bad04",
+          snapshotPrefix: "heads/memory/eslint-refiner-runs/claims/",
+          file: "eslint-refiner.json",
+        });
         const directory = "/tmp/gh-aw/agent/eslint-refiner-memory";
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(path.join(directory, "history.json"), JSON.stringify(history) + "\n", { mode: 0o400 });

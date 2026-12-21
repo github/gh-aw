@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/syncutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var updateActionsDepsLog = logger.New("cli:update_actions_deps")
@@ -187,7 +188,7 @@ func defaultActionUpdateDeps() actionUpdateDeps {
 			if client := updateGitHubClientFromContext(ctx); client != nil {
 				return client.releaseTags(ctx, baseRepo)
 			}
-			return workflow.RunGHCombinedContext(ctx, "Fetching releases...", "api", "--paginate", fmt.Sprintf("/repos/%s/releases?per_page=100", baseRepo), "--jq", ".[].tag_name")
+			return ghcli.RunGHCombinedContext(ctx, "Fetching releases...", "api", "--paginate", fmt.Sprintf("/repos/%s/releases?per_page=100", baseRepo), "--jq", ".[].tag_name")
 		},
 		getActionSHAForTag:       getActionSHAForTag,
 		getActionSHAForTagViaGit: getActionSHAForTagViaGit,

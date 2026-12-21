@@ -72,7 +72,7 @@ func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
 	}
 	provider := piConfiguredProvider(data)
 	if !slices.Contains([]string{"github-copilot", "anthropic", "openai", "google"}, provider) &&
-		isFirewallEnabled(data) && config.LLMProvider == "" {
+		workflowFirewallEnabled(data) && config.LLMProvider == "" {
 		return fmt.Errorf("engine 'pi' provider %q has no credential-isolated AWF route; configure engine.model-provider and a compatible custom API target, or explicitly disable the agent sandbox for native provider authentication", provider)
 	}
 	if config.Version != "" && config.Version != "latest" && !conditions.IsExpression(config.Version) &&

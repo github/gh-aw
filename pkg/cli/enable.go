@@ -18,7 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var enableLog = logger.New("cli:enable")
@@ -222,10 +222,10 @@ func toggleWorkflowsByNames(ctx context.Context, workflowNames []string, enable 
 			// Prefer enabling by ID, otherwise fall back to lock file name
 			if t.ID != 0 {
 				args := []string{"workflow", "enable", strconv.FormatInt(t.ID, 10)}
-				cmd = workflow.ExecGHContext(ctx, args...)
+				cmd = ghcli.ExecGHContext(ctx, args...)
 			} else {
 				args := []string{"workflow", "enable", t.LockFileBase}
-				cmd = workflow.ExecGHContext(ctx, args...)
+				cmd = ghcli.ExecGHContext(ctx, args...)
 			}
 		} else {
 			// First cancel any running workflows (by ID when available, else by lock file name)
@@ -235,13 +235,13 @@ func toggleWorkflowsByNames(ctx context.Context, workflowNames []string, enable 
 				}
 				// Prefer disabling by lock file name for reliability
 				args := []string{"workflow", "disable", t.LockFileBase}
-				cmd = workflow.ExecGHContext(ctx, args...)
+				cmd = ghcli.ExecGHContext(ctx, args...)
 			} else {
 				if err := cancelMaintenanceWorkflowRuns(ctx, t.LockFileBase, repoOverride); err != nil {
 					return fmt.Errorf("failed to cancel runs for workflow %s: %w", t.Name, err)
 				}
 				args := []string{"workflow", "disable", t.LockFileBase}
-				cmd = workflow.ExecGHContext(ctx, args...)
+				cmd = ghcli.ExecGHContext(ctx, args...)
 			}
 		}
 
@@ -375,7 +375,7 @@ func DisableAllWorkflowsExcept(repoSlug string, exceptWorkflows []string, verbos
 			args = append(args, "--repo", repoSlug)
 		}
 
-		cmd := workflow.ExecGH(args...)
+		cmd := ghcli.ExecGH(args...)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to disable workflow %s: %v\n%s", wf, err, string(output))))

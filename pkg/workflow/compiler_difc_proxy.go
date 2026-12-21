@@ -448,7 +448,7 @@ func isCliProxyNeeded(input engineInput) bool {
 	if integrityReactionsEnabled && !cliProxyEnabled {
 		difcProxyLog.Print("integrity-reactions enabled: implicitly enabling CLI proxy")
 	}
-	if !isFirewallEnabled(data) {
+	if !runFirewallEnabled(data) {
 		return false
 	}
 	firewallConfig := getFirewallConfig(data)

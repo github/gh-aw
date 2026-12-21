@@ -45,8 +45,25 @@ func compileAWQueuePolicy(t *testing.T, c *compilation, data *WorkflowData, path
 	require.NoError(t, err)
 	c.compileState.features.queue = bound
 	require.NoError(t, c.validateWorkQueueTargets(data, path))
-	policy, err := workqueue.ParsePolicyEnv([]byte(strings.ReplaceAll(c.compileState.features.queue.PolicyJSON, "${{ github.repository }}", "owner/repo")))
-	require.NoError(t, err)
+	// The closed wire shape the JavaScript runtime reads (work_queue_runtime.cjs policy()).
+	var wire struct {
+		Version            int                          `json:"version"`
+		PendingLimit       int                          `json:"pending_limit"`
+		Issues             json.RawMessage              `json:"issues"`
+		EffectScope        string                       `json:"effect_scope"`
+		Workers            []string                     `json:"workers"`
+		Pools              map[string]workqueue.PoolEnv `json:"pools"`
+		PruneClaimBranches bool                         `json:"prune_claim_branches"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(strings.ReplaceAll(c.compileState.features.queue.PolicyJSON, "${{ github.repository }}", "owner/repo")))
+	decoder.DisallowUnknownFields()
+	require.NoError(t, decoder.Decode(&wire))
+	policy := workqueue.PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: wire.Pools, PruneClaimBranches: wire.PruneClaimBranches}
+	if string(wire.Issues) != "false" {
+		policy.Issues = &workqueue.IssuesEnv{}
+		require.NoError(t, json.Unmarshal(wire.Issues, policy.Issues))
+	}
+	require.NoError(t, workqueue.ValidatePolicyEnv(policy))
 	return policy
 }
 

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 type resolvedRepositoryPackageAssets struct {
@@ -77,7 +77,7 @@ func resolveRepositoryPackage(ctx context.Context, repoSpec *RepoSpec, host stri
 }
 
 func resolveRepositoryPackageProjectFile(ctx context.Context, owner, repo, packagePath, ref, host string) (*resolvedPackageResource, error) {
-	sourcePath := joinRepositoryPackagePath(packagePath, workflow.RepoConfigFileName)
+	sourcePath := joinRepositoryPackagePath(packagePath, repoconfig.RepoConfigFileName)
 	if _, err := downloadPackageFileFromGitHubForHost(ctx, owner, repo, sourcePath, ref, host); err != nil {
 		if isRepositoryFileNotFound(err) {
 			return nil, nil
@@ -86,7 +86,7 @@ func resolveRepositoryPackageProjectFile(ctx context.Context, owner, repo, packa
 	}
 	return &resolvedPackageResource{
 		SourcePath:      sourcePath,
-		DestinationPath: workflow.RepoConfigFileName,
+		DestinationPath: repoconfig.RepoConfigFileName,
 	}, nil
 }
 

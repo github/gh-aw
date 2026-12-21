@@ -1,8 +1,7 @@
 package types
 
 // BaseMCPServerConfig contains the shared fields common to all MCP server configurations.
-// This base type is embedded by both parser.MCPServerConfig and workflow.MCPServerConfig
-// to eliminate duplication while allowing each to have domain-specific fields and struct tags.
+// Both MCPServerConfig and parser.RegistryMCPServerConfig embed it.
 type BaseMCPServerConfig struct {
 	// Common execution fields
 	Command string            `json:"command,omitempty" yaml:"command,omitempty"` // Command to execute (for stdio mode)
@@ -24,6 +23,19 @@ type BaseMCPServerConfig struct {
 	Entrypoint     string   `json:"entrypoint,omitempty" yaml:"entrypoint,omitempty"`         // Optional entrypoint override for container
 	EntrypointArgs []string `json:"entrypointArgs,omitempty" yaml:"entrypointArgs,omitempty"` // Arguments passed to container entrypoint
 	Mounts         []string `json:"mounts,omitempty" yaml:"mounts,omitempty"`                 // Volume mounts for container (format: "source:dest:mode")
+}
+
+// MCPServerConfig holds a custom MCP declaration before startup normalization.
+// For compatibility, direct YAML encoding nests the base under basemcpserverconfig,
+// while JSON uses Go names for the additional fields (e.g. GuardPolicies).
+// Use mcpconfig.ReadDeclaration for flat authored settings instead.
+type MCPServerConfig struct {
+	BaseMCPServerConfig
+
+	Mode          string         `yaml:"mode,omitempty"`
+	Toolsets      []string       `yaml:"toolsets,omitempty"`
+	GuardPolicies map[string]any `yaml:"guard-policies,omitempty"`
+	CustomFields  map[string]any `yaml:",inline"`
 }
 
 // MCPAuthConfig represents upstream authentication configuration for an HTTP MCP server.

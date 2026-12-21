@@ -563,7 +563,7 @@ func resolveAWFAgentTimeoutMinutes(workflowData *EngineRun, firewallConfig *Fire
 // container.agentTimeout cannot carry a GitHub Actions expression. Passing the
 // resolved step timeout keeps agentTimeout at the step-timeout floor.
 func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
-	if workflowData == nil || !isFirewallEnabled(workflowData) {
+	if workflowData == nil || !runFirewallEnabled(workflowData) {
 		return ""
 	}
 	firewallConfig := getFirewallConfig(workflowData)

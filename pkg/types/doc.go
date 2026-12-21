@@ -8,9 +8,8 @@
 // # Key Types
 //
 // BaseMCPServerConfig: The foundational configuration structure for MCP
-// (Model Context Protocol) servers. This type is embedded by both parser
-// and workflow packages to maintain consistency while allowing each package
-// to add domain-specific fields.
+// (Model Context Protocol) servers. MCPServerConfig embeds it for authored
+// declarations, separately from the parser's startup configuration.
 //
 // MCP servers are AI tool providers that can run as:
 //   - stdio processes (command + args)
@@ -43,7 +42,7 @@
 //
 // # Related Packages
 //
-// pkg/parser - Embeds BaseMCPServerConfig in parser.MCPServerConfig
+// pkg/parser - Embeds BaseMCPServerConfig in parser.RegistryMCPServerConfig
 //
-// pkg/workflow - Embeds BaseMCPServerConfig in workflow.MCPServerConfig
+// pkg/workflow - Aliases MCPServerConfig for workflow callers
 package types

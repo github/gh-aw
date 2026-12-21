@@ -34,7 +34,6 @@ steps:
         const fs = require("node:fs");
         const path = require("node:path");
         const { buildESLintFactoryPlan, parseESLintRuleIds } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/eslint_factory_portfolio.cjs"));
-        const { execFileSync } = require("node:child_process");
         const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId });
         const { data: repository } = await github.rest.repos.get(context.repo);
         const date = new Date(run.created_at).toISOString().slice(0, 10);
@@ -54,7 +53,7 @@ steps:
         });
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/eslint-factory-plan.json", JSON.stringify(plan));
-        execFileSync(path.join(process.env.RUNNER_TEMP, "gh-aw/gh-aw"), ["work-queue", "plan", "stage", "--file", "/tmp/gh-aw/agent/eslint-factory-plan.json"], { encoding: "utf8" });
+        require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_scripts.cjs")).stagePlan("/tmp/gh-aw/agent/eslint-factory-plan.json");
         core.info(`ESLint factory cohort ${plan.date}: ${plan.nodes.length} tasks for rules ${plan.rules.join(", ")}`);
 timeout-minutes: 15
 strict: true

@@ -20,29 +20,32 @@ func isFirewallDisabledBySandboxAgent(input engineInput) bool {
 	return workflowData != nil && workflowData.Sandbox().AgentDisabled()
 }
 
-// isFirewallEnabled checks if AWF firewall is enabled for the workflow
-// Firewall is enabled if:
-// - network.firewall is explicitly set to true or an object
-// - sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
-// Firewall is disabled if sandbox.agent is explicitly set to false
-func isFirewallEnabled(input engineInput) bool {
-	workflowData := engineSettings(input)
-	// Check if sandbox.agent: false (new way to disable firewall)
-	if isFirewallDisabledBySandboxAgent(workflowData) {
+func workflowFirewallEnabled(data *WorkflowData) bool {
+	return data != nil && isFirewallEnabled(data.Sandbox, data.Network)
+}
+
+func runFirewallEnabled(run *EngineRun) bool {
+	return run != nil && isFirewallEnabled(run.Sandbox(), run.Network())
+}
+
+// Engine defaults populate the network settings before this check. Here an
+// explicit agent disable wins over the firewall choice, then sandbox defaults apply.
+func isFirewallEnabled(sandbox SandboxConfig, net network.Config) bool {
+	if sandbox.AgentDisabled() {
 		firewallLog.Print("Firewall disabled via sandbox.agent: false")
 		return false
 	}
 
 	// Check network.firewall configuration (deprecated)
-	if workflowData != nil && workflowData.Network().Firewall != nil {
-		enabled := workflowData.Network().Firewall.Enabled
+	if net.Firewall != nil {
+		enabled := net.Firewall.Enabled
 		firewallLog.Printf("Firewall enabled check: %v", enabled)
 		return enabled
 	}
 
 	// Check if sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 	// When sandbox is enabled, the firewall is implicitly enabled
-	if workflowData != nil && isSandboxEnabled(new(workflowData.Sandbox()), new(workflowData.Network())) {
+	if isSandboxEnabled(&sandbox, &net) {
 		firewallLog.Print("Firewall implicitly enabled via sandbox configuration")
 		return true
 	}
@@ -51,62 +54,65 @@ func isFirewallEnabled(input engineInput) bool {
 	return false
 }
 
-// getFirewallConfig returns the firewall configuration from network permissions
-func getFirewallConfig(input engineInput) *FirewallConfig {
-	workflowData := engineSettings(input)
-	if workflowData == nil {
-		return nil
-	}
-
-	agentConfig := getAgentConfig(workflowData)
-	agentVersion := ""
-	if agentConfig != nil {
-		agentVersion = agentConfig.Version
-	}
-
-	// Check resolved firewall configuration from network permissions
-	if workflowData.Network().Firewall != nil {
-		config := workflowData.Network().Firewall
-		if agentVersion != "" {
-			if config.Version == agentVersion {
-				return config
-			}
-
-			overrideConfig := *config
-			overrideConfig.Version = agentVersion
-			if config.Version == "" {
-				firewallLog.Printf("Using sandbox.agent.version %s for firewall version", agentVersion)
-			} else {
-				firewallLog.Printf("Overriding firewall version %s with sandbox.agent.version %s", config.Version, agentVersion)
-			}
-			return &overrideConfig
+// Validation reads resolved workflow settings; rendering reads the selected
+// role's settings. Neither needs to construct a main-agent run.
+func firewallSettings(input engineInput) (SandboxConfig, network.Config) {
+	switch data := input.(type) {
+	case *WorkflowData:
+		if data != nil {
+			return data.Sandbox.Clone(), data.Network.Clone()
 		}
-		if firewallLog.Enabled() {
+	case *EngineRun:
+		if data != nil {
+			return data.Sandbox(), data.Network()
+		}
+	case nil:
+	default:
+		firewallLog.Printf("Cannot read firewall settings from unsupported input %T", input)
+	}
+	return SandboxConfig{}, network.Config{}
+}
+
+func getFirewallConfig(input engineInput) *FirewallConfig {
+	return effectiveFirewallConfig(firewallSettings(input))
+}
+
+// sandbox.agent.version overrides only the version, never the network's
+// enablement or arguments. Treat the returned settings as read-only.
+func effectiveFirewallConfig(sandbox SandboxConfig, net network.Config) *FirewallConfig {
+	config := net.Firewall
+	agent := sandbox.Agent
+	if agent == nil || agent.Version == "" {
+		if config != nil && firewallLog.Enabled() {
 			firewallLog.Printf("Retrieved firewall config: enabled=%v, version=%s, logLevel=%s",
 				config.Enabled, config.Version, config.LogLevel)
 		}
 		return config
 	}
-
-	if agentVersion != "" {
-		firewallLog.Printf("Using sandbox.agent.version override: %s", agentVersion)
-		return &FirewallConfig{
-			Enabled: isFirewallEnabled(workflowData),
-			Version: agentVersion,
-		}
+	if config == nil {
+		firewallLog.Printf("Using sandbox.agent.version override: %s", agent.Version)
+		return &FirewallConfig{Enabled: isFirewallEnabled(sandbox, net), Version: agent.Version}
 	}
-
-	return nil
+	if config.Version == agent.Version {
+		return config
+	}
+	override := *config
+	override.Version = agent.Version
+	if config.Version == "" {
+		firewallLog.Printf("Using sandbox.agent.version %s for firewall version", agent.Version)
+	} else {
+		firewallLog.Printf("Overriding firewall version %s with sandbox.agent.version %s", config.Version, agent.Version)
+	}
+	return &override
 }
 
 // getAgentConfig returns the agent sandbox configuration from sandbox config
 func getAgentConfig(input engineInput) *AgentSandboxConfig {
-	workflowData := engineSettings(input)
-	if workflowData == nil {
-		return nil
+	if run, ok := input.(*EngineRun); ok && run != nil {
+		return run.Sandbox().Agent
 	}
-
-	return workflowData.Sandbox().Agent
+	sandbox, _ := firewallSettings(input)
+	return sandbox.Agent
 }
 
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud

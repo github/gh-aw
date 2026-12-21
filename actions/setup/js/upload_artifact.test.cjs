@@ -414,6 +414,16 @@ describe("upload_artifact.cjs", () => {
       expect(mockCore.setOutput).toHaveBeenCalledWith("slot_0_file_count", "2");
     });
 
+    it("lets a whole **/ filter segment match zero directories", async () => {
+      writeStaging("reports/summary.json", "{}");
+      writeStaging("reports/daily/summary.json", "{}");
+
+      await runHandler(buildConfig(), [{ type: "upload_artifact", filters: { include: ["reports/**/*.json"] } }]);
+
+      expect(mockCore.setFailed).not.toHaveBeenCalled();
+      expect(mockCore.setOutput).toHaveBeenCalledWith("slot_0_file_count", "2");
+    });
+
     it("handles no-files with if-no-files=ignore", async () => {
       await runHandler(buildConfig({ "default-if-no-files": "ignore" }), [{ type: "upload_artifact", filters: { include: ["nonexistent/**"] } }]);
 
@@ -455,6 +465,16 @@ describe("upload_artifact.cjs", () => {
       const [, files] = mockArtifactClient.uploadArtifact.mock.calls[0];
       expect(files).toHaveLength(1);
       expect(mockCore.setOutput).toHaveBeenCalledWith("slot_0_file_count", "1");
+    });
+
+    it("keeps requiring a directory for a whole **/ allowed-paths segment", async () => {
+      writeStaging("chart.png");
+      writeStaging("charts/chart.png");
+
+      await runHandler(buildConfig({ "allowed-paths": ["**/*.png"] }), [{ type: "upload_artifact", filters: { include: ["**/*.png"] } }]);
+
+      expect(mockCore.setFailed).not.toHaveBeenCalled();
+      expect(mockArtifactClient.uploadArtifact.mock.calls[0][1]).toEqual([path.join(STAGING_DIR, "charts/chart.png")]);
     });
   });
 

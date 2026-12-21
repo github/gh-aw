@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 const maxAdvisoryArchiveBytes = 8 << 20
@@ -78,7 +78,7 @@ func (o advisoryHandoff) loadPatch(ctx context.Context) ([]byte, error) {
 	if err := run.verify(o.runID, repo.ID); err != nil {
 		return nil, err
 	}
-	cmd := workflow.ExecGHContext(ctx, "api", "--hostname", "github.com", path.Join(artifactPath, "zip"))
+	cmd := ghcli.ExecGHContext(ctx, "api", "--hostname", "github.com", path.Join(artifactPath, "zip"))
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("prepare advisory artifact download: %w", err)
@@ -110,7 +110,7 @@ func (r advisorySourceRun) verify(runID, repoID int64) error {
 }
 
 func readAdvisoryAPI(ctx context.Context, path string, dst any) error {
-	body, err := workflow.RunGHContextWithHost(ctx, "Verifying advisory artifact source", "github.com", "api", "--hostname", "github.com", path)
+	body, err := ghcli.RunGHContextWithHost(ctx, "Verifying advisory artifact source", "github.com", "api", "--hostname", "github.com", path)
 	if err != nil {
 		return errors.New("could not verify advisory artifact source on GitHub; check repository and Actions read access")
 	}

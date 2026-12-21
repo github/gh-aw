@@ -159,7 +159,7 @@ describe("push_repo_memory.cjs - trusted daily AIC ledger persistence", () => {
         name: "JSON-only recursive glob",
         fileGlobFilter: "**/*.json",
         allowedExtensions: '[".json", ".jsonl"]',
-        expectedAgentFiles: [],
+        expectedAgentFiles: ["agent.json"],
         coveragePassesFilters: true,
         usagePassesFilters: false,
       },

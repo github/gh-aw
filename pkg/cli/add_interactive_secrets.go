@@ -9,10 +9,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
-var addInteractiveRunGH = workflow.RunGH
+var addInteractiveRunGH = ghcli.RunGH
 
 type secretSource string
 
@@ -140,7 +140,7 @@ func (c *AddInteractiveConfig) addRepositorySecret(name, value string) error {
 	if err := validateActionsStorageValue(value); err != nil {
 		return err
 	}
-	output, err := workflow.RunGHInputContext(c.Ctx, "Adding repository secret...", bytes.NewBufferString(value), "secret", "set", name, "--repo", c.RepoOverride)
+	output, err := ghcli.RunGHInputContext(c.Ctx, "Adding repository secret...", bytes.NewBufferString(value), "secret", "set", name, "--repo", c.RepoOverride)
 	if err != nil {
 		return fmt.Errorf("failed to set secret: %w (output: %s)", err, string(output))
 	}

@@ -75,11 +75,3 @@ func (s *memoryLedgerStore) write(_ context.Context, parent, _ string, content [
 }
 
 func (s *memoryLedgerStore) close() {}
-
-func (s *memoryLedgerStore) defaultBranch(context.Context) (string, error) { return "main", nil }
-
-func (s *memoryLedgerStore) advertisedRef(context.Context, string) (string, error) { return "", nil }
-
-func (s *memoryLedgerStore) deleteRef(context.Context, string, string) error {
-	return errors.New("memory ledger store has no other refs")
-}

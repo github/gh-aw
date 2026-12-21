@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/goccy/go-yaml"
 	"github.com/spf13/cobra"
 )
@@ -135,7 +136,7 @@ var defaultsBindings = []defaultsBinding{
 	{envName: compilerenv.DefaultModelCodex, fieldName: "default_model_codex", get: func(f *defaultsFile) **string { return &f.DefaultModelCodex }},
 }
 
-var defaultsExecGH = workflow.ExecGH
+var defaultsExecGH = ghcli.ExecGH
 var defaultsGetCurrentRepoSlug = GetCurrentRepoSlug
 
 func NewEnvCommand() *cobra.Command {

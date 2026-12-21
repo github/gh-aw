@@ -1,7 +1,5 @@
 package workflow
 
-import "fmt"
-
 // buildWorkQueueTerminationStep releases the run's Claims that are still open
 // when the worker run ends without a finish commit, then projects Issues.
 func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string {
@@ -10,7 +8,7 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 	}
 	issues := workQueueIssuesConfig(data) != nil
 	var steps []string
-	token := workQueueCLIDefaultToken
+	token := workQueueDefaultToken
 	projectorStep := false
 	if issues {
 		projectorSteps := c.workQueueProjectorTokenSteps(data, "conclusion")
@@ -18,32 +16,27 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 		steps = append(steps, projectorSteps...)
 		token = c.workQueueProjectorToken(data, "conclusion")
 		if projectorStep {
-			token = combineTokenExpressions(token, workQueueCLIDefaultToken)
+			token = combineTokenExpressions(token, workQueueDefaultToken)
 		}
 	}
-	steps = append(steps,
-		"      - name: Terminate work queue worker\n",
-		"        id: worker_termination\n",
-		"        if: always()\n",
-	)
-	steps = append(steps, workQueueStepEnv(token, c.workQueuePolicyEnvironment(data))...)
+	env := c.workQueuePolicyEnvironment(data)
 	if projectorStep {
-		steps = append(steps, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN: "+c.workQueueProjectorToken(data, "conclusion")+"\n")
-		steps = append(steps, "          GH_AW_WORK_QUEUE_PROJECTOR_TOKEN_REQUIRED: \"true\"\n")
+		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "conclusion"), true)...)
 	}
 	if issues {
-		steps = append(steps, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID))
+		env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
+		env = append(env, formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID))
 	}
 	if issues && data.TrackerID != "" {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_TRACKER_ID", data.TrackerID))
+		env = append(env, formatYAMLEnv("          ", "GH_AW_TRACKER_ID", data.TrackerID))
 	}
-	var staged *TemplatableBool
-	if data.SafeOutputs != nil {
-		staged = data.SafeOutputs.Staged
-	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
-		steps = append(steps, fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_STAGED: %q\n", *value))
-	}
-	return append(steps, workQueueStepRun("terminate")...)
+	return append(steps, workQueueStep{
+		Name:  "Terminate work queue worker",
+		ID:    "worker_termination",
+		If:    "always()",
+		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Token: token,
+		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
+		Step:  "terminate",
+	}.lines()...)
 }

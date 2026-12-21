@@ -21,7 +21,7 @@ function compileFileGlobPatterns(fileGlobFilter) {
     return { patternStrs: [], compiledPatterns: [] };
   }
   const patternStrs = fileGlobFilter.trim().split(/\s+/).filter(Boolean);
-  const compiledPatterns = patternStrs.map(pattern => globPatternToRegex(pattern));
+  const compiledPatterns = patternStrs.map(pattern => globPatternToRegex(pattern, { zeroDirectorySegments: true }));
   return { patternStrs, compiledPatterns };
 }
 

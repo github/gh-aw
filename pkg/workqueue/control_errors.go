@@ -3,14 +3,12 @@
 package workqueue
 
 import (
-	"cmp"
 	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
 )
 
@@ -71,29 +69,6 @@ var controlErrorExplanations = map[string]string{
 	"queue_control_dispatch_ref_missing":         "GitHub could not find the dispatch ref. Check safe-outputs.dispatch-workflow target-ref.",
 	"queue_control_dispatch_inputs_mismatch":     "The worker workflow does not accept the work_queue_assignment input. Recompile and publish the worker.",
 	"queue_control_dispatch_trigger_missing":     "The worker workflow has no workflow_dispatch trigger. Recompile and publish the queue worker.",
-}
-
-// controlErrorExplanation explains a control error code.
-func controlErrorExplanation(code string) string {
-	if explanation, ok := controlErrorExplanations[code]; ok {
-		return explanation
-	}
-	return "The queue control failed for an unclassified reason. Inspect the ledger with DEBUG=workqueue:*; raw exception details are withheld to protect credentials and task data."
-}
-
-var gitHubRequestIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{1,16}(?::[0-9a-f]{1,16}){4}$`)
-
-// gitHubRequestID is the validated x-github-request-id of an API error, or "".
-func gitHubRequestID(err error) string {
-	var httpErr *httpError
-	if !errors.As(err, &httpErr) || httpErr.Headers == nil {
-		return ""
-	}
-	id := httpErr.Headers.Get("X-GitHub-Request-Id")
-	if len(id) > 84 || strings.ContainsAny(id, " \t\r\n") || !gitHubRequestIDPattern.MatchString(id) {
-		return ""
-	}
-	return id
 }
 
 // controlErrorCode classifies a queue control failure.
@@ -164,19 +139,7 @@ func controlErrorCode(err error) string {
 	return "queue_control_authority_or_publication_failed"
 }
 
-// logFailure records a classified failure: counts and flags only, never raw
-// error text, which may carry request bodies or credentials.
-func logFailure(log *logger.Logger, event string, err error) {
-	code := controlErrorCode(err)
-	status := httpStatus(err)
-	requestID := ""
-	if status != 0 {
-		requestID = " GitHub request ID: " + cmp.Or(gitHubRequestID(err), "unknown") + "."
-	}
-	log.Printf("%s failed=true http_status=%d %s=true -- %s%s", event, status, code, controlErrorExplanation(code), requestID)
-}
-
-var controlHeaderIntegerPattern = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,15})$`)
+var controlHeaderIntegerPattern = regexp.MustCompile(runtimePatternControlHeaderInteger)
 
 // controlHeaderInteger parses a rate-limit header as a nonnegative safe integer.
 func controlHeaderInteger(value string) (int64, bool) {

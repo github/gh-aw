@@ -1,0 +1,19 @@
+{
+  "scenario": {
+    "steps": [
+      { "entry": "operator_read", "now": 1000 },
+      {
+        "entry": "operator_submit_work",
+        "now": 2000,
+        "options": { "actor": { "repository": "owner/repo", "role": "administrator" }, "work": { "node_key": "root", "payload": { "task": "one" }, "pool": "default", "priority": 3, "worker_profile": "worker" } }
+      },
+      {
+        "entry": "operator_submit_work",
+        "now": 3000,
+        "options": { "actor": { "repository": "owner/repo", "role": "administrator" }, "work": { "node_key": "root", "payload": { "task": "one" }, "pool": "default", "priority": 3, "worker_profile": "worker" } }
+      },
+      { "entry": "operator_read", "now": 4000 }
+    ]
+  },
+  "scope": ""
+}
