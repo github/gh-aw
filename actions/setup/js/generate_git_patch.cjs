@@ -123,11 +123,20 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
   let cwd = options.cwd || workspaceRoot;
   // Include repo slug in patch path for multi-repo disambiguation
 
+  const canonicalPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
+  const patchPath = transportWritePath(canonicalPath);
+
   // Build :(exclude) pathspec arguments from the excludedFiles option.
   // These are appended after "--" so git treats them as pathspecs, not revisions.
   // Using git's native pathspec magic keeps the exclusions out of the patch entirely
   // without any post-processing of the generated patch file.
-  const excludeArgsArr = buildExcludePathspecs(options.excludedFiles);
+  /** @type {string[]} */
+  let excludeArgsArr;
+  try {
+    excludeArgsArr = buildExcludePathspecs(options.excludedFiles);
+  } catch (error) {
+    return { success: false, error: `Invalid excluded-files: ${getErrorMessage(error)}`, patchPath };
+  }
 
   /**
    * Returns the arguments to append to a format-patch call when excludedFiles is set.
@@ -136,8 +145,6 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
   function excludeArgs() {
     return excludeArgsArr;
   }
-  const canonicalPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
-  const patchPath = transportWritePath(canonicalPath);
 
   if (options.workspacePath !== undefined && options.workspacePath !== null && String(options.workspacePath).trim() !== "") {
     const root = path.resolve(workspaceRoot);
