@@ -6,7 +6,15 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/shelltext"
 )
+
+// TransformExecutableShellContent preserves the original workflow API for migrations.
+//
+// Deprecated: use shelltext.TransformExecutable.
+func TransformExecutableShellContent(content string, transform func(string) string) (string, error) {
+	return shelltext.TransformExecutable(content, transform)
+}
 
 // extractRunBlocks walks the YAML tree and extracts all run: field values
 func extractRunBlocks(data any) []string {

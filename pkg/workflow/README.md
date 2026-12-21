@@ -754,6 +754,7 @@ The [triggers package](./triggers) parses shorthand and returns event maps and c
 | `InferGitHubAppTokenPermissionsFromShellScripts` | `func(scripts []string) (map[string]string, bool)` | Infers GitHub App token permissions for scripts containing only GitHub CLI read operations. |
 | `ParseWebhookSubscriptions` | `func(on any, workflowID string) ([]WebhookSubscription, error)` | Validates and normalizes webhook triggers without fetching or hydrating payload fields. |
 | `ParseExperimentMetricOutcomeReference` | `func(metric string) (string, bool)` | Returns the recognized outcome kind for an `outcome:` metric; reports a prefix match with an empty kind for an unknown outcome. |
+| `TransformExecutableShellContent` | `func(content string, transform func(string) string) (string, error)` | Compatibility entry point for `shelltext.TransformExecutable`. |
 | `ValidatePostStepsSafeOutputs` | `func(steps []any) error` | Checks user-provided post-steps for disallowed safe-output access. |
 | `WebhookCatalog` | `func() (map[string]WebhookEvent, error)` | Returns an independent copy of the embedded webhook event catalog. |
 | `WebhookDispatchEventType` | `func(workflowID string) string` | Returns the repository-dispatch event type scoped to one workflow. |
