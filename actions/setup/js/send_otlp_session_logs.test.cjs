@@ -513,12 +513,13 @@ describe("compact unified session OTLP logs", () => {
       ]);
       vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: `http://127.0.0.1:${server.address().port}`, headers: "x-api-key=local-test" }]));
       vi.stubEnv("GH_AW_OTLP_LOGS_MAX_BYTES", "2048");
-      vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "gh-aw.run.id=PRIVATE_RUN");
+      vi.stubEnv("OTEL_RESOURCE_ATTRIBUTES", "gh-aw.run.id=PRIVATE_RESOURCE_ATTRIBUTE");
       if (!validTrace) vi.stubEnv("GITHUB_AW_OTEL_TRACE_ID", "0".repeat(32));
       // The conclusion job has already set its setup span ID, after the event occurred.
       vi.spyOn(Date, "now").mockReturnValue(1800000000000);
       await sendSessionLogs({ sessionPath });
       const jsonPayload = payload();
+      expect(JSON.stringify(jsonPayload)).not.toContain("PRIVATE_RESOURCE_ATTRIBUTE");
       const [eventRecord, formatRecord] = records();
       expect(eventRecord).toMatchObject({ timeUnixNano: "1792522800123456789", observedTimeUnixNano: "1800000000000000000" });
       for (const record of [eventRecord, formatRecord]) {
@@ -537,6 +538,7 @@ describe("compact unified session OTLP logs", () => {
       expect(Buffer.byteLength(received.body)).toBeLessThanOrEqual(2048);
       expect(received.body).toEqual(protocol === "http/protobuf" ? encodeOTLPLogsRequest(jsonPayload) : Buffer.from(JSON.stringify(jsonPayload)));
       expect(received.body.includes(Buffer.from("PRIVATE_"))).toBe(false);
+      expect(received.body.includes(Buffer.from("PRIVATE_RESOURCE_ATTRIBUTE"))).toBe(false);
       if (protocol === "http/protobuf") {
         expect(received.body.includes(Buffer.from(traceId, "hex"))).toBe(validTrace);
         expect(received.body.includes(Buffer.from(setupSpanId, "hex"))).toBe(false);
