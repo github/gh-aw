@@ -41,8 +41,10 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   });
   const serialized = redacted.map((event, index) => {
     const original = events[index];
-    // A mask marker is not a valid observation answer.
-    if (original.type === "eval.result" && event?.data?.observations && !routingJudgeObservations(event.data.id, event.data.observations)) delete event.data.observations;
+    // Reproject after masking: raw events can have extra fields, and mask markers are not answers.
+    if (original.type === "eval.result" && event?.data?.observations !== undefined) {
+      event.data.observations = event.provenance?.component === "eval" && event.provenance?.phase === "evals" ? routingJudgeObservations(event.data.id, event.data.observations) : undefined;
+    }
     if (original.type === "firewall.model_routing" || original.type === "firewall.token_usage") {
       const before = original.data?.modelFallback;
       const after = event?.data?.modelFallback;

@@ -1684,6 +1684,9 @@ describe("Unified conclusion session", () => {
     ]);
     expect(results[1].provenance).toMatchObject({ component: "eval", phase: "evals", index: 3 });
     expect(computeGraders(events).output.context.evals).toEqual({ total: 2, yes: 1, no: 1, unknown: 0, byQuestion: { progress: "YES", routing_quality: "NO" } });
+    const raw = { ...results[1], data: { ...results[1].data, observations: row.observations } };
+    expect(JSON.parse(serializeSessionArtifact([raw]))).toEqual(results[1]);
+    expect(JSON.parse(serializeSessionArtifact([{ ...raw, provenance: { component: "agent", phase: "agent" } }])).data).not.toHaveProperty("observations");
     const masked = serializeSessionArtifact(events, ["UNAVAILABLE"]);
     expect(validateSession(masked)).toBe(events.length);
     expect(masked).not.toContain('"observations"');
