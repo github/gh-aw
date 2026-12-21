@@ -36,7 +36,11 @@ function pick(value, keys) {
  */
 async function authorizeAdmission({ requirement, inputs, handlerConfig, config, core: coreApi, env = process.env, authorization = {} }) {
   const protocol = authorizationProtocol();
-  const start = Date.now();
+  // The protocol's clocks: a monotonic deadline clock and a wall clock for expiry.
+  const now = authorization.now ?? (() => performance.now());
+  const wallNow = authorization.wallNow ?? (() => Date.now());
+  const start = now();
+  const wallStart = wallNow();
   const caller = protocol.buildAuthorizationCaller(env);
   const invocation = protocol.prepareInvocation({
     caller,
@@ -53,8 +57,10 @@ async function authorizeAdmission({ requirement, inputs, handlerConfig, config, 
   });
   const evidencePath = authorization.evidencePath || protocol.authorizationEvidencePath(env);
   fs.mkdirSync(path.dirname(evidencePath), { recursive: true, mode: 0o700 });
-  const decision = await protocol.authorizePreparedInvocation({ core: coreApi, requirement, invocation, evidencePath, env, ...pick(authorization, ["fetchImpl", "now", "wallNow"]) });
-  const remaining = Math.min(protocol.TOTAL_TIMEOUT_MS - (Date.now() - start), Date.parse(decision.expires_at) - Date.now() - protocol.MIN_VALIDITY_MS);
+  const decision = await protocol.authorizePreparedInvocation({ core: coreApi, requirement, invocation, evidencePath, env, now, wallNow, ...pick(authorization, ["fetchImpl"]) });
+  const elapsed = Math.max(0, now() - start);
+  const currentUTC = Math.max(wallNow(), wallStart + elapsed);
+  const remaining = Math.min(protocol.TOTAL_TIMEOUT_MS - elapsed, Date.parse(decision.expires_at) - currentUTC - protocol.MIN_VALIDITY_MS);
   return { decision, digest: protocol.canonicalDigest(inputs), evidencePath, remaining_validity_ms: Math.max(0, Math.floor(remaining)) };
 }
 

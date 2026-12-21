@@ -12,6 +12,8 @@ const { validatePolicy, attemptsOf } = require("./work_queue_runtime.cjs");
 const { expectGolden, oracleResult } = require("./work_queue_golden.test_helpers.cjs");
 const ledger = require("./work_queue_ledger.test_helpers.cjs");
 const { abandonedReason, orderedClaims } = require("./work_queue_reconcile.cjs");
+const { openQueue } = require("./work_queue.cjs");
+const { MemoryLedgerStore } = require("./work_queue_memory_store.test_helpers.cjs");
 
 /** The lifecycle fixture of differential_lifecycle_test.go: d[0] bound to run 500. */
 function lifecycleFixture() {
@@ -83,6 +85,34 @@ describe("work_queue_reconcile", () => {
     expect(await abandonedReason(github, "owner", "repo", d3)).toBe("");
     expect(routes).toEqual([`${runs}500`, `${runs}501`, `${runs}100/attempts/1`]);
     await expect(abandonedReason(client({ [`${runs}500`]: { status: 500 } }), "owner", "repo", d0)).rejects.toThrow("HTTP 500");
+  });
+
+  it.each([
+    [
+      "the run cannot be read",
+      () => Promise.reject(new Error("HTTP 403: Resource not accessible")),
+      false,
+      "could not read the judged run of dispatch %s; it stays open.",
+      "reading the judged run of dispatch %s failed: HTTP 403: Resource not accessible",
+    ],
+    ["every publication of the release conflicts", async () => "run_terminal", true, "could not release dispatch %s.", "releasing dispatch %s failed: cas_exhausted: work queue head changed on all 8 publication attempts"],
+  ])("keeps each Dispatch open and logs the cause at debug level when %s", async (_, runStatus, conflicting, warning, cause) => {
+    const fixture = lifecycleFixture();
+    // Every Dispatch of the fixture holds an open Claim (bound, launched or reserved).
+    const order = replay(fixture.log).dispatchOrder;
+    expect(order).toHaveLength(4);
+    const store = new MemoryLedgerStore();
+    store.install(Buffer.from(serialize(fixture.log)));
+    if (conflicting) {
+      store.conflicts = Number.POSITIVE_INFINITY;
+    }
+    /** @type {string[]} */
+    const debug = [];
+    const queue = openQueue({ store, repository: "owner/repo", actor: { role: "reconciler", repository: "owner/repo" }, now: () => 2000, debug: line => debug.push(line) });
+    const result = await queue.maintain({ runStatus });
+    expect(result.released).toBe(0);
+    expect(result.warnings).toEqual(order.map((/** @type {string} */ id) => `Work queue maintenance ${warning.replace("%s", id)}`));
+    expect(debug).toEqual(order.map((/** @type {string} */ id) => `Work queue maintenance: ${cause.replace("%s", id)}`));
   });
 
   it("orders Claims by Dispatch after a checkpoint's restored keys", () => {

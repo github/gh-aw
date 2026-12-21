@@ -661,6 +661,7 @@ function createRuntime({ core = global.core, context = global.context, getOctoki
       now,
       observe: (operation, execute) => observeQueueOperation({ env, repository: remote, branch: DEFAULT_BRANCH, operation }, execute),
       info: line => core.info(line),
+      debug: line => core.debug(line),
       onPublished: async ({ state, commit, head }) => {
         if (commit) {
           await require("./work_queue_summary.cjs").writeUpdateSummary(runtime, state, commit, head, DEFAULT_BRANCH);

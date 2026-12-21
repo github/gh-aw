@@ -145,9 +145,10 @@ function runEvidence(dispatch) {
  *   onPublished?: (publication: Publication) => void | Promise<void>,
  *   observe?: import("./work_queue_store.cjs").Observe,
  *   info?: (line: string) => void,
+ *   debug?: (line: string) => void,
  * }} options
  */
-function openQueue({ store, repository, branch, actor, attempts = { default: 3, pools: {} }, pendingLimit = LIMITS.maxPendingWork, now = Date.now, onPublished, observe, info }) {
+function openQueue({ store, repository, branch, actor, attempts = { default: 3, pools: {} }, pendingLimit = LIMITS.maxPendingWork, now = Date.now, onPublished, observe, info, debug = () => {} }) {
   const queueStore = createQueueStore({ store, repository, branch, now, onPublished, observe, info });
 
   /**
@@ -398,7 +399,8 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
       let reason;
       try {
         reason = await runStatus(dispatch);
-      } catch {
+      } catch (error) {
+        debug(`Work queue maintenance: reading the judged run of dispatch ${dispatchId} failed: ${error instanceof Error ? error.message : String(error)}`);
         warnings.push(`Work queue maintenance could not read the judged run of dispatch ${dispatchId}; it stays open.`);
         continue;
       }
@@ -418,7 +420,8 @@ function openQueue({ store, repository, branch, actor, attempts = { default: 3, 
         if (published.committed) {
           released++;
         }
-      } catch {
+      } catch (error) {
+        debug(`Work queue maintenance: releasing dispatch ${dispatchId} failed: ${error instanceof Error ? error.message : String(error)}`);
         warnings.push(`Work queue maintenance could not release dispatch ${dispatchId}.`);
       }
     }
