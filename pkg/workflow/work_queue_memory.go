@@ -214,7 +214,7 @@ func validateWorkQueueMemoryTarget(config *WorkQueueMemoryConfig) error {
 		return errors.New("tools.work-queue.memory.path requires a fixed relative .json path without traversal")
 	}
 	for component := range strings.SplitSeq(config.Path, "/") {
-		if strings.EqualFold(component, ".git") {
+		if isDotGitComponent(component) {
 			return errors.New("tools.work-queue.memory.path cannot address Git metadata")
 		}
 	}
@@ -230,6 +230,17 @@ func validateWorkQueueMemoryTarget(config *WorkQueueMemoryConfig) error {
 		return fmt.Errorf("tools.work-queue.memory: %w", err)
 	}
 	return nil
+}
+
+// isDotGitComponent reports a path component a checkout can resolve to .git:
+// any case, with trailing dots or spaces or an NTFS stream suffix (both
+// dropped by Windows), or the 8.3 short name git~1, as git's protectNTFS
+// check rejects. The runtime adapter (work_queue_adapter_files.cjs) applies
+// the same rule.
+func isDotGitComponent(component string) bool {
+	name, _, _ := strings.Cut(component, ":")
+	name = strings.ToLower(strings.TrimRight(name, ". "))
+	return name == ".git" || name == "git~1"
 }
 
 func validateWorkQueueMemorySnapshot(config *WorkQueueMemoryConfig) error {

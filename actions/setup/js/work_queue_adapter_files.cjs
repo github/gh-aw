@@ -31,14 +31,24 @@ const split = repository => {
 /** @param {any} x @param {string[]} target @param {string} ref */
 const readRef = (x, [owner, repo], ref) => rest(x.client, "GET", `/repos/${owner}/${repo}/git/ref/${encodeURIComponent(ref)}`);
 
+/**
+ * A segment a checkout can resolve to .git: any case, with trailing dots or
+ * spaces or an NTFS stream suffix (both dropped by Windows), or the 8.3 short
+ * name git~1, as git's protectNTFS check rejects.
+ * @param {string} segment
+ */
+function isDotGit(segment) {
+  const name = segment
+    .replace(/:.*$/, "")
+    .replace(/[. ]+$/, "")
+    .toLowerCase();
+  return name === ".git" || name === "git~1";
+}
+
 /** A clean repository-relative path without a .git component. @param {unknown} value */
 function validGitPath(value) {
   return (
-    typeof value === "string" &&
-    value !== "" &&
-    value.length <= LIMITS.gitTreePathBytes &&
-    !PATTERNS.forbiddenPath.test(value) &&
-    !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || segment.toLowerCase() === ".git")
+    typeof value === "string" && value !== "" && value.length <= LIMITS.gitTreePathBytes && !PATTERNS.forbiddenPath.test(value) && !value.split("/").some(segment => segment === "" || segment === "." || segment === ".." || isDotGit(segment))
   );
 }
 
