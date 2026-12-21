@@ -67,9 +67,9 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 			wantGoModFile: true,
 		},
 		{
-			name:        "custom subdirectory checkout uses default",
+			name:        "first custom checkout is a subdirectory before later root checkout",
 			goMod:       true,
-			customSetup: "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      path: src\n",
+			customSetup: "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      path: src\n  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n",
 			wantVersion: string(constants.DefaultGoVersion),
 		},
 		{
@@ -85,9 +85,18 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 			wantGoModFile: true,
 		},
 		{
-			name:          "renamed custom checkout determines setup before later checkout",
-			goMod:         true,
-			customSetup:   "  - name: Prepare sources\n    uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      ref: other-branch\n",
+			name:  "renamed custom checkout determines setup before later checkout",
+			goMod: true,
+			customSetup: `  - name: Prepare sources
+    uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      repository: ${{  github.repository  }}
+  - uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      ref: other-branch
+`,
 			wantGoModFile: true,
 		},
 		{
@@ -270,36 +279,9 @@ func TestSparseCheckoutIncludesRootGoMod(t *testing.T) {
 	}
 }
 
-func TestCustomCheckoutHasRootGoMod(t *testing.T) {
-	tests := []struct {
-		name  string
-		steps string
-		want  bool
-	}{
-		{"wrapped current expression", "steps:\n  - uses: actions/checkout@v7\n    with:\n      repository: ${{  github.repository  }}\n", true},
-		{"malformed steps", "steps: [", false},
-		{"first checkout is subdirectory", "- uses: actions/checkout@v7\n  with:\n    path: src\n- uses: actions/checkout@v7\n", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, customCheckoutHasRootGoMod(tt.steps))
-		})
-	}
-}
-
-func TestAgentCheckoutsRootGoMod(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		last *CheckoutConfig
-		want bool
-	}{
-		{"external root", &CheckoutConfig{Repository: "example/other", Path: "."}, false},
-		{"subdirectory preserves root", &CheckoutConfig{Repository: "example/other", Path: "src"}, true},
-		{"root with ref", &CheckoutConfig{Repository: "${{ github.repository }}", Path: ".", Ref: "other-branch"}, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			manager := NewCheckoutManager([]*CheckoutConfig{tt.last})
-			assert.Equal(t, tt.want, manager.agentCheckouts(false, "").rootHasGoMod)
-		})
-	}
+func TestCompileWorkflowRejectsMalformedCheckoutSteps(t *testing.T) {
+	workflowPath := filepath.Join(t.TempDir(), "go-mod.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte("---\non: push\nsteps: [\n---\n# Test Go setup\n"), 0644))
+	require.Error(t, NewCompiler().CompileWorkflow(workflowPath))
+	assert.NoFileExists(t, stringutil.MarkdownToLockFile(workflowPath))
 }

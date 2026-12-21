@@ -794,7 +794,7 @@ Omitted runtimes use the defaults above. Runtimes from imported shared workflows
 
 If Go is required and `runtimes.go.version` is omitted, setup uses `go-version-file: go.mod` when the repository has a root `go.mod` and the workflow checks out that repository at the workspace root without an explicit ref. Otherwise the default version applies. An explicit `runtimes.go.version` takes precedence.
 
-The primary repository can be in a subdirectory. Go setup looks at the workspace root when it runs: checking out another repository under `src` leaves the root `go.mod` available, but replacing the root with that repository makes setup use the default version.
+Go setup reads only the workspace root, not the directory marked as the primary checkout. If the primary repository is under `src`, setup ignores `src/go.mod`. Checking out another repository under `src` leaves the root `go.mod` available, but replacing the root with that repository makes setup use the default version.
 
 ### `run-install-scripts`
 
