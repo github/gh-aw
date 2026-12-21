@@ -20,6 +20,7 @@ import {
   shouldShowToolHelpForEmptyArgs,
   showHelp,
   showToolHelp,
+  extractToolLimits,
   tryExtractJsonFieldFromStdin,
   unescapeCliStringArg,
   writeStdoutAndFlush,
@@ -886,6 +887,36 @@ describe("mcp_cli_bridge.cjs", () => {
     expect(output).not.toContain("--body:");
     expect(output).not.toContain("APPROVE");
     expect(outputLines.length).toBeLessThanOrEqual(30);
+  });
+
+  it("surfaces per-run limits that sit beyond the truncated description", () => {
+    const description =
+      "WRITE-ONCE: do NOT probe this tool with empty or placeholder arguments. Adds a comment to an existing issue. " +
+      "IMPORTANT CONSTRAINTS: Input is limited to 524288 characters. Maximum 1 comment(s) can be added. Maximum 5 link(s) in the comment body, excluding generated metadata. Supports reply_to_id.";
+    showToolHelp("safeoutputs", "add_comment", [
+      {
+        name: "add_comment",
+        description,
+        inputSchema: { properties: { body: { type: "string" } }, required: ["body"] },
+      },
+    ]);
+    const output = stdoutChunks.join("");
+    expect(output).toContain("Maximum 1 comment(s) can be added. Maximum 5 link(s) in the comment body, excluding generated metadata.");
+    expect(output).toMatch(/Limits \([^)]*\): Maximum 1 comment\(s\) can be added\./);
+    expect(output).not.toContain("Supports reply_to_id");
+    expect(output.trimEnd().split("\n").length).toBeLessThanOrEqual(30);
+  });
+
+  it("omits the limits line when the description has no per-run limits", () => {
+    showToolHelp("safeoutputs", "noop", [{ name: "noop", description: "Log a message and do nothing.", inputSchema: { properties: { message: { type: "string" } } } }]);
+    expect(stdoutChunks.join("")).not.toContain("Limits");
+  });
+
+  it("extractToolLimits bounds the number and length of limit sentences", () => {
+    expect(extractToolLimits(undefined)).toEqual([]);
+    expect(extractToolLimits("No limits here.")).toEqual([]);
+    expect(extractToolLimits("Maximum 2 issue(s) can be created. Maximum 3 a. Maximum 4 b. Maximum 5 c. Maximum 6 d.")).toHaveLength(4);
+    expect(extractToolLimits(`Maximum ${"x".repeat(200)}.`)).toEqual([]);
   });
 
   it("omits the allowed values section when no option has an enum", () => {

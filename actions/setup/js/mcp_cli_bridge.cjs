@@ -76,6 +76,9 @@ const KEEPALIVE_PING_ID_START = 1000;
 const TOP_HELP_MAX_LINES = 20;
 const TOOL_HELP_MAX_LINES = 30;
 const TOOL_DESC_MAX_LEN = 90;
+/** Maximum number of per-run limit sentences surfaced in tool help, and the max length of each. */
+const TOOL_LIMITS_MAX_SENTENCES = 4;
+const TOOL_LIMITS_MAX_SENTENCE_LEN = 160;
 const COMPACT_NAME_LINE_TARGET_WIDTH = 110;
 const SAFEOUTPUTS_SERVER_NAME = "safeoutputs";
 const AWF_ENCLAVE_SERVER_NAME = "awf-enclave";
@@ -1365,6 +1368,27 @@ function showHelp(serverName, tools) {
 }
 
 /**
+ * Extract the compiler-appended "Maximum ..." limit sentences (for example
+ * "Maximum 1 comment(s) can be added.") from a full tool description.
+ *
+ * The description shown in tool help is truncated, and these workflow-specific limits sit at
+ * the end of the description, so they would otherwise be invisible to agents that discover the
+ * tool through the CLI. Agents that do not see them can exceed the per-run limit (for example
+ * by posting a second "correction" comment) and only learn about it from an E002 error.
+ *
+ * @param {string | undefined} description - Full tool description
+ * @returns {string[]} Limit sentences in description order (bounded in count and length)
+ */
+function extractToolLimits(description) {
+  if (typeof description !== "string") return [];
+  const matches = description.match(/Maximum [^.]*\./g) || [];
+  return matches
+    .map(sentence => sentence.trim())
+    .filter(sentence => sentence.length <= TOOL_LIMITS_MAX_SENTENCE_LEN)
+    .slice(0, TOOL_LIMITS_MAX_SENTENCES);
+}
+
+/**
  * Show help for a specific tool.
  *
  * @param {string} serverName - Server name
@@ -1380,9 +1404,11 @@ function showToolHelp(serverName, toolName, tools) {
     return;
   }
 
+  const limits = extractToolLimits(tool.description);
   const lines = [
     `Command: ${toolName}`,
     `Description: ${summarizeHelpText(tool.description || "No description", TOOL_DESC_MAX_LEN)}`,
+    ...(limits.length > 0 ? [`Limits (exceeding a limit is rejected; do not post follow-up corrections, compose the final output first): ${limits.join(" ")}`] : []),
     "Usage:",
     ...renderToolSignature(serverName, tool).split("\n"),
     "Recommended:",
@@ -1869,6 +1895,7 @@ module.exports = {
   writeStdoutAndFlush,
   showHelp,
   showToolHelp,
+  extractToolLimits,
   shouldShowToolHelpForEmptyArgs,
   hasStdinJsonPayload,
   findInlineJsonPayloadArg,
