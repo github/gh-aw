@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
@@ -174,7 +173,7 @@ func populateForecastProjection(result *ForecastWorkflowResult, stats forecastRu
 	result.SuccessRate = float64(stats.successCount) / float64(n)
 
 	sortedAIC := append([]int(nil), stats.aicObservations...)
-	sort.Ints(sortedAIC)
+	slices.Sort(sortedAIC)
 	result.P50AIC = roundForecastAIC(float64(percentileInt(sortedAIC, 50)) / 1000)
 	result.P95AIC = roundForecastAIC(float64(percentileInt(sortedAIC, 95)) / 1000)
 

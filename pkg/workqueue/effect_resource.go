@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -144,7 +143,7 @@ func canonicalResourceTarget(env map[string]string, resource any) (object, error
 	for key := range record {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	for _, field := range keys {
 		value := record[field]
 		if field == "id" || field == "url" {

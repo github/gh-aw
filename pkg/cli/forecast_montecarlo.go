@@ -23,7 +23,7 @@ package cli
 import (
 	"math"
 	"math/rand"
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 )
@@ -141,7 +141,7 @@ func runMonteCarlo(aicObservations []int, successCount int, observedRunsPerPerio
 }
 
 func summarizeMonteCarloAIC(simAICMilli []int, observationCount int) *ForecastMonteCarloSummary {
-	sort.Ints(simAICMilli)
+	slices.Sort(simAICMilli)
 	meanMilli, stddevMilli := meanStdDevInt(simAICMilli)
 	summary := &ForecastMonteCarloSummary{
 		Iterations:       monteCarloIterations,

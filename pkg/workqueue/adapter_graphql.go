@@ -5,7 +5,6 @@ package workqueue
 import (
 	"context"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
@@ -81,7 +80,7 @@ func graphSelection(paths []string) (string, error) {
 		for key := range node {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		parts := make([]string, len(keys))
 		for index, key := range keys {
 			if node[key] == true {

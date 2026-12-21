@@ -10,7 +10,6 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -629,7 +628,7 @@ func nativeTrajEvidenceCanonicalMembers(members map[string]string) string {
 	for key := range members {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	var out strings.Builder
 	out.WriteByte('{')
 	for index, key := range keys {
