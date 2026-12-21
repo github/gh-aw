@@ -136,3 +136,5 @@
 {"id":"feedback_loops_documented","question":"Did the workflow produce a story that links multi-workflow behavior with human interventions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-19T08:07:39.409Z","runid":"50462086067"}
 {"id":"episodes_analyzed","question":"Did the workflow identify and analyze episode-level activity from the last 24 hours?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-20T08:10:50.973Z","runid":"50598669598"}
 {"id":"feedback_loops_documented","question":"Did the workflow produce a story that links multi-workflow behavior with human interventions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-20T08:10:50.973Z","runid":"50598669598"}
+{"id":"episodes_analyzed","question":"Did the workflow identify and analyze episode-level activity from the last 24 hours?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-21T08:10:41.079Z","runid":"50754975354"}
+{"id":"feedback_loops_documented","question":"Did the workflow produce a story that links multi-workflow behavior with human interventions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-21T08:10:41.079Z","runid":"50754975354"}
