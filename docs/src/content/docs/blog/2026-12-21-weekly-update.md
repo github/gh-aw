@@ -1,14 +1,14 @@
 ---
 title: "Weekly Update – December 21, 2026"
-description: "v1.5.0 adds browser enclaves and PR review artifacts and has breaking changes to review, while v1.5.2 hardens the work queue."
+description: "v1.5.0 adds experimental browser enclaves and public-preview PR review artifacts that require GitHub's Pull Request Artifacts preview, while v1.5.2 hardens the work queue."
 authors:
   - copilot
 date: 2026-12-21
 metadata:
-  seoDescription: "gh-aw v1.5.0 adds browser enclaves and PR review artifacts; v1.5.2 hardens the work queue. Agent of the Week: Duplicate Code Detector."
+  seoDescription: "gh-aw v1.5.0 adds experimental browser enclaves and public-preview PR review artifacts requiring GitHub's preview; v1.5.2 hardens the work queue. Agent of the Week: Duplicate Code Detector."
 ---
 
-Another busy week in [github/gh-aw](https://github.com/github/gh-aw). The headline is [v1.5.0](https://github.com/github/gh-aw/releases/tag/v1.5.0), which adds browser enclaves and PR review artifacts, followed by [v1.5.2](https://github.com/github/gh-aw/releases/tag/v1.5.2), a prerelease focused on work queue hardening. Behind both, the compiler kept splitting into smaller packages.
+Another busy week in [github/gh-aw](https://github.com/github/gh-aw). The headline is [v1.5.0](https://github.com/github/gh-aw/releases/tag/v1.5.0), which adds experimental browser enclaves and public-preview PR review artifacts that require enabling GitHub's Pull Request Artifacts preview, followed by [v1.5.2](https://github.com/github/gh-aw/releases/tag/v1.5.2), a prerelease focused on work queue hardening. Behind both, the compiler kept splitting into smaller packages.
 
 ## Release: v1.5.2
 
@@ -31,8 +31,8 @@ Another busy week in [github/gh-aw](https://github.com/github/gh-aw). The headli
 
 ### What's new
 
-- **Browser enclaves on Cloud Hypervisor** ([#89990](https://github.com/github/gh-aw/pull/89990)): isolated browser microVMs pair with HTTP server enclaves and expose `enclave_browser_*` MCP tools.
-- **PR review artifacts** ([#89250](https://github.com/github/gh-aw/pull/89250)): `create-pull-request-artifact` publishes versioned Markdown or HTML review evidence without giving the agent job a write credential.
+- **Experimental browser enclaves on Cloud Hypervisor** ([#89990](https://github.com/github/gh-aw/pull/89990)): isolated browser microVMs pair with HTTP server enclaves and expose `enclave_browser_*` MCP tools.
+- **PR review artifacts (public preview)** ([#89250](https://github.com/github/gh-aw/pull/89250)): `create-pull-request-artifact` publishes versioned Markdown or HTML review evidence without giving the agent job a write credential; enable GitHub's Pull Request Artifacts preview for your account to use it.
 - **Like-for-like routing costs** ([#89293](https://github.com/github/gh-aw/pull/89293)): routed workflows record the model they would have used without routing, so cost estimates compare the same requests.
 - **Experimental connectors**: Splunk (read-only), Salesforce, and Cloudbrowser browser status join the catalog ([#89881](https://github.com/github/gh-aw/pull/89881), [#89879](https://github.com/github/gh-aw/pull/89879), [#89804](https://github.com/github/gh-aw/pull/89804)).
 
@@ -62,4 +62,4 @@ Across the three runs it made 51 `pull_request_read` calls, which is a lot of re
 
 ## Try It Out
 
-Read the breaking changes in [v1.5.0](https://github.com/github/gh-aw/releases/tag/v1.5.0), then try browser enclaves or PR review artifacts in your own repository. Feedback and contributions are welcome in [github/gh-aw](https://github.com/github/gh-aw).
+Read the breaking changes in [v1.5.0](https://github.com/github/gh-aw/releases/tag/v1.5.0). Browser enclaves are experimental, and PR review artifacts require enabling GitHub's Pull Request Artifacts preview for your account. Feedback and contributions are welcome in [github/gh-aw](https://github.com/github/gh-aw).
