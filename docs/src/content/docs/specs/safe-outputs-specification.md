@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.44.2<br>
+**Version**: 1.44.3<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-21<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -2010,6 +2010,16 @@ and for removing excluded paths from a linearized commit, so Git excludes every
 path the file-selection rule selects. Those pathspecs otherwise keep Git's
 default pathspec semantics, in which `*` also matches `/`; `*.yml` therefore
 excludes nested YAML files.
+
+To bound pathspec expansion, an implementation MUST limit the generated
+variants for a single `excluded-files` pattern to 64. A pattern containing
+more than six whole `**/` segments, or otherwise requiring more than 64
+variants, MUST be rejected before the associated Git operation. The
+implementation MUST fail closed by reporting an error and MUST NOT truncate
+the variants, silently reinterpret the pattern, or continue with a partial
+exclude. This bound applies only to generated `excluded-files` pathspecs and
+MUST NOT weaken any protected-file check or any branch, ref, or repository
+allow-list requirement.
 
 A `**/` sequence glued to a preceding name, such as `docs**/`, is not a whole
 path segment and MUST retain the requirement for a following `/`. This
@@ -9017,6 +9027,15 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.44.3** (2026-12-21):
+
+- **Clarified**: Section 5.4 bounds generated `excluded-files` Git pathspec
+  expansion to 64 variants. Patterns requiring more than 64 variants MUST be
+  rejected before the Git operation, with fail-closed error handling and no
+  truncation or partial exclusion.
+- **Preserved**: Protected-file exclusions and branch, ref, and repository
+  allow-list semantics.
 
 **Version 1.44.2** (2026-12-21):
 
