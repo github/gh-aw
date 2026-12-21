@@ -297,6 +297,8 @@ observability:
 
 Use static strings or GitHub Actions expressions. Do **not** use `secrets.*` or `vars.*` values in `resource-attributes` because resource attributes are exported to external observability backends and are not treated as secret values.
 
+The MCP gateway inherits the workflow's `OTEL_RESOURCE_ATTRIBUTES`, including `service.namespace`, unless `sandbox.mcp.env.OTEL_RESOURCE_ATTRIBUTES` overrides it. This does not change how the gateway sets `service.name`.
+
 ## Built-in telemetry emitted by gh-aw
 
 gh-aw emits a small set of built-in spans and trace artifacts once OTLP is configured.

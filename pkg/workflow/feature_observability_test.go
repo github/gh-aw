@@ -368,12 +368,15 @@ Verify explicit OTLP opt-out suppresses env, domains, and gateway telemetry.
 
 		assert.NotContains(t, doc.Env, "OTEL_EXPORTER_OTLP_ENDPOINT")
 		assert.NotContains(t, doc.Env, "OTEL_EXPORTER_OTLP_HEADERS")
+		assert.NotContains(t, doc.Env, "OTEL_RESOURCE_ATTRIBUTES")
 		assert.NotContains(t, doc.Env, "GH_AW_OTLP_ENDPOINTS")
 		assert.Equal(t, "${{ vars.GH_AW_OTEL_METRICS || 'true' }}", doc.Env["GH_AW_OTEL_METRICS"])
 		assert.NotContains(t, compiled, "Check OTLP telemetry configuration")
 		assert.NotContains(t, compiled, "imported.example.com")
 		assert.NotContains(t, compiled, `"opentelemetry":`)
+		assert.Contains(t, compiled, "export MCP_GATEWAY_DOCKER_COMMAND=")
 		assert.NotContains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
+		assert.NotContains(t, compiled, "-e OTEL_RESOURCE_ATTRIBUTES")
 	})
 
 	t.Run("imported endpoints, custom and resource attributes, domains, and gateway config render from slice", func(t *testing.T) {
@@ -393,6 +396,7 @@ observability:
       catalogue.version: "${{ github.aw.metadata.version }}"
     resource-attributes:
       deployment.environment: "${{ github.aw.metadata.env }}"
+      service.namespace: workflow-telemetry
 ---
 `), 0600))
 
@@ -431,6 +435,8 @@ Verify imported OTLP endpoints, attributes, firewall domains, and gateway config
 		assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], "gh-aw.workflow.name=Imported%20Telemetry%20Check")
 		assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], "gh-aw.engine.id=copilot")
 		assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], "deployment.environment=staging")
+		assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], "service.namespace=workflow-telemetry")
+		assert.Contains(t, doc.Env["OTEL_RESOURCE_ATTRIBUTES"], "gh-aw.run.id=${{ github.run_id }}")
 		assert.JSONEq(t, `{"catalogue.version":"1.2.3"}`, doc.Env["GH_AW_OTLP_ATTRIBUTES"])
 		assert.Contains(t, doc.Env["GH_AW_OTLP_ENDPOINTS"], "https://primary.example.com/v1/traces")
 		assert.Contains(t, doc.Env["GH_AW_OTLP_ENDPOINTS"], "https://metrics.example.com/v1/metrics")
@@ -440,7 +446,37 @@ Verify imported OTLP endpoints, attributes, firewall domains, and gateway config
 		assert.Contains(t, compiled, "secondary.example.com")
 		assert.Contains(t, compiled, `"opentelemetry":`)
 		assert.Contains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
+		assert.Regexp(t, `docker run.* -e OTEL_RESOURCE_ATTRIBUTES .*ghcr\.io/github/gh-aw-mcpg`, compiled)
+		assert.NotContains(t, compiled, "-e OTEL_SERVICE_NAME")
 		assert.NotContains(t, compiled, "Check OTLP telemetry configuration")
+	})
+
+	t.Run("explicit gateway resource attributes and service name use custom environment transport", func(t *testing.T) {
+		workflowPath := filepath.Join(t.TempDir(), "gateway-override.md")
+		require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+observability:
+  otlp:
+    endpoint: https://collector.example.com/v1/traces
+sandbox:
+  mcp:
+    env:
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=gateway-telemetry
+      OTEL_SERVICE_NAME: custom-gateway
+---
+
+Verify explicit gateway environment overrides.
+`), 0600))
+		require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+		lockBytes, err := os.ReadFile(filepath.Join(filepath.Dir(workflowPath), "gateway-override.lock.yml"))
+		require.NoError(t, err)
+		compiled := string(lockBytes)
+		assert.Regexp(t, `docker run.* __GH_AW_MCP_GATEWAY_CUSTOM_ENV__ .*ghcr\.io/github/gh-aw-mcpg`, compiled)
+		assert.Contains(t, compiled, `GH_AW_MCP_GATEWAY_CUSTOM_ENV_NAMES: "[\"OTEL_RESOURCE_ATTRIBUTES\",\"OTEL_SERVICE_NAME\"]"`)
+		assert.Contains(t, compiled, `GH_AW_MCP_GATEWAY_ENV_0: "service.namespace=gateway-telemetry"`)
+		assert.Contains(t, compiled, `GH_AW_MCP_GATEWAY_ENV_1: "custom-gateway"`)
+		assert.NotContains(t, compiled, "-e OTEL_RESOURCE_ATTRIBUTES")
 	})
 
 	t.Run("enterprise defaults emit default env, credentials check step, and gateway telemetry", func(t *testing.T) {
