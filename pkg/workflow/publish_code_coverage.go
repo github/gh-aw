@@ -225,7 +225,7 @@ func (c *compilation) buildUploadCodeCoverageToken(data *WorkflowData, permissio
 		}
 		if coverageApp != nil {
 			const appTokenStepID = "upload-code-coverage-app-token"
-			steps = c.buildGitHubAppTokenMintStepForJob(string(constants.UploadCodeCoverageJobName), coverageApp, permissions, "", "", "Generate GitHub App token", appTokenStepID)
+			steps = c.buildGitHubAppTokenMintStepWithMeta(coverageApp, permissions, "", "", "Generate GitHub App token", appTokenStepID)
 			if coverageApp.ShouldIgnoreMissingKey() {
 				coverageToken = combineTokenExpressions(
 					fmt.Sprintf("${{ steps.%s.outputs.token }}", appTokenStepID),
