@@ -1169,7 +1169,7 @@ Mirror-write failure MUST produce a structured diagnostic but SHOULD NOT fail th
 
 The mirror writer MUST create parent directories with restrictive permissions, MUST use append-safe writes, SHOULD tolerate concurrent writers, MUST NOT write exporter credentials, MUST apply the same content-capture and redaction policy as remote export, and SHOULD rotate or bound file size.
 
-When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans; Copilot CLI is expected to export its spans directly to the configured OTLP backend using the injected `OTEL_EXPORTER_OTLP_ENDPOINT`/`OTEL_EXPORTER_OTLP_HEADERS`/`OTEL_RESOURCE_ATTRIBUTES` environment variables (see ADR-34450). A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
+When telemetry artifacts are uploaded, the artifact SHOULD contain `otel.jsonl` and no secret headers or credentials. As of the removal in PR #32280, gh-aw does not produce a runtime-specific companion mirror file for Copilot CLI spans. In AWF-sandboxed runs with OTLP configured, gh-aw removes the OTLP export variables in the compiler's sandbox exclusion set (`otlpSandboxExcludedEnvVarNames`) from the agent, engine, and detection steps. Copilot CLI therefore does not receive the collector endpoint or headers, and its spans are not exported to the OTLP backend. Copilot CLI still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` (see ADR-34450), and `TRACEPARENT`. Engine-native export is tracked in github/gh-aw#38915 and github/gh-aw#38925. A manifest containing schema version, signal counts, byte sizes, and redaction mode MAY be added as an optional companion file.
 
 ---
 
@@ -1508,6 +1508,7 @@ which has no release tag, and semantic-conventions v1.45.0.
 
 ### Version 0.4.0 (Working Draft, June 18, 2026)
 
+- **Corrected**: In AWF-sandboxed runs with OTLP configured, Copilot CLI spans are not exported to the configured OTLP backend. gh-aw removes the OTLP export variables from the sandboxed agent, engine, and detection steps. The statement in the removal entry below that Copilot CLI spans are exported directly is superseded for these runs.
 - **Removed** (documentation correction, August 2026): References to a `copilot-otel.jsonl` local mirror/companion artifact. PR #32280 removed the file-export pipeline that produced it (`COPILOT_OTEL_FILE_EXPORTER_PATH` injection, artifact inclusion, and forwarding script); Copilot CLI spans are now expected to be exported directly to the configured OTLP backend and queried there.
 - **Sync follow-up**: Keep the legacy local-mirror artifact name only as this historical note; repo-wide searches for that name SHOULD continue to return this changelog entry as the sole live reference after PR #32280.
 

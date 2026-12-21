@@ -39,7 +39,7 @@ Work-queue spans carry projection counts (point-in-time, do not sum across opera
 
 The configured OTLP protocol can be `http/json` or `http/protobuf`, selected with `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` or `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`. Traces use `/v1/traces`; logs use `/v1/logs`. JSON and protobuf are supported for network export.
 
-When the helper telemetry artifact is uploaded, `otel.jsonl` contains one raw OTLP/HTTP JSON fragment per line, with `resourceSpans` for traces. It is not a flattened event stream. Session logs are exported to the configured endpoint and are not included in this local trace mirror. Some engine-native spans export directly to the configured backend and may not appear in the helper artifact, so the artifact is not a complete trace inventory.
+When the helper telemetry artifact is uploaded, `otel.jsonl` contains one raw OTLP/HTTP JSON fragment per line, with `resourceSpans` for traces. It is not a flattened event stream. Session logs are exported to the configured endpoint and are not included in this local trace mirror. In AWF-sandboxed runs, Copilot CLI spans are not exported to the configured backend because the sandbox does not receive the OTLP endpoint or headers, so they do not appear in the helper artifact or the backend. The artifact is not a complete trace inventory.
 
 Durable engine spans, when available, are included in the exported trace stream and local trace mirror. Export failures can be represented by `gh-aw.otlp.export_errors` and `gh-aw.otlp.export_error_details`; those attributes describe observed export problems, not necessarily missing local records.
 

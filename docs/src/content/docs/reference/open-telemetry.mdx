@@ -324,7 +324,17 @@ When observability is enabled, trace data is also mirrored to local JSONL files 
 
 - `otel.jsonl` for spans emitted by gh-aw JavaScript helpers
 
-Copilot CLI inherits the standard OpenTelemetry environment variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) and exports its own spans directly to the configured OTLP backend. Query them there, filtered by the `github.run_id` resource attribute (see [ADR-34450](https://github.com/github/gh-aw/blob/main/docs/adr/34450-inject-otel-resource-attributes-for-child-otel-sdk-correlation.md)).
+**Copilot CLI spans in AWF-sandboxed runs**
+
+In default AWF-sandboxed Copilot runs with OTLP configured (for example, `OTEL_EXPORTER_OTLP_ENDPOINT` in workflow `env:`), gh-aw exports its own workflow and agent spans, such as the `invoke_agent` span and gh-aw metrics. Copilot CLI's own spans are not exported to your collector. gh-aw removes the OTLP endpoint and header variables from the sandboxed agent, engine, and detection steps. This keeps collector credentials out of the sandbox and prevents duplicate telemetry. Copilot CLI still receives `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, and `TRACEPARENT`, but without an endpoint or headers it cannot send spans to the backend.
+
+Do not expect these in your backend for AWF-sandboxed Copilot runs:
+
+- Per-call `chat` and `execute_tool` spans.
+- Copilot token metrics and `github.copilot.*` metrics.
+- A separate local Copilot trace file.
+
+Adding `COPILOT_OTEL_ENABLED` to the workflow does not restore export, because the endpoint and headers are still removed. Query the gh-aw spans that do export, filtered by the `github.run_id` resource attribute (see [ADR-34450](https://github.com/github/gh-aw/blob/main/docs/adr/34450-inject-otel-resource-attributes-for-child-otel-sdk-correlation.md)). Tracking work for engine-native export is in [github/gh-aw#38915](https://github.com/github/gh-aw/issues/38915) and [github/gh-aw#38925](https://github.com/github/gh-aw/issues/38925). A credential-isolated OTLP gateway is tracked in [github/gh-aw-firewall#10445](https://github.com/github/gh-aw-firewall/issues/10445).
 
 See [Artifacts](/gh-aw/reference/artifacts/) for artifact download details.
 
@@ -432,7 +442,7 @@ await otlp.logSpan('my-scanner', {
 
 Attribute values are sanitized automatically before the payload is exported or mirrored. Matching secret-like keys are redacted, and very long string values are truncated. The same sanitization is applied to both OTLP export and the local JSONL mirror.
 
-For debugging, every span emitted by `logSpan` is appended as a sanitized JSON line to `/tmp/gh-aw/otel.jsonl`, even when `OTEL_EXPORTER_OTLP_ENDPOINT` is not set. This file is included in the `agent` artifact when OTLP is enabled. Copilot CLI spans are not mirrored to a local file; they are exported directly to the configured OTLP backend and should be queried there.
+For debugging, every span emitted by `logSpan` is appended as a sanitized JSON line to `/tmp/gh-aw/otel.jsonl`, even when `OTEL_EXPORTER_OTLP_ENDPOINT` is not set. This file is included in the `agent` artifact when OTLP is enabled. Copilot CLI spans are not mirrored to a local file, and in AWF-sandboxed runs they are not exported to the configured OTLP backend either (see the Copilot CLI note in this section).
 
 ```bash
 # Download agent artifacts for a run
