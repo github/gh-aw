@@ -745,20 +745,7 @@ func advisoryRangeContainsDetailed(versionRange, version string) (matched, suppo
 
 // MatchesVersionComparison checks a single semantic version constraint.
 func MatchesVersionComparison(version, operator, bound string) bool {
-	comparison := semverutil.Compare(version, bound)
-	switch operator {
-	case ">=":
-		return comparison >= 0
-	case "<=":
-		return comparison <= 0
-	case ">":
-		return comparison > 0
-	case "<":
-		return comparison < 0
-	case "=", "":
-		return comparison == 0
-	}
-	return false
+	return semverutil.MatchesVersionComparison(version, operator, bound)
 }
 
 func fetchGitHubActionAdvisories(ctx context.Context, repo string) ([]GitHubActionAdvisory, error) {
