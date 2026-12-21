@@ -1665,6 +1665,44 @@ describe("Unified conclusion session", () => {
     expect(buildGraderOutput([], createSessionLookups(events)).context.evals).toMatchObject({ total: 2, yes: 0, no: 1, unknown: 1 });
   });
 
+  it("publishes only the matching routing verdict's bounded observations without adding grades", () => {
+    const observations = { access: "YES", prereq: "NO", policy: "UNKNOWN", delivery: "UNAVAILABLE", recovered: "NO", gap: "YES", progress: "YES", limit: "NO", noop: "NO" };
+    const row = { id: "routing_quality", runid: "123", run_attempt: "2", answer: "NO", observations: { ...observations, details: "PRIVATE TRACE" } };
+    write("evals/evals.jsonl", [{ ...row, runid: "122" }, { ...row, run_attempt: "1", answer: "YES" }, { ...row, id: "progress", answer: "YES" }, row]);
+    const events = writeUnifiedSession({ rootDir: root });
+    const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+    expect(validateSession(content)).toBe(events.length + 1);
+    expect(content).not.toContain("PRIVATE TRACE");
+    const results = content
+      .trim()
+      .split("\n")
+      .map(JSON.parse)
+      .filter(event => event.type === "eval.result");
+    expect(results.map(event => event.data)).toEqual([
+      { id: "progress", runId: "123", answer: "YES" },
+      { id: "routing_quality", runId: "123", answer: "NO", observations },
+    ]);
+    expect(results[1].provenance).toMatchObject({ component: "eval", phase: "evals", index: 3 });
+    expect(computeGraders(events).output.context.evals).toEqual({ total: 2, yes: 1, no: 1, unknown: 0, byQuestion: { progress: "YES", routing_quality: "NO" } });
+    const raw = { ...results[1], data: { ...results[1].data, observations: row.observations } };
+    expect(JSON.parse(serializeSessionArtifact([raw]))).toEqual(results[1]);
+    expect(JSON.parse(serializeSessionArtifact([{ ...raw, provenance: { component: "agent", phase: "agent" } }])).data).not.toHaveProperty("observations");
+    const masked = serializeSessionArtifact(events, ["UNAVAILABLE"]);
+    expect(validateSession(masked)).toBe(events.length);
+    expect(masked).not.toContain('"observations"');
+    expect(() => validateSession(serializeSessionArtifact(events).replace('"delivery":"UNAVAILABLE"', '"delivery":"PRIVATE"'))).toThrow();
+
+    write("evals/evals.jsonl", [
+      { ...row, run_attempt: undefined },
+      { ...row, observations: { ...observations, gap: "PRIVATE" } },
+      { ...row, observations: { gap: "YES" } },
+    ]);
+    const legacy = collectUnifiedSession({ rootDir: root }).events.filter(event => event.type === "eval.result");
+    expect(legacy.map(event => event.data)).toEqual(Array(3).fill({ id: "routing_quality", runId: "123", answer: "NO" }));
+    const [untrusted] = mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-session.jsonl", events: [results[1]] }]);
+    expect(untrusted.data).not.toHaveProperty("observations");
+  });
+
   it.each(["evals/evals.jsonl", "evals.jsonl", "usage/evals.jsonl"])("imports only current-run evals from mixed history in %s", evalsPath => {
     const history = [
       { id: "previous", runid: "122", answer: "YES" },
