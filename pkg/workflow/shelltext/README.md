@@ -10,6 +10,14 @@ The compiler scans comments and expanding bodies because Actions interpolates
 them before Bash runs. It validates expressions in the original script,
 including quoted bodies, even when rewriting was skipped.
 
+`Expressions` extracts Actions expressions, including incomplete trailing
+wrappers. `UsesCodeEvaluation` detects shell evaluation and conservatively
+returns true when parsing fails. `QuotedHeredocs` returns literal bodies and
+their closing delimiters; `WithoutQuotedHeredocs` removes those bodies while
+retaining comments. Both report whether boundaries were proven.
+`TransformOutsideQuoted` transforms outside quoted heredocs and leaves the
+original content unchanged when boundaries are uncertain.
+
 Uncertain boundaries prevent edits. The CLI gets a value-free error; the
 compiler decides which expressions to reject. Workflow settings, allowlists,
 environment names, diagnostics and step generation stay outside this package.

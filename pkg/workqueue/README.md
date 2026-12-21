@@ -4,7 +4,7 @@
 
 ## Overview
 
-The `workqueue` package implements protocol version 6 of gh-aw's native work queue in Go. `work-queue.jsonl` on the `work-queue` branch is the only authority: an append-only JSONL log with one `QueueCommit` per line. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
+The `workqueue` package implements protocol version 6 of gh-aw's native work queue in Go. `work-queue.jsonl` on the `work-queue` branch is the only authority: a JSONL log with one `QueueCommit` per line. Writes append to the log except for checkpoints, which replace it while retaining prior content in Git history. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
 
 The package parses and validates commits, replays them into a `Projection`, plans `dispatch_next` selections, and publishes requests through `Branch`. Scheduling settings come from the `work_queue` section of `aw.json`, compiled into the `GH_AW_WORK_QUEUE_POLICY` environment (`PolicyEnv`); they are not stored in the ledger.
 
@@ -12,22 +12,17 @@ For the full queue behavior and operator configuration, see the [work queue refe
 
 ## Layout and Commands
 
-The pure engine lives in the subpackage `protocol` (`codec.go`, `validate.go`, `host.go`, `request.go`, `operation.go`, `graph.go`, `projection.go`, `replay.go`, `lifecycle.go`, `checkpoint.go`, `selection.go`, `garbage.go`, `fields.go`, `limits.go`, `types.go`); it imports nothing from this package and builds for WASM. `render.go` stays here and is also WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). Runtime files cover the control plane (`control.go`, `dispatcher.go`, `schedule.go`, `backoff.go`, `dependency_resolver.go`, `native.go`), the worker lifecycle (`snapshot_write.go`, `finish.go`, `continuation.go`, `reconcile.go`, `summary*.go`), Issue projection (`issues.go`, `issue_*.go`, `sanitize.go`, `redact.go`, `report.go`, `provenance.go`), and the claim/effect plane (`claim_*.go`, `effect_*.go`, `adapter*.go`, `memory.go`). Files that use cobra, the MCP SDK, `os/exec` or HTTP are tagged `!js && !wasm`.
+The pure engine lives in the subpackage `protocol`; it imports nothing from this package and builds for WASM. `render.go` stays here and is also WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). Workflow runtime and client implementations live under `actions/setup/js/`.
 
-`RuntimeCommands()` (`cli*.go`) adds runtime subcommands to `gh aw work-queue`; they read the repository and tokens from the job environment, not from `--repo` or `gh` config:
-
-- `step <name>` (hidden): `dispatch`, `schedule`, `backoff`, `snapshot`, `collect-intents`, `controls`, `finish`, `terminate`, `maintain`, `issue-event`, `summary`, `prepare-claim-adapter` — the generated workflow steps.
-- `mcp-server` (`mcp.go`): the agent-facing work queue MCP server over stdio.
-- `plan stage`, `snapshot show`, `memory restore`: helpers for workflow-authored steps.
-- `rpc <op>` (hidden, `cli_rpc.go`): the seam used by `actions/setup/js/work_queue_client.cjs`. One JSON request on stdin; stdout is `{"ok":true,"result":…}` or `{"ok":false,"error":{"code",…}}` with exit code 0. Ops cover `runtime.*`, `claim.*`, `effect.*`, `adapter.project`, `git.authorize-push`, `memory.prepare`, `finish.failure-note`, `continuation.*`, `control.dispatch-intent` and `testing.build-ledger`.
+`OracleCommand` in `cli_oracle.go` provides the hidden `work-queue oracle` command for protocol comparison. It reads one JSON request from stdin and returns a JSON result or error.
 
 ## Tests
 
-Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `specs/work-queue/fixtures/golden/<op>/` (scenario inputs in `specs/work-queue/fixtures/scenarios/`). `go test ./pkg/workqueue -update` rewrites every golden from the Go implementation. The fixtures under `specs/work-queue/fixtures/` are a static contract that `shared_native_fixtures_test.go` checks and nothing regenerates. The protocol goldens (`replay/`, `renderPool/`) and the fixtures change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository; `stress_test.go` (build tag `stress`) runs long lifecycle, saturation and history workloads.
+Differential tests (`differential_*_test.go`) compare Go output byte for byte with goldens in `specs/work-queue/fixtures/golden/<op>/` (scenario inputs in `specs/work-queue/fixtures/scenarios/`). `go test ./pkg/workqueue -update` rewrites every golden from the Go implementation. The fixtures under `specs/work-queue/fixtures/` are a static contract that `shared_native_fixtures_test.go` checks and nothing regenerates. The protocol goldens (`replay/`, `renderPool/`) and the fixtures change only with a specification change; review any other golden diff as a behavior change. `branch_git_test.go` exercises the Git transport against a local bare repository.
 
 ## Public API
 
-The wire types, `Projection`, replay, codec and error helpers below are declared in `pkg/workqueue/protocol`; `Branch`, `Publication`, settings, policy and the runtime commands are declared here.
+The selected wire types, `Projection`, replay, codec and error helpers below are declared in `pkg/workqueue/protocol`; `Branch`, `Publication`, settings, policy and the oracle command are declared here.
 
 ### Core Types
 
@@ -63,6 +58,9 @@ The wire types, `Projection`, replay, codec and error helpers below are declared
 | `SnapshotReplay` | struct | Replayed activation snapshot, including its envelope, projection, finish intents, and optional prediction. |
 | `OperationsFor` | func type | Plans a request's operations against the current projection; re-run after each lost compare-and-swap. |
 | `CheckpointResult` | struct | Outcome of `Branch.Checkpoint`. |
+| `BeforeCheckpoint` | func type | Hook run before each checkpoint write; it can defer the checkpoint. |
+| `DispatchOutcome` | struct | Dispatch count and launches from a dispatch receipt. |
+| `BackoffConfig` | struct | Compiled producer backoff size, step, and schedules. |
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
@@ -80,6 +78,7 @@ The wire types, `Projection`, replay, codec and error helpers below are declared
 | `LedgerBytes` | 64 MiB | Maximum ledger size. |
 | `WorkCancellationReasons`, `ReleaseReasons` | variable | Closed reason sets. |
 | `DefaultFrequency` | `"every 1h"` | Dispatcher schedule used when a pool omits its frequency. |
+| `MaxBackoff` | constant | Upper bound on producer backoff size and step. |
 
 ### Ledger Functions
 
@@ -117,7 +116,7 @@ The wire types, `Projection`, replay, codec and error helpers below are declared
 | `NodeID` | `func NodeID(graphID, nodeKey string) string` | Computes a Work id. |
 | `FIFOCompare` | `func FIFOCompare(a, b Position) int` | Orders Work by FIFO position. |
 | `PlanDispatch` | `func PlanDispatch(state Projection, parameters DispatchParameters, requestID string) (Decision, error)` | Plans a priority-FIFO `dispatch_next` selection. |
-| `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string, profiles map[string]DispatchProfile) []*WorkState` | Lists eligible Work in scheduling order. |
+| `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string) []*WorkState` | Lists eligible Work in scheduling order. |
 | `Projection.PoolOccupancy` | `func (state Projection) PoolOccupancy(pool string) int` | Counts the pool's occupied slots (open Claims). |
 | `AssignmentForDispatch` | `func AssignmentForDispatch(state Projection, dispatchID string) (Assignment, error)` | Builds a worker assignment. |
 
@@ -126,16 +125,20 @@ The wire types, `Projection`, replay, codec and error helpers below are declared
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `Branch.Read` | `func (b Branch) Read(ctx context.Context) (Snapshot, error)` | Reads and replays the queue branch. |
+| `Branch.ReadAt` | `func (b Branch) ReadAt(ctx context.Context, sha string) (Snapshot, error)` | Reads the unreplayed log and tree at a queue branch commit. |
+| `Branch.Render` | `func (b Branch) Render(ctx context.Context, pool string) (string, error)` | Renders a pool from the queue branch. |
+| `RenderLog` | `func RenderLog(ctx context.Context, data []byte, pool string) (string, error)` | Renders a pool from supplied ledger bytes. |
 | `Branch.SubmitWork` | `func (b Branch) SubmitWork(ctx context.Context, actor Actor, request NewWorkRequest) (Publication, error)` | Submits one independent Work item from a JSON payload. |
 | `Branch.SubmitGraph` | `func (b Branch) SubmitGraph(ctx context.Context, actor Actor, works []byte) (Publication, error)` | Submits a JSON array of 1–256 complete Work operations. |
 | `Branch.CancelWork` | `func (b Branch) CancelWork(ctx context.Context, actor Actor, workIDs []string, reason string, availableOnly bool) (Publication, error)` | Cancels Work as an operator; `availableOnly` skips absent or unavailable items. |
 | `Branch.Release` | `func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason string, attempts MaxAttempts) (Publication, error)` | Releases a Dispatch and cancels Work whose attempts are exhausted. |
 | `Branch.Publish` | `func (b Branch) Publish(ctx context.Context, actor Actor, kind string, parameters any, operationsFor OperationsFor) (Publication, error)` | Publishes one request with compare-and-swap retries. |
 | `Branch.Checkpoint` | `func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (CheckpointResult, error)` | Replaces the log with one Checkpoint commit. |
+| `Branch.CheckpointWith` | `func (b Branch) CheckpointWith(ctx context.Context, actor Actor, minimumLines int, before BeforeCheckpoint) (CheckpointResult, error)` | Checkpoints with a hook before each write. |
 | `ParseSettings` | `func ParseSettings(data []byte) (Settings, error)` | Parses a `work_queue` settings object. |
+| `DecodeIssues` | `func DecodeIssues(raw any) (*IssuesSettings, error)` | Decodes a JSON- or YAML-decoded `work_queue.issues` value. |
 | `Settings.ResolvedPools` | `func (s Settings) ResolvedPools() map[string]PoolSettings` | Returns declared pools and adds an implicit `default` pool, inheriting global concurrency and retry settings and using `DefaultFrequency` when it is absent. |
 | `BuildPolicyEnv` | `func BuildPolicyEnv(settings Settings, repository string, workflows []string) (PolicyEnv, error)` | Compiles settings and worker workflows into the policy environment. |
-| `ParsePolicyEnv` | `func ParsePolicyEnv(data []byte) (PolicyEnv, error)` | Parses a policy environment. |
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |
 | `PolicyEnv.MarshalJSON` | `func (env PolicyEnv) MarshalJSON() ([]byte, error)` | Canonical policy-environment encoding. |
 
