@@ -46,8 +46,16 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		if isBuiltinJobName(targetJobName) {
 			for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
 				if steps, ok := configMap[field].([]any); ok {
-					if err := validateNoSandboxedRunSteps(fmt.Sprintf("jobs.%s.%s", jobName, field), steps); err != nil {
+					section := fmt.Sprintf("jobs.%s.%s", jobName, field)
+					if err := validateNoSandboxedRunSteps(section, steps); err != nil {
 						return err
+					}
+					for i, raw := range steps {
+						if step, ok := raw.(map[string]any); ok {
+							if err := validateSequentialStep(step); err != nil {
+								return fmt.Errorf("%s[%d]: %w", section, i, err)
+							}
+						}
 					}
 				}
 			}

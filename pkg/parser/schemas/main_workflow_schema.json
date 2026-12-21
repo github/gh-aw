@@ -2927,7 +2927,7 @@
           },
           "steps": {
             "type": "array",
-            "description": "A job contains a sequence of tasks called steps. Steps can run commands, run setup tasks, or run an action in your repository, a public repository, or an action published in a Docker registry.",
+            "description": "A job contains a sequence of steps that run commands or actions, control background steps, or run a group of steps in parallel.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -2937,7 +2937,11 @@
                 },
                 {
                   "required": ["run"]
-                }
+                },
+                { "required": ["wait"] },
+                { "required": ["wait-all"] },
+                { "required": ["cancel"] },
+                { "required": ["parallel"] }
               ],
               "properties": {
                 "id": {
@@ -3029,11 +3033,36 @@
                   }
                 },
                 "env": {
-                  "type": "object",
                   "description": "Sets environment variables for steps to use in the virtual environment.",
-                  "additionalProperties": {
-                    "type": "string"
-                  }
+                  "oneOf": [
+                    { "type": "object", "additionalProperties": { "type": "string" } },
+                    { "type": "string", "pattern": "^\\s*\\$\\{\\{[\\s\\S]+\\}\\}\\s*$" }
+                  ]
+                },
+                "background": {
+                  "type": "boolean",
+                  "description": "Run this command or action asynchronously."
+                },
+                "wait": {
+                  "description": "Wait for one or more background step IDs.",
+                  "oneOf": [
+                    { "type": "string", "minLength": 1 },
+                    { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+                  ]
+                },
+                "wait-all": {
+                  "type": ["null", "boolean"],
+                  "description": "Wait for all active background steps."
+                },
+                "cancel": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Cancel the background step with this ID."
+                },
+                "parallel": {
+                  "allOf": [{ "$ref": "#/properties/jobs/additionalProperties/properties/steps" }],
+                  "minItems": 1,
+                  "description": "Run the nested steps concurrently and wait for them before continuing."
                 },
                 "continue-on-error": {
                   "description": "Prevents a job from failing when a step fails. Set to true to allow a job to pass when this step fails.",

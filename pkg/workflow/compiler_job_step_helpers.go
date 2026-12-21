@@ -174,6 +174,13 @@ func (c *compilation) extractPinnedJobSteps(fieldName string, jobName string, co
 // ensureCheckoutPersistCredentials enforces with.persist-credentials: false for
 // actions/checkout steps when not explicitly configured by the user.
 func ensureCheckoutPersistCredentials(stepMap map[string]any) {
+	if children, ok := stepMap["parallel"].([]any); ok {
+		for _, child := range children {
+			if fields, ok := child.(map[string]any); ok {
+				ensureCheckoutPersistCredentials(fields)
+			}
+		}
+	}
 	uses, ok := stepMap["uses"].(string)
 	if !ok || !isCheckoutAction(uses) {
 		return

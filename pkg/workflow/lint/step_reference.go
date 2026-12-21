@@ -3,6 +3,7 @@ package lint
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -96,7 +97,8 @@ func stepReferenceBlocks(ctx context.Context, input Input) ([]aw.ExecutionBlock,
 				return nil, errors.New("step-reference requires an Actions step list")
 			}
 			for _, fields := range steps {
-				block.Steps = append(block.Steps, aw.ExecutionStep{Fields: fields})
+				entry := aw.ExecutionStep{Fields: fields}
+				block.Steps = slices.AppendSeq(block.Steps, entry.WithParallel())
 			}
 			blocks = append(blocks, block)
 		}

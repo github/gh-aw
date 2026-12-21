@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
+	"github.com/goccy/go-yaml"
 )
 
 // generateRuntimeAndWorkspaceSetupSteps emits runtime setup steps, the gh-aw temp directory
@@ -74,7 +75,9 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
-	c.emitCustomSteps(yaml, data, effectiveCustomSteps, customStepsContainCheckout, runtimeSetupSteps)
+	if err := c.emitCustomSteps(yaml, data, effectiveCustomSteps, customStepsContainCheckout, runtimeSetupSteps); err != nil {
+		return "", false, err
+	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
@@ -235,10 +238,10 @@ func extractStepIfCondition(step GitHubActionStep) string {
 	return ""
 }
 
-func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) {
+func (c *compilerInputs) emitCustomSteps(out *strings.Builder, data *WorkflowData, customSteps string, customStepsContainCheckout bool, runtimeSetupSteps []GitHubActionStep) error {
 	// Add custom steps if present
 	if customSteps == "" {
-		return
+		return nil
 	}
 
 	// When the DIFC proxy is active, inject proxy routing env vars as step-level env
@@ -246,6 +249,20 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowDa
 	// mutating it, so GHE host values are preserved for non-proxied steps.
 	customStepsToEmit := customSteps
 	if hasDIFCProxyNeeded(data, customSteps) {
+		var parsed struct {
+			Steps []map[string]any `yaml:"steps"`
+		}
+		if err := yaml.Unmarshal([]byte(customSteps), &parsed); err != nil {
+			return fmt.Errorf("cannot validate steps for integrity proxy routing: %w", err)
+		}
+		for i, step := range parsed.Steps {
+			if err := validateSequentialStep(step); err != nil {
+				return fmt.Errorf("steps[%d] with integrity proxy routing: %w", i, err)
+			}
+			if _, ok := step["env"].(string); ok {
+				return fmt.Errorf("steps[%d].env must be a mapping to receive integrity proxy routing variables", i)
+			}
+		}
 		customStepsToEmit = injectProxyEnvIntoCustomSteps(customStepsToEmit)
 	}
 	var postLastCheckoutSteps []GitHubActionStep
@@ -259,12 +276,13 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowDa
 		// checkout would wipe .github/aw/logs or ambient folders) leaves restored content in
 		// place for later custom steps and the agent.
 		compilerYamlLog.Printf("Calling addCustomStepsWithRuntimeInsertion: %d runtime steps after first checkout, %d post-checkout steps after last checkout", len(runtimeSetupSteps), len(postLastCheckoutSteps))
-		c.addCustomStepsWithRuntimeInsertion(yaml, customStepsToEmit, runtimeSetupSteps, postLastCheckoutSteps, data.Tools, isArcDindTopology(data))
+		c.addCustomStepsWithRuntimeInsertion(out, customStepsToEmit, runtimeSetupSteps, postLastCheckoutSteps, data.Tools, isArcDindTopology(data))
 	} else {
 		// No checkout in custom steps or no steps to insert, just add custom steps as-is
 		compilerYamlLog.Printf("Calling addCustomStepsAsIs (customStepsContainCheckout=%t, runtimeStepsCount=%d)", customStepsContainCheckout, len(runtimeSetupSteps))
-		c.addCustomStepsAsIs(yaml, customStepsToEmit)
+		c.addCustomStepsAsIs(out, customStepsToEmit)
 	}
+	return nil
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,

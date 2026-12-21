@@ -5,8 +5,151 @@ package workflow
 import (
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCompileCustomParallelSteps(t *testing.T) {
+	const env = `${{ fromJSON('{"A":"1"}') }}`
+	const steps = `steps:
+  - id: setup_task
+    run: sleep 5
+    background: true
+  - wait: setup_task
+  - id: cancel_task
+    run: sleep 10
+    background: true
+  - cancel: cancel_task
+  - wait-all:
+  - parallel:
+      - run: echo "$A"
+        env: ` + env + `
+      - run: echo build
+  - parallel:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+`
+	for _, skip := range []bool{false, true} {
+		t.Run(map[bool]string{false: "validated", true: "default"}[skip], func(t *testing.T) {
+			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(skip), WithLint(true))
+			path := t.TempDir() + "/test.md"
+			data, err := compiler.ParseWorkflowString(customStepTestWorkflow(steps), path)
+			require.NoError(t, err)
+			lock, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+
+			var generated struct {
+				Jobs map[string]struct {
+					Steps []map[string]any `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(lock), &generated))
+			var custom []map[string]any
+			for _, step := range generated.Jobs["agent"].Steps {
+				if _, ok := step["background"]; ok {
+					custom = append(custom, step)
+				}
+				for _, key := range []string{"wait", "cancel", "wait-all", "parallel"} {
+					if _, ok := step[key]; ok {
+						custom = append(custom, step)
+					}
+				}
+			}
+			require.Len(t, custom, 7)
+			assert.Equal(t, map[string]any{"id": "setup_task", "run": "sleep 5", "background": true}, custom[0])
+			assert.Equal(t, map[string]any{"wait": "setup_task"}, custom[1])
+			assert.Equal(t, map[string]any{"id": "cancel_task", "run": "sleep 10", "background": true}, custom[2])
+			assert.Equal(t, map[string]any{"cancel": "cancel_task"}, custom[3])
+			assert.Equal(t, map[string]any{"wait-all": nil}, custom[4])
+			assert.Equal(t, []any{
+				map[string]any{"run": `echo "$A"`, "env": env},
+				map[string]any{"run": "echo build"},
+			}, custom[5]["parallel"])
+			require.IsType(t, []any{}, custom[6]["parallel"])
+			nested := custom[6]["parallel"].([]any)
+			require.Len(t, nested, 1)
+			assert.Regexp(t, `^actions/checkout@[0-9a-f]{40}$`, nested[0].(map[string]any)["uses"])
+		})
+	}
+}
+
+func TestRejectInvalidCustomParallelStepsAtSource(t *testing.T) {
+	for _, test := range []struct{ name, step, want string }{
+		{"multiple kinds", "run: echo build\n    wait: setup_task", "exactly one"},
+		{"invalid background", "run: echo build\n    background: 'true'", "background must be a boolean"},
+		{"background on wait", "wait: setup_task\n    background: true", "wait step cannot declare background"},
+		{"invalid wait", "wait: []", "wait must be"},
+		{"invalid wait-all", "wait-all: setup_task", "wait-all must be"},
+		{"invalid cancel", "cancel: [setup_task]", "cancel must be"},
+		{"empty parallel", "parallel: []", "parallel must be"},
+		{"unknown nested field", "parallel:\n      - run: echo build\n        unknown: true", `unsupported GitHub Actions step property "unknown"`},
+		{"invalid env", "run: echo build\n    env: not-an-expression", "env must be"},
+		{"sandboxed background", "run: echo build\n    background: true\n    network: {}", "cannot run in the background"},
+		{"sandboxed parallel", "parallel:\n      - run: echo build\n        network: {}", "inside a 'parallel' group"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := customStepTestWorkflow("steps:\n  - " + test.step + "\n")
+			_, err := NewCompiler().ParseWorkflowString(source, t.TempDir()+"/test.md")
+			require.ErrorContains(t, err, test.want)
+			require.ErrorContains(t, err, "steps")
+		})
+	}
+}
+
+func TestCompileCustomJobParallelSteps(t *testing.T) {
+	const jobs = `jobs:
+  custom:
+    runs-on: ubuntu-latest
+    steps:
+      - id: first
+        run: sleep 1
+        background: true
+      - id: second
+        run: sleep 2
+        background: true
+      - wait: [first, second]
+      - wait-all: false
+      - parallel:
+          - uses: actions/checkout@v4
+            if: false
+          - run: echo "$A"
+            env: ${{ fromJSON('{"A":"1"}') }}
+`
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
+	path := t.TempDir() + "/test.md"
+	data, err := compiler.ParseWorkflowString(customStepTestWorkflow(jobs), path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	assert.Contains(t, lock, "persist-credentials: false")
+	assert.Contains(t, lock, "wait-all: false")
+	var generated struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &generated))
+	var wait, nested map[string]any
+	for _, step := range generated.Jobs["custom"].Steps {
+		if _, ok := step["wait"]; ok {
+			wait = step
+		}
+		if children, ok := step["parallel"].([]any); ok {
+			require.Len(t, children, 2)
+			nested = children[0].(map[string]any)
+		}
+	}
+	assert.Equal(t, []any{"first", "second"}, wait["wait"])
+	assert.Equal(t, "false", nested["if"])
+	assert.Equal(t, map[string]any{"persist-credentials": false}, nested["with"])
+	assert.Regexp(t, `^actions/checkout@[0-9a-f]{40}$`, nested["uses"])
+}
+
+func customStepTestWorkflow(steps string) string {
+	return "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n" + steps + "---\nTest workflow.\n"
+}
 
 func TestActionsParserSchemaIntegration(t *testing.T) {
 	for _, test := range []struct {

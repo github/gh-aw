@@ -258,6 +258,9 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 		if !ok {
 			return nil, fmt.Errorf("work-queue: prepared adapter %q contains a non-object step", name)
 		}
+		if err := validateSequentialStep(step); err != nil {
+			return nil, fmt.Errorf("work-queue: prepared adapter %q: %w", name, err)
+		}
 		step = shallowCopyMap(step)
 		condition := "steps.claim_adapter_context.outputs.active == 'true'"
 		if data.SafeOutputs.AuthorizationRequirements[name] != nil {

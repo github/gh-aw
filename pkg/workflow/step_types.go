@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/github/gh-aw/pkg/importinpututil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -26,8 +28,16 @@ type WorkflowStep struct {
 	Shell                 string            `yaml:"shell,omitempty"`
 	With                  map[string]any    `yaml:"with,omitempty"`
 	Env                   map[string]string `yaml:"env,omitempty"`
+	EnvExpression         string            `yaml:"-"`
+	Background            *bool             `yaml:"background,omitempty"`
+	Wait                  string            `yaml:"-"`
+	WaitTargets           []string          `yaml:"-"`
+	WaitAll               *bool             `yaml:"-"`
+	Cancel                string            `yaml:"cancel,omitempty"`
+	Parallel              []*WorkflowStep   `yaml:"parallel,omitempty"`
 	ContinueOnError       *TemplatableBool  `yaml:"continue-on-error,omitempty"` // Can be bool or string expression
 	TimeoutMinutes        int               `yaml:"timeout-minutes,omitempty"`
+	waitAllSet            bool
 	exactActionPinMapping bool
 }
 
@@ -69,9 +79,12 @@ func (s *WorkflowStep) ToMap() map[string]any {
 	if len(s.With) > 0 {
 		result["with"] = s.With
 	}
-	if len(s.Env) > 0 {
+	if s.EnvExpression != "" {
+		result["env"] = s.EnvExpression
+	} else if len(s.Env) > 0 {
 		result["env"] = s.Env
 	}
+	s.writeConcurrencyFields(result)
 	if s.ContinueOnError != nil {
 		switch s.ContinueOnError.String() {
 		case "true":
@@ -89,9 +102,40 @@ func (s *WorkflowStep) ToMap() map[string]any {
 	return result
 }
 
+func (s *WorkflowStep) writeConcurrencyFields(result map[string]any) {
+	if s.Background != nil {
+		result["background"] = *s.Background
+	}
+	if s.Wait != "" {
+		result["wait"] = s.Wait
+	} else if s.WaitTargets != nil {
+		targets := make([]any, 0, len(s.WaitTargets))
+		for _, target := range s.WaitTargets {
+			targets = append(targets, target)
+		}
+		result["wait"] = targets
+	}
+	if s.waitAllSet {
+		result["wait-all"] = nil
+		if s.WaitAll != nil {
+			result["wait-all"] = *s.WaitAll
+		}
+	}
+	if s.Cancel != "" {
+		result["cancel"] = s.Cancel
+	}
+	if s.Parallel != nil {
+		result["parallel"] = StepsToSlice(s.Parallel)
+	}
+}
+
 // MapToStep converts a map[string]any to a WorkflowStep
 // This is the inverse of ToMap and is used when parsing step configurations
 func MapToStep(stepMap map[string]any) (*WorkflowStep, error) {
+	return mapToStep(stepMap, false)
+}
+
+func mapToStep(stepMap map[string]any, inParallel bool) (*WorkflowStep, error) {
 	stepTypesLog.Printf("Converting map to workflow step: map_keys=%d", len(stepMap))
 	if stepMap == nil {
 		return nil, errors.New("step map is nil")
@@ -105,8 +149,11 @@ func MapToStep(stepMap map[string]any) (*WorkflowStep, error) {
 	if id, ok := stepMap["id"].(string); ok {
 		step.ID = id
 	}
-	if ifCond, ok := stepMap["if"].(string); ok {
-		step.If = ifCond
+	switch condition := stepMap["if"].(type) {
+	case string:
+		step.If = condition
+	case bool, int, int64, uint64, float64:
+		step.If = fmt.Sprint(condition)
 	}
 	if uses, ok := stepMap["uses"].(string); ok {
 		step.Uses = uses
@@ -123,14 +170,40 @@ func MapToStep(stepMap map[string]any) (*WorkflowStep, error) {
 	if with, ok := stepMap["with"].(map[string]any); ok {
 		step.With = with
 	}
-	if env, ok := stepMap["env"].(map[string]any); ok {
-		step.Env = parseStepEnv(env)
+	if env, exists := stepMap["env"]; exists {
+		if err := actions.ValidateStepEnv(env); err != nil {
+			return nil, err
+		}
+		switch value := env.(type) {
+		case map[string]any:
+			step.Env = parseStepEnv(value)
+		case map[string]string:
+			step.Env = maps.Clone(value)
+		case string:
+			step.EnvExpression = value
+		}
+	}
+	concurrent := concurrencyField(stepMap) != ""
+	if !inParallel && (concurrent || step.EnvExpression != "") {
+		if err := actions.ValidateRawStep(stepMap); err != nil {
+			return nil, err
+		}
+	}
+	if concurrent {
+		if err := step.decodeConcurrencyFields(stepMap); err != nil {
+			return nil, err
+		}
 	}
 	if continueOnError, ok := stepMap["continue-on-error"]; ok {
 		step.ContinueOnError = parseStepContinueOnError(continueOnError)
 	}
 	if timeoutMinutesVal, ok := stepMap["timeout-minutes"]; ok {
 		step.TimeoutMinutes = parseStepTimeoutMinutes(timeoutMinutesVal)
+	}
+	if inParallel || concurrent || step.EnvExpression != "" {
+		if err := step.validateExtendedFields(stepMap); err != nil {
+			return nil, err
+		}
 	}
 
 	stepType := "unknown"
@@ -141,6 +214,73 @@ func MapToStep(stepMap map[string]any) (*WorkflowStep, error) {
 	}
 	stepTypesLog.Printf("Successfully converted step: type=%s, name=%s", stepType, step.Name)
 	return step, nil
+}
+
+func (s *WorkflowStep) decodeConcurrencyFields(fields map[string]any) error {
+	if background, ok := fields["background"].(bool); ok {
+		s.Background = &background
+	}
+	s.Wait, _ = fields["wait"].(string)
+	if targets, ok := fields["wait"].([]any); ok {
+		for _, target := range targets {
+			id, _ := target.(string) // ValidateRawStep checked every target.
+			s.WaitTargets = append(s.WaitTargets, id)
+		}
+	}
+	if value, exists := fields["wait-all"]; exists {
+		s.waitAllSet = true
+		if enabled, ok := value.(bool); ok {
+			s.WaitAll = &enabled
+		}
+	}
+	s.Cancel, _ = fields["cancel"].(string)
+	if children, ok := fields["parallel"].([]any); ok {
+		var err error
+		s.Parallel, err = sliceToSteps(children, true)
+		if err != nil {
+			return fmt.Errorf("parallel: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *WorkflowStep) validateExtendedFields(fields map[string]any) error {
+	for _, key := range []string{"name", "working-directory", "shell"} {
+		if raw, exists := fields[key]; exists {
+			if _, ok := raw.(string); !ok {
+				return fmt.Errorf("step %s must be a string", key)
+			}
+		}
+	}
+	if raw, exists := fields["if"]; exists && s.If == "" && raw != "" {
+		return errors.New("step if must be a string, boolean, or number")
+	}
+	if _, exists := fields["with"]; exists && s.With == nil {
+		return errors.New("step with must be a mapping")
+	}
+	if _, exists := fields["continue-on-error"]; exists && s.ContinueOnError == nil {
+		return errors.New("step continue-on-error must be a boolean or expression")
+	}
+	if _, exists := fields["timeout-minutes"]; exists && s.TimeoutMinutes == 0 {
+		return errors.New("step timeout-minutes must be a positive integer")
+	}
+	return nil
+}
+
+func concurrencyField(step map[string]any) string {
+	for _, key := range []string{"background", "wait", "wait-all", "cancel", "parallel"} {
+		if _, exists := step[key]; exists {
+			return key
+		}
+	}
+	return ""
+}
+
+func validateSequentialStep(step map[string]any) error {
+	if key := concurrencyField(step); key != "" {
+		return fmt.Errorf("%s is not supported in this step section; use sequential run or uses steps", key)
+	}
+	return nil
 }
 
 func parseStepEnv(env map[string]any) map[string]string {
@@ -206,16 +346,24 @@ func parseStepTimeoutMinutes(val any) int {
 
 // Clone creates a deep copy of the WorkflowStep
 func (s *WorkflowStep) Clone() *WorkflowStep {
-	clone := &WorkflowStep{
-		Name:                  s.Name,
-		ID:                    s.ID,
-		If:                    s.If,
-		Uses:                  s.Uses,
-		Run:                   s.Run,
-		WorkingDirectory:      s.WorkingDirectory,
-		Shell:                 s.Shell,
-		TimeoutMinutes:        s.TimeoutMinutes,
-		exactActionPinMapping: s.exactActionPinMapping,
+	clone := *s
+	clone.WaitTargets = slices.Clone(s.WaitTargets)
+	if s.Background != nil {
+		background := *s.Background
+		clone.Background = &background
+	}
+	if s.WaitAll != nil {
+		waitAll := *s.WaitAll
+		clone.WaitAll = &waitAll
+	}
+	if s.Parallel != nil {
+		clone.Parallel = make([]*WorkflowStep, 0, len(s.Parallel))
+		for _, child := range s.Parallel {
+			if child != nil {
+				child = child.Clone()
+			}
+			clone.Parallel = append(clone.Parallel, child)
+		}
 	}
 
 	if s.ContinueOnError != nil {
@@ -233,12 +381,16 @@ func (s *WorkflowStep) Clone() *WorkflowStep {
 		maps.Copy(clone.Env, s.Env)
 	}
 
-	return clone
+	return &clone
 }
 
 // SliceToSteps converts a slice of any (typically []map[string]any from YAML parsing)
 // to a typed slice of WorkflowStep pointers for type-safe manipulation
 func SliceToSteps(steps []any) ([]*WorkflowStep, error) {
+	return sliceToSteps(steps, false)
+}
+
+func sliceToSteps(steps []any, inParallel bool) ([]*WorkflowStep, error) {
 	stepTypesLog.Printf("Converting slice to typed steps: count=%d", len(steps))
 	if steps == nil {
 		return nil, nil
@@ -251,7 +403,7 @@ func SliceToSteps(steps []any) ([]*WorkflowStep, error) {
 			return nil, fmt.Errorf("step %d is not a map[string]any, got %T", i, stepAny)
 		}
 
-		step, err := MapToStep(stepMap)
+		step, err := mapToStep(stepMap, inParallel)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert step %d: %w", i, err)
 		}

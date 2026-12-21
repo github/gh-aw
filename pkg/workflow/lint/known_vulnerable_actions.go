@@ -103,8 +103,11 @@ func visitWorkflowActionUses(ctx context.Context, workflow *actions.Workflow, re
 			if err != nil {
 				continue
 			}
-			if value, exists := fields["uses"]; exists {
-				report(value, path+".steps["+strconv.Itoa(index)+"].uses")
+			entry := aw.ExecutionStep{Path: path + ".steps[" + strconv.Itoa(index) + "]", Fields: fields}
+			for step := range entry.WithParallel() {
+				if value, exists := step.Fields["uses"]; exists {
+					report(value, step.Path+".uses")
+				}
 			}
 		}
 	}

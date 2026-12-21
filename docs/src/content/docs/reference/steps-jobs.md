@@ -59,6 +59,10 @@ plugins:
 
 Add custom steps before agentic execution. If unspecified, a default checkout step is added automatically.
 
+Ordinary custom steps support GitHub Actions' [parallel step syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsbackground): `background: true` starts a `run:` or `uses:` step asynchronously, `wait:` waits for one or more step IDs, bare `wait-all:` waits for all active background steps, and `cancel:` stops one background step. A `parallel:` group runs its nested steps together and waits for them before continuing. Sandboxed run steps and steps that require integrity proxy routing must remain sequential.
+
+A step's `env:` can be a mapping or a whole expression such as `${{ fromJSON(inputs.environment) }}`. Steps that require compiler-injected environment variables, such as sandboxed run steps, require a mapping.
+
 ```yaml wrap
 steps:
   - name: Install dependencies

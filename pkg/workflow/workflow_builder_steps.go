@@ -75,16 +75,13 @@ func (c *Compiler) processAndMergeSteps(ctx *workflowBuildContext) error { //nol
 		// Convert to typed steps for action pinning
 		typedCopilotSteps, err := SliceToSteps(copilotSetupSteps)
 		if err != nil {
-			workflowBuilderLog.Printf("Failed to convert copilot-setup steps to typed steps: %v", err)
-		} else {
-			// Apply action pinning to copilot-setup steps
-			typedCopilotSteps, err = c.applySourceActionPins(typedCopilotSteps, workflowData)
-			if err != nil {
-				return fmt.Errorf("copilot-setup steps: %w", err)
-			}
-			// Convert back to []any for YAML marshaling
-			copilotSetupSteps = StepsToSlice(typedCopilotSteps)
+			return fmt.Errorf("copilot-setup steps: %w", err)
 		}
+		typedCopilotSteps, err = c.applySourceActionPins(typedCopilotSteps, workflowData)
+		if err != nil {
+			return fmt.Errorf("copilot-setup steps: %w", err)
+		}
+		copilotSetupSteps = StepsToSlice(typedCopilotSteps)
 	}
 
 	// Collect other imported steps in dependency order (after copilot-setup, before main steps)

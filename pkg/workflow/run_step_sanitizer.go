@@ -88,6 +88,29 @@ type sanitizedExpression struct {
 //   - a slice of human-readable substitution descriptions (one per unique expression)
 //   - true when at least one expression was extracted, false otherwise
 func sanitizeRunStepExpressions(step map[string]any) (map[string]any, []string, bool) {
+	if children, ok := step["parallel"].([]any); ok {
+		sanitizedChildren := slices.Clone(children)
+		var warnings []string
+		for i, raw := range children {
+			if child, ok := raw.(map[string]any); ok {
+				sanitized, childWarnings, changed := sanitizeRunStepExpressions(child)
+				if changed {
+					sanitizedChildren[i] = sanitized
+					warnings = append(warnings, childWarnings...)
+				}
+			}
+		}
+		if len(warnings) > 0 {
+			sanitized := maps.Clone(step)
+			sanitized["parallel"] = sanitizedChildren
+			return sanitized, warnings, true
+		}
+	}
+	// A whole-environment expression cannot be merged with generated bindings.
+	// Leave the script intact for the run-expression validator to check.
+	if _, expressionEnv := step["env"].(string); expressionEnv {
+		return step, nil, false
+	}
 	runVal, ok := step["run"].(string)
 	if !ok || !conditions.HasExpressionMarker(runVal) {
 		return step, nil, false

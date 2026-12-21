@@ -38,12 +38,14 @@ func (c *Compiler) resolveActivationHooks(
 func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
 	anySteps := make([]any, len(steps))
 	for i, s := range steps {
+		if err := validateSequentialStep(s); err != nil {
+			return nil, fmt.Errorf("on.steps[%d]: %w", i, err)
+		}
 		anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(steps).
 	}
 	typedSteps, convErr := SliceToSteps(anySteps)
 	if convErr != nil {
-		activationHooksLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
-		return steps, nil
+		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
 	typedSteps, convErr = c.applySourceActionPins(typedSteps, workflowData)
 	if convErr != nil {

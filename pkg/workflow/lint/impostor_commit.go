@@ -83,9 +83,12 @@ func checkImpostorCommits(ctx context.Context, input Input) ([]Diagnostic, error
 			if err != nil {
 				continue
 			}
-			if uses, ok := fields["uses"].(string); ok {
-				id, _ := fields["id"].(string)
-				check(uses, fmt.Sprintf("%s.steps[%d].uses", path, index), "step:"+id)
+			entry := aw.ExecutionStep{Path: fmt.Sprintf("%s.steps[%d]", path, index), Fields: fields}
+			for step := range entry.WithParallel() {
+				if uses, ok := step.Fields["uses"].(string); ok {
+					id, _ := step.Fields["id"].(string)
+					check(uses, step.Path+".uses", "step:"+id)
+				}
 			}
 		}
 	}

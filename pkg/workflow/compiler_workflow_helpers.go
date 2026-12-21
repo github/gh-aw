@@ -124,7 +124,7 @@ func findLastCheckoutStepIndex(customSteps string) (int, bool) {
 		if len(wrapper.Steps) > 0 {
 			for i, step := range wrapper.Steps {
 				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
+				if ok && step["background"] != true && isCheckoutActionReference(uses) {
 					lastIndex = i
 					found = true
 				}
@@ -142,7 +142,7 @@ func findLastCheckoutStepIndex(customSteps string) (int, bool) {
 
 	for i, step := range steps {
 		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
+		if ok && step["background"] != true && isCheckoutActionReference(uses) {
 			lastIndex = i
 			found = true
 		}
@@ -170,7 +170,7 @@ func findFirstCheckoutStepIndex(customSteps string) (int, bool) {
 		if len(wrapper.Steps) > 0 {
 			for i, step := range wrapper.Steps {
 				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
+				if ok && step["background"] != true && isCheckoutActionReference(uses) {
 					compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
 					return i, true
 				}
@@ -188,7 +188,7 @@ func findFirstCheckoutStepIndex(customSteps string) (int, bool) {
 
 	for i, step := range steps {
 		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
+		if ok && step["background"] != true && isCheckoutActionReference(uses) {
 			compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
 			return i, true
 		}

@@ -449,12 +449,18 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			// All job-specific env vars (literal or expression-based) are injected with
 			// their original values. Nothing goes through $GITHUB_OUTPUT.
 			maps.Copy(setupEnvVars, jobConfig.Env)
-			for _, step := range jobConfig.Steps {
+			for i, step := range jobConfig.Steps {
 				if stepMap, ok := step.(map[string]any); ok {
+					if err := validateSequentialStep(stepMap); err != nil {
+						return nil, fmt.Errorf("safe-outputs.jobs.%s.steps[%d]: %w", normalizedJobName, i, err)
+					}
 					// Convert to typed step for action pinning
 					typedStep, err := MapToStep(stepMap)
 					if err != nil {
 						return nil, fmt.Errorf("failed to convert step to typed step for safe job %s: %w", normalizedJobName, err)
+					}
+					if typedStep.EnvExpression != "" {
+						return nil, fmt.Errorf("safe-outputs.jobs.%s.steps[%d].env must be a mapping to receive compiler-managed bindings", normalizedJobName, i)
 					}
 
 					// Inject setup env vars so user steps can access GH_AW_AGENT_OUTPUT

@@ -3,6 +3,9 @@ package actions
 import (
 	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 func validateJob(job *Job) error {
@@ -94,24 +97,48 @@ func lowerInputs(values map[string]Expression, consumer JobID, resolved *Workflo
 	return result, nil
 }
 
-func validateRawStep(fields map[string]any) error {
+// ValidateRawStep checks the shape of an Actions step, including parallel children.
+func ValidateRawStep(fields map[string]any) error {
 	if len(fields) == 0 {
 		return errors.New("raw Actions step cannot be empty")
 	}
 	for _, key := range sortedKeys(fields) {
 		switch key {
 		case "id", "name", "if", "env", "continue-on-error", "timeout-minutes",
-			"run", "shell", "working-directory", "uses", "with":
+			"run", "shell", "working-directory", "uses", "with",
+			"background", "wait", "wait-all", "cancel", "parallel":
 		default:
 			return fmt.Errorf("unsupported GitHub Actions step property %q", key)
 		}
 	}
-	run, hasRun := fields["run"]
-	uses, hasUses := fields["uses"]
-	if hasRun == hasUses {
-		return errors.New("step requires exactly one of run or uses")
+	kind := ""
+	const kindError = "step requires exactly one of run or uses, wait, wait-all, cancel, or parallel"
+	for _, key := range []string{"run", "uses", "wait", "wait-all", "cancel", "parallel"} {
+		if _, exists := fields[key]; exists {
+			if kind != "" {
+				return errors.New(kindError)
+			}
+			kind = key
+		}
 	}
-	value := uses
+	if kind == "" {
+		return errors.New(kindError)
+	}
+	if kind != "run" && kind != "uses" {
+		return validateConcurrentControlStep(kind, fields)
+	}
+	if raw, exists := fields["background"]; exists {
+		if _, ok := raw.(bool); !ok {
+			return errors.New("background must be a boolean")
+		}
+	}
+	if raw, exists := fields["env"]; exists {
+		if err := ValidateStepEnv(raw); err != nil {
+			return err
+		}
+	}
+	run, hasRun := fields["run"]
+	value := fields["uses"]
 	if hasRun {
 		value = run
 		if _, exists := fields["with"]; exists {
@@ -128,4 +155,77 @@ func validateRawStep(fields map[string]any) error {
 		return errors.New("step run or uses must be a nonempty string")
 	}
 	return nil
+}
+
+// ValidateStepEnv accepts an environment mapping or one whole expression.
+// A bare env key is treated as absent for compatibility.
+func ValidateStepEnv(value any) error {
+	switch v := value.(type) {
+	case nil, map[string]any, map[string]string:
+		return nil
+	case string:
+		if actionslanguageservice.IsWholeExpression(v) {
+			return nil
+		}
+	}
+	return errors.New("step env must be a mapping or a whole GitHub Actions expression")
+}
+
+func validateConcurrentControlStep(kind string, fields map[string]any) error {
+	for _, key := range sortedKeys(fields) {
+		if key != kind && (kind == "parallel" || (key != "name" && key != "id" && key != "continue-on-error")) {
+			return fmt.Errorf("%s step cannot declare %s", kind, key)
+		}
+	}
+	value := fields[kind]
+	switch kind {
+	case "wait":
+		if nonemptyStepTarget(value) {
+			return nil
+		}
+		if targets, ok := value.([]any); ok && len(targets) > 0 && validStepTargets(targets) {
+			return nil
+		}
+		return errors.New("wait must be a nonempty step ID or a nonempty list of step IDs")
+	case "wait-all":
+		if _, ok := value.(bool); value != nil && !ok {
+			return errors.New("wait-all must be bare or a boolean")
+		}
+	case "cancel":
+		if !nonemptyStepTarget(value) {
+			return errors.New("cancel must be a nonempty step ID")
+		}
+	case "parallel":
+		children, ok := value.([]any)
+		if !ok || len(children) == 0 {
+			return errors.New("parallel must be a nonempty list of steps")
+		}
+		for i, raw := range children {
+			child, ok := raw.(map[string]any)
+			if !ok {
+				return fmt.Errorf("parallel[%d] must be a step mapping", i)
+			}
+			if err := ValidateRawStep(child); err != nil {
+				return fmt.Errorf("parallel[%d]: %w", i, err)
+			}
+			if _, err := options(RawStep{Fields: child}); err != nil {
+				return fmt.Errorf("parallel[%d]: %w", i, err)
+			}
+		}
+	}
+	return nil
+}
+
+func nonemptyStepTarget(value any) bool {
+	target, ok := value.(string)
+	return ok && strings.TrimSpace(target) != ""
+}
+
+func validStepTargets(targets []any) bool {
+	for _, target := range targets {
+		if !nonemptyStepTarget(target) {
+			return false
+		}
+	}
+	return true
 }

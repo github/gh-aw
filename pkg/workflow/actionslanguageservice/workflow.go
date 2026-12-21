@@ -48,11 +48,12 @@ func (d *Diagnostic) Error() string {
 }
 
 type workflowParser struct {
-	name   string
-	schema map[string]definition
-	result *Workflow
-	stack  map[*yaml.Node]bool
-	nodes  int
+	allowBackgroundSteps bool
+	name                 string
+	schema               map[string]definition
+	result               *Workflow
+	stack                map[*yaml.Node]bool
+	nodes                int
 }
 
 // ParseWorkflow ports the upstream template reader using its unmodified schema.
@@ -62,10 +63,10 @@ func ParseWorkflow(name, content string) (*Workflow, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseWorkflow(name, content, schema)
+	return parseWorkflow(name, content, schema, false)
 }
 
-func parseWorkflow(name, content string, schema map[string]definition) (*Workflow, error) {
+func parseWorkflow(name, content string, schema map[string]definition, allowBackgroundSteps bool) (*Workflow, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(content))
 	var document yaml.Node
 	if err := decoder.Decode(&document); err != nil {
@@ -82,7 +83,7 @@ func parseWorkflow(name, content string, schema map[string]definition) (*Workflo
 		return nil, fmt.Errorf("%s: workflow is empty", name)
 	}
 	result := &Workflow{Document: &document, Expressions: make(map[*yaml.Node][]*Expression)}
-	p := workflowParser{name: name, schema: schema, result: result, stack: make(map[*yaml.Node]bool)}
+	p := workflowParser{name: name, schema: schema, result: result, stack: make(map[*yaml.Node]bool), allowBackgroundSteps: allowBackgroundSteps}
 	if err := p.validateYAMLSource(document.Content[0], strings.Split(content, "\n"), 0, 0); err != nil {
 		return nil, err
 	}
@@ -268,7 +269,7 @@ func (p *workflowParser) mappingProperty(key, value *yaml.Node, text string, can
 	if len(matching) > 0 {
 		// Background-step syntax is behind an upstream feature flag, disabled
 		// by default. Do not accidentally enable it by importing the schema.
-		if text == "background" || text == "wait" || text == "wait-all" || text == "cancel" {
+		if !p.allowBackgroundSteps && (text == "background" || text == "wait" || text == "wait-all" || text == "cancel") {
 			return nil, p.error(key, fmt.Sprintf("unexpected value %q", text))
 		}
 		return matching, p.read(value, field.Type, context, depth+1)

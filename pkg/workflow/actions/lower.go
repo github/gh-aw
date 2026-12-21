@@ -189,7 +189,7 @@ func LowerStep(step Step, consumer JobID, resolved *Workflow) (map[string]any, e
 			fields["with"] = with
 		}
 	case RawStep:
-		if err := validateRawStep(value.Fields); err != nil {
+		if err := ValidateRawStep(value.Fields); err != nil {
 			return nil, err
 		}
 		return maps.Clone(value.Fields), nil

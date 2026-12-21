@@ -411,6 +411,7 @@ func collectAdvisoryYAMLStepUses(field *ast.MappingValueNode, references *[]advi
 			continue
 		}
 		appendAdvisoryUse(advisoryYAMLField(step, "uses"), references)
+		collectAdvisoryYAMLStepUses(advisoryYAMLField(step, "parallel"), references)
 	}
 }
 

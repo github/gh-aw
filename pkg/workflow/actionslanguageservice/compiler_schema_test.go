@@ -50,6 +50,14 @@ func TestCompilerIssuesStatusChangedSchema(t *testing.T) {
 	require.Error(t, ValidateWorkflowWithCacheMode("issues.yml", statusChange))
 }
 
+func TestCompilerBackgroundStepsSchema(t *testing.T) {
+	t.Parallel()
+	source := "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: sleep 1\n        id: setup\n        background: true\n      - wait: setup\n      - wait-all:\n"
+	require.NoError(t, ValidateWorkflowWithCacheMode("compiler.yml", source))
+	_, err := ParseWorkflow("upstream.yml", source)
+	require.ErrorContains(t, err, `unexpected value "background"`)
+}
+
 func TestCompilerCacheModePreservesValidation(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
