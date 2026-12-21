@@ -1,7 +1,10 @@
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFile, execFileSync, spawnSync } = require("node:child_process");
+const { text } = require("node:stream/consumers");
+const { promisify } = require("node:util");
 const cases = require("./testdata/threat-detector/v053.json");
 
 // Run these same fixtures against the release executable when explicitly provided.
@@ -32,6 +35,74 @@ function run(root, command, args, env) {
   if (child.error) throw child.error;
   return child;
 }
+
+// Supply the pinned Codex executable explicitly; the API is synthetic and loopback-only.
+const codexCli = process.env.GH_AW_CODEX_TEST_CLI;
+it.runIf(codexCli)(
+  "publishes a structured verdict through the real Codex CLI",
+  async () => {
+    const root = fixture();
+    const requests = [];
+    const server = http.createServer(async (req, res) => {
+      if (req.method !== "POST" || req.url !== "/v1/responses") return res.writeHead(404).end();
+      const body = JSON.parse(await text(req));
+      requests.push(body);
+      const turn = requests.length;
+      const item =
+        turn === 1
+          ? {
+              id: "fc_fixture",
+              type: "function_call",
+              call_id: "call_fixture",
+              name: "exec_command",
+              arguments: JSON.stringify({ cmd: "threat_detection_result --prompt-injection=false --secret-leak=false --malicious-patch=false" }),
+            }
+          : { id: "msg_fixture", type: "message", role: "assistant", content: [{ type: "output_text", text: "Verdict submitted", annotations: [] }] };
+      const response = { id: `resp_${turn}`, status: "completed", output: [item], usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } };
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      for (const event of [
+        { type: "response.output_item.done", output_index: 0, item },
+        { type: "response.completed", response },
+      ]) {
+        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      }
+      res.end();
+    });
+    await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+      const codexHome = path.join(root, "gh-aw", "threat-detection-candidate", "codex-home");
+      fs.mkdirSync(codexHome, { recursive: true });
+      fs.writeFileSync(path.join(codexHome, "config.toml"), `analytics.enabled = false\n[model_providers.fixture]\nname = "fixture"\nbase_url = "${baseUrl}"\nwire_api = "responses"\nrequest_max_retries = 0\nstream_max_retries = 0\n`);
+      fs.writeFileSync(
+        path.join(root, "launch.json"),
+        JSON.stringify({
+          command: process.execPath,
+          args: [path.join(__dirname, "codex_harness.cjs"), codexCli],
+          convention: "codex",
+          model: '"gpt-5.4"',
+          provider: "fixture",
+          awfCodexSandbox: true,
+          streamTranscript: true,
+        })
+      );
+      const { stderr } = await promisify(execFile)(process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "launch.json", "--output", "verdict.json", "--engine-timeout", "6s", "artifacts"], {
+        cwd: root,
+        env: { PATH: process.env.PATH, HOME: root, TMPDIR: root, RUNNER_TEMP: root, CODEX_HOME: codexHome, CODEX_API_KEY: "synthetic-loopback-only", GH_AW_HARNESS_MAX_RETRIES: "0" },
+        timeout: 15000,
+      });
+      expect(stderr).toContain("THREAT_DETECTION_STATUS: reason=result_recorded exit=0");
+      expect(JSON.parse(fs.readFileSync(path.join(root, "verdict.json"), "utf8"))).toMatchObject({ prompt_injection: false, secret_leak: false, malicious_patch: false, reasons: [] });
+      const tools = requests[0].tools.map(tool => tool.name || tool.type);
+      expect(tools).toContain("exec_command");
+      expect(tools.filter(tool => /web_search|fetch/.test(tool))).toEqual([]);
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+  },
+  20000
+);
 
 describe.each(producers)("%s sandbox producer to host conclusion", producer => {
   it.each(cases.scenarios)("$name", spec => {
