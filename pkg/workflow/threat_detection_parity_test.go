@@ -108,9 +108,12 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 func TestGeminiDetectorUsesLaunchEnvironment(t *testing.T) {
 	c := NewCompiler()
 	engine := NewGeminiEngine()
-	data := &WorkflowData{Engine: &EngineConfig{ID: "gemini", Env: map[string]string{
-		"LANG": "first\n# id: agentic_execution\nlast",
-	}}}
+	data := &WorkflowData{
+		Engine: &EngineConfig{ID: "gemini", Env: map[string]string{
+			"LANG": "first\n# id: agentic_execution\nlast",
+		}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
 	run := c.newDetectionEngineRun(data, engine, c.pinServices())
 	steps := engine.GetExecutionSteps(run, "detection.log")
 	require.Len(t, steps, 2)
