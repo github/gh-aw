@@ -462,6 +462,9 @@ jobs:
       discussions: read # Read discussions and comments for workflow context.
       issues: read # Read issues and comments for workflow context.
     cache-mode: read
+    concurrency:
+      group: "gh-aw-copilot-${{ github.workflow }}-${{ github.run_id }}"
+      queue: max
     timeout-minutes: 102
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

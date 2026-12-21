@@ -534,6 +534,9 @@ jobs:
       contents: read
       copilot-requests: write # Authenticate requests to the Copilot engine.
     cache-mode: read
+    concurrency:
+      group: "gh-aw-copilot-${{ github.workflow }}-${{ github.run_id }}"
+      queue: max
     timeout-minutes: 60
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
