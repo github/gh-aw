@@ -2030,7 +2030,7 @@ jobs:
             echo "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json" >> "$GITHUB_OUTPUT"
           fi
       - name: Download workflow metadata
-        if: always()
+        if: always() && needs.activation.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2096,14 +2096,15 @@ jobs:
             const { main } = require(path.join(actionsDir, 'work_queue_step.cjs'));
             await main("terminate");
       - name: Download activation artifact for work queue summary
-        if: always()
+        id: download-work-queue-activation
+        if: always() && needs.activation.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: activation
           path: ${{ runner.temp }}/gh-aw-activation
       - name: Summarize work queue activity
-        if: always()
+        if: always() && steps.download-work-queue-activation.outcome == 'success'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
