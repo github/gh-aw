@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/gitutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/github/gh-aw/pkg/workqueue/protocol"
 	"github.com/spf13/cobra"
@@ -149,7 +149,7 @@ var workQueueCommitSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 func workMaxAttempts() protocol.MaxAttempts {
 	settings, _ := workqueue.ParseSettings(nil)
 	if root, err := gitutil.FindGitRoot(); err == nil {
-		if config, err := workflow.LoadRepoConfig(root); err == nil && config != nil {
+		if config, err := repoconfig.LoadRepoConfig(root); err == nil && config != nil {
 			if parsed, err := workqueue.ParseSettings(config.WorkQueue); err == nil {
 				settings = parsed
 			}

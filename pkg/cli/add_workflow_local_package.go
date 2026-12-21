@@ -10,7 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 var addWorkflowLocalPackageLog = logger.New("cli:add_workflow_local_package")
@@ -95,7 +95,7 @@ func resolveLocalPackageProjectFileAndValidateAssets(packageDir string, assets *
 }
 
 func resolveLocalRepositoryPackageProjectFile(packageDir string) (*resolvedPackageResource, error) {
-	projectFilePath := filepath.Join(packageDir, filepath.FromSlash(workflow.RepoConfigFileName))
+	projectFilePath := filepath.Join(packageDir, filepath.FromSlash(repoconfig.RepoConfigFileName))
 	info, err := os.Lstat(projectFilePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -111,7 +111,7 @@ func resolveLocalRepositoryPackageProjectFile(packageDir string) (*resolvedPacka
 	}
 	return &resolvedPackageResource{
 		SourcePath:      projectFilePath,
-		DestinationPath: workflow.RepoConfigFileName,
+		DestinationPath: repoconfig.RepoConfigFileName,
 	}, nil
 }
 

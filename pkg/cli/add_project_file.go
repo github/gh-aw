@@ -12,7 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
 )
 
 func mergeProjectFileWithTracking(resolved *ResolvedWorkflow, tracker *FileTracker, gitRoot string) error {
@@ -20,22 +20,22 @@ func mergeProjectFileWithTracking(resolved *ResolvedWorkflow, tracker *FileTrack
 }
 
 func mergeProjectFile(gitRoot, source string, content []byte, tracker *FileTracker) error {
-	destFile := filepath.Join(gitRoot, workflow.RepoConfigFileName)
+	destFile := filepath.Join(gitRoot, repoconfig.RepoConfigFileName)
 	existing := []byte("{}")
 	fileExists := fileutil.FileExists(destFile)
 	addLog.Printf("Merging package project file: dest=%s, exists=%t", destFile, fileExists)
 	if err := fileutil.ValidatePathWithinBase(gitRoot, destFile); err != nil {
-		return fmt.Errorf("failed to validate project file destination %q: %w", workflow.RepoConfigFileName, err)
+		return fmt.Errorf("failed to validate project file destination %q: %w", repoconfig.RepoConfigFileName, err)
 	}
 	if info, err := os.Lstat(destFile); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		addLog.Printf("Refusing to merge project file %q: destination is a symbolic link", destFile)
-		return fmt.Errorf("project file destination %q is a symbolic link, which is not allowed", workflow.RepoConfigFileName)
+		return fmt.Errorf("project file destination %q is a symbolic link, which is not allowed", repoconfig.RepoConfigFileName)
 	}
 	if fileExists {
 		var err error
 		existing, err = os.ReadFile(filepath.Clean(destFile))
 		if err != nil {
-			return fmt.Errorf("failed to read project file %q: %w", workflow.RepoConfigFileName, err)
+			return fmt.Errorf("failed to read project file %q: %w", repoconfig.RepoConfigFileName, err)
 		}
 	}
 
@@ -43,7 +43,7 @@ func mergeProjectFile(gitRoot, source string, content []byte, tracker *FileTrack
 	if err != nil {
 		return fmt.Errorf("failed to merge package project file %q: %w", source, err)
 	}
-	if err := validateMergedProjectJSON(merged); err != nil {
+	if _, err := repoconfig.Parse(merged); err != nil {
 		return fmt.Errorf("added package project settings are invalid: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(destFile), constants.DirPermPublic); err != nil {
@@ -65,27 +65,10 @@ func mergeProjectFile(gitRoot, source string, content []byte, tracker *FileTrack
 		}
 	}
 	if err := writeFileAtomically(destFile, merged); err != nil {
-		return fmt.Errorf("failed to write project file %q: %w", workflow.RepoConfigFileName, err)
+		return fmt.Errorf("failed to write project file %q: %w", repoconfig.RepoConfigFileName, err)
 	}
 	addLog.Printf("Wrote merged project file: dest=%s, size=%d bytes", destFile, len(merged))
 	return nil
-}
-
-func validateMergedProjectJSON(merged []byte) error {
-	tempRoot, err := os.MkdirTemp("", "gh-aw-project-config-*")
-	if err != nil {
-		return fmt.Errorf("failed to create temporary project config directory: %w", err)
-	}
-	defer os.RemoveAll(tempRoot)
-	configPath := filepath.Join(tempRoot, workflow.RepoConfigFileName)
-	if err := os.MkdirAll(filepath.Dir(configPath), constants.DirPermPublic); err != nil {
-		return fmt.Errorf("failed to create temporary project config directory: %w", err)
-	}
-	if err := os.WriteFile(configPath, merged, constants.FilePermPublic); err != nil {
-		return fmt.Errorf("failed to write temporary project config: %w", err)
-	}
-	_, err = workflow.LoadRepoConfig(tempRoot)
-	return err
 }
 
 func mergeProjectJSON(existing, added []byte) ([]byte, error) {
