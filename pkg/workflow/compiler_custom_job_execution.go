@@ -140,7 +140,7 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		job.Steps = append(job.Steps, generateGHESHostConfigurationStep())
+		job.Steps = append(job.Steps, generateGHESHostConfigurationStep(job.Container != ""))
 
 		// Inject gh-aw setup + memory restore steps when restore-memory is requested.
 		// Setup lines come first (they install scripts needed by repo/comment memory).

@@ -141,7 +141,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	job.Steps = append(job.Steps, generateGHESHostConfigurationStep())
+	job.Steps = append(job.Steps, generateGHESHostConfigurationStep(false))
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {

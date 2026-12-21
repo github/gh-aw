@@ -11,7 +11,7 @@ import (
 )
 
 func TestGenerateGHESHostConfigurationStep(t *testing.T) {
-	step := generateGHESHostConfigurationStep()
+	step := generateGHESHostConfigurationStep(false)
 
 	assert.Contains(t, step, "Configure GH_HOST for enterprise compatibility", "step should have the expected name")
 	assert.Contains(t, step, "id: ghes-host-config", "step should have the step ID ghes-host-config")
@@ -31,6 +31,10 @@ func TestGenerateGHESHostConfigurationStep(t *testing.T) {
 		}
 		assert.True(t, strings.HasPrefix(line, "      "), "each line should be indented at step level (6 spaces): %q", line)
 	}
+
+	containerStep := generateGHESHostConfigurationStep(true)
+	assert.Contains(t, containerStep, "shell: sh", "container jobs should use the POSIX shell available in minimal images")
+	assert.NotContains(t, containerStep, "shell: bash")
 }
 
 func TestGHESHostStepInCustomJobs(t *testing.T) {
@@ -61,6 +65,7 @@ func TestGHESHostStepInCustomJobs(t *testing.T) {
 	assert.Greater(t, len(job.Steps), 1, "should have at least 2 steps (GH_HOST config + custom)")
 	assert.Contains(t, job.Steps[0], "Configure GH_HOST for enterprise compatibility",
 		"first step should be the GH_HOST configuration step")
+	assert.Contains(t, job.Steps[0], "shell: bash", "host-runner jobs should retain the bash shell")
 
 	// Second step should be the user's custom step
 	assert.Contains(t, job.Steps[1], "My custom step",

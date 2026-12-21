@@ -8,20 +8,22 @@
 
 Custom jobs declared under frontmatter `jobs:` rejected the GitHub Actions forms for `container` and `services`. In `pkg/parser/schemas/main_workflow_schema.json`, the custom-job `container` was an object with `additionalProperties: false` and no `properties`, and each `services` entry had the same shape. Both `container: node:24` and `container: {image: node:24}` failed validation, as did `services: {cache: redis:7}`. Issue #91279 reports this and proposes mirroring GitHub's container and service-container schemas.
 
-Built-in jobs (for example `agent`) are augmented by the compiler, so their container configuration is compiler-owned. Lock-file validation also expects every service entry to be a mapping, not a string.
+Built-in jobs (for example `agent`) are augmented by the compiler, so their container configuration is compiler-owned. Lock-file validation also expects every service entry to be a mapping, not a string. Container and service inputs remain schema-validated, including unknown-key rejection, and the existing credential lint rejects literal registry credentials while allowing secret references.
 
 Forces:
 
 - Users expect the same container and service forms that GitHub Actions accepts.
 - Top-level `container` and `services` already define the complete valid shape, including `ports`.
 - Compiler-owned built-in jobs must not accept user-supplied containers.
+- The injected GH_HOST step must run in minimal container images that provide POSIX `sh` but not Bash.
 
 ## Decision
 
-1. **Schema**: Custom-job `container` and `services` reference the top-level `#/properties/container` and `#/properties/services` definitions instead of inline empty objects. Both string shorthand and mapping forms validate, and unknown nested keys still fail.
-2. **Lock output**: Container shorthand and mappings are emitted through the existing container formatter. Service shorthand (`cache: redis:7`) is normalized to `{image: redis:7}` before emission so the lock-file validator accepts it.
-3. **Built-in jobs**: `container` and `services` on built-in jobs are rejected at compile time with a message directing users to a custom job.
-4. Safe-output jobs, `permissions`, and other custom-job fields are unchanged.
+1. **Scope and schema**: Only ordinary custom jobs accept `container` and named `services`. They reference the top-level `#/properties/container` and `#/properties/services` definitions instead of inline empty objects. String shorthand and mappings validate against the supported image, credentials, environment, port, volume, and options fields; unknown nested keys still fail. Registry credentials must use secret references rather than literals.
+2. **Lock output**: Container shorthand and mappings are emitted through the existing container formatter. Service shorthand (`cache: redis:7`) is normalized to `{image: redis:7}` before emission so the lock-file validator accepts it. For example, a service can expose `ports: ["6379:6379"]`.
+3. **Runtime compatibility**: The injected GH_HOST setup selects POSIX `sh` for custom container jobs, which may not include Bash. Host-runner jobs and safe-output jobs retain Bash.
+4. **Built-in jobs**: `container` and `services` on built-in jobs are rejected at compile time with a message directing users to a custom job.
+5. Safe-output job configuration, `permissions`, and other job fields are unchanged.
 
 ## Alternatives Considered
 
@@ -36,10 +38,12 @@ Positive:
 
 - Custom jobs accept the GitHub Actions forms for `container` and `services`, including service options such as `ports`.
 - Custom-job and top-level container and service validation share one definition.
+- Minimal custom-job container images can run the injected GH_HOST setup without requiring Bash.
 - Built-in jobs fail early with a clear, actionable error.
 
 Negative:
 
 - Custom-job validation is now coupled to the top-level `container` and `services` schemas. Future changes there also affect custom jobs.
 - The service-shorthand normalization duplicates knowledge of the lock-file validator's mapping requirement and must stay in sync with it.
+- The supported change is limited to the custom-job `container` and `services` fields; it does not broaden other job fields, permissions, or built-in-job customization.
 - Issue #91279 also lists `defaults`, `cache-mode`, `snapshot`, `cancel-timeout-minutes`, and the `artifact-metadata` permission. This PR does not address them. The `Fixes #91279` reference would close the issue although those items remain open.

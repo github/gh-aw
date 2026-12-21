@@ -163,7 +163,26 @@ Behavior and limitations:
 
 Define custom jobs that run before agentic execution. The agentic execution job waits for all custom jobs to complete. Custom jobs can share data with the agent through artifacts or job outputs.
 
-Each custom job can define a `container` and named `services`. Specify each image as a string or use a mapping with `image` and options such as `ports` for a service.
+Custom jobs support `container` and named `services` using the GitHub Actions image shorthand or mapping forms. Mappings use the supported container fields (`image`, `credentials`, `env`, `ports`, `volumes`, and `options`); unknown fields are rejected. Use secret references for registry credentials; `gh aw lint` flags literal credential values.
+
+```yaml
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3
+      credentials:
+        username: ${{ secrets.REGISTRY_USERNAME }}
+        password: ${{ secrets.REGISTRY_PASSWORD }}
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - run: echo "Run integration checks"
+```
+
+These settings are supported only on ordinary custom jobs. Compiler-owned built-in jobs reject `container` and `services`; other job fields and permissions are unchanged. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
 
 To run a custom job after agentic execution, add `needs: [agent, detection]` (or `needs: detection` if agent outputs are not referenced directly). The compiler also recognizes transitive post-agent dependencies. When detection is enabled, every downstream custom job gets a direct detection dependency and a non-overridable success guard. Failed, cancelled, skipped, missing, or warn-mode flagged results block it, including reusable workflow calls and `if: always()` jobs. Custom jobs cannot run between agent and detection. Disabling detection removes this gate.
 

@@ -536,6 +536,7 @@ func TestCustomJobContainersWithValidation(t *testing.T) {
 		config    string
 		container any
 		service   any
+		wantShell string
 		wantError string
 	}{
 		{
@@ -545,10 +546,11 @@ func TestCustomJobContainersWithValidation(t *testing.T) {
 			service:   map[string]any{"image": "redis:7"},
 		},
 		{
-			name:      "image mappings with a service port",
-			config:    "    container:\n      image: node:24\n    services:\n      cache:\n        image: redis:7\n        ports: ['6379:6379']\n",
-			container: map[string]any{"image": "node:24"},
-			service:   map[string]any{"image": "redis:7", "ports": []any{"6379:6379"}},
+			name:      "sh-only image with registry secret and safe service port",
+			config:    "    container:\n      image: alpine:3\n      credentials:\n        username: ${{ secrets.REGISTRY_USERNAME }}\n        password: ${{ secrets.REGISTRY_PASSWORD }}\n    services:\n      cache:\n        image: redis:7\n        credentials:\n          username: ${{ secrets.REDIS_USERNAME }}\n          password: ${{ secrets.REDIS_PASSWORD }}\n        ports: ['6379:6379']\n",
+			container: map[string]any{"image": "alpine:3", "credentials": map[string]any{"username": "${{ secrets.REGISTRY_USERNAME }}", "password": "${{ secrets.REGISTRY_PASSWORD }}"}},
+			service:   map[string]any{"image": "redis:7", "credentials": map[string]any{"username": "${{ secrets.REDIS_USERNAME }}", "password": "${{ secrets.REDIS_PASSWORD }}"}, "ports": []any{"6379:6379"}},
+			wantShell: "sh",
 		},
 		{
 			name:      "unknown container key",
@@ -613,6 +615,10 @@ Say hello.
 			require.Contains(t, compiled.Jobs, "extra")
 			assert.Equal(t, tt.container, compiled.Jobs["extra"].Container)
 			assert.Equal(t, map[string]any{"cache": tt.service}, compiled.Jobs["extra"].Services)
+			if tt.wantShell != "" {
+				customJobSection := extractJobSection(string(lock), "extra")
+				assert.Contains(t, customJobSection, "shell: "+tt.wantShell)
+			}
 		})
 	}
 }

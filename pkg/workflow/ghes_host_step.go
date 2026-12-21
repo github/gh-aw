@@ -15,12 +15,17 @@ var ghesHostStepLog = logger.New("workflow:ghes_host_step")
 // This step has zero external dependencies (no setup scripts) and can be safely prepended
 // to any job. It is used for custom frontmatter jobs and the safe-outputs job where the
 // full configure_gh_for_ghe.sh script is not available.
-func generateGHESHostConfigurationStep() string {
+func generateGHESHostConfigurationStep(usePOSIXShell bool) string {
 	ghesHostStepLog.Print("Generating inline GH_HOST configuration step for GHES compatibility")
+
+	shell := "bash"
+	if usePOSIXShell {
+		shell = "sh"
+	}
 
 	return `      - name: Configure GH_HOST for enterprise compatibility
         id: ghes-host-config
-        shell: bash
+        shell: ` + shell + `
         run: | # zizmor: ignore[github-env] - GITHUB_SERVER_URL is set by GitHub Actions, not user input.
           # Derive GH_HOST from GITHUB_SERVER_URL so the gh CLI targets the correct
           # GitHub instance (GHES/GHEC). On github.com this is a harmless no-op.
