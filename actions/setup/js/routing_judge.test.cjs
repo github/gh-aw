@@ -42,7 +42,7 @@ const input = (body = request()) => {
 function response(url, init) {
   const body = JSON.parse(init.body);
   const { name } = questionOf(body);
-  const answers = { [name]: { type: "choice", choice: "NO", explanation: "PRIVATE RESPONSE" } };
+  const answers = { [name]: { type: "choice", choice: name === "routing_environment" ? "YES" : "NO", explanation: "PRIVATE RESPONSE" } };
   if (String(url).endsWith("/systemone")) {
     return { ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers }) };
   }
@@ -218,6 +218,8 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
   const result = events.find(event => event.type === "eval.result");
   expect(result.data).not.toHaveProperty("model");
+  const expected = { invocation_cap_exceeded: "other", effective_tokens_limit_exceeded: "other", max_ai_credits_exceeded: "credits" };
+  expect(result.data.recordedLimit).toBe(expected[category]);
   expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
 });
 
@@ -283,7 +285,7 @@ it.each([0, 1])("distinguishes a missing minimum from failed submissions (%i cal
   });
   await main();
   expect(fetch).toHaveBeenCalledTimes(calls);
-  expect(rows()[0].answer).toBe("NO");
+  expect(rows()[0].answer).toBe(calls ? "YES" : "NO");
   expect(rows()[0].model).toBe(calls ? systemOneModel : undefined);
 });
 
@@ -460,7 +462,20 @@ it("treats protected AWF host-confirmed timed_out runs like harness soft timeout
   expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
 });
 
-it("asks only the environment question on a failed job and bills one request", async () => {
+it.each([true, false])("keeps a model loss and asks about limits separately (available: %s)", async available => {
+  fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ usage, answers: { routing_environment: { type: "choice", choice: "NO" } } }) });
+  if (available) fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ usage, answers: { limit: { type: "choice", choice: "YES" } } }) });
+  else fetch.mockRejectedValueOnce(new Error("unavailable"));
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(Object.keys(request(fetch.mock.calls[0]).questions)).toEqual(["routing_environment"]);
+  expect(Object.keys(request().questions)).toEqual(["limit"]);
+  expect(usageRows()).toHaveLength(available ? 2 : 1);
+  const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
+  expect(events.find(event => event.type === "eval.result").data).toMatchObject({ answer: "NO", limitAnswer: available ? "YES" : "UNAVAILABLE" });
+});
+
+it("asks only the environment question for an excused failure and bills one request", async () => {
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -485,7 +500,7 @@ it("asks only the environment question on a failed job and bills one request", a
   expect(environment.recent_runs.at(-1)).toEqual({ number: 30, pair: "Model B@high", outcome: "failure", counted: true, note: "Model B", errors: ["model_policy_violation"] });
   expect(environment).not.toHaveProperty("incomplete_reports");
   expect(JSON.stringify(environment)).not.toMatch(/SECRET PRIOR|Alpha\.Model|forgotten|UNTRUSTED|framework instructions/i);
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model: systemOneModel, runid: "123", run_attempt: "1" }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model: systemOneModel, runid: "123", run_attempt: "1" }]);
   expect(fs.readFileSync(path.join(root, "evals.jsonl"), "utf8")).not.toMatch(/Summarize|SECRET PRIOR|stopped Model/);
   expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
   expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, purpose: "routing_judge", input_tokens: 100 });
@@ -945,7 +960,7 @@ it.each([
   for (const { name, type, instructions, choices } of request().questions) {
     expect(first.questions[name]).toEqual({ type, instructions, criteria: Object.fromEntries(choices.map(c => [c.value, c.description])) });
   }
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model, runid: "123" }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model, runid: "123" }]);
   expect(usageRows()).toMatchObject([{ model, purpose: "routing_judge", input_tokens: 100 }]);
   expect(fs.existsSync(path.join(root, "evals_status.json"))).toBe(false);
   expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("falling back to configured Decisions model"));
@@ -976,7 +991,7 @@ it("calls /v1/decisions directly without System One when provider is openai", as
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/decisions");
   expect(request().model).toBe("gpt-6-luna");
   expect(request().questions.map(q => q.name)).toEqual(["routing_environment"]);
-  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", model }]);
+  expect(rows()).toMatchObject([{ id: "routing_environment", answer: "YES", model }]);
   expect(usageRows()).toMatchObject([{ provider: "openai", model, purpose: "routing_judge", input_tokens: 100, output_tokens: 3 }]);
 });
 
@@ -995,11 +1010,11 @@ it("keeps workflow questions and usage separate without recording diagnostics", 
 
   expect(rows()).toMatchObject([
     { id: "gap", answer: "NO", model },
-    { id: "routing_environment", answer: "NO", model: systemOneModel },
+    { id: "routing_environment", answer: "YES", model: systemOneModel },
   ]);
   const { readEvalsResults, buildEvalsBody } = require("./render_evals_summary.cjs");
   const summary = buildEvalsBody(readEvalsResults());
-  expect(summary).toContain("**YES**: 0 | **NO**: 2 | **UNKNOWN**: 0");
+  expect(summary).toContain("**YES**: 1 | **NO**: 1 | **UNKNOWN**: 0");
   expect(rows()[1]).not.toHaveProperty("observations");
   expect(summary).not.toContain("Observations (not graded)");
   expect(summary).not.toContain("PRIVATE RESPONSE");
