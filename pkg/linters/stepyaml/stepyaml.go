@@ -32,7 +32,7 @@ var (
 	stepLine    = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
 	jobLine     = regexp.MustCompile(`^(?:name|if|env|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
 	fieldLine   = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
-	jobFragment = regexp.MustCompile(`^(?:runs-on|needs|strategy|services|container|environment|concurrency|timeout-minutes|continue-on-error):(?:\s|$)`)
+	jobFragment = regexp.MustCompile(`^(?:(?:runs-on|needs|environment|concurrency|timeout-minutes|continue-on-error): +|(?:strategy|services|container):(?:\s|$))`)
 )
 
 func run(pass *analysis.Pass) (any, error) {
