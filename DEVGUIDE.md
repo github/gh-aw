@@ -1013,21 +1013,26 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 ### Core Design Patterns
 
-#### 1. Create Functions Pattern
+#### 1. Where compiler behavior belongs
 
-The codebase uses a consistent pattern for GitHub API operations:
+Before adding a compiler method, ask:
 
-- **One file per entity type**: `create_issue.go`, `create_pull_request.go`, `create_discussion.go`
-- **Consistent structure**: Configuration parsing, validation, job generation
-- **Parallel development**: Each creation type is independent
+1. **Who owns the rule?** Put it with the feature that can explain and test it.
+2. **Which facts does it need?** Pass those values or the feature's typed
+   settings, not the whole `WorkflowData` or compiler.
+3. **Who decides the order?** Let the job builder place steps. A compiler
+   method is appropriate for work across features, such as combining jobs
+   or reporting diagnostics.
 
-**Example Structure**:
-```go
-// In create_issue.go
-type CreateIssuesConfig struct { ... }
-func (c *Compiler) parseCreateIssuesConfig(...) *CreateIssuesConfig
-func (c *Compiler) generateCreateIssuesJob(...) map[string]any
-```
+**Before:** To support `link-sub-issue`, a contributor following the old recipe
+would write a compiler method to read the workflow, grant issue permissions
+and append a dedicated step.
+
+**After:** [The handler descriptor](pkg/workflow/safeoutputs/safe_outputs_handler_registry_issues.go)
+binds `LinkSubIssueConfig` to its decoder, issue-write permission and runtime
+settings. The [catalog](pkg/workflow/safeoutputs/safe_output_handlers.go)
+registers it once. The [job builder](pkg/workflow/compiler_safe_outputs_job_handlers.go)
+places the shared handler manager, which dispatches `link_sub_issue` at runtime.
 
 #### 2. Engine Architecture
 
@@ -1264,7 +1269,7 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 1. **Focused files**: Each file has a clear, single responsibility
 2. **Descriptive names**: File names clearly indicate their purpose
 3. **Collocated tests**: Tests live next to implementation
-4. **Reasonable size**: Most files under 500 lines
+4. **Readability**: File length can flag code worth reviewing. Splitting a file alone does not separate responsibilities.
 
 #### ❌ Anti-Patterns to Avoid
 
@@ -1277,24 +1282,15 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 
 Use this decision tree:
 
-1. **New safe output type?** → `create_<entity>.go`
+1. **New built-in safe output?** → Follow [the handler example](#1-where-compiler-behavior-belongs)
 2. **New AI engine?** → `<engine>_engine.go`
 3. **New optional compiler feature?** → `pkg/workflow/feature/<name>/`
-4. **File over 800 lines?** → Consider splitting
-5. **Independent functionality?** → Create new file
+4. **Independent functionality?** → Create new file
 
 ### Code Organization Guidelines
 
-#### File Size Targets
-
-- **Small** (50-200 lines): Simple utilities, helpers
-- **Medium** (200-500 lines): Feature implementations
-- **Large** (500-800 lines): Complex features
-- **Very Large** (800+ lines): Core infrastructure only
-
 #### Naming Conventions
 
-- **Create operations**: `create_<entity>.go`
 - **Engines**: `<engine>_engine.go`
 - **Features**: `<feature>.go`
 - **Helpers**: `<subsystem>_helpers.go`
