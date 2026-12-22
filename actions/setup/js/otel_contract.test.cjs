@@ -81,12 +81,12 @@ describe("durable parent OpenTelemetry evidence", () => {
         data: { engine: "codex", storage: "artifact", runId: "200", runAttempt, status, ...(parentRunId ? { parentRunId, artifactId: "99" } : {}) },
       }) + "\n"
     );
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(global.core, "warning").mockImplementation(() => {});
     await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs: Date.now() - 1000 });
     const spans = appendSpy.mock.calls.filter(call => call[0] === OTEL_JSONL_PATH).map(call => firstSpan(JSON.parse(String(call[1]))));
     expect(spans.length).toBeGreaterThan(0);
     for (const span of spans) expect(attrsByKey(span)["gh-aw.durable.parent_run_id"]).toBe(expected);
-    if (parentRunId === "../../secret") expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("Durable session parent unavailable"));
+    if (parentRunId === "../../secret") expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Durable session parent unavailable"));
   });
 });
 
