@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 )
 
 type appTokenStepKey struct {
@@ -74,7 +75,7 @@ func (c *compilation) jobRefs() jobActionRefs {
 }
 
 func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHubAppConfig, perms *Permissions, opts appTokenMintOptions) []string {
-	steps := renderAppTokenMint(app, perms, opts, refs.federatedPin)
+	steps := apptoken.Render(app, perms, opts.mintOptions(), refs.federatedPin)
 	origins.record(job, app, opts.id)
 	return steps
 }

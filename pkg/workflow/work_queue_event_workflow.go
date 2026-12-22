@@ -9,6 +9,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var workQueueEventWorkflowLog = logger.New("workflow:work_queue_event_workflow")
@@ -40,7 +42,7 @@ func GenerateWorkQueueEventWorkflow(ctx context.Context, opts GenerateWorkQueueE
 	}
 
 	resolver := opts.Resolver
-	pins := &maintenanceActionPinValidator{resolver: resolver}
+	pins := &actionrefs.PinValidator{Resolver: resolver}
 	if resolver != nil {
 		resolver = pins
 	}
@@ -48,8 +50,8 @@ func GenerateWorkQueueEventWorkflow(ctx context.Context, opts GenerateWorkQueueE
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
 	githubScript := getCachedActionPinFromResolver("actions/github-script", resolver)
 	content, err := buildWorkQueueEventWorkflowYAML(actionMode, setupActionRef, githubScript, shouldIncludeLockFileLogo(repoConfig, opts.NoLogo), opts.WorkQueuePolicies.repositoryPolicyJSON(), resolver)
-	if pins.err != nil {
-		return pins.err
+	if pins.Err != nil {
+		return pins.Err
 	}
 	if err != nil {
 		return err
@@ -107,8 +109,8 @@ func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, set
       issues: write
     steps:
 `)
-	writeConditionalActionsCheckoutStep(b, actionMode, resolver)
-	writeMaintenanceSetupScriptsStep(b, setupActionRef)
+	workflowyaml.WriteConditionalActionsCheckoutStep(b, actionMode, resolver)
+	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
 	env := []string{
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",
 		"          GH_AW_WORKFLOW_ID: \"agentic-workqueue\"\n",

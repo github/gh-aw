@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
@@ -51,7 +52,7 @@ func TestDetectionReplayAppConditions(t *testing.T) {
 			} {
 				values := map[string]string{
 					"needs.agent.outputs.has_patch": tc.patch, "vars.APP_ID": "app",
-					"env." + ignoreIfMissingPrivateKeyEnvVar:                                           tc.key,
+					"env." + apptoken.MissingPrivateKeyEnvVar:                                          tc.key,
 					"fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha": tc.sha,
 				}
 				want := tc.patch == "true" && (tc.sha != "" || step["id"] == "detection_checkout_state")

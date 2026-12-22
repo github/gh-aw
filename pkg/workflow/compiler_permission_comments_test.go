@@ -3,12 +3,13 @@
 package workflow
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/permissions"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
+
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -160,36 +161,21 @@ func TestEmptyPermissionCommentGetsReason(t *testing.T) {
 }
 
 func TestAuxiliaryWorkflowPermissionComments(t *testing.T) {
-	ctx := context.Background()
-	maintenance, err := buildMaintenanceWorkflowYAML(ctx, buildMaintenanceWorkflowYAMLOptions{
-		cronSchedule: "37 0 * * *", scheduleDesc: "Daily", runsOnValue: "ubuntu-latest",
-		actionMode: ActionModeDev, version: "dev", defaultBranch: "main",
-		hasCacheMemory: true, hasSteering: true, hasWorkQueue: true,
-		compactionLedgers: []LedgerConfig{{Name: "events"}},
-	})
-	require.NoError(t, err)
-	sideRepo, err := buildSideRepoMaintenanceWorkflowYAML(newSideRepoMaintenanceRenderContext(ctx, generateSideRepoMaintenanceWorkflowOptions{
-		target: SideRepoTarget{Repository: "owner/repo"}, actionMode: ActionModeDev,
-		version: "dev", runsOnValue: "ubuntu-latest", hasExpires: true, minExpiresDays: 7,
-	}))
-	require.NoError(t, err)
 	commands, err := buildCentralSlashCommandWorkflowYAML(nil, nil, map[string]map[string]struct{}{
 		"issue_comment": {}, "pull_request": {}, "discussion": {},
 	}, "ubuntu-latest", "./actions/setup", getActionPin("actions/checkout"), getActionPin("actions/github-script"), nil, true, false)
 	require.NoError(t, err)
 	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", getActionPin("actions/github-script"), false, "", nil)
 	require.NoError(t, err)
-	update, err := buildAutoUpdateWorkflowYAML("37 0 * * *", "./actions/setup", getActionPin("actions/github-script"), getActionPin("actions/checkout"), "", "gh aw", true, nil, false)
-	require.NoError(t, err)
-	for name, content := range map[string]string{"maintenance": maintenance, "side-repo": sideRepo, "commands": commands, "queue": queue, "update": update} {
+	for name, content := range map[string]string{"commands": commands, "queue": queue} {
 		t.Run(name, func(t *testing.T) {
 			var document yamlv3.Node
 			require.NoError(t, yamlv3.Unmarshal([]byte(content), &document))
-			requireDocumentedPermissionScopes(t, permissionCommentEntry(document.Content[0], "permissions").value)
-			jobs := permissionCommentEntry(document.Content[0], "jobs").value
+			requireDocumentedPermissionScopes(t, workflowyaml.MappingValue(document.Content[0], "permissions"))
+			jobs := workflowyaml.MappingValue(document.Content[0], "jobs")
 			require.NotNil(t, jobs)
 			for i := 0; i+1 < len(jobs.Content); i += 2 {
-				perms := permissionCommentEntry(jobs.Content[i+1], "permissions").value
+				perms := workflowyaml.MappingValue(jobs.Content[i+1], "permissions")
 				if perms == nil {
 					continue
 				}
@@ -204,9 +190,9 @@ func requireDocumentedPermissionScopes(t *testing.T, perms *yamlv3.Node) {
 	t.Helper()
 	require.NotNil(t, perms)
 	for j := 0; j+1 < len(perms.Content); j += 2 {
-		scope := permissionCommentSource{key: perms.Content[j], value: perms.Content[j+1]}
-		if scope.key.Value != "contents" || scope.value.Value != "read" {
-			require.True(t, hasPermissionScopeComment(scope), "%s needs a reason", scope.key.Value)
+		key, value := perms.Content[j], perms.Content[j+1]
+		if key.Value != "contents" || value.Value != "read" {
+			require.True(t, workflowyaml.HasPermissionComment(key, value), "%s needs a reason", key.Value)
 		}
 	}
 }

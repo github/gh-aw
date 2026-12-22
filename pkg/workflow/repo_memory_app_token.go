@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -100,7 +101,7 @@ func repoMemoryMint(memory RepoMemoryEntry, level PermissionLevel, jobName strin
 	}
 	var tokens appTokenOrigins
 	tokens.record(jobName, &app, opts.id)
-	return append(steps, renderAppTokenMint(&app, permissions, opts, federatedPin)...), tokens
+	return append(steps, apptoken.Render(&app, permissions, opts.mintOptions(), federatedPin)...), tokens
 }
 
 func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) []string {

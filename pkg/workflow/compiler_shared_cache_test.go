@@ -11,6 +11,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -223,9 +225,9 @@ func TestMaintenanceGeneratedActionVersions(t *testing.T) {
 		}
 	}
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
-	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
+	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
 	app.WorkloadFederation = false
-	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
+	require.Contains(t, maintenance.SideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
 }
 
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {

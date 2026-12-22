@@ -73,6 +73,18 @@ func generateDependabotManifestsWrapper(
 	return nil
 }
 
+func maintenanceWorkflowOptions(compiler *workflow.Compiler, workflows []*workflow.WorkflowData, policies workflow.WorkQueuePolicies) workflow.GenerateMaintenanceWorkflowOptions {
+	return workflow.GenerateMaintenanceWorkflowOptions{
+		WorkQueuePolicies: policies,
+		WorkflowDataList:  workflows,
+		ActionMode:        compiler.GetActionMode(),
+		ActionTag:         compiler.GetActionTag(),
+		RepoSlug:          compiler.GetRepositorySlug(),
+		Resolver:          compiler.GetSharedActionResolver(),
+		PinWarnings:       compiler.GetSharedActionPinWarnings(),
+	}
+}
+
 // generateMaintenanceWorkflowWrapper generates maintenance workflow if any workflow uses expires field
 func generateMaintenanceWorkflowWrapper(
 	ctx context.Context,
@@ -95,20 +107,13 @@ func generateMaintenanceWorkflowWrapper(
 		repoConfig = nil
 	}
 
-	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
-		GHESCompat:        config.GHESCompat,
-		WorkQueuePolicies: policies,
-		WorkflowDataList:  workflowDataList,
-		WorkflowDir:       workflowsDir,
-		Version:           compiler.GetVersion(),
-		ActionMode:        compiler.GetActionMode(),
-		ActionTag:         compiler.GetActionTag(),
-		RepoConfig:        repoConfig,
-		RepoSlug:          compiler.GetRepositorySlug(),
-		Resolver:          compiler.GetSharedActionResolver(),
-		PinWarnings:       compiler.GetSharedActionPinWarnings(),
-		NoLogo:            config.NoLogo,
-	}); err != nil {
+	opts := maintenanceWorkflowOptions(compiler, workflowDataList, policies)
+	opts.GHESCompat = config.GHESCompat
+	opts.WorkflowDir = workflowsDir
+	opts.Version = compiler.GetVersion()
+	opts.RepoConfig = repoConfig
+	opts.NoLogo = config.NoLogo
+	if err := workflow.GenerateMaintenanceWorkflow(ctx, opts); err != nil {
 		if config.Strict {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 		}

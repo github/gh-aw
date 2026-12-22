@@ -1,4 +1,4 @@
-package workflow
+package maintenance
 
 import (
 	"encoding/json"
@@ -10,7 +10,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 // maintenanceCompactLedgerOperation is the Agentic Maintenance operation used for both
@@ -26,10 +29,10 @@ const maintenanceLedgerCompactionPlanDir = "${{ runner.temp }}/gh-aw/ledger-comp
 // workflows, deduplicated by ledger name (ledgers are stored on shared ledgers/<name>
 // branches). When workflows declare the same ledger with different compaction policies, the
 // first workflow in WorkflowID order wins and a warning is emitted.
-func collectMaintenanceCompactionLedgers(workflowDataList []maintenanceInput) []LedgerConfig {
+func collectMaintenanceCompactionLedgers(workflowDataList []Input) []memory.LedgerConfig {
 	sorted := slices.Clone(workflowDataList)
-	slices.SortStableFunc(sorted, func(a, b maintenanceInput) int { return strings.Compare(a.WorkflowID, b.WorkflowID) })
-	byName := make(map[string]LedgerConfig)
+	slices.SortStableFunc(sorted, func(a, b Input) int { return strings.Compare(a.WorkflowID, b.WorkflowID) })
+	byName := make(map[string]memory.LedgerConfig)
 	owners := make(map[string]string)
 	for _, workflowData := range sorted {
 		for _, ledger := range workflowData.Ledgers {
@@ -47,11 +50,11 @@ func collectMaintenanceCompactionLedgers(workflowDataList []maintenanceInput) []
 			}
 		}
 	}
-	ledgers := make([]LedgerConfig, 0, len(byName))
+	ledgers := make([]memory.LedgerConfig, 0, len(byName))
 	for _, ledger := range byName {
 		ledgers = append(ledgers, ledger)
 	}
-	slices.SortFunc(ledgers, func(a, b LedgerConfig) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(ledgers, func(a, b memory.LedgerConfig) int { return strings.Compare(a.Name, b.Name) })
 	if len(ledgers) > 0 {
 		maintenanceLog.Printf("Found %d compaction-enabled ledger(s) for agentic maintenance", len(ledgers))
 	}
@@ -60,7 +63,7 @@ func collectMaintenanceCompactionLedgers(workflowDataList []maintenanceInput) []
 
 // ledgerCompactionPayload is the trusted per-ledger configuration consumed by
 // actions/setup/js/ledger_compaction.cjs (parseCompactionConfig).
-func ledgerCompactionPayload(ledger LedgerConfig) map[string]any {
+func ledgerCompactionPayload(ledger memory.LedgerConfig) map[string]any {
 	payload := map[string]any{
 		"name":           ledger.Name,
 		"branch_name":    ledger.BranchName,
@@ -77,14 +80,14 @@ func ledgerCompactionPayload(ledger LedgerConfig) map[string]any {
 	return payload
 }
 
-func encodeLedgerCompactionConfig(ledger LedgerConfig) (string, error) {
+func encodeLedgerCompactionConfig(ledger memory.LedgerConfig) (string, error) {
 	encoded, err := json.MarshalIndent(ledgerCompactionPayload(ledger), "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("failed to serialize ledger compaction configuration for %s: %w", ledger.Name, err)
 	}
 	config := string(encoded)
-	if len(config) > maxLedgerConfigBase64Bytes {
-		return "", fmt.Errorf("serialized ledger compaction configuration for %s exceeds the %d-byte environment limit", ledger.Name, maxLedgerConfigBase64Bytes)
+	if len(config) > memory.MaxLedgerConfigBase64Bytes {
+		return "", fmt.Errorf("serialized ledger compaction configuration for %s exceeds the %d-byte environment limit", ledger.Name, memory.MaxLedgerConfigBase64Bytes)
 	}
 	return config, nil
 }
@@ -92,11 +95,11 @@ func encodeLedgerCompactionConfig(ledger LedgerConfig) (string, error) {
 // buildLedgerCompactionStepCondition selects a ledger on scheduled maintenance,
 // on a dispatch/call without an operation, or on an explicit request for that ledger.
 func buildLedgerCompactionStepCondition(ledgerName string) conditions.ConditionNode {
-	return BuildOr(
-		BuildNotEquals(BuildPropertyAccess("inputs.operation"), BuildStringLiteral(maintenanceCompactLedgerOperation)),
-		BuildOr(
-			BuildEquals(BuildPropertyAccess("inputs.ledger"), BuildStringLiteral("")),
-			BuildEquals(BuildPropertyAccess("inputs.ledger"), BuildStringLiteral(ledgerName)),
+	return conditions.BuildOr(
+		conditions.BuildNotEquals(conditions.BuildPropertyAccess("inputs.operation"), conditions.BuildStringLiteral(maintenanceCompactLedgerOperation)),
+		conditions.BuildOr(
+			conditions.BuildEquals(conditions.BuildPropertyAccess("inputs.ledger"), conditions.BuildStringLiteral("")),
+			conditions.BuildEquals(conditions.BuildPropertyAccess("inputs.ledger"), conditions.BuildStringLiteral(ledgerName)),
 		),
 	)
 }
@@ -152,7 +155,7 @@ func writeLedgerCompactionPlanJob(b *strings.Builder, opts buildMaintenanceWorkf
 	b.WriteString(`
   ledger_compaction_plan:
     name: Plan ledger compaction
-    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation)) + ` }}
+    if: ${{ ` + conditions.RenderCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Planning treats ledger content as untrusted and must remain read-only.
     permissions:
@@ -167,14 +170,14 @@ func writeLedgerCompactionPlanJob(b *strings.Builder, opts buildMaintenanceWorkf
 	b.WriteString(`    steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	writeMaintenanceSetupScriptsStep(b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
 	for _, job := range jobs {
 		b.WriteString(`      - name: Plan ledger compaction (` + job.ledger + `, untrusted, read-only)
-        if: ${{ ` + RenderCondition(buildLedgerCompactionStepCondition(job.ledger)) + ` }}
+        if: ${{ ` + conditions.RenderCondition(buildLedgerCompactionStepCondition(job.ledger)) + ` }}
         continue-on-error: true
         timeout-minutes: 15
         id: ` + job.stepID + `
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_TOKEN: ${{ github.token }}
 ` + job.env + `        with:
@@ -220,7 +223,7 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
-	writeMaintenanceSetupScriptsStep(b, setupActionRef)
+	workflowyaml.WriteSetupScriptsStep(b, setupActionRef)
 	b.WriteString(`      - name: Download ledger compaction plans
         uses: ` + opts.actionPin("actions/download-artifact") + `
         with:
@@ -234,7 +237,7 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
         if: ${{ needs.ledger_compaction_plan.outputs.` + job.stepID + `_created == 'true' }}
         id: ` + applyStepID + `
         continue-on-error: true
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", opts.resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/github-script", opts.resolver) + `
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ` + job.env + `        with:
@@ -250,25 +253,4 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
         if: ${{ ` + strings.Join(failed, " || ") + ` }}
         run: exit 1
 `)
-}
-
-// buildLedgerRequestCompactionHandlerConfig returns the handler configuration for
-// ledger_request_compaction, or nil when no ledger has compaction enabled.
-func buildLedgerRequestCompactionHandlerConfig(config *LedgerToolConfig) map[string]any {
-	if config == nil || !config.Enabled() {
-		return nil
-	}
-	ledgers := config.CompactionEnabledLedgers()
-	if len(ledgers) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(ledgers))
-	for _, ledger := range ledgers {
-		names = append(names, ledger.Name)
-	}
-	return map[string]any{
-		"max":      len(names),
-		"ledgers":  names,
-		"workflow": "agentics-maintenance.yml",
-	}
 }

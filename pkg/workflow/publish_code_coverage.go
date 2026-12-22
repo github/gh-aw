@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -243,7 +244,8 @@ func buildUploadCodeCoverageToken(refs jobActionRefs, data *WorkflowData, permis
 		}
 		if coverageApp != nil {
 			const appTokenStepID = "upload-code-coverage-app-token"
-			steps = renderAppTokenMint(coverageApp, permissions, appTokenMintOptions{name: "Generate GitHub App token", id: appTokenStepID}, refs.federatedPin)
+			opts := appTokenMintOptions{name: "Generate GitHub App token", id: appTokenStepID}
+			steps = apptoken.Render(coverageApp, permissions, opts.mintOptions(), refs.federatedPin)
 			if coverageApp.ShouldIgnoreMissingKey() {
 				coverageToken = combineTokenExpressions(
 					fmt.Sprintf("${{ steps.%s.outputs.token }}", appTokenStepID),

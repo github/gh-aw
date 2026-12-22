@@ -1,4 +1,6 @@
-package workflow
+// Package maintenance generates repository maintenance and auto-update workflows
+// from summaries, independently of workflow compilation.
+package maintenance
 
 import (
 	"context"
@@ -8,11 +10,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
-
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var maintenanceLog = logger.New("workflow:maintenance_workflow")
@@ -22,10 +30,10 @@ var maintenanceLog = logger.New("workflow:maintenance_workflow")
 // In release mode: installs the released CLI via the setup-cli action (gh aw available)
 // In action mode: installs the released CLI via the gh-aw-actions/setup-cli action (gh aw available)
 // When resolver is non-nil, attempts to resolve the setup-cli action to a SHA-pinned reference.
-func generateInstallCLISteps(ctx context.Context, actionMode ActionMode, version string, actionTag string, resolver SHAResolver) string {
-	if actionMode == ActionModeDev {
+func generateInstallCLISteps(ctx context.Context, actionMode actionrefs.ActionMode, version string, actionTag string, resolver actionpins.SHAResolver) string {
+	if actionMode == actionrefs.ActionModeDev {
 		return `      - name: Setup Go
-        uses: ` + getCachedActionPinFromResolver("actions/setup-go", resolver) + `
+        uses: ` + actionrefs.CachedPin("actions/setup-go", resolver) + `
         with:
           go-version-file: go.mod
           cache: true
@@ -42,8 +50,8 @@ func generateInstallCLISteps(ctx context.Context, actionMode ActionMode, version
 	}
 
 	// Action mode: use setup-cli action from external gh-aw-actions repository
-	if actionMode == ActionModeAction {
-		actionRepo := GitHubActionsOrgRepo + "/setup-cli"
+	if actionMode == actionrefs.ActionModeAction {
+		actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
 		ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
 		return `      - name: Install gh-aw
         uses: ` + ref + `
@@ -54,7 +62,7 @@ func generateInstallCLISteps(ctx context.Context, actionMode ActionMode, version
 	}
 
 	// Release mode: use setup-cli action from external gh-aw-actions repository
-	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
+	actionRepo := actionrefs.GitHubActionsOrgRepo + "/setup-cli"
 	ref := resolveActionRef(ctx, actionRepo, cliTag, resolver)
 	return `      - name: Install gh-aw
         uses: ` + ref + `
@@ -67,13 +75,13 @@ func generateInstallCLISteps(ctx context.Context, actionMode ActionMode, version
 // resolveActionRef attempts to resolve an action repo@tag to a SHA-pinned reference
 // using the provided resolver. If the resolver is nil or resolution fails, it returns
 // the tag-based reference (repo@tag).
-func resolveActionRef(ctx context.Context, actionRepo, tag string, resolver SHAResolver) string {
+func resolveActionRef(ctx context.Context, actionRepo, tag string, resolver actionpins.SHAResolver) string {
 	if resolver != nil && tag != "" && tag != "dev" {
 		sha, err := resolver.ResolveSHA(ctx, actionRepo, tag)
 		if err != nil {
 			maintenanceLog.Printf("Failed to resolve SHA for %s@%s: %v, falling back to tag reference", actionRepo, tag, err)
 		} else if sha != "" {
-			return formatActionReference(actionRepo, sha, tag)
+			return actionpins.FormatPinnedActionReference(actionRepo, sha, tag)
 		}
 	}
 	return actionRepo + "@" + tag
@@ -82,8 +90,8 @@ func resolveActionRef(ctx context.Context, actionRepo, tag string, resolver SHAR
 // getCLICmdPrefix returns the CLI command prefix based on action mode.
 // In dev mode: "./gh-aw" (local binary built from source)
 // In release mode: "gh aw" (installed via gh extension)
-func getCLICmdPrefix(actionMode ActionMode) string {
-	if actionMode == ActionModeDev {
+func getCLICmdPrefix(actionMode actionrefs.ActionMode) string {
+	if actionMode == actionrefs.ActionModeDev {
 		return "./gh-aw"
 	}
 	return "gh aw"
@@ -99,7 +107,7 @@ func FetchDefaultBranch(slug string) string {
 		return fallback
 	}
 	maintenanceLog.Printf("Fetching default branch for repository: %s", slug)
-	output, err := RunGH("Fetching default branch...", "api", "/repos/"+slug, "--jq", ".default_branch")
+	output, err := ghcli.RunGH("Fetching default branch...", "api", "/repos/"+slug, "--jq", ".default_branch")
 	if err != nil {
 		maintenanceLog.Printf("Failed to fetch default branch for %s: %v, falling back to %s", slug, err, fallback)
 		return fallback
@@ -113,48 +121,45 @@ func FetchDefaultBranch(slug string) string {
 	return branch
 }
 
-type maintenanceBilling uint8
+type Billing uint8
 
 const (
-	notCopilot maintenanceBilling = iota
-	copilotOrg
-	copilotOther
+	NotCopilot Billing = iota
+	CopilotOrg
+	CopilotOther
 )
 
-type maintenanceInput struct {
+type Input struct {
 	DisplayName, WorkflowID                       string
 	DiscussionHours, IssueHours, PullRequestHours int
 	ReportNoOp, FailureReportingDisabled          bool
 	HasCacheMemory, HasWorkQueue, HasSteering     bool
-	Ledgers                                       []LedgerConfig
+	Ledgers                                       []memory.LedgerConfig
 	SideRepos                                     []SideRepoTarget
-	Billing                                       maintenanceBilling
+	Billing                                       Billing
 }
 
-type maintenanceOptions struct {
-	GHESCompat        bool
-	Workflows         []maintenanceInput
-	WorkQueuePolicies WorkQueuePolicies
-	WorkflowDir       string
-	Version           string
-	ActionMode        ActionMode
-	ActionTag         string
-	RepoConfig        *RepoConfig
-	RepoSlug          string
-	Resolver          SHAResolver
-	PinWarnings       map[string]bool
-	NoLogo            bool
+type Options struct {
+	GHESCompat      bool
+	Workflows       []Input
+	WorkQueuePolicy string
+	Build           workflowyaml.Build // CLI build used in headers, independent of the action version.
+	WorkflowDir     string
+	Version         string
+	ActionMode      actionrefs.ActionMode
+	ActionTag       string
+	RepoConfig      *repoconfig.RepoConfig
+	RepoSlug        string
+	Resolver        actionpins.SHAResolver
+	PinWarnings     map[string]bool
+	NoLogo          bool
 }
 
 const defaultNoOpIssueExpirationHours = 24 * 30
 
-func isNoOpReportAsIssueEnabled(reportAsIssue *string) bool {
-	return reportAsIssue == nil || !strings.EqualFold(strings.TrimSpace(*reportAsIssue), "false")
-}
-
-// generateMaintenanceWorkflow reports whether maintenance was intentionally
+// Generate reports whether maintenance was intentionally
 // skipped (disabled or unnecessary), independently of ancillary file errors.
-func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (skipped bool, err error) { //nolint:largefunc // Existing workflow orchestration remains centralized.
+func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //nolint:largefunc // Existing workflow orchestration remains centralized.
 	workflowDataList := opts.Workflows
 	pinWarnings := opts.PinWarnings
 	if pinWarnings == nil {
@@ -171,8 +176,8 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 	// Compute the resolver and setup action reference early — needed in all code
 	// paths including the maintenance-disabled early-exit path.
 	resolver := opts.Resolver
-	setupActionRef := ResolveSetupActionReference(ctx, actionMode, version, actionTag, resolver)
-	workQueuePolicy := opts.WorkQueuePolicies.repositoryPolicyJSON()
+	setupActionRef := actionrefs.Setup(ctx, actionMode, version, actionTag, resolver, "")
+	workQueuePolicy := opts.WorkQueuePolicy
 
 	autoUpdate := GenerateAutoUpdateWorkflowOptions{
 		RepoConfig:     repoConfig,
@@ -196,14 +201,14 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		if err := handleMaintenanceDisabled(workflowDataList, workflowDir); err != nil {
 			return true, err
 		}
-		return true, GenerateAutoUpdateWorkflow(autoUpdate)
+		return true, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 	}
 
 	// Determine the runs-on value to use for all maintenance jobs.
 	const defaultRunsOn = "ubuntu-slim"
-	var configuredRunsOn RunsOnValue
+	var configuredRunsOn repoconfig.RunsOnValue
 	disableLabelTrigger := true // default: disable label-triggered jobs (opt-in)
-	var maintenanceConfig *MaintenanceConfig
+	var maintenanceConfig *repoconfig.MaintenanceConfig
 	var compileGitHubTokenSecret string
 	enableCompileCreatePullRequest := false
 	if repoConfig != nil && repoConfig.Maintenance != nil {
@@ -215,13 +220,13 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 			enableCompileCreatePullRequest = strings.TrimSpace(compileGitHubTokenSecret) != ""
 		}
 	}
-	runsOnValue := FormatRunsOn(configuredRunsOn, defaultRunsOn)
+	runsOnValue := workflowyaml.FormatRunsOn(configuredRunsOn, defaultRunsOn)
 
 	// Scan workflows for expires fields and track the minimum expires value
-	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
+	hasExpires, minExpires, triggerReason := ScanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
-	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasWorkQueue })
-	hasSteering := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasSteering })
+	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(input Input) bool { return input.HasWorkQueue })
+	hasSteering := slices.ContainsFunc(workflowDataList, func(input Input) bool { return input.HasSteering })
 
 	if !hasExpires && len(compactionLedgers) == 0 && !hasWorkQueue && !hasSteering {
 		maintenanceLog.Print("No workflows require scheduled maintenance, skipping maintenance workflow generation")
@@ -239,6 +244,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		// Even without expires, side-repo targets still need maintenance workflows
 		// for safe_outputs, create_labels, and validate operations.
 		if err := generateAllSideRepoMaintenanceWorkflows(ctx, generateAllSideRepoMaintenanceWorkflowsOptions{
+			build:            opts.Build,
 			workflowDataList: workflowDataList,
 			pinWarnings:      pinWarnings,
 			repoConfig:       repoConfig,
@@ -255,7 +261,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 			return true, err
 		}
 
-		return true, GenerateAutoUpdateWorkflow(autoUpdate)
+		return true, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 	}
 
 	if triggerReason == "" {
@@ -297,13 +303,14 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		enableCompileCreatePullRequest,
 		strings.TrimSpace(compileGitHubTokenSecret) != "",
 	)
-	copilotOrgBilling := allCopilotWorkflowsUseOrgBilling(workflowDataList)
-	hasCacheMemory := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasCacheMemory })
+	copilotOrgBilling := AllCopilotWorkflowsUseOrgBilling(workflowDataList)
+	hasCacheMemory := slices.ContainsFunc(workflowDataList, func(input Input) bool { return input.HasCacheMemory })
 	issueLabel := ""
 	if repoConfig != nil {
 		issueLabel = repoConfig.IssueLabel
 	}
 	content, err := buildMaintenanceWorkflowYAML(ctx, buildMaintenanceWorkflowYAMLOptions{
+		build:               opts.Build,
 		cronSchedule:        cronSchedule,
 		scheduleDesc:        scheduleDesc,
 		minExpiresDays:      minExpiresDays,
@@ -325,18 +332,18 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		workQueuePolicy:     workQueuePolicy,
 		hasCacheMemory:      hasCacheMemory,
 		hasSteering:         hasSteering,
-		noLogo:              !shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
+		noLogo:              !workflowyaml.IncludeLogo(repoConfig, opts.NoLogo),
 		issueLabel:          issueLabel,
 	})
 	if err != nil {
 		return false, fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)
 	}
-	content, err = applyArtifactRetention(content, repoConfig)
+	content, err = workflowyaml.ApplyArtifactRetention(content, repoConfig)
 	if err != nil {
 		return false, fmt.Errorf("failed to configure maintenance artifact retention: %w", err)
 	}
 	if repoConfig != nil {
-		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
+		content, err = actionrefs.MapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
 		if err != nil {
 			return false, err
 		}
@@ -357,6 +364,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 
 	// Generate side-repo maintenance workflows for any SideRepoOps targets detected.
 	if err := generateAllSideRepoMaintenanceWorkflows(ctx, generateAllSideRepoMaintenanceWorkflowsOptions{
+		build:            opts.Build,
 		workflowDataList: workflowDataList,
 		pinWarnings:      pinWarnings,
 		repoConfig:       repoConfig,
@@ -373,19 +381,19 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		return false, err
 	}
 
-	return false, GenerateAutoUpdateWorkflow(autoUpdate)
+	return false, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 }
 
 // autoUpgradeCronFrom returns the custom cron expression from the repo config,
 // or an empty string if the config is nil or no custom cron is set.
-func autoUpgradeCronFrom(cfg *RepoConfig) string {
+func autoUpgradeCronFrom(cfg *repoconfig.RepoConfig) string {
 	if cfg == nil {
 		return ""
 	}
 	return cfg.AutoUpgradeCron
 }
 
-func autoUpgradeOptionsFrom(cfg *RepoConfig) []string {
+func autoUpgradeOptionsFrom(cfg *repoconfig.RepoConfig) []string {
 	if cfg == nil {
 		return nil
 	}
@@ -394,7 +402,7 @@ func autoUpgradeOptionsFrom(cfg *RepoConfig) []string {
 
 // handleMaintenanceDisabled handles the case where maintenance is disabled in repo config.
 // It warns about workflows that use expires and deletes any existing maintenance workflow.
-func handleMaintenanceDisabled(workflowDataList []maintenanceInput, workflowDir string) error {
+func handleMaintenanceDisabled(workflowDataList []Input, workflowDir string) error {
 	maintenanceLog.Print("Maintenance disabled via repo config, skipping generation")
 
 	// Warn if any workflow uses expires — those features rely on maintenance
@@ -425,28 +433,28 @@ func handleMaintenanceDisabled(workflowDataList []maintenanceInput, workflowDir 
 	return nil
 }
 
-// allCopilotWorkflowsUseOrgBilling reports whether all Copilot-engine workflows
+// AllCopilotWorkflowsUseOrgBilling reports whether all Copilot-engine workflows
 // in the list have copilot-requests: write set. This indicates org billing mode,
 // where the GITHUB_TOKEN is used for Copilot authentication and the
 // COPILOT_GITHUB_TOKEN secret is not required.
 // Returns false if no Copilot workflows are found (billing mode is indeterminate)
 // or if any Copilot workflow does not have copilot-requests: write set.
-func allCopilotWorkflowsUseOrgBilling(workflowDataList []maintenanceInput) bool {
+func AllCopilotWorkflowsUseOrgBilling(workflowDataList []Input) bool {
 	found := false
 	for _, input := range workflowDataList {
 		switch input.Billing {
-		case copilotOther:
+		case CopilotOther:
 			return false
-		case copilotOrg:
+		case CopilotOrg:
 			found = true
-		case notCopilot:
+		case NotCopilot:
 			continue
 		}
 	}
 	return found
 }
 
-// scanWorkflowsForExpires checks all workflow data for expires fields and returns
+// ScanWorkflowsForExpires checks all workflow data for expires fields and returns
 // whether any expires fields are set, the minimum expires value in hours, and the
 // first reason that triggered maintenance workflow generation.
 //
@@ -457,7 +465,7 @@ func allCopilotWorkflowsUseOrgBilling(workflowDataList []maintenanceInput) bool 
 // since safe-outputs.report-failure-as-issue defaults to true, treating the
 // implicit default as an always-on trigger would force agentics-maintenance.yml
 // into essentially every repository with a gh-aw workflow.
-func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *RepoConfig) (bool, int, string) {
+func ScanWorkflowsForExpires(workflowDataList []Input, repoConfig *repoconfig.RepoConfig) (bool, int, string) {
 	hasExpires := false
 	minExpires := 0 // Track minimum expires value in hours
 	triggerReason := ""
@@ -502,10 +510,10 @@ func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *Re
 	// trigger maintenance workflow generation and participate in the minimum
 	// expires calculation, but only when some workflow could actually create
 	// action-failure issues (report-failure-as-issue defaults to true).
-	if repoConfig.IsActionFailureIssueExpiresExplicit() && slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return !input.FailureReportingDisabled }) {
+	if repoConfig.IsActionFailureIssueExpiresExplicit() && slices.ContainsFunc(workflowDataList, func(input Input) bool { return !input.FailureReportingDisabled }) {
 		hasExpires = true
 		expires := repoConfig.ActionFailureIssueExpiresHours()
-		setTriggerReason(fmt.Sprintf("maintenance.action_failure_issue_expires=%dh is explicitly configured in %s", expires, RepoConfigFileName))
+		setTriggerReason(fmt.Sprintf("maintenance.action_failure_issue_expires=%dh is explicitly configured in %s", expires, repoconfig.RepoConfigFileName))
 		maintenanceLog.Printf("Repo config explicitly sets action_failure_issue_expires to %d hours", expires)
 		if minExpires == 0 || expires < minExpires {
 			minExpires = expires
@@ -513,4 +521,22 @@ func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *Re
 	}
 
 	return hasExpires, minExpires, triggerReason
+}
+
+var tokenLog = logger.New("workflow:github_token")
+
+// getEffectiveMaintenanceGitHubToken returns the configured GitHub token secret
+// expression to use for maintenance compile-workflows operations.
+//
+// No fallback chain is applied here. Maintenance compile PR mode must use the
+// explicitly configured secret so the generated workflow does not silently fall
+// back to a token without permission to write workflow files.
+func getEffectiveMaintenanceGitHubToken(secretName string) string {
+	secretName = strings.TrimSpace(secretName)
+	if secretName == "" {
+		tokenLog.Print("No maintenance compile GitHub token secret configured")
+		return ""
+	}
+	tokenLog.Printf("Using configured maintenance compile GitHub token secret %q", secretName)
+	return conditions.WrapExpression("secrets." + secretName)
 }

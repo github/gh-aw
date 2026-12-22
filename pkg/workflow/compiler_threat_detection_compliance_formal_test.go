@@ -152,8 +152,11 @@ func TestFormal_CTR032_ExecutionProvenanceSpoofingCoverage(t *testing.T) {
 	compilerTests, err := os.ReadFile(filepath.Join(repoRoot, "pkg", "workflow", "safe_outputs_job_identity_test.go"))
 	require.NoError(t, err)
 	require.Contains(t, string(compilerTests), "func TestSafeOutputsPublishingJobIdentity")
-	require.Contains(t, string(compilerTests), "func TestSafeOutputsReplayPublishingJobIdentity")
 	require.Contains(t, string(compilerTests), "func TestCustomSafeOutputsPublishingJobIdentity")
+
+	maintenanceTests, err := os.ReadFile(filepath.Join(repoRoot, "pkg", "workflow", "maintenance", "safe_outputs_job_identity_test.go"))
+	require.NoError(t, err)
+	require.Contains(t, string(maintenanceTests), "func TestSafeOutputsReplayPublishingJobIdentity")
 
 	provenanceTests, err := os.ReadFile(filepath.Join(repoRoot, "actions", "setup", "js", "execution_provenance.test.cjs"))
 	require.NoError(t, err)

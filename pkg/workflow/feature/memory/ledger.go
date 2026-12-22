@@ -14,6 +14,9 @@ import (
 )
 
 const (
+	// MaxLedgerConfigBase64Bytes bounds ledger configuration passed through the environment.
+	MaxLedgerConfigBase64Bytes = 96 * 1024
+
 	// DefaultLedgerName is the name assigned to concise single-ledger configs.
 	DefaultLedgerName = "default"
 	// MaxLedgerSchemaBytes bounds inline and external ledger JSON schemas.

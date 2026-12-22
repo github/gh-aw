@@ -1,4 +1,4 @@
-package workflow
+package maintenance
 
 import (
 	"context"
@@ -8,6 +8,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var maintenanceWorkflowYAMLLog = logger.New("workflow:maintenance_workflow_yaml")
@@ -18,27 +22,28 @@ func (opts buildMaintenanceWorkflowYAMLOptions) actionPin(repo string) string {
 			return ref
 		}
 	}
-	return getCachedActionPinFromResolver(repo, opts.resolver)
+	return actionrefs.CachedPin(repo, opts.resolver)
 }
 
 type buildMaintenanceWorkflowYAMLOptions struct {
+	build               workflowyaml.Build
 	ghes                bool
 	cronSchedule        string
 	scheduleDesc        string
 	minExpiresDays      int
 	runsOnValue         string
-	actionMode          ActionMode
+	actionMode          actionrefs.ActionMode
 	version             string
 	actionTag           string
-	resolver            SHAResolver
-	configuredRunsOn    RunsOnValue
+	resolver            actionpins.SHAResolver
+	configuredRunsOn    repoconfig.RunsOnValue
 	defaultBranch       string
 	disableLabelTrigger bool
-	maintenanceConfig   *MaintenanceConfig
+	maintenanceConfig   *repoconfig.MaintenanceConfig
 	compileGitHubToken  string
 	createCompilePR     bool
 	copilotOrgBilling   bool // all Copilot workflows use copilot-requests: write (GITHUB_TOKEN); COPILOT_GITHUB_TOKEN is not required
-	compactionLedgers   []LedgerConfig
+	compactionLedgers   []memory.LedgerConfig
 	hasWorkQueue        bool
 	workQueuePolicy     string
 	hasCacheMemory      bool
@@ -55,15 +60,15 @@ func buildMaintenanceWorkflowYAML(
 	opts buildMaintenanceWorkflowYAMLOptions,
 ) (string, error) {
 	maintenanceWorkflowYAMLLog.Printf("Building maintenance workflow YAML: actionMode=%s minExpiresDays=%d cronSchedule=%q defaultBranch=%q disableLabelTrigger=%v createCompilePR=%v copilotOrgBilling=%v", opts.actionMode, opts.minExpiresDays, opts.cronSchedule, opts.defaultBranch, opts.disableLabelTrigger, opts.createCompilePR, opts.copilotOrgBilling)
-	var pinValidator *maintenanceActionPinValidator
+	var pinValidator *actionrefs.PinValidator
 	if opts.resolver != nil {
-		pinValidator = &maintenanceActionPinValidator{resolver: opts.resolver}
+		pinValidator = &actionrefs.PinValidator{Resolver: opts.resolver}
 		opts.resolver = pinValidator
 	}
 	labelDisableJobEnabled := !opts.disableLabelTrigger && !opts.maintenanceConfig.IsJobDisabled("label_disable_agentic_workflow")
 	labelApplySafeOutputsJobEnabled := !opts.disableLabelTrigger && !opts.maintenanceConfig.IsJobDisabled("label_apply_safe_outputs")
 	appliedRunURLValue, appliedRunURLDescription := buildMaintenanceAppliedRunURLOutput(opts)
-	setupActionRef := ResolveSetupActionReference(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver)
+	setupActionRef := actionrefs.Setup(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver, "")
 
 	var yaml strings.Builder
 	yaml.WriteString(buildMaintenanceWorkflowHeaderYAML(opts))
@@ -97,14 +102,14 @@ func buildMaintenanceWorkflowYAML(
 	if opts.hasWorkQueue {
 		yaml.WriteString(buildMaintenanceWorkQueueCompactionJobs(ctx, opts, setupActionRef))
 	}
-	if pinValidator != nil && pinValidator.err != nil {
-		return "", pinValidator.err
+	if pinValidator != nil && pinValidator.Err != nil {
+		return "", pinValidator.Err
 	}
-	finalYAML, err := finalizeRunnerTempSafety(yaml.String())
+	finalYAML, err := workflowyaml.FinalizeRunnerTempSafety(yaml.String())
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return documentPermissionComments(finalYAML, "")
+	return workflowyaml.DocumentPermissionComments(finalYAML, "")
 }
 
 func buildMaintenanceAppliedRunURLOutput(opts buildMaintenanceWorkflowYAMLOptions) (string, string) {
@@ -139,7 +144,7 @@ Agentic maintenance docs:
 			scheduleBasis = "for steering issue cleanup"
 		}
 	}
-	return GenerateWorkflowHeader("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo) + `name: Agentic Maintenance
+	return opts.build.Header("", "pkg/workflow/maintenance_workflow.go", customInstructions, !opts.noLogo) + `name: Agentic Maintenance
 
 on:
   schedule:
@@ -155,7 +160,7 @@ func buildMaintenanceWorkflowTriggerYAML(
 	appliedRunURLValue string,
 ) string {
 	var yaml strings.Builder
-	if opts.actionMode == ActionModeDev {
+	if opts.actionMode == actionrefs.ActionModeDev {
 		maintenanceWorkflowYAMLLog.Printf("Adding dev-mode push trigger for branch %q", opts.defaultBranch)
 		yaml.WriteString("  push:\n    branches:\n      - " + opts.defaultBranch + "\n    paths:\n      - '.github/workflows/*.md'\n")
 	}
@@ -213,7 +218,7 @@ func buildMaintenanceDispatchInputsYAML(hasLedgers, hasCacheMemory bool) string 
 }
 
 // buildMaintenanceWorkflowCallYAML returns the workflow_call trigger block.
-func buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLValue string, hasLedgers, hasCacheMemory bool, config *MaintenanceConfig) string {
+func buildMaintenanceWorkflowCallYAML(appliedRunURLDescription, appliedRunURLValue string, hasLedgers, hasCacheMemory bool, config *repoconfig.MaintenanceConfig) string {
 	operations := strings.Join(maintenanceOperationNames(hasCacheMemory, hasLedgers), ", ")
 	completedOperation := maintenanceCompletedOperationExpression(hasLedgers, hasCacheMemory, config)
 	ledgerInput := ""
@@ -268,7 +273,7 @@ func maintenanceOperationNames(hasCacheMemory, hasLedgers bool) []string {
 	return operations
 }
 
-func maintenanceCompletedOperationExpression(hasLedgers, hasCacheMemory bool, config *MaintenanceConfig) string {
+func maintenanceCompletedOperationExpression(hasLedgers, hasCacheMemory bool, config *repoconfig.MaintenanceConfig) string {
 	enabledOperations := []string{}
 	for _, operation := range []struct{ name, job string }{
 		{"safe_outputs", "apply_safe_outputs"},

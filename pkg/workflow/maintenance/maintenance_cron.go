@@ -1,4 +1,4 @@
-package workflow
+package maintenance
 
 import (
 	"fmt"
@@ -47,12 +47,12 @@ func sideRepoCronSeed(repoSlug string) uint64 {
 	return h.Sum64()
 }
 
-// generateSideRepoMaintenanceCron generates a scattered cron schedule for a
+// SideRepoCron generates a scattered cron schedule for a
 // side-repo maintenance workflow. The minute (and start hour for sub-daily
 // schedules) are derived deterministically from the repository slug so that
 // multiple side-repos are spread across the clock face rather than all firing
 // at the same moment.
-func generateSideRepoMaintenanceCron(repoSlug string, minExpiresDays int) (string, string) {
+func SideRepoCron(repoSlug string, minExpiresDays int) (string, string) {
 	seed := sideRepoCronSeed(repoSlug)
 	// Derive a deterministic minute in 0-59 from the seed.
 	minute := int(seed % 60)

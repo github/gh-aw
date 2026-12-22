@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -300,8 +301,8 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ secrets.GH_AW_APP_ID }}"},
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ secrets.GH_AW_APP_PRIVATE_KEY }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ secrets.GH_AW_APP_ID }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ secrets.GH_AW_APP_PRIVATE_KEY }}"},
 				},
 			},
 		},
@@ -312,7 +313,7 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ vars.APP_CLIENT_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ secrets.APP_PRIVATE_KEY }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ secrets.APP_PRIVATE_KEY }}"},
 				},
 			},
 		},
@@ -347,8 +348,8 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ jobs.build.outputs['app-id'] }}"},
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ jobs.build.outputs['private-key'] }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ jobs.build.outputs['app-id'] }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ jobs.build.outputs['private-key'] }}"},
 				},
 			},
 		},
@@ -359,7 +360,7 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && vars.APP_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ vars.APP_ID || secrets.FALLBACK_ID }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ vars.APP_ID || secrets.FALLBACK_ID }}"},
 				},
 			},
 		},
