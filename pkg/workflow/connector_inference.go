@@ -242,7 +242,7 @@ func usesConnectorInferenceOIDC(data *WorkflowData) bool {
 	return connector != nil && connector.Inference == inference && inference.Auth != nil && *inference.Auth == *auth
 }
 
-func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error {
+func (c *resolver) validateConnectorInferenceConsumers(data *WorkflowData) error {
 	if !usesConnectorInference(data) {
 		return nil
 	}

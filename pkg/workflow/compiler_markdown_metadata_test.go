@@ -363,7 +363,7 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "skills", "reader", "SKILL.md"), []byte("---\ndescription: Reads skill files\n---\nBody"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "agents", "import.txt"), []byte("---\n{description: Imported text, tools: [Read]}\n---\nBody"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "guidance", "reader", "SKILL.md"), []byte("---\ndescription: Custom directory\n---\nBody"), 0o644))
-	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}})
+	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}}})
 	c.compileState.compiledPromptMarkdown = []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"}
 	data := &WorkflowData{
 		Document: WorkflowDocument{RawMarkdown: "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody"},
@@ -565,7 +565,7 @@ func TestCompilerMarkdownMetadataScopesWorkflowConfiguration(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "main.md"), []byte(raw), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "unrelated.md"), []byte("---\nmodel: unrelated\n---\n"+strings.ReplaceAll(body, "small", "unrelated")), 0o644))
 	imported := "---\nmodels:\n  local: [openai/model]\nsteps:\n  - run: " + strings.Repeat("irrelevant ", 3000) + "\n---\n"
-	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{markdownPath: filepath.Join(workflows, "main.md")}})
+	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{markdownPath: filepath.Join(workflows, "main.md")}}})
 	c.compileState.compiledPromptMarkdown = []string{"{{#runtime-import .github/workflows/main.md}}"}
 	data := &WorkflowData{
 		Document: WorkflowDocument{

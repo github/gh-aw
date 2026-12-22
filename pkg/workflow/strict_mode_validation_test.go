@@ -489,7 +489,7 @@ func TestValidateStrictMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: tt.strictMode})
 			features, _ := tt.frontmatter["features"].(map[string]any)
-			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
+			err := compiler.validateStrictMode(compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -557,7 +557,7 @@ func TestValidateStrictModeEdgeCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewFileCompiler(CompilerOptions{StrictMode: true})
 			features, _ := tt.frontmatter["features"].(map[string]any)
-			err := compiler.validateStrictMode(tt.frontmatter, tt.networkPermissions, features)
+			err := compiler.validateStrictMode(compiler.effectiveStrictMode(), tt.frontmatter, tt.networkPermissions, features)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")

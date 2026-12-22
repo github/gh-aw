@@ -133,7 +133,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	requireSelfHosted, runnerPolicyErr := compilerenv.ResolveRequireSelfHostedRunners()
 	c := &Compiler{
 		fileTracker: o.FileTracker,
-		compilerInputs: compilerInputs{
+		compilerInputs: compilerInputs{resolver: resolver{
 			compilerServices: compilerServices{
 				runnerPolicyErr:          runnerPolicyErr,
 				configuredModelValidator: o.ConfiguredModelValidator,
@@ -167,7 +167,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 			ctx:                context.Background(),
 			workflowIdentifier: o.WorkflowIdentifier,
 			repositorySlug:     o.RepositorySlug,
-		},
+		}},
 	}
 	c.initLocalState(o.PriorManifests)
 	return c

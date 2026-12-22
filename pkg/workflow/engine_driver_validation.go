@@ -107,7 +107,7 @@ func validateEngineScriptFilename(fieldName, scriptName string) error {
 
 // validateEngineHarnessScript validates optional engine.harness configuration.
 // engine.harness must point to a Node.js script.
-func (c *Compiler) validateEngineHarnessScript(workflowData *WorkflowData) error {
+func (c *resolver) validateEngineHarnessScript(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.HarnessScript == "" {
 		return nil
 	}
@@ -127,7 +127,7 @@ func (c *Compiler) validateEngineHarnessScript(workflowData *WorkflowData) error
 //   - all other engines (e.g. pi): .js, .cjs, .mjs only
 //
 // Absolute paths, backslashes, '..' components, and shell metacharacters are rejected.
-func (c *Compiler) validateEngineDriver(workflowData *WorkflowData) error {
+func (c *resolver) validateEngineDriver(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.Driver == "" {
 		return nil
 	}
@@ -202,7 +202,7 @@ func (c *Compiler) validateEngineDriver(workflowData *WorkflowData) error {
 	}
 }
 
-func (c *Compiler) validateInlineEngineDriver(workflowData *WorkflowData) error {
+func (c *resolver) validateInlineEngineDriver(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.InlineDriver == nil {
 		return nil
 	}

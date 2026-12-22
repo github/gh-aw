@@ -124,12 +124,12 @@ func ExtractEngineNames(frontmatter map[string]any) []string {
 
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
-func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
+func (c *resolver) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
 	decoded := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 	return decoded.Setting, decoded.Config, decoded.Model
 }
 
-func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string) engineconfig.Declaration {
+func (c *resolver) decodeMainEngine(frontmatter map[string]any, topLevelModel string) engineconfig.Declaration {
 	d := engineconfig.DecodeMain(frontmatter, topLevelModel)
 	restoreCooldownError(d.Config)
 	return d
@@ -292,7 +292,7 @@ func (c engineBinding) getAgenticEngine(engineSetting string) (CodingAgentEngine
 }
 
 // extractEngineConfigFromJSON parses engine configuration from JSON string (from included files).
-func (c *Compiler) extractEngineConfigFromJSON(engineJSON string) (*EngineConfig, string, error) {
+func (c *resolver) extractEngineConfigFromJSON(engineJSON string) (*EngineConfig, string, error) {
 	if engineJSON == "" {
 		return nil, "", nil
 	}

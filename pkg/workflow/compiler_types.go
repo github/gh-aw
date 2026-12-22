@@ -27,8 +27,9 @@ type EngineReleaseMetadataWarning = diagnostics.EngineReleaseMetadataWarning
 // Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
 	compilerInputs
-	importRequestBound bool
-	fileTracker        FileCreationTracker
+	fileTracker FileCreationTracker
+	// Inspections from callbacks follow the active file even after SetContext.
+	activeImports *parser.ImportCache
 }
 
 // compilerServices holds synchronized lookups and the repository snapshot prepared before fan-out.
@@ -53,24 +54,29 @@ type compilerServices struct {
 // Operations snapshot settings by value. Lookup services and the reporting
 // destination stay shared, but no operation points back to the host.
 type compilerInputs struct {
+	resolver
+	federatedMintPin    string
+	priorManifests      map[string]*lockmanifest.Manifest
+	allowedDomainsCache map[string]allowedDomain
+	worker              *deferredWorkflowOutput
+}
+
+// resolver owns one file's reads. It has no job state or worker output.
+type resolver struct {
 	buildSettings
 	compilerServices
-	report diagnostics.Reporter
+	report     diagnostics.Reporter
+	pinWarning func(key, message string)
 
-	stringInput      bool
-	engineBinding                    // Base registrations on the host; private indexes on a build.
-	federatedMintPin string          // App token pin used by every federated mint in one build
-	ctx              context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
-	markdownPath     string          // Path to the markdown file being compiled (for context in dynamic tool generation)
+	stringInput   bool
+	engineBinding                 // Base registrations on the host; private indexes on a build.
+	ctx           context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
+	markdownPath  string          // Path to the markdown file being compiled (for context in dynamic tool generation)
 
-	importCache        *parser.ImportCache               // Shared cache for imported workflow files
-	workflowIdentifier string                            // Identifier for the current workflow being compiled (for schedule scattering)
-	repositorySlug     string                            // Repository slug (owner/repo) used as seed for scattering
-	priorManifests     map[string]*lockmanifest.Manifest // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
-
-	allowedDomainsCache map[string]allowedDomain // Cached allowed-domains per markdown path with the frontmatter hash that produced it
-	workflowReads       workflowReadRecorder     // Direct observations, or the last completed operation on the host.
-	worker              *deferredWorkflowOutput
+	importCache        *parser.ImportCache  // Shared cache for imported workflow files
+	workflowIdentifier string               // Identifier for the current workflow being compiled (for schedule scattering)
+	repositorySlug     string               // Repository slug (owner/repo) used as seed for scattering
+	workflowReads      workflowReadRecorder // Direct observations, or the last completed operation on the host.
 }
 
 // File and string entry points snapshot the receiving host's defaults. A
@@ -83,11 +89,11 @@ type fileInputs struct {
 	ctx            context.Context
 }
 
-func (c *compilerInputs) inputsFor(path string) fileInputs {
+func (c *resolver) inputsFor(path string) fileInputs {
 	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
 }
 
-func (c *compilerInputs) currentInputs() fileInputs {
+func (c *resolver) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
@@ -105,7 +111,7 @@ type compilation struct {
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
-func (c *compilerInputs) newEngineBinding() engineBinding {
+func (c *resolver) newEngineBinding() engineBinding {
 	catalog := c.engineCatalog.clone()
 	catalog.offline = c.verifyAuthorization
 	catalog.version = c.version

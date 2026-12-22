@@ -13,7 +13,7 @@ var triggerParserLog = logger.New("workflow:trigger_parser")
 
 // parseOnSection handles parsing of the "on" section from frontmatter, resolving command triggers
 // and trigger-dependent features while detecting conflicts with other event types.
-func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
+func (c *resolver) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.DisplayName, markdownPath)
 	onMap := triggerMapping(frontmatter["on"])
 	var otherEvents map[string]any
@@ -36,7 +36,7 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 
 // finalizeNonCommandOnSection re-renders the filtered on: section for non-command workflows
 // that declare gh-aw on.* extensions (reaction, status-comment, or stop-after) alongside events.
-func (c *Compiler) finalizeNonCommandOnSection(
+func (c *resolver) finalizeNonCommandOnSection(
 	workflowData *WorkflowData,
 	hasCommandTrigger, hasStopAfter bool,
 	otherEvents map[string]any,

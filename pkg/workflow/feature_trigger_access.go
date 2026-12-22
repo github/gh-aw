@@ -14,7 +14,7 @@ import (
 
 var triggerAccessLog = logger.New("workflow:trigger_access")
 
-func (c *Compiler) resolveTriggerAccess(
+func (c *resolver) resolveTriggerAccess(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

@@ -18,14 +18,14 @@ func (c *Compiler) SetContext(ctx context.Context) {
 		ctx = actioncache.WithActionPinUsage(ctx, &c.worker.actionUsage)
 	}
 	c.ctx = ctx
-	if c.importCache != nil && !c.importRequestBound {
+	if c.importCache != nil {
 		c.importCache.SetContext(ctx)
 	}
 }
 
 // requestContext returns the active request context for network operations,
 // defaulting to context.Background() when the compiler or its context is nil.
-func (c *compilerInputs) requestContext() context.Context {
+func (c *resolver) requestContext() context.Context {
 	if c == nil {
 		return context.Background()
 	}
@@ -38,11 +38,11 @@ func (c *Compiler) IsNoEmit() bool {
 }
 
 // GetActionMode returns the current action mode
-func (c *compilerInputs) GetActionMode() ActionMode {
+func (c *resolver) GetActionMode() ActionMode {
 	return c.actionMode
 }
 
-func (c *compilerInputs) effectiveStrictMode() bool {
+func (c *resolver) effectiveStrictMode() bool {
 	return c.strictMode
 }
 
@@ -154,7 +154,14 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*actioncache.Acti
 
 // getSharedImportCache returns the shared import cache, initializing it on first use
 // This ensures all workflows compiled by this compiler instance share the same import cache
-func (c *compilerInputs) getSharedImportCache() *parser.ImportCache {
+func (c *Compiler) getSharedImportCache() *parser.ImportCache {
+	if c.activeImports != nil {
+		return c.activeImports
+	}
+	return c.resolver.getSharedImportCache()
+}
+
+func (c *resolver) getSharedImportCache() *parser.ImportCache {
 	if c.importCache == nil {
 		baseDir := c.gitRoot
 		if baseDir == "" {
@@ -169,7 +176,7 @@ func (c *compilerInputs) getSharedImportCache() *parser.ImportCache {
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
-	c.importCache.SetDiagnosticSink(c.emitDiagnostic)
+	c.importCache.SetDiagnosticSink(c.report.Notice)
 	return c.importCache
 }
 
@@ -191,7 +198,7 @@ func (c *compilerInputs) GetSharedActionResolver() *actioncache.ActionResolver {
 
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
-func (c *compilerInputs) GetSharedActionPinWarnings() map[string]bool {
+func (c *resolver) GetSharedActionPinWarnings() map[string]bool {
 	if c.report.ActionPinWarnings == nil {
 		c.report.ActionPinWarnings = make(map[string]bool)
 	}
@@ -200,18 +207,18 @@ func (c *compilerInputs) GetSharedActionPinWarnings() map[string]bool {
 
 // pinServices returns the compiler's currently attached action-pinning services
 // without triggering lazy disk loading of the action cache.
-func (c *compilerInputs) pinServices() actionPinServices {
+func (c *resolver) pinServices() actionPinServices {
 	if c == nil {
 		return actionPinServices{}
 	}
 	return c.pinServicesFor(c.engineBinding)
 }
 
-func (c *compilerInputs) pinServicesFor(engines engineBinding) actionPinServices {
+func (c *resolver) pinServicesFor(engines engineBinding) actionPinServices {
 	return c.engineServices(engines, c.newActionReferences(nil))
 }
 
-func (c *compilerInputs) newActionReferences(evidence *pinEvidence) actionReferences {
+func (c *resolver) newActionReferences(evidence *pinEvidence) actionReferences {
 	refs := actionReferences{
 		actions: c.repositoryPins.actions, prefixes: c.repositoryPins.prefixes,
 		actionMode: c.GetActionMode(), strict: c.effectiveStrictMode(),
@@ -243,7 +250,7 @@ func (c *compilation) getActionPin(repo string) string {
 	return c.references().generated.StrictPin(repo)
 }
 
-func (c *compilerInputs) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
+func (c *resolver) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
 	services := actionPinServices{diagnosticSink: c.sink(), actionReferences: refs, containers: c.repositoryPins.containers}
 	services.validateAWF = !c.skipValidation
 	services.useSamples = c.useSamples
@@ -268,11 +275,11 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 	return services
 }
 
-func (c *compilerInputs) pinWarningServices() actionPinServices {
+func (c *resolver) pinWarningServices() actionPinServices {
 	services := actionPinServices{diagnosticSink: c.sink()}
-	if c.worker != nil {
+	if c.pinWarning != nil {
 		services.warnings = c.report.ActionPinWarnings
-		services.emitWarning = c.worker.emitPinWarning
+		services.emitWarning = c.pinWarning
 	} else if sink := c.sink(); sink.Writer != nil {
 		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}

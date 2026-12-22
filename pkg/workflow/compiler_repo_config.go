@@ -9,7 +9,7 @@ import (
 )
 
 // loadRepoConfig loads and caches repository-level configuration from aw.json.
-func (c *compilerInputs) loadRepoConfig() (*RepoConfig, error) {
+func (c *resolver) loadRepoConfig() (*RepoConfig, error) {
 	if c.repoConfigLoaded {
 		repoConfigLog.Print("loadRepoConfig: returning cached repo config")
 		return c.repoConfig, c.repoConfigErr

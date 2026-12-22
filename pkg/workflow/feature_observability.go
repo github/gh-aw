@@ -22,7 +22,7 @@ const (
 	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
 )
 
-func (c *Compiler) resolveObservability(
+func (c *resolver) resolveObservability(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
@@ -346,7 +346,7 @@ func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved obse
 	}
 }
 
-func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
+func (c *resolver) injectOTLPConfig(workflowData *WorkflowData) {
 	resolved := resolvedObservability(workflowData)
 	defaults := otlpEnvDefaults(workflowData, resolved)
 	if len(defaults) == 0 {
