@@ -94,6 +94,7 @@ safe-outputs:
     max: 1
     require-fresh-snapshot: true
     allowed-events: [COMMENT, REQUEST_CHANGES]
+    supersede-older-reviews: true
   messages:
     footer: "> 🔎 *Code quality review by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
     run-started: "🔎 [{workflow_name}]({run_url}) is reviewing code quality for this {event_type}..."

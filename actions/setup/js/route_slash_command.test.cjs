@@ -205,6 +205,16 @@ describe("route_slash_command", () => {
     expect(summaryMock.write).toHaveBeenCalledWith({ overwrite: false });
   });
 
+  it("forwards the pull request head, base and state for a comment on a pull request", async () => {
+    globals.context.payload.issue.pull_request = { url: "https://example.test/pr/1" };
+    globals.context.payload.issue.number = 1;
+    globals.context.payload.comment.body = "/archie please";
+    globals.github.rest.pulls.get.mockResolvedValue({ data: { number: 1, state: "open", head: { ref: "feature/pr-branch", sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } } });
+    await main();
+    expect(globals.github.rest.pulls.get).toHaveBeenCalledOnce();
+    expect(JSON.parse(dispatchCalls[0].inputs.aw_context).pr_snapshot).toEqual({ head_sha: "a".repeat(40), base_sha: "b".repeat(40), state: "open" });
+  });
+
   it("creates an immediate status comment once and forwards it in aw_context", async () => {
     process.env.GH_AW_SLASH_ROUTING = JSON.stringify({
       archie: [

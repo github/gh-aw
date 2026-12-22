@@ -23,6 +23,15 @@ describe("review snapshot verification", () => {
     return buffer.submitReview();
   }
 
+  function publishDispatched(awContext = {}, actor = "github-actions[bot]") {
+    const aw = { command_name: "review", item_type: "pull_request", item_number: "42", pr_snapshot: { head_sha: head, base_sha: base, state: "open" }, ...awContext };
+    vi.stubGlobal("context", { eventName: "workflow_dispatch", actor, repo: target, payload: { sender: { type: "Bot" }, inputs: { aw_context: JSON.stringify(aw) } } });
+    const buffer = createReviewBuffer(true);
+    buffer.setReviewContext({ repo: "owner/repo", repoParts: target, pullRequestNumber: pr.number, pullRequest: pr });
+    buffer.setReviewMetadata("Reviewed the snapshot", "COMMENT", publisher);
+    return buffer.submitReview();
+  }
+
   beforeEach(() => {
     vi.stubEnv("GH_AW_CALLER_WORKFLOW_ID", "owner/repo/reviewer");
     vi.stubEnv("GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/review.lock.yml@refs/heads/main");
@@ -50,6 +59,20 @@ describe("review snapshot verification", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("binds a router-dispatched review to the head and base the router recorded", async () => {
+    expect(await publishDispatched()).toMatchObject({ success: true, review_id: review.id });
+    expect(pulls.createReview.mock.lastCall[0]).toMatchObject({ pull_number: 42, commit_id: head });
+  });
+
+  it.each([
+    ["a user's direct dispatch", {}, "octocat"],
+    ["no command or label marker", { command_name: "" }, "github-actions[bot]"],
+    ["another pull request", { item_number: "43" }, "github-actions[bot]"],
+  ])("fails closed on %s", async (_label, awContext, actor) => {
+    expect(await publishDispatched(awContext, actor)).toMatchObject({ success: false, error: expect.stringContaining("needs head and base SHAs") });
+    expect(pulls.createReview).not.toHaveBeenCalled();
   });
 
   it("re-verifies the snapshot before retrying a transient createReview failure", async () => {
