@@ -38,13 +38,14 @@ func connectorAzurePrivateDirEnv(index int) string {
 
 // Each broker handles one fixed credential. Only its directory (never an
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
-func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase string, brokers []connectorRoute) []string {
+func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase string, routes connectorRoutes) []string {
+	brokers := routes[phase].brokers
 	if len(brokers) == 0 {
 		return nil
 	}
 	var steps []string
 	var peers []string
-	readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
+	readers, writers, agentIdentity := routes.connectorAzureTierIdentities(data)
 	if agentIdentity {
 		peers = writers
 		if phase == "safe-output" {
@@ -190,7 +191,7 @@ func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 
 // connectorAzureTierIdentities returns the raw reader and writer Azure identity
 // values (client and agent IDs) and whether any connector uses Entra Agent ID.
-func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+func (routes connectorRoutes) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
 	readerSet, writerSet := map[string]string{}, map[string]string{}
 	add := func(set map[string]string, id string) {
 		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
@@ -215,10 +216,10 @@ func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers,
 			add(readerSet, config.Inference.Auth.AzureClientID)
 		}
 	}
-	for _, route := range c.routesForJob(data, "agent").brokers {
+	for _, route := range routes["agent"].brokers {
 		addRoute(readerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
 	}
-	for _, route := range c.routesForJob(data, "safe-output").brokers {
+	for _, route := range routes["safe-output"].brokers {
 		addRoute(writerSet, data.Connectors.Resolved[route.alias].AzureOIDC[route.name])
 	}
 	for _, key := range sliceutil.SortedKeys(readerSet) {
@@ -243,12 +244,12 @@ func azureClientKey(id string) string {
 	return strings.ToLower(strings.Join(strings.Fields(id), ""))
 }
 
-func (c *compilation) validateConnectorAzureBrokerRunners(jobs *JobManager, data *WorkflowData) error {
+func (routes connectorRoutes) validateConnectorAzureBrokerRunners(jobs *JobManager) error {
 	for _, phase := range []struct{ name, job string }{
 		{"agent", string(constants.AgentJobName)},
 		{"safe-output", string(constants.SafeOutputsJobName)},
 	} {
-		if len(c.routesForJob(data, phase.name).brokers) == 0 {
+		if len(routes[phase.name].brokers) == 0 {
 			continue
 		}
 		job, ok := jobs.GetJob(phase.job)

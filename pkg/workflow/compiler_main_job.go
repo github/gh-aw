@@ -30,18 +30,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		}
 		hasDependencyCaches = len(caches) > 0
 	}
-	var setup setupResult
-	var steps []string
-
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
-		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.settings.GetActionMode().IsScript())
-		checkout := c.generateCheckoutActionsFolder(data)
-		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		setup = c.generateBoundSetupStep(in.engineBinding, checkout, "agent", data, setupActionRef, SetupActionDestination, false, agentTraceID, agentParentSpanID, "")
-		steps = append(steps, setup.steps...)
-	}
+	setup := c.workflowSetup(in.engineBinding, data, jobSetup{jobName: "agent", traceFrom: constants.ActivationJobName})
+	steps := setup.steps
 	// Set runtime paths that depend on RUNNER_TEMP via $GITHUB_ENV.
 	// These cannot be set in job-level env: because the runner context is not
 	// available there (only in step-level env: and run: blocks).

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,21 +13,14 @@ import (
 
 const gatewayProvenanceJobName = "gateway_provenance"
 
-func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayProvenanceJobName]; exists {
 		return fmt.Errorf("jobs.%s is compiler-owned and cannot be customized; configure the approved CAO App through the central GH_AW_GATEWAY_APP_ID and GH_AW_GATEWAY_APP_BOT_ID Actions secrets or variables", gatewayProvenanceJobName)
 	}
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" {
-		return errors.New("setup action reference is required for gateway provenance verification")
-	}
-	// Identity verification must not mint user-configured App or OTLP credentials.
-	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
-	checkout := c.generateCheckoutActionsFolder(data)
-	setup := c.generateBoundSetupStep(engines, checkout, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, data.WorkflowID, nil)
 	steps := setup.steps
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",

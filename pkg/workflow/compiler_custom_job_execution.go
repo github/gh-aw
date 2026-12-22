@@ -307,13 +307,7 @@ func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *Workfl
 	var setup setupResult
 	var lines []string
 	if includeSetup {
-		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
-			return setupResult{}, nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
-		}
-		checkout := c.generateCheckoutActionsFolder(data)
-		// Pass empty trace IDs — custom jobs do not inherit the activation span.
-		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
 	}
 	for _, line := range sandboxedRunAWFInstallStep(data) {
 		lines = append(lines, line+"\n")

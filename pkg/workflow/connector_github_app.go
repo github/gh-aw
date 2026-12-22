@@ -119,12 +119,10 @@ type connectorJobRoutes struct {
 	apps, oidc, brokers []connectorRoute
 }
 
-func (c *compilation) routesForJob(data *WorkflowData, phase string) connectorJobRoutes {
-	if routes, ok := c.compileState.connectorRoutes[phase]; ok {
-		return routes
-	}
-	// Standalone step generation has no job build.
-	return c.selectConnectorRoutes(data, phase)
+type connectorRoutes map[string]connectorJobRoutes
+
+func (c *compilation) bindConnectorRoutes(data *WorkflowData) connectorRoutes {
+	return connectorRoutes{"agent": c.selectConnectorRoutes(data, "agent"), "safe-output": c.selectConnectorRoutes(data, "safe-output")}
 }
 
 func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) connectorJobRoutes {
@@ -166,8 +164,8 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 	return routes
 }
 
-func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) []string {
-	routes := c.routesForJob(data, phase)
+func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string, selected connectorRoutes) []string {
+	routes := selected[phase]
 	var steps []string
 	for _, route := range routes.apps {
 		app := data.Connectors.Resolved[route.alias].GitHubApps[route.name]
@@ -183,5 +181,5 @@ func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) 
 		steps = append(steps, mint...)
 	}
 	steps = append(steps, c.connectorOIDCSteps(data, routes.oidc)...)
-	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, routes.brokers)...)
+	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, selected)...)
 }

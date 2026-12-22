@@ -69,13 +69,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	// repo-memory and comment-memory rely on scripts installed by the gh-aw setup action.
 	// Inject the setup step before any memory steps so those scripts are available.
 	if cfg.DriveMemory || cfg.RepoMemory || cfg.CommentMemory {
-		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
-			return setupResult{}, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
-		}
-		checkout := c.generateCheckoutActionsFolder(data)
-		// Pass empty trace IDs — custom jobs do not inherit the activation span.
-		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+		setup = c.workflowSetup(c.engines, data, jobSetup{jobName: jobName})
 	}
 
 	if cfg.CacheMemory {
