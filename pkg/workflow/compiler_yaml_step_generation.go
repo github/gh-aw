@@ -144,13 +144,24 @@ type setupRequirements struct {
 }
 
 type preparedJobSteps struct {
-	steps []string
-	setup setupRequirements
+	steps     []string
+	setup     setupRequirements
+	stepSlots []jobStepSlot
 }
 
 type setupResult struct {
 	steps        []string
 	requirements setupRequirements
+}
+
+const builtinPreStepsSlot = "builtin-pre-steps"
+
+// These builders emit setup as the first group, before masks or downloads.
+func (setup setupResult) preStepSlots() []jobStepSlot {
+	if len(setup.steps) == 0 {
+		return nil
+	}
+	return []jobStepSlot{{name: builtinPreStepsSlot, before: len(setup.steps)}}
 }
 
 func (job *Job) addSetup(setup setupResult) {

@@ -173,14 +173,44 @@ func (c *Compiler) mergeJobsFromImports(mainJobs map[string]any, importsResult *
 	if err := validateMergedJobOutputSteps(result, regularStepIDs); err != nil {
 		return nil, err
 	}
+	mergePreActivationAliasHooks(result, mainJobs, importsResult)
 	workflowImportMergeLog.Printf("Successfully merged jobs: total=%d, imported=%d", len(result), len(result)-len(mainJobs))
 	return result, nil
+}
+
+// Both spellings can contribute pre-steps. Preserve encounter order across
+// them without coalescing their regular steps, outputs or protected fields.
+func mergePreActivationAliasHooks(result, main map[string]any, imports *parser.ImportsResult) {
+	const hyphen = string(constants.PreActivationHyphenJobName)
+	const canonical = string(constants.PreActivationJobName)
+	left, _ := result[hyphen].(map[string]any)
+	right, _ := result[canonical].(map[string]any)
+	if _, ok := left["pre-steps"].([]any); !ok {
+		return
+	}
+	if _, ok := right["pre-steps"].([]any); !ok {
+		return
+	}
+	var ordered []any
+	collect := func(jobs map[string]any) {
+		for _, name := range []string{hyphen, canonical} {
+			job, _ := jobs[name].(map[string]any)
+			steps, _ := extractJobStepField(job, "pre-steps")
+			ordered = append(ordered, steps...)
+		}
+	}
+	visitImportedJobs(imports, collect)
+	collect(main)
+	left, right = maps.Clone(left), maps.Clone(right)
+	delete(left, "pre-steps")
+	right["pre-steps"] = ordered
+	result[hyphen], result[canonical] = left, right
 }
 
 func accumulateImportedJobsFromImports(importsResult *parser.ImportsResult) (map[string]any, map[string]map[string]struct{}) {
 	accumulated := make(map[string]any)
 	regularStepIDs := make(map[string]map[string]struct{})
-	addJobs := func(importedJobs map[string]any) {
+	visitImportedJobs(importsResult, func(importedJobs map[string]any) {
 		if len(importedJobs) == 0 {
 			return
 		}
@@ -191,7 +221,11 @@ func accumulateImportedJobsFromImports(importsResult *parser.ImportsResult) (map
 			maps.Copy(regularStepIDs[jobName], importedJobStepIDs(jobConfig, "steps"))
 		}
 		accumulateImportedJobs(accumulated, importedJobs)
-	}
+	})
+	return accumulated, regularStepIDs
+}
+
+func visitImportedJobs(importsResult *parser.ImportsResult, addJobs func(map[string]any)) {
 	visitImportsInEncounterOrder(
 		importsResult,
 		func(md parser.ImportedFrontmatter) {
@@ -203,7 +237,6 @@ func accumulateImportedJobsFromImports(importsResult *parser.ImportsResult) (map
 			addJobs(y.Jobs)
 		},
 	)
-	return accumulated, regularStepIDs
 }
 
 func accumulateImportedJobs(accumulated map[string]any, importedJobs map[string]any) {

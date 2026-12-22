@@ -107,6 +107,7 @@ func (c *compilation) buildUnlockJob(engines engineBinding, data *WorkflowData, 
 		Permissions:    permissions,
 		Steps:          steps,
 		setup:          setup.requirements,
+		stepSlots:      setup.preStepSlots(),
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}
 

@@ -1092,6 +1092,10 @@ and valid and shift later slots and checkout origins together. For example,
 activation marks the gap before ambient staging or, without ambient folders,
 just before upload. Changing a display name no longer moves author steps.
 
+For built-in jobs with setup, mark the pre-step slot after framework setup
+and any activation admission check, before masks or downloads. Keep new
+setup work in that group so combining YAML fragments cannot move hooks.
+
 Safe outputs reserve the token slot after downloads and issue projection
 preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding

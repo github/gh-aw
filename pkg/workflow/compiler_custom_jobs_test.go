@@ -1082,7 +1082,7 @@ func TestInsertPreStepsAtEarliestBoundary(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			job := Job{Steps: tt.steps}
-			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
+			job.insertPreStepsAtEarliestBoundary(tt.preSteps)
 			result := job.Steps
 			assert.Len(t, result, tt.expectedLength)
 			for _, expected := range tt.expectContains {
