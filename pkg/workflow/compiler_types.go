@@ -57,6 +57,7 @@ type compilerInputs struct {
 	engineBinding // Base registrations on the host; private indexes on a build.
 	compilerBuild
 	defaultGHHost          string
+	federatedMintPin       string          // App token pin used by every federated mint in one build
 	ctx                    context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                bool
 	quiet                  bool // If true, suppress success messages (for interactive mode)

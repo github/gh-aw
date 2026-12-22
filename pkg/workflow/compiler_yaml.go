@@ -161,7 +161,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	if err := jobs.resolveActions(); err != nil {
 		return nil, fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
-	if err := jobs.wireCreateTokenJobs(data); err != nil {
+	if err := jobs.wireCreateTokenJobs(data, c.federatedAppTokenPin()); err != nil {
 		return nil, err
 	}
 	if err := jobs.guardCustomJobDetection(data); err != nil {
