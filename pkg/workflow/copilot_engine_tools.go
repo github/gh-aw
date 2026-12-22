@@ -68,7 +68,7 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 	return command + ":*"
 }
 
-func (c *compilerInputs) warnCopilotCLIBashWildcardPatterns(commands []string) {
+func (c *resolver) warnCopilotCLIBashWildcardPatterns(commands []string) {
 	for _, command := range commands {
 		prefix, wildcard := strings.CutSuffix(normalizeCopilotBashCommand(command), ":*")
 		if !wildcard {
@@ -79,7 +79,7 @@ func (c *compilerInputs) warnCopilotCLIBashWildcardPatterns(commands []string) {
 			continue
 		}
 		c.emitCountedWarning(formatCompilerMessage(c.markdownPath, "warning", fmt.Sprintf(
-			"tools.bash pattern %q may not match in Copilot CLI: ':*' is supported after a command or a recognized first-level subcommand (for example, 'git status:*' or 'npm test:*'). Use an explicit command entry without ':*' for a narrow grant.", command)))
+			"tools.bash pattern %q may not match in Copilot CLI: ':*' is supported after a command and may work after a recognized first-level subcommand (for example, 'git status:*' or 'npm test:*'). The compiler does not verify subcommand recognition. Use an explicit command entry without ':*' for a narrow grant.", command)))
 	}
 }
 

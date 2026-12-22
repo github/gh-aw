@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,6 +34,11 @@ func TestCopilotCLIBashWildcardWarnings(t *testing.T) {
 			name:   "supported wildcard and explicit command forms",
 			engine: "engine: copilot",
 			bash:   `["node:*", "git status:*", "npm test:*", "node scripts/x.mjs run foo", "node --test test/a.test.mjs"]`,
+		},
+		{
+			name:   "first-level subcommand recognition is not verified",
+			engine: "engine: copilot",
+			bash:   `["npm frobnicate:*"]`,
 		},
 		{
 			name:   "unrestricted Bash",
@@ -64,6 +71,33 @@ func TestCopilotCLIBashWildcardWarnings(t *testing.T) {
 			for _, pattern := range tt.warn {
 				assert.Contains(t, diagnostics.String(), message+` "`+pattern+`"`)
 			}
+			if len(tt.warn) > 0 {
+				assert.Contains(t, diagnostics.String(), "The compiler does not verify subcommand recognition")
+			}
+		})
+	}
+}
+
+func TestCopilotCLIBashWildcardWarningsImportedEngine(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		sdk  string
+		warn bool
+	}{
+		{name: "SDK", sdk: "true"},
+		{name: "CLI", sdk: "false", warn: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			shared := "---\nengine:\n  id: copilot\n  copilot-sdk: " + tt.sdk + "\n---\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(shared), 0o600))
+			content := "---\non: push\nstrict: true\nimports: [shared.md]\ntools:\n  bash: [\"node --test:*\"]\n---\nTest shell permissions.\n"
+			compiler := NewCompiler()
+			var diagnostics bytes.Buffer
+			compiler.report.Writer = &diagnostics
+			_, err := compiler.ParseWorkflowString(content, filepath.Join(dir, "main.md"))
+			require.NoError(t, err)
+			assert.Equal(t, tt.warn, bytes.Contains(diagnostics.Bytes(), []byte("tools.bash pattern")), diagnostics.String())
 		})
 	}
 }

@@ -275,7 +275,7 @@ func (c *resolver) resolveToolsConfiguration(
 		return nil, err
 	}
 	// Validate authored restrictions before capability normalization can discard them.
-	if err := c.validateEngineToolRequirements(setup.mainEngine.Config, agenticEngine, tools); err != nil {
+	if err := c.validateEngineToolRequirements(setup.mainEngine.Config, setup.engineConfig != nil && setup.engineConfig.CopilotSDK, agenticEngine, tools); err != nil {
 		return nil, err
 	}
 	tools = c.adjustToolsForEngineCapabilities(hasTools, agenticEngine, tools)
@@ -488,7 +488,7 @@ func (c *resolver) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 	return fallback
 }
 
-func (c *resolver) validateEngineToolRequirements(mainConfig *EngineConfig, agenticEngine CodingAgentEngine, tools map[string]any) error {
+func (c *resolver) validateEngineToolRequirements(mainConfig *EngineConfig, copilotSDK bool, agenticEngine CodingAgentEngine, tools map[string]any) error {
 	parsedTools := toolconfig.Decode(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
@@ -507,7 +507,7 @@ func (c *resolver) validateEngineToolRequirements(mainConfig *EngineConfig, agen
 		return err
 	}
 	if agenticEngine.GetID() == string(constants.CopilotEngine) &&
-		(mainConfig == nil || !mainConfig.CopilotSDK) && parsedTools.Bash.Restricted() {
+		!copilotSDK && parsedTools.Bash.Restricted() {
 		c.warnCopilotCLIBashWildcardPatterns(parsedTools.Bash.AllowedCommands)
 	}
 	c.validateWebSearchSupport(parsedTools, agenticEngine)
