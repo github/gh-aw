@@ -171,28 +171,46 @@ function parseEvidenceJson(text, description) {
 }
 
 function readCurrentModelIdentity() {
+  /** @type {Set<string>} */
+  const subagentModels = new Set();
+  let sawSubagent = false;
+  let currentModel;
   for (const relativePath of PROTECTED_MODEL_ROUTING_LOG_PATHS) {
     let selectedModel;
     let preSelectionFailure = false;
     let malformed = false;
     for (const record of iterateJsonl(readAgentFile(relativePath), { onError: () => (malformed = true) })) {
-      if (!isModelRoutingRecord(record) || !["classification", "request", "selection", "failure"].includes(record.stage)) {
+      if (!isModelRoutingRecord(record) || !["classification", "request", "selection", "failure", "subagent_classification", "subagent_selection"].includes(record.stage)) {
         malformed = true;
         break;
       }
-      if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model);
       // AWF marks failures during execution of an already selected route as primary.
       if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
+      if (record.stage === "failure" || record.stage === "request") continue;
+      if (record.stage === "subagent_selection" || record.stage === "subagent_classification") sawSubagent = true;
+      const classification = record.stage === "classification" || record.stage === "subagent_classification";
+      if (classification && record.classifier_model == null) continue;
+      const model = validateModelIdentifier(classification ? record.classifier_model : record.wire_model);
+      if (!baseModel(model)) {
+        malformed = true;
+        break;
+      }
+      if (record.stage === "selection") selectedModel = model;
+      else subagentModels.add(model);
     }
     if (malformed) {
       core.warning("Cannot resolve the model identity from a malformed protected routing log");
-      return "";
+      return null;
     }
-    if (selectedModel !== undefined) return selectedModel;
-    if (preSelectionFailure) return "";
+    // Keep proxy precedence, but also mask names found only in the audit log.
+    currentModel ??= selectedModel;
+    if (currentModel === undefined && preSelectionFailure) return null;
   }
+  if (!sawSubagent) subagentModels.clear();
+  if (currentModel !== undefined) return { currentModel, subagentModels };
+  if (sawSubagent) return null;
   const outcome = parseEvidenceJson(readAgentFile("agent/awf-routing-outcome.json"), "AWF routing outcome");
-  return validateModelIdentifier(outcome?.wire_model);
+  return { currentModel: validateModelIdentifier(outcome?.wire_model), subagentModels };
 }
 
 const REASONING_TYPES = new Set(["assistant.reasoning", "assistant.reasoning_delta", "reasoning", "thinking", "redacted_thinking", "thinking_delta", "signature_delta"]);
@@ -276,11 +294,12 @@ function formatIncompleteReports(items, label, { suppressDerivedOutage = false }
 }
 
 async function buildQuestion() {
-  const currentModel = readCurrentModelIdentity();
-  if (!baseModel(currentModel)) {
+  const identity = readCurrentModelIdentity();
+  if (!identity || !baseModel(identity.currentModel)) {
     core.warning("Skipping the routing judge because the current model identity is unavailable for evidence anonymization");
     return null;
   }
+  const { currentModel, subagentModels } = identity;
   const outputs = readAgentFile("agent_output.json");
   const output = parseEvidenceJson(outputs, "agent output");
   if (output?.collectorFailureCause === "secret_redaction_failure") {
@@ -304,7 +323,7 @@ async function buildQuestion() {
       return null;
     }
     const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
-    const labels = modelLabels(buildCatalogFromReflect(reflect), currentModel);
+    const labels = modelLabels([...buildCatalogFromReflect(reflect), ...subagentModels], currentModel);
     return {
       id: QUALITY_ID,
       text: QUALITY,
@@ -315,7 +334,7 @@ async function buildQuestion() {
 
   const runs = await readRecentRuns();
   const { excerpts, models } = readSessionTail();
-  const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models], currentModel);
+  const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models, ...subagentModels], currentModel);
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];

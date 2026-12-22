@@ -586,6 +586,62 @@ it.each([
   expect(input().proposed_outputs).toContain('"message":"the model"');
 });
 
+const helperSelection = { stage: "subagent_selection", role: "helper", provider: "copilot", wire_model: "helper-model", selection_source: "router" };
+
+it.each(["success", "failure"])("grades the main selection and hides sub-agent models on %s", async result => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", result);
+  stageRoutingLog(primaryRoutingLog, [
+    { stage: "subagent_classification", role: "helper", classifier_model: "classifier-model" },
+    helperSelection,
+    { stage: "selection", wire_model: "main-model" },
+    { ...helperSelection, role: "search", wire_model: "search-model" },
+  ]);
+  stage("aw-prompts/prompt.txt", "Use main-model with helper-model, search-model and classifier-model.");
+  stage("agent-stdio.log", "Stopped main-model\n");
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.lastCall[1].body).not.toMatch(/(?:main|helper|search|classifier)-model/i);
+  if (result === "failure") {
+    expect(input().this_run_model).toMatch(/^Model [A-Z]$/);
+    expect(input().log_tail).toBe(`Stopped ${input().this_run_model}`);
+  } else {
+    expect(questionOf().name).toBe("routing_quality");
+  }
+});
+
+it("masks audit-only choices and failed classifier attempts without replacing the proxy selection", async () => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "main-model" }]);
+  stageRoutingLog(auditRoutingLog, [
+    { stage: "selection", wire_model: "other-model" },
+    { stage: "classification", purpose: "routing_classification", attempt: 1, classifier_model: "attempt-model" },
+    { stage: "subagent_classification", role: "helper", classifier_model: null, degraded_classification: true },
+    helperSelection,
+  ]);
+  stage("agent-stdio.log", "main-model used helper-model after attempt-model failed\n");
+
+  await main();
+
+  const { this_run_model, log_tail } = input();
+  expect(log_tail).toMatch(/^Model [A-Z] used Model [A-Z] after Model [A-Z] failed$/);
+  expect(log_tail.startsWith(`${this_run_model} used`)).toBe(true);
+});
+
+it("skips a malformed audit selection even with a valid proxy selection", async () => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "main-model" }]);
+  stageRoutingLog(auditRoutingLog, [helperSelection, { stage: "selection", wire_model: "***" }]);
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("malformed protected routing log"));
+});
+
+it("does not use the advisory outcome when only a sub-agent was selected", async () => {
+  stageRoutingLog(primaryRoutingLog, [helperSelection]);
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it.each([
   { kind: "missing", records: null },
   { kind: "empty", records: [] },
@@ -633,6 +689,7 @@ it.each([false, true])("does not ask the judge when a protected selection is tru
 it.each([
   { field: "schema", record: { stage: "selection", _schema: "***" } },
   { field: "stage", record: { stage: "***" } },
+  { field: "sub-agent model", record: { ...helperSelection, wire_model: "***" } },
 ])("does not fall back when a protected record has a redacted $field", async ({ record }) => {
   stageRoutingLog(primaryRoutingLog, [record]);
 
