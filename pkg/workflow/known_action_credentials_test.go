@@ -174,7 +174,7 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 			for _, fields := range tt.steps {
 				steps = append(steps, aw.ExecutionStep{Fields: fields})
 			}
-			result := DetectKnownCredentialLeakingActions(steps)
+			result := DetectKnownCredentialLeakingActions(steps, nil)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
 	}
@@ -214,7 +214,7 @@ func TestDetectKnownCredentialLeakingActionsFromYAML(t *testing.T) {
 			data := WorkflowData{Steps: tt.yaml}
 			steps, err := data.BeforeAgentSteps()
 			require.NoError(t, err)
-			result := DetectKnownCredentialLeakingActions(steps)
+			result := DetectKnownCredentialLeakingActions(steps, nil)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
 	}
@@ -252,15 +252,41 @@ pre-agent-steps:
 	}
 }
 
+func TestKnownActionMappedHook(t *testing.T) {
+	dir := t.TempDir()
+	const target = "azure/login@0123456789012345678901234567890123456789"
+	writeAWJSON(t, dir, `{"action_pins":{"acme/login@v2":"`+target+`"}}`)
+	compiler := NewCompiler()
+	compiler.gitRoot = dir
+	path := filepath.Join(dir, "workflow.md")
+	data, err := compiler.ParseWorkflowString(`---
+on: push
+permissions:
+  contents: read
+engine: copilot
+jobs:
+  agent:
+    setup-steps:
+      - uses: acme/login@v2
+---
+Test.
+`, path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.True(t, strings.Contains(lock, target), "expected mapped hook")
+	require.True(t, strings.Contains(lock, `GH_AW_CLEAN_AZURE: "true"`), "expected mapped provider cleanup")
+}
+
 func TestKnownActionStepScope(t *testing.T) {
 	data := WorkflowData{
-		Steps:     "steps:\n  - parallel:\n      - uses: azure/login@v2",
+		Steps:     "steps:\n  - parallel:\n      - uses: Azure/Login@v2",
 		PostSteps: "post-steps:\n  - uses: docker/login-action@v3",
 		Jobs:      map[string]any{"activation": map[string]any{"pre-steps": []any{map[string]any{"uses": "google-github-actions/auth@v2"}}}},
 	}
 	steps, err := data.BeforeAgentSteps()
 	require.NoError(t, err)
-	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, DetectKnownCredentialLeakingActions(steps))
+	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, DetectKnownCredentialLeakingActions(steps, nil))
 	for _, text := range []string{"pre-steps: [", "steps: []", "pre-steps: [bad]"} {
 		data.PreSteps = text
 		_, err := data.BeforeAgentSteps()

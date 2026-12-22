@@ -109,7 +109,7 @@ var knownCredentialLeakingActions = []knownCredentialLeakingAction{
 // map of environment variable names to true for each known credential-leaking action
 // found. The returned map is used to generate the cleanup step env block.
 // Returns nil when no known actions are detected.
-func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep) map[string]struct {
+func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep, mappings map[string]string) map[string]struct {
 } {
 	detected := map[string]struct {
 	}{}
@@ -124,11 +124,15 @@ func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep) map[string]st
 		// Strip inline comment annotations (e.g., "actions/checkout@v4 # pinned")
 		uses, _, _ = strings.Cut(uses, " #")
 		uses = strings.TrimSpace(uses)
+		// Top-level steps are already pinned. Agent hooks are pinned later, during job assembly.
+		if mapped, ok := mappings[uses]; ok && strings.HasPrefix(step.Path, "jobs.agent.") {
+			uses = mapped
+		}
 		// Strip the @version suffix
 		actionRef, _, _ := strings.Cut(uses, "@")
 
 		for _, known := range knownCredentialLeakingActions {
-			if actionRef != known.actionPrefix {
+			if !strings.EqualFold(actionRef, known.actionPrefix) {
 				continue
 			}
 			// When an extra predicate is configured, both the prefix match and the
