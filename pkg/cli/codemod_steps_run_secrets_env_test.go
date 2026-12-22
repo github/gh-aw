@@ -15,6 +15,29 @@ func TestStepsRunSecretsToEnvCodemod(t *testing.T) {
 	t.Parallel()
 	codemod := getStepsRunSecretsToEnvCodemod()
 
+	t.Run("edits only agent hooks in jobs", func(t *testing.T) {
+		content := `---
+jobs:
+  agent:
+    setup-steps:
+      - run: echo ${{ secrets.FIRST }}
+    pre-steps:
+      - run: echo ${{ secrets.SECOND }}
+  activation:
+    pre-steps:
+      - run: echo ${{ secrets.OTHER }}
+---
+`
+		result, applied, err := codemod.Apply(content, map[string]any{"jobs": map[string]any{"agent": map[string]any{"setup-steps": []any{}}}})
+		require.NoError(t, err)
+		require.True(t, applied)
+		for _, key := range []string{"FIRST", "SECOND"} {
+			assert.Contains(t, result, "run: echo $"+key)
+			assert.Contains(t, result, key+": ${{ secrets."+key+" }}")
+		}
+		assert.Contains(t, result, "run: echo ${{ secrets.OTHER }}")
+	})
+
 	t.Run("moves inline run secret to env binding", func(t *testing.T) {
 		t.Parallel()
 		content := `---

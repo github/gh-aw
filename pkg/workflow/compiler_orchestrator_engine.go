@@ -275,21 +275,7 @@ func (c engineResolution) runStrictFrontmatterValidations(frontmatter map[string
 			orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
 			return err
 		}
-		validations := []struct {
-			name string
-			fn   func() error
-		}{
-			{name: "Env secrets", fn: func() error { return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine) }},
-			{name: "Steps secrets", fn: func() error { return c.validateStepsSecrets(frontmatter) }},
-			{name: "Step shell scripts", fn: func() error { return c.validateStepShellScripts(frontmatter) }},
-		}
-		for _, validation := range validations {
-			if err := validation.fn(); err != nil {
-				orchestratorEngineLog.Printf("%s validation failed: %v", validation.name, err)
-				return err
-			}
-		}
-		return nil
+		return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
 	})
 }
 
@@ -361,6 +347,11 @@ func (c *Compiler) processEngineImportsAndMerge(
 	if err := c.validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
 		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
 		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
+	}
+	if err := c.withStrictMode(strict, func() error {
+		return c.validateAgentSteps(result.Frontmatter, importsResult)
+	}); err != nil {
+		return nil, network.Config{}, err
 	}
 	return importsResult, resolvedNetwork, nil
 }

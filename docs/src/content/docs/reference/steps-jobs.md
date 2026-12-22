@@ -55,6 +55,14 @@ plugins:
 
 `pre-steps` and Agent Plugin checkout run in the same generated `agent` job, so plugin auth can use `${{ steps.<id>.outputs.<name> }}` (or `${{ env.<name> }}` when an action exports credentials through `$GITHUB_ENV`). `${{ needs.<job>.outputs.<name> }}` crosses a job boundary and may be unsuitable for masked credentials.
 
+## Strict mode for agent steps
+
+Strict mode checks `pre-steps`, `steps`, `pre-agent-steps`, `post-steps`, `jobs.agent.setup-steps`, and `jobs.agent.pre-steps` in the workflow and its imports. Outside strict mode, violations produce warnings.
+
+Pass user-defined secrets through step-level `env:` or action `with:` inputs, not directly in `run:`. Keep steps that bind secrets separate from writes to `$GITHUB_ENV`. Set `GH_TOKEN` for `gh` commands and pass `runner.tool_cache` through `env:` instead of interpolating it in a script.
+
+For Markdown workflows, preview changes with `gh aw fix` and use `gh aw fix --write` to save the new `env:` bindings. Edit imported YAML files such as `copilot-setup-steps.yml` by hand. In either format, separate writes to `$GITHUB_ENV` manually.
+
 ## Custom Steps (`steps:`)
 
 Add custom steps before agentic execution. If unspecified, a default checkout step is added automatically.
