@@ -739,6 +739,16 @@ records the implementation test or remaining gap.
 | RL-055 | **Accepted gap:** the SHOULD is conditional on the workflow token carrying broader grants; verifying token selection and relative scope requires workflow-level credential integration, not the offline handler suite. |
 | RL-056 | T-RL-060; `replace_label.test.cjs` asserts staged mode never calls the label mutation helper. |
 
+### 9.5 Accepted-Gap Sync Follow-ups
+
+| Requirement | Accepted gap | Formal test file | Sync follow-up |
+|---|---|---|---|
+| RL-027 | Staged-preview log text is not asserted directly. | [`replace_label_security_formal_test.go`](../pkg/workflow/replace_label_security_formal_test.go) | Recheck the staged-mode gap when its logging contract changes; add a direct assertion when the contract is stable. |
+| RL-051 | The offline suite cannot verify an issued token's target-repository grant or preflight permission. | [`replace_label_security_formal_test.go`](../pkg/workflow/replace_label_security_formal_test.go) | Keep GitHub-enforced authorization limits explicit; revisit if credential-integration coverage is added. |
+| RL-053 | No test substitutes agent-provided label state for the REST response. | [`replace_label_security_formal_test.go`](../pkg/workflow/replace_label_security_formal_test.go) | Recheck the REST-source gate when its implementation or tests change; add a substitution case if that path becomes testable. |
+| RL-054 | The standalone token-scope predicate does not establish the credential path's `issues:write` grant. | [`replace_label_security_formal_test.go`](../pkg/workflow/replace_label_security_formal_test.go) | Revisit when credential-path integration coverage is introduced. |
+| RL-055 | The offline suite cannot verify conditional token selection or relative scope. | [`replace_label_security_formal_test.go`](../pkg/workflow/replace_label_security_formal_test.go) | Revisit when workflow-level credential integration coverage is introduced. |
+
 ---
 
 ## 10. Examples
@@ -910,7 +920,7 @@ The message is skipped. The workflow run is not marked as failed.
 
 ### Version 1.0.1 (Revision) — 2026-06-22
 
-This historical REST revision was superseded by the targeted GraphQL mutations in version 1.0.3.
+The REST `setLabels` design in this historical revision was superseded by the targeted GraphQL mutations in version 1.0.3.
 
 - Replaced GraphQL mutation (Stage 8) with a single REST `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels` call (`setLabels`), achieving true atomicity: either the entire label set update succeeds or fails with no partial-success scenario.
 - Removed Stage 7 label-resolution step (no longer requires node-ID lookup); replaced with label-set computation from the already-fetched issue state.

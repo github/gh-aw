@@ -383,7 +383,7 @@ Compiled lock files are the evidence for generated job structure and permissions
 | BP-01 Sanitized context | Compile-time | Compiler rewrites `${{ github.event.* }}` expressions in `prompt:` to `${{ steps.sanitized.outputs.text }}` during compilation; unsanitized expressions never reach the generated `.lock.yml` |
 | BP-02 Strict mode for production | Compile-time | `strict: true` causes the compiler to reject workflows with write permissions on the `agent` job or missing `safe-outputs:`; violations fail `gh aw compile` |
 | BP-03 Specific domain allowlists | Runtime | The AWF network proxy/firewall enforces the configured `network.allowed` domain list against outbound requests during workflow execution; a wildcard (`"*"`) is accepted at compile time but only its effect is observed at runtime |
-| BP-04 Pin actions to SHAs | Compile-time (advisory) / CI-time (enforced) | The compiler itself does not reject unpinned `uses:` references; SHA-pinning is enforced by CI tooling (`actionlint`, `poutine`, `zizmor`) run against compiled `.lock.yml` files, not by the compiler at `gh aw compile` time (see Appendix G.1 coverage gap) |
+| BP-04 Pin actions to SHAs | Compile-time advisory only / CI-time enforced | The compiler itself does not reject unpinned `uses:` references; SHA-pinning is enforced by CI tooling (`actionlint`, `poutine`, `zizmor`) run against compiled `.lock.yml` files, not by the compiler at `gh aw compile` time (see Appendix G.1 coverage gap) |
 | BP-05 Enable threat detection | Compile-time (job generation) / Runtime (detection execution) | The compiler generates a `detection` job when `threat-detection.enabled` is not explicitly `false`; runtime `safe_outputs` execution is gated on successful detection-job completion. The representative lock does not establish one universal gate expression for every workflow. |
 | BP-06 Role-based access control | Runtime | `roles:` configures the `GH_AW_REQUIRED_ROLES` environment variable consumed by the `pre_activation` job's `check_membership.cjs` step, which queries GitHub's API for the triggering actor's role at workflow run time; the compiler does not verify roles ahead of time |
 
@@ -500,10 +500,15 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 | Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; the formal test file currently contains 24 `TestFormal` functions |
 | Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `specs/security-architecture-spec-validation.md` §12 matrix |
 | Add RS-05a for workflow_dispatch + aw_context PR checkout | ✅ Done (2026-08-01) | Security threat review cleared; added RS-05a to §11.3 (repository scope, actor trust, parse resilience, ref isolation); validation §7a added with 9-test unit evidence; §12 matrix updated; spec bumped to v1.0.1 |
-| Recheck compiled ten-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` confirms the ten jobs; full revalidation remains pending and PM-08 is UNVERIFIED in the validation report |
-| Revalidate compiled ten-job structure and PM-08 | ✅ Full requirement revalidation (2026-11-08) | Representative ten-job topology checked; PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |
+| Recheck compiled eight-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` has eight top-level jobs; admission is a step in `activation`, not a separate job |
+| Revalidate compiled eight-job structure and PM-08 | ✅ Full requirement revalidation (2026-11-08) | Representative eight-job topology checked; PM-08 default fork denial and explicit allowlisting verified; unresolved TT/version mappings remain tracked in the validation report |
 
 ## Change Log
+
+### 2026-12-22
+
+- Corrected the maintenance history to the eight-job lock topology and clarified BP-04's compile-time advisory enforcement.
+- Synced outstanding TT and version-mapping follow-ups to their deferred status in the validation report.
 
 ### 2026-07-15
 

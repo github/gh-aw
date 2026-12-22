@@ -42,3 +42,11 @@ done
 ```
 
 The two witness configurations intentionally report violations. No live advisory validation is implied.
+
+## Operations
+
+The TLC run is manual; no automated CI run is implied. Expected results:
+
+- `BaseRace.cfg`: counterexample where the base moves after the pre-push check.
+- `ForkRetry.cfg`: counterexample where the local claim persists but no fork request reaches GitHub.
+- `AdvisoryHandoff.cfg`: successful completion with the recorded TLC 2.19 result of 27,282 distinct states (not independently verified here).

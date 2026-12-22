@@ -129,6 +129,8 @@ To add a fixture covering a specific compliance scenario:
 
 Sync note (2026-11-16): the table lists the six `run_summary_*.json` fixtures in this directory. `TestFormal_FixtureCountConsistency` verifies the README table, on-disk files, and test inventory match. `T-FC-022`, `T-FC-024`, `T-FC-035`, and `T-AIC-006` point to the canonical forecast specification anchors for §12.1.3 Data Sampling Tests and §12.1.4 Monte Carlo Engine Tests; `TestFormal_ForecastSpecSyncNoteAnchorsExist` verifies those headings remain present.
 
+Sync check (2026-12-22): confirmed the six `run_summary_*.json` fixtures listed above are present and that the §12.1.3 Data Sampling Tests and §12.1.4 Monte Carlo Engine Tests anchors resolve in the forecast specification. `TestFormal_FixtureCountConsistency` and `TestFormal_ForecastSpecSyncNoteAnchorsExist` cover these checks.
+
 ## Norms
 
 Fixture filenames use `run_summary_<scenario>.json` with a concise, descriptive scenario name. Keep each fixture deterministic and limited to the fields needed by its test. Every fixture's test ID and behavioral claim must link to the governing [Forecast Specification §12](../../docs/src/content/docs/specs/forecast-specification.md#12-compliance-testing), using the subsection anchor when one is defined.

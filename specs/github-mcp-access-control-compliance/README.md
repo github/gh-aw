@@ -79,6 +79,8 @@ import parsing and direct `NewTools` callers are rejected by
 only and do not establish local Complete Conformance. The status was verified
 on 2026-11-16 in Section 4.8 of the
 [specification](../../scratchpad/github-mcp-access-control-specification.md).
+Whenever `scratchpad/github-mcp-access-control-specification.md` changes, update the CI pin in
+`.github/workflows/ci.yml` (and the README pin above) to a commit containing the new content.
 
 ## Behavioral Coverage Map
 
