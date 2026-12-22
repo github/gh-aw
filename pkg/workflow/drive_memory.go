@@ -19,6 +19,12 @@ type driveAccessByJob map[string]PermissionLevel
 
 func (access driveAccessByJob) check(name string, step map[string]any) {
 	uses, _ := step["uses"].(string)
+	inputs, _ := step["with"].(map[string]any)
+	write := fmt.Sprint(inputs["write"])
+	access.checkAction(name, uses, strings.EqualFold(write, "true") || conditions.HasExpressionMarker(write))
+}
+
+func (access driveAccessByJob) checkAction(name, uses string, writable bool) {
 	action, _, _ := strings.Cut(uses, "@")
 	switch strings.ToLower(action) {
 	case "actions/gh-drives-preview/commit":
@@ -27,9 +33,7 @@ func (access driveAccessByJob) check(name string, step map[string]any) {
 		if access[name] == "" {
 			access[name] = PermissionRead
 		}
-		inputs, _ := step["with"].(map[string]any)
-		write := fmt.Sprint(inputs["write"])
-		if strings.EqualFold(write, "true") || conditions.HasExpressionMarker(write) {
+		if writable {
 			access[name] = PermissionWrite
 		}
 	}
@@ -71,7 +75,21 @@ func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
 		}
 	}
 	if outputs := data.SafeOutputs; outputs != nil {
-		access.checkSteps(string(constants.SafeOutputsJobName), outputs.Steps)
+		target := func(name string) string {
+			if isWorkQueueParticipant(data) {
+				return workQueuePreparedJobName(stringutil.NormalizeSafeOutputIdentifier(name))
+			}
+			return string(constants.SafeOutputsJobName)
+		}
+		access.checkSteps(target("raw_steps"), outputs.Steps)
+		for name, action := range outputs.Actions {
+			ref := action.ResolvedRef
+			if ref == "" {
+				ref = action.Uses
+			}
+			input, writable := action.Inputs["write"]
+			access.checkAction(target(name), ref, writable && !isGitHubExpressionDefault(input))
+		}
 		for name, job := range outputs.Jobs {
 			access.checkSteps(stringutil.NormalizeSafeOutputIdentifier(name), job.Steps)
 		}

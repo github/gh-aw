@@ -41,6 +41,11 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 		return err
 	}
 	for name, job := range jm.ordered {
+		if job.hasSecretMaskingSteps {
+			for _, step := range secretMaskingSteps(data) {
+				authored.check(name, step)
+			}
+		}
 		needed := authored[name]
 		if job.storage.drive != "" {
 			declared, _ := job.Permissions.Get(PermissionDrives)

@@ -75,6 +75,7 @@ type Job struct {
 	Steps                      []string
 	setup                      setupRequirements
 	storage                    storageRequirements
+	hasSecretMaskingSteps      bool
 	Needs                      []string          // Job dependencies (needs clause)
 	Outputs                    map[string]string // YAML-ready scalar snippets, emitted verbatim by WriteJobsYAML
 	actionsCondition           bool

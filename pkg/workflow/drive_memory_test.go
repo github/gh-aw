@@ -406,10 +406,34 @@ func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
 	data := &WorkflowData{
 		Jobs: map[string]any{"pre-activation": map[string]any{"pre-steps": steps}},
 		SafeOutputs: &SafeOutputsConfig{
-			Steps:           steps,
+			Actions: map[string]*SafeOutputActionConfig{"publish": {
+				ResolvedRef: "actions/gh-drives-preview/checkout@v1",
+				Inputs: map[string]*ActionYAMLInput{"write": {}},
+			}},
 			Jobs:            map[string]*SafeJobConfig{"publish-state": {Steps: steps}},
 			ThreatDetection: &ThreatDetectionConfig{PostSteps: steps},
 		},
+	}
+
+	func TestAuthoredDriveMaskingHook(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "mask.md")
+		require.NoError(t, os.WriteFile(path, []byte(`---
+	on: workflow_dispatch
+	strict: false
+	tools:
+	  drive-memory:
+	    restore-only: true
+	secret-masking:
+	  steps:
+	    - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+	---
+	Read memory.
+	`), 0o600))
+		var diagnostics strings.Builder
+		require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(path))
+		assert.Contains(t, diagnostics.String(), `Job "agent" uses a drive action directly. Declare the missing permissions: drives: write.`)
+		assert.Equal(t, 1, strings.Count(diagnostics.String(), "uses a drive action directly"))
 	}
 	access, err := authoredDriveAccess(data)
 	require.NoError(t, err)

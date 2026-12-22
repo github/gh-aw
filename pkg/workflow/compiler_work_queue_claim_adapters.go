@@ -75,6 +75,7 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	steps = append(steps, rendered...)
 	job.setup = prepared.setup
 	job.Steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps)
+	job.hasSecretMaskingSteps = hasSecretMaskingSteps(data)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
 		job.Steps = append(job.Steps, c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
 	}
