@@ -3,6 +3,9 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+
+	"github.com/github/gh-aw/pkg/constants"
 )
 
 // DisableDefaultActionFailureExpiryMarkersIfUnenforced disables implicit
@@ -40,4 +43,44 @@ func isActionFailureExpiryEnforced(workflowDir string, repoConfig *RepoConfig) b
 		return false
 	}
 	return true
+}
+
+var actionFailureIssueExpiryLineRegex = regexp.MustCompile(`(?m)^(\s*GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS:\s*")[1-9]\d*(")\s*$`)
+
+// Disable markers when no maintenance workflow will enforce them.
+func disableDefaultActionFailureExpiryMarkers(workflowDataList []*WorkflowData, workflowDir string) {
+	var lockFiles []string
+	for _, workflowData := range workflowDataList {
+		if workflowData == nil || workflowData.WorkflowID == "" {
+			continue
+		}
+		lockFiles = append(lockFiles, filepath.Join(workflowDir, workflowData.WorkflowID+".lock.yml"))
+	}
+	patchActionFailureExpiryMarkersInFiles(lockFiles)
+}
+
+// patchActionFailureExpiryMarkersInFiles disables the implicit action-failure
+// expiry marker (see actionFailureIssueExpiryLineRegex) in each of the given
+// lock files, in place. Missing files (e.g. from --no-emit compiles) are
+// skipped without error.
+func patchActionFailureExpiryMarkersInFiles(lockFiles []string) {
+	for _, lockFile := range lockFiles {
+		if lockFile == "" {
+			continue
+		}
+		content, err := os.ReadFile(lockFile)
+		if err != nil {
+			// Lock file may not exist (e.g. --no-emit compiles); nothing to patch.
+			continue
+		}
+		updated := actionFailureIssueExpiryLineRegex.ReplaceAllString(string(content), `${1}0${2}`)
+		if updated == string(content) {
+			continue
+		}
+		if err := os.WriteFile(lockFile, []byte(updated), constants.FilePermPublic); err != nil {
+			maintenanceLog.Printf("Warning: failed to disable action-failure expiry marker in %s: %v", lockFile, err)
+			continue
+		}
+		maintenanceLog.Printf("Disabled implicit action-failure expiry marker in %s (no maintenance workflow will enforce it)", lockFile)
+	}
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,7 +16,6 @@ import (
 )
 
 var maintenanceLog = logger.New("workflow:maintenance_workflow")
-var actionFailureIssueExpiryLineRegex = regexp.MustCompile(`(?m)^(\s*GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS:\s*")[1-9]\d*(")\s*$`)
 
 // generateInstallCLISteps generates YAML steps to install or build the gh-aw CLI.
 // In dev mode: builds from source using Setup Go + Build gh-aw (./gh-aw binary available)
@@ -115,9 +113,26 @@ func FetchDefaultBranch(slug string) string {
 	return branch
 }
 
-// GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run.
-type GenerateMaintenanceWorkflowOptions struct {
-	WorkflowDataList  []*WorkflowData
+type maintenanceBilling uint8
+
+const (
+	notCopilot maintenanceBilling = iota
+	copilotOrg
+	copilotOther
+)
+
+type maintenanceInput struct {
+	DisplayName, WorkflowID                       string
+	DiscussionHours, IssueHours, PullRequestHours int
+	ReportNoOp, FailureReportingDisabled          bool
+	HasCacheMemory, HasWorkQueue, HasSteering     bool
+	Ledgers                                       []LedgerConfig
+	SideRepos                                     []SideRepoTarget
+	Billing                                       maintenanceBilling
+}
+
+type maintenanceOptions struct {
+	Workflows         []maintenanceInput
 	WorkQueuePolicies WorkQueuePolicies
 	WorkflowDir       string
 	Version           string
@@ -136,15 +151,10 @@ func isNoOpReportAsIssueEnabled(reportAsIssue *string) bool {
 	return reportAsIssue == nil || !strings.EqualFold(strings.TrimSpace(*reportAsIssue), "false")
 }
 
-// GenerateMaintenanceWorkflow generates the agentics-maintenance.yml workflow
-// if any workflows use expiring safe outputs, noop issue reporting, steering,
-// or queue compaction.
-// When opts.RepoConfig is non-nil and opts.RepoConfig.MaintenanceDisabled is true the
-// maintenance workflow is deleted and the function returns immediately.
-// opts.RepoSlug is the owner/repo slug used to determine the default branch for the push
-// trigger; pass an empty string to fall back to "main".
-func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWorkflowOptions) error { //nolint:largefunc // Existing workflow orchestration remains centralized.
-	workflowDataList := opts.WorkflowDataList
+// generateMaintenanceWorkflow reports whether maintenance was intentionally
+// skipped (disabled or unnecessary), independently of ancillary file errors.
+func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (skipped bool, err error) { //nolint:largefunc // Existing workflow orchestration remains centralized.
+	workflowDataList := opts.Workflows
 	pinWarnings := opts.PinWarnings
 	if pinWarnings == nil {
 		pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
@@ -167,9 +177,9 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	// Respect explicit opt-out from aw.json: maintenance: false
 	if repoConfig != nil && repoConfig.MaintenanceDisabled {
 		if err := handleMaintenanceDisabled(workflowDataList, workflowDir); err != nil {
-			return err
+			return true, err
 		}
-		return GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+		return true, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 			RepoConfig:      repoConfig,
 			NoLogo:          opts.NoLogo,
 			PinWarnings:     pinWarnings,
@@ -209,27 +219,18 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	// Scan workflows for expires fields and track the minimum expires value
 	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
-	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(data *WorkflowData) bool {
-		return data != nil && data.EffectiveTools().WorkQueue.RequiresMaintenance()
-	})
-	hasSteering := slices.ContainsFunc(workflowDataList, isSteeringIssueEnabled)
+	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasWorkQueue })
+	hasSteering := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasSteering })
 
 	if !hasExpires && len(compactionLedgers) == 0 && !hasWorkQueue && !hasSteering {
 		maintenanceLog.Print("No workflows require scheduled maintenance, skipping maintenance workflow generation")
-
-		// No maintenance workflow means no scheduled close-expired-issues consumer.
-		// Since the implicit 168-hour action-failure default was not an opt-in
-		// (see scanWorkflowsForExpires), disable the runtime expiration marker in
-		// the already-compiled lock files so failure issues do not claim an
-		// expiration that nothing will enforce.
-		disableDefaultActionFailureExpiryMarkers(workflowDataList, workflowDir)
 
 		// Delete existing maintenance workflow file if it exists (no expires means no need for maintenance)
 		maintenanceFile := filepath.Join(workflowDir, "agentics-maintenance.yml")
 		if _, err := os.Stat(maintenanceFile); err == nil {
 			maintenanceLog.Printf("Deleting existing maintenance workflow: %s", maintenanceFile)
 			if err := os.Remove(maintenanceFile); err != nil {
-				return fmt.Errorf("failed to delete maintenance workflow: %w", err)
+				return true, fmt.Errorf("failed to delete maintenance workflow: %w", err)
 			}
 			maintenanceLog.Print("Maintenance workflow deleted successfully")
 		}
@@ -250,10 +251,10 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 			hasExpires:       false,
 			minExpiresDays:   0,
 		}); err != nil {
-			return err
+			return true, err
 		}
 
-		return GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+		return true, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 			RepoConfig:      repoConfig,
 			NoLogo:          opts.NoLogo,
 			PinWarnings:     pinWarnings,
@@ -312,16 +313,10 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		strings.TrimSpace(compileGitHubTokenSecret) != "",
 	)
 	copilotOrgBilling := allCopilotWorkflowsUseOrgBilling(workflowDataList)
-	hasCacheMemory := false
+	hasCacheMemory := slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return input.HasCacheMemory })
 	issueLabel := ""
 	if repoConfig != nil {
 		issueLabel = repoConfig.IssueLabel
-	}
-	for _, data := range workflowDataList {
-		if data != nil && data.EffectiveTools().Memory.Cache != nil && len(data.EffectiveTools().Memory.Cache.Caches) > 0 {
-			hasCacheMemory = true
-			break
-		}
 	}
 	content, err := buildMaintenanceWorkflowYAML(ctx, buildMaintenanceWorkflowYAMLOptions{
 		cronSchedule:        cronSchedule,
@@ -348,16 +343,16 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		issueLabel:          issueLabel,
 	})
 	if err != nil {
-		return fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)
+		return false, fmt.Errorf("failed to finalize maintenance workflow YAML: %w", err)
 	}
 	content, err = applyArtifactRetention(content, repoConfig)
 	if err != nil {
-		return fmt.Errorf("failed to configure maintenance artifact retention: %w", err)
+		return false, fmt.Errorf("failed to configure maintenance artifact retention: %w", err)
 	}
 	if repoConfig != nil {
 		content, err = mapPinnedUsesInYAML(content, repoConfig.ActionPins, repoConfig.ActionPinPrefixes, pinWarnings, resolver)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 
@@ -366,10 +361,10 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	maintenanceLog.Printf("Writing maintenance workflow to %s", maintenanceFile)
 
 	if err := fileutil.EnsureParentDir(maintenanceFile, constants.DirPermPublic); err != nil {
-		return fmt.Errorf("failed to create maintenance workflow directory: %w", err)
+		return false, fmt.Errorf("failed to create maintenance workflow directory: %w", err)
 	}
 	if err := os.WriteFile(maintenanceFile, []byte(content), constants.FilePermPublic); err != nil {
-		return fmt.Errorf("failed to write maintenance workflow: %w", err)
+		return false, fmt.Errorf("failed to write maintenance workflow: %w", err)
 	}
 
 	maintenanceLog.Print("Maintenance workflow generated successfully")
@@ -389,10 +384,10 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		hasExpires:       hasExpires,
 		minExpiresDays:   minExpiresDays,
 	}); err != nil {
-		return err
+		return false, err
 	}
 
-	return GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	return false, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
 		RepoConfig:      repoConfig,
 		NoLogo:          opts.NoLogo,
 		PinWarnings:     pinWarnings,
@@ -429,23 +424,13 @@ func autoUpgradeOptionsFrom(cfg *RepoConfig) []string {
 
 // handleMaintenanceDisabled handles the case where maintenance is disabled in repo config.
 // It warns about workflows that use expires and deletes any existing maintenance workflow.
-func handleMaintenanceDisabled(workflowDataList []*WorkflowData, workflowDir string) error {
+func handleMaintenanceDisabled(workflowDataList []maintenanceInput, workflowDir string) error {
 	maintenanceLog.Print("Maintenance disabled via repo config, skipping generation")
-
-	// Explicit opt-out means no scheduled close-expired-issues consumer will
-	// exist regardless of any action_failure_issue_expires configuration, so
-	// disable the runtime expiration marker just like the no-recognized-source case.
-	disableDefaultActionFailureExpiryMarkers(workflowDataList, workflowDir)
 
 	// Warn if any workflow uses expires — those features rely on maintenance
 	// and will silently become no-ops when it is disabled.
 	for _, workflowData := range workflowDataList {
-		if workflowData == nil || workflowData.SafeOutputs == nil {
-			continue
-		}
-		usesExpires := (workflowData.SafeOutputs.CreateDiscussions != nil && workflowData.SafeOutputs.CreateDiscussions.Expires > 0) ||
-			(workflowData.SafeOutputs.CreateIssues != nil && workflowData.SafeOutputs.CreateIssues.Expires > 0) ||
-			(workflowData.SafeOutputs.CreatePullRequests != nil && workflowData.SafeOutputs.CreatePullRequests.Expires > 0)
+		usesExpires := workflowData.DiscussionHours > 0 || workflowData.IssueHours > 0 || workflowData.PullRequestHours > 0
 		if usesExpires {
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 				fmt.Sprintf("Workflow '%s' uses the 'expires' field but maintenance is disabled in aw.json. "+
@@ -476,23 +461,19 @@ func handleMaintenanceDisabled(workflowDataList []*WorkflowData, workflowDir str
 // COPILOT_GITHUB_TOKEN secret is not required.
 // Returns false if no Copilot workflows are found (billing mode is indeterminate)
 // or if any Copilot workflow does not have copilot-requests: write set.
-func allCopilotWorkflowsUseOrgBilling(workflowDataList []*WorkflowData) bool {
-	copilotCount := 0
-	for _, data := range workflowDataList {
-		if data == nil {
-			continue
-		}
-		engineID := ResolveEngineID(data)
-		// Default engine (empty string) is Copilot, as is an explicit "copilot" ID.
-		if engineID != "" && engineID != string(constants.CopilotEngine) {
-			continue
-		}
-		copilotCount++
-		if !hasCopilotRequestsWritePermission(data) {
+func allCopilotWorkflowsUseOrgBilling(workflowDataList []maintenanceInput) bool {
+	found := false
+	for _, input := range workflowDataList {
+		switch input.Billing {
+		case copilotOther:
 			return false
+		case copilotOrg:
+			found = true
+		case notCopilot:
+			continue
 		}
 	}
-	return copilotCount > 0
+	return found
 }
 
 // scanWorkflowsForExpires checks all workflow data for expires fields and returns
@@ -506,7 +487,7 @@ func allCopilotWorkflowsUseOrgBilling(workflowDataList []*WorkflowData) bool {
 // since safe-outputs.report-failure-as-issue defaults to true, treating the
 // implicit default as an always-on trigger would force agentics-maintenance.yml
 // into essentially every repository with a gh-aw workflow.
-func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoConfig) (bool, int, string) { //nolint:largefunc // Existing expiration scan remains centralized.
+func scanWorkflowsForExpires(workflowDataList []maintenanceInput, repoConfig *RepoConfig) (bool, int, string) {
 	hasExpires := false
 	minExpires := 0 // Track minimum expires value in hours
 	triggerReason := ""
@@ -519,59 +500,27 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 	}
 
 	for _, workflowData := range workflowDataList {
-		if workflowData == nil || workflowData.SafeOutputs == nil {
-			continue
-		}
-		// Check for expired discussions
-		if workflowData.SafeOutputs.CreateDiscussions != nil {
-			if workflowData.SafeOutputs.CreateDiscussions.Expires > 0 {
+		for _, expiry := range []struct {
+			kind  string
+			hours int
+		}{
+			{"discussions", workflowData.DiscussionHours},
+			{"issues", workflowData.IssueHours},
+			{"pull_requests", workflowData.PullRequestHours},
+		} {
+			if expiry.hours > 0 {
 				hasExpires = true
-				expires := workflowData.SafeOutputs.CreateDiscussions.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_discussions.expires=%dh", workflowData.DisplayName, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for discussions", workflowData.DisplayName, expires)
-				if minExpires == 0 || expires < minExpires {
-					minExpires = expires
+				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_%s.expires=%dh", workflowData.DisplayName, expiry.kind, expiry.hours))
+				if minExpires == 0 || expiry.hours < minExpires {
+					minExpires = expiry.hours
 				}
 			}
 		}
-		// Check for expired issues
-		if workflowData.SafeOutputs.CreateIssues != nil {
-			if workflowData.SafeOutputs.CreateIssues.Expires > 0 {
-				hasExpires = true
-				expires := workflowData.SafeOutputs.CreateIssues.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_issues.expires=%dh", workflowData.DisplayName, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for issues", workflowData.DisplayName, expires)
-				if minExpires == 0 || expires < minExpires {
-					minExpires = expires
-				}
-			}
-		}
-		// Check for expired pull requests
-		if workflowData.SafeOutputs.CreatePullRequests != nil {
-			if workflowData.SafeOutputs.CreatePullRequests.Expires > 0 {
-				hasExpires = true
-				expires := workflowData.SafeOutputs.CreatePullRequests.Expires
-				setTriggerReason(fmt.Sprintf("workflow %q sets safe_outputs.create_pull_requests.expires=%dh", workflowData.DisplayName, expires))
-				maintenanceLog.Printf("Workflow %s has expires field set to %d hours for pull requests", workflowData.DisplayName, expires)
-				if minExpires == 0 || expires < minExpires {
-					minExpires = expires
-				}
-			}
-		}
-		// Check for no-op runs issue expiration (runtime defaults to 30 days).
-		// The implicit noop fallback now defaults report-as-issue to false (see
-		// safe_outputs_config_extraction.go), so it creates no issues and never
-		// needs a maintenance workflow. The Implicit check below is kept as a
-		// defense-in-depth guard in case that default ever changes.
-		if workflowData.SafeOutputs.NoOp != nil && !workflowData.SafeOutputs.NoOp.Implicit {
-			if isNoOpReportAsIssueEnabled(workflowData.SafeOutputs.NoOp.ReportAsIssue) {
-				hasExpires = true
-				expires := defaultNoOpIssueExpirationHours
-				setTriggerReason(fmt.Sprintf("workflow %q enables no-op issue reporting (default expiration %dh)", workflowData.DisplayName, expires))
-				maintenanceLog.Printf("Workflow %s has no-op report-as-issue enabled, using %d-hour no-op issue expiration", workflowData.DisplayName, expires)
-				if minExpires == 0 || expires < minExpires {
-					minExpires = expires
-				}
+		if workflowData.ReportNoOp {
+			hasExpires = true
+			setTriggerReason(fmt.Sprintf("workflow %q enables no-op issue reporting (default expiration %dh)", workflowData.DisplayName, defaultNoOpIssueExpirationHours))
+			if minExpires == 0 || defaultNoOpIssueExpirationHours < minExpires {
+				minExpires = defaultNoOpIssueExpirationHours
 			}
 		}
 	}
@@ -581,7 +530,7 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 	// trigger maintenance workflow generation and participate in the minimum
 	// expires calculation, but only when some workflow could actually create
 	// action-failure issues (report-failure-as-issue defaults to true).
-	if repoConfig.IsActionFailureIssueExpiresExplicit() && anyWorkflowMayReportFailureAsIssue(workflowDataList) {
+	if repoConfig.IsActionFailureIssueExpiresExplicit() && slices.ContainsFunc(workflowDataList, func(input maintenanceInput) bool { return !input.FailureReportingDisabled }) {
 		hasExpires = true
 		expires := repoConfig.ActionFailureIssueExpiresHours()
 		setTriggerReason(fmt.Sprintf("maintenance.action_failure_issue_expires=%dh is explicitly configured in %s", expires, RepoConfigFileName))
@@ -592,69 +541,4 @@ func scanWorkflowsForExpires(workflowDataList []*WorkflowData, repoConfig *RepoC
 	}
 
 	return hasExpires, minExpires, triggerReason
-}
-
-// disableDefaultActionFailureExpiryMarkers rewrites the already-compiled lock
-// files for workflowDataList so that the implicit 168-hour action-failure
-// expiration marker is disabled (set to "0", meaning "no expiration"). This is
-// called only when scanWorkflowsForExpires determined that no maintenance
-// workflow will be generated, so the implicit default (which is not an
-// opt-in) must not be advertised in failure issues since nothing would enforce
-// it. Workflows that explicitly configured maintenance.action_failure_issue_expires
-// are never affected by this function, because an explicit configuration
-// always makes scanWorkflowsForExpires report hasExpires=true.
-func disableDefaultActionFailureExpiryMarkers(workflowDataList []*WorkflowData, workflowDir string) {
-	var lockFiles []string
-	for _, workflowData := range workflowDataList {
-		if workflowData == nil || workflowData.WorkflowID == "" {
-			continue
-		}
-		lockFiles = append(lockFiles, filepath.Join(workflowDir, workflowData.WorkflowID+".lock.yml"))
-	}
-	patchActionFailureExpiryMarkersInFiles(lockFiles)
-}
-
-// patchActionFailureExpiryMarkersInFiles disables the implicit action-failure
-// expiry marker (see actionFailureIssueExpiryLineRegex) in each of the given
-// lock files, in place. Missing files (e.g. from --no-emit compiles) are
-// skipped without error.
-func patchActionFailureExpiryMarkersInFiles(lockFiles []string) {
-	for _, lockFile := range lockFiles {
-		if lockFile == "" {
-			continue
-		}
-		content, err := os.ReadFile(lockFile)
-		if err != nil {
-			// Lock file may not exist (e.g. --no-emit compiles); nothing to patch.
-			continue
-		}
-		updated := actionFailureIssueExpiryLineRegex.ReplaceAllString(string(content), `${1}0${2}`)
-		if updated == string(content) {
-			continue
-		}
-		if err := os.WriteFile(lockFile, []byte(updated), constants.FilePermPublic); err != nil {
-			maintenanceLog.Printf("Warning: failed to disable action-failure expiry marker in %s: %v", lockFile, err)
-			continue
-		}
-		maintenanceLog.Printf("Disabled implicit action-failure expiry marker in %s (no maintenance workflow will enforce it)", lockFile)
-	}
-}
-
-// anyWorkflowMayReportFailureAsIssue returns true unless every workflow in the
-// list explicitly disables safe-outputs.report-failure-as-issue. The setting
-// defaults to enabled (true) when unset, but an empty list cannot report
-// failures and therefore returns false.
-func anyWorkflowMayReportFailureAsIssue(workflowDataList []*WorkflowData) bool {
-	for _, workflowData := range workflowDataList {
-		if workflowData == nil {
-			continue
-		}
-		if workflowData.SafeOutputs == nil || workflowData.SafeOutputs.ReportFailureAsIssue == nil {
-			return true
-		}
-		if workflowData.SafeOutputs.ReportFailureAsIssue.String() != "false" {
-			return true
-		}
-	}
-	return false
 }
