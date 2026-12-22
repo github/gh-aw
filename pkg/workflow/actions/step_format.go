@@ -2,6 +2,7 @@ package actions
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,35 @@ import (
 	"github.com/goccy/go-yaml/token"
 	"go.yaml.in/yaml/v3"
 )
+
+// FormatStepSections handles partial compiler documents where only the generated
+// step sequences are parseable. Never scan the authored trigger section.
+func FormatStepSections(content string) (string, error) {
+	header, jobs, ok := strings.Cut(content, "\njobs:\n")
+	if !ok {
+		return "", fmt.Errorf("missing generated jobs section")
+	}
+	lines := strings.Split(jobs, "\n")
+	for i := 0; i < len(lines); i++ {
+		if lines[i] != "    steps:" {
+			continue
+		}
+		end := i + 1
+		for end < len(lines) && (strings.HasPrefix(lines[end], "      ") || strings.TrimSpace(lines[end]) == "") {
+			end++
+		}
+		section := lines[i+1 : end]
+		var doc yaml.Node
+		if err := yaml.Unmarshal([]byte(strings.Join(section, "\n")+"\n"), &doc); err != nil {
+			return "", fmt.Errorf("parsing generated steps: %w", err)
+		}
+		if len(doc.Content) != 0 {
+			FormatSteps(section, doc.Content[0])
+		}
+		i = end - 1
+	}
+	return header + "\njobs:\n" + strings.Join(lines, "\n"), nil
+}
 
 // FormatSteps edits the generated block sequence in place. Move source spans,
 // not re-encoded nodes: scripts, blank lines and scanner comments are significant.
