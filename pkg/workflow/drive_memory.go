@@ -7,62 +7,81 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/goccy/go-yaml"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
 
-// Only authored uses fields inform diagnostics. They never request a grant.
-func (c *compilation) warnAuthoredDrivePermissions(jobs *JobManager, data *WorkflowData) {
+// Authored actions need their own permissions and never request a generated grant.
+func authoredDriveAccess(name string, data *WorkflowData) (PermissionLevel, error) {
 	if data.EffectiveTools().Memory.Drive == nil {
-		return
+		return "", nil
 	}
-	for name, job := range jobs.ordered {
-		var needed PermissionLevel
-		check := func(step map[string]any) {
-			uses, _ := step["uses"].(string)
-			action, _, _ := strings.Cut(uses, "@")
-			switch strings.ToLower(action) {
-			case "actions/gh-drives-preview/commit":
+	var needed PermissionLevel
+	check := func(step map[string]any) {
+		uses, _ := step["uses"].(string)
+		action, _, _ := strings.Cut(uses, "@")
+		switch strings.ToLower(action) {
+		case "actions/gh-drives-preview/commit":
+			needed = PermissionWrite
+		case "actions/gh-drives-preview/checkout":
+			if needed == "" {
+				needed = PermissionRead
+			}
+			inputs, _ := step["with"].(map[string]any)
+			if fmt.Sprint(inputs["write"]) == "true" {
 				needed = PermissionWrite
-			case "actions/gh-drives-preview/checkout":
-				if needed == "" {
-					needed = PermissionRead
-				}
-				inputs, _ := step["with"].(map[string]any)
-				if fmt.Sprint(inputs["write"]) == "true" {
-					needed = PermissionWrite
-				}
 			}
 		}
-		if name == string(constants.PreActivationJobName) {
-			for _, step := range data.Triggers.ActivationHooks.Steps {
+	}
+	if name == string(constants.AgentJobName) {
+		steps, err := data.BeforeAgentSteps()
+		if err != nil {
+			return "", err
+		}
+		for _, step := range steps {
+			check(step.Fields)
+		}
+		if data.PostSteps != "" {
+			var post map[string][]map[string]any
+			if err := yaml.Unmarshal([]byte(data.PostSteps), &post); err != nil {
+				return "", fmt.Errorf("reading post-steps for drive permissions: %w", err)
+			}
+			for _, step := range post["post-steps"] {
 				check(step)
 			}
 		}
-		config, _ := data.Jobs[name].(map[string]any)
-		for _, field := range []string{"setup-steps", "pre-steps", "steps", "post-steps"} {
-			steps, _ := config[field].([]any)
-			for _, raw := range steps {
-				step, _ := raw.(map[string]any)
-				check(step)
-			}
+		return needed, nil
+	}
+	if name == string(constants.PreActivationJobName) {
+		for _, step := range data.Triggers.ActivationHooks.Steps {
+			check(step)
 		}
-		if needed == "" {
-			continue
+	}
+	config, _ := data.Jobs[name].(map[string]any)
+	for _, field := range []string{"setup-steps", "pre-steps", "steps", "post-steps"} {
+		steps, _ := config[field].([]any)
+		for _, raw := range steps {
+			step, _ := raw.(map[string]any)
+			check(step)
 		}
-		var missing []string
-		if !job.Permissions.HasContentsReadAccess() {
-			missing = append(missing, "contents: read")
-		}
-		if level, _ := job.Permissions.Get(PermissionIdToken); level != PermissionWrite {
-			missing = append(missing, "id-token: write")
-		}
-		if level, _ := job.Permissions.Get(PermissionDrives); level != PermissionWrite && level != needed {
-			missing = append(missing, "drives: "+string(needed))
-		}
-		if len(missing) > 0 {
-			c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", name, strings.Join(missing, ", "))))
-		}
+	}
+	return needed, nil
+}
+
+func (c *compilation) warnAuthoredDrivePermissions(job *Job, needed PermissionLevel) {
+	var missing []string
+	if !job.Permissions.HasContentsReadAccess() {
+		missing = append(missing, "contents: read")
+	}
+	if level, _ := job.Permissions.Get(PermissionIdToken); level != PermissionWrite {
+		missing = append(missing, "id-token: write")
+	}
+	if level, _ := job.Permissions.Get(PermissionDrives); level != PermissionWrite && level != needed {
+		missing = append(missing, "drives: "+string(needed))
+	}
+	if len(missing) > 0 {
+		c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", job.Name, strings.Join(missing, ", "))))
 	}
 }
 

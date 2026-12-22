@@ -35,18 +35,30 @@ type storageRequirements struct {
 	durableRestore bool
 }
 
-func (jm *JobManager) ensureStoragePermissions() {
-	for _, job := range jm.ordered {
+func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
+	for name, job := range jm.ordered {
+		needed, err := authoredDriveAccess(name, data)
+		if err != nil {
+			return err
+		}
 		if job.storage.drive != "" {
+			declared, _ := job.Permissions.GetExplicit(PermissionDrives)
 			perms := job.ensurePermissions()
 			perms.Set(PermissionContents, PermissionRead)
 			perms.Set(PermissionIdToken, PermissionWrite)
-			perms.Set(PermissionDrives, job.storage.drive)
+			// A generated restore must not downgrade an explicitly authorized writer.
+			if needed != PermissionWrite || declared != PermissionWrite {
+				perms.Set(PermissionDrives, job.storage.drive)
+			}
 		}
 		if job.storage.durableRestore {
 			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
+		if needed != "" {
+			c.warnAuthoredDrivePermissions(job, needed)
+		}
 	}
+	return nil
 }
 
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
@@ -414,8 +426,9 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 
 	jobs.ensureOTLPOIDCJobPermissions()
 	c.ensureConnectorOIDCJobPermissions(jobs, data)
-	jobs.ensureStoragePermissions()
-	c.warnAuthoredDrivePermissions(jobs, data)
+	if err := c.ensureStoragePermissions(jobs, data); err != nil {
+		return err
+	}
 	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
 		return err
 	}

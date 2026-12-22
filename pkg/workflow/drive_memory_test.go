@@ -353,7 +353,10 @@ func TestAuthoredDrivePermissions(t *testing.T) {
 on: workflow_dispatch
 strict: false
 tools:
-  drive-memory: true
+  drive-memory:
+    restore-only: true
+post-steps:
+  - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
 jobs:
   reader:
     runs-on: ubuntu-latest
@@ -363,6 +366,7 @@ jobs:
       - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
   writer:
     runs-on: ubuntu-latest
+    restore-memory: true
     permissions:
       contents: read
       id-token: write
@@ -384,6 +388,8 @@ Use drive memory.
 	assert.Contains(t, diagnostics.String(), `Job "reader" uses a drive action directly. Declare the missing permissions: id-token: write, drives: read.`)
 	assert.NotContains(t, diagnostics.String(), `Job "writer"`)
 	assert.Contains(t, extractJobSection(string(lock), "writer"), "drives: write")
+	assert.Contains(t, extractJobSection(string(lock), "agent"), "drives: read")
+	assert.Contains(t, diagnostics.String(), `Job "agent" uses a drive action directly. Declare the missing permissions: drives: write.`)
 }
 
 func TestCompileDriveMemoryWorkflow(t *testing.T) {
@@ -515,10 +521,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
-	jobs := NewJobManager()
-	require.NoError(t, jobs.AddJob(job))
-	jobs.ensureStoragePermissions()
-	assert.Contains(t, job.Permissions.RenderToYAML(), "drives: write")
+	assert.Equal(t, PermissionWrite, job.storage.drive)
 	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)
 
