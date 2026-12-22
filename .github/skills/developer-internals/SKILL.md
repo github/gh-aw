@@ -28,7 +28,8 @@ To run JavaScript from Go, use `pkg/nodejs`; never execute or look up `node` els
 
 ## Validation Architecture
 
-The validation system ensures workflow configurations are correct, secure, and compatible with GitHub Actions before compilation.
+Follow the [compiler rules](../../../DEVGUIDE.md#1-where-compiler-behavior-belongs).
+Check each input when it is ready. Don't use validation to fill in defaults.
 
 ### Architecture Overview
 
@@ -44,34 +45,14 @@ graph LR
     V --> Y[Generated YAML checks]
 ```
 
-### Centralized Validation
+### Workflow checks
 
-**Location:** `pkg/workflow/validation.go` (core compile-time checks)
+Use [validation.go](../../../pkg/workflow/validation.go) as an index, not a home for new checks.
 
 After imports and job hooks merge, use `WorkflowData.AgentJobSteps()` for
 agent-job checks, including nested parallel steps. Use `AgentStepSections()`
 for declaration checks or section-specific policies. Explain any exclusions
 at the caller rather than adding policy to the reader.
-
-**Purpose:** General-purpose validation that applies across the entire workflow system
-
-**Key Functions:**
-- `validateExpressionSizes()` - Ensures GitHub Actions expression size limits
-- `validateContainerImages()` - Verifies Docker images exist and are accessible
-- `validateRuntimePackages()` - Validates runtime package dependencies
-- `validateGitHubActionsSchema()` - Validates against GitHub Actions YAML schema
-- `validateNoDuplicateCacheIDs()` - Ensures unique cache identifiers
-- `validateSecretReferences()` - Validates secret reference syntax
-- `validateRepositoryFeatures()` - Checks repository capabilities
-- `validateHTTPTransportSupport()` - Validates HTTP transport configuration
-- `validateWorkflowRunBranches()` - Validates workflow run branch configuration
-
-**When to add validation here:**
-- Cross-cutting concerns that span multiple domains
-- Core workflow integrity checks
-- GitHub Actions compatibility validation
-- General schema and configuration validation
-- Repository-level feature detection
 
 ### Domain-Specific Validation
 
@@ -82,21 +63,17 @@ checks live in `pkg/workflow/`:
 
 **Files:** `pkg/workflow/strict_mode_validation.go` and the `strict_mode_*.go` validators
 
-Enforces security and safety constraints in strict mode:
-- `validateStrictPermissions()` - Refuses write permissions
-- `validateStrictNetwork()` - Requires explicit network configuration
-- `validateStrictMCPNetwork()` - Requires network config on custom MCP servers
-- `validateStrictBashTools()` - Refuses bash wildcard tools
+Keep strict permissions, network and tool checks with their respective validators.
 
 #### Python Package Validation
 
-**File:** `pkg/workflow/pip.go`
+**File:** `pkg/workflow/pip_validation.go`
 
 Validates Python package availability on PyPI.
 
 #### NPM Package Validation
 
-**File:** `pkg/workflow/npm.go`
+**File:** `pkg/workflow/npm_validation.go`
 
 Validates NPX package availability on npm registry.
 
@@ -108,90 +85,10 @@ This file enforces the workflow-specific expression allowlist and suggests corre
 
 For scanning only, `IsExpression` in `pkg/workflow/conditions/expression_patterns.go` calls `IsWholeExpression` in `pkg/workflow/actionslanguageservice/template.go`. It checks whether one interpolation spans the entire value without validating the expression inside.
 
-### Validation Decision Tree
+### Progressive Validation
 
-```mermaid
-graph TD
-    A[New Validation Requirement] --> K{Only one optional feature?}
-    K -->|Yes| L[Validate in its slice]
-    K -->|No| B{Security or strict mode?}
-    B -->|Yes| C[strict_mode_validation.go]
-    B -->|No| D{Only applies to one domain?}
-    D -->|Yes| E{Domain-specific file exists?}
-    E -->|Yes| F[Add to domain file]
-    E -->|No| G[Create new domain file]
-    D -->|No| H{Cross-cutting concern?}
-    H -->|Yes| I[validation.go]
-    H -->|No| J{Validates external resources?}
-    J -->|Yes| M[Domain-specific file]
-    J -->|No| I
-```
-
-### Validation Patterns
-
-#### Allowlist Validation
-
-Used for security-sensitive validation with limited set of valid options:
-
-```go
-func validateExpressionSafety(content string) error {
-    matches := expressionRegex.FindAllStringSubmatch(content, -1)
-    var unauthorizedExpressions []string
-
-    for _, match := range matches {
-        expression := strings.TrimSpace(match[1])
-        if !isAllowed(expression) {
-            unauthorizedExpressions = append(unauthorizedExpressions, expression)
-        }
-    }
-
-    if len(unauthorizedExpressions) > 0 {
-        return fmt.Errorf("unauthorized expressions: %v", unauthorizedExpressions)
-    }
-    return nil
-}
-```
-
-#### External Resource Validation
-
-Used for validating external dependencies:
-
-```go
-func validateDockerImage(image string, verbose bool) error {
-    cmd := exec.Command("docker", "inspect", image)
-    output, err := cmd.CombinedOutput()
-
-    if err != nil {
-        pullCmd := exec.Command("docker", "pull", image)
-        if pullErr := pullCmd.Run(); pullErr != nil {
-            return fmt.Errorf("docker image not found: %s", image)
-        }
-    }
-    return nil
-}
-```
-
-#### Schema Validation
-
-Used for configuration file validation:
-
-```go
-func (c *Compiler) validateGitHubActionsSchema(yamlContent string) error {
-    schema := loadGitHubActionsSchema()
-
-    var data interface{}
-    if err := yaml.Unmarshal([]byte(yamlContent), &data); err != nil {
-        return err
-    }
-
-    if err := schema.Validate(data); err != nil {
-        return fmt.Errorf("schema validation failed: %w", err)
-    }
-    return nil
-}
-```
-
-#### Progressive Validation
+Use [schema_validation.go](../../../pkg/workflow/schema_validation.go) for
+generated GitHub Actions YAML checks.
 
 Apply checks to decoded settings in sequence, returning the first error.
 Decode each section once in its owning decoder, return errors on undecodable

@@ -444,6 +444,9 @@ warm inner loop.
 
 ## 🏗️ Project Structure
 
+Changing the compiler? Start with [where compiler behavior belongs](DEVGUIDE.md#1-where-compiler-behavior-belongs)
+for examples of building steps, resolving settings, reporting warnings and choosing helper inputs.
+
 This structure is useful context when writing your agentic plan, so the core team's agent can navigate the codebase effectively:
 
 ```text
