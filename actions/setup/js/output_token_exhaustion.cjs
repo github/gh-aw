@@ -147,7 +147,7 @@ function detectOutputTokenExhaustion(events) {
         turnAwaitingUsage = true;
       }
       if (callId && !claimed) evidenceCallId ??= callId;
-      if (typeof data.content === "string") content += data.content;
+      if (!content && typeof data.content === "string" && data.content.trim()) content = data.content;
       if (Array.isArray(data.toolRequests) && data.toolRequests.length) toolStarted = true;
     } else if (event.type === "tool.execution_start" && isTopLevel(event)) {
       toolStarted = true;

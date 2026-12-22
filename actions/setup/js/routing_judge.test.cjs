@@ -226,14 +226,25 @@ it("recognizes a truncated final answer beyond the displayed tail", async () => 
     [
       { type: "assistant.usage", data: { apiCallId: "a", model: "m", outputTokens: 300, finishReason: "length", numToolCalls: 0 } },
       { type: "assistant.message", data: { apiCallId: "a", content: "partial" } },
-      ...Array(16).fill({ type: "session.info", data: {} }),
+      ...Array(256).fill({ type: "session.info", data: { message: "x".repeat(1024) } }),
     ]
       .map(event => JSON.stringify(event))
       .join("\n")
   );
   await main();
+  expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-session.jsonl", "utf8");
   expect(fetch).not.toHaveBeenCalled();
   expect(rows()[0]).toMatchObject({ answer: "NO" });
+});
+
+it("does not infer zero CLI attempts from a lone MCP counter", async () => {
+  stage("agent_output.json", {
+    collectorFailureCause: "missing_terminal_safe_output",
+    items: [{ type: "report_incomplete", details: "Failure classification: missing_terminal_safe_output\nSafe-output MCP calls observed: 0" }],
+    errors: [],
+  });
+  await main();
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it.each([

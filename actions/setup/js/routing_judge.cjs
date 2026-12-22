@@ -9,7 +9,7 @@ const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
-const { iterateJsonl } = require("./jsonl_helpers.cjs");
+const { iterateJsonl, readJsonlFile } = require("./jsonl_helpers.cjs");
 const { isModelRoutingRecord, validateModelIdentifier } = require("./model_attribution.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
@@ -229,7 +229,9 @@ function readSessionTail() {
   let malformed = false;
   let attempted = false;
   function* sessionEvents() {
-    for (const event of iterateJsonl(readAgentFile("agent-session.jsonl"), { onError: () => (malformed = true) })) {
+    const file = "/tmp/gh-aw/agent-session.jsonl";
+    if (!fs.existsSync(file)) return;
+    for (const event of readJsonlFile(file, { onError: () => (malformed = true) })) {
       if (typeof event?.type !== "string" || REASONING_TYPES.has(event.type)) continue;
       if (event.type === "tool.execution_start" && event.data?.mcpServerName === "safeoutputs") attempted = true;
       events.push(event);
@@ -307,7 +309,7 @@ function noSubmissionAttempt(items) {
   const details = items[0].details;
   if (typeof details !== "string") return false;
   const calls = details.match(/^Safe-output (?:CLI|MCP) calls observed: .*$/gm);
-  return Boolean(calls?.length && calls.every(line => /^Safe-output (?:CLI|MCP) calls observed: 0$/.test(line)));
+  return calls?.length === 2 && calls.includes("Safe-output CLI calls observed: 0") && calls.includes("Safe-output MCP calls observed: 0");
 }
 
 async function buildQuestion() {
