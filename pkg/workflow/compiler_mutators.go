@@ -258,10 +258,12 @@ func (c *compilerInputs) newActionReferences(evidence *pinEvidence) actionRefere
 }
 
 func (c *compilation) references() actionReferences {
-	// Standalone step builders have no compile attempt and may load the cache
-	// lazily. A full compile binds its settings once in beginCompilation.
+	// Standalone builders without a supplied resolver must not start making
+	// GitHub requests. Full compiles bind their resolver in beginCompilation.
 	if c.refs.ctx == nil {
-		c.ensureSharedActionCacheAndResolver()
+		if c.actionResolver == nil {
+			c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
+		}
 		return c.newActionReferences(c.compileState.pins)
 	}
 	return c.refs
