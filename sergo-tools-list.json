@@ -1,5 +1,6 @@
 {
-  "last_updated": "2026-12-21T00:00:00Z",
+  "last_updated": "2026-12-22T00:00:00Z",
+  "tool_change_R164": "STABLE 24 tools (serena --help names match snapshot), activate_project OK (go/typescript/bash), find_referencing_symbols OK. Standalone git commands OK; compound Bash DENIED. make fmt OK; make test-unit exit 0 for pkg/cli and pkg/workflow (sampled unrelated). Direct go test and Monitor DENIED. Read/Grep/Write/Edit OK.",
   "tool_change_R163": "STABLE 24 tools (serena --help list, names match snapshot), activate_project OK (go/typescript/bash), find_referencing_symbols OK. Standalone git status/diff/checkout/add/commit OK; compound git && chains DENIED. make fmt OK; make test-unit exit 0 (sampled 5 unrelated access-log tests, new tests compiled not executed). Direct go test DENIED. Read/Grep/Write/Edit OK.",
   "tool_change_R162": "STABLE 24 tools (serena --help exact match), activate_project OK (go/typescript/bash). make fmt PASS; make test-unit exit 0 (sampled unrelated access-log tests). Denied: direct go test, TEST_UNIT_RUN_FULL=1 make test-unit, make test-unit-all, git diff, compound Bash, python3 -I. Read/Grep/Write/Edit OK.",
   "tool_change_R161": "STABLE 24 tools (serena --help), activate_project OK (go/typescript/bash). make fmt OK; make test-unit OK; compound make/redirect and direct go test DENIED.",
