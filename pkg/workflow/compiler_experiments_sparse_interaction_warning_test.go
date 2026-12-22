@@ -71,7 +71,7 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 			require.NoError(t, err, "should create stderr capture pipe")
 			os.Stderr = w
 
-			validateErr := compiler.validateToolConfiguration(compiler.engineBinding, tt.workflowData, "test.md", &Permissions{})
+			validateErr := compiler.standaloneSteps().validateToolConfiguration(compiler.engineBinding, tt.workflowData, "test.md", &Permissions{})
 
 			require.NoError(t, w.Close(), "should close stderr capture writer")
 			os.Stderr = oldStderr

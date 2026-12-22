@@ -432,17 +432,10 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 
 			for _, key := range withKeys {
 				value := job.With[key]
-				// Format the value based on its type
-				switch v := value.(type) {
-				case string:
-					fmt.Fprintf(b, "      %s: %s\n", key, v) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-				case int, int64, float64:
-					fmt.Fprintf(b, "      %s: %v\n", key, v) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-				case bool:
-					fmt.Fprintf(b, "      %s: %t\n", key, v) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-				default:
-					fmt.Fprintf(b, "      %s: %v\n", key, v) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+				if text, ok := value.(string); ok {
+					value = authorYAMLString(text)
 				}
+				fmt.Fprintf(b, "      %s: %v\n", key, value) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			}
 		}
 

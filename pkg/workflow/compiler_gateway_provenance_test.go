@@ -235,7 +235,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			compiler := withTestJobs(newWebhookCompiler())
-			compiler.actionMode = mode
+			compiler.settings.actionMode = mode
 
 			data := &WorkflowData{
 				DisplayName: "configured",
@@ -247,7 +247,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engines, compiler.jobManager, data))
 			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)

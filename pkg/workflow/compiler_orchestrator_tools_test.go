@@ -1043,7 +1043,7 @@ func TestWarnDeprecatedFrontmatterFields_ToolsGrep(t *testing.T) {
 	})
 
 	assert.Contains(t, stderr, "grep", "warning should mention grep")
-	assert.Equal(t, 1, compiler.warningCount, "warning count should be incremented")
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount, "warning count should be incremented")
 }
 
 // TestWarnDeprecatedFrontmatterFields_NoDeprecatedFields verifies that no
@@ -1059,7 +1059,7 @@ func TestWarnDeprecatedFrontmatterFields_NoDeprecatedFields(t *testing.T) {
 	})
 
 	assert.Empty(t, strings.TrimSpace(stderr), "no warning should be emitted for non-deprecated fields")
-	assert.Equal(t, 0, compiler.warningCount)
+	assert.Equal(t, 0, compiler.BatchReport().WarningCount)
 }
 
 // TestWarnDeprecatedFrontmatterFields_MessagePriority verifies that
@@ -1097,7 +1097,7 @@ func TestWarnDeprecatedFrontmatterFields_ToolsGitHubRepos(t *testing.T) {
 	})
 
 	assert.Contains(t, stderr, "allowed-repos", "warning should mention the replacement field")
-	assert.Equal(t, 1, compiler.warningCount)
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 }
 
 // TestWarnDeprecatedFrontmatterFields_MultipleFields verifies that multiple
@@ -1116,7 +1116,7 @@ func TestWarnDeprecatedFrontmatterFields_MultipleFields(t *testing.T) {
 
 	assert.Contains(t, stderr, "grep", "warning should mention grep")
 	assert.Contains(t, stderr, "serena", "warning should mention serena")
-	assert.Equal(t, 2, compiler.warningCount, "one warning per deprecated field")
+	assert.Equal(t, 2, compiler.BatchReport().WarningCount, "one warning per deprecated field")
 }
 
 // TestWarnDeprecatedFrontmatterFields_SafeOutputsDeprecatedAliases verifies that
@@ -1135,7 +1135,7 @@ func TestWarnDeprecatedFrontmatterFields_SafeOutputsDeprecatedAliases(t *testing
 	})
 
 	assert.Contains(t, stderr, "required-title-prefix", "warning should mention required-title-prefix replacement")
-	assert.Equal(t, 1, compiler.warningCount, "one warning for the deprecated alias")
+	assert.Equal(t, 1, compiler.BatchReport().WarningCount, "one warning for the deprecated alias")
 }
 
 func TestEnforceMCPProxyTools(t *testing.T) {

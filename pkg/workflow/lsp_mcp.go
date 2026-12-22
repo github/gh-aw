@@ -257,7 +257,7 @@ func buildLSPAgentSteps(data *WorkflowData) agentStepSlots {
 	}
 }
 
-func (c *compilerInputs) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
+func (c *compilation) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
 	if !data.EffectiveTools().LSP.MCPEnabled() {
 		return nil
 	}

@@ -180,7 +180,7 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 
 func TestImportedDetectorProxyBudget(t *testing.T) {
 	c := newJobBuilderCompiler()
-	require.NoError(t, c.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","step-name":"Run fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"/* does not consume GH_AW_MAX_TURNS */"}}`))
+	require.NoError(t, c.engines.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","step-name":"Run fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"/* does not consume GH_AW_MAX_TURNS */"}}`))
 	three, zero := 3, 0
 	for _, tt := range []struct {
 		name        string
@@ -280,7 +280,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := compiler.buildExternalDetectorPathSetup(bundledDetectorSetup(tt.data, tt.engineID), tt.engineID)
+			got := compiler.standaloneSteps().buildExternalDetectorPathSetup(bundledDetectorSetup(tt.data, tt.engineID), tt.engineID)
 			if hasHostSetup := strings.Contains(got.hostSetup, "GH_AW_COPILOT_SRC"); hasHostSetup != tt.wantHostSetup {
 				t.Errorf("host setup presence = %v, want %v; setup:\n%s", hasHostSetup, tt.wantHostSetup, got.hostSetup)
 			}
@@ -519,7 +519,7 @@ func TestBuildInstallAWFForExternalDetectorStepUsesRootless(t *testing.T) {
 		},
 	}
 
-	lines := compiler.buildInstallAWFForExternalDetectorStep(data)
+	lines := compiler.standaloneSteps().buildInstallAWFForExternalDetectorStep(data)
 	if len(lines) == 0 {
 		t.Fatal("expected non-empty AWF install step")
 	}

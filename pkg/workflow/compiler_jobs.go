@@ -20,7 +20,7 @@ var compilerJobsLog = logger.New("workflow:compiler_jobs")
 // These functions are responsible for constructing the various jobs that make up
 // a compiled agentic workflow, including activation, main, safe outputs, and custom jobs.
 
-func (c *compilerInputs) isActivationJobNeeded() bool {
+func (c *compilation) isActivationJobNeeded() bool {
 	// Activation job is always needed to perform the timestamp check
 	// It also handles:
 	// 1. Command is configured (for team member checking)
@@ -70,7 +70,7 @@ func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowDat
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
 // Returns true if the condition contains "needs.<customJobName>." patterns, which includes
 // both outputs (needs.job.outputs.*) and results (needs.job.result).
-func (c *compilerInputs) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
+func (c *compilation) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
 	compilerJobsLog.Printf("Checking if condition references custom job outputs: custom_job_count=%d", len(customJobs))
 	if condition == "" || customJobs == nil {
 		return false
@@ -150,7 +150,7 @@ func getJobsDependingOnAgent(jobs map[string]any) map[string]struct{} {
 // getCustomJobsDependingOnPreActivation returns custom job names that explicitly depend on pre_activation
 // but NOT on activation. These jobs run after pre_activation but before activation, and activation
 // should depend on them. Jobs that also depend on activation cannot run before activation.
-func (c *compilerInputs) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
+func (c *compilation) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
 	compilerJobsLog.Printf("Finding custom jobs depending on pre_activation: total_custom_jobs=%d", len(customJobs))
 	deps := sliceutil.FilterMapKeys(customJobs, func(jobName string, jobConfig any) bool {
 		if configMap, ok := jobConfig.(map[string]any); ok {
@@ -193,7 +193,7 @@ func getReferencedCustomJobs(content string, customJobs map[string]any) []string
 //
 // Only jobs with NO explicit needs are returned - jobs that explicitly depend on activation/pre_activation/etc.
 // are excluded because they either already run before activation or cannot run before it.
-func (c *compilerInputs) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
+func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -794,7 +794,7 @@ func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 
 // extractJobsFromFrontmatter extracts job configuration from frontmatter
 // This now uses the structured extraction helper for consistency
-func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
+func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "jobs")
 }
 
@@ -810,7 +810,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 //     such as a target-repo checkout are still generated)
 //
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
-func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
+func (c *compilation) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
 	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")

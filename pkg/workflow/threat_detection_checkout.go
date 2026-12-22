@@ -45,7 +45,7 @@ func needsDetectionCheckoutState(data *WorkflowData) bool {
 
 // Capture the prepared checkout before agent execution. Job outputs preserve the
 // captured SHAs independently of the agent's writable workspace and artifacts.
-func (c *compilerInputs) captureCheckoutStateStep(checkouts []detectionCheckout) string {
+func (c *compilation) captureCheckoutStateStep(checkouts []detectionCheckout) string {
 	var env strings.Builder
 	count := 0
 	add := func(key, repository, checkoutPath, dynamic string) {
@@ -158,7 +158,7 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
-func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
+func (c *compilation) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string, present replayGate) []string {
 	if !checkout.eventDefault {
 		entry.Repository = "${{ " + snapshot + "[0].repository }}"
 		entry.Path = "${{ " + snapshot + "[0].path }}"

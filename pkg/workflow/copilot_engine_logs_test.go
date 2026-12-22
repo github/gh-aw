@@ -141,12 +141,12 @@ This workflow tests that Copilot log parsing uses the correct log file path.
 	lockStr := string(lockContent)
 
 	// Verify that the log parsing step uses /tmp/gh-aw/sandbox/agent/logs/ instead of agent-stdio.log
-	if !strings.Contains(lockStr, "GH_AW_AGENT_OUTPUT: /tmp/gh-aw/sandbox/agent/logs/") {
+	if !strings.Contains(lockStr, `GH_AW_AGENT_OUTPUT: "/tmp/gh-aw/sandbox/agent/logs/"`) {
 		t.Error("Expected GH_AW_AGENT_OUTPUT to be set to '/tmp/gh-aw/sandbox/agent/logs/' for Copilot engine")
 	}
 
 	// Verify that it's NOT using the agent-stdio.log path for parsing
-	if strings.Contains(lockStr, "GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log") {
+	if strings.Contains(lockStr, `GH_AW_AGENT_OUTPUT: "/tmp/gh-aw/agent-stdio.log"`) {
 		t.Error("Expected GH_AW_AGENT_OUTPUT to NOT use '/tmp/gh-aw/agent-stdio.log' for Copilot engine")
 	}
 

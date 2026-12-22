@@ -158,12 +158,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
-          safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -171,6 +165,12 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.pre_activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.pre_activation.outputs.setup-parent-span-id || needs.pre_activation.outputs.setup-span-id }}
+          safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
       - name: Check workflow admission
         id: admission
         if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''
@@ -192,9 +192,9 @@ jobs:
         id: restore-experiment-state
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_EXPERIMENT_STATE_FILE: /tmp/gh-aw/experiments/state.jsonl
-          GH_AW_EXPERIMENT_STATE_DIR: /tmp/gh-aw/experiments
-          GH_AW_EXPERIMENT_BRANCH: experiments/awfailureinvestigator
+          GH_AW_EXPERIMENT_STATE_FILE: "/tmp/gh-aw/experiments/state.jsonl"
+          GH_AW_EXPERIMENT_STATE_DIR: "/tmp/gh-aw/experiments"
+          GH_AW_EXPERIMENT_BRANCH: "experiments/awfailureinvestigator"
         with:
           script: |
             const path = require('path');
@@ -208,9 +208,9 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_EXPERIMENT_SPEC: '{"tone_variant":{"variants":["clinical","assertive","narrative"],"description":"Tests whether report tone (clinical/assertive/narrative) affects output efficiency and engineer engagement on failure investigation issues","hypothesis":"H0: no change in output_length_chars across tone variants. H1: assertive tone produces shorter, more actionable outputs than clinical or narrative, with equivalent or better sub-issue quality.","metric":"output_length_chars","secondary_metrics":["issue_creation_rate","sub_issue_link_count","run_duration_seconds"],"guardrail_metrics":[{"name":"run_success_rate","threshold":"\u003e=0.85"}],"min_samples":50,"weight":[34,33,33],"issue":36105,"start_date":"2026-05-31","analysis_type":"mann_whitney","tags":["tone","output-quality","triage"]}}'
-          GH_AW_EXPERIMENT_STATE_FILE: /tmp/gh-aw/experiments/state.jsonl
-          GH_AW_EXPERIMENT_STATE_DIR: /tmp/gh-aw/experiments
-          GH_AW_HARNESS_VERSION: a28af3135ae1b4e0c901312035dbe7c285f7a800a36b3f60df60e4a9fabf76ac:219a8a472294bf23ff6924c0059a80c535b53bdc8607f5947d57287d925320ac
+          GH_AW_EXPERIMENT_STATE_FILE: "/tmp/gh-aw/experiments/state.jsonl"
+          GH_AW_EXPERIMENT_STATE_DIR: "/tmp/gh-aw/experiments"
+          GH_AW_HARNESS_VERSION: "a28af3135ae1b4e0c901312035dbe7c285f7a800a36b3f60df60e4a9fabf76ac:219a8a472294bf23ff6924c0059a80c535b53bdc8607f5947d57287d925320ac"
         with:
           script: |
             const path = require('path');
@@ -229,6 +229,7 @@ jobs:
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '30' }}
       - name: Generate agentic run info
         id: generate_aw_info
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_INFO_MARKDOWN_METADATA: '{"version":2,"records":[{"sha256":"720564ab94d27c73e3f99792b0ae6bccfc0c97b3863eda522e90c6c92da63a7f","kind":"artifact","value":{"model":"small"}},{"sha256":"cdb39f3af620605d03b401603572f959f8f1c9222f5826827a204c0f70865254","kind":"artifact","value":{"model":"small"}},{"sha256":"f216b6febffbd7c7a37d5163c7b245f1c371c6e96cbe9561dedc358f55191ff7","kind":"artifact","value":{"model":"small"}}]}'
           GH_AW_INFO_ENGINE_ID: "claude"
@@ -253,7 +254,6 @@ jobs:
           GH_AW_INFO_FRONTMATTER_EMOJI: "🔍"
           GH_AW_COMPILED_STRICT: "true"
           GH_AW_INFO_SUB_AGENT_MODELS: "[{\"model\":\"small\",\"name\":\"failure-classifier\",\"patterns\":[\"anthropic/*haiku*\"]},{\"model\":\"small\",\"name\":\"issue-matcher\",\"patterns\":[\"anthropic/*haiku*\"]},{\"model\":\"small\",\"name\":\"cluster-evidence-extractor\",\"patterns\":[\"anthropic/*haiku*\"]}]"
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -264,7 +264,7 @@ jobs:
             await main(core, context);
       - name: Restore daily AIC scan observations
         id: restore-daily-aic-cache-fallback
-        if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
+        if: env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_HAS_SLASH_COMMAND: "false"
@@ -280,7 +280,7 @@ jobs:
             await main();
       - name: Check daily workflow token guardrail
         id: daily-ai-credits-workflow-guardrail
-        if: ${{ env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
+        if: env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
@@ -313,16 +313,16 @@ jobs:
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '3' }}
       - name: Validate ANTHROPIC_API_KEY secret
         id: validate-secret
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" ANTHROPIC_API_KEY 'Claude Code' https://github.github.com/gh-aw/reference/engines/#anthropic-claude-code
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/validate_multi_secret.sh" ANTHROPIC_API_KEY 'Claude Code' https://github.github.com/gh-aw/reference/engines/#anthropic-claude-code
       - name: Check for OAuth tokens
         id: check-oauth-tokens
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/check_oauth_tokens.sh"
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
           GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/check_oauth_tokens.sh"
       - name: Checkout base repository snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -340,7 +340,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_FILE: "aw-failure-investigator.lock.yml"
-          GH_AW_CONTEXT_WORKFLOW_REF: "${{ github.workflow_ref }}"
+          GH_AW_CONTEXT_WORKFLOW_REF: ${{ github.workflow_ref }}
         with:
           script: |
             const path = require('path');
@@ -350,18 +350,11 @@ jobs:
             const { main } = require(path.join(actionsDir, 'check_workflow_timestamp_api.cjs'));
             await main();
       - name: Log runtime features
-        if: ${{ contains(toJSON(vars), '"GH_AW_RUNTIME_FEATURES":') }}
+        if: contains(toJSON(vars), '"GH_AW_RUNTIME_FEATURES":')
         run: bash "${RUNNER_TEMP}/gh-aw/actions/log_runtime_features_summary.sh"
       - name: Create prompt with built-in context
         id: create-system-prompt
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          github-token: no-authentication
-          script: |
-            const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
-            setupPromptGlobals(core, context);
-            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
-            await main(core);
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_EXPERIMENTS_TONE_VARIANT: ${{ steps.pick-experiment.outputs.tone_variant }}
@@ -395,28 +388,28 @@ jobs:
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           GH_AW_SYSTEM_PROMPT_COMMENT_ID: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').comment_id }}
           GH_AW_SYSTEM_PROMPT_FEATURES: "{\"checkouts\":null,\"comment-memory\":false,\"connectors\":false,\"dispatch-item-number\":false,\"enclave-repositories\":null,\"firewall\":true,\"github\":true,\"github-cli\":false,\"github-proxy\":false,\"mcp-cli\":[\"agenticworkflows\",\"safeoutputs\"],\"playwright\":false,\"playwright-cli\":false,\"pr-checkout\":false,\"repo-memory-ledger\":false,\"safe-outputs\":{\"auto-create-issue\":false,\"continuation-route\":\"\",\"create-pull-request\":false,\"push-to-pull-request-branch\":false,\"shared-budgets\":{},\"steer\":false,\"tools\":{\"close_issue\":100,\"create_issue\":2,\"link_sub_issue\":10,\"noop\":2,\"report_incomplete\":null,\"report_missing_data\":null,\"report_missing_tool\":null,\"update_issue\":10}},\"safe-outputs-cli\":true,\"webhook\":false,\"xpia\":true}"
-          GH_AW_SYSTEM_PROMPT_ISOLATION: awf-docker-files
+          GH_AW_SYSTEM_PROMPT_ISOLATION: "awf-docker-files"
           GH_AW_SYSTEM_PROMPT_ISSUE_STATUS: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').issue_status != null }}
           GH_AW_SYSTEM_PROMPT_ITEM_NUMBER: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_number }}
           GH_AW_SYSTEM_PROMPT_ITEM_TYPE: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').item_type }}
-          GH_AW_SYSTEM_PROMPT_MODE: lazy
+          GH_AW_SYSTEM_PROMPT_MODE: "lazy"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Interpolate variables and render templates
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: no-authentication
           script: |
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
-            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"experiments.tone_variant":"GH_AW_EXPERIMENTS_TONE_VARIANT","experiments.tone_variant == 'assertive'":"GH_AW_EXPR_FD05C7EA","experiments.tone_variant == 'narrative'":"GH_AW_EXPR_DA9B441A","github.repository":"GH_AW_GITHUB_REPOSITORY","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"}, systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true' });
+            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/create_prompt.cjs');
+            await main(core);
+      - name: Interpolate variables and render templates
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
-          GH_AW_ENGINE_ID: claude
+          GH_AW_ENGINE_ID: "claude"
           GH_AW_EXPERIMENTS_TONE_VARIANT: ${{ steps.pick-experiment.outputs.tone_variant }}
           GH_AW_EXPR_DA9B441A: ${{ steps.pick-experiment.outputs.tone_variant == 'narrative' }}
           GH_AW_EXPR_FD05C7EA: ${{ steps.pick-experiment.outputs.tone_variant == 'assertive' }}
@@ -429,10 +422,10 @@ jobs:
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_EXPERIMENTS_TONE_VARIANT\",\"GH_AW_EXPR_DA9B441A\",\"GH_AW_EXPR_FD05C7EA\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\",\"GH_AW_SYSTEM_PROMPT_MODE\",\"GH_AW_SYSTEM_PROMPT_OPT_IN\"]"
-          GH_AW_SKILL_DIR: .claude/skills
-          GH_AW_SKILL_EXT: /SKILL.md
-          GH_AW_SUB_AGENT_DIR: .claude/agents
-          GH_AW_SUB_AGENT_EXT: .md
+          GH_AW_SKILL_DIR: ".claude/skills"
+          GH_AW_SKILL_EXT: "/SKILL.md"
+          GH_AW_SUB_AGENT_DIR: ".claude/agents"
+          GH_AW_SUB_AGENT_EXT: ".md"
           GH_AW_SYSTEM_PROMPT_MODE: ${{ steps.create-system-prompt.outputs.mode }}
           GH_AW_SYSTEM_PROMPT_OPT_IN: "true"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
@@ -440,27 +433,15 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Substitute placeholders
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: no-authentication
           script: |
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
-
-            const substitutePlaceholders = require(process.env.GH_AW_ACTIONS_DIR + '/substitute_placeholders.cjs');
-
-            // Call the substitution function
-            return await substitutePlaceholders({
-              file: process.env.GH_AW_PROMPT,
-              substitutions: {
-                GH_AW_EXPERIMENTS_TONE_VARIANT: process.env.GH_AW_EXPERIMENTS_TONE_VARIANT,
-                GH_AW_EXPR_DA9B441A: process.env.GH_AW_EXPR_DA9B441A,
-                GH_AW_EXPR_FD05C7EA: process.env.GH_AW_EXPR_FD05C7EA,
-                GH_AW_GITHUB_REPOSITORY: process.env.GH_AW_GITHUB_REPOSITORY,
-                GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
-              }
-            });
+            const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
+            await main({ authorExpressions: {"experiments.tone_variant":"GH_AW_EXPERIMENTS_TONE_VARIANT","experiments.tone_variant == 'assertive'":"GH_AW_EXPR_FD05C7EA","experiments.tone_variant == 'narrative'":"GH_AW_EXPR_DA9B441A","github.repository":"GH_AW_GITHUB_REPOSITORY","needs.pre_activation.outputs.activated":"GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED"}, systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true' });
+      - name: Substitute placeholders
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_EXPERIMENTS_TONE_VARIANT: ${{ steps.pick-experiment.outputs.tone_variant }}
@@ -480,9 +461,41 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
+        with:
+          github-token: no-authentication
+          script: |
+            const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
+            setupPromptGlobals(core, context);
+
+            const substitutePlaceholders = require(process.env.GH_AW_ACTIONS_DIR + '/substitute_placeholders.cjs');
+
+            // Call the substitution function
+            return await substitutePlaceholders({
+              file: process.env.GH_AW_PROMPT,
+              substitutions: {
+                GH_AW_EXPERIMENTS_TONE_VARIANT: process.env.GH_AW_EXPERIMENTS_TONE_VARIANT,
+                GH_AW_EXPR_DA9B441A: process.env.GH_AW_EXPR_DA9B441A,
+                GH_AW_EXPR_FD05C7EA: process.env.GH_AW_EXPR_FD05C7EA,
+                GH_AW_GITHUB_REPOSITORY: process.env.GH_AW_GITHUB_REPOSITORY,
+                GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED: process.env.GH_AW_NEEDS_PRE_ACTIVATION_OUTPUTS_ACTIVATED
+              }
+            });
       - name: Validate prompt placeholders
+        env:
+          GH_AW_OTEL_METRICS: ""
+          GH_AW_OTLP_ALL_HEADERS: ""
+          GH_AW_OTLP_ENDPOINTS: ""
+          GH_AW_OTLP_LOGS_ENABLED: ""
+          GH_AW_OTLP_LOGS_MAX_BYTES: ""
+          GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
+          OTEL_EXPORTER_OTLP_ENDPOINT: ""
+          OTEL_EXPORTER_OTLP_HEADERS: ""
+          OTEL_EXPORTER_OTLP_PROTOCOL: ""
+          OTEL_RESOURCE_ATTRIBUTES: ""
+          OTEL_SERVICE_NAME: ""
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/validate_prompt_placeholders.sh"
+      - name: Print prompt
         env:
           GH_AW_OTEL_METRICS: ""
           GH_AW_OTLP_ALL_HEADERS: ""
@@ -495,28 +508,15 @@ jobs:
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
           OTEL_RESOURCE_ATTRIBUTES: ""
           OTEL_SERVICE_NAME: ""
-      - name: Print prompt
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/print_prompt_summary.sh"
-        env:
-          GH_AW_OTEL_METRICS: ""
-          GH_AW_OTLP_ALL_HEADERS: ""
-          GH_AW_OTLP_ENDPOINTS: ""
-          GH_AW_OTLP_LOGS_ENABLED: ""
-          GH_AW_OTLP_LOGS_MAX_BYTES: ""
-          GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          OTEL_EXPORTER_OTLP_ENDPOINT: ""
-          OTEL_EXPORTER_OTLP_HEADERS: ""
-          OTEL_EXPORTER_OTLP_PROTOCOL: ""
-          OTEL_RESOURCE_ATTRIBUTES: ""
-          OTEL_SERVICE_NAME: ""
       - name: Inventory installed skills
         if: (success() || failure()) && steps.setup.outcome == 'success'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_SKILL_DIR: ".claude/skills"
-          GH_AW_SYSTEM_PROMPT_MODE: "${{ steps.create-system-prompt.outputs.mode }}"
-          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
+          GH_AW_SYSTEM_PROMPT_MODE: ${{ steps.create-system-prompt.outputs.mode }}
+          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: ${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}
         with:
           script: |
             const path = require('path');
@@ -637,11 +637,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -649,6 +644,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Set runtime paths
         id: set-runtime-paths
         env:
@@ -707,32 +707,32 @@ jobs:
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
         env:
           GH_TOKEN: ${{ github.token }}
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_gh_for_ghe.sh"
       - name: Download activation artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: activation
           path: /tmp/gh-aw
-      - env:
+      - name: Deterministic pre-fetch for failure analysis
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        name: Deterministic pre-fetch for failure analysis
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: "const fs = require('fs');\nconst path = require('path');\nconst { execFileSync } = require('child_process');\n\nconst REPO = process.env.GITHUB_REPOSITORY;\nconst OUT = '/tmp/gh-aw/agent/failure-investigator/prefetch.json';\nconst TRACKER_ID = 'aw-failure-investigator';\nconst LOOKBACK_HOURS = 6;\nconst FAILURE_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);\nconst MAX_DISCOVERY_PAGES = 20;\nconst MAX_LOG_TAIL_LINES = 50;\nconst FAULT_MARKER = /\\b(?:error|panic|exception|traceback|fatal|abort|segfault|coredump)\\b|(?:process|command).*(?:failed|exit code)|(?:exit code|non-zero exit)/i;\nconst MAX_FAILURES_TO_DETAIL = 5;\nconst workflowsDir = '.github/workflows';\nconst AGENTIC_WORKFLOW_PATHS = fs.existsSync(workflowsDir)\n  ? new Set(\n      fs\n        .readdirSync(workflowsDir)\n        .filter((name) => name.endsWith('.lock.yml'))\n        .map((name) => `.github/workflows/${name}`),\n    )\n  : new Set();\n\nfunction cmdDisplay(args) {\n  return ['gh', ...args].join(' ');\n}\n\nfunction commandOutput(error) {\n  const stdout = Buffer.isBuffer(error?.stdout) ? error.stdout.toString('utf8') : error?.stdout || '';\n  const stderr = Buffer.isBuffer(error?.stderr) ? error.stderr.toString('utf8') : error?.stderr || '';\n  return `${stdout}${stderr}`.trim();\n}\n\nfunction runJson(args) {\n  let out;\n  try {\n    out = execFileSync('gh', args, { encoding: 'utf8' });\n  } catch (error) {\n    core.warning(`Command failed: ${cmdDisplay(args)}`);\n    const output = commandOutput(error);\n    if (output) core.warning(output);\n    return null;\n  }\n  try {\n    return JSON.parse(out);\n  } catch (error) {\n    core.warning(`Non-JSON output from command: ${cmdDisplay(args)} (${error.message})`);\n    return null;\n  }\n}\n\nfunction runText(args) {\n  try {\n    return execFileSync('gh', args, { encoding: 'utf8' });\n  } catch (error) {\n    core.warning(`Command failed: ${cmdDisplay(args)}`);\n    const output = commandOutput(error);\n    if (output) core.warning(output);\n    return '';\n  }\n}\n\nfunction runApiJson(endpoint, params) {\n  const query = new URLSearchParams(params).toString();\n  return runJson(['api', `${endpoint}?${query}`]);\n}\n\nfunction isFailureConclusion(conclusion) {\n  return FAILURE_CONCLUSIONS.has(String(conclusion || '').toLowerCase());\n}\n\nfunction normalizeWorkflowPath(workflowPath) {\n  return String(workflowPath || '').split('@', 1)[0];\n}\n\nfunction isAgenticWorkflowPath(workflowPath) {\n  const normalizedPath = normalizeWorkflowPath(workflowPath);\n  if (AGENTIC_WORKFLOW_PATHS.size > 0) {\n    return AGENTIC_WORKFLOW_PATHS.has(normalizedPath);\n  }\n  core.warning('No local .lock.yml workflows found; falling back to workflow path suffix matching');\n  return normalizedPath.endsWith('.lock.yml');\n}\n\nfunction captureErrorWindow(logText) {\n  const lines = logText.split(/\\r?\\n/);\n  let markerIndex = null;\n  for (let index = lines.length - 1; index >= 0; index -= 1) {\n    if (FAULT_MARKER.test(lines[index])) {\n      markerIndex = index;\n      break;\n    }\n  }\n\n  let capturedLines;\n  if (markerIndex === null) {\n    capturedLines = lines.slice(-MAX_LOG_TAIL_LINES);\n  } else {\n    const start = Math.max(0, Math.min(markerIndex - Math.floor(MAX_LOG_TAIL_LINES / 2), lines.length - MAX_LOG_TAIL_LINES));\n    const end = Math.min(lines.length, start + MAX_LOG_TAIL_LINES);\n    capturedLines = lines.slice(start, end);\n  }\n\n  const hasFaultMarker = capturedLines.some((line) => FAULT_MARKER.test(line));\n  return { capturedLines, hasFaultMarker };\n}\n\nfunction isoformatZ(date) {\n  return date.toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n}\n\nfunction listFailedAgenticRuns() {\n  const createdSince = isoformatZ(new Date(Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000));\n  let page = 1;\n  const failedRuns = [];\n\n  while (true) {\n    const response =\n      runApiJson(`repos/${REPO}/actions/runs`, {\n        exclude_pull_requests: 'true',\n        status: 'completed',\n        created: `>=${createdSince}`,\n        per_page: '100',\n        page: String(page),\n      }) || {};\n    const workflowRuns = response.workflow_runs || [];\n    if (workflowRuns.length === 0) {\n      break;\n    }\n\n    for (const run of workflowRuns) {\n      const workflowPath = normalizeWorkflowPath(run.path);\n      if (!isAgenticWorkflowPath(workflowPath)) continue;\n      if (!isFailureConclusion(run.conclusion)) continue;\n\n      failedRuns.push({\n        run_id: run.id,\n        workflow_name: run.name,\n        workflow_path: workflowPath,\n        created_at: run.created_at,\n        status: run.status,\n        conclusion: run.conclusion,\n        url: run.html_url,\n      });\n    }\n\n    if (workflowRuns.length < 100) break;\n    if (page >= MAX_DISCOVERY_PAGES) {\n      core.warning(`Reached pagination cap (${MAX_DISCOVERY_PAGES} pages) while listing workflow runs`);\n      break;\n    }\n    page += 1;\n  }\n\n  failedRuns.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));\n  return failedRuns;\n}\n\nconst failedRuns = listFailedAgenticRuns();\n\nconst failureDetails = [];\nfor (const run of failedRuns.slice(0, MAX_FAILURES_TO_DETAIL)) {\n  const runId = run.run_id;\n  if (!runId) continue;\n\n  const runView = runJson([\n    'run',\n    'view',\n    String(runId),\n    '--repo',\n    REPO,\n    '--json',\n    'databaseId,url,name,workflowName,createdAt,conclusion,status',\n  ]);\n  if (!runView) continue;\n\n  const runJobs =\n    runApiJson(`repos/${REPO}/actions/runs/${runId}/jobs`, { per_page: '100' }) || {};\n  const failedJobNames = [];\n  const failedSteps = [];\n  const truncatedErrorLogs = [];\n  let agentJobConclusion = null;\n\n  for (const job of runJobs.jobs || []) {\n    const jobName = job.name;\n    const jobConclusion = String(job.conclusion || '').toLowerCase();\n    if (String(jobName || '').trim().toLowerCase() === 'agent') {\n      agentJobConclusion = jobConclusion || null;\n    }\n\n    if (isFailureConclusion(jobConclusion)) {\n      if (jobName) failedJobNames.push(jobName);\n\n      for (const step of job.steps || []) {\n        if (isFailureConclusion(step.conclusion)) {\n          failedSteps.push({\n            job_id: job.id,\n            job_name: jobName,\n            step_name: step.name,\n          });\n        }\n      }\n\n      const jobId = job.id;\n      if (jobId) {\n        const logText = runText([\n          'run',\n          'view',\n          String(runId),\n          '--repo',\n          REPO,\n          '--job',\n          String(jobId),\n          '--log',\n        ]);\n        if (logText) {\n          const { capturedLines, hasFaultMarker } = captureErrorWindow(logText);\n          truncatedErrorLogs.push({\n            job_id: jobId,\n            job_name: jobName,\n            line_count: capturedLines.length,\n            tail_lines: capturedLines.join('\\n'),\n            capture_likely_missed_fault: !hasFaultMarker,\n          });\n        }\n      }\n    }\n  }\n\n  failureDetails.push({\n    run_id: runId,\n    workflow_name: runView.workflowName || runView.name,\n    workflow_path: run.workflow_path,\n    url: runView.url,\n    created_at: runView.createdAt,\n    status: runView.status,\n    conclusion: runView.conclusion,\n    failed_job_names: [...new Set(failedJobNames)].sort(),\n    agent_job_conclusion: agentJobConclusion,\n    failed_steps: failedSteps,\n    truncated_error_logs: truncatedErrorLogs,\n  });\n}\n\nconst existingTrackingIssues =\n  runJson([\n    'issue',\n    'list',\n    '--repo',\n    REPO,\n    '--state',\n    'open',\n    '--search',\n    `gh-aw-tracker-id: ${TRACKER_ID}`,\n    '--limit',\n    '100',\n    '--json',\n    'number,title,state,url,labels,createdAt,updatedAt',\n  ]) || [];\n\nconst payload = {\n  generated_at: new Date().toISOString(),\n  repository: REPO,\n  lookback_window: `${LOOKBACK_HOURS}h`,\n  failed_run_ids: failedRuns.map((run) => run.run_id).filter(Boolean),\n  failures: failureDetails,\n  existing_tracking_issues: existingTrackingIssues,\n};\n\nfs.mkdirSync(path.dirname(OUT), { recursive: true });\nfs.writeFileSync(OUT, `${JSON.stringify(payload, null, 2)}\\n`, 'utf8');\n\ncore.info(`Wrote deterministic prefetch payload to ${OUT}`);\ncore.info(`Failed runs in payload: ${payload.failed_run_ids.length}`);\ncore.info(`Existing tracking issues in payload: ${existingTrackingIssues.length}`);"
 
       # Cache configuration from frontmatter processed below
       - name: Failure investigator prefetch
-        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request' }}
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: aw-failure-investigator-prefetch-${{ github.run_id }}
           path: /tmp/gh-aw/agent/failure-investigator
       - name: Failure investigator prefetch
-        if: ${{ (!(github.event_name == 'push')) && (!(github.event_name == 'workflow_dispatch')) && (!(github.event_name == 'repository_dispatch')) && (!(github.event_name == 'delete')) && (!(github.event_name == 'registry_package')) && (!(github.event_name == 'page_build')) && (!(github.event_name == 'schedule')) && (!(github.event_name == 'pull_request')) }}
+        if: (!(github.event_name == 'push')) && (!(github.event_name == 'workflow_dispatch')) && (!(github.event_name == 'repository_dispatch')) && (!(github.event_name == 'delete')) && (!(github.event_name == 'registry_package')) && (!(github.event_name == 'page_build')) && (!(github.event_name == 'schedule')) && (!(github.event_name == 'pull_request'))
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: aw-failure-investigator-prefetch-${{ github.run_id }}
@@ -767,9 +767,9 @@ jobs:
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.30.0 --rootless
       - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.347
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
+        run: npm install -g @anthropic-ai/claude-code@2.1.347
       - name: Determine automatic lockdown mode for GitHub MCP Server
         id: determine-automatic-lockdown
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -792,7 +792,7 @@ jobs:
         env:
           GH_AW_SUB_AGENT_DIR: ".claude/agents"
           GH_AW_SUB_AGENT_EXT: ".md"
-          GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"
+          GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json
           GH_AW_ROUTING_SUBAGENTS_PROVIDER: "anthropic"
           GH_AW_ENGINE_ID: "claude"
           GH_AW_ROUTING_SUBAGENTS_AUTO: "cluster-evidence-extractor,failure-classifier,issue-matcher"
@@ -804,13 +804,13 @@ jobs:
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6 ghcr.io/github/gh-aw-firewall/agent:0.30.0@sha256:98c7209068632c0dcca36a6838f268b31ccb4af5fcbc533f3ea3338f83c9e351 ghcr.io/github/gh-aw-firewall/api-proxy:0.30.0@sha256:e2ecbe1343aec4c9af1d161b826ff78a739998562627a3d498581c68d30065b8 ghcr.io/github/gh-aw-firewall/router:0.30.0@sha256:156d220d2ba215fc9205f5304668de6568f71861a694c7c666bc521889afff17 ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a
       - name: Build and install gh-aw CLI from source
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh extension remove aw || true
           make build
           gh extension install .
           gh aw version
-        env:
-          GH_TOKEN: ${{ github.token }}
       - name: Copy gh-aw binary for MCP Server
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/copy_gh_aw_binary_for_mcp.sh"
@@ -822,7 +822,7 @@ jobs:
       - name: Generate Safe Outputs Config
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_FILE_ROOT: "${{ runner.temp }}/gh-aw"
+          GH_AW_FILE_ROOT: ${{ runner.temp }}/gh-aw
           GH_AW_FILE_CONFIG: "{\"files\":[{\"path\":\"safeoutputs/config.json\",\"content_env\":\"GH_AW_SAFE_OUTPUTS_CONFIG\"}]}"
           GH_AW_SAFE_OUTPUTS_CONFIG: "{\"close_issue\":{\"max\":100,\"required_labels\":[\"agentic-workflows\"],\"required_title_prefix\":\"[aw]\",\"state_reason\":\"duplicate\",\"target\":\"*\"},\"create_issue\":{\"expires\":168,\"group\":true,\"labels\":[\"agentic-workflows\",\"automation\",\"scooby-snack\"],\"max\":2,\"max_issue_artifact_size\":1048576,\"max_issue_artifacts\":10,\"title_prefix\":\"[aw-failures] \"},\"create_report_incomplete_issue\":{},\"link_sub_issue\":{\"max\":10},\"noop\":{\"max\":2,\"report-as-issue\":\"true\"},\"report_incomplete\":{},\"report_missing_data\":{},\"report_missing_tool\":{},\"update_issue\":{\"allow_body\":true,\"max\":10,\"max_issue_artifact_size\":1048576,\"max_issue_artifacts\":10,\"target\":\"*\"}}"
         with:
@@ -834,6 +834,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'create_files.cjs'));
             await main();
       - name: Generate Safe Outputs Tools
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_TOOLS_META_JSON: |
             {
@@ -1086,7 +1087,6 @@ jobs:
                 "customValidation": "requiresOneOf:status,title,body,labels,assignees,milestone,artifacts"
               }
             }
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -1248,12 +1248,12 @@ jobs:
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_MCP_CLI_MOUNT_SERVERS: '["agenticworkflows","safeoutputs"]'
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const path = require('path');
@@ -1267,7 +1267,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_STATE_0_KEY: "root"
-          GH_AW_CHECKOUT_STATE_0_REPOSITORY: "${{ github.repository }}"
+          GH_AW_CHECKOUT_STATE_0_REPOSITORY: ${{ github.repository }}
           GH_AW_CHECKOUT_STATE_0_PATH: ""
           GH_AW_CHECKOUT_STATE_0_DYNAMIC: ""
           GH_AW_CHECKOUT_STATE_COUNT: "1"
@@ -1300,8 +1300,8 @@ jobs:
       - name: Install trusted system prompt skills
         id: install-system-prompt-skills
         env:
-          GH_AW_SYSTEM_PROMPT_MODE: "${{ needs.activation.outputs.system_prompt_mode }}"
-          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
+          GH_AW_SYSTEM_PROMPT_MODE: ${{ needs.activation.outputs.system_prompt_mode }}
+          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: ${{ needs.activation.outputs.system_prompt_manifest_sha256 }}
         run: node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" install
       - name: Execute Claude Code CLI
         id: agentic_execution
@@ -1373,6 +1373,42 @@ jobs:
         # - mcp__github__search_users
         # - mcp__safeoutputs
         timeout-minutes: 62
+        env:
+          GH_AW_SYSTEM_PROMPT_MODE: ${{ needs.activation.outputs.system_prompt_mode }}
+          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: ${{ needs.activation.outputs.system_prompt_manifest_sha256 }}
+          GH_AW_SYSTEM_PROMPT_ISOLATION: "awf-docker-files"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AWF_REFLECT_ENABLED: "1"
+          BASH_DEFAULT_TIMEOUT_MS: "60000"
+          BASH_MAX_TIMEOUT_MS: "60000"
+          CLAUDE_CODE_DISABLE_FAST_MODE: "1"
+          CLAUDE_CODE_MAX_RETRIES: "0"
+          DISABLE_BUG_COMMAND: "1"
+          DISABLE_ERROR_REPORTING: "1"
+          DISABLE_TELEMETRY: "1"
+          GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
+          GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_LLM_PROVIDER: "anthropic"
+          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
+          GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
+          GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/mcp-servers.json
+          GH_AW_MODEL_AGENT_CLAUDE: ${{ vars.GH_AW_MODEL_AGENT_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || '' }}
+          GH_AW_PHASE: "agent"
+          GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
+          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
+          GH_AW_TIMEOUT_MINUTES: "60"
+          GH_AW_VERSION: "dev"
+          GITHUB_AW: "true"
+          GITHUB_STEP_SUMMARY: "/tmp/gh-aw/agent-step-summary.md"
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          GIT_AUTHOR_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_NAME: "github-actions[bot]"
+          GIT_COMMITTER_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_COMMITTER_NAME: "github-actions[bot]"
+          MCP_TIMEOUT: "120000"
+          MCP_TOOL_TIMEOUT: "60000"
+          RUNNER_TEMP: ${{ runner.temp }}
+          TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
         run: |
           set -o pipefail
           gh_aw_exit_code=0
@@ -1434,47 +1470,11 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" -- \
             awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/gh-aw-runtime:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --tty --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env ANTHROPIC_API_KEY --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env GITHUB_MCP_SERVER_TOKEN --exclude-env MCP_GATEWAY_AGENT_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --log-level info --skip-pull \
             -- /bin/bash -c 'set +o histexpand; GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-execution || exit $?; export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && GH_AW_NODE_EXEC="${GH_AW_NODE_BIN:-}"; if [ -z "$GH_AW_NODE_EXEC" ] || [ ! -x "$GH_AW_NODE_EXEC" ]; then GH_AW_NODE_EXEC="$(command -v node 2>/dev/null || true)"; fi; if [ -z "$GH_AW_NODE_EXEC" ]; then echo "node runtime missing on this runner — check runtimes.node in workflow YAML" >&2; exit 127; fi; GH_AW_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"; if [ -n "$GH_AW_NPM_GLOBAL_ROOT" ]; then export NODE_PATH="${GH_AW_NPM_GLOBAL_ROOT}${NODE_PATH:+:${NODE_PATH}}"; fi; "$GH_AW_NODE_EXEC" ${RUNNER_TEMP}/gh-aw/actions/claude_harness.cjs claude --print --no-chrome --strict-mcp-config --allowed-tools '\''Bash,BashOutput,Edit,Edit(//tmp/**),ExitPlanMode,Glob,Grep,KillBash,LS,MultiEdit,NotebookEdit,NotebookRead,Read,Read(//tmp/**),Skill,Task,TodoWrite,Write,mcp__agenticworkflows,mcp__github__actions_get,mcp__github__actions_list,mcp__github__get_code_scanning_alert,mcp__github__get_commit,mcp__github__get_dependabot_alert,mcp__github__get_discussion,mcp__github__get_discussion_comments,mcp__github__get_file_contents,mcp__github__get_job_logs,mcp__github__get_label,mcp__github__get_latest_release,mcp__github__get_me,mcp__github__get_notification_details,mcp__github__get_pull_request,mcp__github__get_pull_request_comments,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_files,mcp__github__get_pull_request_review_comments,mcp__github__get_pull_request_reviews,mcp__github__get_pull_request_status,mcp__github__get_release_by_tag,mcp__github__get_secret_scanning_alert,mcp__github__get_tag,mcp__github__issue_read,mcp__github__list_branches,mcp__github__list_code_scanning_alerts,mcp__github__list_commits,mcp__github__list_dependabot_alerts,mcp__github__list_discussion_categories,mcp__github__list_discussions,mcp__github__list_issue_types,mcp__github__list_issues,mcp__github__list_label,mcp__github__list_notifications,mcp__github__list_pull_requests,mcp__github__list_releases,mcp__github__list_secret_scanning_alerts,mcp__github__list_starred_repositories,mcp__github__list_tags,mcp__github__pull_request_read,mcp__github__search_code,mcp__github__search_issues,mcp__github__search_orgs,mcp__github__search_pull_requests,mcp__github__search_repositories,mcp__github__search_users,mcp__safeoutputs'\'' --disallowed-tools AskUserQuestion,WebFetch,WebSearch --debug-file /tmp/gh-aw/claude-debug.log --verbose --permission-mode dontAsk --output-format stream-json --mcp-config "${RUNNER_TEMP}/gh-aw/mcp-config/mcp-servers.json" --prompt-file /tmp/gh-aw/aw-prompts/prompt.txt${GH_AW_MODEL_AGENT_CLAUDE:+ --model "$GH_AW_MODEL_AGENT_CLAUDE"}'
-        env:
-          GH_AW_SYSTEM_PROMPT_MODE: "${{ needs.activation.outputs.system_prompt_mode }}"
-          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
-          GH_AW_SYSTEM_PROMPT_ISOLATION: "awf-docker-files"
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          AWF_REFLECT_ENABLED: 1
-          BASH_DEFAULT_TIMEOUT_MS: 60000
-          BASH_MAX_TIMEOUT_MS: 60000
-          CLAUDE_CODE_DISABLE_FAST_MODE: 1
-          CLAUDE_CODE_MAX_RETRIES: 0
-          DISABLE_BUG_COMMAND: 1
-          DISABLE_ERROR_REPORTING: 1
-          DISABLE_TELEMETRY: 1
-          GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits }}
-          GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
-          GH_AW_LLM_PROVIDER: anthropic
-          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
-          GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
-          GH_AW_MCP_CONFIG: ${{ runner.temp }}/gh-aw/mcp-config/mcp-servers.json
-          GH_AW_MODEL_AGENT_CLAUDE: ${{ vars.GH_AW_MODEL_AGENT_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || '' }}
-          GH_AW_PHASE: agent
-          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
-          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
-          GH_AW_TIMEOUT_MINUTES: 60
-          GH_AW_VERSION: dev
-          GITHUB_AW: true
-          GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
-          GITHUB_WORKSPACE: ${{ github.workspace }}
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          MCP_TIMEOUT: 120000
-          MCP_TOOL_TIMEOUT: 60000
-          RUNNER_TEMP: ${{ runner.temp }}
-          TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
       - name: Verify and clean trusted system prompt skills
-        if: ${{ always() && steps.install-system-prompt-skills.outcome == 'success' }}
+        if: always() && steps.install-system-prompt-skills.outcome == 'success'
         env:
-          GH_AW_SYSTEM_PROMPT_MODE: "${{ needs.activation.outputs.system_prompt_mode }}"
-          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
+          GH_AW_SYSTEM_PROMPT_MODE: ${{ needs.activation.outputs.system_prompt_mode }}
+          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: ${{ needs.activation.outputs.system_prompt_manifest_sha256 }}
         run: node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-clean
       - name: Log GitHub rate limits at agent end
         if: always()
@@ -1490,13 +1490,13 @@ jobs:
             const { fetchAndLogRateLimit } = require(path.join(actionsDir, 'github_rate_limit_logger.cjs'));
             await fetchAndLogRateLimit(github, 'agent_end', true);
       - name: Detect agent errors
-        if: always()
         id: detect-agent-errors
+        if: always()
         continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_AGENTIC_EXECUTION_OUTCOME: ${{ steps.agentic_execution.outcome }}
-          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: 60
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+          GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: "60"
         with:
           script: |
             const path = require('path');
@@ -1524,6 +1524,12 @@ jobs:
         id: redact_secrets
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_SECRET_NAMES: 'ANTHROPIC_API_KEY,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
+          SECRET_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
+          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+          SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           script: |
             const path = require('path');
@@ -1532,12 +1538,6 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'redact_secrets.cjs'));
             await main();
-        env:
-          GH_AW_SECRET_NAMES: 'ANTHROPIC_API_KEY,GH_AW_GITHUB_MCP_SERVER_TOKEN,GH_AW_GITHUB_TOKEN,GITHUB_TOKEN'
-          SECRET_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          SECRET_GH_AW_GITHUB_MCP_SERVER_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN }}
-          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
-          SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate recovery envelopes for staging uploads
         id: validate_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1584,7 +1584,7 @@ jobs:
         if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_AGENT_OUTPUT: /tmp/gh-aw/agent-stdio.log
+          GH_AW_AGENT_OUTPUT: "/tmp/gh-aw/agent-stdio.log"
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
         with:
           script: |
@@ -1595,8 +1595,8 @@ jobs:
             const { main } = require(path.join(actionsDir, 'parse_claude_log.cjs'));
             await main();
       - name: Parse MCP Gateway logs for step summary
-        if: always()
         id: parse-mcp-gateway
+        if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -1610,11 +1610,11 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          AWF_LOGS_DIR: /tmp/gh-aw/sandbox/firewall/logs
+          AWF_LOGS_DIR: "/tmp/gh-aw/sandbox/firewall/logs"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/print_firewall_logs.sh" --rootless
       - name: Parse token usage for step summary
-        if: always()
         id: parse-token-usage
+        if: always()
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -1662,11 +1662,11 @@ jobs:
       - name: Emit OTLP job conclusion before artifacts
         if: always() && env.GH_AW_OTEL_METRICS == 'true'
         continue-on-error: true
-        run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
         env:
           INPUT_JOB_NAME: ${{ github.job }}
           GH_AW_JOB_RESULT: ${{ job.status }}
           GH_AW_OTEL_CONCLUSION_PREUPLOAD: 'true'
+        run: node "${RUNNER_TEMP}/gh-aw/actions/action_conclusion_otlp.cjs"
       - name: Validate recovery envelopes for final agent uploads
         id: validate_final_recovery_envelopes
         if: always() && steps.redact_secrets.outcome == 'success'
@@ -1807,11 +1807,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -1819,6 +1814,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -1904,7 +1904,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_NOOP_MAX: "2"
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_ENGINE_ID: "claude"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
@@ -1931,7 +1931,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
@@ -1956,7 +1956,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_MISSING_TOOL_CREATE_ISSUE: "true"
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_ENGINE_ID: "claude"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
@@ -1976,7 +1976,7 @@ jobs:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE: "true"
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_ENGINE_ID: "claude"
           GH_AW_ENGINE_MODEL: ${{ needs.agent.outputs.model }}
@@ -1996,7 +1996,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_AGENT_CONCLUSION: ${{ needs.agent.result }}
@@ -2063,7 +2063,7 @@ jobs:
         env:
           GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
           GH_AW_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
-          GH_AW_WORKFLOW_SOURCE_URL: "${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md"
+          GH_AW_WORKFLOW_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/.github/workflows/aw-failure-investigator.md
           GH_AW_TRACKER_ID: "aw-failure-investigator"
           GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_AW_REPORT_FAILED_JOBS: "true"
@@ -2099,7 +2099,7 @@ jobs:
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
           GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}
           GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: ${{ needs.activation.outputs.system_prompt_mode }}
-          GH_AW_UAS_FILE_NAME: uas.jsonl
+          GH_AW_UAS_FILE_NAME: "uas.jsonl"
           GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}
           GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}
@@ -2259,11 +2259,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -2271,6 +2266,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download activation artifact
         id: download-detection-activation
         continue-on-error: true
@@ -2309,9 +2309,9 @@ jobs:
           name: awfailureinvestigator-experiment
           path: /tmp/gh-aw/experiments/
       - name: Validate agent checkout state
+        id: detection_checkout_state
         if: always() && needs.agent.outputs.has_patch == 'true'
         continue-on-error: true
-        id: detection_checkout_state
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}
@@ -2324,19 +2324,19 @@ jobs:
             core.setOutput('state', state);
             core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);
       - name: Checkout repository (gh-aw default)
-        continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Restore recorded checkout refs (0)
-        continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
+        continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_CHECKOUT_SNAPSHOT: "${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').root) }}"
+          GH_AW_CHECKOUT_SNAPSHOT: ${{ toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').root) }}
           GH_AW_CHECKOUT_DEPTH: "1"
-          GH_AW_CHECKOUT_TOKEN: "${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+          GH_AW_CHECKOUT_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
         with:
           script: |
             const path = require('path');
@@ -2407,9 +2407,9 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.347
         env:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
+        run: npm install -g @anthropic-ai/claude-code@2.1.347
       - name: Execute threat detection with AWF
         id: detection_agentic_execution
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.detection_awf_install.outcome == 'success'
@@ -2418,33 +2418,33 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'detection' }}
-          AWF_REFLECT_ENABLED: 1
-          BASH_DEFAULT_TIMEOUT_MS: 60000
-          BASH_MAX_TIMEOUT_MS: 60000
-          CLAUDE_CODE_DISABLE_FAST_MODE: 1
-          DISABLE_BUG_COMMAND: 1
-          DISABLE_ERROR_REPORTING: 1
-          DISABLE_TELEMETRY: 1
+          AWF_REFLECT_ENABLED: "1"
+          BASH_DEFAULT_TIMEOUT_MS: "60000"
+          BASH_MAX_TIMEOUT_MS: "60000"
+          CLAUDE_CODE_DISABLE_FAST_MODE: "1"
+          DISABLE_BUG_COMMAND: "1"
+          DISABLE_ERROR_REPORTING: "1"
+          DISABLE_TELEMETRY: "1"
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
-          GH_AW_HARNESS_MAX_RETRIES: 0
-          GH_AW_LLM_PROVIDER: anthropic
+          GH_AW_HARNESS_MAX_RETRIES: "0"
+          GH_AW_LLM_PROVIDER: "anthropic"
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400' }}
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
           GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_CLAUDE || vars.GH_AW_DEFAULT_MODEL_CLAUDE || 'claude-sonnet-5' }}
-          GH_AW_PHASE: detection
-          GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
-          GH_AW_TIMEOUT_MINUTES: 10
-          GH_AW_VERSION: dev
-          GITHUB_AW: true
-          GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
+          GH_AW_PHASE: "detection"
+          GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"
+          GH_AW_TIMEOUT_MINUTES: "10"
+          GH_AW_VERSION: "dev"
+          GITHUB_AW: "true"
+          GITHUB_STEP_SUMMARY: "/tmp/gh-aw/agent-step-summary.md"
           GITHUB_WORKSPACE: ${{ github.workspace }}
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
-          MCP_TIMEOUT: 120000
-          MCP_TOOL_TIMEOUT: 60000
+          GIT_AUTHOR_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_AUTHOR_NAME: "github-actions[bot]"
+          GIT_COMMITTER_EMAIL: "github-actions[bot]@users.noreply.github.com"
+          GIT_COMMITTER_NAME: "github-actions[bot]"
+          MCP_TIMEOUT: "120000"
+          MCP_TOOL_TIMEOUT: "60000"
           RUNNER_TEMP: ${{ runner.temp }}
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
@@ -2537,10 +2537,10 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage
-          GH_AW_PHASE: detection
-          GH_AW_AGENT_USAGE_PATH: /tmp/gh-aw/threat-detection/detection_usage.json
-          GH_AW_AGENT_USAGE_JSONL_PATH: /tmp/gh-aw/threat-detection/detection_usage.jsonl
+          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: "Threat Detection Token Usage"
+          GH_AW_PHASE: "detection"
+          GH_AW_AGENT_USAGE_PATH: "/tmp/gh-aw/threat-detection/detection_usage.json"
+          GH_AW_AGENT_USAGE_JSONL_PATH: "/tmp/gh-aw/threat-detection/detection_usage.jsonl"
           GH_AW_WRITE_EMPTY_USAGE: "true"
         with:
           script: |
@@ -2643,11 +2643,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -2655,6 +2650,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Download agent output artifact
         id: download-agent-output
         continue-on-error: true
@@ -2694,9 +2694,9 @@ jobs:
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_DECISIONS_BASE_URL: https://api.githubcopilot.com/v1
+          GH_AW_DECISIONS_BASE_URL: "https://api.githubcopilot.com/v1"
           GH_AW_DECISIONS_API_KEY: ${{ secrets.COPILOT_GITHUB_TOKEN }}
-          GH_AW_DECISIONS_PROVIDER: github-copilot
+          GH_AW_DECISIONS_PROVIDER: "github-copilot"
           GH_AW_EVALS_QUESTIONS: '[{"id":"failures_investigated","question":"Did the agent investigate agentic workflow failures from the last 6 hours and produce findings?"},{"id":"issues_created_or_closed","question":"Were fix sub-issues created for unresolved failures, or were resolved tracking issues closed?"},{"id":"consolidated_failures_closed","question":"When failures were consolidated into or matched against an existing issue, were all corresponding source failure issues closed as duplicates with comments referencing that issue?"}]'
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
         with:
@@ -2714,7 +2714,7 @@ jobs:
         env:
           GH_AW_EVALS_QUESTIONS: '[{"id":"failures_investigated","question":"Did the agent investigate agentic workflow failures from the last 6 hours and produce findings?"},{"id":"issues_created_or_closed","question":"Were fix sub-issues created for unresolved failures, or were resolved tracking issues closed?"},{"id":"consolidated_failures_closed","question":"When failures were consolidated into or matched against an existing issue, were all corresponding source failure issues closed as duplicates with comments referencing that issue?"}]'
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
-          GH_AW_EVALS_PHASE: parse
+          GH_AW_EVALS_PHASE: "parse"
           GH_AW_EVALS_EXECUTION_OUTCOME: ${{ steps.evals_decisions_execution.outcome }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         with:
@@ -2824,9 +2824,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -2834,6 +2831,9 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
       - name: Check workflow cooldown
         id: check_cooldown
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -2874,11 +2874,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -2886,6 +2881,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2898,8 +2898,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Download evals artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: evals
           merge-multiple: true
@@ -2912,10 +2912,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
-          GH_AW_STATE_DIR: /tmp/gh-aw/evals-state
-          GH_AW_STATE_BRANCH: evals/awfailureinvestigator
-          GH_AW_STATE_FILES: evals.jsonl
-          GH_AW_STATE_LABEL: evals results
+          GH_AW_STATE_DIR: "/tmp/gh-aw/evals-state"
+          GH_AW_STATE_BRANCH: "evals/awfailureinvestigator"
+          GH_AW_STATE_FILES: "evals.jsonl"
+          GH_AW_STATE_LABEL: "evals results"
         with:
           script: |
             const path = require('path');
@@ -2959,11 +2959,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -2971,6 +2966,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2983,8 +2983,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/configure_git_credentials.sh"
       - name: Download experiment artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: awfailureinvestigator-experiment
           merge-multiple: true
@@ -2997,8 +2997,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
-          GH_AW_EXPERIMENT_STATE_DIR: /tmp/gh-aw/experiments
-          GH_AW_EXPERIMENT_BRANCH: experiments/awfailureinvestigator
+          GH_AW_EXPERIMENT_STATE_DIR: "/tmp/gh-aw/experiments"
+          GH_AW_EXPERIMENT_BRANCH: "experiments/awfailureinvestigator"
         with:
           script: |
             const path = require('path');
@@ -3085,11 +3085,6 @@ jobs:
       - name: Setup Scripts
         id: setup
         uses: ./actions/setup
-        with:
-          destination: ${{ runner.temp }}/gh-aw/actions
-          job-name: ${{ github.job }}
-          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
-          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "[aw] Failure Investigator (6h)"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/aw-failure-investigator.lock.yml@${{ github.ref }}
@@ -3097,6 +3092,11 @@ jobs:
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+          trace-id: ${{ needs.activation.outputs.setup-trace-id }}
+          parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
       - name: Mask OTLP telemetry headers
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Download agent output artifact

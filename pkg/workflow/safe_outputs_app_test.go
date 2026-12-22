@@ -156,9 +156,9 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 		name  string
 		steps []string
 	}{
-		{"runtime", compiler.buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
-		{"activation", compiler.buildActivationAppTokenMintStep(app, permissions)},
-		{"daily-aic", compiler.buildDailyAICAppTokenMintStep(app)},
+		{"runtime", compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
+		{"activation", compiler.standaloneSteps().buildActivationAppTokenMintStep(app, permissions)},
+		{"daily-aic", compiler.standaloneSteps().buildDailyAICAppTokenMintStep(app)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := strings.Join(tc.steps, "")

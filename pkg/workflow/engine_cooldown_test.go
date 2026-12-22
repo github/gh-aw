@@ -226,7 +226,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	}
 
 	output := captureStderrOutput(t, func() {
-		compiler.warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
 	})
 	assert.Contains(t, output, `engine definition "legacy" uses deprecated behaviors.installation.cooldown, which is ignored`)
 	assert.Contains(t, output, "set workflow engine.cooldown instead")
@@ -236,7 +236,7 @@ func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {
 	compiler.ResetWarningCount()
 	data.SelectedEngine().Behaviors.Installation.Cooldown = nil
 	output = captureStderrOutput(t, func() {
-		compiler.warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
+		compiler.standaloneSteps().warnLegacyBehaviorInstallationCooldown(data.SelectedEngine(), "workflow.md")
 	})
 	assert.Empty(t, output)
 	assert.Zero(t, compiler.BatchReport().WarningCount)

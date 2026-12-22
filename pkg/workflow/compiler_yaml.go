@@ -147,7 +147,7 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 	c.disableDryRunPushJobs(jobs)
 	c.disableDryRunCustomJobs(jobs, data)
 
-	if err := jobs.applyEnvironmentOverride(c.environmentOverride); err != nil {
+	if err := jobs.applyEnvironmentOverride(c.settings.environmentOverride); err != nil {
 		return nil, err
 	}
 
@@ -259,7 +259,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 	adaptiveActive := c.needsRoutingHash()
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
-		cache := c.getSharedImportCache()
+		cache := c.settings.getSharedImportCache()
 
 		frontmatter, body := data.Document.FrontmatterYAML, data.Document.RawMarkdown
 		if doc := data.Document.Source; doc != nil {
@@ -285,10 +285,10 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 
 		hash, err := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, c.workflowReads.readHashFile)
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, c.settings.workflowReads.readHashFile)
 			},
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, c.workflowReads.readHashFile)
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, c.settings.workflowReads.readHashFile)
 			},
 		)
 		if err != nil {
@@ -318,7 +318,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 				data.Document.RoutingHashImports,
 				baseDir,
 				cache,
-				c.workflowReads.readHashFile,
+				c.settings.workflowReads.readHashFile,
 			)
 			if rErr != nil {
 				return workflowHashes{}, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
@@ -331,7 +331,7 @@ func (c *compilation) computeWorkflowHashes(data *WorkflowData, markdownPath str
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, c.workflowReads.readHashFile)
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, c.settings.workflowReads.readHashFile)
 			},
 			func() (string, error) {
 				return parser.ComputeBodyHashFromFile(markdownPath)
@@ -421,7 +421,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		return nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
-	repoConfig, err := c.loadRepoConfig()
+	repoConfig, err := c.settings.loadRepoConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -456,8 +456,8 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	renderData = cloneRenderSafeOutputs(renderData, c.compileState.features.queue.ApprovalReads)
 
 	// Build all jobs and validate dependencies
-	if c.split {
-		if c.ghesArtifactCompat {
+	if c.settings.split {
+		if c.settings.ghesArtifactCompat {
 			return nil, errors.New("split compilation requires job.workflow_ref and job.workflow_sha, unavailable in GitHub Enterprise Server compatibility mode (--ghes); compile with --split=false")
 		}
 		renderData, err = prepareSplitWorkflow(renderData)
@@ -474,7 +474,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	if err := jobs.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return nil, err
 	}
-	if c.lint {
+	if c.settings.lint {
 		for _, job := range jobs.ordered {
 			if err := job.steps.IndexCheckoutOrigins(job.Name); err != nil {
 				return nil, err
@@ -487,7 +487,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	}
 
 	var split *splitPlan
-	if c.split {
+	if c.settings.split {
 		split, err = planSplitJobs(jobs)
 		if err != nil {
 			return nil, err
@@ -496,7 +496,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 	var jobsBody strings.Builder
 	jobsBody.Grow(96 * 1024)
 	checkouts := c.generateWorkflowJobsBody(&jobsBody, renderData, jobs)
-	effects := c.dryRunEffects()
+	effects := c.settings.dryRunEffects()
 	return &yamlFinalization{
 		split: split,
 		data:  renderData, repoConfig: repoConfig,
@@ -506,8 +506,8 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		header:         c.headerInputs(renderData),
 		snapshotUpload: c.structuralSnapshotUploadStep(renderData),
 		stripTelemetry: effects.StripTelemetry,
-		readOnlyCache:  effects.ReadOnlyCacheMode && !c.ghesArtifactCompat,
-		trial:          c.trialMode,
+		readOnlyCache:  effects.ReadOnlyCacheMode && !c.settings.ghesArtifactCompat,
+		trial:          c.settings.trialMode,
 		pins:           c.finalPinContext(),
 	}, nil
 }
@@ -555,7 +555,7 @@ func (doc *yamlFinalization) finalize(markdownPath string) (string, []string, []
 		doc.prependHeader,
 		doc.adjustTrialMode,
 		doc.rewriteRunnerTemp,
-		doc.documentPermissions,
+		doc.formatWorkflow,
 		doc.normalizeWhitespace,
 	} {
 		if err := pass(); err != nil {
@@ -681,13 +681,18 @@ func (doc *yamlFinalization) rewriteRunnerTemp() error {
 	return nil
 }
 
-func (doc *yamlFinalization) documentPermissions() error {
-	documentedYAML, err := documentPermissionComments(doc.content, doc.frontmatter)
+func (doc *yamlFinalization) formatWorkflow() error {
+	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
 	if err != nil {
+		// As before, permission annotation is best-effort. Do not make step
+		// formatting depend on parsing unrelated triggers or job settings.
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
-	} else {
-		doc.content = documentedYAML
+		documentedYAML, err = actions.FormatStepSections(doc.content)
+		if err != nil {
+			return err
+		}
 	}
+	doc.content = documentedYAML
 	return nil
 }
 

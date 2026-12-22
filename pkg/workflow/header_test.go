@@ -66,7 +66,7 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			data := &WorkflowData{Source: "test.md", Description: "Test workflow"}
 			var header strings.Builder
 			inventory := headerInventory{secrets: []string{"TEST_SECRET"}, actions: []string{"actions/checkout@v6"}}
-			require.NoError(t, compiler.generateWorkflowHeader(&header, data, "frontmatter-hash", "body-hash", inventory, repoConfig))
+			require.NoError(t, compiler.standaloneSteps().generateWorkflowHeader(&header, data, "frontmatter-hash", "body-hash", inventory, repoConfig))
 
 			text := header.String()
 			require.Equal(t, tt.wantLogo, strings.Contains(text, workflowHeaderLogoBlock()))
@@ -80,7 +80,7 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			baseline := NewCompiler()
 			baseline.gitRoot = t.TempDir()
 			var defaultHeader strings.Builder
-			require.NoError(t, baseline.generateWorkflowHeader(&defaultHeader, data, "frontmatter-hash", "body-hash", inventory, nil))
+			require.NoError(t, baseline.standaloneSteps().generateWorkflowHeader(&defaultHeader, data, "frontmatter-hash", "body-hash", inventory, nil))
 			expected := defaultHeader.String()
 			if !tt.wantLogo {
 				expected = strings.Replace(expected, workflowHeaderLogoBlock(), "", 1)

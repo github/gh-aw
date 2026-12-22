@@ -25,7 +25,7 @@ func TestEmitGitHubLockdownGuardPolicyWarningExactText(t *testing.T) {
 
 	compiler := NewCompiler()
 	stderrOutput := captureStderr(func() {
-		emitGitHubLockdownGuardPolicyWarning(compiler, tools, "test-workflow.md")
+		emitGitHubLockdownGuardPolicyWarning(&compiler.resolver, tools, "test-workflow.md")
 	})
 
 	const specExampleMessage = `'tools.github.lockdown: true' is set; GitHub guard policy fields ('allowed-repos', 'min-integrity', 'blocked-users', 'trusted-users', 'approval-labels') will be ignored.
@@ -47,7 +47,7 @@ func TestHasGitHubLockdownGuardPolicyConflictAllowedReposField(t *testing.T) {
 	tools := &Tools{GitHub: github}
 	compiler := NewCompiler()
 	stderrOutput := captureStderr(func() {
-		emitGitHubLockdownGuardPolicyWarning(compiler, tools, "test-workflow.md")
+		emitGitHubLockdownGuardPolicyWarning(&compiler.resolver, tools, "test-workflow.md")
 	})
 
 	assert.Contains(t, stderrOutput, githubLockdownGuardPolicyWarningMessage)
@@ -88,7 +88,7 @@ func TestEmitGitHubLockdownGuardPolicyWarningWhenValidationFails(t *testing.T) {
 
 	compiler := NewCompiler()
 	stderrOutput := captureStderr(func() {
-		emitGitHubLockdownGuardPolicyWarning(compiler, tools, "test-workflow.md")
+		emitGitHubLockdownGuardPolicyWarning(&compiler.resolver, tools, "test-workflow.md")
 	})
 
 	assert.Contains(t, stderrOutput, githubLockdownGuardPolicyWarningMessage)

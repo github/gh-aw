@@ -305,7 +305,7 @@ Test workflow`
 	if agentSection == "" {
 		t.Fatal("Agent job not found in compiled workflow")
 	}
-	if !strings.Contains(agentSection, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath) {
+	if !strings.Contains(agentSection, `GITHUB_STEP_SUMMARY: "`+AgentStepSummaryPath+`"`) {
 		t.Errorf("Agent job should still use AgentStepSummaryPath %q for GITHUB_STEP_SUMMARY", AgentStepSummaryPath)
 	}
 }
@@ -998,7 +998,7 @@ Analyze outputs.
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				compiler := newJobBuilderCompiler()
-				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.getThreatDetectionEngineID(tc.data)), "")
+				prepare := strings.Join(compiler.buildPrepareDetectionEngineConfigForExternalDetectorStep(tc.data, compiler.engines.getThreatDetectionEngineID(tc.data)), "")
 				execStep := strings.Join(compiler.buildExternalDetectorExecutionStep(tc.data), "")
 				for _, forbidden := range []string{"--direct-tools", "models.json", "model_catalog_json", "[features]", "code_mode"} {
 					require.NotContains(t, prepare, forbidden)

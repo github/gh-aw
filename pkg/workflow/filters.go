@@ -14,7 +14,7 @@ import (
 var filtersLog = logger.New("workflow:filters")
 
 // applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
-func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[string]any) {
+func (c *resolver) applyPullRequestDraftFilter(data *WorkflowData, onMap map[string]any) {
 	filtersLog.Print("Applying pull request draft filter")
 
 	if onMap == nil {
@@ -91,7 +91,7 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[str
 // applyPullRequestForkFilter applies fork filter conditions for pull_request and pull_request_target triggers.
 // Supports repository patterns or an explicit author-association list.
 // Without an explicit forks field, configured PR events default to same-repo PRs.
-func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData, onMap map[string]any) {
+func (c *resolver) applyPullRequestForkFilter(data *WorkflowData, onMap map[string]any) {
 	filtersLog.Print("Applying pull request fork filter")
 
 	if onMap == nil {
@@ -111,7 +111,7 @@ func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData, onMap map[stri
 	}
 }
 
-func (c *Compiler) applyPullRequestEventForkFilter(data *WorkflowData, eventName string, prMap map[string]any) {
+func (c *resolver) applyPullRequestEventForkFilter(data *WorkflowData, eventName string, prMap map[string]any) {
 	forksValue, hasForks := prMap["forks"]
 
 	var allowedForks []string
@@ -167,7 +167,7 @@ func (c *Compiler) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 // applyPullRequestStackFilter applies stacked pull request protection.
 // Default behavior: run only for the latest PR in a stack (max-stack = 1).
 // Set on.pull_request.max-stack or on.pull_request_review.max-stack to -1 to disable this protection.
-func (c *Compiler) applyPullRequestStackFilter(data *WorkflowData, frontmatter map[string]any) {
+func (c *resolver) applyPullRequestStackFilter(data *WorkflowData, frontmatter map[string]any) {
 	filtersLog.Print("Applying pull request stack filter")
 
 	onValue, hasOn := frontmatter["on"]
@@ -329,7 +329,7 @@ func decodeLabelFilters(on map[string]any) []labelFilter {
 	return filters
 }
 
-func (c *Compiler) applyLabelFilter(data *WorkflowData) {
+func (c *resolver) applyLabelFilter(data *WorkflowData) {
 	var labelConditions []conditions.ConditionNode
 	for _, filter := range data.Triggers.LabelFilters {
 		// Build condition for this event section

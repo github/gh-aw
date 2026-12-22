@@ -25,7 +25,7 @@ type scheduleAnnotations struct {
 	friendly map[int]string
 }
 
-func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
+func (c *resolver) normalizeScheduleString(scheduleStr string, itemIndex int, schedules *scheduleAnnotations) (string, error) {
 	// Try to parse as a schedule expression
 	parsedCron, original, err := parser.ParseSchedule(scheduleStr)
 	if err != nil {
@@ -119,7 +119,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int, sc
 
 // preprocessScheduleFields converts human-friendly schedule expressions to cron expressions
 // in the frontmatter's "on" section. It modifies the frontmatter map in place.
-func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
+func (c *resolver) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) (scheduleAnnotations, error) {
 	var schedules scheduleAnnotations
 	schedulePreprocessingLog.Print("Preprocessing schedule fields in frontmatter")
 
@@ -297,7 +297,7 @@ func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdown
 	return schedules, nil
 }
 
-func (c *Compiler) createMissingScheduleColonError(filePath, content string) error {
+func (c *resolver) createMissingScheduleColonError(filePath, content string) error {
 	message := "YAML syntax error: expected 'schedule:' under 'on:'. Example:\non:\n  schedule: daily on weekdays"
 	lines := strings.Split(content, "\n")
 	onIndent := -1
@@ -340,7 +340,7 @@ func (c *Compiler) createMissingScheduleColonError(filePath, content string) err
 }
 
 // createTriggerParseError creates a detailed error for trigger parsing issues with source location
-func (c *Compiler) createTriggerParseError(filePath, content, triggerStr string, err error) error {
+func (c *resolver) createTriggerParseError(filePath, content, triggerStr string, err error) error {
 	schedulePreprocessingLog.Printf("Creating trigger parse error for: %s", triggerStr)
 
 	lines := strings.Split(content, "\n")
@@ -460,7 +460,7 @@ func (s scheduleAnnotations) addFriendlyScheduleComments(yamlStr string) string 
 }
 
 // addDailyCronWarning emits a warning when a daily cron pattern with fixed time is detected
-func (c *Compiler) addDailyCronWarning(cronExpr string) {
+func (c *resolver) addDailyCronWarning(cronExpr string) {
 	// Extract hour and minute from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 2 {
@@ -479,7 +479,7 @@ func (c *Compiler) addDailyCronWarning(cronExpr string) {
 }
 
 // addHourlyCronWarning emits a warning when an hourly interval with fixed minute is detected
-func (c *Compiler) addHourlyCronWarning(cronExpr string) {
+func (c *resolver) addHourlyCronWarning(cronExpr string) {
 	// Extract minute and interval from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 2 {
@@ -501,7 +501,7 @@ func (c *Compiler) addHourlyCronWarning(cronExpr string) {
 }
 
 // addWeeklyCronWarning emits a warning when a weekly cron pattern with fixed time is detected
-func (c *Compiler) addWeeklyCronWarning(cronExpr string) {
+func (c *resolver) addWeeklyCronWarning(cronExpr string) {
 	// Extract minute, hour, and weekday from the cron expression
 	fields := strings.Fields(cronExpr)
 	if len(fields) >= 5 {
@@ -545,7 +545,7 @@ func formatCronTime(hour, minute string) string {
 	return hour + ":" + minute
 }
 
-func (c *Compiler) emitScheduleWarning(warning string) {
+func (c *resolver) emitScheduleWarning(warning string) {
 	// This warning is added to the warning count.
 	// It will be collected and displayed by the compilation process.
 	c.IncrementWarningCount()
@@ -555,7 +555,7 @@ func (c *Compiler) emitScheduleWarning(warning string) {
 }
 
 // addScheduleWarning adds a warning to the compiler's schedule warnings list
-func (c *Compiler) addScheduleWarning(warning string) {
-	report := c.reporting()
-	report.scheduleWarnings = append(report.scheduleWarnings, warning)
+func (c *resolver) addScheduleWarning(warning string) {
+	report := c.report.Totals()
+	report.ScheduleWarnings = append(report.ScheduleWarnings, warning)
 }

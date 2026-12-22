@@ -52,17 +52,17 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 	return nil
 }
 
-func (c *compilerInputs) validateWebhookWorkflow(data *WorkflowData) error {
+func (c *compilation) validateWebhookWorkflow(data *WorkflowData) error {
 	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
-	if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
+	if err := c.settings.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
 		return err
 	}
 	return validateCompiledWebhookTriggers(data)
 }
 
-func (c *compilerInputs) requireWebhookTriggers(roles []string) error {
+func (c *operation) requireWebhookTriggers(roles []string) error {
 	config, err := c.loadRepoConfig()
 	if err != nil {
 		return fmt.Errorf("cannot enable hosted CAO triggers: %w", err)

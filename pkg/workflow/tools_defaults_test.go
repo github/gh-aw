@@ -47,7 +47,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	require.Same(t, tools, data.Tools)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": false}, data.Tools.ToMap()["github"])
 	compiler.dryRun = true
-	dry := compiler.dryRunWorkflowData(data)
+	dry := compiler.standaloneSteps().dryRunWorkflowData(data)
 	require.True(t, dry.Tools.GitHub.ReadOnly)
 	require.Equal(t, map[string]any{"mode": "remote", "read-only": true}, dry.Tools.ToMap()["github"])
 	require.False(t, tools.GitHub.ReadOnly)
@@ -102,7 +102,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 				applyToolsDefaults(data.Tools, nil, false)
 			}
 			if tc.dryRun {
-				data = compiler.dryRunWorkflowData(data)
+				data = compiler.standaloneSteps().dryRunWorkflowData(data)
 			}
 			setup := gatewaySetupServers(data)
 			inventory := manifestInventory(data)

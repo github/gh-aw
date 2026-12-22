@@ -254,7 +254,7 @@ func TestValidateFirewallConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
-			err := compiler.validateFirewallConfig(tt.workflowData)
+			err := compiler.standaloneSteps().validateFirewallConfig(tt.workflowData)
 			if tt.expectErr {
 				if err == nil {
 					t.Errorf("validateFirewallConfig() expected error but got none")
@@ -318,7 +318,7 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateFirewallConfig(validWorkflow)
+	err := compiler.standaloneSteps().validateFirewallConfig(validWorkflow)
 	if err != nil {
 		t.Errorf("Valid firewall config should not produce error: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestValidateFirewallConfigIntegration(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateFirewallConfig(invalidWorkflow)
+	err = compiler.standaloneSteps().validateFirewallConfig(invalidWorkflow)
 	if err == nil {
 		t.Error("Invalid firewall config should produce error")
 	} else if !strings.Contains(err.Error(), "verbose") {

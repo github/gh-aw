@@ -1432,11 +1432,11 @@ func TestFuzzyScheduleDevModeVsReleaseMode(t *testing.T) {
 			}
 
 			// Check for warnings
-			if tt.expectWarning && len(compiler.scheduleWarnings) == 0 {
+			if tt.expectWarning && len(compiler.BatchReport().ScheduleWarnings) == 0 {
 				t.Error("expected warning about missing repository slug, got none")
 			}
-			if !tt.expectWarning && len(compiler.scheduleWarnings) > 0 {
-				t.Errorf("unexpected warning: %v", compiler.scheduleWarnings)
+			if !tt.expectWarning && len(compiler.BatchReport().ScheduleWarnings) > 0 {
+				t.Errorf("unexpected warning: %v", compiler.BatchReport().ScheduleWarnings)
 			}
 
 			// Extract the scattered cron expression

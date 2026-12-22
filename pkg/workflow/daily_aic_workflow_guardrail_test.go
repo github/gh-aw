@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
@@ -60,7 +61,7 @@ Guardrail test workflow`
 	if !strings.Contains(lockStr, "id: daily-ai-credits-workflow-guardrail") {
 		t.Fatal("expected activation job to include the daily AI Credits guardrail step")
 	}
-	if !strings.Contains(lockStr, "if: "+admissionDailyAICFallbackIfExpr) {
+	if !strings.Contains(lockStr, "if: "+conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr)) {
 		t.Fatal("expected frontmatter-configured guardrail step to use env-based runtime gating")
 	}
 	if !strings.Contains(lockStr, "check_daily_aic_workflow_guardrail.cjs") {
@@ -141,7 +142,7 @@ Guardrail test workflow`
 	if strings.Contains(activationSection, "id: detect-daily-aic-cache-miss") {
 		t.Fatal("expected activation job to not include a separate bash cache-miss detection step (check is now in JS)")
 	}
-	wantFallbackIf := "if: " + admissionDailyAICFallbackIfExpr
+	wantFallbackIf := "if: " + conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr)
 	if !strings.Contains(activationSection, wantFallbackIf) {
 		t.Fatalf("expected artifact fallback step to use the standard AIC guard if: condition, want %q", wantFallbackIf)
 	}
@@ -240,7 +241,7 @@ No daily guardrail`
 	if !strings.Contains(lockStr, "id: daily-ai-credits-workflow-guardrail") {
 		t.Fatal("expected activation job to emit the daily AI Credits guardrail step even when threshold is unset")
 	}
-	if !strings.Contains(lockStr, "if: "+admissionDailyAICFallbackIfExpr) {
+	if !strings.Contains(lockStr, "if: "+conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr)) {
 		t.Fatal("expected emitted daily AI Credits guardrail step to be dynamically skipped when threshold is unset")
 	}
 	if !strings.Contains(lockStr, "daily_ai_credits_exceeded") {
@@ -287,7 +288,7 @@ Daily guardrail via env var`
 	if !strings.Contains(lockStr, "id: daily-ai-credits-workflow-guardrail") {
 		t.Fatal("expected activation job to include the daily AI Credits guardrail step when env var is configured")
 	}
-	if !strings.Contains(lockStr, "if: "+admissionDailyAICFallbackIfExpr) {
+	if !strings.Contains(lockStr, "if: "+conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr)) {
 		t.Fatal("expected daily AI Credits guardrail step to gate execution on GH_AW_MAX_DAILY_AI_CREDITS")
 	}
 	if !strings.Contains(lockStr, "safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}") {
@@ -615,7 +616,7 @@ Daily AIC guardrail with dedicated GitHub App`
 	}
 	// The mint step must be gated on the guardrail env var so it is skipped in workflows
 	// where the guardrail is not active at runtime.
-	if !strings.Contains(lockStr, "if: "+admissionDailyAICFallbackIfExpr) {
+	if !strings.Contains(lockStr, "if: "+conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr)) {
 		t.Fatalf("expected mint step to be gated on admission fallback %s", admissionDailyAICFallbackIfExpr)
 	}
 	if !strings.Contains(lockStr, "${{ vars.AIC_APP_CLIENT_ID }}") {

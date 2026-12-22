@@ -38,6 +38,39 @@ func (s *impostorAPI) call(_ context.Context, path, _ string) (string, error) {
 	}
 }
 
+func TestCompilerStartBatch(t *testing.T) {
+	t.Chdir(t.TempDir())
+	compiler := NewCompiler()
+	cache := compiler.GetSharedActionCache()
+	resolver := compiler.GetSharedActionResolver()
+	compiler.GetSharedActionPinWarnings()["session-warning"] = true
+	api := &impostorAPI{}
+	resolver.SetReachabilityForTesting(api.call)
+	lookups := 0
+	resolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
+		lookups++
+		return reachSHA, nil
+	})
+
+	for batch := 1; batch <= 2; batch++ {
+		compiler.standaloneSteps().recordLowSeverityWarning("test.md", "warning")
+		compiler.StartBatch()
+		require.Zero(t, compiler.BatchReport().WarningCount)
+		require.True(t, compiler.GetSharedActionPinWarnings()["session-warning"])
+		require.Same(t, cache, compiler.GetSharedActionCache())
+		require.Same(t, resolver, compiler.GetSharedActionResolver())
+		for range 2 {
+			// Remove the floating alias as a cache save can, leaving only the batch memo.
+			cache.Delete("owner/action", "v1")
+			_, err := resolver.ResolveSHA(t.Context(), "owner/action", "v1")
+			require.NoError(t, err)
+			resolver.CommitReachability(t.Context(), reachRepo, reachSHA)
+		}
+		require.Equal(t, batch, lookups)
+		require.Len(t, api.calls, 2*batch)
+	}
+}
+
 func TestCompilerLintCommitVerifierHost(t *testing.T) {
 	originalHost := ghcli.DefaultHost()
 	t.Cleanup(func() { SetDefaultGHHost(originalHost) })
@@ -58,8 +91,10 @@ func TestCompilerLintCommitVerifierHost(t *testing.T) {
 			SetDefaultGHHost(tt.defaultHost)
 			compiler := NewCompiler(WithLint(true))
 			compiler.verifyAuthorization = tt.authorization
-			compiler.ghesArtifactCompat = tt.ghes
-			input := compiler.compilerLintInput(&WorkflowData{}, &actions.Workflow{}, "test.md")
+			compiler.ghesCompatFromCLI = tt.ghes
+			data := &WorkflowData{}
+			build := compiler.testBuild(t, data, compiler.inputsFor("test.md"))
+			input := build.compilerLintInput(data, &actions.Workflow{}, "test.md")
 			if tt.enabled {
 				assert.NotNil(t, input.CommitVerifier)
 			} else {
@@ -77,19 +112,20 @@ func TestCompilerLintImpostorCommitSuppression(t *testing.T) {
 	for _, strict := range []string{"true", "false"} {
 		t.Run(strict, func(t *testing.T) {
 			stub := &impostorAPI{}
-			compiler := newJobBuilderCompiler(WithLint(true))
-			compiler.GetSharedActionResolver().SetReachabilityForTesting(stub.call)
+			host := NewCompiler(WithLint(true))
+			host.GetSharedActionResolver().SetReachabilityForTesting(stub.call)
+			compiler := withTestJobs(host)
 			source := "---\nstrict: " + strict + "\npre-steps:\n" + ignore +
 				"  - uses: " + reachRepo + "@" + reachSHA + "\n---\nPrompt.\n"
 			document, err := aw.Parse(source)
 			require.NoError(t, err)
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"))
-			baseline := compiler.BatchReport().WarningCount
+			baseline := compiler.settings.report.BatchReport().WarningCount
 			document, err = aw.Parse(strings.ReplaceAll(source, ignore, ""))
 			require.NoError(t, err)
-			compiler.ResetWarningCount()
+			compiler.settings.report.ResetWarningCount()
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{Document: WorkflowDocument{Source: model.NewSourceDocument(document)}}, compiled, "test.md"), "impostor findings are warnings even in strict mode")
-			require.Equal(t, baseline+1, compiler.BatchReport().WarningCount)
+			require.Equal(t, baseline+1, compiler.settings.report.BatchReport().WarningCount)
 			require.Equal(t, []string{reachCmp, reachRefs}, stub.calls, "compiles in one batch share verification")
 		})
 	}
@@ -129,7 +165,7 @@ func TestCompilerWorkerCommitReachabilityOrder(t *testing.T) {
 	require.True(t, strings.HasPrefix(diagnostics.String(), "prepared a.md\n"), diagnostics.String())
 	require.Contains(t, diagnostics.String(), "[impostor-commit]")
 	require.Equal(t, []string{reachCmp, reachRefs}, stub.calls)
-	require.Equal(t, first.warningCount+1, parent.BatchReport().WarningCount)
+	require.Equal(t, first.contribution.WarningCount+1, parent.BatchReport().WarningCount)
 	_, err := parent.MergeBatchState(second)
 	require.NoError(t, err)
 	require.Equal(t, []string{reachCmp, reachRefs, laterCompare}, stub.calls)

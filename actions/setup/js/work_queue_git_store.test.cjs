@@ -136,6 +136,53 @@ describe("work_queue_git_store", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  it("transfers only the snapshot on a cold read and verifies history separately", async () => {
+    const { remote } = gitRemote();
+    const first = await queueOf(remote).submitWork(work("a"));
+    const ref = `refs/heads/${DEFAULT_BRANCH}`;
+    const commits = Array.from({ length: 5000 }, (_, i) => `commit ${ref}\ncommitter test <test@example.com> ${1000000000 + i} +0000\ndata 1\nx\n${i ? "" : `from ${first.head}\n`}\n`);
+    gitRun(remote, commits.join(""), "fast-import", "--quiet");
+
+    const init = vi.spyOn(req("node:child_process"), "execFileSync");
+    const queue = queueOf(remote);
+    const args = init.mock.calls[0][1];
+    const dir = args[args.indexOf("--git-dir") + 1];
+    const snapshot = await queue.read();
+    expect(snapshot.head).toBe(gitRun(remote, "", "rev-parse", ref));
+    // Count stored objects, not just commits visible above a shallow boundary.
+    expect(gitRun(dir, "", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype)").split("\n").sort()).toEqual(["blob", "commit", "tree"]);
+    const historical = await queue.queueStore.readAt(first.head);
+    expect(replayLedger(historical.data)).toEqual(snapshot.state);
+    const next = await queue.submitWork(work("b"));
+    expect(gitRun(remote, "", "rev-parse", `${next.head}^`)).toBe(snapshot.head);
+    expect(gitRun(remote, "", "rev-list", "--count", ref)).toBe("5002");
+  }, 30000);
+
+  it("reads the advertised commit across a race and rejects an old head after a rewrite", async () => {
+    const { remote } = gitRemote();
+    const first = await queueOf(remote).submitWork(work("a"));
+    const store = storeOf(remote);
+    const pinned = await store.head();
+    await queueOf(remote).submitWork(work("b"));
+    expect(replayLedger((await store.read(pinned)).data).transactions).toHaveLength(1);
+    const ref = `refs/heads/${DEFAULT_BRANCH}`;
+    gitRun(remote, "", "update-ref", "-d", ref);
+    await queueOf(remote).submitWork(work("c"));
+    const queue = openQueue({ store, repository: REPOSITORY, actor: producer });
+    await expect(queue.queueStore.readAt(first.head)).rejects.toMatchObject({ code: "ledger_invalid" });
+    expect((await queue.read()).head).toBe(gitRun(remote, "", "rev-parse", ref));
+  });
+
+  it("allows a complete snapshot but rejects a shallow historical source", async () => {
+    const { remote } = gitRemote();
+    await queueOf(remote).submitWork(work("a"));
+    const second = await queueOf(remote).submitWork(work("b"));
+    writeFileSync(path.join(remote, "shallow"), `${second.head}\n`);
+    const queue = queueOf(remote);
+    expect((await queue.read()).state.transactions).toHaveLength(2);
+    await expect(queue.queueStore.readAt(second.head)).rejects.toMatchObject({ code: expect.stringMatching(/^(git_transport_failed|checkpoint_invalid)$/) });
+  });
+
   it("publishes and reads the ledger", async () => {
     const { remote } = gitRemote();
     /** @type {string[]} */
@@ -228,6 +275,39 @@ describe("work_queue_git_store", () => {
     const snapshot = await queueOf(remote).read();
     expect(snapshot.state.transactions).toHaveLength(1);
     expect(Object.keys(snapshot.state.works)).toHaveLength(3);
+
+    await queue.submitWork(work("d"));
+    const second = await queue.queueStore.checkpoint(reconciler, 1);
+    expect(second.checkpointed).toBe(true);
+    const cold = queueOf(remote);
+    expect(Object.keys((await cold.read()).state.works)).toHaveLength(4);
+    expect(replayLedger((await cold.queueStore.readAt(result.head)).data)).toEqual(snapshot.state);
+    await cold.submitWork(work("a"));
+    expect((await cold.read()).head).toBe(second.head);
+  });
+
+  it("rejects malformed checkpoint ledgers identically on current and full-history replay", async () => {
+    const { remote } = gitRemote();
+    const queue = queueOf(remote);
+    await queue.submitWork(work("a"));
+    await queue.submitWork(work("b"));
+    await queue.queueStore.checkpoint(reconciler, 1);
+    const store = storeOf(remote);
+    const { data } = await store.read(await store.head());
+    const record = JSON.parse(data.toString());
+    delete record.operations[0].state.work_creators;
+    for (const [text, code] of [
+      [`${JSON.stringify(record)}\n`, "checkpoint_invalid"],
+      [data.toString().replace(record.id, `q_${"0".repeat(64)}`), "ledger_invalid"],
+      [data.toString().trimEnd(), "ledger_invalid"],
+    ]) {
+      const parent = await store.head();
+      const { tree } = await store.read(parent);
+      const head = await store.write(parent, tree, Buffer.from(text), "invalid fixture");
+      await expect(queue.read()).rejects.toMatchObject({ code });
+      const historical = await queue.queueStore.readAt(head);
+      expect(() => replayLedger(historical.data)).toThrow(expect.objectContaining({ code }));
+    }
   });
 
   it("prunes a leased Claim ref", async () => {
@@ -471,6 +551,64 @@ exit 2
 `;
   const A = "a".repeat(40);
   const C = "c".repeat(40);
+
+  it.each([
+    ["1", "ledger_invalid"],
+    ["128", "git_transport_failed"],
+  ])("distinguishes ancestry check status %s", async (status, code) => {
+    const { store } = fakeGitStore(
+      `for arg in "$@"; do
+  case "$arg" in
+    init|check-ref-format|fetch|fsck) exit 0 ;;
+    rev-parse) echo "$C"; exit 0 ;;
+    cat-file) printf '%s commit 47\\ntree %s\\n\\n\\n' "$A" "$C"; exit 0 ;;
+    merge-base) exit "$status" ;;
+  esac
+done
+exit 2`,
+      { A, C, status }
+    );
+    await expect(store.read(A, true)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    ["401", 1],
+    ["403", 1],
+    ["404", 1],
+    ["429", 4],
+    ["503", 4],
+    ["interrupted", 4],
+    ["mismatch", 1],
+  ])("does not read or cache a failed pinned fetch: %s", async (mode, attempts) => {
+    const calls = scratch("calls");
+    const { store } = fakeGitStore(
+      `for arg in "$@"; do
+  case "$arg" in
+    init|check-ref-format) exit 0 ;;
+    ls-remote) printf '%s\\trefs/heads/work-queue\\n' "$A"; exit 0 ;;
+    fetch)
+      echo "$@" >> "$calls"
+      [ "$mode" = mismatch ] && exit 0
+      echo "returned error: $mode" >&2
+      exit 128 ;;
+    rev-parse) echo "$C"; exit 0 ;;
+    cat-file) echo unexpected >> "$calls"; exit 1 ;;
+  esac
+done
+exit 2`,
+      { A, C, calls, mode }
+    );
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => realSetTimeout(callback, delay < 2000 ? 0 : delay, ...args));
+    for (let i = 0; i < 2; i++) {
+      await expect(store.read(await store.head())).rejects.toMatchObject({ code: mode === "mismatch" ? "ledger_invalid" : "git_transport_failed" });
+    }
+    expect(count(calls)).toBe(2 * attempts);
+    for (const call of readFileSync(calls, "utf8").trim().split("\n")) {
+      expect(call).toContain("--depth=1");
+      expect(call).toContain(`+${A}:refs/heads/queue`);
+    }
+  });
 
   it.each([
     ["exits without a header", "exit 1"],

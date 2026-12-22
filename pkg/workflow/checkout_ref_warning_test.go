@@ -291,7 +291,7 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			output := captureStderrOutput(t, func() {
-				compiler.warnCheckoutRefWithSteps(&WorkflowData{
+				compiler.standaloneSteps().warnCheckoutRefWithSteps(&WorkflowData{
 					Checkout:      checkoutslice.Resolved{Entries: tt.configs, SkipDefault: tt.skipDefault},
 					Steps:         testSteps(t, steps),
 					PreAgentSteps: testSteps(t, tt.preAgentSteps),
