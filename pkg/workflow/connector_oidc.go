@@ -71,7 +71,7 @@ func (c *compilation) connectorOIDCSteps(data *WorkflowData, routes []connectorR
 	return steps
 }
 
-func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *WorkflowData) {
+func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *WorkflowData, selected connectorRoutes) {
 	for jobName, job := range jobs.ordered {
 		phase := "agent"
 		switch jobName {
@@ -81,7 +81,7 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 		default:
 			continue
 		}
-		routes := c.routesForJob(data, phase)
+		routes := selected[phase]
 		job.steps.Append(jobsteps.LegacyText(c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers), nil))
 		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
 			len(routes.oidc)+len(routes.brokers) == 0 {

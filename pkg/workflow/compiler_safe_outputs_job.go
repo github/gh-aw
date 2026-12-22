@@ -153,22 +153,8 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 }
 
 func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) setupResult {
-
-	// Add setup action to copy JavaScript files
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
-		checkout := c.generateCheckoutActionsFolder(data)
-
-		// Enable artifact client flag if upload-artifact safe output is configured
-		enableArtifactClient := data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil
-
-		// Safe outputs job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
-		safeOutputsTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		safeOutputsParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		return c.generateBoundSetupStep(engines, checkout, "safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")
-	}
-
-	return setupResult{}
+	return c.workflowSetup(engines, data, jobSetup{jobName: "safe_outputs", traceFrom: constants.ActivationJobName,
+		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil})
 }
 
 func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {

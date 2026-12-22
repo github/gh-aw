@@ -126,9 +126,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 	if err != nil {
 		return err
 	}
-	setupRef := c.resolveActionReference("./actions/setup", data)
-	checkout := c.generateCheckoutActionsFolder(data)
-	setup := c.generateSetupStepForJob(checkout, structuralDiffsJobName, &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")
+	setup := c.identitySetup(c.setupSource(data), data.DisplayName, "", nil)
 	return jobs.AddJob(buildStructuralDiffJob(c.references().generated, setup, data, languages, c.workflowEnvForJobs(data).names))
 }
 

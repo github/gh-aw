@@ -107,9 +107,7 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	if err != nil {
 		return err
 	}
-	checkout := c.generateCheckoutActionsFolder(data)
-	setupRef := c.resolveActionReference("./actions/setup", data)
-	setup := c.generateSetupStepForJob(checkout, commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")
+	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: commandFailureStatusJob})
 	var environment string
 	if activation, ok := jobs.GetJob(string(constants.ActivationJobName)); ok {
 		environment = activation.Environment

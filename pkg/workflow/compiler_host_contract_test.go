@@ -361,7 +361,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
 	build := c.testBuild(t, data, c.inputsFor(path))
-	in := jobInputs{build.engines, path}
+	in := jobInputs{engineBinding: build.engines, markdownPath: path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.

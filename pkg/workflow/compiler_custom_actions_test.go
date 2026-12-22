@@ -362,7 +362,7 @@ func TestCheckoutActionsFolderDevModeHasRepository(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.actionMode = ActionModeDev
 
-	lines := compiler.standaloneSteps().generateCheckoutActionsFolder(nil)
+	lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "repository: github/gh-aw") {
@@ -394,7 +394,7 @@ func TestCheckoutActionsFolderDevModeAlwaysEmitsCheckout(t *testing.T) {
 			compiler := NewCompiler(WithVersion(version))
 			compiler.actionMode = ActionModeDev
 
-			lines := compiler.standaloneSteps().generateCheckoutActionsFolder(nil)
+			lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 			if lines == nil {
 				t.Errorf("Dev mode should always emit checkout step (version=%q)", version)
 			}
@@ -431,7 +431,7 @@ func TestCheckoutActionsFolderActionModeNoCheckout(t *testing.T) {
 	compiler := NewCompiler(WithVersion("v1.2.3"))
 	compiler.actionMode = ActionModeAction
 
-	lines := compiler.standaloneSteps().generateCheckoutActionsFolder(nil)
+	lines := compiler.standaloneSteps().checkoutActionsFolder("", nil)
 	if len(lines) > 0 {
 		t.Error("Action mode should not generate a checkout step for actions folder")
 	}
