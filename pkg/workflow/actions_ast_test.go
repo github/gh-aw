@@ -74,7 +74,7 @@ func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
 		middle string
 	}{
 		{name: "empty"},
-		{Name: "populated", Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
+		{name: "populated", steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			jm := NewJobManager()

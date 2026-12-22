@@ -21,6 +21,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 func validateJobDefinition(job *Job) error {
@@ -79,8 +80,8 @@ func (jm *JobManager) ValidateDuplicateSteps() error {
 	for _, jobName := range jm.jobOrder {
 		job := jm.jobs[jobName]
 		if stepName, firstIndex, i := job.steps.DuplicateName(); stepName != "" {
-			jobLog.Printf("Validation failed: job %s depends on non-existent job %s", jobName, dep)
-			return fmt.Errorf("job '%s' depends on non-existent job '%s'; defined job IDs: [%s]", jobName, dep, strings.Join(jm.jobOrder, ", "))
+			jobLog.Printf("Duplicate step detected in job '%s': step '%s' at positions %d and %d", jobName, stepName, firstIndex, i)
+			return fmt.Errorf("compiler bug: duplicate step '%s' found in job '%s' (positions %d and %d)", stepName, jobName, firstIndex, i)
 		}
 	}
 
