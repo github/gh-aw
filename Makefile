@@ -630,6 +630,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/check-compiler-parity_test.sh
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
+	bash scripts/upgrade-downstream-repos_test.sh
 	bash scripts/resolve-copilot-manifest-sha_test.sh
 	bash scripts/update-copilot-version_test.sh
 	bash scripts/check-go-toolchain_test.sh
@@ -1527,6 +1528,10 @@ deploy-split-workflow-health: build
 	./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/split-agentic-workflow-health.md@$(SPLIT_HEALTH_REF)" \
 		--repo githubnext/gh-aw-test --split-events schedule
 
+.PHONY: upgrade-downstream-repos
+upgrade-downstream-repos:
+	@bash scripts/upgrade-downstream-repos.sh
+
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows
 compile-cli-workflows:
@@ -1654,6 +1659,7 @@ help:
 	@echo "  build            - Build the binary for current platform"
 	@echo "  build-awmg       - Build the awmg (MCP gateway) binary for current platform"
 	@echo "  build-all        - Build binaries for all platforms (gh-aw and awmg)"
+	@echo "  upgrade-downstream-repos - Use the newest published gh-aw release or prerelease to open auto-merge upgrade PRs (requires GH_TOKEN)"
 	@echo "  test             - Run Go tests (unit + integration)"
 	@echo "  test-unit        - Run impacted Go unit tests first (~$(TEST_UNIT_MAX_SECONDS)s budget); set TEST_UNIT_RUN_FULL=1 for full suite"
 	@echo "  test-unit-all    - Run full Go unit test suite"

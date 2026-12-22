@@ -913,6 +913,12 @@ The team follows a **weekly or bi-weekly minor release cadence**, similar to VS 
 
 > **Note:** The release workflow publishes the new version as a **prerelease** on GitHub with `latest=false`. Prereleases are floated for a few days. On Monday, maintainers promote the last known good prerelease to stable so `latest` resolves to that release. Immediately after promotion, a new minor pre-release is kicked off to start the next cycle.
 
+### Upgrade downstream repositories
+
+On Linux, macOS or FreeBSD with `gh`, `git` and `jq` installed and a Git commit identity configured for new clones, export your developer token as `GH_TOKEN` and run `make upgrade-downstream-repos`. The token must have access to all five repositories and permission to push branches, modify workflow files, create pull requests and enable auto-merge. Each repository must allow GitHub auto-merge.
+
+The target selects the most recently published `github/gh-aw` release, including prereleases but not drafts, and verifies the downloaded binary's release workflow attestation before running it. It uses that same binary to upgrade `githubnext/gh-aw-test`, `githubnext-m/gh-aw-wizard`, `githubnext/gh-aw-workshop`, `githubnext/repotown` and `githubnext/cracktro`. It leaves your installed extension untouched, skips PRs when there are no changes, and requests GitHub-native auto-merge without bypassing branch rules. If an upgrade fails, the rollout stops; PRs already opened remain in place.
+
 ### Release credential changes
 
 Changes to release credential minting, token selection, permissions, or checkout credential persistence require an explicit human security sign-off before merge, including any attempt to reintroduce GitHub App authentication. Record the approving maintainer/security reviewer's identity and link to their approval in the PR description. Automated review, compilation, and the release environment approval are not substitutes for this sign-off.
