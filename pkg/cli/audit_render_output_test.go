@@ -26,6 +26,28 @@ func TestRenderAuditOutputConsole(t *testing.T) {
 	assert.Contains(t, output, "Test Workflow")
 }
 
+func TestDependencyEvidenceRenderParity(t *testing.T) {
+	observations := []AuditDependencyObservation{{
+		Version: 1, Repository: "owner/repo", WorkflowPath: ".github/workflows/test.yml",
+		RunID: 42, Attempt: 2, JobID: 7, StepNumber: 3, Status: "incomplete",
+		Reason: "step log unavailable",
+	}}
+	data := AuditData{DependencyEvidence: &observations}
+	stdout, stderr := captureOutput(t, func() error {
+		if err := renderAuditOutput(data, t.TempDir(), true, false); err != nil {
+			return err
+		}
+		return renderAuditOutput(data, t.TempDir(), false, false)
+	})
+	var decoded AuditData
+	require.NoError(t, json.Unmarshal([]byte(stdout), &decoded))
+	require.NotNil(t, decoded.DependencyEvidence)
+	assert.Equal(t, observations, *decoded.DependencyEvidence)
+	encoded, err := json.Marshal(observations[0])
+	require.NoError(t, err)
+	assert.Contains(t, stderr, string(encoded))
+}
+
 func TestRenderAuditReportReusesCompleteCache(t *testing.T) {
 	runDir := t.TempDir()
 	run := WorkflowRun{DatabaseID: 42, Status: "completed", Conclusion: "success", LogsPath: runDir}

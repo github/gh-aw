@@ -42,6 +42,20 @@ func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skip
 	announceAuditRun(cfg)
 	if cfg.jobID > 0 {
 		err := auditJobRun(ctx, cfg.jobOptions())
+		if err == nil && cfg.dependencyEvidence {
+			observations, evidenceErr := CollectAuditDependencyEvidence(ctx, AuditDependencyEvidenceConfig{
+				Hostname: cfg.hostname, Owner: cfg.owner, Repo: cfg.repo,
+				RunID: cfg.runID, JobID: cfg.jobID, StepNumber: cfg.stepNumber,
+			})
+			if cfg.jsonOutput {
+				err = json.NewEncoder(os.Stdout).Encode(struct {
+					DependencyEvidence []AuditDependencyObservation `json:"dependency_evidence"`
+				}{observations})
+			} else {
+				renderConsoleDependencyEvidence(&observations)
+			}
+			err = errors.Join(err, evidenceErr)
+		}
 		return false, renderIncompleteAuditIfTimedOut(cfg, WorkflowRun{}, auditAnalysisResults{}, "job_logs", err)
 	}
 	if done, skipped, err := renderCachedAuditIfAvailable(ctx, cfg); done {
@@ -122,6 +136,9 @@ func renderIncompleteAuditIfTimedOut(cfg auditRunConfig, run WorkflowRun, result
 }
 
 func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
+	if opts.DependencyEvidence && opts.Group {
+		return auditRunConfig{}, errors.New("--dependency-evidence requires a single run without --group")
+	}
 	if opts.Delivery || opts.Adoption {
 		if opts.Group || opts.JobID > 0 {
 			return auditRunConfig{}, errors.New("--delivery and --adoption require a single run without --group or job selection")
@@ -177,6 +194,7 @@ func newAuditRunConfig(runID int64, opts AuditOptions) (auditRunConfig, error) {
 		models:                 opts.Models,
 		delivery:               opts.Delivery,
 		adoption:               opts.Adoption,
+		dependencyEvidence:     opts.DependencyEvidence,
 		evalsArtifactRequested: isEvalsArtifactRequested(opts.EvalsOnly, opts.ArtifactSets),
 	}, nil
 }
@@ -249,21 +267,22 @@ func (cfg auditRunConfig) jobOptions() auditJobRunOptions {
 
 func (cfg auditRunConfig) auditOptions() AuditOptions {
 	return AuditOptions{
-		Owner:       cfg.owner,
-		Repo:        cfg.repo,
-		Hostname:    cfg.hostname,
-		OutputDir:   cfg.outputDir,
-		Verbose:     cfg.verbose,
-		Parse:       cfg.parse,
-		JSONOutput:  cfg.jsonOutput,
-		EvalsOnly:   cfg.evalsOnly,
-		Group:       cfg.group,
-		NoBaseline:  cfg.noBaseline,
-		Search:      cfg.search,
-		SearchLimit: cfg.searchLimit,
-		Models:      cfg.models,
-		Delivery:    cfg.delivery,
-		Adoption:    cfg.adoption,
+		Owner:              cfg.owner,
+		Repo:               cfg.repo,
+		Hostname:           cfg.hostname,
+		OutputDir:          cfg.outputDir,
+		Verbose:            cfg.verbose,
+		Parse:              cfg.parse,
+		JSONOutput:         cfg.jsonOutput,
+		EvalsOnly:          cfg.evalsOnly,
+		Group:              cfg.group,
+		NoBaseline:         cfg.noBaseline,
+		Search:             cfg.search,
+		SearchLimit:        cfg.searchLimit,
+		Models:             cfg.models,
+		Delivery:           cfg.delivery,
+		Adoption:           cfg.adoption,
+		DependencyEvidence: cfg.dependencyEvidence,
 	}
 }
 

@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,7 +58,17 @@ func renderAuditReport(ctx context.Context, processedRun ProcessedRun, metrics L
 			auditData.Outcomes, auditData.OutcomeSummary = report.Items, &report.Summary
 		}
 	}
-	return renderPreparedAuditReport(ctx, auditData, opts)
+	auditData.DependencyEvidence = nil
+	var evidenceErr error
+	if opts.DependencyEvidence {
+		observations, err := CollectAuditDependencyEvidence(ctx, AuditDependencyEvidenceConfig{
+			Hostname: opts.Hostname, Owner: opts.Owner, Repo: opts.Repo,
+			RunID: runID, Attempt: processedRun.Run.Attempt,
+		})
+		auditData.DependencyEvidence = &observations
+		evidenceErr = err
+	}
+	return errors.Join(renderPreparedAuditReport(ctx, auditData, opts), evidenceErr)
 }
 
 // loadOrBuildAuditData returns the cached full audit data for the run, or builds

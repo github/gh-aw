@@ -219,7 +219,17 @@ func TestGetAuditCommandOptions(t *testing.T) {
 		assert.False(t, opts.evalsOnly)
 		assert.False(t, opts.group)
 		assert.False(t, opts.noBaseline)
+		assert.False(t, opts.dependencyEvidence)
 		assert.Empty(t, opts.artifacts)
+	})
+
+	t.Run("dependency evidence", func(t *testing.T) {
+		t.Parallel()
+		cmd := NewAuditCommand()
+		require.NoError(t, cmd.Flags().Set("dependency-evidence", "true"))
+		opts, err := getAuditCommandOptions(cmd)
+		require.NoError(t, err)
+		assert.True(t, opts.dependencyEvidence)
 	})
 
 	t.Run("no baseline", func(t *testing.T) {
@@ -280,7 +290,18 @@ func TestGetAuditCommandOptions(t *testing.T) {
 func TestRegisterAuditCommandFlags(t *testing.T) {
 	t.Parallel()
 	cmd := NewAuditCommand()
-	for _, name := range []string{"output", "json", "repo", "parse", "format", "artifacts", "stdin", "experiment", "variant", "runtime", "evals", "group", "no-baseline"} {
+	for _, name := range []string{"output", "json", "repo", "parse", "format", "artifacts", "stdin", "experiment", "variant", "runtime", "evals", "group", "no-baseline", "dependency-evidence"} {
 		assert.NotNil(t, cmd.Flags().Lookup(name), "expected flag %q to be registered", name)
+	}
+}
+
+func TestDependencyEvidenceRejectsUnsupportedAuditModes(t *testing.T) {
+	for _, args := range [][]string{
+		{"1", "2", "--dependency-evidence"},
+		{"1", "--dependency-evidence", "--group"},
+	} {
+		cmd := NewAuditCommand()
+		cmd.SetArgs(args)
+		require.ErrorContains(t, cmd.Execute(), "--dependency-evidence requires a single run")
 	}
 }

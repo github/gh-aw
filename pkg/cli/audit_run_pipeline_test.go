@@ -57,6 +57,15 @@ func TestNewAuditRunConfig(t *testing.T) {
 		_, err := newAuditRunConfig(1, AuditOptions{ArtifactSets: []string{"not-an-artifact-set"}})
 		require.Error(t, err)
 	})
+
+	t.Run("dependency evidence scope", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, JobID: 2, StepNumber: 3})
+		require.NoError(t, err)
+		assert.True(t, cfg.auditOptions().DependencyEvidence)
+		_, err = newAuditRunConfig(1, AuditOptions{DependencyEvidence: true, Group: true})
+		require.Error(t, err)
+	})
 }
 
 func TestResolveAuditOutputDir(t *testing.T) {

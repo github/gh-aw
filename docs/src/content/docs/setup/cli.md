@@ -1038,9 +1038,11 @@ cat run-ids.txt | gh aw audit --stdin --repo owner/repo
 gh aw audit 1234567890 --repo owner/repo --runtime cloud-hypervisor # Skip run unless sandbox agent runtime matches
 ```
 
-**Options:** `--adoption`, `--artifacts`, `--delivery`, `--evals`, `--experiment`, `--format`, `--group`, `--json/-j`, `--models`, `--no-baseline`, `--output/-o`, `--parse`, `--repo/-r`, `--runtime`, `--search`, `--search-limit`, `--stdin`, `--timeout`, `--variant`
+**Options:** `--adoption`, `--artifacts`, `--delivery`, `--dependency-evidence`, `--evals`, `--experiment`, `--format`, `--group`, `--json/-j`, `--models`, `--no-baseline`, `--output/-o`, `--parse`, `--repo/-r`, `--runtime`, `--search`, `--search-limit`, `--stdin`, `--timeout`, `--variant`
 
 `--models` adds the run's advertised model catalog, discovery completeness, and supported API endpoints alongside the recorded model selection, routing, and usage. With `--json`, the catalog is in `model_catalog`. Missing, invalid, or incomplete inventory is reported explicitly and does not establish model absence. The flag automatically includes the `agent`, `usage`, and `info` artifact sets when `--artifacts` is narrowed. It requires a single run and cannot be combined with `--group` or job/step URLs.
+
+`--dependency-evidence` is opt-in and classifies supported dependency-failure signatures for one run, including job- or step-scoped URLs. It cannot be combined with `--group` or `--detector`. It does not query trackers or package registries; see the [audit reference](/gh-aw/reference/audit/#opt-in-dependency-failure-evidence) for identity, privacy, and independent tracker-investigation guidance.
 
 `--delivery` adds recorded safe-output delivery evidence; `--adoption` also refreshes supported GitHub decisions. Both require a single full run, not group, diff, job, or step mode. To export JSONL observations, use `gh aw logs --adoption --adoption-dir DIR`. See [Delivery and adoption](/gh-aw/reference/delivery-adoption/) for rules, coverage, and retention.
 

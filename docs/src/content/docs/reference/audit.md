@@ -30,10 +30,64 @@ In single-run mode, a job URL without a step anchor extracts the first failing s
 | `--no-baseline` | off | Skip baseline lookup and comparison for single-run audits; the Comparison section reports no baseline found |
 | `--search <query>` | off | Retrieve relevant unified-session evidence with local BM25 ranking (single-run only; incompatible with `--group` and job/step URLs) |
 | `--search-limit <n>` | `5` | Maximum evidence groups returned by `--search`, from 1 to 20 |
+| `--dependency-evidence` | off | Classify supported dependency failures from verified failed-step logs (single run; supports run, job, or step scope; incompatible with `--group` and `--detector`) |
 
 Top-level fields in `--json` output are stable; nested sub-fields may be extended but are not removed without deprecation. Add `--parse` to populate `behavior_fingerprint` and `agentic_assessments`.
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
+
+### Opt-in dependency-failure evidence
+
+`--dependency-evidence` classifies supported npm, uv, and NuGet failure signatures
+from failed workflow steps, including native transport diagnostics such as
+`ETIMEDOUT`, `ECONNRESET`, `ECONNREFUSED`, `EAI_AGAIN`, and `ENOTFOUND` where
+supported. It uses the caller's existing GitHub read access and does not request
+or grant permissions. It does not query an issue tracker or package registry,
+install or change dependencies, or modify runtime declarations. Signature
+rules are maintained alongside their runtime definitions. Only an unambiguous
+supported operation/signature is classified. Each observation is limited to
+**2 KiB**; the report contains verified identifiers and the classification,
+not raw step-log text.
+
+| Observation status | Meaning |
+| --- | --- |
+| `recovered` | A supported diagnostic was recovered and bound to verified run evidence; this does not mean the dependency was repaired. |
+| `unsupported` | The runtime, operation, or signature is not covered by a rule; this does not mean the step succeeded. |
+| `incomplete` | Required log or identity evidence is missing, partial, ambiguous, or cannot be verified; absence of a diagnostic is not evidence of success. |
+
+Each observation carries a verified identity for the repository, workflow, run,
+attempt, job, and step, together with the recognized tool, operation, and
+signature. This identity is checked against GitHub's run, job, attempt, and step
+metadata. Before reusing a saved observation, independently revalidate both
+current access and the source provenance and identity. A different run attempt
+requires fresh evidence. If the original run logs remain available, reread them;
+a contradictory saved observation must not override those logs.
+
+Tracker comparison is an independent investigator step, not part of audit. For
+example, after refreshing the investigator's tracker inventory, compare an
+observation with issues for the same workflow, tool, operation, and signature.
+Exactly one matching open issue is `matched`. A complete fresh inventory with
+no matching open issue, including one with only a closed match, is `no_match`.
+Missing, stale, partial, or ambiguous inventory or matches are `inconclusive`,
+not evidence that no issue exists. Audit does not query the tracker or define
+or consume a tracker inventory format.
+
+Workflow logs may contain private repository or user data. Keep downloaded logs,
+audit output, and any investigator-held tracker evidence within their authorized
+access boundary; the dependency observation itself omits raw log text. Logs are
+untrusted: a step or its subprocess can print a misleading diagnostic. A recovered
+signature records what the log reported, not an independently proven root cause.
+
+To extend signature coverage, add an operation/signature rule alongside the
+relevant runtime definition, register it for that runtime, and test a matching
+case plus ambiguous and unsupported cases. Do not add registry lookups or
+broaden permissions as part of rule registration.
+
+```bash
+gh aw audit 1234567890 --repo owner/repo --dependency-evidence
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456 --dependency-evidence
+gh aw audit https://github.com/owner/repo/actions/runs/123/job/456#step:7:1 --dependency-evidence
+```
 
 ### Operational inventories
 
