@@ -725,7 +725,7 @@ imports:
 		if strings.Contains(lockContent, "github.aw.import-inputs.claude-max-turns") {
 			t.Error("Lock file should not contain unresolved github.aw.import-inputs.claude-max-turns expression")
 		}
-		if !strings.Contains(lockContent, "GH_AW_MAX_TURNS: 10000") {
+		if !strings.Contains(lockContent, `GH_AW_MAX_TURNS: "10000"`) {
 			t.Errorf("Lock file should contain GH_AW_MAX_TURNS: 10000 from the schema default; got:\n%s", lockContent)
 		}
 	})
@@ -840,7 +840,7 @@ imports:
 		if strings.Contains(lockContent, "github.aw.import-inputs.model") {
 			t.Error("Lock file should not contain unresolved github.aw.import-inputs.model expression")
 		}
-		if !strings.Contains(lockContent, "ANTHROPIC_MODEL: claude-sonnet-4-5") {
+		if !strings.Contains(lockContent, `ANTHROPIC_MODEL: "claude-sonnet-4-5"`) {
 			t.Errorf("Lock file should contain ANTHROPIC_MODEL: claude-sonnet-4-5 from the schema default; got:\n%s", lockContent)
 		}
 	})

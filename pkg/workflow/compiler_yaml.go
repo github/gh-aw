@@ -684,7 +684,18 @@ func (doc *yamlFinalization) rewriteRunnerTemp() error {
 func (doc *yamlFinalization) formatWorkflow() error {
 	documentedYAML, err := formatWorkflow(doc.content, doc.frontmatter)
 	if err != nil {
-		return err
+		// Authored trigger syntax can be opaque to the comment parser. As before,
+		// leave that header alone, but still format the compiler-owned jobs.
+		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", doc.data.DisplayName, err)
+		header, jobs, ok := strings.Cut(doc.content, "\njobs:\n")
+		if !ok {
+			return err
+		}
+		body, err := formatWorkflow("jobs:\n"+jobs, "")
+		if err != nil {
+			return err
+		}
+		documentedYAML = header + "\n" + body
 	}
 	doc.content = documentedYAML
 	return nil
