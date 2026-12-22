@@ -100,7 +100,9 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	suppressed := *data
 	suppressed.Observability = data.Observability.DryRun()
 	mixed := &Job{Name: "agent"}
-	mixed.addSetup(c.buildSafeOutputsSetupSteps(c.engineBinding, &suppressed))
+	mixedSetup := c.buildSafeOutputsSetupSteps(c.engineBinding, &suppressed)
+	mixed.addSetup(mixedSetup)
+	mixed.stepSlots = mixedSetup.preStepSlots()
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
 	authored := &Job{Name: "custom", Steps: []string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}}

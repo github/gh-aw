@@ -9,7 +9,71 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
 )
+
+func TestBuiltinPreStepsSetupPacking(t *testing.T) {
+	for _, mode := range []ActionMode{ActionModeRelease, ActionModeDev, ActionModeScript, ActionModeAction} {
+		t.Run(string(mode), func(t *testing.T) {
+			c := newJobBuilderCompiler(WithVersion("1.0.0"))
+			c.actionMode = mode
+			data := &WorkflowData{Jobs: map[string]any{"safe-outputs": map[string]any{
+				"setup-steps": []any{map[string]any{"name": "First", "run": "echo first"}},
+				"pre-steps":   []any{map[string]any{"name": "Prepare", "run": "echo prepare"}},
+			}}}
+			setup := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+			job := &Job{Name: "safe_outputs"}
+			require.NoError(t, c.jobManager.AddJob(job))
+			var baseline string
+			for _, fragments := range [][]string{setup.steps, {strings.Join(setup.steps, "")}} {
+				setup.steps = fragments
+				job.Steps = append([]string{}, fragments...)
+				job.Steps = append(job.Steps, "      - name: Work\n        run: echo work\n")
+				job.stepSlots = setup.preStepSlots()
+				require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+				output := strings.Join(job.Steps, "")
+				var steps []map[string]any
+				require.NoError(t, yaml.Unmarshal([]byte(output), &steps))
+				require.Equal(t, "First", steps[0]["name"])
+				require.Equal(t, "setup", steps[len(steps)-3]["id"])
+				require.Equal(t, "Prepare", steps[len(steps)-2]["name"])
+				require.Equal(t, "Work", steps[len(steps)-1]["name"])
+				if baseline != "" {
+					require.Equal(t, baseline, output)
+				}
+				baseline = output
+			}
+			job.stepSlots = nil
+			require.ErrorContains(t, c.applyBuiltinJobPreSteps(c.jobManager, data), "missing step slot")
+		})
+	}
+}
+
+func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
+	for _, authorized := range []bool{false, true} {
+		c := newJobBuilderCompiler()
+		data := &WorkflowData{
+			SafeOutputs: &SafeOutputsConfig{UploadCodeCoverage: &UploadCodeCoverageConfig{}},
+			Jobs: map[string]any{"upload_code_coverage": map[string]any{
+				"pre-steps": []any{map[string]any{"name": "Prepare", "run": "echo prepare"}},
+			}},
+		}
+		if authorized {
+			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
+		}
+		job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+		require.NoError(t, err)
+		require.NoError(t, c.jobManager.AddJob(job))
+		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+		output := strings.Join(job.Steps, "")
+		if authorized {
+			assertStepOrderInSection(t, output, "id: setup", "name: Prepare", "uses: actions/download-artifact")
+		} else {
+			assertStepOrderInSection(t, output, "uses: actions/download-artifact", "name: Prepare")
+		}
+	}
+}
 
 func TestBuiltinJobsPreStepsInsertionOrder(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "builtin-pre-steps")
@@ -313,6 +377,9 @@ jobs:
     setup-steps:
       - name: Imported safe outputs setup-step
         run: echo "imported-safe-outputs-setup"
+    pre-steps:
+      - name: Imported preparation
+        run: echo imported
 ---
 
 # Shared setup steps
@@ -345,6 +412,9 @@ jobs:
     setup-steps:
       - name: Main safe outputs setup-step
         run: echo "main-safe-outputs-setup"
+    pre-steps:
+      - name: Main preparation
+        run: echo main
 ---
 
 # Imported builtin setup-steps ordering
@@ -373,6 +443,9 @@ jobs:
 	assertStepOrderInSection(t, safeOutputsSection,
 		"- name: Imported safe outputs setup-step",
 		"- name: Main safe outputs setup-step",
+		"id: setup",
+		"- name: Imported preparation",
+		"- name: Main preparation",
 		"- name: Generate GitHub App token",
 	)
 }

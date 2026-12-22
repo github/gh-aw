@@ -94,8 +94,9 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		Steps: steps,
-		setup: prepared.setup,
+		Steps:     steps,
+		setup:     prepared.setup,
+		stepSlots: prepared.stepSlots,
 	}
 	if !data.Evals.HasEvals() {
 		// Two Decisions requests time out after two minutes each. Bound the new
@@ -127,7 +128,8 @@ func (c *compilation) buildEvalsPreparationSteps(data *WorkflowData) preparedJob
 	steps = append(steps, buildAgentOutputDownloadSteps(agentArtifactPrefix, c.getActionPin)...)
 
 	// Download the current experiment variant assignments.
-	return preparedJobSteps{steps: append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...), setup: setup.requirements}
+	steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
+	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
 }
 
 func (c *compilerInputs) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
@@ -209,6 +211,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		Needs:       needs,
 		Steps:       steps,
 		setup:       setup.requirements,
+		stepSlots:   setup.preStepSlots(),
 	}
 
 	return job, nil

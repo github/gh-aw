@@ -121,6 +121,7 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
+	job.stepSlots = append(job.stepSlots, jobStepSlot{name: builtinPreStepsSlot, before: len(job.Steps)})
 	job.Steps = appendSafeOutputsMasks(job.Steps, data)
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if c.workQueueProjectsIssues(data) {

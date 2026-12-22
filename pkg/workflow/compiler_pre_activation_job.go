@@ -78,6 +78,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		Permissions: permissions,
 		Steps:       steps,
 		setup:       setup.requirements,
+		stepSlots:   setup.preStepSlots(),
 		Outputs:     buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
 		Needs:       sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
 	}, nil
