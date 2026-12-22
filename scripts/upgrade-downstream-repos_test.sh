@@ -88,6 +88,7 @@ githubnext/gh-aw-wizard
 githubnext/gh-aw-workshop
 githubnext/repotown
 githubnext/cracktro
+githubnext/gh-cao
 EXPECTED
 
 : >"$CALLS"

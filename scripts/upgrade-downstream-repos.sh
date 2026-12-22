@@ -17,6 +17,7 @@ repos=(
   githubnext/gh-aw-workshop
   githubnext/repotown
   githubnext/cracktro
+  githubnext/gh-cao
 )
 
 # Use an isolated gh configuration and pass the token to Git via gh, not via URLs or disk.
