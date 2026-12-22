@@ -455,6 +455,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
+	prepared := c.buildPushRoutingHistorySteps(data)
 	return jobs.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
@@ -462,7 +463,8 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 		If:             RenderCondition(jobCond),
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          c.buildPushRoutingHistorySteps(data),
+		Steps:          prepared.steps,
+		setup:          prepared.setup,
 	})
 }
 
@@ -490,13 +492,15 @@ func (c *compilation) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData)
 	return step.String()
 }
 
-func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) []string {
+func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) preparedJobSteps {
+	var setup setupResult
 	var steps []string
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	if setupRef != "" || c.GetActionMode().IsScript() {
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
-		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
+		checkout := c.generateCheckoutActionsFolder(data)
+		setup = c.generateSetupStepForJob(checkout, pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
+		steps = append(steps, setup.steps...)
 	}
 	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	verifiedCond := ""
@@ -529,7 +533,7 @@ func (c *compilation) buildPushRoutingHistorySteps(data *WorkflowData) []string 
 	} else if setupRef != "" {
 		steps = append(steps, generateRecordJobResultStep())
 	}
-	return steps
+	return preparedJobSteps{steps: steps, setup: setup.requirements}
 }
 
 func (c *compilation) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {

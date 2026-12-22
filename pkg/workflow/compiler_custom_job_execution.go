@@ -147,21 +147,22 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 		// Memory lines follow immediately after (restore/clone/prepare steps).
 		hasSetupAction := false
 		if hasRestoreMemory {
-			memorySetupLines, memoryRestoreLines, memErr := c.buildRestoreMemorySteps(restoreMemCfg, jobName, data)
+			memorySetup, memoryRestoreLines, memErr := c.buildRestoreMemorySteps(restoreMemCfg, jobName, data)
 			if memErr != nil {
 				return memErr
 			}
-			hasSetupAction = len(memorySetupLines) > 0
-			job.Steps = append(job.Steps, memorySetupLines...)
+			hasSetupAction = len(memorySetup.steps) > 0
+			job.addSetup(memorySetup)
 			job.Steps = append(job.Steps, memoryRestoreLines...)
 		}
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
 		if hasSandboxedRunSteps {
-			installLines, installErr := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
+			installSetup, installLines, installErr := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
 			if installErr != nil {
 				return installErr
 			}
+			job.addSetup(installSetup)
 			job.Steps = append(job.Steps, installLines...)
 		}
 
@@ -216,25 +217,26 @@ func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string
 
 // buildCustomJobAWFInstallSteps returns the steps that install AWF in a custom
 // job, reusing the install step of the agent job's sandboxed run steps.
-func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) ([]string, error) {
+func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *WorkflowData, includeSetup bool) (setupResult, []string, error) {
+	var setup setupResult
 	var lines []string
 	if includeSetup {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
 		if setupActionRef == "" && !c.GetActionMode().IsScript() {
-			return nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
+			return setupResult{}, nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
 		}
-		lines = append(lines, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		// Pass empty trace IDs — custom jobs do not inherit the activation span.
-		lines = append(lines, c.generateSetupStepForJob(jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
 	}
 	install, err := sandboxedRunAWFInstallStep(data)
 	if err != nil {
-		return nil, err
+		return setupResult{}, nil, err
 	}
 	for _, line := range install {
 		lines = append(lines, line+"\n")
 	}
-	return lines, nil
+	return setup, lines, nil
 }
 
 func formatIndentedYAMLField(fieldName string, value any, trimTrailingNewline bool) (string, error) {

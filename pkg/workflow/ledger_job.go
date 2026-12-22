@@ -18,8 +18,9 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		needs = append(needs, string(constants.DetectionJobName))
 	}
 	steps := c.buildCommentMemoryAppTokenMintStep(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
-	steps = append(steps, c.generateCheckoutActionsFolder(data)...)
-	steps = append(steps, c.generateSetupStepForJob("push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateSetupStepForJob(checkout, "push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")
+	steps = append(steps, setup.steps...)
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
 		steps = append(steps, lines...)
@@ -64,6 +65,7 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		Concurrency: concurrency,
 		Needs:       needs,
 		Steps:       steps,
+		setup:       setup.requirements,
 	}, nil
 }
 

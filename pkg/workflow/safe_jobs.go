@@ -403,7 +403,9 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		steps = append(steps, downloadSteps...)
 		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 		if authorizationRequired {
-			steps = append(steps, c.buildSafeOutputsSetupSteps(in.engines, data)...)
+			setup := c.buildSafeOutputsSetupSteps(in.engines, data)
+			steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
+			job.setup = setup.requirements
 		}
 		authorStepOffset := len(steps)
 		condition := safeJobUnstagedCondition(data.SafeOutputs.Staged, jobConfig.Staged)

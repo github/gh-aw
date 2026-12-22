@@ -251,6 +251,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)
+			requireSetupParity(t, gate)
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "mint-otlp-oidc-token")
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "https://example.com/collector")
 			assert.NotContains(t, gate.Permissions.RenderToYAML(), "id-token")

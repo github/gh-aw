@@ -407,9 +407,8 @@ func (c *compilerInputs) buildMainJobEnv(data *WorkflowData) map[string]string {
 // buildMainJobPermissions builds the final permissions for the main agent job.
 // It optionally adds contents: read for dev/script mode, then infers additional read
 // permissions from gh CLI commands found in all agent job step sections.
-func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData) (*Permissions, error) {
+func (c *compilerInputs) buildMainJobPermissions(data *WorkflowData, needsCheckout bool) (*Permissions, error) {
 	permissions := data.Permissions.ForJob()
-	needsCheckout := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
 	if needsCheckout || (data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled()) {
 		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {
 			permissions.Set(PermissionContents, PermissionRead)

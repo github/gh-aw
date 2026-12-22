@@ -29,17 +29,18 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 	// Permission checks are now handled by the separate check_membership job
 	// which is always created when needed (when activation job is created)
 
+	var setup setupResult
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first
-		preSteps = append(preSteps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Publish assets job doesn't need project support
 		// Publish assets job depends on the agent job; reuse its trace ID so all jobs share one OTLP trace
 		publishTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		publishParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		preSteps = append(preSteps, c.generateBoundSetupStep(in.engines, "upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")...)
+		setup = c.generateBoundSetupStep(in.engines, checkout, "upload_assets", data, setupActionRef, SetupActionDestination, false, publishTraceID, publishParentSpanID, "")
+		preSteps = append(preSteps, setup.steps...)
 	}
 
 	// Step 1: Checkout repository
@@ -128,7 +129,7 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 	}
 
 	// Use the shared builder function to create the job
-	return c.buildSafeOutputJob(in.markdownPath, data, SafeOutputJobConfig{
+	job, err := c.buildSafeOutputJob(in.markdownPath, data, SafeOutputJobConfig{
 		JobName:       "upload_assets",
 		StepName:      "Push assets",
 		StepID:        "upload_assets",
@@ -145,6 +146,11 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 		GitHubApp:     data.SafeOutputs.UploadAssets.GitHubApp,
 		Needs:         needs,
 	})
+	if err != nil {
+		return nil, err
+	}
+	job.setup = setup.requirements
+	return job, nil
 }
 
 // generateSafeOutputsAssetsArtifactUpload generates a step to upload safe-outputs assets as a separate artifact.

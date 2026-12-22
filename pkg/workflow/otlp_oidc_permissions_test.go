@@ -5,14 +5,124 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func setupTestOIDC() observability.Resolved {
+	return observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "collector"}}
+}
+
+func requireSetupParity(t *testing.T, job *Job) {
+	t.Helper()
+	require.Equal(t, jobStepsMintOTLPOIDCToken(job), job.setup.telemetryOIDC, job.Name)
+	require.Equal(t, strings.Contains(strings.Join(job.Steps, ""), "name: Checkout actions folder"), job.setup.actionsCheckout, job.Name)
+}
+
+func TestSetupRequirementsAcrossJobs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const path = "setup.md"
+	c := newHostContractCompiler(t, "string", path)
+	data, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+strict: false
+engine: copilot
+permissions:
+  contents: read
+  id-token: write
+tools:
+  repo-memory: true
+  cache-memory: true
+  lsp:
+    languages: [typescript]
+    structural-diffs: true
+safe-outputs:
+  add-comment:
+  upload-asset:
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    restore-memory: true
+    steps:
+      - run: echo restored
+        network: {}
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo isolated
+        network: {}
+---
+Review changes.
+`, path)
+	require.NoError(t, err)
+	data.Observability = setupTestOIDC()
+	data.Triggers.ActivationFeedback.LockForAgent = true
+	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentFailureOnly
+	build := c.testBuild(t, data, c.inputsFor(path))
+	jobs := NewJobManager()
+	_, err = build.buildJobs(jobs, data, jobInputs{build.engineBinding, path})
+	require.NoError(t, err)
+	for _, name := range []string{"activation", "agent", "conclusion", "safe_outputs", "upload_assets", "unlock", "restore", "isolated", "push_repo_memory", "update_cache_memory", commandFailureStatusJob} {
+		job, ok := jobs.GetJob(name)
+		require.True(t, ok, name)
+		require.True(t, job.setup.telemetryOIDC, name)
+		require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write", name)
+		require.Equal(t, 1, strings.Count(strings.Join(job.Steps, ""), "id: setup\n"), name)
+	}
+	for _, job := range jobs.ordered {
+		requireSetupParity(t, job)
+	}
+	require.False(t, jobs.GetAllJobs()[structuralDiffsJobName].setup.telemetryOIDC)
+}
+
+func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
+	c := newJobBuilderCompiler()
+	c.actionMode = ActionModeDev
+	data := &WorkflowData{Observability: setupTestOIDC()}
+	setup := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	generated := &Job{Name: "safe_outputs"}
+	generated.addSetup(setup)
+	require.True(t, generated.setup.actionsCheckout)
+	require.True(t, generated.setup.telemetryOIDC)
+	requireSetupParity(t, generated)
+	require.Nil(t, generated.Permissions)
+
+	data.WorkflowPolicy = workflowpolicy.Resolved{Features: map[string]any{"action-tag": "v1.2.3"}}
+	suppressed := *data
+	suppressed.Observability = data.Observability.DryRun()
+	mixed := &Job{Name: "agent"}
+	mixed.addSetup(c.buildSafeOutputsSetupSteps(c.engineBinding, &suppressed))
+	require.Empty(t, mixed.setup)
+	requireSetupParity(t, mixed)
+	authored := &Job{Name: "custom", Steps: []string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}}
+	for _, job := range []*Job{generated, mixed, authored} {
+		require.NoError(t, c.jobManager.AddJob(job))
+	}
+	data.Jobs = map[string]any{"agent": map[string]any{"pre-steps": []any{
+		map[string]any{"id": otlpWIFExchangeStepID, "run": "echo hook"},
+	}}}
+	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+	c.jobManager.ensureOTLPOIDCJobPermissions(data)
+	// The legacy scan also matches authored IDs. Preserve its grant until policy is settled.
+	for _, job := range []*Job{authored, mixed} {
+		require.True(t, jobStepsMintOTLPOIDCToken(job), job.Name)
+		require.False(t, job.setup.telemetryOIDC)
+		require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+	}
+	data.Observability.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
+	app := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+	require.Contains(t, strings.Join(app.steps, ""), "create-github-app-token")
+	require.False(t, app.requirements.telemetryOIDC)
+}
 
 // TestOTLPOIDCAudienceAllJobsHaveIDTokenWrite is a regression test for the bug where
 // the activation, conclusion, and safe_outputs jobs were missing the id-token: write
