@@ -300,6 +300,7 @@ or bypass profiles/effect scope.
 | HTTP `401`, `403`, `404`, `429`, `5xx`|Operation, response, proxy guard, policy.|Distinguish auth/SSO, hidden resource, quota, outage; status alone insufficient.|
 | JSON-RPC `-32700`, `-32600`, `-32601`, `-32602`, `-32603`, `isError`|Protocol vs tool failure.|Fix parse/request/method/params/client/schema/server.|
 | `EACCES`, `ENOENT`, `ETIMEDOUT`, process exit/signal|Operation/path; fatal vs caught.|Fix boundary; caught `/run/awf-config-audit` warning doesn't prove later inference failure.|
+| `ECANCELED`|Queue Git command cancelled on `SIGINT` or `SIGTERM`.|Check why the run stopped; retry if cancellation was unintended.|
 | Unlisted code, compile/schema/scanner error|Identifier/revision/emitter/caller.|Trace cause; add regression/row; report gaps, never guess.|
 
 No run: [compile-only gates](debug-compilation.md); inspect file/line.
