@@ -32,7 +32,7 @@ esac
 [[ "$(git config --get user.name)" == 'Operator Fixture' ]]
 if [[ "$*" == 'upgrade --help' ]]; then
   if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
-    echo '  -r, --repo stringArray    Target repository; repeatable' >&2
+    echo '  -r, --repo strings        Target repository; repeatable' >&2
   else
     echo '  -r, --repo string         Target repository' >&2
   fi

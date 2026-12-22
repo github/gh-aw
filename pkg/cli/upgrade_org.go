@@ -121,7 +121,7 @@ func previewUpgradeRepoCheckout(repo, checkoutDir string, verbose bool) (orgRepo
 		CurrentVersions:      versions,
 		UnknownVersionLocks:  unknown,
 		MissingWorkflowLocks: missing,
-		needsVersionUpdate:   versionUpdate != nil,
+		NeedsVersionUpdate:   versionUpdate != nil,
 	}
 	currentVersions := formatUpgradeCompilerVersions(preview)
 	upgradeOrgLog.Printf("Scanned %s: workflows=%d, compilerVersions=%s", repo, mdCount, currentVersions)

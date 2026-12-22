@@ -83,6 +83,9 @@ func mergeProjectJSON(existing, added []byte) ([]byte, error) {
 	if existingSettings == nil || addedSettings == nil {
 		return nil, errors.New("project files must contain JSON objects")
 	}
+	if _, updatesVersion := addedSettings["gh_aw_version"]; updatesVersion {
+		delete(existingSettings, "compiler_version")
+	}
 	mergeProjectSettings(existingSettings, addedSettings)
 	return encodeProjectJSON(existingSettings)
 }

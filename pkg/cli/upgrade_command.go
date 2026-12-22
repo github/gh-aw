@@ -178,7 +178,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 				noSkill:              noSkill,
 				disabledCodemodIDs:   disabledCodemods,
 				skipExtensionUpgrade: skipExtensionUpgrade,
-				keepProjectVersion:   targetRepo == "" && targetOrg == "" && cmd.Flags().Changed("update-gh-aw-version"),
+				keepProjectVersion:   targetRepo == "" && targetOrg == "",
 				approve:              approveUpgrade,
 				preReleases:          preReleases,
 				yes:                  yes,

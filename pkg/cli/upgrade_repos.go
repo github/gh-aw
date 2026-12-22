@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/repoutil"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 
 var upgradeRepoName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -141,9 +142,19 @@ func runUpgradeForRepos(ctx context.Context, targets []string, opts upgradeOptio
 		}
 		result := orgRolloutResult{Repo: repo, Status: "success"}
 		opts.batchResult = &result
-		if err := upgrade(ctx, repo, opts, createPR, opts.verbose); err != nil {
-			result.Status, result.Error = "failed", err.Error()
-			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
+		previousHost := ghcli.DefaultHost()
+		repoHost := defaultUpgradeRepoHost()
+		if _, host := repoutil.NormalizeRepoForAPI(repo); host != "" {
+			repoHost = host
+		}
+		ghcli.SetDefaultGHHost(repoHost)
+		upgradeErr := func() error {
+			defer ghcli.SetDefaultGHHost(previousHost)
+			return upgrade(ctx, repo, opts, createPR, opts.verbose)
+		}()
+		if upgradeErr != nil {
+			result.Status, result.Error = "failed", upgradeErr.Error()
+			failures = append(failures, fmt.Errorf("%s: %w", repo, upgradeErr))
 		}
 		fmt.Fprintf(os.Stderr, "%s: %s\n", repo, strings.TrimSpace(result.Status+" "+result.URL))
 		if err := reportUpdateRolloutResult(ctx, result); err != nil {

@@ -113,12 +113,7 @@ For detailed help on any command, use:
 					return err
 				}
 			}
-			// A local upgrade can replace an old compiler pin, but other
-			// commands (including remote upgrades and audits) do not change it.
-			audit, _ := cmd.Flags().GetBool("audit")
-			localUpgrade := cmd.Name() == "upgrade" && !audit &&
-				!cmd.Flags().Changed("repo") && !cmd.Flags().Changed("org") && !cmd.Flags().Changed("enterprise")
-			if err := cli.ConfigureProject(ignoreGHAWVersion || localUpgrade); err != nil {
+			if err := cli.ConfigureProject(ignoreGHAWVersion); err != nil {
 				return err
 			}
 		}

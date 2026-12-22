@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -80,6 +81,30 @@ func TestUpgradeRepoBatchContinuesAfterDiscoveryFailure(t *testing.T) {
 	assert.Equal(t, []string{"octo/explicit"}, visited)
 }
 
+func TestUpgradeRepoBatchRestoresDefaultHost(t *testing.T) {
+	t.Setenv("GH_HOST", "")
+	previousHost := ghcli.DefaultHost()
+	ghcli.SetDefaultGHHost("original.example.com")
+	t.Cleanup(func() { ghcli.SetDefaultGHHost(previousHost) })
+
+	var hosts []string
+	err := runUpgradeForRepos(t.Context(),
+		[]string{"enterprise.example.com/acme/repo", "acme/public"},
+		upgradeOptions{}, false,
+		func(context.Context, string) ([]string, error) { return nil, nil },
+		func(_ context.Context, repo string, _ upgradeOptions, _, _ bool) error {
+			hosts = append(hosts, ghcli.DefaultHost())
+			ghcli.SetDefaultGHHost("compiler-mutated.example.com")
+			if repo == "enterprise.example.com/acme/repo" {
+				return errors.New("upgrade failed")
+			}
+			return nil
+		})
+	require.ErrorContains(t, err, "enterprise.example.com/acme/repo: upgrade failed")
+	assert.Equal(t, []string{"enterprise.example.com", "github.com"}, hosts)
+	assert.Equal(t, "original.example.com", ghcli.DefaultHost())
+}
+
 func TestUpgradeBatchWorkflowDetection(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, ".github", "workflows")
@@ -132,7 +157,7 @@ func TestUpgradeProjectVersionFile(t *testing.T) {
 	}
 }
 
-func TestUpgradeWritesAndReportsProjectVersion(t *testing.T) {
+func TestUpgradePreservesLocalProjectVersionByDefault(t *testing.T) {
 	dir := initUpdateJSONLRepo(t)
 	configPath := filepath.Join(dir, workflow.RepoConfigFileName)
 	require.NoError(t, os.WriteFile(configPath, []byte(`{"gh_aw_version":">=1.0.0 <2.0.0"}`), 0o600))
@@ -145,14 +170,14 @@ func TestUpgradeWritesAndReportsProjectVersion(t *testing.T) {
 	require.NoError(t, err)
 	content, err := os.ReadFile(configPath)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"gh_aw_version":"v1.2.0-rc.1"}`, string(content))
+	assert.JSONEq(t, `{"gh_aw_version":">=1.0.0 <2.0.0"}`, string(content))
 	found := false
 	for _, event := range events {
 		if event.Event == "change" && event.Kind == "artifact" && event.Path == workflow.RepoConfigFileName {
 			found = true
 		}
 	}
-	assert.True(t, found, "the version update must be reported as a file change")
+	assert.False(t, found, "a local upgrade must not change the pin without an explicit override")
 }
 
 func TestUpgradePreservesExplicitProjectVersionOverride(t *testing.T) {
