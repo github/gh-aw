@@ -79,10 +79,8 @@ func customCheckoutHasRootGoMod(checkoutSteps string) bool {
 			return false
 		}
 		boundary := checkoutCompletionBoundary(steps, i)
-		for _, pending := range steps[i+1 : boundary+1] {
-			if stepContainsCheckout(pending) {
-				return false
-			}
+		if slices.ContainsFunc(steps[i+1:boundary+1], stepContainsCheckout) {
+			return false
 		}
 		with, _ := step["with"].(map[string]any)
 		checkoutPath, _ := with["path"].(string)
