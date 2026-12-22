@@ -125,7 +125,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps := c.renderDetectionCheckouts(data, checkouts)
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
@@ -154,7 +154,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 	effectiveDetectionEnv := mergeThreatDetectionEngineEnv(data, detectionEngineID, detectionSpecificEnv)
 	var engineConfigBuilder strings.Builder
-	engineConfigBuilder.WriteString(strings.Join(checkoutSteps, ""))
 	for _, envValue := range effectiveDetectionEnv {
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
@@ -184,7 +183,9 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	engineConfigContent := engineConfigBuilder.String()
 	// Use the same parsed reference discovery as prompt dependencies so dotted
 	// and bracket access are equivalent, and quoted data is not a dependency.
-	for _, jobName := range extractNeedsJobReferencesFromPrompt(engineConfigContent) {
+	references := append(checkoutNeeds, extractNeedsJobReferencesFromPrompt(engineConfigContent)...)
+	slices.Sort(references)
+	for _, jobName := range slices.Compact(references) {
 		if slices.Contains(needs, jobName) {
 			continue
 		}
