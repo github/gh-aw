@@ -42,6 +42,12 @@ The package is organized around three major subsystems:
 
 The package is intentionally large (~520 source files) because it encodes all GitHub Actions generation logic, including per-action job builders for every supported safe-output type (add comment, add labels, assign to user, close issue, update PR, etc.).
 
+### Job builder inputs
+
+Keep the compiler in the caller. Resolve action references, read and check reusable workflows, and prepare steps before assembly. Pass builders only the declaration, settings and prepared results they need. The caller decides whether to register the job.
+
+`TestJobBuildersIndependentOfCompiler` allows five exceptions because they coordinate several parts of a compile: activation combines trigger checks and prompt generation; the agent coordinates engines, tools and storage; consolidated safe outputs coordinate handlers and credentials; detection combines detector engines, checkouts and artifacts; conclusion collects results and usage across the graph.
+
 ## Public API
 
 ### Core Compiler Types

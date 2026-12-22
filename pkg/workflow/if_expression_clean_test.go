@@ -193,11 +193,6 @@ func TestCustomJobIfConditionHandling(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a compiler
-			compiler := &Compiler{compilerInputs: compilerInputs{
-				verbose: false,
-			}}
-
 			// Simulate custom job config map as it would come from frontmatter
 			configMap := map[string]any{
 				"if":      tt.ifConditionInYAML,
@@ -218,7 +213,7 @@ func TestCustomJobIfConditionHandling(t *testing.T) {
 			// Extract if condition using the same logic as buildCustomJobs
 			if ifCond, hasIf := configMap["if"]; hasIf {
 				if ifStr, ok := ifCond.(string); ok {
-					job.If = compiler.extractExpressionFromIfString(ifStr)
+					job.If = extractExpressionFromIfString(ifStr)
 				}
 			}
 

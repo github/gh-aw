@@ -11,17 +11,6 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-func (c *compilation) configureCustomJobExecution(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
-	uses, hasUses := configMap["uses"]
-	if hasUses {
-		if usesStr, ok := uses.(string); ok {
-			return configureCustomReusableWorkflow(job, jobName, usesStr, configMap)
-		}
-	}
-
-	return c.configureCustomJobSteps(job, jobName, configMap, data)
-}
-
 func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, configMap map[string]any) error {
 	compilerJobsLog.Printf("Custom job '%s' is a reusable workflow call: %s", jobName, usesStr)
 
@@ -65,14 +54,39 @@ func configureCustomReusableWorkflow(job *Job, jobName string, usesStr string, c
 	return nil
 }
 
-func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMap map[string]any, data *WorkflowData) error {
+type customJobSteps struct {
+	preparedJobSteps
+	storage storageRequirements
+	cacheID string
+}
+
+func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 	if job.RunsOn == "" {
-		job.RunsOn = c.indentYAMLLines(data.RunsOn, "    ")
+		job.RunsOn = runsOn
 		if job.RunsOn == "" {
 			job.RunsOn = "runs-on: ubuntu-latest"
 		}
 	}
+	// When cache-memory restore is requested, inject GH_AW_WORKFLOW_ID_SANITIZED so that
+	// restore keys match those used by the agent job.  Only set it when the user has not
+	// already provided the variable in their job's env: block.
+	if prepared.cacheID != "" {
 
+		if job.Env == nil {
+			job.Env = make(map[string]string)
+		}
+		if _, alreadySet := job.Env["GH_AW_WORKFLOW_ID_SANITIZED"]; !alreadySet {
+			job.Env["GH_AW_WORKFLOW_ID_SANITIZED"] = prepared.cacheID
+		}
+	}
+
+	job.setup = prepared.setup
+	job.storage = prepared.storage
+	job.steps.Append(prepared.steps...)
+}
+
+func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {
+	var result customJobSteps
 	// Add basic steps if specified (only for non-reusable workflow jobs).
 	// `setup-steps` and `pre-steps` stay distinct so setup-steps can remain the
 	// first injected steps in the job, followed by compiler scaffolding,
@@ -86,28 +100,28 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 
 	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
 	if err != nil {
-		return err
+		return customJobSteps{}, err
 	}
 
 	if hasSetupStepsField {
 		var err error
 		setupSteps, err = c.extractPinnedJobSteps("setup-steps", jobName, configMap, data)
 		if err != nil {
-			return fmt.Errorf("setup-steps for job '%s' could not be processed: %w. Check that setup-steps is an array of valid step objects", jobName, err)
+			return customJobSteps{}, fmt.Errorf("setup-steps for job '%s' could not be processed: %w. Check that setup-steps is an array of valid step objects", jobName, err)
 		}
 	}
 	if hasPreStepsField {
 		var err error
 		preSteps, err = c.extractPinnedJobSteps("pre-steps", jobName, configMap, data)
 		if err != nil {
-			return fmt.Errorf("pre-steps for job '%s' could not be processed: %w. Check that pre-steps is an array of valid step objects", jobName, err)
+			return customJobSteps{}, fmt.Errorf("pre-steps for job '%s' could not be processed: %w. Check that pre-steps is an array of valid step objects", jobName, err)
 		}
 	}
 	if hasStepsField {
 		var err error
 		regularSteps, err = c.extractPinnedJobSteps("steps", jobName, configMap, data)
 		if err != nil {
-			return fmt.Errorf("steps for job '%s' could not be processed: %w. Check that steps is an array of valid step objects", jobName, err)
+			return customJobSteps{}, fmt.Errorf("steps for job '%s' could not be processed: %w. Check that steps is an array of valid step objects", jobName, err)
 		}
 	}
 
@@ -116,34 +130,24 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 	// No write-back or commit steps are ever emitted for memory in custom jobs.
 	restoreMemCfg, err := extractRestoreMemoryConfig(configMap, jobName, data)
 	if err != nil {
-		return err
+		return customJobSteps{}, err
 	}
 
 	hasRestoreMemory := restoreMemCfg != nil
 
-	// When cache-memory restore is requested, inject GH_AW_WORKFLOW_ID_SANITIZED so that
-	// restore keys match those used by the agent job.  Only set it when the user has not
-	// already provided the variable in their job's env: block.
 	if hasRestoreMemory && restoreMemCfg.CacheMemory && data.WorkflowID != "" {
-		sanitized := SanitizeWorkflowIDForCacheKey(data.WorkflowID)
-		if job.Env == nil {
-			job.Env = make(map[string]string)
-		}
-		if _, alreadySet := job.Env["GH_AW_WORKFLOW_ID_SANITIZED"]; !alreadySet {
-			job.Env["GH_AW_WORKFLOW_ID_SANITIZED"] = sanitized
-		}
+		result.cacheID = SanitizeWorkflowIDForCacheKey(data.WorkflowID)
 	}
-
 	if hasSetupStepsField || hasPreStepsField || hasStepsField || hasRestoreMemory {
-		job.steps.Append(setupSteps...)
+		result.steps = append(result.steps, setupSteps...)
 		// Prepend GH_HOST configuration step for GHES/GHEC compatibility.
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		scaffold := []string{generateGHESHostConfigurationStep(job.Container != "")}
+		scaffold := []string{generateGHESHostConfigurationStep(container)}
 		addScaffold := func(setup setupResult, lines []string) {
 			if len(setup.steps) > 0 {
-				job.setup = setup.requirements
+				result.setup = setup.requirements
 				scaffold = append(scaffold, setup.steps...)
 			}
 			scaffold = append(scaffold, lines...)
@@ -156,12 +160,12 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 		if hasRestoreMemory {
 			memorySetup, memoryRestoreLines, memErr := c.buildRestoreMemorySteps(restoreMemCfg, jobName, data)
 			if memErr != nil {
-				return memErr
+				return customJobSteps{}, memErr
 			}
 			hasSetupAction = len(memorySetup.steps) > 0
 			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
-				job.storage.drive = PermissionRead
+				result.storage.drive = PermissionRead
 			}
 		}
 
@@ -169,20 +173,20 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 		if hasSandboxedRunSteps {
 			installSetup, installLines, installErr := c.buildCustomJobAWFInstallSteps(jobName, data, !hasSetupAction)
 			if installErr != nil {
-				return installErr
+				return customJobSteps{}, installErr
 			}
 			addScaffold(installSetup, installLines)
 		}
 
-		if job.Defaults != "" {
-			scaffold = isolateCustomJobRunSteps(scaffold, job.Container != "")
+		if defaults {
+			scaffold = isolateCustomJobRunSteps(scaffold, container)
 		}
-		job.steps.Append(scaffold...)
-		job.steps.Append(preSteps...)
-		job.steps.Append(regularSteps...)
+		result.steps = append(result.steps, scaffold...)
+		result.steps = append(result.steps, preSteps...)
+		result.steps = append(result.steps, regularSteps...)
 	}
 
-	return nil
+	return result, nil
 }
 
 // isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.

@@ -39,16 +39,16 @@ func (c *compilation) assembleCustomJobs(in outputJobInputs, data *WorkflowData,
 			continue
 		}
 
-		job, err := c.buildCustomJob(
-			jobName,
-			configMap,
-			data,
-			activationJobCreated,
-			promptReferencedJobs,
-			onNeedsJobs,
-		)
+		job, err := buildCustomJob(jobName, configMap, activationJobCreated, promptReferencedJobs, onNeedsJobs)
 		if err != nil {
 			return err
+		}
+		if _, reusable := configMap["uses"].(string); !reusable {
+			prepared, err := c.prepareCustomJobSteps(jobName, configMap, data, job.Container != "", job.Defaults != "")
+			if err != nil {
+				return err
+			}
+			finishCustomJob(job, c.indentYAMLLines(data.RunsOn, "    "), prepared)
 		}
 
 		if err := in.jobs.AddJob(job); err != nil {
@@ -104,25 +104,20 @@ func (jobs *JobManager) shouldSkipCustomJob(jobName string) bool {
 	return false
 }
 
-func (c *compilation) buildCustomJob(
-	jobName string,
-	configMap map[string]any,
-	data *WorkflowData,
-	activationJobCreated bool,
-	promptReferencedJobs map[string]struct {
-	}, onNeedsJobs map[string]struct {
-	}) (*Job, error) {
+func buildCustomJob(jobName string, configMap map[string]any, activationJobCreated bool, promptReferencedJobs, onNeedsJobs map[string]struct{}) (*Job, error) {
 	job := &Job{Name: jobName}
 
 	hasExplicitNeeds := extractCustomJobNeeds(job, configMap)
-	c.applyAutomaticActivationDependency(job, jobName, hasExplicitNeeds, activationJobCreated, promptReferencedJobs, onNeedsJobs)
+	applyAutomaticActivationDependency(job, hasExplicitNeeds, activationJobCreated, promptReferencedJobs, onNeedsJobs)
 
-	if err := c.extractCustomJobProperties(job, jobName, configMap); err != nil {
+	if err := extractCustomJobProperties(job, jobName, configMap); err != nil {
 		return nil, err
 	}
 
-	if err := c.configureCustomJobExecution(job, jobName, configMap, data); err != nil {
-		return nil, err
+	if uses, ok := configMap["uses"].(string); ok {
+		if err := configureCustomReusableWorkflow(job, jobName, uses, configMap); err != nil {
+			return nil, err
+		}
 	}
 
 	return job, nil
@@ -148,14 +143,8 @@ func extractCustomJobNeeds(job *Job, configMap map[string]any) bool {
 	return true
 }
 
-func (c *compilerInputs) applyAutomaticActivationDependency(
-	job *Job,
-	jobName string,
-	hasExplicitNeeds bool,
-	activationJobCreated bool,
-	promptReferencedJobs map[string]struct {
-	}, onNeedsJobs map[string]struct {
-	}) {
+func applyAutomaticActivationDependency(job *Job, hasExplicitNeeds, activationJobCreated bool, promptReferencedJobs, onNeedsJobs map[string]struct{}) {
+	jobName := job.Name
 	// If no explicit needs and activation job exists, automatically add activation as dependency
 	// This ensures custom jobs wait for workflow validation before executing.
 	// Exception: jobs whose outputs are referenced in the markdown body run before activation

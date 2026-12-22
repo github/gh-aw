@@ -57,21 +57,25 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
+	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:           gatewayAdmissionJobName,
 		DisplayName:    "Verify gateway workflow version",
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		steps:          jobsteps.New(steps),
-		setup:          setup.requirements,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",
 			"GITHUB_SERVER_URL": "${{ github.server_url }}",
 		},
-	})
+	}
 }

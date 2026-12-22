@@ -75,19 +75,23 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
+	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
 	permissions.Set(PermissionActions, PermissionRead)
 
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:           workQueueScheduleJobName,
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.New(steps),
-		setup:          setup.requirements,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		TimeoutMinutes: 5,
-	})
+	}
 }
 
 // syncWorkQueueScheduleJob copies the finalized activation job's needs, condition,

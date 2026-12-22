@@ -147,7 +147,7 @@ func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
 	job := &Job{Name: "custom", steps: jobsteps.New([]string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"})}
-	require.NoError(t, compiler.extractCustomJobCoreProperties(job, job.Name, map[string]any{
+	require.NoError(t, extractCustomJobCoreProperties(job, job.Name, map[string]any{
 		"permissions": map[string]any{"all": "read"},
 	}))
 	require.NoError(t, compiler.jobManager.AddJob(job))
