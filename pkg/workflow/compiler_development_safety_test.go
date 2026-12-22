@@ -20,8 +20,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		name string
 		data WorkflowData
 	}{
-		{"pre-steps", WorkflowData{PreSteps: "- run: echo unsafe"}},
-		{"pre-agent-steps", WorkflowData{PreAgentSteps: "- run: echo unsafe"}},
+		{"pre-steps", WorkflowData{PreSteps: testSteps(t, "- run: echo unsafe")}},
+		{"pre-agent-steps", WorkflowData{PreAgentSteps: testSteps(t, "- run: echo unsafe")}},
 		{"on.steps", WorkflowData{
 			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}},
 		}},
@@ -61,8 +61,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 
 func TestDryRunWorkflowStepPreparation(t *testing.T) {
 	data := &WorkflowData{
-		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, Steps: "steps:\n  - run: echo setup\n",
-		PostSteps: "post-steps:\n  - run: echo cleanup\n",
+		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, Steps: testSteps(t, "steps:\n  - run: echo setup\n"),
+		PostSteps: testSteps(t, "post-steps:\n  - run: echo cleanup\n"),
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	result, err := c.prepareDryRunWorkflowData(data)

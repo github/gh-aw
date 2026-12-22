@@ -604,10 +604,9 @@ Run the task.
 	data, err := c.ParseWorkflowString(source, "valid.md")
 	require.NoError(t, err)
 	require.Equal(t, 4, data.SandboxedAgentStepCount)
-	const install = "Install AWF binary for sandboxed run steps"
-	require.Contains(t, data.PreSteps, install)
-	for i, section := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
-		require.Regexp(t, fmt.Sprintf(`GH_AW_AWF_STEP_INDEX: ["']?%06d`, i+1), section)
+	require.Equal(t, "pre-steps", data.SandboxedInstallSection)
+	for i, section := range []stepList{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
+		require.Equal(t, fmt.Sprintf("%06d", i+1), section[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
 	}
 
 	invalid := strings.Replace(source, "echo post", "gh issue create --title bug", 1)
@@ -624,8 +623,8 @@ Run the task.
 `, "retry.md")
 	require.NoError(t, err)
 	require.Equal(t, 1, retry.SandboxedAgentStepCount)
-	require.Contains(t, retry.PostSteps, install)
-	require.Regexp(t, `GH_AW_AWF_STEP_INDEX: ["']?000001`, retry.PostSteps)
+	require.Equal(t, "post-steps", retry.SandboxedInstallSection)
+	require.Equal(t, "000001", retry.PostSteps[0]["env"].(map[string]any)[sandboxedRunStepIndexEnv])
 
 	// Fail after building jobs, then compile an already parsed workflow.
 	// Use a different release so the batch's once-per-release warning still fires for valid.md.

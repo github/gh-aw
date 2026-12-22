@@ -58,7 +58,7 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 
 func TestNativePeripheralPromptStepReferences(t *testing.T) {
 	data := &WorkflowData{
-		Steps:  "steps:\n  - id: build\n    run: echo ok\n",
+		Steps:  testSteps(t, "steps:\n  - id: build\n    run: echo ok\n"),
 		Prompt: PromptConfig{MarkdownContent: "${{ format('}} steps.fake.outputs.value', steps['build'].outputs['value']) }}"},
 	}
 	require.ErrorContains(t, validateStepsOutputsNotInPrompt(data), "build")

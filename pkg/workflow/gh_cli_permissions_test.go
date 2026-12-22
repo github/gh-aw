@@ -385,21 +385,21 @@ Test: no inference when user explicitly opts out of permissions.
 func TestCollectAgentJobScripts(t *testing.T) {
 	scripts, err := collectAgentJobScripts(&WorkflowData{
 		Jobs: map[string]any{"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "gh repo view"}}}},
-		Steps: `steps:
+		Steps: testSteps(t, `steps:
   - name: List issues
     run: gh issue list --json number
   - uses: some-org/action@0000000000000000000000000000000000000000
-`,
-		PostSteps: `post-steps:
+`),
+		PostSteps: testSteps(t, `post-steps:
   - name: Clean up
     run: gh run list --json databaseId
-`,
-		PreAgentSteps: "pre-agent-steps:\n  - parallel:\n      - run: gh release view\n",
+`),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - parallel:\n      - run: gh release view\n"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gh repo view", "gh issue list --json number", "gh release view", "gh run list --json databaseId"}, scripts)
 
-	_, err = collectAgentJobScripts(&WorkflowData{PostSteps: "pre-steps: []"})
+	_, err = collectAgentJobScripts(&WorkflowData{PostSteps: stepList{{"parallel": "invalid"}}})
 	require.ErrorContains(t, err, "post-steps")
 }
 

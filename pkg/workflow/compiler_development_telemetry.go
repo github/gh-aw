@@ -22,8 +22,9 @@ func (c *compilerInputs) prepareDryRunWorkflowData(data *WorkflowData) (*Workflo
 	result := applyDryRunSemanticNarrowing(data)
 	defer logDryRunWorkflowChanges(data, result)
 	// Remove authored code and credentials before job construction and token wiring.
-	result.Steps = ""
-	result.PostSteps = ""
+	result.Steps = nil
+	result.PostSteps = nil
+	result.SandboxedInstallSection = ""
 	if err := prepareDryRunWorkflowDispatch(result); err != nil {
 		return nil, err
 	}

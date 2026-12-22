@@ -24,7 +24,7 @@ func (c *compilerInputs) validateDryRunEffects(data *WorkflowData) error {
 	var unsupported []string
 	// Only host setup is restricted here; built-in job hooks are checked below.
 	for _, section := range data.AgentStepSections() {
-		if (section.Path == "pre-steps" || section.Path == "pre-agent-steps") && strings.TrimSpace(section.YAML) != "" {
+		if section.Path == "pre-steps" || section.Path == "pre-agent-steps" {
 			unsupported = append(unsupported, section.Path)
 		}
 	}

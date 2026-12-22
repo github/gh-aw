@@ -109,7 +109,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"Document.AgentImportSpec", "Document.RepositoryImports", "Env.Sources", "Document.ActionPinSourceVersions", "Document.UnresolvedActions",
 	}
 	derived := []string{
-		"EngineDefinitions", "SandboxedAgentStepCount",
+		"EngineDefinitions", "SandboxedAgentStepCount", "SandboxedInstallSection",
 		"DisplayName", "WorkflowID", "Prompt.ImportedMarkdown", "Prompt.ImportPaths", "Prompt.PromptImports", "Prompt.MainWorkflowMarkdown",
 		"Prompt.PromptMarkdown", "Prompt.MarkdownContent", "Prompt.InlinedImportsForced", "SubAgentModels", "SubAgents", "AgentFile", "EnginePrerequisites",
 		"AgentImageRunner", "WebFetchFallback", "NeedsTextOutput", "ServicePortExpressions",

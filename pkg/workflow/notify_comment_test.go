@@ -567,7 +567,7 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 		{name: "additional repository checkout", data: &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "owner/other"}}}}, expected: true},
 		{name: "wiki checkout", data: &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Wiki: true}}}}},
 		{name: "disabled checkout", data: &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}},
-		{name: "custom checkout", data: &WorkflowData{Steps: "      - uses: actions/checkout@v4\n"}},
+		{name: "custom checkout", data: &WorkflowData{Steps: testSteps(t, "      - uses: actions/checkout@v4\n")}},
 		{name: "trial checkout", data: &WorkflowData{}, trial: true},
 	}
 
