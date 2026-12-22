@@ -372,6 +372,15 @@ func TestCopilotSDKEditDefaults(t *testing.T) {
 		{"push", "safe-outputs: {push-to-pull-request-branch: {}}", "", true},
 		{"asset", "safe-outputs: {upload-asset: {}}", "", true},
 		{"artifact", "safe-outputs: {upload-artifact: {}}", "", true},
+		{"issue attachment", "safe-outputs: {create-issue: {}}", "", true},
+		{"issue update attachment", "safe-outputs: {update-issue: {}}", "", true},
+		{"no attachments", "safe-outputs: {create-issue: {max-issue-artifacts: 0}}", "", false},
+		{"issue artifact", "safe-outputs: {create-issue-artifact: {}}", "", true},
+		{"pull request artifact", "safe-outputs: {create-pull-request-artifact: {}}", "", true},
+		{"post action", "steps:\n  - uses: actions/cache@v4\n    with: {key: reports, path: reports}", "", true},
+		{"masking steps", "secret-masking:\n  steps:\n    - run: cat report.txt", "", true},
+		{"structural diff", "tools: {lsp: {structural-diffs: true}}", "", true},
+		{"writable mount", "sandbox: {agent: {mounts: ['/host:/reports:rw']}}", "", true},
 		{"workflow cache", "cache: {key: reports, path: /tmp/gh-aw/agent}", "", true},
 		{"cache memory", "tools: {cache-memory: true}", "", true},
 		{"repo", "tools: {repo-memory: true}", "", true},
@@ -394,7 +403,7 @@ func TestCopilotSDKEditDefaults(t *testing.T) {
 				}
 				settings += "\nimports: [./shared.md]"
 			}
-			source := "---\non: workflow_dispatch\nengine: {id: copilot, copilot-sdk: true}\nsandbox: {agent: awf}\n" + settings + "\n---\n# Review\n"
+			source := "---\non: workflow_dispatch\nengine: {id: copilot, copilot-sdk: true}\n" + settings + "\n---\n# Review\n"
 			data, err := NewCompiler(WithSkipValidation(true)).ParseWorkflowString(source, filepath.Join(dir, "review.md"))
 			if err != nil {
 				t.Fatal(err)

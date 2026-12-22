@@ -421,10 +421,52 @@ func canOmitCopilotSDKEdit(data *WorkflowData) bool {
 	if tools.BashRefused() || tools.Bash.Restricted() {
 		return false
 	}
-	if data.Cache != "" || tools.Memory != (memory.Config{}) || len(data.PostSteps) > 0 || isWorkQueueParticipant(data) {
+	if data.Cache != "" || tools.Memory != (memory.Config{}) || isWorkQueueParticipant(data) {
 		return false
+	}
+	if tools.LSP.StructuralDiffs || hasSecretMaskingSteps(data) || len(data.PostSteps) > 0 || hasPossiblePostAction(data) {
+		return false
+	}
+	if agent := data.Sandbox.Agent; agent != nil {
+		for _, mount := range agent.Mounts {
+			if !strings.HasSuffix(mount, ":ro") {
+				return false
+			}
+		}
+	}
+	for _, connector := range data.Connectors.Resolved {
+		if connector.SafeOutputs != nil && slices.ContainsFunc(connector.SafeOutputs.SafeOutputNames(), connector.SafeOutputs.UsesStagedFile) {
+			return false
+		}
 	}
 	// Git outputs independently require edit, even outside the sandbox.
 	out := data.SafeOutputs
-	return out == nil || (out.UploadAssets == nil && out.UploadArtifact == nil && out.UploadCodeCoverage == nil && len(collectSafeJobArtifactPaths(out.Jobs)) == 0)
+	if out == nil {
+		return true
+	}
+	if out.CreateIssues != nil && out.CreateIssues.EffectiveMaxIssueArtifacts() > 0 ||
+		out.UpdateIssues != nil && out.UpdateIssues.EffectiveMaxIssueArtifacts() > 0 {
+		return false
+	}
+	return out.CreateIssueArtifact == nil && out.CreatePullRequestArtifact == nil &&
+		out.UploadAssets == nil && out.UploadArtifact == nil && out.UploadCodeCoverage == nil &&
+		len(collectSafeJobArtifactPaths(out.Jobs)) == 0
+}
+
+// An action such as actions/cache can save files in a post hook even when
+// the workflow only declares the action before the agent.
+func hasPossiblePostAction(data *WorkflowData) bool {
+	steps, err := data.BeforeAgentSteps()
+	if err != nil {
+		toolsLog.Printf("Cannot rule out post actions: %v", err)
+		return true
+	}
+	for _, step := range steps {
+		for nested := range step.WithParallel() {
+			if _, ok := nested.Fields["uses"]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }

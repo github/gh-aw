@@ -496,6 +496,20 @@ describe("buildCopilotSDKSessionToolConfig", () => {
     });
     const config = buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools);
     expect(config.availableTools.toArray()).toEqual(expect.arrayContaining(["builtin:bash", "builtin:read_bash", "builtin:stop_bash", "builtin:list_bash"]));
+    expect(config.availableTools.toArray()).not.toContain("builtin:write_bash");
+  });
+
+  it("keeps shell input without file editing when the compiler omits default edits", () => {
+    const toolConfig = validToolConfig({
+      capabilities: { ...validToolConfig().capabilities, bash: true },
+      permissions: { allowedTools: ["read", "safeoutputs", "shell", "web_fetch"] },
+      explicitlyDisabledTools: ["cli-proxy"],
+    });
+    const tools = buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools).availableTools.toArray();
+    expect(tools).toContain("builtin:write_bash");
+    expect(tools).not.toContain("builtin:edit");
+    toolConfig.explicitlyDisabledTools.push("edit");
+    expect(buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools).availableTools.toArray()).not.toContain("builtin:write_bash");
   });
 
   it("rejects unavailable native web_search even with matching permissions", () => {

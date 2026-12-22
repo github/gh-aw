@@ -294,6 +294,10 @@ function buildCopilotSDKSessionToolConfig(config, sdk, options = {}) {
   availableTools.addBuiltIn(COPILOT_SDK_NEUTRAL_BUILTIN_TOOLS);
   if (config.capabilities.bash) availableTools.addBuiltIn(COPILOT_SDK_SHELL_BUILTIN_TOOLS);
   if (config.capabilities.edit) availableTools.addBuiltIn(COPILOT_SDK_EDIT_BUILTIN_TOOLS);
+  // Sending input to an unrestricted shell session does not require file editing.
+  else if (config.capabilities.bash && config.permissions.allowedTools.includes("shell") && !config.explicitlyDisabledTools.includes("edit")) {
+    availableTools.addBuiltIn(["write_bash"]);
+  }
   if (config.capabilities.webSearch) {
     throw new Error("Copilot native web_search is unavailable in offline BYOK mode; configure an MCP search server instead");
   }
