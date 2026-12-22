@@ -3,11 +3,104 @@
 package workflow
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCopilotCLIBashWildcardWarnings(t *testing.T) {
+	tests := []struct {
+		name   string
+		engine string
+		bash   string
+		warn   []string
+	}{
+		{
+			name:   "Copilot CLI reports each unsupported pattern",
+			engine: "engine: copilot",
+			bash:   `["node scripts/x.mjs run:*", "node scripts/x.mjs:*", "node --test:*", "npm run test:file:*"]`,
+			warn:   []string{"node scripts/x.mjs run:*", "node scripts/x.mjs:*", "node --test:*", "npm run test:file:*"},
+		},
+		{
+			name: "default engine is Copilot CLI",
+			bash: `["node --test:*"]`,
+			warn: []string{"node --test:*"},
+		},
+		{
+			name:   "supported wildcard and explicit command forms",
+			engine: "engine: copilot",
+			bash:   `["node:*", "git status:*", "npm test:*", "node scripts/x.mjs run foo", "node --test test/a.test.mjs"]`,
+		},
+		{
+			name:   "first-level subcommand recognition is not verified",
+			engine: "engine: copilot",
+			bash:   `["npm frobnicate:*"]`,
+		},
+		{
+			name:   "unrestricted Bash",
+			engine: "engine: copilot",
+			bash:   `[":*", "node --test:*"]`,
+		},
+		{
+			name:   "Copilot SDK uses its own matcher",
+			engine: "engine:\n  id: copilot\n  copilot-sdk: true",
+			bash:   `["node --test:*"]`,
+		},
+		{
+			name:   "another engine",
+			engine: "engine: claude",
+			bash:   `["node --test:*"]`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			var diagnostics bytes.Buffer
+			compiler.report.Writer = &diagnostics
+			content := "---\non: push\nstrict: true\n" + tt.engine + "\ntools:\n  bash: " + tt.bash + "\n---\nTest shell permissions.\n"
+			_, err := compiler.ParseWorkflowString(content, "bash-wildcards.md")
+			require.NoError(t, err)
+
+			const message = "tools.bash pattern"
+			require.Equal(t, len(tt.warn), bytes.Count(diagnostics.Bytes(), []byte(message)), diagnostics.String())
+			for _, pattern := range tt.warn {
+				assert.Contains(t, diagnostics.String(), message+` "`+pattern+`"`)
+			}
+			if len(tt.warn) > 0 {
+				assert.Contains(t, diagnostics.String(), "The compiler does not verify subcommand recognition")
+			}
+		})
+	}
+}
+
+func TestCopilotCLIBashWildcardWarningsImportedEngine(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		sdk  string
+		warn bool
+	}{
+		{name: "SDK", sdk: "true"},
+		{name: "CLI", sdk: "false", warn: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			shared := "---\nengine:\n  id: copilot\n  copilot-sdk: " + tt.sdk + "\n---\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(shared), 0o600))
+			content := "---\non: push\nstrict: true\nimports: [shared.md]\ntools:\n  bash: [\"node --test:*\"]\n---\nTest shell permissions.\n"
+			compiler := NewCompiler()
+			var diagnostics bytes.Buffer
+			compiler.report.Writer = &diagnostics
+			_, err := compiler.ParseWorkflowString(content, filepath.Join(dir, "main.md"))
+			require.NoError(t, err)
+			assert.Equal(t, tt.warn, bytes.Contains(diagnostics.Bytes(), []byte("tools.bash pattern")), diagnostics.String())
+		})
+	}
+}
 
 func TestValidateBashCommandAllowlistSupport(t *testing.T) {
 	tests := []struct {
