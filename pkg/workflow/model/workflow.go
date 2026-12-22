@@ -291,7 +291,6 @@ func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
 		if section.Path == "post-steps" && !includePost {
 			continue
 		}
-		list := section.raw
 		if section.Steps != nil {
 			for i, fields := range section.Steps {
 				if err := appendExecutionStep(&steps, section.Path, section.key, i, fields); err != nil {
@@ -300,7 +299,7 @@ func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
 			}
 			continue
 		}
-		if err := appendExecutionSteps(&steps, section.Path, section.key, list); err != nil {
+		if err := appendExecutionSteps(&steps, section.Path, section.key, section.raw); err != nil {
 			return nil, err
 		}
 	}
@@ -315,7 +314,7 @@ func appendExecutionSteps(steps *[]aw.ExecutionStep, path, section string, raw a
 	for i, item := range list {
 		fields, ok := item.(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s must be a step mapping, got %T", fmt.Sprintf("%s[%d]", path, i), item)
+			return fmt.Errorf("%s[%d] must be a step mapping, got %T", path, i, item)
 		}
 		if err := appendExecutionStep(steps, path, section, i, fields); err != nil {
 			return err

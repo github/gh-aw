@@ -33,6 +33,24 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
 }
 
+func TestProcessAndMergeAgentSectionSource(t *testing.T) {
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
+		{Path: "empty.md", Frontmatter: map[string]any{"steps": []any{}}},
+		{Path: "broken.md", Frontmatter: map[string]any{"post-steps": []any{"bad"}}},
+	}}
+	data := &WorkflowData{}
+	ctx := stepBuildContext(nil, data, imports)
+	c := NewCompiler()
+	require.NoError(t, c.processAndMergeSteps(ctx))
+	require.NotNil(t, data.Steps)
+	require.Empty(t, data.Steps)
+	require.Len(t, data.AgentStepSections(), 1)
+	err := c.processAndMergePostSteps(ctx)
+	require.ErrorContains(t, err, "broken.md")
+	require.ErrorContains(t, err, "post-steps")
+	require.Nil(t, data.PostSteps)
+}
+
 func TestProcessAndMergePreStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps"} {
 		t.Run(section, func(t *testing.T) {
