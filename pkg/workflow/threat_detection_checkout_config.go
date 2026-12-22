@@ -122,7 +122,7 @@ func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvV
 // the agent job cannot be replayed implicitly in a separate job.
 func detectionAuthoredCheckouts(section stepList, nextIndex int) ([]detectionCheckout, error) {
 	var entries []detectionCheckout
-	for _, step := range steps {
+	for _, step := range section {
 		if !isAuthoredCheckout(step) {
 			continue
 		}

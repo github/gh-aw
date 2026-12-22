@@ -1079,7 +1079,7 @@ func TestPreparedAgentVersionInputs(t *testing.T) {
 			require.NoError(t, c.engineRegistry.Register(engine))
 			cfg := &EngineConfig{ID: engine.GetID(), Version: tc.declared}
 			data := &WorkflowData{Engine: cfg, Tools: &ToolsConfig{GitHub: &GitHubToolConfig{}}}
-			agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+			agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 			require.NoError(t, err)
 			c.generateEngineExecutionSteps(c.engineBinding, &strings.Builder{}, agent, constants.AgentStdioLogPath)
 			require.Equal(t, []string{"install:" + tc.declared, "mcp:" + tc.want, "execute:" + tc.want}, engine.seen)
@@ -1087,7 +1087,7 @@ func TestPreparedAgentVersionInputs(t *testing.T) {
 
 			engine.seen = nil
 			cfg.Durable = &DurableConfig{RetentionDays: 7}
-			_, err = c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+			_, err = c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 			require.NoError(t, err)
 			require.Equal(t, []string{"install:" + tc.declared, "durable:" + tc.want, "mcp:" + tc.want}, engine.seen)
 			require.Equal(t, tc.declared, cfg.Version)
@@ -1207,7 +1207,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	c := newJobBuilderCompiler()
 	cfg := &EngineConfig{ID: "gemini", Durable: &DurableConfig{RetentionDays: 7}, Driver: "custom.cjs"}
 	data := &WorkflowData{Engine: cfg}
-	_, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+	_, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 	require.ErrorContains(t, err, "drivers")
 	require.Empty(t, cfg.Version)
 
@@ -1221,10 +1221,10 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 
 	cfg.Driver = ""
 	var setup, fresh strings.Builder
-	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, "", "", false, nil)
+	agent, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &setup, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	builder := NewCompiler()
-	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &fresh, data, "", "", false, nil)
+	other, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &fresh, data, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Equal(t, fresh.String(), setup.String())
 	require.Equal(t, other.durablePlan.ExecutionSteps, agent.durablePlan.ExecutionSteps)
@@ -1295,7 +1295,7 @@ func TestAgentRuntimeStepSlots(t *testing.T) {
 			}
 			var yaml strings.Builder
 			builder := NewCompiler()
-			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, "", "", false, nil)
+			agent, err := builder.standaloneSteps().generateEngineInstallAndPreAgentSteps(builder.builderInputs(), &yaml, data, nil, nil, false, nil)
 			require.NoError(t, err)
 			assert.Equal(t, !tc.docker, strings.Contains(yaml.String(), "Verify and stage trusted NVX artifacts"))
 			yaml.Reset()
