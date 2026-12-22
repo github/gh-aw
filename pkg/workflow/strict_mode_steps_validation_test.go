@@ -80,6 +80,37 @@ func TestImportedAgentStepRules(t *testing.T) {
 	}
 }
 
+func TestImportedParallelAgentStepRules(t *testing.T) {
+	for _, tc := range []struct {
+		step map[string]any
+		want string
+	}{
+		{map[string]any{"run": "echo ${{ secrets.EXAMPLE }}"}, "secrets expressions"},
+		{map[string]any{"run": `echo "X=$X" >> "$GITHUB_ENV"`, "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}}, "secrets expressions"},
+		{map[string]any{"run": "gh issue list"}, "shell script validation"},
+		{map[string]any{"run": "echo ${{ runner.tool_cache }}"}, "runner.tool_cache"},
+	} {
+		t.Run(tc.step["run"].(string), func(t *testing.T) {
+			steps := []any{map[string]any{"parallel": []any{map[string]any{"parallel": []any{tc.step}}}}}
+			for _, imports := range []*parser.ImportsResult{
+				{Frontmatters: []parser.ImportedFrontmatter{{
+					Path: "shared.md", Frontmatter: map[string]any{"pre-steps": steps},
+				}}},
+				{YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{{
+					Path: "copilot-setup-steps.yml", IsCopilotSetupSteps: true, SetupSteps: steps,
+				}}},
+			} {
+				c := NewCompiler()
+				c.strictMode = true
+				require.ErrorContains(t, c.validateAgentSteps(nil, imports), tc.want)
+				c.strictMode = false
+				require.NoError(t, c.validateAgentSteps(nil, imports))
+				require.Equal(t, 1, c.BatchReport().WarningCount)
+			}
+		})
+	}
+}
+
 func TestImportedAgentStepBindings(t *testing.T) {
 	main := map[string]any{"env": map[string]any{"GH_TOKEN": "${{ vars.CLI_TOKEN }}"}}
 	hooks := []any{

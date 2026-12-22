@@ -62,6 +62,36 @@ func TestSafeJobGitHubAppCompilation(t *testing.T) {
 	}
 }
 
+func TestPrepareSafeJobStepsRejectsConcurrentAndOpaqueEnv(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		step map[string]any
+		want string
+	}{
+		{
+			name: "parallel",
+			step: map[string]any{"parallel": []any{map[string]any{"run": "echo safe"}}},
+			want: "parallel is not supported",
+		},
+		{
+			name: "whole-expression env",
+			step: map[string]any{"run": "echo safe", "env": "${{ fromJSON(inputs.env) }}"},
+			want: "env must be a mapping to receive compiler-managed bindings",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler := newJobBuilderCompiler()
+			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
+			entry := safeJobEntry{
+				normalizedName: "publish",
+				config:         &SafeJobConfig{Steps: []any{test.step}},
+			}
+			_, err := compiler.prepareSafeJobSteps(compiler.engineBinding, data, entry, false)
+			require.ErrorContains(t, err, test.want)
+		})
+	}
+}
+
 func TestSafeJobOptionalAppTokenFallbackPreservesOverrides(t *testing.T) {
 	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
   jobs:

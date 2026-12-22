@@ -154,6 +154,94 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 			wantVersion: string(constants.DefaultGoVersion),
 		},
 		{
+			name:        "custom quoted non-cone checkout excludes go.mod",
+			goMod:       true,
+			customSetup: "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      sparse-checkout-cone-mode: 'false'\n      sparse-checkout: docs\n",
+			wantVersion: string(constants.DefaultGoVersion),
+		},
+		{
+			name:          "custom quoted non-cone checkout includes go.mod",
+			goMod:         true,
+			customSetup:   "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      sparse-checkout-cone-mode: 'false'\n      sparse-checkout: /go.mod\n",
+			wantGoModFile: true,
+		},
+		{
+			name:          "custom boolean non-cone checkout includes go.mod",
+			goMod:         true,
+			customSetup:   "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      sparse-checkout-cone-mode: false\n      sparse-checkout: /go.mod\n",
+			wantGoModFile: true,
+		},
+		{
+			name:  "waited background checkout uses go.mod",
+			goMod: true,
+			customSetup: `  - uses: actions/checkout@v7
+    id: sources
+    background: true
+    with:
+      persist-credentials: false
+  - wait: sources
+`,
+			wantGoModFile: true,
+		},
+		{
+			name:  "wait-all background checkout uses go.mod",
+			goMod: true,
+			customSetup: `  - uses: actions/checkout@v7
+    id: sources
+    background: true
+    with:
+      persist-credentials: false
+  - wait-all:
+`,
+			wantGoModFile: true,
+		},
+		{
+			name:  "parallel checkouts use default",
+			goMod: true,
+			customSetup: `  - parallel:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: other-branch
+`,
+			wantVersion: string(constants.DefaultGoVersion),
+		},
+		{
+			name:  "later checkout before wait uses default",
+			goMod: true,
+			customSetup: `  - uses: actions/checkout@v7
+    id: sources
+    background: true
+    with:
+      persist-credentials: false
+  - uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      ref: other-branch
+  - wait: sources
+`,
+			wantVersion: string(constants.DefaultGoVersion),
+		},
+		{
+			name:  "later checkout after wait retains first checkout go.mod",
+			goMod: true,
+			customSetup: `  - uses: actions/checkout@v7
+    id: sources
+    background: true
+    with:
+      persist-credentials: false
+  - wait: sources
+  - uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      ref: other-branch
+`,
+			wantGoModFile: true,
+		},
+		{
 			name:        "trial logical repository uses default",
 			goMod:       true,
 			trial:       true,

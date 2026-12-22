@@ -5,12 +5,14 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 )
@@ -112,6 +114,19 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 			},
 		},
 		{
+			name: "credential leaking action nested in parallel",
+			steps: []map[string]any{
+				{"parallel": []any{
+					map[string]any{"uses": "azure/login@v2"},
+					map[string]any{"uses": "docker/login-action@v3"},
+				}},
+			},
+			expected: map[string]struct{}{
+				"GH_AW_CLEAN_AZURE":  {},
+				"GH_AW_CLEAN_DOCKER": {},
+			},
+		},
+		{
 			name: "all known actions detected",
 			steps: []map[string]any{
 				{"uses": "google-github-actions/auth@v2"},
@@ -172,7 +187,7 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var steps []aw.ExecutionStep
 			for _, fields := range tt.steps {
-				steps = append(steps, aw.ExecutionStep{Fields: fields})
+				steps = slices.AppendSeq(steps, (aw.ExecutionStep{Fields: fields}).WithParallel())
 			}
 			result, err := DetectKnownCredentialLeakingActions(steps, nil)
 			require.NoError(t, err)
@@ -301,6 +316,32 @@ func TestKnownActionStepScope(t *testing.T) {
 	_, err = data.BeforeAgentSteps()
 	require.ErrorContains(t, err, "pre-steps[0].parallel")
 
+}
+
+func TestKnownActionParallelPreAgentSections(t *testing.T) {
+	group := func(action string) map[string]any {
+		return map[string]any{"parallel": []any{map[string]any{"uses": action}}}
+	}
+	data := WorkflowData{
+		Jobs: map[string]any{"agent": map[string]any{
+			"setup-steps": []any{group("acme/login@v2")},
+			"pre-steps":   []any{group("google-github-actions/auth@v2")},
+		}},
+		PreSteps:      testSteps(t, "pre-steps:\n  - parallel:\n      - uses: docker/login-action@v3\n"),
+		Steps:         testSteps(t, "steps:\n  - parallel:\n      - uses: aws-actions/configure-aws-credentials@v4\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - parallel:\n      - uses: actions/checkout@v4\n        with:\n          ssh-key: example\n"),
+	}
+	steps, err := data.BeforeAgentSteps()
+	require.NoError(t, err)
+	pins := &actionpins.PinContext{Mappings: map[string]string{
+		"acme/login@v2": "azure/login@0123456789012345678901234567890123456789",
+	}}
+	result, err := DetectKnownCredentialLeakingActions(steps, pins)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]struct{}{
+		"GH_AW_CLEAN_AZURE": {}, "GH_AW_CLEAN_GCP": {}, "GH_AW_CLEAN_DOCKER": {},
+		"GH_AW_CLEAN_AWS": {}, "GH_AW_CLEAN_SSH": {},
+	}, result)
 }
 
 // TestGenerateCredentialsCleanerStep verifies the merged credentials cleaner step generation.

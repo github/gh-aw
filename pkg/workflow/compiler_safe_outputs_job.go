@@ -229,6 +229,9 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]s
 			consolidatedSafeOutputsJobLog.Printf("Warning: safe-outputs step at index %d is not a valid step object (must be a map with properties like name, run, uses). Skipping this step.", i)
 			continue
 		}
+		if err := validateSequentialStep(stepMap); err != nil {
+			return nil, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
+		}
 		typedStep, err := MapToStep(stepMap)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)

@@ -996,6 +996,23 @@ func TestDeduplicatePreservesUserNodeVersionFile(t *testing.T) {
 	}
 }
 
+func TestDeduplicatePreservesWaitTargetedBackgroundNodeSetup(t *testing.T) {
+	customSteps := `steps:
+  - id: setup_node
+    name: Setup Node.js
+    uses: actions/setup-node@v6
+    background: true
+  - wait: setup_node`
+	requirements := []RuntimeRequirement{{Runtime: findRuntimeByID("node"), Version: "24"}}
+	filtered, filteredRequirements := deduplicateRuntimeSteps(testSteps(t, customSteps), requirements)
+	deduplicatedSteps, err := renderStepSection("steps", filtered)
+	require.NoError(t, err)
+	assert.Empty(t, filteredRequirements)
+	assert.Contains(t, deduplicatedSteps, "id: setup_node")
+	assert.Contains(t, deduplicatedSteps, "background: true")
+	assert.Contains(t, deduplicatedSteps, "wait: setup_node")
+}
+
 func TestGenerateRuntimeSetupStepsWithIfCondition(t *testing.T) {
 	tests := []struct {
 		name         string
