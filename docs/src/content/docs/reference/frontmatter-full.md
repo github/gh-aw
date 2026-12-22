@@ -24716,6 +24716,12 @@ safe-outputs:
   report-failure-as-issue: []
     # Array items: string
 
+  # Omit agent-declared report_incomplete reasons from automatic failure issues and
+  # their follow-ups. Does not redact completion status comments, run summaries,
+  # logs, or artifacts.
+  # (optional)
+  failure-issue-omit-incomplete-reason: true
+
   # Repository to create failure tracking issues in, in the format 'owner/repo'.
   # Useful when the current repository has issues disabled. Defaults to the current
   # repository. Supports GitHub Actions expressions (e.g. '${{

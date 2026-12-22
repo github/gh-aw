@@ -223,6 +223,10 @@ func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *S
 		}
 	}
 
+	if omit, ok := outputMap["failure-issue-omit-incomplete-reason"].(bool); ok {
+		config.FailureIssueOmitIncompleteReason = &omit
+	}
+
 	// Handle failure-issue-repo (repository for failure issues, format: "owner/repo")
 	if failureIssueRepo, exists := outputMap["failure-issue-repo"]; exists {
 		if failureIssueRepoStr, ok := failureIssueRepo.(string); ok && failureIssueRepoStr != "" {

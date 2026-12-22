@@ -5056,9 +5056,8 @@ async function main() {
       runId: context.runId,
     });
     const approvedIncompleteReasons = agentOutputResult.success && !failureDiagnostics.secretRedactionFailed && detectionApproved ? incompleteReasons : [];
-    const reportIncompleteContext = [...incompleteSignal, ...approvedIncompleteReasons, ...incompleteEvidence];
     if (hasReportedIncomplete && !failureDiagnostics.secretRedactionFailed) {
-      const summaryContext = [...reportIncompleteContext, ...buildGatewayIntegritySummary(unifiedFailureEvents)];
+      const summaryContext = [...incompleteSignal, ...approvedIncompleteReasons, ...incompleteEvidence, ...buildGatewayIntegritySummary(unifiedFailureEvents)];
       if (summaryContext.length > 0) {
         try {
           const summary = renderSizedReport({ type: "report", title: "Incomplete result", children: summaryContext, agentTainted: false }).body;
@@ -5068,6 +5067,8 @@ async function main() {
         }
       }
     }
+
+    const publishedIncompleteReasons = process.env.GH_AW_FAILURE_ISSUE_OMIT_INCOMPLETE_REASON === "true" ? [] : approvedIncompleteReasons;
 
     // Check if failure issue reporting is disabled
     if (!reportFailureAsIssue) {
@@ -5462,7 +5463,7 @@ async function main() {
               ? buildWarningAlertLine("Tool Denial Limit Exceeded", "The runtime recorded a tool-denial limit signal; agent text is excluded.")
               : ""
             : toolDenialsExceededContext,
-          report_incomplete_context: reportIncompleteContext,
+          report_incomplete_context: [...incompleteSignal, ...publishedIncompleteReasons, ...incompleteEvidence],
           failure_diagnostics_context: failureDiagnosticsContext,
           missing_safe_outputs_context: missingSafeOutputsContext,
           engine_failure_context: needsFailureDiagnostics ? "" : engineFailureContext,
@@ -5712,7 +5713,7 @@ async function main() {
               : ""
             : toolDenialsExceededContext,
           report_incomplete_context: incompleteSignal,
-          agent_report_context: approvedIncompleteReasons,
+          agent_report_context: publishedIncompleteReasons,
           completion_evidence_context: incompleteEvidence,
           failure_diagnostics_context: failureDiagnosticsContext,
           missing_safe_outputs_context: missingSafeOutputsContext,

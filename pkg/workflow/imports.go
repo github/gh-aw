@@ -423,6 +423,9 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 	if result.FailureIssueRepo == "" && importedConfig.FailureIssueRepo != "" {
 		result.FailureIssueRepo = importedConfig.FailureIssueRepo
 	}
+	if result.FailureIssueOmitIncompleteReason == nil {
+		result.FailureIssueOmitIncompleteReason = importedConfig.FailureIssueOmitIncompleteReason
+	}
 	if result.MaxBotMentions == nil && importedConfig.MaxBotMentions != nil {
 		result.MaxBotMentions = importedConfig.MaxBotMentions
 	}

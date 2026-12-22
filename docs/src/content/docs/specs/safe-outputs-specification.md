@@ -7545,6 +7545,7 @@ The collector can synthesize a `report_incomplete` item when no terminal safe ou
 - The `details` field MUST undergo content sanitization (max 65000 characters)
 - The handler MUST NOT make any GitHub API calls unless `create-issue: true` is configured
 - The handler MUST activate failure handling for agent-emitted `report_incomplete` in the conclusion job regardless of agent exit code
+- When `safe-outputs.failure-issue-omit-incomplete-reason` is `true`, automatic failure issues and their follow-up comments MUST omit the agent-declared reason without suppressing the failure signal or runtime evidence. This setting does not redact completion status comments, run summaries, logs, or artifacts.
 - Co-emitted safe outputs (e.g., `add_comment`) MUST be treated as describing the failure state, not a completed action
 
 **Required Permissions**:

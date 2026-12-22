@@ -943,6 +943,7 @@ safe-outputs:
     - "example.com"
     - "api.example.com"
   report-failure-as-issue: ${{ inputs.report-failure-as-issue }}
+  failure-issue-omit-incomplete-reason: true
   report-failed-jobs: ${{ inputs.report-failed-jobs }}
   staged: true
   env:
@@ -1005,6 +1006,8 @@ This workflow uses the imported meta configuration.
 	assert.Equal(t, "${{ secrets.CUSTOM_TOKEN }}", workflowData.SafeOutputs.GitHubToken, "GitHubToken should be imported")
 	require.NotNil(t, workflowData.SafeOutputs.ReportFailureAsIssue, "ReportFailureAsIssue should be imported")
 	assert.Equal(t, "${{ inputs.report-failure-as-issue }}", workflowData.SafeOutputs.ReportFailureAsIssue.String(), "ReportFailureAsIssue should be imported as templatable bool")
+	require.NotNil(t, workflowData.SafeOutputs.FailureIssueOmitIncompleteReason)
+	assert.True(t, *workflowData.SafeOutputs.FailureIssueOmitIncompleteReason)
 	require.NotNil(t, workflowData.SafeOutputs.ReportFailedJobs, "ReportFailedJobs should be imported")
 	assert.Equal(t, "${{ inputs.report-failed-jobs }}", workflowData.SafeOutputs.ReportFailedJobs.String(), "ReportFailedJobs should be imported as a templatable bool")
 	// Note: When main workflow has safe-outputs section, extractSafeOutputsConfig sets MaximumPatchSize default (4096)
@@ -1029,6 +1032,7 @@ safe-outputs:
   allowed-domains:
     - "shared.example.com"
   report-failure-as-issue: false
+  failure-issue-omit-incomplete-reason: true
   report-failed-jobs: true
   github-token: "${{ secrets.SHARED_TOKEN }}"
   max-patch-size: 1024
@@ -1052,6 +1056,7 @@ safe-outputs:
   allowed-domains:
     - "main.example.com"
   report-failure-as-issue: ${{ inputs.report-failure-as-issue }}
+  failure-issue-omit-incomplete-reason: false
   report-failed-jobs: false
   github-token: "${{ secrets.MAIN_TOKEN }}"
   max-patch-size: 2048
@@ -1084,6 +1089,8 @@ This workflow has its own meta configuration that should take precedence.
 	assert.Equal(t, []string{"main.example.com"}, workflowData.SafeOutputs.AllowedDomains, "AllowedDomains from main should take precedence")
 	require.NotNil(t, workflowData.SafeOutputs.ReportFailureAsIssue, "ReportFailureAsIssue from main should be set")
 	assert.Equal(t, "${{ inputs.report-failure-as-issue }}", workflowData.SafeOutputs.ReportFailureAsIssue.String(), "ReportFailureAsIssue from main should take precedence")
+	require.NotNil(t, workflowData.SafeOutputs.FailureIssueOmitIncompleteReason)
+	assert.False(t, *workflowData.SafeOutputs.FailureIssueOmitIncompleteReason)
 	require.NotNil(t, workflowData.SafeOutputs.ReportFailedJobs, "ReportFailedJobs from main should be set")
 	assert.Equal(t, "false", workflowData.SafeOutputs.ReportFailedJobs.String(), "ReportFailedJobs from main should take precedence")
 	assert.Equal(t, "${{ secrets.MAIN_TOKEN }}", workflowData.SafeOutputs.GitHubToken, "GitHubToken from main should take precedence")

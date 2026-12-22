@@ -2815,7 +2815,13 @@ describe("handle_agent_failure", () => {
       }
     });
 
-    it.each([false, true, "disabled"])("deduplicates missing-output notices by workflow and reports the cause (existing issue: %s)", async existingIssue => {
+    it.each([
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+      ["disabled", false],
+    ])("deduplicates missing-output notices and reports the cause (existing issue: %s, omit reason: %s)", async (existingIssue, omitReason) => {
       const template = "{report_incomplete_context}{missing_data_context}{missing_tool_context}{permission_denied_context}{engine_failure_context}";
       fs.writeFileSync(path.join(promptsDir, "agent_failure_issue.md"), "{agent_report_context}{runtime_diagnostics_context}" + template);
       fs.writeFileSync(path.join(promptsDir, "agent_failure_comment.md"), template);
@@ -2841,6 +2847,7 @@ describe("handle_agent_failure", () => {
       vi.stubEnv("GH_AW_AGENT_OUTPUT", outputPath);
       vi.stubEnv("GH_AW_DETECTION_ACCEPTED", "true");
       vi.stubEnv("GH_AW_DETECTION_CONCLUSION", "success");
+      vi.stubEnv("GH_AW_FAILURE_ISSUE_OMIT_INCOMPLETE_REASON", omitReason ? "true" : undefined);
       if (existingIssue === "disabled") vi.stubEnv("GH_AW_FAILURE_REPORT_AS_ISSUE", "false");
       const create = vi.fn(async () => ({ data: { number: 99, html_url: "https://github.com/owner/repo/issues/99" } }));
       const createComment = vi.fn(async () => ({ data: { id: 1001 } }));
@@ -2880,8 +2887,13 @@ describe("handle_agent_failure", () => {
         expect(post).toHaveBeenCalledOnce();
         const body = post.mock.calls[0][0].body;
         expect(body).toContain("Failure classification: missing_terminal_safe_output");
-        expect(body).toContain("Required API is unavailable");
-        expect(body).toContain("agent-declared, unverified");
+        if (omitReason) {
+          expect(body).not.toContain("Required API is unavailable");
+          expect(body).not.toContain("agent-declared, unverified");
+        } else {
+          expect(body).toContain("Required API is unavailable");
+          expect(body).toContain("agent-declared, unverified");
+        }
         expect(body).not.toContain("engine_outage");
         expect(body).toContain("Driver exit code: 0");
         expect(body).toContain("Last tool call status: failed");

@@ -179,7 +179,7 @@ var safeOutputMetadataKeys = []string{
 	"allowed-domains", "allowed-github-references", "staged", "require-agent-success", "env",
 	"github-token", "max-patch-size", "max-patch-files", "runs-on", "messages",
 	"mentions", "footer", "body-footer", "group-reports", "report-issues",
-	"report-failure-as-issue", "report-failed-jobs", "failure-issue-repo", "max-bot-mentions", "steps",
+	"report-failure-as-issue", "report-failed-jobs", "failure-issue-repo", "failure-issue-omit-incomplete-reason", "max-bot-mentions", "steps",
 	"id-token", "concurrency-group", "needs", "environment", "actions",
 	"timeout-minutes",
 }

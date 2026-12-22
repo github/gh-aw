@@ -367,6 +367,9 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 // buildAgentFailureReportingPolicyVars appends reporting policy configuration.
 func buildAgentFailureReportingPolicyVars(data *WorkflowData) []string {
 	var envVars []string
+	if omit := data.SafeOutputs.FailureIssueOmitIncompleteReason; omit != nil && *omit {
+		envVars = append(envVars, "          GH_AW_FAILURE_ISSUE_OMIT_INCOMPLETE_REASON: \"true\"\n")
+	}
 	if data.SafeOutputs.GroupReports {
 		envVars = append(envVars, "          GH_AW_GROUP_REPORTS: \"true\"\n")
 	} else {

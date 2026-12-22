@@ -814,6 +814,7 @@ type SafeOutputsConfig struct {
 	TimeoutMinutes                         int                                    `yaml:"timeout-minutes,omitempty"`           // Timeout for the safe_outputs job in minutes. Defaults to 45.
 	AutoInjectedCreateIssue                bool                                   `yaml:"-"`                                   // Internal: true when create-issues was automatically injected by the compiler (not user-configured)
 	CreateIssuesDisabled                   bool                                   `yaml:"-"`                                   // Internal: true when create-issue is explicitly disabled, preventing auto-injection
+	FailureIssueOmitIncompleteReason       *bool                                  `yaml:"failure-issue-omit-incomplete-reason,omitempty"`
 }
 
 // SafeOutputMessagesConfig holds custom message templates for safe-output footer and notification messages

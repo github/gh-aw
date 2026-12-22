@@ -1316,7 +1316,9 @@ See the full reference: [Safe Outputs (Pull Requests) — resolve-pull-request-r
 
 ### Code Scanning Alerts (`create-code-scanning-alert:`)
 
-Creates security advisories in SARIF format and submits to GitHub Code Scanning. Supports severity: error, warning, info, note.
+Submits findings in SARIF format to GitHub Code Scanning. Supports severity: error, warning, info, note.
+
+Use this output for security findings rather than `report_incomplete` or a public issue. Access to alerts in the repository's Security tab is restricted, but this output does not make the workflow run private: Code Scanning can show annotations on pull requests, and a public repository's run logs and downloadable artifacts (including `agent` and SARIF) are public. Keep confidential findings out of public runs and use the repository's private vulnerability reporting process for sensitive details.
 
 ```yaml wrap
 safe-outputs:
@@ -2139,6 +2141,18 @@ safe-outputs:
 
 This mirrors the `noop.report-as-issue` pattern. Use this to silence noisy failure reports for workflows where failures are expected or handled externally.
 
+#### Omit Agent-Declared Reasons
+
+Set `failure-issue-omit-incomplete-reason: true` to keep failure reporting enabled without copying the agent's `report_incomplete` reason into new failure issues or follow-up comments:
+
+```yaml wrap
+safe-outputs:
+  report-failure-as-issue: true
+  failure-issue-omit-incomplete-reason: true
+```
+
+The default is `false`. Omitting the reason preserves the incomplete signal, runtime diagnostics, and category filters. It does not redact completion status comments, run summaries, logs, or artifacts, and it does not edit existing posts. Do not instruct agents to use `report_incomplete` as a private handoff; see [Code Scanning Alerts](#code-scanning-alerts-create-code-scanning-alert) for reporting security findings.
+
 #### Category Filtering (Selective Reporting)
 
 Filter which failure types trigger issue creation by specifying a list of categories. Categories can be included (default) or excluded (using `!` prefix).
@@ -2225,7 +2239,7 @@ Without a more specific runtime failure, the failure classification is `missing_
 
 Explicit `report_incomplete` signals also include registration, call-count, and persistence evidence, even alongside ordinary safe outputs. They are not reclassified as missing terminal output. Failure issues, follow-up comments, and run summaries can include a bounded, secret-redacted agent-declared reason labeled unverified; summaries are also written when failure-issue reporting is disabled. A reason matching a trusted collector cause is presented only as runtime-derived classification. Agent tool names, commands, arguments, results, schemas, and diagnostic/error text remain excluded, even when they contain no recognized secrets. Reasons are omitted from summaries when secret redaction fails. Missing evidence is reported as unknown or not recorded, and malformed call logs are marked as partial evidence.
 
-Within the failure-report reuse window, incomplete runs reuse an open, unexpired issue for the same workflow and classified runtime cause. Without a classified cause, matching uses the failure categories but ignores supplemental `missing_tool` and `missing_data` categories when `report_incomplete` is present. Other failure categories remain distinct. Each follow-up retains its own reported reason and diagnostics; the full category set still applies to reporting filters.
+Within the failure-report reuse window, incomplete runs reuse an open, unexpired issue for the same workflow and classified runtime cause. Without a classified cause, matching uses the failure categories but ignores supplemental `missing_tool` and `missing_data` categories when `report_incomplete` is present. Other failure categories remain distinct. Each follow-up retains its diagnostics and, unless omitted, its reported reason; the full category set still applies to reporting filters.
 
 **Use case: Suppress transient infrastructure failures**
 

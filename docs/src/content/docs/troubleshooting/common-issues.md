@@ -410,6 +410,8 @@ For manual investigation, use `gh aw audit <run-id>` and `gh aw logs`, then insp
 
 If the failure annotation names `report_incomplete`, the conclusion did not treat the task as complete, even if the agent job succeeded. The annotation distinguishes an explicit agent report from a collector classification (for example, `missing_terminal_safe_output`) without logging agent-provided reasons or details. Check the conclusion job summary for runtime evidence and, if detection approved it, the agent-declared reason. Treat that reason as a lead, not a confirmed cause. If the summary is unavailable or secret redaction suppressed it, check `agent_output.json` in the `agent` artifact, if available. Use `gh aw audit <run-id>` to compare the report with runtime evidence.
 
+In public repositories, Actions logs, summaries, and artifacts are public. [`failure-issue-omit-incomplete-reason`](/gh-aw/reference/safe-outputs/#omit-agent-declared-reasons) keeps agent-declared reasons out of failure issues and follow-up comments, but does not make the run private. Use [`create-code-scanning-alert`](/gh-aw/reference/safe-outputs/#code-scanning-alerts-create-code-scanning-alert) rather than `report_incomplete` for security findings, and use the repository's private vulnerability reporting process for confidential details.
+
 ### Enable Debug Logging
 
 Use `--verbose`, set `ACTIONS_STEP_DEBUG = true`, or inspect MCP config with `gh aw mcp inspect`. The `DEBUG` environment variable enables internal logging for any `gh aw` command (to `stderr`, showing namespace, message, and elapsed time). Common namespaces: `cli:compile_command`, `workflow:compiler`, `workflow:expression_extraction`, `parser:frontmatter`; wildcards match any suffix.

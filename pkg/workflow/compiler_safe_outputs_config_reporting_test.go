@@ -216,6 +216,50 @@ Create an issue.
 	require.NoError(t, NewCompiler().CompileWorkflow(testFile))
 }
 
+func TestFailureIssueOmitIncompleteReason(t *testing.T) {
+	for _, tt := range []struct {
+		name, setting string
+		wantEnv       bool
+		wantError     bool
+	}{
+		{name: "default"},
+		{name: "omit", setting: "  failure-issue-omit-incomplete-reason: true\n", wantEnv: true},
+		{name: "include", setting: "  failure-issue-omit-incomplete-reason: false\n"},
+		{name: "invalid", setting: "  failure-issue-omit-incomplete-reason: 'true'\n", wantError: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := testutil.TempDir(t, "failure-issue-omit-reason")
+			file := filepath.Join(dir, "test.md")
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+safe-outputs:
+  create-issue:
+` + tt.setting + `---
+
+Create an issue.
+`
+			require.NoError(t, os.WriteFile(file, []byte(source), 0644))
+			err := NewCompiler().CompileWorkflow(file)
+			if tt.wantError {
+				require.ErrorContains(t, err, "failure-issue-omit-incomplete-reason")
+				return
+			}
+			require.NoError(t, err)
+			lock, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
+			require.NoError(t, err)
+			const env = `GH_AW_FAILURE_ISSUE_OMIT_INCOMPLETE_REASON: "true"`
+			if tt.wantEnv {
+				assert.Contains(t, string(lock), env)
+			} else {
+				assert.NotContains(t, string(lock), env)
+			}
+		})
+	}
+}
+
 // TestFailureIssueRepoSchemaValidation ensures that failure-issue-repo accepts both a
 // literal "owner/repo" string and a GitHub Actions expression (e.g. so reusable
 // workflows can let callers configure the target repo via a workflow_call input),

@@ -13841,6 +13841,11 @@
           "default": true,
           "examples": [false, true, "${{ inputs.report-failure-as-issue }}", ["agent_failure", "missing_safe_outputs"], ["!inference_access_error", "!ai_credits_rate_limit_error"]]
         },
+        "failure-issue-omit-incomplete-reason": {
+          "description": "Omit agent-declared report_incomplete reasons from automatic failure issues and their follow-ups. Does not redact completion status comments, run summaries, logs, or artifacts.",
+          "type": "boolean",
+          "default": false
+        },
         "failure-issue-repo": {
           "description": "Repository to create failure tracking issues in, in the format 'owner/repo'. Useful when the current repository has issues disabled. Defaults to the current repository. Supports GitHub Actions expressions (e.g. '${{ inputs.failure-issue-repo }}') so reusable workflows can let callers configure this at runtime.",
           "type": "string",
