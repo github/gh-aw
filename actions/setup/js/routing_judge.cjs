@@ -466,12 +466,14 @@ async function askLimit(input, systemOne) {
 
 async function main() {
   try {
-    if (fs.existsSync(EVALS_STATUS_PATH)) {
-      core.info("Skipping the routing judge because workflow evals were not evaluated");
-      return;
-    }
     if (JSON.parse(readAgentFile("agent_execution.json") || "null")?.state !== "started") {
       core.info("Skipping the routing judge because the agent did not start");
+      return;
+    }
+    if (fs.existsSync(EVALS_STATUS_PATH)) {
+      core.info("Skipping the routing judge because workflow evals were not evaluated");
+      const identity = process.env.GH_AW_AGENT_RESULT === "failure" && readCurrentModelIdentity();
+      if (identity && identity.protectedSelection) saveFailureStreak(failureStreak(await readRecentRuns(), identity.currentModel), false);
       return;
     }
     const question = await buildQuestion();

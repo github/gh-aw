@@ -255,6 +255,14 @@ it.each(["records", "unavailable", "excused"])("keeps failure streaks separate f
   expect(collectUnifiedSession({ rootDir: root, warn: core.warning }).events.some(e => e.data.failureStreak)).toBe(false);
 });
 
+it.each([1, 2, 24])("bounds the streak with %i previous failures and counts the current model once", async count => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "alpha" }]);
+  const runs = Array.from({ length: count }, (_, i) => JSON.stringify({ generation: "current", number: i + 1, pair: "copilot/alpha@low", outcome: "failure", counted: true }));
+  getContent.mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } }).mockResolvedValueOnce({ data: { content: runs.join("\n") } });
+  await main();
+  expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 0, models: ["alpha"] });
+});
+
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
   stage("agent-errors.jsonl", "{invalid");
   stage(
