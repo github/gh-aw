@@ -2,6 +2,9 @@
 process.argv.splice(1, 1);
 require = require("node:module").createRequire(require("node:path").join(process.cwd(), "inline.cjs"));
 
+// Shared offline check for azure-oidc federated connector servers: invalid or
+// unselected calls fail before broker or HTTP access, and a valid call uses the
+// broker-issued bearer token, never a stored credential.
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const fs = require("node:fs");
@@ -12,41 +15,43 @@ const { callMCP } = require(process.argv[1]);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "web-iq-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "azure-oidc-"));
   const socketPath = path.join(dir, "token.sock");
   let brokerRequests = 0;
   let httpRequests = 0;
   let toolCalls = 0;
   const broker = net.createServer(socket => {
     brokerRequests++;
-    socket.end("broker-issued-web-iq-token");
+    socket.end("broker-issued-token");
   });
   try {
     broker.listen(socketPath);
     await once(broker, "listening");
-    const env = { [input.socketKey]: socketPath, GH_AW_CONNECTOR_SECRET_AZURE_WEB_IQ_READ_ACCESS_TOKEN: "stored-token-must-not-be-used" };
+    const env = { ...input.env, [input.socketKey]: socketPath };
     const fetchImpl = async (target, options) => {
       httpRequests++;
-      assert.equal(target, "https://api.microsoft.ai/v3/mcp");
-      assert.equal(options.headers.Authorization, "Bearer " + "broker-issued-web-iq-token");
-      assert.equal(options.headers["x-apikey"], undefined);
+      assert.equal(target, input.endpoint);
+      assert.equal(options.headers.Authorization, "Bearer broker-issued-token");
+      for (const stored of Object.values(input.env ?? {})) {
+        assert.ok(!Object.values(options.headers).some(value => String(value).includes(stored)), "stored credentials must not be sent");
+      }
       const request = JSON.parse(options.body);
       if (request.method === "initialize") return Response.json({ jsonrpc: "2.0", id: request.id, result: { protocolVersion: "2025-03-26" } });
       if (request.method === "notifications/initialized") return new Response(null, { status: 202 });
       assert.equal(request.method, "tools/call");
       toolCalls++;
       assert.deepEqual(request.params, { name: input.tool, arguments: input.args });
-      return Response.json({ jsonrpc: "2.0", id: request.id, result: { content: [{ type: "text", text: "untrusted passage" }] } });
+      return Response.json({ jsonrpc: "2.0", id: request.id, result: { content: [{ type: "text", text: "untrusted result" }] } });
     };
-    const call = args => callMCP(input.plan, "search-federated", input.tool, args, { env, fetchImpl });
+    const call = (server, args) => callMCP(input.plan, server, input.tool, args, { env, fetchImpl });
     for (const invalid of input.invalid) {
-      await assert.rejects(call({ ...input.args, ...invalid }), /outside approved resources/);
+      await assert.rejects(call(input.server, { ...input.args, ...invalid }), /outside approved resources/);
     }
-    await assert.rejects(callMCP(input.plan, "search", input.tool, input.args, { env, fetchImpl }));
+    if (input.unselected) await assert.rejects(call(input.unselected, input.args));
     assert.equal(brokerRequests, 0, "invalid or unselected calls must be rejected before broker access");
     assert.equal(httpRequests, 0, "invalid or unselected calls must be rejected before HTTP");
-    const result = await call(input.args);
-    assert.equal(result.content[0].text, "untrusted passage");
+    const result = await call(input.server, input.args);
+    assert.equal(result.content[0].text, "untrusted result");
     assert.equal(brokerRequests, 3);
     assert.equal(httpRequests, 3);
     assert.equal(toolCalls, 1);

@@ -392,12 +392,6 @@ func TestAzureWebIQFederatedSelection(t *testing.T) {
 	require.NotContains(t, output, "AZURE_WEB_IQ_READ_ACCESS_TOKEN")
 }
 
-func TestAzureWebIQRejectsBothServers(t *testing.T) {
-	compiler, path := webIQFederatedScenario(t, map[string]any{"search": []any{"web"}, "search-federated": []any{"news"}})
-	_, err := compiler.ParseWorkflowFile(path)
-	require.ErrorContains(t, err, "select either search or search-federated, not both")
-}
-
 func TestAzureWebIQStoredTokenCompatibility(t *testing.T) {
 	compiler, path := webIQFederatedScenario(t, map[string]any{"search": []any{"web"}})
 	data, err := compiler.ParseWorkflowFile(path)
@@ -428,22 +422,13 @@ func TestAzureWebIQFederatedBundledNodeRuntime(t *testing.T) {
 			})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			config := data.Connectors.Resolved["azure-web-iq"]
-			encoded, err := config.Agent.Encode()
-			require.NoError(t, err)
-			env, err := connectorEnv(config.Agent, config)
-			require.NoError(t, err)
-			socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
-			require.Contains(t, env, socketKey)
-			payload, err := json.Marshal(map[string]any{"plan": encoded, "tool": test.tool, "args": webIQArguments(test.tool), "invalid": test.invalid, "socketKey": socketKey})
-			require.NoError(t, err)
-			runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
-			require.NoError(t, err)
-			command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_web_iq_federated_bundled_node_runtime.cjs"), runtime)
-			command.Env = []string{}
-			command.Stdin = strings.NewReader(string(payload))
-			output, err := command.CombinedOutput()
-			require.NoError(t, err, "%s", output)
+			runFederatedConnectorNode(t, data.Connectors.Resolved["azure-web-iq"], "search-federated", test.tool, map[string]any{
+				"endpoint":   "https://api.microsoft.ai/v3/mcp",
+				"args":       webIQArguments(test.tool),
+				"invalid":    test.invalid,
+				"unselected": "search",
+				"env":        map[string]string{"GH_AW_CONNECTOR_SECRET_AZURE_WEB_IQ_READ_ACCESS_TOKEN": "stored-token-must-not-be-used"},
+			})
 		})
 	}
 }
@@ -457,6 +442,7 @@ func TestAzureWebIQServerExclusivityFollowsDeclaration(t *testing.T) {
 		rewrite func(string) string
 		wantErr bool
 	}{
+		{"shipped alias conflicts", "azure-web-iq", nil, true},
 		{"renamed alias still conflicts", "renamed-web-iq", nil, true},
 		{"independent endpoint", "azure-web-iq", func(s string) string {
 			return strings.Replace(s, "      search-federated:\n        url: https://api.microsoft.ai/v3/mcp\n", "      search-federated:\n        url: https://other.example.com/mcp\n", 1)
@@ -471,16 +457,9 @@ func TestAzureWebIQServerExclusivityFollowsDeclaration(t *testing.T) {
 				delete(tools, "azure-web-iq")
 				tools[test.alias] = map[string]any{"search": []any{"web"}, "search-federated": []any{"news"}}
 			})
-			declarationPath := filepath.Join(filepath.Dir(path), "connectors", "azure-web-iq.md")
-			declaration, err := os.ReadFile(declarationPath)
-			require.NoError(t, err)
-			updated := strings.Replace(string(declaration), "\n  azure-web-iq:\n", "\n  "+test.alias+":\n", 1)
-			if test.rewrite != nil {
-				rewritten := test.rewrite(updated)
-				require.NotEqual(t, updated, rewritten, "declaration rewrite must apply")
-				updated = rewritten
+			if test.alias != "azure-web-iq" || test.rewrite != nil {
+				renameConnectorDeclaration(t, path, "azure-web-iq", test.alias, test.rewrite)
 			}
-			require.NoError(t, os.WriteFile(declarationPath, []byte(updated), 0600))
 			data, err := compiler.ParseWorkflowFile(path)
 			if test.wantErr {
 				require.ErrorContains(t, err, "select either search or search-federated, not both")
