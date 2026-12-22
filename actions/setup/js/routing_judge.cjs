@@ -175,6 +175,7 @@ function readCurrentModelIdentity() {
   /** @type {Set<string>} */
   const subagentModels = new Set();
   let sawSubagent = false;
+  let currentModel;
   for (const relativePath of PROTECTED_MODEL_ROUTING_LOG_PATHS) {
     let selectedModel;
     let preSelectionFailure = false;
@@ -184,10 +185,11 @@ function readCurrentModelIdentity() {
         malformed = true;
         break;
       }
-      if (record.stage === "subagent_selection" || record.stage === "subagent_classification") {
-        sawSubagent = true;
+      // Classifier attempts share a stage even when a sub-agent's final classification degraded.
+      if (record.stage === "subagent_selection" || record.stage === "subagent_classification" || record.stage === "classification") {
+        if (record.stage !== "classification") sawSubagent = true;
         const name = record.stage === "subagent_selection" ? record.wire_model : record.classifier_model;
-        if (record.stage === "subagent_classification" && name == null) continue;
+        if (record.stage !== "subagent_selection" && name == null) continue;
         const model = validateModelIdentifier(name);
         if (!baseModel(model)) {
           malformed = true;
@@ -203,9 +205,12 @@ function readCurrentModelIdentity() {
       core.warning("Cannot resolve the model identity from a malformed protected routing log");
       return null;
     }
-    if (selectedModel !== undefined) return { currentModel: selectedModel, subagentModels };
-    if (preSelectionFailure) return null;
+    // Keep proxy precedence, but also mask names found only in the audit log.
+    currentModel ??= selectedModel;
+    if (currentModel === undefined && preSelectionFailure) return null;
   }
+  if (!sawSubagent) subagentModels.clear();
+  if (currentModel !== undefined) return { currentModel, subagentModels };
   if (sawSubagent) return null;
   const outcome = parseEvidenceJson(readAgentFile("agent/awf-routing-outcome.json"), "AWF routing outcome");
   return { currentModel: validateModelIdentifier(outcome?.wire_model), subagentModels };

@@ -619,6 +619,23 @@ it.each(["success", "failure"])("grades the main selection and hides sub-agent m
   }
 });
 
+it("masks audit-only choices and failed classifier attempts without replacing the proxy selection", async () => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "main-model" }]);
+  stageRoutingLog(auditRoutingLog, [
+    { stage: "selection", wire_model: "other-model" },
+    { stage: "classification", purpose: "routing_classification", attempt: 1, classifier_model: "attempt-model" },
+    { stage: "subagent_classification", role: "helper", classifier_model: null, degraded_classification: true },
+    helperSelection,
+  ]);
+  stage("agent-stdio.log", "main-model used helper-model after attempt-model failed\n");
+
+  await main();
+
+  const { this_run_model, log_tail } = input();
+  expect(log_tail).toMatch(/^Model [A-Z] used Model [A-Z] after Model [A-Z] failed$/);
+  expect(log_tail.startsWith(`${this_run_model} used`)).toBe(true);
+});
+
 it("does not use the advisory outcome when only a sub-agent was selected", async () => {
   stageRoutingLog(primaryRoutingLog, [helperSelection]);
   await main();
