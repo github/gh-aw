@@ -94,10 +94,27 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 	for _, obj := range info.Uses {
 		uses[obj]++
 	}
+	script := func(key *ast.Ident, value ast.Expr) {
+		field, ok := info.Uses[key].(*types.Var)
+		if !ok || key.Name != "Run" || !field.IsField() || field.Pkg() == nil || field.Pkg().Path() != workflow+"/actions" {
+			return
+		}
+		if id, ok := ast.Unparen(value).(*ast.Ident); ok {
+			uses[info.Uses[id]]--
+		}
+		markScript(value, ignored)
+	}
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.AssignStmt:
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, lhs := range x.Lhs {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok {
+							script(sel.Sel, x.Rhs[i])
+						}
+					}
+				}
 				if id, ok := x.Lhs[0].(*ast.Ident); ok && len(x.Lhs) == 1 && x.Tok == token.DEFINE {
 					values[info.Defs[id]] = x.Rhs[0]
 				}
@@ -106,16 +123,8 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 					values[info.Defs[x.Names[0]]] = x.Values[0]
 				}
 			case *ast.KeyValueExpr:
-				key, ok := x.Key.(*ast.Ident)
-				if !ok || key.Name != "Run" {
-					break
-				}
-				field, ok := info.Uses[key].(*types.Var)
-				if ok && field.IsField() && field.Pkg() != nil && field.Pkg().Path() == workflow+"/actions" {
-					ignored[x.Value] = true
-					if id, ok := x.Value.(*ast.Ident); ok {
-						uses[info.Uses[id]]--
-					}
+				if key, ok := x.Key.(*ast.Ident); ok {
+					script(key, x.Value)
 				}
 			case *ast.CallExpr:
 				sel, ok := x.Fun.(*ast.SelectorExpr)
@@ -136,10 +145,19 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 	}
 	for obj, expr := range values {
 		if count, used := uses[obj]; used && count == 0 {
-			ignored[expr] = true
+			markScript(expr, ignored)
 		}
 	}
 	return ignored
+}
+
+func markScript(value ast.Expr, ignored map[ast.Expr]bool) {
+	ast.Inspect(value, func(n ast.Node) bool {
+		if expr, ok := n.(ast.Expr); ok {
+			ignored[expr] = true
+		}
+		return true
+	})
 }
 
 func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr]bool, report func(token.Pos, string, string)) {
@@ -158,11 +176,11 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 			if x.Op == token.EQL || x.Op == token.NEQ {
 				ignored[x.X], ignored[x.Y] = true, true
 			}
-			if x.Op == token.ADD {
+			if x.Op == token.ADD && !ignored[x] {
 				if checkText(info, x, report) {
 					return false
 				}
-				if rhs := info.Types[x.Y].Value; !ignored[x] && rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
+				if rhs := info.Types[x.Y].Value; rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
 					report(x.Y.Pos(), "job", constant.StringVal(rhs))
 					ignored[x.Y] = true
 				}
@@ -214,10 +232,11 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 		return false
 	}
 	text := constant.StringVal(value)
+	first, _, _ := strings.Cut(text, "\n")
+	if !strings.HasPrefix(strings.TrimSpace(first), "#") && (strings.HasSuffix(first, ". Example:") || strings.Contains(text, "\ntools:\n") || strings.Contains(text, "\nsandbox:\n") || strings.Contains(text, "\nevals:\n")) {
+		return true
+	}
 	for line := range strings.SplitSeq(text, "\n") {
-		if line == "tools:" || line == "sandbox:" || line == "evals:" || strings.HasSuffix(line, ". Example:") {
-			return true
-		}
 		if kind := yamlKind(line); kind != "" {
 			report(expr.Pos(), kind, line)
 		}
@@ -241,8 +260,11 @@ func stepType(t types.Type) string {
 }
 
 func yamlKind(line string) string {
-	if fragment, ok := strings.CutPrefix(line, "%s"); ok && jobLine.MatchString(fragment) {
-		return "job"
+	if fragment, ok := strings.CutPrefix(line, "%s"); ok {
+		line = strings.TrimLeft(fragment, " ")
+		if jobLine.MatchString(line) {
+			return "job"
+		}
 	}
 	text := strings.TrimLeft(line, " ")
 	indent := len(line) - len(text)

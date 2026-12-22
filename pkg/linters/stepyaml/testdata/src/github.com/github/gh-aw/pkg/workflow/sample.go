@@ -21,6 +21,16 @@ func ConvertStepToYAML(map[string]any)           {}
 func convertStepToYAML(map[string]any, []string) {}
 
 func fragments(indent string, fields map[string]any) {
+	emit("# Generated. Example:\n      - name: Upload logs\n        uses: upload@v4\n") // want "instead of YAML: step" "instead of YAML: step"
+	emit(fmt.Sprintf("%s- name: Upload logs\n%s  uses: upload@v4\n", indent, indent))   // want "instead of YAML: step" "instead of YAML: step"
+	s := actions.RunStep{}
+	s.Run = "cat <<EOF\n- name: example\nEOF"
+	body := "cat <<EOF\n- name: example\nEOF"
+	s.Run = body
+	_ = s
+	_ = actions.RunStep{Run: ("cat <<EOF\n- name: example\nEOF")}
+	_ = actions.RunStep{Run: fmt.Sprintf("cat <<EOF\n- name: %s\nEOF", indent)}
+	_ = actions.RunStep{Run: fmt.Sprint(actions.AuthoredStep(fields))}     // want "instead of YAML: AuthoredStep"
 	emit("    secrets: inherit\n    with:\n")                              // want "instead of YAML: job" "instead of YAML: job"
 	emit(indent + "steps:\n")                                              // want "instead of YAML: job"
 	emit(indent + "env:\n")                                                // want "instead of YAML: job"
