@@ -29,11 +29,11 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 		c.resolveActionReference("./actions/setup", data), artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
-func (c *compilerInputs) prepareGraderSetup(input *GraderJobInput) []string {
+func (c *compilation) prepareGraderSetup(input *GraderJobInput) []string {
 	steps := c.checkoutActionsFolder(input.ActionTag(), nil)
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: input.SetupRef(), destination: SetupActionDestination,
-		env: setupWorkflowEnv(input.WorkflowName(), "", c.split),
+		env: setupWorkflowEnv(input.WorkflowName(), "", c.settings.split),
 	})...)
 	return steps
 }

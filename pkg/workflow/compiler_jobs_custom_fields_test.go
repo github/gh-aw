@@ -190,7 +190,7 @@ func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {
 			require.NoError(t, compiler.CompileWorkflow(path))
 			content, err := os.ReadFile(filepath.Join(dir, "outputs.lock.yml"))
 			require.NoError(t, err)
-			require.NoError(t, compiler.validateGitHubActionsSchema(string(content)))
+			require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchema(string(content)))
 
 			var compiled map[string]any
 			require.NoError(t, yaml.Unmarshal(content, &compiled))

@@ -46,7 +46,7 @@ func TestSafeOutputsPromptFollowsConfiguredTransport(t *testing.T) {
 					Tools:       NewTools(tools),
 					SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 				}
-				sections := NewCompiler().collectPromptSections(data)
+				sections := NewCompiler().standaloneSteps().collectPromptSections(data)
 				var transportFiles []string
 				for _, section := range sections {
 					if section.IsFile && (section.Content == safeOutputsMCPTransportPromptFile ||

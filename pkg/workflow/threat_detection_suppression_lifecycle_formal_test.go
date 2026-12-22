@@ -122,7 +122,7 @@ func TestFormal_ActiveSuppressionRetainsAuditFields(t *testing.T) {
 	// T-CTR-025 requires the compiled lock file to retain the audit fields,
 	// so assert the serialized gh-aw-manifest, not just the parsed struct.
 	var header strings.Builder
-	require.NoError(t, (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
+	require.NoError(t, (&Compiler{}).standaloneSteps().generateWorkflowHeader(&header, &WorkflowData{
 		ThreatDetectionSuppressions: parsed,
 	}, "", "", headerInventory{}, nil))
 	require.Contains(t, header.String(), `"threat_detection_suppressions":[{"rule":"CTR-011","reason":"documented exception for internal domain","expires":"2026-12-31"}]`)

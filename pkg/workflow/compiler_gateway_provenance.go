@@ -47,7 +47,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
 	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))

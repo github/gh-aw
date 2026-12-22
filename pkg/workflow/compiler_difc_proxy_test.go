@@ -471,7 +471,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
 	})
 
@@ -484,7 +484,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
 
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy stop step")
@@ -804,7 +804,7 @@ func TestSanitizedProxyStepLayout(t *testing.T) {
 		"run":  `echo "${{ github.event.issue.title }}"`,
 	}}
 	var out strings.Builder
-	require.NoError(t, NewCompiler().writeCustomSteps(&out, steps, customStepLayout{proxy: true}))
+	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(&out, steps, customStepLayout{proxy: true}))
 	assert.Equal(t, `      - env:
           GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
           GH_HOST: ${{ env.GH_HOST || 'github.com' }}
@@ -1260,9 +1260,9 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{compilerServices: compilerServices{actionCache: cache}}}})
+			c := withTestJobs(&Compiler{resolver: resolver{operation: operation{compilerServices: compilerServices{actionCache: cache}}}})
 			if tt.mapped {
-				c.repositoryPins.containers = map[string]string{image: mappedImage}
+				c.settings.repositoryPins.containers = map[string]string{image: mappedImage}
 			}
 			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
 			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")

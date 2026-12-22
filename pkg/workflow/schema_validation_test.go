@@ -280,7 +280,7 @@ jobs:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := compiler.validateGitHubActionsSchema(tt.yamlContent)
+			err := compiler.standaloneSteps().validateGitHubActionsSchema(tt.yamlContent)
 
 			if tt.expectError && err == nil {
 				t.Error("validateGitHubActionsSchema() expected error, got nil")

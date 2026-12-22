@@ -17,7 +17,7 @@ var callWorkflowValidationLog = logger.New("workflow:call_workflow_validation")
 // validateCallWorkflow validates that the call-workflow configuration is correct.
 // It checks that each workflow exists, declares a workflow_call trigger, and is not
 // a self-reference.
-func (c *compilerInputs) validateCallWorkflow(data *WorkflowData, workflowPath string) error {
+func (c *compilation) validateCallWorkflow(data *WorkflowData, workflowPath string) error {
 	callWorkflowValidationLog.Print("Starting call-workflow validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.CallWorkflow == nil {
@@ -43,7 +43,7 @@ func (c *compilerInputs) validateCallWorkflow(data *WorkflowData, workflowPath s
 	// Get the current workflow name for self-reference check
 	currentWorkflowName := getCurrentWorkflowName(workflowPath)
 	callWorkflowValidationLog.Printf("Current workflow name: %s", currentWorkflowName)
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(c.settings.failFast)
 	for _, workflowName := range config.Workflows {
 		callWorkflowValidationLog.Printf("Validating workflow: %s", workflowName)
 		if err := validateNotSelfReference(workflowName, currentWorkflowName); err != nil {
@@ -52,7 +52,7 @@ func (c *compilerInputs) validateCallWorkflow(data *WorkflowData, workflowPath s
 			}
 			continue
 		}
-		fileResult, err := findWorkflowFile(&c.workflowReads, workflowName, workflowPath)
+		fileResult, err := findWorkflowFile(&c.settings.workflowReads, workflowName, workflowPath)
 		if err != nil {
 			findErr := fmt.Errorf("call-workflow: error finding workflow '%s': %w", workflowName, err)
 			if returnErr := collector.Add(findErr); returnErr != nil {
@@ -66,7 +66,7 @@ func (c *compilerInputs) validateCallWorkflow(data *WorkflowData, workflowPath s
 			}
 			continue
 		}
-		if err := validateWorkflowSupportsCallTrigger(workflowName, fileResult, c.getSharedImportCache()); err != nil {
+		if err := validateWorkflowSupportsCallTrigger(workflowName, fileResult, c.settings.getSharedImportCache()); err != nil {
 			if returnErr := collector.Add(err); returnErr != nil {
 				return returnErr
 			}

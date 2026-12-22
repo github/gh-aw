@@ -78,7 +78,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, job *Job, agentArtifactPrefix string) {
 	var steps []string
 	hasMasks := false
-	isStaged := c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
+	isStaged := c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
 		claimArtifacts := isWorkQueueWorker(data)
@@ -95,11 +95,11 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	} else {
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(data)...)
 	}
-	if c.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
+	if c.settings.GetActionMode().IsDev() && usesPatchesAndCheckouts(data.SafeOutputs) {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 		consolidatedSafeOutputsJobLog.Print("Added restore actions folder step to safe_outputs job (dev mode with checkout)")
 	}
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 	job.steps.Append(jobsteps.LegacyText(steps, nil))

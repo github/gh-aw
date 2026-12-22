@@ -53,8 +53,8 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
-func (c *compilerInputs) adaptiveRoutingActive(data *WorkflowData) bool {
-	return !c.useSamples && adaptiveRoutingActive(data)
+func (c *compilation) adaptiveRoutingActive(data *WorkflowData) bool {
+	return !c.settings.useSamples && adaptiveRoutingActive(data)
 }
 
 func adaptiveRoutingActive(data *WorkflowData) bool {
@@ -402,7 +402,7 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 	yaml.WriteString("            await main({ mode: \"live\" });\n")
 }
 
-func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) error {
 	if !c.adaptiveRoutingActive(data) {
 		return nil
 	}
@@ -417,7 +417,7 @@ func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, dat
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func (c *compilerInputs) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+func (c *compilation) augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
 	if !c.adaptiveRoutingActive(data) || permissions.IsExplicitEmpty() {
 		return
 	}
@@ -446,7 +446,7 @@ func (c *compilation) addPushRoutingHistoryJob(jobs *JobManager, data *WorkflowD
 	}
 	setup := c.prepareStateSetup(data, pushRoutingHistoryJobName)
 	var cleanup string
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		cleanup = c.generateScriptModeCleanupStepWithJobResult(data)
 	} else if setup.hasRef {
 		cleanup = generateRecordJobResultStep()
@@ -551,7 +551,7 @@ func (c *compilation) routingHistoryEnv(data *WorkflowData) string {
 		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID, false, c.actionCache)
+	writeSubagentModelDeclarations(&step, data, engineID, false, c.settings.actionCache)
 	return step.String()
 }
 

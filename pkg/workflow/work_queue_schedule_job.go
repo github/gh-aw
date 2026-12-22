@@ -46,7 +46,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.GetActionMode().IsScript() {
+	if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
@@ -68,10 +68,10 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		ID:    "work_queue_schedule",
 		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: workQueueDefaultToken,
-		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
+		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data)...),
 		Step:  "schedule",
 	}.lines()...)
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 

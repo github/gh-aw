@@ -37,9 +37,9 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	}
 	var generated strings.Builder
 	compiler := newJobBuilderCompiler()
-	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &generated, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engines, &generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
-	compiler.generateDeferredPromptSubstitutionStep(compiler.engineBinding, &generated, data, []*ExpressionMapping{
+	compiler.generateDeferredPromptSubstitutionStep(compiler.engines, &generated, data, []*ExpressionMapping{
 		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
 	})
 	var steps []struct {

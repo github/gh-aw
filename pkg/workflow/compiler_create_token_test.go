@@ -335,15 +335,15 @@ func TestFederatedAppTokenRequiresAgentSandboxOIDCExclusion(t *testing.T) {
 
 func TestFederatedAppTokenRecognizedWithCachedVersion(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.actionCache = actioncache.NewActionCache("")
-	compiler.actionResolver = actioncache.NewActionResolver(compiler.actionCache)
-	compiler.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
+	compiler.settings.actionCache = actioncache.NewActionCache("")
+	compiler.settings.actionResolver = actioncache.NewActionResolver(compiler.settings.actionCache)
+	compiler.settings.actionCache.Set(appTokenAction, "v998.0.0", strings.Repeat("a", 40))
 	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
 	first := strings.Join(compiler.buildActivationAppTokenMintStep(app, nil), "")
 	require.Contains(t, first, strings.Repeat("a", 40))
 
 	// A version cached between jobs must not split the mints from their check.
-	compiler.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
+	compiler.settings.actionCache.Set(appTokenAction, "v999.0.0", strings.Repeat("b", 40))
 	second := strings.Join(compiler.buildDailyAICAppTokenMintStep(app), "")
 	store := RepoMemoryEntry{ID: "default", GitHubApp: app}
 	repoJob, err := compiler.buildPushRepoMemoryJob(&WorkflowData{

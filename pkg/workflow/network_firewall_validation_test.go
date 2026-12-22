@@ -160,7 +160,7 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 		for _, ecosystem := range getValidEcosystemIdentifiers() {
 			t.Run(ecosystem, func(t *testing.T) {
 				network := &NetworkPermissions{Allowed: []string{ecosystem}}
-				err := compiler.validateNetworkAllowedDomains(network)
+				err := compiler.standaloneSteps().validateNetworkAllowedDomains(network)
 				assert.NoError(t, err, "Known ecosystem identifier '%s' should pass validation", ecosystem)
 			})
 		}
@@ -180,7 +180,7 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 		for _, ecosystem := range invalidEcosystems {
 			t.Run(ecosystem, func(t *testing.T) {
 				network := &NetworkPermissions{Allowed: []string{ecosystem}}
-				err := compiler.validateNetworkAllowedDomains(network)
+				err := compiler.standaloneSteps().validateNetworkAllowedDomains(network)
 				require.Error(t, err, "Unknown ecosystem identifier '%s' should fail validation", ecosystem)
 				require.ErrorContains(t, err, "not a valid ecosystem identifier", "Error should indicate invalid ecosystem identifier")
 			})
@@ -192,7 +192,7 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 		for _, domain := range validDomains {
 			t.Run(domain, func(t *testing.T) {
 				network := &NetworkPermissions{Allowed: []string{domain}}
-				err := compiler.validateNetworkAllowedDomains(network)
+				err := compiler.standaloneSteps().validateNetworkAllowedDomains(network)
 				assert.NoError(t, err, "Valid domain '%s' should pass validation", domain)
 			})
 		}
@@ -202,7 +202,7 @@ func TestValidateNetworkAllowedDomains_EcosystemIdentifiers(t *testing.T) {
 		network := &NetworkPermissions{
 			Allowed: []string{"defaults", "rustxxxx", "github.com", "fakeecosystem"},
 		}
-		err := compiler.validateNetworkAllowedDomains(network)
+		err := compiler.standaloneSteps().validateNetworkAllowedDomains(network)
 		require.Error(t, err, "Should fail when invalid ecosystem identifiers are present")
 		require.ErrorContains(t, err, "rustxxxx", "Error should mention the invalid identifier")
 		require.ErrorContains(t, err, "fakeecosystem", "Error should mention the other invalid identifier")

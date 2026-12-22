@@ -102,7 +102,7 @@ func (c *resolver) validateStrictDisableXPIA(features map[string]any) error {
 // validateStrictFirewall requires firewall to be enabled in strict mode for copilot and codex engines
 // when network domains are provided (non-wildcard).
 // In strict mode, ALL engines (regardless of LLM gateway support) disallow sandbox.agent: false.
-func (c *resolver) validateStrictFirewall(strict bool, engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
+func (c *operation) validateStrictFirewall(strict bool, engineID string, networkPermissions *NetworkPermissions, sandboxConfig *SandboxConfig) error {
 	if !strict {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping firewall validation")
 		return nil

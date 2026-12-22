@@ -15,5 +15,5 @@ import (
 func TestIsActivationJobNeeded(t *testing.T) {
 	compiler := NewCompiler()
 
-	assert.True(t, compiler.isActivationJobNeeded(), "activation job is always needed")
+	assert.True(t, compiler.standaloneSteps().isActivationJobNeeded(), "activation job is always needed")
 }

@@ -102,7 +102,7 @@ func ledgerCommentMemoryCredentialEnv(data *WorkflowData, stepID string) []strin
 	}
 }
 
-func (c *compilerInputs) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
+func (c *compilation) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
 	if !data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		return nil
 	}
@@ -110,7 +110,7 @@ func (c *compilerInputs) ledgerPersistenceStagedEnv(data *WorkflowData) []string
 	if data.SafeOutputs != nil {
 		staged = data.SafeOutputs.Staged
 	}
-	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
+	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, staged); value != nil {
 		return []string{fmt.Sprintf("          GH_AW_SAFE_OUTPUTS_STAGED: %q\n", *value)}
 	}
 	return nil

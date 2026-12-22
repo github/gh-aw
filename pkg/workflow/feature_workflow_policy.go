@@ -46,7 +46,7 @@ func (c *resolver) resolveMainStrictMode(frontmatter map[string]any) bool {
 	return c.bindStrictMode(workflowpolicy.Resolve(workflowpolicy.Config{Strict: strict}, nil).Strict())
 }
 
-func (c *resolver) workflowStrict(data *WorkflowData) bool {
+func (c *operation) workflowStrict(data *WorkflowData) bool {
 	if c != nil && c.bound {
 		return c.workflowStrictMode
 	}

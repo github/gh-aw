@@ -82,32 +82,32 @@ func (c *compilation) buildGitHubAppTokenMintStepForRepository(jobName string, a
 	return c.buildGitHubAppTokenMintStepForJob(jobName, app, permissions, fallbackRepoExpr, ownerSourceRepository, "Generate GitHub App token", "safe-outputs-app-token")
 }
 
-func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
+func (c *compilation) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
 	return c.renderAppTokenMint(app, permissions, appTokenMintOptions{
 		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: stepConditions,
 	})
 }
 
-func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
+func (c *compilation) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
 	return apptoken.Render(app, permissions, opts.mintOptions(), c.federatedAppTokenPin)
 }
 
 // federatedAppTokenPin stays fixed for a build. wireCreateTokenJobs recognizes these
 // mints by reference, and a cache update between jobs must not hide one from its checks.
-func (c *compilerInputs) federatedAppTokenPin() string {
-	if c.federatedMintPin == "" {
-		c.federatedMintPin = c.getActionPin(appTokenAction)
+func (c *compilation) federatedAppTokenPin() string {
+	if c.refs.federatedMint == "" {
+		c.refs.federatedMint = c.getActionPin(appTokenAction)
 	}
-	return c.federatedMintPin
+	return c.refs.federatedMint
 }
 
-func (c *compilerInputs) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
+func (c *compilation) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
 	return apptoken.AppendInputs(steps, app, owner, fallbackRepoExpr, c.federatedAppTokenPin)
 }
 
 // buildActivationAppTokenMintStep generates the step to mint a GitHub App installation access token
 // for use in the pre-activation (reaction) and activation (status comment) jobs.
-func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
+func (c *compilation) buildActivationAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions) []string {
 	safeOutputsAppLog.Printf("Building activation GitHub App token mint step: owner=%s", app.Owner)
 	var steps []string
 

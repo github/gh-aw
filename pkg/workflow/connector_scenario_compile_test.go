@@ -125,7 +125,7 @@ func assertConnectorScenarioEmission(t *testing.T, compiler *Compiler, data *Wor
 			require.NotContains(t, output, "${{ secrets."+secret+" }}", "staging must omit provider writer delivery")
 		}
 	}
-	for _, section := range compiler.collectPromptSections(data) {
+	for _, section := range compiler.standaloneSteps().collectPromptSections(data) {
 		require.False(t, section.IsFile && section.Content == connectorContextPath)
 	}
 	require.NotContains(t, output, "CONNECTOR_SCENARIO_AUTHORING_ONLY")

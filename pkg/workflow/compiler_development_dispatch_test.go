@@ -38,7 +38,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			data.Triggers.TriggerAccess = triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}
 			data.Triggers.YAML = tc.on
 			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
-			result, err := compiler.prepareDryRunWorkflowData(data)
+			result, err := compiler.standaloneSteps().prepareDryRunWorkflowData(data)
 			require.NoError(t, err)
 			var compiled struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(result.Triggers.YAML), &compiled))
@@ -59,7 +59,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				assert.Equal(t, []string{"admin", "maintainer"}, result.Triggers.TriggerAccess.Roles)
 			}
 			assert.Empty(t, result.Triggers.TriggerAccess.Bots)
-			assert.True(t, compiler.needsRoleCheck(result))
+			assert.True(t, compiler.standaloneSteps().needsRoleCheck(result))
 			assert.Equal(t, tc.on, data.Triggers.YAML)
 			assert.Equal(t, tc.roles, data.Triggers.TriggerAccess.Roles)
 			assert.Equal(t, []string{"trusted[bot]"}, data.Triggers.TriggerAccess.Bots)

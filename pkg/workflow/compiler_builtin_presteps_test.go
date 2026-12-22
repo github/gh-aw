@@ -18,12 +18,12 @@ func TestBuiltinPreStepsSetupPacking(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeDev, ActionModeScript, ActionModeAction} {
 		t.Run(string(mode), func(t *testing.T) {
 			c := newJobBuilderCompiler(WithVersion("1.0.0"))
-			c.actionMode = mode
+			c.settings.actionMode = mode
 			data := &WorkflowData{Jobs: map[string]any{"safe-outputs": map[string]any{
 				"setup-steps": []any{map[string]any{"name": "First", "run": "echo first"}},
 				"pre-steps":   []any{map[string]any{"name": "Prepare", "run": "echo prepare"}},
 			}}}
-			setup := c.buildSafeOutputsSetupSteps(c.engineBinding, data)
+			setup := c.buildSafeOutputsSetupSteps(c.engines, data)
 			job := &Job{Name: "safe_outputs"}
 			require.NoError(t, c.jobManager.AddJob(job))
 			var baseline string
@@ -63,7 +63,7 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 		if authorized {
 			data.SafeOutputs.AuthorizationRequirements = map[string]*SafeOutputAuthorization{"upload_code_coverage": {}}
 		}
-		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+		job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 		require.NoError(t, err)
 		require.NoError(t, c.jobManager.AddJob(job))
 		require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))

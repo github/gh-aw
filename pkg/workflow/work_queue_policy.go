@@ -144,7 +144,7 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 	return nil
 }
 
-func (c *compilerInputs) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
+func (c *operation) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
 	if !data.EffectiveTools().WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}

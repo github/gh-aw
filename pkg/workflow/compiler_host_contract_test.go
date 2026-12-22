@@ -231,7 +231,7 @@ func TestCompileValidationUsesLocalEngines(t *testing.T) {
 				c := newHostContractCompiler(t, host, path, WithVersion("v4.5.6"))
 				working := workflowForCompile(data)
 				build := c.testBuild(t, working, c.inputsFor(path))
-				engines := build.engineBinding
+				engines := build.engines
 				require.Equal(t, host == "verification", engines.engineCatalog.offline)
 				require.Equal(t, c.version, engines.engineCatalog.version)
 				require.NoError(t, build.validateWorkflowData(engines, working, path))
@@ -361,7 +361,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 		"local-alias": {ID: "local-alias", RuntimeID: "claude"},
 	}}
 	build := c.testBuild(t, data, c.inputsFor(path))
-	in := jobInputs{build.engineBinding, path}
+	in := jobInputs{build.engines, path}
 	require.Nil(t, c.engineCatalog.Get("local-alias"))
 
 	// Fail after generating the agent, retaining the first graph and its steps.

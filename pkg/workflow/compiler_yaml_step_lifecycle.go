@@ -21,8 +21,8 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	yaml.WriteString(formatted)
 }
 
-func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
-	if c.split || !c.ghesArtifactCompat || data == nil {
+func (c *compilation) executingWorkflowContext(data *WorkflowData) string {
+	if c.settings.split || !c.settings.ghesArtifactCompat || data == nil {
 		return "job"
 	}
 	var parsed map[string]any
@@ -245,8 +245,8 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_VERSION: \"%s\"\n", agentVersion)
 	// CLI version only for released builds
-	if c.release {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
+	if c.settings.release {
+		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.settings.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
 	workflowContext := c.executingWorkflowContext(data)
@@ -255,7 +255,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
-	if c.dryRun {
+	if c.settings.dryRun {
 		yaml.WriteString("          GH_AW_INFO_DRY_RUN: \"true\"\n")
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ALLOWED_DOMAINS: '%s'\n", domainsJSON)
@@ -267,14 +267,14 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	if harness := copilotEngineHarness(engineID, data); harness != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_HARNESS: \"%s\"\n", harness)
 	}
-	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.actionCache); modelConfigJSON != "" {
+	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.settings.actionCache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
 		if isModelRoutingDynamic(data) {
 			// The activation job records the routing mode its decision step chose.
-			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.actionCache)
+			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.settings.actionCache)
 		} else if isModelRoutingRuntimeGuarded(data) {
 			// The activation job records routing only when it applies to this run.
-			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.actionCache)
+			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.settings.actionCache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,
 				strings.ReplaceAll(modelConfigJSON, "'", "''"), strings.ReplaceAll(plainModelConfigJSON, "'", "''"))
 		}
@@ -302,7 +302,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
-	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.workflowStrict(data))
+	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.settings.workflowStrict(data))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
 	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
@@ -347,7 +347,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
+	writeSubagentModelDeclarations(yaml, data, engineID, true, c.settings.actionCache)
 	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")

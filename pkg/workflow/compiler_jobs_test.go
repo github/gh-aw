@@ -103,7 +103,7 @@ func TestReferencesCustomJobOutputsAdditional(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.referencesCustomJobOutputs(tt.condition, tt.customJobs)
+			result := compiler.standaloneSteps().referencesCustomJobOutputs(tt.condition, tt.customJobs)
 			if result != tt.expected {
 				t.Errorf("referencesCustomJobOutputs() = %v, want %v", result, tt.expected)
 			}
@@ -167,7 +167,7 @@ func TestGetCustomJobsDependingOnPreActivationEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
 			if len(result) != tt.expectedCount {
 				t.Errorf("getCustomJobsDependingOnPreActivation() returned %d jobs, want %d", len(result), tt.expectedCount)
 			}
@@ -316,7 +316,7 @@ func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *te
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
 			resultSet := make(map[string]struct{}, len(result))
 			for _, j := range result {
 				resultSet[j] = struct{}{}
@@ -624,7 +624,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.actionMode = tt.actionMode
-			result := compiler.shouldAddCheckoutStep(tt.data)
+			result := compiler.standaloneSteps().shouldAddCheckoutStep(tt.data)
 			if result != tt.expected {
 				t.Errorf("shouldAddCheckoutStep() = %v, want %v (actionMode=%v)", result, tt.expected, tt.actionMode)
 			}

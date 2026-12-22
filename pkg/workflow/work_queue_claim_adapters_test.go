@@ -46,7 +46,7 @@ func TestWorkQueuePreparedAdapterChunkedPolicy(t *testing.T) {
 	data.Tools.WorkQueue.PolicyResolved = true
 	compiler := newJobBuilderCompiler()
 	compiler.compileState.features.queue.PolicyJSON = `{"workers":[` + strings.Repeat(`"worker",`, 2000) + `"worker"]}`
-	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engineBinding, data, "custom", []byte("{}")).steps
+	steps := compiler.buildWorkQueuePreparedAdapterSetup(compiler.engines, data, "custom", []byte("{}")).steps
 	var compiled struct {
 		Steps []struct {
 			ID  string
@@ -141,7 +141,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	jobs := NewJobManager()
 	order := NewStepOrderTracker()
 	order.MarkAgentExecutionComplete()
-	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, order: order, engines: compiler.engineBinding}, data, false)
+	names, err := compiler.buildWorkQueuePreparedAdapterJobs(outputJobInputs{jobs: jobs, order: order, engines: compiler.engines}, data, false)
 	require.NoError(t, err)
 	require.True(t, order.secretRedactionAdded)
 	require.Empty(t, compiler.stepOrderTracker.steps)

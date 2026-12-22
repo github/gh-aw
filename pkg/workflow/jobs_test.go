@@ -718,7 +718,7 @@ func TestRewriteWindowsPathOutputs(t *testing.T) {
 
 func TestRenderStepForRunnerGivesSafeCopyRunnerTempPaths(t *testing.T) {
 	geminiStep := strings.Join((&GeminiEngine{}).GetPreBundleSteps(nil)[0], "\n") + "\n"
-	detectionSteps := (&Compiler{}).buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
+	detectionSteps := (&Compiler{}).standaloneSteps().buildCopyDetectionFirewallLogsStep(NewMainEngineRun(&WorkflowData{
 		Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}))
 	if len(detectionSteps) == 0 {

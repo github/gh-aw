@@ -29,7 +29,7 @@ var checkoutPathValidationLog = logger.New("workflow:checkout_path_validation")
 // NOTE: This pass intentionally mutates the provided CheckoutConfig entries before
 // YAML generation. It also intentionally remains warning-only, even in strict mode,
 // to preserve backward compatibility with existing workflows.
-func (c *compilerInputs) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*CheckoutConfig, markdownPath string) {
+func (c *compilation) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*CheckoutConfig, markdownPath string) {
 	for _, cfg := range checkoutConfigs {
 		if cfg == nil || cfg.Repository == "" || cfg.Path != "" || cfg.PathExplicit {
 			continue
@@ -70,6 +70,6 @@ func (c *compilerInputs) deriveAndWarnCrossRepoCheckoutPaths(checkoutConfigs []*
 			"    - repository: " + cfg.Repository,
 			"      path: " + repoName,
 		}, "\n")
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 	}
 }

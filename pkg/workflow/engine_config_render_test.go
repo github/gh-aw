@@ -77,7 +77,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		Tools:       &ToolsConfig{},
 	}
 	engine := newConfigRenderingEngine([]map[string]any{{"name": configStepName, "run": "echo config"}})
-	require.NoError(t, compiler.engineRegistry.Register(engine))
+	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data.Engine.ID = engine.GetID()
 
 	var yaml strings.Builder

@@ -140,7 +140,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 
 // Only project fields intended for the model. Execution configs may also contain
 // credentials, source code, or writable paths and must not be passed through.
-func (c *compilerInputs) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
+func (c *compilation) systemPromptFeatures(catalog *EngineCatalog, data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
 	contentsRead := data.Permissions.HasContentsReadAccess()
@@ -160,7 +160,7 @@ func (c *compilerInputs) systemPromptFeatures(catalog *EngineCatalog, data *Work
 		"dispatch-item-number": data.Triggers.HasDispatchItemNumber,
 		"repo-memory-ledger":   data.EffectiveTools().Memory.Repo != nil && data.EffectiveTools().Memory.Repo.LedgerEntry() != nil,
 	}
-	if trial := c.effectiveTrial(); trial.Enabled {
+	if trial := c.settings.effectiveTrial(); trial.Enabled {
 		features["trial-repository"] = trial.LogicalRepo
 	}
 	if !data.EffectiveTools().BashDisabled {
@@ -314,13 +314,13 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 }
 
-func (c *compilerInputs) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
+func (c *compilation) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", mode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_FEATURES", featureJSON)
 	for _, key := range slices.Sorted(maps.Keys(checkoutBindings)) {
 		writeYAMLEnv(yaml, "          ", key, checkoutBindings[key])
 	}
-	useSamples := c.effectiveUseSamples(data)
+	useSamples := c.settings.effectiveUseSamples(data)
 	if lazySystemPromptSupported(data, useSamples) {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data, useSamples))
 	}

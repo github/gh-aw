@@ -238,8 +238,8 @@ func TestAppTokenPermissionsWildcardStillChecksPermissionsAndOtherSteps(t *testi
 	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("duplicate matching step in the generated job must still require repository scoping, got %v", err)
 	}
-	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.BatchReport().WarningCount != 1 {
-		t.Fatalf("expected one warning for the extra matching step, got %d warnings and %v", compiler.BatchReport().WarningCount, err)
+	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
+		t.Fatalf("expected one warning for the extra matching step, got %d warnings and %v", compiler.settings.report.BatchReport().WarningCount, err)
 	}
 	workflow["jobs"].(map[string]any)["custom"] = map[string]any{"steps": []any{
 		map[string]any{
@@ -276,8 +276,8 @@ func TestAppTokenPermissionsCoverageWildcardDoesNotExemptSteps(t *testing.T) {
 	if err := compiler.validateAppTokenPermissions(workflow, true, false, compiler.compileState.wildcardAppTokenSteps); err == nil || !strings.Contains(err.Error(), "repositories input") {
 		t.Fatalf("building an untracked YAML fragment must not exempt a step, got %v", err)
 	}
-	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.BatchReport().WarningCount != 1 {
-		t.Fatalf("expected one coverage scoping warning, got %d warnings and %v", compiler.BatchReport().WarningCount, err)
+	if err := compiler.validateAppTokenPermissions(workflow, false, false, compiler.compileState.wildcardAppTokenSteps); err != nil || compiler.settings.report.BatchReport().WarningCount != 1 {
+		t.Fatalf("expected one coverage scoping warning, got %d warnings and %v", compiler.settings.report.BatchReport().WarningCount, err)
 	}
 }
 
@@ -323,7 +323,7 @@ func TestAppTokenPermissionsGeneratedTokenDefaults(t *testing.T) {
 	compiler := NewCompiler()
 	app := &GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"}
 
-	steps := strings.Join(compiler.buildGitHubAppTokenMintStepWithMeta(
+	steps := strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
 		app, nil, "", "", "Mint token", "mint-token",
 	), "")
 	if !strings.Contains(steps, "permission-contents: read") {
@@ -331,14 +331,14 @@ func TestAppTokenPermissionsGeneratedTokenDefaults(t *testing.T) {
 	}
 
 	app.Permissions = map[string]string{"contents": "none"}
-	steps = strings.Join(compiler.buildGitHubAppTokenMintStepWithMeta(
+	steps = strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
 		app, nil, "", "", "Mint token", "mint-token",
 	), "")
 	if !strings.Contains(steps, "permission-contents: none") {
 		t.Fatalf("expected app permission override to be emitted with nil permissions, got:\n%s", steps)
 	}
 
-	steps = strings.Join(compiler.buildGitHubAppTokenMintStepWithMeta(
+	steps = strings.Join(compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
 		app, permissions.New(), "", "", "Mint token", "mint-token",
 	), "")
 	if !strings.Contains(steps, "permission-contents: none") {

@@ -45,7 +45,7 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	return false
 }
 
-func (c *compilerInputs) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
+func (c *compilation) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
 	return ShouldGeneratePRCheckoutStep(data) ||
 		(dynamicWorkflowsEnabled(engine, data.Engine) && canRestoreAgentConfigFolders(data))
 }
