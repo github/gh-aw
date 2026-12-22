@@ -12,11 +12,11 @@ import (
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
 // jobs that actually mint them, and only compiler-owned consumers after the mint are rewritten.
-func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
+func (jm *JobManager) wireCreateTokenJobs(pinAction func(string) string, data *WorkflowData) error {
 	if privateKeyAppTokenPinErr != nil {
 		return privateKeyAppTokenPinErr
 	}
-	federatedRef, _, _ := strings.Cut(getActionPin(appTokenAction), " ")
+	federatedRef, _, _ := strings.Cut(pinAction(appTokenAction), " ")
 	for _, job := range jm.ordered {
 		content := strings.Join(job.Steps, "")
 		if !strings.Contains(content, "create-token") && !strings.Contains(content, federatedRef) {

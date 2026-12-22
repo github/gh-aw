@@ -41,7 +41,7 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	} else {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	}
-	steps = appendAppTokenInputs(steps, app, app.Owner, "")
+	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.

@@ -235,62 +235,19 @@ func getActionPinForDataWithPins(repo string, input engineInput, pins actionPinS
 	return getActionPin(repo)
 }
 
-// getActionPin returns the pinned reference for the given repo.
-//
-// This is the preferred call site for code running inside a Compiler method because it
-// reuses the compiler's shared cache/resolver and marks cached pins as used for pruning.
-//
-// If the compiler has an action cache and resolver, this method will check the cache for
-// any existing entry and mark it as "used" for orphan pruning. This ensures compiler-generated
-// action references (e.g., actions/cache/save in notify steps) are tracked.
+// getActionPin returns the pinned reference for an action the compiler adds.
+// It applies the same version rule as getCachedActionPin for builders without
+// workflow settings, and records cached pins as used so pruning keeps them.
 func (c *compilerInputs) getActionPin(repo string) string {
-	if c.ghesArtifactCompat {
-		if pin, ok := actionpins.ResolveGHESActionPin(repo); ok {
-			return pin
-		}
+	cache, resolver := c.ensureSharedActionCacheAndResolver()
+	// Strict pinning makes an unusable cached version fall back to the bundled one.
+	pinCtx := &actionpins.PinContext{
+		Ctx: c.requestContext(), GHES: c.ghesArtifactCompat, StrictMode: true, EnforcePinned: true,
 	}
-
-	// Check the cache for any existing entry for this repo (regardless of version).
-	// Compiler-generated actions don't specify versions, so prefer a cached entry only
-	// when it is at least as new as the latest embedded pin.
-	cache := c.GetSharedActionCache()
-	resolver := c.GetSharedActionResolver()
-	latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
-	if cache != nil {
-		if cacheKey, entry, found := cache.FindAnyEntryForRepo(repo); found {
-			if hasEmbedded {
-				cachedVersion := semverutil.ParseVersion(entry.Version)
-				embeddedVersion := semverutil.ParseVersion(latestEmbedded.Version)
-				if cachedVersion == nil {
-					actionPinsLog.Printf("Ignoring cache entry with unparseable cached version for compiler-generated action %s: cache=%s embedded=%s",
-						repo, entry.Version, latestEmbedded.Version)
-					return actionpins.FormatPinnedActionReference(repo, latestEmbedded.SHA, latestEmbedded.Version)
-				}
-				if embeddedVersion == nil {
-					actionPinsLog.Printf("Using cached version for compiler-generated action %s because embedded version is unparseable: cache=%s embedded=%s",
-						repo, entry.Version, latestEmbedded.Version)
-					if resolver != nil {
-						resolver.MarkCacheKeyForContext(c.currentInputs().ctx, cacheKey)
-					}
-					return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
-				}
-				if embeddedVersion.IsNewer(cachedVersion) {
-					actionPinsLog.Printf("Ignoring stale cache entry for compiler-generated action %s: cache=%s embedded=%s",
-						repo, entry.Version, latestEmbedded.Version)
-					return actionpins.FormatPinnedActionReference(repo, latestEmbedded.SHA, latestEmbedded.Version)
-				}
-				// Equal or newer cached versions intentionally fall through to the cache entry below.
-			}
-			// Mark this cache key as used so it won't be pruned as orphaned
-			if resolver != nil {
-				resolver.MarkCacheKeyForContext(c.currentInputs().ctx, cacheKey)
-			}
-			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
-		}
+	if resolver != nil {
+		pinCtx.Resolver = resolver
 	}
-
-	// Fall back to embedded pins if no suitable cache entry exists
-	return getActionPin(repo)
+	return resolveCachedActionPin(repo, pinCtx, cache)
 }
 
 // mapPinnedUsesInYAML covers standalone generators which build action steps

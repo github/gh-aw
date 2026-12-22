@@ -141,7 +141,7 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 func (c *compilerInputs) buildCodeScanningUploadSteps(data *WorkflowData, restoreToken, uploadToken string) []string {
 	steps := []string{
 		"      - name: Restore checkout to triggering commit\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 		"        with:\n",
 		"          ref: ${{ github.sha }}\n",
 		fmt.Sprintf("          token: %s\n", restoreToken),

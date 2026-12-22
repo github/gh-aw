@@ -129,6 +129,58 @@ func TestCompilerSharedActionCache(t *testing.T) {
 	}
 }
 
+func TestGeneratedActionVersions(t *testing.T) {
+	actions := []string{"actions/checkout", "actions/cache/restore", "actions/cache/save", "actions/upload-artifact", "actions/download-artifact", "actions/github-script", "actions/setup-node"}
+	cachedSHA, olderSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	bundled := func(repo string) string { return latestActionVersionForRepo(t, repo) }
+	for _, tt := range []struct {
+		name    string
+		version func(repo string) string
+	}{
+		{"newest cached version", func(string) string { return "v999.0.0" }},
+		{"bundled version with a cached commit", bundled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			c := NewCompiler()
+			cache := c.GetSharedActionCache()
+			for _, repo := range actions {
+				cache.Set(repo, "v1.0.0", olderSHA)
+				cache.Set(repo, tt.version(repo), cachedSHA)
+			}
+			data, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+tools:
+  repo-memory: true
+  cache-memory: true
+safe-outputs:
+  create-pull-request:
+---
+# Test generated actions
+Update the report.
+`, "report.md")
+			require.NoError(t, err)
+			output, err := c.CompileToYAML(data, "report.md")
+			require.NoError(t, err)
+
+			for _, repo := range actions {
+				prefix := "uses: " + repo + "@"
+				require.Contains(t, output, prefix)
+				var step string
+				for line := range strings.Lines(output) {
+					line = strings.TrimSpace(line)
+					if strings.HasPrefix(line, "- name:") {
+						step = line
+					}
+					if _, ref, found := strings.Cut(line, prefix); found {
+						require.Equal(t, cachedSHA+" # "+tt.version(repo), ref, step)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {
 	// Create a temporary directory for test
 	tmpDir := testutil.TempDir(t, "test-*")

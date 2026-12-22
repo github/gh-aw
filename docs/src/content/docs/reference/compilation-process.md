@@ -263,6 +263,8 @@ A combined job would hold write permissions while running threat detection, defe
 
 All GitHub Actions are pinned to commit SHAs (e.g., `actions/checkout@b4ffde6...11 # v6`) to defend against supply chain attacks — tags can be moved, SHAs cannot. Resolution order is cache (`.github/aw/actions-lock.json`) → GitHub API → embedded pins.
 
+For actions that gh-aw adds to a compiled workflow, it uses the newest version in the cache when that is newer than the version bundled with gh-aw, and the bundled version otherwise. Every step that uses the action gets the same version. Run `gh aw update-actions` and recompile to refresh them.
+
 ### The actions-lock.json Cache
 
 `.github/aw/actions-lock.json` caches `action@version` → SHA mappings so compilation is consistent regardless of token. Resolving a tag needs GitHub API access, which restricted tokens such as the GitHub Copilot Coding Agent (CCA) token lack; those environments reuse SHAs from a prior compile run with a broader token.

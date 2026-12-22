@@ -377,7 +377,7 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
+	steps = c.appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
 
 	permissionFields := appTokenPermissionFields(app, permissions)
 	keys := sliceutil.SortedKeys(permissionFields)
@@ -574,10 +574,10 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.
 var privateKeyAppTokenPin, privateKeyAppTokenPinErr = actionpins.ResolveActionPin(appTokenAction, privateKeyAppTokenVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})
 
-func appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
+func (c *compilerInputs) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
 	pin := privateKeyAppTokenPin
 	if app.WorkloadFederation {
-		pin = getActionPin(appTokenAction)
+		pin = c.getActionPin(appTokenAction)
 	}
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", pin))
 	steps = append(steps, "        with:\n")
@@ -609,7 +609,7 @@ func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, p
 			steps = append(steps, fmt.Sprintf("        if: %s\n", guard.Condition))
 		}
 	}
-	steps = appendAppTokenInputs(steps, app, app.Owner, "")
+	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
 
 	// Add permission-* fields automatically computed from job permissions
 	if permissions != nil {

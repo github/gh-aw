@@ -46,7 +46,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 					fragmentCount := len(job.Steps)
 					lastFragment := job.Steps[fragmentCount-1]
 					require.NoError(t, compiler.jobManager.AddJob(job))
-					if err := compiler.jobManager.wireCreateTokenJobs(nil); err != nil {
+					if err := compiler.jobManager.wireCreateTokenJobs(getActionPin, nil); err != nil {
 						t.Fatalf("%v\n%s", err, strings.Join(job.Steps, ""))
 					}
 					content := strings.Join(job.Steps, "")
@@ -74,7 +74,7 @@ func TestCreateTokenJobBindings(t *testing.T) {
 					if strings.Contains(permissions, "contents: read") || permissions == "permissions: read-all" {
 						assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 					}
-					require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+					require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 					assert.Equal(t, content, strings.Join(job.Steps, ""), "wiring must be idempotent")
 				})
 			}
@@ -90,7 +90,7 @@ func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
 		"permissions": map[string]any{"all": "read"},
 	}))
 	require.NoError(t, compiler.jobManager.AddJob(job))
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 	block := job.Permissions.RenderToYAML()
 	assert.Contains(t, block, "contents: read")
 	assert.Contains(t, block, "id-token: write")
@@ -111,7 +111,7 @@ func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 `}}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	before := strings.Join(job.Steps, "")
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 	assert.Equal(t, before, strings.Join(job.Steps, ""))
 	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 }
@@ -156,7 +156,7 @@ func TestCreateTokenIDRequiresTrustedAction(t *testing.T) {
 `}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 			before := strings.Join(job.Steps, "")
-			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 			assert.Equal(t, before, strings.Join(job.Steps, ""))
 			assert.Empty(t, job.Permissions)
 		})
@@ -181,7 +181,7 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
         uses: actions/create-github-app-token@v2
 `}
 			require.NoError(t, compiler.jobManager.AddJob(tt.job))
-			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(tt.data))
+			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, tt.data))
 			assert.NotContains(t, tt.job.Permissions.RenderToYAML(), "id-token: write")
 		})
 	}
@@ -208,7 +208,7 @@ func TestFederatedAppTokenOIDCRestrictions(t *testing.T) {
 				Steps:               []string{federatedAppTokenStep(t)},
 			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{}), tt.wantErr)
+			require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, &WorkflowData{}), tt.wantErr)
 		})
 	}
 }
@@ -227,7 +227,7 @@ func TestFederatedAppTokenHonorsGlobalSafeOutputOIDCDenial(t *testing.T) {
 			IDToken: &none,
 		},
 	}
-	require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(data), "conflicting permission restrictions")
+	require.ErrorContains(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, data), "conflicting permission restrictions")
 }
 
 func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
@@ -238,7 +238,7 @@ func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
 		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionContents: PermissionRead,
 		})}
-		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(data))
+		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, data))
 		assert.Equal(t, PermissionRead, job.Permissions.Permissions[PermissionContents])
 		assert.Equal(t, PermissionWrite, job.Permissions.Permissions[PermissionIdToken])
 	})
@@ -256,7 +256,7 @@ func TestFederatedAppTokenPreservesInheritedPermissions(t *testing.T) {
 		data := &WorkflowData{Permissions: tokenperms.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionContents: PermissionRead,
 		})}
-		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(data))
+		require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, data))
 		assert.NotContains(t, job.Permissions.Permissions, PermissionContents)
 		assert.Equal(t, PermissionWrite, job.Permissions.Permissions[PermissionIdToken])
 	})
@@ -386,7 +386,7 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 `, tt.value))
 			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, Engine: tt.engineConfig}))
+			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, &WorkflowData{SafeOutputs: tt.safeOutputs, Engine: tt.engineConfig}))
 			assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
 			assert.NotContains(t, job.Steps[0], "steps.create-token.outputs.token")
 			if tt.jobName == "safe_outputs" {
@@ -408,7 +408,7 @@ func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
           GITHUB_MCP_SERVER_TOKEN: %s
 `, value)}}
 	require.NoError(t, compiler.jobManager.AddJob(job))
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, &WorkflowData{
 		Document: WorkflowDocument{
 			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
 				"safe-outputs": map[string]any{
@@ -435,12 +435,12 @@ func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
           SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.OTHER_TOKEN }}
 `}}
 	require.NoError(t, compiler.jobManager.AddJob(job))
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 	content := strings.Join(job.Steps, "")
 	assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_2'")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.OTHER_TOKEN }}")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_2: ${{ steps.create-token.outputs.token }}")
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
+	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(getActionPin, nil))
 	assert.Equal(t, content, strings.Join(job.Steps, ""))
 }
 

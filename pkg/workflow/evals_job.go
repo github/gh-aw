@@ -164,7 +164,7 @@ func (c *compilation) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 
 	steps = append(steps,
 		"      - name: Checkout repository\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 		"        with:\n",
 		"          persist-credentials: false\n",
 		"          sparse-checkout: .\n",

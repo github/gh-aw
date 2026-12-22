@@ -42,7 +42,7 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
 
 	// Script mode: check out the actions folder to an invocation-private path outside /tmp/gh-aw.
 	if c.GetActionMode().IsScript() {
-		return generateScriptModeActionsCheckout(ref)
+		return c.generateScriptModeActionsCheckout(ref)
 	}
 
 	// Dev mode: checkout actions folder from github/gh-aw so that cross-repo
@@ -52,7 +52,7 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
 	if c.GetActionMode().IsDev() {
 		lines := []string{
 			"      - name: Checkout actions folder\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 			"        with:\n",
 			"          repository: github/gh-aw\n",
 			"          sparse-checkout: |\n",
@@ -68,10 +68,10 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
 	return nil
 }
 
-func generateScriptModeActionsCheckout(ref string) []string {
+func (c *compilerInputs) generateScriptModeActionsCheckout(ref string) []string {
 	lines := []string{
 		"      - name: Checkout actions folder\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 		"        with:\n",
 		"          repository: github/gh-aw\n",
 	}
@@ -108,7 +108,7 @@ func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
 	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + getActionPin("actions/checkout") + "\n")
+	step.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
 	step.WriteString("        with:\n")
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")
@@ -198,7 +198,7 @@ func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 		lines := []string{
 			"      - name: Setup Node.js for gh-aw setup\n",
 			"        if: runner.environment == 'self-hosted'\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/setup-node")),
+			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/setup-node")),
 			"        with:\n",
 			fmt.Sprintf("          node-version: %s\n", constants.DefaultNodeVersion),
 
