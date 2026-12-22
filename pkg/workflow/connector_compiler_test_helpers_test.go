@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,9 +73,7 @@ func runFederatedConnectorNode(t *testing.T, config *WorkflowConnector, server, 
 	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
 	require.Contains(t, env, socketKey)
 	payload := map[string]any{"plan": encoded, "socketKey": socketKey, "server": server, "tool": tool, "invalid": []map[string]any{}}
-	for key, value := range input {
-		payload[key] = value
-	}
+	maps.Copy(payload, input)
 	encodedPayload, err := json.Marshal(payload)
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
