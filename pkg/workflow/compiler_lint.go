@@ -42,7 +42,7 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 	checkouts, checkoutErr := artipackedCheckoutLintPaths(graph, origins.checkouts)
 	warned := c.compileState.pullRequestTargetWarned
 	suppressions := data.ThreatDetectionSuppressions
-	report := func(parent *compilerInputs, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
+	report := func(parent *operation, diagnostics []workflowlint.Diagnostic, analysisErr error) error {
 		var failures []error
 		if analysisErr != nil {
 			failures = append(failures, fmt.Errorf("workflow lint analysis failed: %w", analysisErr))
@@ -64,18 +64,18 @@ func (c *compilation) lintFinalWorkflow(data *WorkflowData, content, sourcePath 
 		return nil
 	}
 	if c.worker != nil {
-		finish := runner.PrepareWorkerLint(c.requestContext(), input)
+		finish := runner.PrepareWorkerLint(c.settings.requestContext(), input)
 		c.worker.finishLint = func(parent *Compiler) error {
 			diagnostics, err := finish()
-			return report(&parent.compilerInputs, diagnostics, err)
+			return report(&parent.operation, diagnostics, err)
 		}
 		return nil
 	}
-	diagnostics, err := runner.Run(c.requestContext(), input)
-	return report(&c.compilerInputs, diagnostics, err)
+	diagnostics, err := runner.Run(c.settings.requestContext(), input)
+	return report(&c.settings, diagnostics, err)
 }
 
-func (c *compilerInputs) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
+func (c *operation) reportCompilerLintDiagnostic(sourcePath string, diagnostic workflowlint.Diagnostic, suppressions []ThreatDetectionSuppression) error {
 	message := fmt.Sprintf("[%s] %s at %s (script line %d)",
 		diagnostic.RuleID, diagnostic.Message, diagnostic.Path, diagnostic.Line)
 	if diagnostic.ThreatRuleID != "" {
@@ -96,11 +96,11 @@ func (c *compilerInputs) reportCompilerLintDiagnostic(sourcePath string, diagnos
 // actionAdvisoryIndex resolves compiled action pins against GitHub Security
 // Advisories. Lookup failures (offline, unauthenticated, WASM) only warn so
 // that advisory checks never block compilation on network availability.
-func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workflowlint.ActionAdvisory {
-	if c.actionAdvisories == nil {
+func (c *compilation) actionAdvisoryIndex(content string) map[string][]workflowlint.ActionAdvisory {
+	if c.settings.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.LookupIndex(c.requestContext(), c.GetSharedActionCache(), content)
+	index, err := c.settings.actionAdvisories.LookupIndex(c.settings.requestContext(), c.settings.actionCache, content)
 	if err == nil {
 		return index
 	}
@@ -109,12 +109,12 @@ func (c *compilerInputs) actionAdvisoryIndex(content string) map[string][]workfl
 			parent.warnAdvisoryUnavailable(err)
 		})
 	} else {
-		c.warnAdvisoryUnavailable(err)
+		c.settings.warnAdvisoryUnavailable(err)
 	}
 	return index
 }
 
-func (c *compilerInputs) warnAdvisoryUnavailable(err error) {
+func (c *operation) warnAdvisoryUnavailable(err error) {
 	if c.actionAdvisories.AcceptWarning(err) != nil {
 		c.emitDiagnostic(console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: " + err.Error() +
@@ -138,7 +138,7 @@ func omitCompilerLintWarning(diagnostic workflowlint.Diagnostic, checkouts map[s
 		diagnostic.RuleID == "template-injection" && strings.HasPrefix(diagnostic.Message, "Incomplete template-injection output-flow analysis:")
 }
 
-func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
+func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
 	resolvedTools := data.Tools.ToMap()
 	if _, disabled := data.EffectiveTools().ExplicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
@@ -164,12 +164,12 @@ func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Wo
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
 		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Triggers.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: &resolvedAgentSandbox,
-		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data),
+		AllowActionRefs:      c.settings.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data),
 		CompiledWorkflow: true,
 	}
 	// Containment checks are github.com-only; never send enterprise pins there.
-	host := ghcli.RequestHost(c.requestContext())
-	if !c.verifyAuthorization && !c.ghesArtifactCompat && (host == "" || host == "github.com") {
+	host := ghcli.RequestHost(c.settings.requestContext())
+	if !c.settings.verifyAuthorization && !c.settings.ghesArtifactCompat && (host == "" || host == "github.com") {
 		if resolver := c.GetSharedActionResolver(); resolver != nil {
 			input.CommitVerifier = resolver
 		}
@@ -181,7 +181,7 @@ func (c *compilerInputs) compilerLintInput(data *WorkflowData, graph *actions.Wo
 // Match authored declarations against the references emitted by this build.
 func (c *compilation) compilerGeneratedActionRefs(data *WorkflowData, rendered *SafeOutputsConfig) map[string]struct{} {
 	// An explicit --action-tag is caller-selected, not a compiler fallback.
-	if c.actionTag != "" {
+	if c.settings.actionTag != "" {
 		return nil
 	}
 	pins := c.compileState.pinInventory()
@@ -259,7 +259,7 @@ func removeAuthoredActionRef(generated map[string]struct{}, value map[string]any
 	}
 }
 
-func (c *compilerInputs) lintPolicyDocument(data *WorkflowData) *aw.Document {
+func (c *compilation) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	if data.Document.Source == nil {
 		return nil
 	}
@@ -267,7 +267,7 @@ func (c *compilerInputs) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	if document.Frontmatter == nil {
 		document.Frontmatter = make(map[string]any)
 	}
-	document.Frontmatter["strict"] = c.workflowStrict(data)
+	document.Frontmatter["strict"] = c.settings.workflowStrict(data)
 	return document
 }
 

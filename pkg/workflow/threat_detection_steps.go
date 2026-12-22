@@ -198,7 +198,7 @@ func detectionSetupCondition(hasSetup bool) string {
 
 // buildDetectionGuardStep checks the agent job's outputs even after failures.
 // Skipping the guard leaves run_detection unset, disabling both downstream branches.
-func (c *compilerInputs) buildDetectionGuardStep(hasSetup bool) []string {
+func (c *compilation) buildDetectionGuardStep(hasSetup bool) []string {
 	return []string{
 		"      - name: Check if detection needed\n",
 		"        id: detection_guard\n",
@@ -219,7 +219,7 @@ func (c *compilerInputs) buildDetectionGuardStep(hasSetup bool) []string {
 
 // buildClearMCPConfigStep creates a step that removes MCP configuration files.
 // This ensures the detection engine runs without any MCP servers.
-func (c *compilerInputs) buildClearMCPConfigStep() []string {
+func (c *compilation) buildClearMCPConfigStep() []string {
 	return []string{
 		"      - name: Clear MCP Config for detection\n",
 		fmt.Sprintf("        if: %s\n", detectionStepCondition),
@@ -232,7 +232,7 @@ func (c *compilerInputs) buildClearMCPConfigStep() []string {
 	}
 }
 
-func (c *compilerInputs) buildClearInheritedCopilotSessionStateStep() []string {
+func (c *compilation) buildClearInheritedCopilotSessionStateStep() []string {
 	return []string{
 		"      - name: Clear inherited Copilot session state\n",
 		"        run: rm -rf " + shellEscapeArg(constants.TmpSandboxAgentLogsDir+"copilot-session-state") + "\n",
@@ -241,7 +241,7 @@ func (c *compilerInputs) buildClearInheritedCopilotSessionStateStep() []string {
 
 // buildCleanFirewallDirsStep removes inherited firewall logs before Detection so
 // main-agent usage records cannot be attributed to the detector.
-func (c *compilerInputs) buildCleanFirewallDirsStep() []string {
+func (c *compilation) buildCleanFirewallDirsStep() []string {
 	return []string{
 		"      - name: Clean stale firewall files from agent artifact\n",
 		"        run: |\n",
@@ -265,7 +265,7 @@ const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewa
 // detection job's firewall/api-proxy token-usage data never leaves its ephemeral runner:
 // it is not part of any uploaded artifact, so the usage artifact and the AI-credits budget
 // cap have nothing to observe for the detection phase (see gh-aw#54047/#54046).
-func (c *compilerInputs) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
+func (c *compilation) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
 	if !runFirewallEnabled(data) {
 		threatLog.Print("Firewall disabled, skipping detection firewall log copy step")
 		return nil
@@ -420,7 +420,7 @@ func (c *compilation) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []
 }
 
 // buildWorkflowContextEnvVars creates environment variables for workflow context
-func (c *compilerInputs) buildWorkflowContextEnvVars(data *WorkflowData) []string {
+func (c *compilation) buildWorkflowContextEnvVars(data *WorkflowData) []string {
 	workflowName := data.DisplayName
 	if workflowName == "" {
 		workflowName = "Unnamed Workflow"
@@ -447,7 +447,7 @@ func artifactDetectionEnv(data *WorkflowData) []string {
 	return nil
 }
 
-func (c *compilerInputs) buildThreatDetectionContextEnvVars(data *WorkflowData, continueOnError bool, continueOnErrorExpr *string) []string {
+func (c *compilation) buildThreatDetectionContextEnvVars(data *WorkflowData, continueOnError bool, continueOnErrorExpr *string) []string {
 	envVars := c.buildWorkflowContextEnvVars(data)
 	envVars = append(envVars,
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
@@ -475,7 +475,7 @@ func buildThreatDetectionContinueOnErrorEnvLine(continueOnError bool, continueOn
 // set the detection_* outputs to a safe "warning" state instead of leaving them unset.  Unset
 // outputs would cause downstream conditions that reference steps.detection_conclusion.outputs.*
 // to evaluate to empty strings and could silently bypass the detection gate.
-func (c *compilerInputs) buildResultsParsingScriptRequire() string {
+func (c *compilation) buildResultsParsingScriptRequire() string {
 	script := `try {
   const { setupGlobals } = require('` + SetupActionDestination + `/setup_globals.cjs');
   setupGlobals(core, github, context, exec, io, getOctokit);
@@ -505,7 +505,7 @@ func (c *compilerInputs) buildResultsParsingScriptRequire() string {
 // explicit if: condition is already set, ensuring default custom steps only run when detection
 // should proceed and its inputs were prepared. Explicit if: conditions are kept,
 // but every custom step requires verified credential cleanup.
-func (c *compilerInputs) buildCustomThreatDetectionSteps(steps []any) []string {
+func (c *compilation) buildCustomThreatDetectionSteps(steps []any) []string {
 	var result []string
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
@@ -529,7 +529,7 @@ func (c *compilerInputs) buildCustomThreatDetectionSteps(steps []any) []string {
 
 // No-output runs publish only compiler-generated execution evidence, never
 // downloaded payloads or logs that did not pass redaction.
-func (c *compilerInputs) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) []string {
+func (c *compilation) buildUploadSkippedDetectionEvidenceStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Upload skipped detection execution evidence\n",
 		"        if: " + detectionSkippedCondition + "\n",

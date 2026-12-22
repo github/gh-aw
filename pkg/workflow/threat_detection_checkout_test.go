@@ -11,13 +11,13 @@ import (
 )
 
 // Standalone detector tests have no preceding agent build.
-func (c *compilerInputs) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections := prepareDetectionCheckoutStepSections(data)
 	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 
-func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilation) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	selected, err := c.testWorkspaceCheckouts(data)
 	if err != nil {
 		return nil, err

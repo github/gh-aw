@@ -144,19 +144,19 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 	return nil
 }
 
-func (c *compilerInputs) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
+func (c *compilation) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
 	if !data.EffectiveTools().WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}
 	for _, name := range data.SafeOutputs.DispatchWorkflow.Workflows {
-		sourcePath, err := resolveWorkQueueWorkerSource(&c.workflowReads, name, markdownPath)
+		sourcePath, err := resolveWorkQueueWorkerSource(&c.settings.workflowReads, name, markdownPath)
 		if errors.Is(err, errNotCompilerManagedWorkQueueTarget) {
 			return fmt.Errorf("work-queue: approved worker %q requires compiler-managed workflow source", name)
 		}
 		if err != nil {
 			return fmt.Errorf("work-queue: approved worker %q: %w", name, err)
 		}
-		worker, err := mdHasWorkQueueWorker(sourcePath, c.getSharedImportCache())
+		worker, err := mdHasWorkQueueWorker(sourcePath, c.settings.getSharedImportCache())
 		if err != nil {
 			return err
 		}

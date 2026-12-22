@@ -34,12 +34,12 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 }
 
 func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) {
-	markdownPath, engines := c.markdownPath, c.engineBinding
+	markdownPath, engines := c.settings.markdownPath, c.engines
 	if workflowData.EngineDefinitions.ByID == nil {
 		workflowData.EngineDefinitions.ByID = engines.engineCatalog.definitions
 	}
 
-	c.skipHeader = true
+	c.settings.skipHeader = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -56,7 +56,7 @@ func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	c.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
+	c.settings.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
 
 	if _, err := output.writeLock(lockFile, yamlContent, markdownPath); err != nil {
 		return "", err

@@ -316,7 +316,7 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
+		if lazySystemPromptSupported(data, c.settings.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}
@@ -366,7 +366,7 @@ func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *compilerInputs) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
+func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -431,9 +431,9 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
+func (c *compilation) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
-	if c.GetActionMode().IsDev() {
+	if c.settings.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
@@ -456,13 +456,13 @@ func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegi
 	}
 	compilerActivationJobLog.Printf("Adding %d engine-specific dirs to sparse-checkout: %v", len(extraPaths), extraPaths)
 
-	repoRoot := c.gitRoot
+	repoRoot := c.settings.gitRoot
 	if repoRoot == "" {
 		if cwd, err := os.Getwd(); err == nil {
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.settings.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -478,7 +478,7 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
-func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
 	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
@@ -486,7 +486,7 @@ func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowD
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+	c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 }
 
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.

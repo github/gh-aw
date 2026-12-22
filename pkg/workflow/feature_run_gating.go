@@ -46,7 +46,7 @@ func (c *resolver) resolveRunGating(
 	return nil
 }
 
-func (c *resolver) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
+func (c *operation) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
 	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
 	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
 		lockFile := stringutil.MarkdownToLockFile(markdownPath)

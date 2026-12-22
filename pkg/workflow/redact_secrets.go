@@ -287,7 +287,7 @@ func secretMaskingSuccessCondition(data *WorkflowData) string {
 }
 
 // generateCustomSecretMaskingStep generates a custom secret masking step from configuration
-func (c *compilerInputs) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
+func (c *compilation) generateCustomSecretMaskingStep(order *StepOrderTracker, yaml *strings.Builder, step map[string]any, data *WorkflowData) {
 	// Record the custom secret masking step for validation
 	stepName := "Custom secret masking"
 	if name, ok := step["name"].(string); ok {

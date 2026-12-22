@@ -63,7 +63,11 @@ func (c *Compiler) standaloneSteps() *compilation {
 	// Standalone callers can supply different workflows, so don't cache
 	// workflow-specific answers across calls.
 	c.report.Totals()
-	return &compilation{compilerInputs: c.compilerInputs, compileState: compileState{
+	return &compilation{settings: operation{
+		buildSettings: c.buildSettings, compilerServices: c.compilerServices, report: c.report, pinWarning: c.pinWarning,
+		ctx: c.ctx, markdownPath: c.markdownPath, workflowIdentifier: c.workflowIdentifier, repositorySlug: c.repositorySlug,
+		stringInput: c.stringInput, importCache: c.importCache,
+	}, engines: c.engineBinding, allowedDomainsCache: make(map[string]allowedDomain), compileState: compileState{
 		pins: &pinEvidence{},
 	}}
 }

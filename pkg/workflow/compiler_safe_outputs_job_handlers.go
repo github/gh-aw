@@ -52,7 +52,7 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		(data.EffectiveTools().Memory.Ledger != nil && data.EffectiveTools().Memory.Ledger.Enabled())
 }
 
-func (c *compilerInputs) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
+func (c *compilation) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
 	if data.EffectiveTools().Memory.Ledger == nil || !data.EffectiveTools().Memory.Ledger.Enabled() {
 		return
 	}
@@ -92,7 +92,7 @@ func (c *compilation) appendCustomScriptFilesStep(data *WorkflowData, state *saf
 // appendUploadArtifactStagingDownloadStep appends a step that downloads the upload-artifact
 // staging artifact produced by the agent job, when the workflow uses the upload_artifact safe
 // output, so the handler manager can process staged files.
-func (c *compilerInputs) appendUploadArtifactStagingDownloadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
+func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
 	types := safeOutputsArtifactStagingTypes(data.SafeOutputs)
 	if len(types) != 0 {
 		consolidatedSafeOutputsJobLog.Print("Adding upload-artifact staging download step")
@@ -135,8 +135,8 @@ func (c *compilation) appendHandlerManagerStep(engines engineBinding, data *Work
 // appendSarifArtifactUploadStep appends the step that uploads the SARIF artifact produced by the
 // handler manager, when create_code_scanning_alert is configured and not staged, and exposes its
 // sarif_file output for the downstream upload_code_scanning_sarif job.
-func (c *compilerInputs) appendSarifArtifactUploadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
-	if !isWorkQueueParticipant(data) && data.SafeOutputs.CreateCodeScanningAlerts != nil && !safeoutputs.IsHandlerStaged(c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
+func (c *compilation) appendSarifArtifactUploadStep(data *WorkflowData, agentArtifactPrefix string, state *safeOutputsHandlerOutputsAndActionState) {
+	if !isWorkQueueParticipant(data) && data.SafeOutputs.CreateCodeScanningAlerts != nil && !safeoutputs.IsHandlerStaged(c.settings.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), data.SafeOutputs.CreateCodeScanningAlerts.Staged) {
 		consolidatedSafeOutputsJobLog.Print("Exposing sarif_file output for upload_code_scanning_sarif job")
 		state.outputs["sarif_file"] = "${{ steps.process_safe_outputs.outputs.sarif_file }}"
 		state.steps = append(state.steps, buildSarifArtifactUploadStep(agentArtifactPrefix, c.getActionPin)...)

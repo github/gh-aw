@@ -49,8 +49,8 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 	return string(encoded), nil
 }
 
-func (c *compilerInputs) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
-	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
+func (c *compilation) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return nil
 	}
 	languages, err := structuralDiffLanguages(data)
@@ -89,16 +89,16 @@ func (c *compilerInputs) generateStructuralSnapshotStep(yaml *strings.Builder, d
 	return nil
 }
 
-func (c *compilerInputs) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
-	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
+func (c *compilation) generateStructuralSnapshotUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData) {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return
 	}
 	order.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
 	yaml.WriteString(c.structuralSnapshotUploadStep(data))
 }
 
-func (c *compilerInputs) structuralSnapshotUploadStep(data *WorkflowData) string {
-	if !data.EffectiveTools().LSP.StructuralDiffs || c.effectiveUseSamples(data) {
+func (c *compilation) structuralSnapshotUploadStep(data *WorkflowData) string {
+	if !data.EffectiveTools().LSP.StructuralDiffs || c.settings.effectiveUseSamples(data) {
 		return ""
 	}
 	var yaml strings.Builder

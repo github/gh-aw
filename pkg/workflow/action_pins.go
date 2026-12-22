@@ -237,7 +237,7 @@ func (p actionPinServices) pinContext(input engineInput) *actionpins.PinContext 
 // getActionPin returns the pinned reference for an action the compiler adds.
 // It applies the same version rule as getCachedActionPin for builders without
 // workflow settings, and records cached pins as used so pruning keeps them.
-func (c *compilerInputs) getActionPin(repo string) string {
+func (c *Compiler) getActionPin(repo string) string {
 	c.ensureSharedActionCacheAndResolver()
 	return c.newActionReferences(nil).generated.StrictPin(repo)
 }

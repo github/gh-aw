@@ -32,7 +32,7 @@ func TestMemoryPromptSections(t *testing.T) {
 
 func TestCollectPromptSections_Order(t *testing.T) {
 	// Test that sections are collected in the correct order
-	compiler := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{
+	compiler := &Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{
 		trialMode:            true,
 		trialLogicalRepoSlug: "owner/repo",
 	}}}}
@@ -242,7 +242,7 @@ Line 1`,
 
 func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	// Test that XPIA section is excluded when disable-xpia-prompt feature flag is set
-	compiler := &Compiler{compilerInputs: compilerInputs{}}
+	compiler := &Compiler{}
 
 	// Test with feature flag disabled (default - XPIA should be included)
 	t.Run("XPIA included by default", func(t *testing.T) {
@@ -747,7 +747,7 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapAdjacentToRuntimeImport(t 
 }
 
 func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
-	compiler := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/target"}}}}
+	compiler := &Compiler{resolver: resolver{operation: operation{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/target"}}}}
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{

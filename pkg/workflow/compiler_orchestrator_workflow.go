@@ -74,13 +74,13 @@ func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
 	settings := c.buildSettings
 	settings.split = settings.split || file.inheritedSplit
-	r := &resolver{
-		buildSettings: settings, compilerServices: c.compilerServices, engineBinding: c.engineBinding,
+	r := &resolver{engineBinding: c.engineBinding, operation: operation{
+		buildSettings: settings, compilerServices: c.compilerServices,
 		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
 		workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
 		importCache: cache.WithContext(file.ctx),
 		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
-	}
+	}}
 	r.importCache.SetDiagnosticSink(r.report.Notice)
 	return r
 }

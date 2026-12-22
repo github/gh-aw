@@ -73,11 +73,11 @@ type headerInputs struct {
 	hasActionTag               bool
 }
 
-func (c *compilerInputs) headerInputs(data *WorkflowData) headerInputs {
+func (c *compilation) headerInputs(data *WorkflowData) headerInputs {
 	return headerInputs{
-		compilerBuild: c.compilerBuild, engineBinding: c.engineBinding,
-		skipHeader: c.skipHeader, noLogo: c.noLogo,
-		strict: c.workflowStrict(data), dryRun: c.dryRun, useSamples: c.effectiveUseSamples(data),
+		compilerBuild: c.settings.compilerBuild, engineBinding: c.engines,
+		skipHeader: c.settings.skipHeader, noLogo: c.settings.noLogo,
+		strict: c.settings.workflowStrict(data), dryRun: c.settings.dryRun, useSamples: c.settings.effectiveUseSamples(data),
 		hasActionTag: c.GetActionTag() != "",
 	}
 }

@@ -14,7 +14,7 @@ import (
 var frontmatterLog = logger.New("workflow:frontmatter_extraction")
 
 // indentYAMLLines adds indentation to all lines of a multi-line YAML string except the first
-func (c *compilerInputs) indentYAMLLines(yamlContent, indent string) string {
+func (c *compilation) indentYAMLLines(yamlContent, indent string) string {
 	if yamlContent == "" {
 		return yamlContent
 	}

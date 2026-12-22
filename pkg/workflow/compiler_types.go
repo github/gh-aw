@@ -26,8 +26,10 @@ type EngineReleaseMetadataWarning = diagnostics.EngineReleaseMetadataWarning
 
 // Compiler owns the reusable settings, base registrations and reporting services.
 type Compiler struct {
-	compilerInputs
-	fileTracker FileCreationTracker
+	resolver
+	priorManifests map[string]*lockmanifest.Manifest
+	worker         *deferredWorkflowOutput
+	fileTracker    FileCreationTracker
 	// Inspections from callbacks follow the active file even after SetContext.
 	activeImports *parser.ImportCache
 }
@@ -51,27 +53,22 @@ type compilerServices struct {
 	engineReleaseNow         func() time.Time
 }
 
-// Operations snapshot settings by value. Lookup services and the reporting
-// destination stay shared, but no operation points back to the host.
-type compilerInputs struct {
-	resolver
-	federatedMintPin    string
-	priorManifests      map[string]*lockmanifest.Manifest
-	allowedDomainsCache map[string]allowedDomain
-	worker              *deferredWorkflowOutput
+// A resolver owns the reader and its engine registrations, never a build.
+type resolver struct {
+	operation
+	engineBinding
 }
 
-// resolver owns one file's reads. It has no job state or worker output.
-type resolver struct {
+// Each operation binds settings and lookup services to one file and reporter.
+type operation struct {
 	buildSettings
 	compilerServices
 	report     diagnostics.Reporter
 	pinWarning func(key, message string)
 
-	stringInput   bool
-	engineBinding                 // Base registrations on the host; private indexes on a build.
-	ctx           context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
-	markdownPath  string          // Path to the markdown file being compiled (for context in dynamic tool generation)
+	stringInput  bool
+	ctx          context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
+	markdownPath string          // Path to the markdown file being compiled (for context in dynamic tool generation)
 
 	importCache        *parser.ImportCache  // Shared cache for imported workflow files
 	workflowIdentifier string               // Identifier for the current workflow being compiled (for schedule scattering)
@@ -89,11 +86,11 @@ type fileInputs struct {
 	ctx            context.Context
 }
 
-func (c *resolver) inputsFor(path string) fileInputs {
+func (c *operation) inputsFor(path string) fileInputs {
 	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
 }
 
-func (c *resolver) currentInputs() fileInputs {
+func (c *operation) currentInputs() fileInputs {
 	return c.inputsFor(c.markdownPath)
 }
 
@@ -105,9 +102,14 @@ type engineBinding struct {
 }
 
 type compilation struct {
-	compilerInputs
-	compileState compileState
-	refs         actionReferences
+	settings            operation
+	engines             engineBinding
+	worker              *deferredWorkflowOutput
+	allowedDomainsCache map[string]allowedDomain
+	priorManifest       *lockmanifest.Manifest
+	priorKnown          bool
+	compileState        compileState
+	refs                actionReferences
 }
 
 // Each source and each build gets independent indexes over the host's adapters.

@@ -20,11 +20,11 @@ const workQueueRepositoryTemplate = "${{ github.repository }}"
 
 // PrepareWorkQueuePolicy is shared by compilation and init. Repository
 // conflicts precede declaration validation, which precedes worker discovery.
-func (c *compilerInputs) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
+func (c *compilation) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
 	if isWorkQueueEnabled(data) {
-		config, err := c.loadRepoConfig()
+		config, err := c.settings.loadRepoConfig()
 		if err != nil {
 			return bound, fmt.Errorf("work-queue: cannot resolve %s: %w", RepoConfigFileName, err)
 		}
@@ -54,7 +54,7 @@ func (c *compilerInputs) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath
 	if !isWorkQueueParticipant(data) || !data.EffectiveTools().WorkQueue.HasPolicy() {
 		return bound, nil
 	}
-	workers, err := discoverWorkQueueWorkers(&c.workflowReads, markdownPath, isWorkQueueWorker(data), c.getSharedImportCache())
+	workers, err := discoverWorkQueueWorkers(&c.settings.workflowReads, markdownPath, isWorkQueueWorker(data), c.settings.getSharedImportCache())
 	if err != nil {
 		return bound, err
 	}
@@ -69,11 +69,11 @@ func (c *compilerInputs) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath
 	return bound, err
 }
 
-func (c *compilerInputs) warnLegacyWorkQueueIssues(data *WorkflowData) {
+func (c *compilation) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	if data == nil || !data.EffectiveTools().WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
-	c.emitCountedWarning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
+	c.settings.emitCountedWarning(formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
 }
 
 func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, workers []string, issues *workqueue.IssuesSettings) (string, error) {
@@ -102,7 +102,7 @@ func renderWorkQueuePolicy(data *WorkflowData, settings workqueue.Settings, work
 }
 
 // Dispatchers read approval Issues only for workers with an issue continuation route.
-func (c *compilerInputs) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
+func (c *compilation) workQueueApprovalReads(markdownPath string, workers []string) (bool, error) {
 	for _, worker := range workers {
 		path := filepath.Join(filepath.Dir(markdownPath), worker+".md")
 		route, err := c.workQueueWorkerContinuationRoute(path)

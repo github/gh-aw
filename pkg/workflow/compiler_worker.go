@@ -33,14 +33,14 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		compilerInputs: compilerInputs{worker: out, resolver: resolver{
+		worker: out, resolver: resolver{engineBinding: c.newEngineBinding(), operation: operation{
 			buildSettings:    c.buildSettings,
 			compilerServices: c.compilerServices,
-			engineBinding:    c.newEngineBinding(),
-			stringInput:      c.stringInput,
-			repositorySlug:   c.repositorySlug,
-			report:           diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
-			pinWarning:       out.emitPinWarning,
+
+			stringInput:    c.stringInput,
+			repositorySlug: c.repositorySlug,
+			report:         diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
+			pinWarning:     out.emitPinWarning,
 		}},
 	}
 	w.initLocalState(c.priorManifests)
@@ -113,7 +113,7 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 
 // Keep diagnostics in order relative to release warnings, whose attribution,
 // diagnostic and count are decided together on the parent.
-func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
+func (c *operation) recordDiagnostic(d CompilerDiagnostic) {
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
 			parent.recordDiagnostic(d)
@@ -192,7 +192,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		}
 	}
 	if out.postLint != nil {
-		out.postLint.publish(&c.compilerInputs)
+		out.postLint.publish(&c.operation)
 	}
 	if out.lockFile == "" {
 		return false, nil

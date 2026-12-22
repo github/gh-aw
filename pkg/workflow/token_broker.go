@@ -161,7 +161,7 @@ func renderGitHubBrokerTokenStep(pin, stepID string) []string {
 	}
 }
 
-func (c *compilerInputs) validateTokenBrokerInference(data *WorkflowData) error {
+func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
 	if !tokenBrokerRequestEnabled(data) {
 		return nil
 	}
