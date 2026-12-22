@@ -1,22 +1,22 @@
 # ADR-91539: Generate Maintenance Workflows from a Summary of Each Workflow
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91539, issue #91530
 
 ## Context
 
-Maintenance generation (`GenerateMaintenanceWorkflow`) received every fully resolved `*WorkflowData` and read many fields from it directly: safe-output expiry hours, no-op and failure-reporting settings, work-queue and memory tools, steering, side-repository checkouts, and the engine and permissions used to decide Copilot billing. As issue #91530 notes, this made it unclear which settings can change the generated maintenance file. Tests also had to build and compile whole workflows to exercise maintenance behavior.
+Maintenance generation read from fully resolved workflows, making it hard to tell which settings could affect the generated file. Even a test of a single setting had to construct workflow data.
 
-Issue expiration has two consumers with different needs. Maintenance needs it to generate the cleanup schedule. The compiled lock files also need the same expiry setting, which must be adjusted when maintenance is disabled or unnecessary. Both must keep working after the refactor.
+Expiration settings determine the cleanup schedule. When maintenance is disabled or unnecessary, the compiler must also remove the default action-failure issue expiration from compiled lock files.
 
 ## Decision
 
 Maintenance generation now consumes a per-workflow summary instead of full workflow data:
 
 - A new `maintenanceInput` struct holds only the facts maintenance uses: display name and workflow ID, discussion, issue, and pull-request expiry hours, no-op and failure-reporting flags, cache-memory, work-queue, and steering flags, ledgers, side repositories, and Copilot billing mode.
-- `summarizeMaintenance` in `pkg/workflow/compiler_maintenance.go` derives these summaries from `WorkflowData`. It is the only place that reads workflow data for maintenance.
+- `summarizeMaintenance` in `pkg/workflow/compiler_maintenance.go` derives these summaries from `WorkflowData`.
 - The internal `generateMaintenanceWorkflow` accepts `maintenanceOptions` containing `[]maintenanceInput` and returns `(skipped bool, err error)`. The exported `GenerateMaintenanceWorkflow` adapts its inputs and, when maintenance is skipped, calls `disableDefaultActionFailureExpiryMarkers` so compiled lock files stop advertising an expiry nothing will enforce.
 - The exported `GenerateMaintenanceWorkflowOptions` keeps its `WorkflowDataList` field, so callers and the compile pipeline are unchanged.
 
@@ -40,3 +40,5 @@ Maintenance behavior is unchanged. This refactor only narrows the input.
 - A new maintenance-relevant setting must be added in two places: the `maintenanceInput` struct and `summarizeMaintenance`. Forgetting the second step would silently drop the setting. Contributor documentation in `pkg/workflow/README.md` explains the steps.
 - The exported options type still takes full workflow data, so the summary boundary is internal only.
 - Summaries are built for every workflow even when maintenance is disabled or unnecessary.
+
+This decision was reviewed by the PR author.
