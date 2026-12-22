@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -223,71 +221,4 @@ func allowsAppTokenOIDC(job *Job, data *WorkflowData, checkSafeOutputs bool) boo
 		return false
 	}
 	return true
-}
-
-func (fields *tokenFields) gateway(offset int, key, value string, data *WorkflowData) {
-	switch key {
-	case "GH_TOKEN", "GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "GITHUB_MCP_SERVER_TOKEN":
-		if isDefaultCreateTokenFallback(value) && !isExplicitCreateTokenBinding("agent", data, key, value) {
-			fields.add(offset, value, combineTokenExpressions(mintedToken, value))
-		}
-	}
-}
-
-func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value string) bool {
-	if data == nil {
-		return false
-	}
-	if jobName == "agent" {
-		if override, exists := getEngineEnvOverrides(data)[key]; exists && override != "" {
-			return true
-		}
-	}
-	if jobName == "agent" && key == "GITHUB_MCP_SERVER_TOKEN" {
-		if github := data.EffectiveTools().GitHub; github != nil && github.GitHubToken != "" {
-			return true
-		}
-	}
-	return jobName == "safe_outputs" && safeOutputsHasExplicitGitHubToken(data.SafeOutputs, value)
-}
-
-func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) bool {
-	if config == nil || token == "" {
-		return false
-	}
-	for value := range safeoutputs.SafeOutputTokenReferences(config) {
-		if value == token {
-			return true
-		}
-	}
-	if config.DispatchRepository != nil {
-		for _, tool := range config.DispatchRepository.Tools {
-			if tool != nil && tool.GitHubToken == token {
-				return true
-			}
-		}
-	}
-	for _, job := range config.Jobs {
-		if job != nil && job.GitHubToken == token {
-			return true
-		}
-	}
-	return false
-}
-
-func isDefaultCreateTokenFallback(value string) bool {
-	if !strings.HasPrefix(value, "${{") || !strings.HasSuffix(value, "}}") {
-		return false
-	}
-	hasGitHubAppTokenSecret := false
-	for part := range strings.SplitSeq(conditions.StripExpressionWrapper(value), "||") {
-		switch strings.TrimSpace(part) {
-		case "secrets.GH_AW_GITHUB_TOKEN", "secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN":
-			hasGitHubAppTokenSecret = true
-		case "secrets.GITHUB_TOKEN":
-		default:
-			return false
-		}
-	}
-	return hasGitHubAppTokenSecret
 }

@@ -149,11 +149,6 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 		return
 	}
 	yaml.WriteString("        env:\n")
-	writeEnv := func(key, value string) {
-		yaml.WriteString("          " + key + ": ")
-		fields.gateway(yaml.Len(), key, value, data)
-		yaml.WriteString(value + "\n")
-	}
 	overriddenNames := make(map[string]struct{}, len(customEnvVarNames))
 	for _, name := range customEnvVarNames {
 		overriddenNames[name] = struct{}{}
@@ -171,7 +166,14 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 		if strings.HasPrefix(envVarName, mcpconfig.ExpressionEnvPrefix) {
 			writeYAMLEnv(yaml, "          ", envVarName, mcpEnvVars[envVarName])
 		} else {
-			writeEnv(envVarName, mcpEnvVars[envVarName])
+			value := mcpEnvVars[envVarName]
+			yaml.WriteString("          " + envVarName + ": ")
+			// Custom servers also contribute secret names to this map. Only
+			// the built-in GitHub server owns a default token binding.
+			if fields != nil && envVarName == "GITHUB_MCP_SERVER_TOKEN" && value == resolveGitHubToken("") && usesDefaultGatewayToken(data) {
+				fields.add(yaml.Len(), value, combineTokenExpressions(mintedToken, value))
+			}
+			yaml.WriteString(value + "\n")
 		}
 	}
 	// Write safe-outputs input env vars (sorted); these must also be present in the
@@ -184,7 +186,7 @@ func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml 
 		if isReservedMCPGatewayEnvVar(envVarName) {
 			continue
 		}
-		writeEnv(envVarName, safeOutputsInputEnvVars[envVarName])
+		fmt.Fprintf(yaml, "          %s: %s\n", envVarName, safeOutputsInputEnvVars[envVarName])
 	}
 	// Use compiler-controlled transport names so special environment variables such
 	// as BASH_ENV cannot affect the host shell before the run script starts.
@@ -230,6 +232,14 @@ func sanitizedGatewayEnvNames(gatewayEnvVars map[string]string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+func usesDefaultGatewayToken(data *WorkflowData) bool {
+	if data == nil || getEngineEnvOverrides(data)["GITHUB_MCP_SERVER_TOKEN"] != "" {
+		return false
+	}
+	github := data.EffectiveTools().GitHub
+	return github == nil || github.GitHubToken == ""
 }
 
 func mcpGatewayCustomEnvTransportName(index int) string {
