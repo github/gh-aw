@@ -9,9 +9,11 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -152,7 +154,7 @@ func (c *compilation) generateExperimentRepoSteps(data *WorkflowData) []string {
 	steps = append(steps,
 		"      - name: Restore experiment state from git\n",
 		"        id: restore-experiment-state\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
@@ -177,7 +179,7 @@ func (c *compilation) generatePickExperimentStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(specJSON, "'", "''")),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
@@ -206,7 +208,7 @@ func experimentHarnessVersion(data *WorkflowData) string {
 }
 
 // generateExperimentArtifactUploadStep generates the artifact upload step shared by both storage modes.
-func (c *compilerInputs) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
+func (c *compilation) generateExperimentArtifactUploadStep(data *WorkflowData, sanitizedID string) []string {
 	// For workflow_call the artifact prefix expression is prepended at runtime.
 	// For regular workflows the sanitized workflow ID is used as a prefix so the
 	// artifact name uniquely identifies which workflow produced it.
@@ -413,55 +415,26 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 	}
 
 	experimentsLog.Printf("Building push_experiments_state job (branch=%s)", experimentsBranchName(data.WorkflowID))
-	prepared := c.buildPushExperimentsStateSteps(data)
+	setup := c.prepareStateCheckout(data, pushExperimentsStateJobName)
+	return buildPushExperimentsStateJob(c.references().generated, setup, c.formatFrameworkJobRunsOn(data), experimentArtifactDownloadName(data), experimentsBranchName(data.WorkflowID)), nil
+}
+
+func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetup, runsOn, artifact, branch string) *Job {
+	steps := append(setup.steps, buildPushExperimentsStateDownloadStep(refs, artifact))
+	steps = append(steps, buildPushExperimentsStateScriptStep(refs, branch))
 	return &Job{
 		Name:        pushExperimentsStateJobName,
-		RunsOn:      c.formatFrameworkJobRunsOn(data),
+		RunsOn:      runsOn,
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		Steps:       prepared.steps,
-		setup:       prepared.setup,
-	}, nil
-}
-
-func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) preparedJobSteps {
-	setup := c.buildPushExperimentsStateSetupSteps(data)
-	steps := setup.steps
-	steps = append(steps, c.buildPushExperimentsStateCheckoutStep())
-	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
-	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
-	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
-	if c.GetActionMode().IsDev() {
-		steps = append(steps, c.generateRestoreActionsSetupStep())
+		steps:       jobsteps.New(setup.finish(refs, steps)),
+		setup:       setup.requirements,
 	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements}
 }
 
-func (c *compilation) buildPushExperimentsStateSetupSteps(data *WorkflowData) setupResult {
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.GetActionMode().IsScript() {
-		return setupResult{}
-	}
-	traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-	parentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	checkout := c.generateCheckoutActionsFolder(data)
-	return c.generateSetupStepForJob(checkout, pushExperimentsStateJobName, data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")
-}
-
-func (c *compilerInputs) buildPushExperimentsStateCheckoutStep() string {
-	var checkoutStep strings.Builder
-	checkoutStep.WriteString("      - name: Checkout repository\n")
-	checkoutStep.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
-	checkoutStep.WriteString("        with:\n")
-	checkoutStep.WriteString("          persist-credentials: false\n")
-	checkoutStep.WriteString("          sparse-checkout: .\n")
-	return checkoutStep.String()
-}
-
-func (c *compilerInputs) buildPushExperimentsStateDownloadStep(data *WorkflowData) string {
-	artifactName := experimentArtifactDownloadName(data)
-	downloadAction := c.getActionPin("actions/download-artifact")
+func buildPushExperimentsStateDownloadStep(refs actionrefs.References, artifactName string) string {
+	downloadAction := refs.StrictPin("actions/download-artifact")
 	var downloadStep strings.Builder
 	downloadStep.WriteString("      - name: Download experiment artifact\n")
 	downloadStep.WriteString("        uses: " + downloadAction + "\n")
@@ -474,13 +447,12 @@ func (c *compilerInputs) buildPushExperimentsStateDownloadStep(data *WorkflowDat
 	return downloadStep.String()
 }
 
-func (c *compilation) buildPushExperimentsStateScriptStep(data *WorkflowData) string {
-	branchName := experimentsBranchName(data.WorkflowID)
+func buildPushExperimentsStateScriptStep(refs actionrefs.References, branchName string) string {
 	var pushStep strings.Builder
 	pushStep.WriteString("      - name: Push experiment state to git\n")
 	pushStep.WriteString("        id: push_experiments_state\n")
 	pushStep.WriteString("        if: always()\n")
-	pushStep.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	pushStep.WriteString("        uses: " + refs.Pin("actions/github-script") + "\n")
 	pushStep.WriteString("        env:\n")
 	pushStep.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	pushStep.WriteString("          GITHUB_RUN_ID: ${{ github.run_id }}\n")

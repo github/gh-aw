@@ -51,7 +51,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	if data.Engine != nil && data.Engine.Durable != nil {
 		paths = append(paths, constants.TmpGhAwDirSlash+"agent/durable-session.jsonl")
 	}
-	if hasSkillInventory(data, c.effectiveUseSamples(data)) {
+	if hasSkillInventory(data, c.settings.effectiveUseSamples(data)) {
 		paths = append(paths, constants.TmpGhAwDirSlash+"skill_inventory.json")
 	}
 
@@ -65,9 +65,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
 	paths = append(paths, difcProxyLogPaths(data)...)
 
-	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, func(repo string) string {
-		return c.getCachedActionPin(repo, data)
-	})
+	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, c.getCachedActionPin)
 	paths = append(paths, scripts.artifactPaths...)
 
 	// Include the aggregated agent_usage.json in the agent artifact so third-party
@@ -241,7 +239,7 @@ func (c *compilation) generateSummarySteps(yaml *strings.Builder, data *Workflow
 	c.generateObservabilitySummary(yaml, data)
 }
 
-func (c *compilerInputs) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isOTLPLocalTelemetryEnabled(data) {
 		return
 	}
@@ -260,7 +258,7 @@ func (c *compilerInputs) generateOTLPMetricsConclusionStep(yaml *strings.Builder
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
-func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) error { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
+func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine, artifactPaths []string, logFileFull string, checkoutMgr *CheckoutManager) (bool, error) { //nolint:largefunc // Existing post-agent orchestration preserves generated step order.
 	compilerYamlLog.Print("Generating post-agent collection and upload steps")
 	generateEnclaveDiagnosticsCollect(yaml, data)
 
@@ -312,7 +310,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// stage them for the post-detection update job.
 	generateDriveMemoryGitCommitSteps(yaml, data)
 	generateDriveMemoryValidation(yaml, data, c.pinServices())
-	generateDriveMemoryPersistence(yaml, data, c.getActionPin)
+	commitsDrive := generateDriveMemoryPersistence(yaml, data, c.getActionPin)
 
 	// Add safe-outputs assets artifact upload (after agent execution)
 	// This creates a separate artifact for assets that will be downloaded by upload_assets job
@@ -329,7 +327,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	c.generatePostSteps(yaml, data)
+	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+		return false, err
+	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.
@@ -369,7 +369,7 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// "Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under .../actions/setup".
 	// We add a restore checkout step (if: always()) as the final step so the post-step
 	// can always find action.yml and complete its /tmp/gh-aw cleanup.
-	if c.GetActionMode().IsDev() && checkoutMgr.HasExternalRootCheckout() {
+	if c.settings.GetActionMode().IsDev() && checkoutMgr.HasExternalRootCheckout() {
 		yaml.WriteString(c.generateRestoreActionsSetupStep())
 		compilerYamlLog.Print("Added restore actions folder step to agent job (dev mode with external root checkout)")
 	}
@@ -377,9 +377,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	// Validate step ordering - this is a compiler check to ensure security
 	if err := order.ValidateStepOrdering(); err != nil {
 		// This is a compiler bug if validation fails
-		return fmt.Errorf("step ordering validation failed: %w", err)
+		return false, fmt.Errorf("step ordering validation failed: %w", err)
 	}
-	return nil
+	return commitsDrive, nil
 }
 
 func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowData, name string) {
@@ -396,7 +396,7 @@ func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowD
 	}
 }
 
-func (c *compilerInputs) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
 	if !hasSandboxedAgentRunSteps(data) {
 		return
 	}

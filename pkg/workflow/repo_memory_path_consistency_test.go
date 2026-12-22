@@ -128,7 +128,7 @@ func TestRepoMemoryPathConsistencyAcrossLayers(t *testing.T) {
 			require.NoError(t, err, "Should successfully build push job")
 			require.NotNil(t, pushJob, "Push job should not be nil")
 
-			pushJobOutput := strings.Join(pushJob.Steps, "\n")
+			pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 
 			assert.Contains(t, pushJobOutput,
 				"name: "+tt.expectedArtifactName,
@@ -257,7 +257,7 @@ func TestRepoMemoryArtifactPathNoTrailingSlash(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
 
-	pushJobOutput := strings.Join(pushJob.Steps, "\n")
+	pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 
 	assert.Contains(t, pushJobOutput, "path: /tmp/gh-aw/repo-memory/test\n",
 		"Artifact download path should not have trailing slash")
@@ -321,7 +321,7 @@ func TestRepoMemoryArtifactNameFormat(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, pushJob)
 
-			pushJobOutput := strings.Join(pushJob.Steps, "\n")
+			pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 
 			assert.Contains(t, pushJobOutput, "name: "+tt.expectedName,
 				"Artifact download should use same naming convention")
@@ -436,7 +436,7 @@ func TestRepoMemoryMultipleMemoriesPathConsistency(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
 
-	pushJobOutput := strings.Join(pushJob.Steps, "\n")
+	pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 
 	assert.Contains(t, pushJobOutput, "name: repo-memory-session",
 		"Should download session artifact")
@@ -479,7 +479,7 @@ func TestRepoMemoryPathComponentIsolation(t *testing.T) {
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
-	pushJobOutput := strings.Join(pushJob.Steps, "\n")
+	pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 
 	// Combine all output (using memory list from prompt section EnvVars)
 	allOutput := memoryList + uploadBuilder.String() + cloneBuilder.String() + pushJobOutput

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -88,7 +89,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	hasSetup := setupActionRef != "" || c.GetActionMode().IsScript()
+	hasSetup := setupActionRef != "" || c.settings.GetActionMode().IsScript()
 	if hasSetup {
 		checkout := c.generateCheckoutActionsFolder(data)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
@@ -195,7 +196,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 				"Detection engine configuration references built-in job '%s' in a detection-job needs expression. "+
 					"Built-in jobs are managed by the compiler and cannot be added as direct detection dependencies; "+
 					"this expression will silently evaluate to an empty string at runtime.", jobName)
-			c.emitCountedWarning(console.FormatWarningMessage(warningMsg))
+			c.settings.emitCountedWarning(console.FormatWarningMessage(warningMsg))
 		} else if _, exists := data.Jobs[jobName]; exists {
 			needs = append(needs, jobName)
 			threatLog.Printf("Added custom job '%s' to detection needs because it's referenced in engine configuration", jobName)
@@ -286,15 +287,15 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
-		Name:                     string(constants.DetectionJobName),
-		Needs:                    needs,
-		If:                       jobCondition,
-		RunsOn:                   c.indentYAMLLines(runsOn, "    "),
-		Environment:              c.indentYAMLLines(environment, "    "),
-		Permissions:              perms,
-		Steps:                    steps,
-		setup:                    setup.requirements,
-		stepSlots:                setup.preStepSlots(),
+		Name:        string(constants.DetectionJobName),
+		Needs:       needs,
+		If:          jobCondition,
+		RunsOn:      c.indentYAMLLines(runsOn, "    "),
+		Environment: c.indentYAMLLines(environment, "    "),
+		Permissions: perms,
+		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		setup:       setup.requirements,
+
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

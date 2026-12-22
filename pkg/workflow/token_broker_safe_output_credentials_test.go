@@ -22,7 +22,7 @@ func TestBrokerProjectCredentialsStayPerHandler(t *testing.T) {
 	}
 	data := &WorkflowData{SafeOutputs: cfg}
 	var env []string
-	NewCompiler().addSafeOutputTokenEnvVars(&env, data)
+	NewCompiler().standaloneSteps().addSafeOutputTokenEnvVars(&env, data)
 	require.Contains(t, strings.Join(env, ""), "GH_AW_PROJECT_URL:")
 	require.NotContains(t, strings.Join(env, ""), "GH_AW_PROJECT_GITHUB_TOKEN:")
 	require.Equal(t, explicit, runtimeSafeOutputBuilder("update_project")(cfg)["github-token"])
@@ -34,7 +34,7 @@ func TestBrokerProjectCredentialsStayPerHandler(t *testing.T) {
 	cfg.TokenBroker = false
 	cfg.UpdateProjects.GitHubToken = ""
 	env = nil
-	NewCompiler().addSafeOutputTokenEnvVars(&env, data)
+	NewCompiler().standaloneSteps().addSafeOutputTokenEnvVars(&env, data)
 	require.Contains(t, strings.Join(env, ""), "${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}")
 }
 
@@ -86,9 +86,9 @@ func TestAssetGitCredentialSelection(t *testing.T) {
 					}},
 				}}
 				compiler := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: mode}))
-				job, err := compiler.buildUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), data, "agent", false)
+				job, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.settings.markdownPath), data, "agent", false)
 				require.NoError(t, err)
-				steps := strings.Join(job.Steps, "")
+				steps := strings.Join(job.stepFragments(), "")
 				require.Contains(t, steps, "persist-credentials: false")
 				require.Contains(t, steps, "GH_AW_ASSET_GIT_TOKEN: "+tt.want)
 				if mode == ActionModeScript {

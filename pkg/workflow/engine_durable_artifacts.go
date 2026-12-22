@@ -24,9 +24,9 @@ func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableE
 	yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
 }
 
-func (c *compilerInputs) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilation) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) bool {
 	if plan == nil {
-		return
+		return false
 	}
 	yaml.WriteString("      - name: " + DurableRestoreStepName + "\n")
 	yaml.WriteString("        id: durable_checkpoint\n")
@@ -40,9 +40,10 @@ func (c *compilerInputs) generateDurableArtifactRestore(yaml *strings.Builder, d
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { restoreCheckpoint } = require('${{ runner.temp }}/gh-aw/actions/durable_artifact.cjs');\n")
 	yaml.WriteString("            await restoreCheckpoint({ github, context, core, token: process.env.GH_AW_DURABLE_TOKEN });\n")
+	return true
 }
 
-func (c *compilerInputs) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilation) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}
@@ -62,7 +63,7 @@ func (c *compilerInputs) generateDurableFileStage(yaml *strings.Builder, data *W
 	yaml.WriteString("            stageFiles({ core });\n")
 }
 
-func (c *compilerInputs) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilation) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}

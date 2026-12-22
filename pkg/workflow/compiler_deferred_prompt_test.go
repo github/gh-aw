@@ -254,7 +254,7 @@ Release result: ${{ needs.release.result }}
 			assert.NotContains(t, activation, "${{ needs.release.outputs.release_id }}")
 			assert.Contains(t, activation, "GH_AW_DEFERRED_PLACEHOLDERS:")
 			assert.Contains(t, lock[agent:], "Resolve deferred prompt expressions")
-			assert.Contains(t, lock[agent:], "GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt")
+			assert.Contains(t, lock[agent:], `GH_AW_PROMPT: "/tmp/gh-aw/aw-prompts/prompt.txt"`)
 			assert.Contains(t, lock[agent:], "${{ needs.release.outputs.release_id }}")
 			assert.Less(t, strings.Index(lock[agent:], "Download activation artifact"), strings.Index(lock[agent:], "Resolve deferred prompt expressions"))
 

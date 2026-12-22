@@ -11,16 +11,13 @@ import (
 )
 
 // Standalone detector tests have no preceding agent build.
-func (c *compilerInputs) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
-	sections, err := prepareDetectionCheckoutStepSections(data)
-	if err != nil {
-		return nil, err
-	}
+func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+	sections := prepareDetectionCheckoutStepSections(data)
 	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 
-func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilation) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	selected, err := c.testWorkspaceCheckouts(data)
 	if err != nil {
 		return nil, err
@@ -39,19 +36,19 @@ func (c *compilation) testReplaySteps(t *testing.T, data *WorkflowData) []string
 func TestDetectionUsesAgentSelection(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{
-		PreSteps:      "pre-steps:\n  - uses: actions/checkout@v6\n    with:\n      path: source\n",
-		Steps:         "steps:\n  - uses: actions/checkout@v6\n    if: ${{ false }}\n    with:\n      path: source\n",
-		PreAgentSteps: "pre-agent-steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: other\n",
+		PreSteps:      testSteps(t, "pre-steps:\n  - uses: actions/checkout@v6\n    with:\n      path: source\n"),
+		Steps:         testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    if: ${{ false }}\n    with:\n      path: source\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: other\n"),
 		SafeOutputs:   &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
 	require.NoError(t, err)
 	require.Len(t, result.checkouts, 3)
-	agent := strings.Join(job.Steps, "")
-	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = "", "", ""
-	detector, err := c.assembleDetectionJob(c.engineBinding, result.data, activationResult{}, result.checkouts)
+	agent := strings.Join(job.stepFragments(), "")
+	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
+	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
-	replay := strings.Join(detector.Steps, "")
+	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {
 		require.NotEmpty(t, item.stepID)
 		require.Contains(t, agent, "steps."+item.stepID+".outcome")
@@ -63,8 +60,8 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 
 func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.trialMode = true
-	c.trialLogicalRepoSlug = "org/trial"
+	c.settings.trialMode = true
+	c.settings.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 			GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: "${{ secrets.DETECTOR }}",
@@ -73,7 +70,7 @@ func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	}
 	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "repository: org/trial")
 	require.Contains(t, steps, `GH_AW_CHECKOUT_STATE_0_REPOSITORY: "org/trial"`)
 	require.NotContains(t, steps, "secrets.DETECTOR")
@@ -104,7 +101,7 @@ func TestDetectionTrialAdditionalRefs(t *testing.T) {
 
 func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
 	data := &WorkflowData{
-		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      fetch-depth: ${{ inputs.depth }}\n",
+		Steps:       testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    with:\n      fetch-depth: ${{ inputs.depth }}\n"),
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	c := newJobBuilderCompiler()
@@ -113,7 +110,7 @@ func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
 	data.SafeOutputs = nil
 	job, _, err := c.buildMainJob(data, activationResult{})
 	require.NoError(t, err)
-	require.NotContains(t, strings.Join(job.Steps, ""), "capture_checkout_state")
+	require.NotContains(t, strings.Join(job.stepFragments(), ""), "capture_checkout_state")
 }
 
 func TestCompiledWorkflowStepNames(t *testing.T) {
@@ -366,7 +363,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "id: checkout-app-token-0")
 	require.Contains(t, steps, "token: ${{ steps.checkout-app-token-0.outputs.token }}")
 	require.Contains(t, steps, "persist-credentials: false")
@@ -383,7 +380,7 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Checkout:    checkout.Resolved{Disabled: true},
-		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",
+		Steps:       testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n"),
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	checkouts, err := c.detectionCheckouts(data)

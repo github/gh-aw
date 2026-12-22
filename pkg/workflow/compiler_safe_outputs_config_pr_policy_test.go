@@ -26,7 +26,7 @@ func TestCreateReportIncompleteIssueTemplatableBool(t *testing.T) {
 		t.Helper()
 		workflowData := &WorkflowData{DisplayName: "Test", SafeOutputs: safeOutputs}
 		var steps []string
-		compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+		compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 		for _, step := range steps {
 			if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
 				parts := strings.Split(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
@@ -126,7 +126,7 @@ func TestProtectedFilesPolicyDefaultsAreHyphenated(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: tt.safeOutputs}
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
 
 			var configJSON string
@@ -204,7 +204,7 @@ func TestPRPolicyFieldsExpressionsPassThrough(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
 
 			// Extract handler-config JSON
@@ -264,7 +264,7 @@ func TestMergePullRequestProtectedFilesExpressionSerialization(t *testing.T) {
 			mcpConfig, err := generateSafeOutputsConfig(data, nil)
 			require.NoError(t, err)
 			var steps []string
-			NewCompiler().addHandlerManagerConfigEnvVar(&steps, data)
+			NewCompiler().standaloneSteps().addHandlerManagerConfigEnvVar(&steps, data)
 			require.Len(t, steps, 1)
 			_, quoted, ok := strings.Cut(steps[0], "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
 			require.True(t, ok)
@@ -346,7 +346,7 @@ func TestForkBackedPRFieldsPassThrough(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
 
 			var configJSON string
@@ -426,7 +426,7 @@ func TestForkBackedPRHeadGitHubAppFieldsPassThrough(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
 
 			var configJSON string
@@ -466,7 +466,7 @@ func TestCreatePullRequestProtectedFilesPolicyDefault(t *testing.T) {
 		},
 	}
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string
@@ -515,7 +515,7 @@ func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, data)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, data)
 	require.NotEmpty(t, steps, "should produce at least one step env var")
 
 	stepsContent := strings.Join(steps, "\n")

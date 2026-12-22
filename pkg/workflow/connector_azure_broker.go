@@ -53,7 +53,7 @@ func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase s
 	}
 	for _, route := range brokers {
 		alias, name, secret := route.alias, route.name, route.secret
-		timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
+		timeout := resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
 		if phase == "safe-output" {
 			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
@@ -137,7 +137,7 @@ func (c *compilation) connectorAzureBrokerCleanupSteps(data *WorkflowData, phase
 	return slices.Concat(publish, stops, upload)
 }
 
-func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
+func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
 	var hasReader bool
 	if data.Engine != nil && data.Engine.Auth != nil {
@@ -270,7 +270,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
 		return errHost
 	}
-	if connectorAzureReaderHasRunnerHooks(data) {
+	if len(data.AgentStepSections()) > 0 || hasSecretMaskingSteps(data) {
 		return errors.New("connector Azure OIDC readers cannot grant job credentials to authored runner steps")
 	}
 	if engine != nil && len(engine.Env) != 0 {
@@ -343,17 +343,4 @@ func validateConnectorAzureReaderTools(data *WorkflowData) error {
 		}
 	}
 	return nil
-}
-
-func connectorAzureReaderHasRunnerHooks(data *WorkflowData) bool {
-	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.Steps != "" ||
-		hasSecretMaskingSteps(data) {
-		return true
-	}
-	if agentJob, ok := data.Jobs["agent"].(map[string]any); ok {
-		_, setupSteps := agentJob["setup-steps"]
-		_, preSteps := agentJob["pre-steps"]
-		return setupSteps || preSteps
-	}
-	return false
 }

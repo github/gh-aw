@@ -14,7 +14,7 @@ import (
 var frontmatterLog = logger.New("workflow:frontmatter_extraction")
 
 // indentYAMLLines adds indentation to all lines of a multi-line YAML string except the first
-func (c *compilerInputs) indentYAMLLines(yamlContent, indent string) string {
+func (c *compilation) indentYAMLLines(yamlContent, indent string) string {
 	if yamlContent == "" {
 		return yamlContent
 	}
@@ -42,7 +42,7 @@ func (c *compilerInputs) indentYAMLLines(yamlContent, indent string) string {
 }
 
 // extractTopLevelYAMLSection extracts a top-level YAML section from frontmatter
-func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
+func (c *resolver) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
 	value, exists := frontmatter[key]
 	if !exists {
 		return ""
@@ -141,11 +141,11 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 
 // Keep the workflow_run filter separate as well: pre-activation cannot
 // evaluate the merged expression when it depends on that job's own outputs.
-func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
+func (c *resolver) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
-			ifExpr = conditions.StripExpressionWrapper(c.extractExpressionFromIfString(strValue))
+			ifExpr = conditions.StripExpressionWrapper(extractExpressionFromIfString(strValue))
 			frontmatterLog.Printf("Extracted if condition from frontmatter: %s", ifExpr)
 		}
 	}
@@ -183,7 +183,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, concl
 
 // extractExpressionFromIfString extracts the expression part from a string that might
 // contain "if: expression" or just "expression", returning just the expression
-func (c *compilerInputs) extractExpressionFromIfString(ifString string) string {
+func extractExpressionFromIfString(ifString string) string {
 	if ifString == "" {
 		return ""
 	}

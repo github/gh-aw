@@ -22,7 +22,7 @@ const (
 	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
 )
 
-func (c *Compiler) resolveObservability(
+func (c *resolver) resolveObservability(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
@@ -152,7 +152,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines := []string{
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 		}
 		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
@@ -174,7 +174,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 	lines := []string{
 		"      - name: Mint OTLP OIDC token\n",
 		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
@@ -193,7 +193,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines = append(lines,
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
 		)
@@ -346,7 +346,7 @@ func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved obse
 	}
 }
 
-func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
+func (c *resolver) injectOTLPConfig(workflowData *WorkflowData) {
 	resolved := resolvedObservability(workflowData)
 	defaults := otlpEnvDefaults(workflowData, resolved)
 	if len(defaults) == 0 {

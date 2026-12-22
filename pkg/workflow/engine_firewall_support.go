@@ -45,11 +45,11 @@ func hasNetworkRestrictions(networkPermissions *NetworkPermissions) bool {
 
 // checkNetworkSupport validates that the selected engine supports network restrictions
 // when network restrictions are defined in the workflow
-func (c *Compiler) checkNetworkSupport(engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
-	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), c.effectiveStrictMode())
+func (c *resolver) checkNetworkSupport(strict bool, engine CodingAgentEngine, networkPermissions *NetworkPermissions) error {
+	engineFirewallSupportLog.Printf("Checking network support: engine=%s, strict_mode=%t", engine.GetID(), strict)
 
 	// First, check for explicit firewall disable
-	if err := c.checkFirewallDisable(networkPermissions); err != nil {
+	if err := c.checkFirewallDisable(strict, networkPermissions); err != nil {
 		return err
 	}
 
@@ -67,7 +67,7 @@ func (c *Compiler) checkNetworkSupport(engine CodingAgentEngine, networkPermissi
 // checkFirewallDisable validates firewall: "disable" configuration
 // - Warning if allowed != * (unrestricted)
 // - Error in strict mode if allowed is not *
-func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) error {
+func (c *resolver) checkFirewallDisable(strict bool, networkPermissions *NetworkPermissions) error {
 	if networkPermissions == nil || networkPermissions.Firewall == nil {
 		return nil
 	}
@@ -80,7 +80,7 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 		if hasRestrictions {
 			message := "Firewall is disabled but network restrictions are specified (network.allowed). Network may not be properly sandboxed."
 
-			if c.effectiveStrictMode() {
+			if strict {
 				// In strict mode, this is an error
 				return errors.New("strict mode: cannot disable firewall when network restrictions (network.allowed) are set")
 			}
@@ -112,7 +112,7 @@ func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData
 		"      - name: Upload Firewall Logs",
 		"        if: always()",
 		"        continue-on-error: true",
-		"        uses: " + getActionPinForDataWithPins("actions/upload-artifact", workflowData, activePins),
+		"        uses: " + getCachedActionPinWithPins("actions/upload-artifact", workflowData, activePins),
 		"        with:",
 		"          name: " + artifactName,
 		"          path: " + firewallLogsDir,

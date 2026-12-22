@@ -33,7 +33,7 @@ env: &shared
     first
     OTEL_LITERAL: keep this value
 jobs:
-  test:
+  test: &shared_job
     env: *shared
     container:
       image: node:24
@@ -65,6 +65,7 @@ jobs:
             OTEL_SERVICE_NAME: action-input
       - run: echo empty
         env: {OTEL_SERVICE_NAME: removed}
+  another: *shared_job
 `
 	content, err := removeDryRunTelemetryEnv(source)
 	require.NoError(t, err)
@@ -88,6 +89,7 @@ jobs:
 		"ANTHROPIC_CUSTOM_HEADERS": "x-aw-gw-github-repo: ${{ github.repository }}",
 	}, compiled.Env)
 	job := compiled.Jobs["test"]
+	assert.Equal(t, job, compiled.Jobs["another"])
 	assert.Equal(t, compiled.Env, job.Env)
 	assert.Equal(t, map[string]string{"KEEP": "container"}, job.Container.Env)
 	assert.Equal(t, map[string]string{"KEEP": "service"}, job.Services["server"].Env)
@@ -245,7 +247,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 			"ENGINE_KEEP":                  "preserved",
 		}},
 	}
-	compiler.dryRun = true
+	compiler.settings.dryRun = true
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.True(t, result.Observability.IsSuppressed())
@@ -270,7 +272,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.Env.Sources, 4)
-	compiler.dryRun = false
+	compiler.settings.dryRun = false
 	normal, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
@@ -309,7 +311,7 @@ func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
 		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md"},
 	}}
 	before := snapshotWorkflowData(data)
-	result, err := compiler.prepareDryRunWorkflowData(data)
+	result, err := compiler.standaloneSteps().prepareDryRunWorkflowData(data)
 	require.EqualError(t, err, "cannot remove dry-run telemetry environment variables: yaml: line 1: did not find expected ',' or ']'")
 	assert.Nil(t, result)
 	assert.Equal(t, before, snapshotWorkflowData(data))
@@ -409,7 +411,7 @@ tools:
 					}
 					assert.NotContains(t, compiled, "#   - OTEL_")
 					assert.NotContains(t, compiled, "#   - GH_AW_OTLP_")
-					assert.Contains(t, compiled, "ENGINE_KEEP: preserved")
+					assert.Contains(t, compiled, "ENGINE_KEEP: \"preserved\"")
 					assert.Contains(t, compiled, "KEEP: preserved")
 					assert.Contains(t, compiled, "KEEP_LITERAL: OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_HEADERS GH_AW_OTLP_ATTRIBUTES")
 					assert.Contains(t, compiled, `ANTHROPIC_CUSTOM_HEADERS: "x-aw-gw-github-repo: ${{ github.repository }}"`)
@@ -417,8 +419,8 @@ tools:
 				} else {
 					assert.NotContains(t, strings.SplitN(compiled, "\n", 2)[0], `"dry_run"`)
 					assert.Contains(t, compiled, "OTEL_EXPORTER_OTLP_ENDPOINT:")
-					assert.Contains(t, compiled, "OTEL_SERVICE_NAME: engine")
-					assert.Contains(t, compiled, "TRACEPARENT: engine-parent")
+					assert.Contains(t, compiled, "OTEL_SERVICE_NAME: \"engine\"")
+					assert.Contains(t, compiled, "TRACEPARENT: \"engine-parent\"")
 					assert.Contains(t, compiled, "Mask OTLP telemetry headers")
 					assert.Contains(t, compiled, "Mask OTLP custom attribute values")
 					assert.Contains(t, compiled, "USER_TELEMETRY_ONLY")

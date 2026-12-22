@@ -67,15 +67,15 @@ func TestBuildRenderedJobEnv_DoesNotAddRuntimeFeaturesForUsesJobs(t *testing.T) 
 
 func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(steps, "name: Log runtime features") {
 		t.Fatal("expected activation job to include runtime feature summary step")
 	}
@@ -105,8 +105,8 @@ func TestActivationJobIncludesRuntimeFeatureSummaryStep(t *testing.T) {
 
 func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{
 		WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
@@ -115,7 +115,7 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to include strict mode policy enforcement step for non-strict workflows")
 	}
@@ -129,8 +129,8 @@ func TestActivationJobIncludesPolicyStrictEnforcementStepForNonStrictWorkflows(t
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflows(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	policy, err := resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to skip strict mode policy enforcement step for strict workflows")
 	}
@@ -151,15 +151,15 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictness(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
 
 	job, _, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected activation job to skip strict mode policy enforcement step when strict is not set (defaults to strict mode)")
 	}
@@ -167,9 +167,9 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 
 func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlagSet(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{}
-	compiler.strictMode = true
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{}
+	compiler.settings.strictMode = true
 
 	policy, err := resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	if err != nil {
@@ -182,7 +182,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepWhenCLIStrictFlag
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
 
-	steps := strings.Join(job.Steps, "\n")
+	steps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(steps, "name: Enforce strict mode policy") {
 		t.Fatal("expected enforcement step to be absent when CLI --strict flag is set")
 	}

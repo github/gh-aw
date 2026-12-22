@@ -148,7 +148,7 @@ func buildSafeOutputJobEnvVars(trialMode bool, trialLogicalRepoSlug string, stag
 // buildStandardSafeOutputEnvVars builds the standard set of environment variables
 // that all safe-output job builders need: metadata + staged/target repo handling
 // This reduces duplication in safe-output job builders
-func (c *compilerInputs) buildStandardSafeOutputEnvVars(markdownPath string, data *WorkflowData, targetRepoSlug string) []string {
+func buildStandardSafeOutputEnvVars(trial trialPolicy, markdownPath string, data *WorkflowData, targetRepoSlug string) []string {
 	var customEnvVars []string
 
 	// Add workflow metadata (name, source, and tracker-id)
@@ -159,8 +159,8 @@ func (c *compilerInputs) buildStandardSafeOutputEnvVars(markdownPath string, dat
 
 	// Add common safe output job environment variables (staged/target repo)
 	customEnvVars = append(customEnvVars, buildSafeOutputJobEnvVars(
-		c.trialMode,
-		c.trialLogicalRepoSlug,
+		trial.Enabled,
+		trial.LogicalRepo,
 		data.SafeOutputs.Staged,
 		targetRepoSlug,
 	)...)
@@ -233,11 +233,11 @@ func buildModelRoutingOutputEnvVars(engineConfig *EngineConfig, mainJobName stri
 // ========================================
 
 // addCustomSafeOutputEnvVars adds custom environment variables to safe output job steps
-func (c *compilerInputs) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
-	c.addSafeOutputEnvVars(steps, data, true)
+func (c *compilation) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
+	addSafeOutputEnvVars(steps, data, true)
 }
 
-func (c *compilerInputs) addSafeOutputEnvVars(steps *[]string, data *WorkflowData, includeConnectorCredentials bool, excludedKeys ...map[string]bool) {
+func addSafeOutputEnvVars(steps *[]string, data *WorkflowData, includeConnectorCredentials bool, excludedKeys ...map[string]bool) {
 	if data.SafeOutputs != nil && len(data.SafeOutputs.Env) > 0 {
 		ciTriggerTokenDisabled := isCITriggerTokenDisabled(data.SafeOutputs)
 		for _, key := range sliceutil.SortedKeys(data.SafeOutputs.Env) {
@@ -264,7 +264,7 @@ func (c *compilerInputs) addSafeOutputEnvVars(steps *[]string, data *WorkflowDat
 	}
 }
 
-func (c *compilerInputs) addResolvedSafeOutputGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string, resolver func(string) string, allowGitHubApp bool) {
+func addResolvedSafeOutputGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string, resolver func(string) string, allowGitHubApp bool) {
 	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", resolveSafeOutputGitHubTokenForConfig(data, configToken, resolver, allowGitHubApp)))
 }
 
@@ -298,7 +298,7 @@ func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken strin
 	return resolver(resolvedCustomToken)
 }
 
-func (c *compilerInputs) safeOutputGitHubTokenSource(data *WorkflowData) string {
+func (c *compilation) safeOutputGitHubTokenSource(data *WorkflowData) string {
 	if data.SafeOutputs == nil {
 		return `"github_actions"`
 	}
@@ -345,8 +345,8 @@ func safeOutputGitHubTokenSourceForToken(token string) string {
 //   - when safe-outputs.github-app is configured, the app installation token is used
 //   - when safe-outputs.github-app ignores missing keys, the app token is primary and the resolved custom token is fallback
 //   - otherwise: config token > safe-outputs global github-token > GH_AW_GITHUB_TOKEN || GITHUB_TOKEN
-func (c *compilerInputs) addSafeOutputGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
-	c.addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, resolveSafeOutputGitHubToken, true)
+func addSafeOutputGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
+	addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, resolveSafeOutputGitHubToken, true)
 }
 
 // addSafeOutputCopilotGitHubTokenForConfig adds github-token to the with section for Copilot-related operations
@@ -354,8 +354,8 @@ func (c *compilerInputs) addSafeOutputGitHubTokenForConfig(steps *[]string, data
 //   - when safe-outputs.github-app is configured, the app installation token is used
 //   - when safe-outputs.github-app ignores missing keys, the app token is primary and the resolved custom token is fallback
 //   - otherwise: config token > safe-outputs global github-token > COPILOT_GITHUB_TOKEN
-func (c *compilerInputs) addSafeOutputCopilotGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
-	c.addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, getEffectiveCopilotRequestsToken, true)
+func addSafeOutputCopilotGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
+	addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, getEffectiveCopilotRequestsToken, true)
 }
 
 // addSafeOutputAgentGitHubTokenForConfig adds github-token to the with section for agent assignment operations
@@ -365,14 +365,14 @@ func (c *compilerInputs) addSafeOutputCopilotGitHubTokenForConfig(steps *[]strin
 // Note: GitHub App tokens are intentionally NOT used here, even when github-app: is configured.
 // The Copilot assignment API only accepts PATs (fine-grained or classic), not GitHub App
 // installation tokens. Callers must provide an explicit github-token or rely on GH_AW_AGENT_TOKEN.
-func (c *compilerInputs) addSafeOutputAgentGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
+func addSafeOutputAgentGitHubTokenForConfig(steps *[]string, data *WorkflowData, configToken string) {
 	// Get resolved token - falls back to ${{ secrets.GH_AW_AGENT_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
 	// when no explicit token is provided. GitHub App tokens are never used here because the
 	// Copilot assignment API rejects them.
-	c.addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, getEffectiveCopilotCodingAgentGitHubToken, false)
+	addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, getEffectiveCopilotCodingAgentGitHubToken, false)
 }
 
-func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addAllSafeOutputConfigEnvVars(steps *[]string, data *WorkflowData) {
 	safeOutputsEnvLog.Print("Adding safe output config environment variables")
 	if data.SafeOutputs == nil {
 		safeOutputsEnvLog.Print("No safe outputs configured, skipping env var addition")
@@ -383,7 +383,7 @@ func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *Wo
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
 	if safeoutputs.HasAnySafeOutputEnabled(data.SafeOutputs) {
-		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+		if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 			*steps = append(*steps, buildTemplatableBoolEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", value)...)
 			safeOutputsEnvLog.Print("Added staged flag")
 		} else {

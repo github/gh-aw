@@ -68,7 +68,7 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 			panic(fmt.Sprintf("BUG: failed to marshal generated file render config: %v", err))
 		}
 		yaml.WriteString("      - name: Generate Safe Outputs Config\n")
-		fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", workflowData))
+		fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 		yaml.WriteString("        env:\n")
 		writeYAMLEnv(yaml, "          ", "GH_AW_FILE_ROOT", constants.GhAwRootDir)
 		writeYAMLEnv(yaml, "          ", "GH_AW_FILE_CONFIG", string(fileConfigJSON))
@@ -79,7 +79,7 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 		yaml.WriteString(generateGitHubScriptWithRequire("create_files.cjs"))
 	}
 
-	toolsMetaJSON, err := generateToolsMetaJSON(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache())
+	toolsMetaJSON, err := generateToolsMetaJSON(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache())
 	if err != nil {
 		return nil, fmt.Errorf("generating tools meta JSON: %w", err)
 	}
@@ -123,7 +123,7 @@ func generateSafeOutputsSetup(c *compilation, markdownPath string, yaml *strings
 		yaml.WriteString("            " + line + "\n")
 	}
 	writeStepEnvVars(yaml, toolsMetaEnvKeys, toolsMetaEnvValues)
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", workflowData))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString(generateGitHubScriptWithRequire("generate_safe_outputs_tools.cjs"))

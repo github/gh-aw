@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -31,7 +32,7 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
 		"        id: verify-gateway-admission\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_GET_TOKEN_URL: ${{ secrets.GH_AW_GATEWAY_GET_TOKEN_URL || vars.GH_AW_GATEWAY_GET_TOKEN_URL }}\n",
 		"          GH_AW_GATEWAY_OIDC_AUDIENCE: ${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}\n",
@@ -53,24 +54,28 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_admission.cjs"),
 	)
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
+	return jobs.AddJob(buildGatewayAdmissionJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 	permissions := tokenperms.NewContentsRead()
 	permissions.Set(PermissionIdToken, PermissionWrite)
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:           gatewayAdmissionJobName,
 		DisplayName:    "Verify gateway workflow version",
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		Steps:          steps,
-		setup:          setup.requirements,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",
 			"GITHUB_SERVER_URL": "${{ github.server_url }}",
 		},
-	})
+	}
 }

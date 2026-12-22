@@ -67,7 +67,7 @@ Update the tracker issue.
 				t.Fatalf("Expected configured operation %q, got %v", tc.value, operation)
 			}
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, data)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, data)
 			config := extractHandlerConfig(t, strings.Join(steps, ""))["update_issue"]
 			if tc.value == "" {
 				if _, exists := config["default_operation"]; exists {

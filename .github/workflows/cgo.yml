@@ -383,9 +383,12 @@ jobs:
         - name: B
           pattern: ^TestB
           shard: b
-        - name: C
-          pattern: ^TestC
-          shard: c
+        - name: Con
+          pattern: ^TestCon
+          shard: con
+        - name: C except Con
+          pattern: ^TestC($|[^o]|o$|o[^n])
+          shard: c-other
         - name: D
           pattern: ^TestD
           shard: d

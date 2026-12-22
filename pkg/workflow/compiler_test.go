@@ -616,8 +616,8 @@ func TestValidateWorkflowData(t *testing.T) {
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
 			compiler := newJobBuilderCompiler()
-			compiler.strictMode = tt.strictMode
-			err := compiler.validateWorkflowData(compiler.engineBinding, tt.workflowData, markdownPath)
+			compiler.settings.strictMode = tt.strictMode
+			err := compiler.validateWorkflowData(compiler.engines, tt.workflowData, markdownPath)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected validation to fail")
@@ -691,7 +691,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			run := compiler.testBuild(t, data, compiler.inputsFor(markdownPath))
 			require.NoError(t, run.populateWorkflowHashes(data, markdownPath))
 
-			yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{run.engineBinding, markdownPath}, lockFile, compiler.workflowOutput())
+			yamlContent, _, _, err := run.generateAndValidateYAML(data, jobInputs{run.engines, markdownPath}, lockFile, compiler.workflowOutput())
 			require.NoError(t, err)
 			assert.Contains(t, yamlContent, tt.title)
 			assert.Contains(t, yamlContent, "jobs:")
@@ -993,7 +993,7 @@ func TestReadLockFileFromHEAD_GitStates(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.gitRoot = ""
 
-		_, err := compiler.readLockFileFromHEAD(filepath.Join(os.TempDir(), "nonexistent.lock.yml"))
+		_, err := compiler.standaloneSteps().readLockFileFromHEAD(filepath.Join(os.TempDir(), "nonexistent.lock.yml"))
 		require.Error(t, err, "Missing git root should return an error")
 		require.ErrorContains(t, err, "git root not available", "Error should explain missing git root")
 	})
@@ -1015,7 +1015,7 @@ func TestReadLockFileFromHEAD_GitStates(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.gitRoot = repoDir
 
-		content, err := compiler.readLockFileFromHEAD(lockFile)
+		content, err := compiler.standaloneSteps().readLockFileFromHEAD(lockFile)
 		require.NoError(t, err, "Reading committed lock file from HEAD should succeed")
 		assert.Equal(t, committedContent, content, "HEAD content should be returned instead of working-tree content")
 	})
@@ -1035,7 +1035,7 @@ func TestReadLockFileFromHEAD_GitStates(t *testing.T) {
 		compiler.gitRoot = repoDir
 
 		lockFile := filepath.Join(repoDir, "workflow.lock.yml")
-		_, err := compiler.readLockFileFromHEAD(lockFile)
+		_, err := compiler.standaloneSteps().readLockFileFromHEAD(lockFile)
 		require.Error(t, err, "Reading a non-existent lock file from HEAD should fail")
 		require.ErrorContains(t, err, "not found in HEAD commit", "Error should indicate file is absent in HEAD")
 	})

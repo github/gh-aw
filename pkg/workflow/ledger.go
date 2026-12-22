@@ -16,7 +16,7 @@ import (
 const (
 	defaultLedgerName              = memory.DefaultLedgerName
 	maxLedgerSchemaBytes           = memory.MaxLedgerSchemaBytes
-	maxLedgerConfigBase64Bytes     = 96 * 1024
+	maxLedgerConfigBase64Bytes     = memory.MaxLedgerConfigBase64Bytes
 	ledgerProjectionRoot           = "/tmp/gh-aw/ledgers"
 	ledgerReplayPromptFile         = ledgerProjectionRoot + "/replay-prompt.txt"
 	ledgerTransactionsArtifactName = "gh-aw-ledger-transactions"
@@ -44,7 +44,7 @@ func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	return encodedBase64, nil
 }
 
-func (c *Compiler) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
+func (c *resolver) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
 	if !config.Enabled() {
 		return nil
 	}
@@ -155,4 +155,25 @@ func buildLedgerPromptSection(config *LedgerToolConfig) *PromptSection {
 		b.WriteString(" If a ledger has accumulated many small segments, you may use the ledger request compaction safe output to ask maintenance to consider compacting it; maintenance decides whether and how to compact.")
 	}
 	return &PromptSection{Content: b.String()}
+}
+
+// buildLedgerRequestCompactionHandlerConfig returns the handler configuration for
+// ledger_request_compaction, or nil when no ledger has compaction enabled.
+func buildLedgerRequestCompactionHandlerConfig(config *LedgerToolConfig) map[string]any {
+	if config == nil || !config.Enabled() {
+		return nil
+	}
+	ledgers := config.CompactionEnabledLedgers()
+	if len(ledgers) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(ledgers))
+	for _, ledger := range ledgers {
+		names = append(names, ledger.Name)
+	}
+	return map[string]any{
+		"max":      len(names),
+		"ledgers":  names,
+		"workflow": "agentics-maintenance.yml",
+	}
 }

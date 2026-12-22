@@ -144,7 +144,7 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 			if !slices.Contains(secrets, secret) {
 				return
 			}
-			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
+			condition, staged, enabled := c.settings.connectorCredentialMintCondition(data, config, secret, phase)
 			if enabled {
 				*target = append(*target, connectorRoute{alias, name, secret, condition, staged})
 			}

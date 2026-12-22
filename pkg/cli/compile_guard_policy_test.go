@@ -252,9 +252,9 @@ This workflow uses blocked-users and approval-labels.
 	// GH_AW_APPROVAL_LABELS_EXTRA at compile time, and parses the GH_AW_GITHUB_* fallback
 	// variables at runtime to produce proper JSON arrays.
 	assert.Contains(t, lockFileContent, `id: parse-guard-vars`, "Compiled lock file must include parse-guard-vars step")
-	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: spam-bot,compromised-user`, "Compiled lock file must include static blocked-users in step env")
+	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: "spam-bot,compromised-user"`, "Compiled lock file must include static blocked-users in step env")
 	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_VAR`, "Compiled lock file must include GH_AW_BLOCKED_USERS_VAR in step env")
-	assert.Contains(t, lockFileContent, `GH_AW_APPROVAL_LABELS_EXTRA: human-reviewed,safe-for-agent`, "Compiled lock file must include static approval-labels in step env")
+	assert.Contains(t, lockFileContent, `GH_AW_APPROVAL_LABELS_EXTRA: "human-reviewed,safe-for-agent"`, "Compiled lock file must include static approval-labels in step env")
 	assert.Contains(t, lockFileContent, `GH_AW_APPROVAL_LABELS_VAR`, "Compiled lock file must include GH_AW_APPROVAL_LABELS_VAR in step env")
 	assert.Contains(t, lockFileContent, `"blocked-users"`, "Compiled lock file must include blocked-users in the guard-policies allow-only block")
 	assert.Contains(t, lockFileContent, `steps.parse-guard-vars.outputs.blocked_users`, "Compiled lock file must reference blocked_users step output")
@@ -351,7 +351,7 @@ This workflow passes blocked-users as a comma-separated string.
 	// Static comma-separated values are passed to the parse step via GH_AW_BLOCKED_USERS_EXTRA
 	// at compile time; the step parses them at runtime into a JSON array.
 	assert.Contains(t, lockFileContent, `id: parse-guard-vars`, "Compiled lock file must include parse-guard-vars step")
-	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: spam-bot,compromised-user`, "Compiled lock file must include parsed static items in step env")
+	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: "spam-bot,compromised-user"`, "Compiled lock file must include parsed static items in step env")
 	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_VAR`, "Compiled lock file must include GH_AW_BLOCKED_USERS_VAR in step env")
 	assert.Contains(t, lockFileContent, `"blocked-users"`, "Compiled lock file must include blocked-users")
 	assert.Contains(t, lockFileContent, `steps.parse-guard-vars.outputs.blocked_users`, "Compiled lock file must reference blocked_users step output")
@@ -399,9 +399,9 @@ This workflow uses trusted-users alongside blocked-users.
 	lockFileContent := string(lockFileBytes)
 	// The parse-guard-vars step receives static trusted-users values via GH_AW_TRUSTED_USERS_EXTRA.
 	assert.Contains(t, lockFileContent, `id: parse-guard-vars`, "Compiled lock file must include parse-guard-vars step")
-	assert.Contains(t, lockFileContent, `GH_AW_TRUSTED_USERS_EXTRA: contractor-1,partner-dev`, "Compiled lock file must include static trusted-users in step env")
+	assert.Contains(t, lockFileContent, `GH_AW_TRUSTED_USERS_EXTRA: "contractor-1,partner-dev"`, "Compiled lock file must include static trusted-users in step env")
 	assert.Contains(t, lockFileContent, `GH_AW_TRUSTED_USERS_VAR`, "Compiled lock file must include GH_AW_TRUSTED_USERS_VAR in step env")
-	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: bad-actor`, "Compiled lock file must include static blocked-users in step env")
+	assert.Contains(t, lockFileContent, `GH_AW_BLOCKED_USERS_EXTRA: "bad-actor"`, "Compiled lock file must include static blocked-users in step env")
 	assert.Contains(t, lockFileContent, `"trusted-users"`, "Compiled lock file must include trusted-users in the guard-policies allow-only block")
 	assert.Contains(t, lockFileContent, `steps.parse-guard-vars.outputs.trusted_users`, "Compiled lock file must reference trusted_users step output")
 	assert.Contains(t, lockFileContent, `"blocked-users"`, "Compiled lock file must include blocked-users in the guard-policies allow-only block")
@@ -455,7 +455,7 @@ Read the triggering issue using issue_read and implement it.
 			lockBytes, err := os.ReadFile(filepath.Join(tmpDir, "trusted-bot.lock.yml"))
 			require.NoError(t, err)
 			lock := string(lockBytes)
-			assert.Contains(t, lock, `GH_AW_TRUSTED_USERS_EXTRA: github-actions[bot]`)
+			assert.Contains(t, lock, `GH_AW_TRUSTED_USERS_EXTRA: "github-actions[bot]"`)
 			assert.Contains(t, lock, `GH_AW_GUARD_TRUSTED_USERS: ${{ steps.parse-guard-vars.outputs.trusted_users }}`)
 			assert.Contains(t, lock, `"trusted-users": ${GH_AW_GUARD_TRUSTED_USERS}`)
 			assert.Contains(t, lock, `"min-integrity": "approved"`)

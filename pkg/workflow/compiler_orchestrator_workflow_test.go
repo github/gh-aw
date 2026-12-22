@@ -574,8 +574,8 @@ func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 
 	// CustomSteps should contain the main workflow steps
 	assert.NotEmpty(t, workflowData.Steps)
-	assert.Contains(t, workflowData.Steps, "Test step")
-	assert.Contains(t, workflowData.Steps, "echo 'test'")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "Test step")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "echo 'test'")
 }
 
 // TestProcessAndMergeSteps_WithImportedSteps tests step merging with imported steps
@@ -613,12 +613,12 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 
 	// CustomSteps should contain both imported and main steps
 	assert.NotEmpty(t, workflowData.Steps)
-	assert.Contains(t, workflowData.Steps, "Imported step")
-	assert.Contains(t, workflowData.Steps, "Main step")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "Imported step")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "Main step")
 
 	// Imported step should come before main step
-	importedIndex := strings.Index(workflowData.Steps, "Imported step")
-	mainIndex := strings.Index(workflowData.Steps, "Main step")
+	importedIndex := strings.Index(testSection(t, "steps", workflowData.Steps), "Imported step")
+	mainIndex := strings.Index(testSection(t, "steps", workflowData.Steps), "Main step")
 	assert.Less(t, importedIndex, mainIndex, "Imported steps should come before main steps")
 }
 
@@ -657,12 +657,12 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 
 	// CustomSteps should contain both copilot-setup and main steps
 	assert.NotEmpty(t, workflowData.Steps)
-	assert.Contains(t, workflowData.Steps, "Setup Copilot")
-	assert.Contains(t, workflowData.Steps, "Main step")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "Setup Copilot")
+	assert.Contains(t, testSection(t, "steps", workflowData.Steps), "Main step")
 
 	// Copilot setup should come before main step
-	setupIndex := strings.Index(workflowData.Steps, "Setup Copilot")
-	mainIndex := strings.Index(workflowData.Steps, "Main step")
+	setupIndex := strings.Index(testSection(t, "steps", workflowData.Steps), "Setup Copilot")
+	mainIndex := strings.Index(testSection(t, "steps", workflowData.Steps), "Main step")
 	assert.Less(t, setupIndex, mainIndex, "Copilot setup steps should come before main steps")
 }
 
@@ -704,8 +704,8 @@ func TestProcessAndMergePostSteps_WithPostSteps(t *testing.T) {
 	require.NoError(t, compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PostSteps)
-	assert.Contains(t, workflowData.PostSteps, "Cleanup")
-	assert.Contains(t, workflowData.PostSteps, "Upload logs")
+	assert.Contains(t, testSection(t, "steps", workflowData.PostSteps), "Cleanup")
+	assert.Contains(t, testSection(t, "steps", workflowData.PostSteps), "Upload logs")
 }
 
 // TestProcessAndMergePostSteps_WithImportedPostSteps tests that imported post-steps are appended
@@ -734,12 +734,12 @@ func TestProcessAndMergePostSteps_WithImportedPostSteps(t *testing.T) {
 
 	require.NoError(t, compiler.processAndMergePostSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
-	assert.Contains(t, workflowData.PostSteps, "Main post step")
-	assert.Contains(t, workflowData.PostSteps, "Imported post step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PostSteps), "Main post step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PostSteps), "Imported post step")
 
 	// Main workflow's post-steps should come before imported ones
-	mainIdx := strings.Index(workflowData.PostSteps, "Main post step")
-	importedIdx := strings.Index(workflowData.PostSteps, "Imported post step")
+	mainIdx := strings.Index(testSection(t, "steps", workflowData.PostSteps), "Main post step")
+	importedIdx := strings.Index(testSection(t, "steps", workflowData.PostSteps), "Imported post step")
 	assert.Less(t, mainIdx, importedIdx, "Main post-steps should come before imported ones")
 }
 
@@ -770,7 +770,7 @@ func TestProcessAndMergePreSteps_WithPreSteps(t *testing.T) {
 	require.NoError(t, compiler.processAndMergePreSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PreSteps)
-	assert.Contains(t, workflowData.PreSteps, "Mint token")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "Mint token")
 }
 
 // TestProcessAndMergePreSteps_WithImportedPreSteps tests that imported pre-steps are prepended
@@ -799,12 +799,12 @@ func TestProcessAndMergePreSteps_WithImportedPreSteps(t *testing.T) {
 
 	require.NoError(t, compiler.processAndMergePreSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
-	assert.Contains(t, workflowData.PreSteps, "Main pre step")
-	assert.Contains(t, workflowData.PreSteps, "Imported pre step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "Main pre step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreSteps), "Imported pre step")
 
 	// Imported pre-steps should come before the main workflow's pre-steps
-	importedIdx := strings.Index(workflowData.PreSteps, "Imported pre step")
-	mainIdx := strings.Index(workflowData.PreSteps, "Main pre step")
+	importedIdx := strings.Index(testSection(t, "steps", workflowData.PreSteps), "Imported pre step")
+	mainIdx := strings.Index(testSection(t, "steps", workflowData.PreSteps), "Main pre step")
 	assert.Less(t, importedIdx, mainIdx, "Imported pre-steps should come before main pre-steps")
 }
 
@@ -835,7 +835,7 @@ func TestProcessAndMergePreAgentSteps_WithPreAgentSteps(t *testing.T) {
 	require.NoError(t, compiler.processAndMergePreAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
 	assert.NotEmpty(t, workflowData.PreAgentSteps)
-	assert.Contains(t, workflowData.PreAgentSteps, "Prepare final context")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreAgentSteps), "Prepare final context")
 }
 
 // TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps tests that imported pre-agent-steps are prepended
@@ -864,11 +864,11 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 
 	require.NoError(t, compiler.processAndMergePreAgentSteps(stepBuildContext(frontmatter, workflowData, importsResult)))
 
-	assert.Contains(t, workflowData.PreAgentSteps, "Main pre-agent step")
-	assert.Contains(t, workflowData.PreAgentSteps, "Imported pre-agent step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreAgentSteps), "Main pre-agent step")
+	assert.Contains(t, testSection(t, "steps", workflowData.PreAgentSteps), "Imported pre-agent step")
 
-	importedIdx := strings.Index(workflowData.PreAgentSteps, "Imported pre-agent step")
-	mainIdx := strings.Index(workflowData.PreAgentSteps, "Main pre-agent step")
+	importedIdx := strings.Index(testSection(t, "steps", workflowData.PreAgentSteps), "Imported pre-agent step")
+	mainIdx := strings.Index(testSection(t, "steps", workflowData.PreAgentSteps), "Main pre-agent step")
 	assert.Less(t, importedIdx, mainIdx, "Imported pre-agent-steps should come before main pre-agent-steps")
 }
 

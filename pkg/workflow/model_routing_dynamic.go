@@ -64,7 +64,7 @@ func isModelRoutingDynamic(input engineInput) bool {
 // applyDynamicModelRouting lets an eligible main-agent model expression resolve
 // to a router value at run time. Ineligible workflows keep today's behavior, in
 // which a router value from an expression stops the run before the agent starts.
-func (c *Compiler) applyDynamicModelRouting(ctx *workflowBuildContext) {
+func (c *resolver) applyDynamicModelRouting(ctx *workflowBuildContext) {
 	if ctx == nil || ctx.workflowData == nil || !conditions.ContainsExpression(ctx.workflowData.Model) {
 		return
 	}

@@ -175,7 +175,7 @@ func TestTokenBrokerGitHubExperimentalWarning(t *testing.T) {
 			data, _, _ := compileGitHubBrokerTest(t, tc.fields)
 			compiler := NewCompiler()
 			var output strings.Builder
-			compiler.emitExperimentalFeatureWarningsTo(data, &output)
+			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
 
 			if tc.enabled {
 				assert.Contains(t, output.String(), warning)
@@ -361,7 +361,7 @@ func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
 
 	var warningOut strings.Builder
-	compiler.emitExperimentalFeatureWarningsTo(data, &warningOut)
+	compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &warningOut)
 	assert.Contains(t, warningOut.String(), "Using experimental feature: token-broker")
 }
 
@@ -418,7 +418,7 @@ func TestTokenBrokerGitHubImportOmittedFlagPreservesChoice(t *testing.T) {
 	assert.NotNil(t, result.CreateIssues)
 	assert.NotNil(t, result.UpdateIssues)
 	// Also exercise the single-config merger without the caller's accumulated raw keys.
-	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, compiler)
+	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, &compiler.resolver)
 	require.NoError(t, err)
 	assert.True(t, result.TokenBroker)
 }
@@ -450,7 +450,7 @@ func TestTokenBrokerGitHubStandaloneAssets(t *testing.T) {
 	assertToken := func(t *testing.T, data *WorkflowData, config GitHubScriptStepConfig, want string) {
 		t.Helper()
 		var steps []string
-		NewCompiler().addCustomActionGitHubToken(&steps, data, config)
+		addCustomActionGitHubToken(&steps, data, config)
 		assert.Contains(t, strings.Join(steps, ""), "token: "+want)
 	}
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{TokenBroker: true}}

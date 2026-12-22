@@ -295,7 +295,7 @@ Test workflow checking permission-workflows: write in GitHub App token.
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, stepsStr, "permission-workflows: write", "GitHub App token should include workflows write permission")
 }
 

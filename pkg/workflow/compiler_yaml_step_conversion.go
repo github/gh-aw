@@ -88,7 +88,7 @@ func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, err
 
 	// Post-process to move version comments outside of quoted uses values
 	// This handles cases like: uses: "slug@sha # v1"  ->  uses: slug@sha # v1
-	if _, hasUses := stepMap["uses"]; hasUses {
+	if _, hasUses := stepMap["uses"]; hasUses || stepMap["parallel"] != nil {
 		yamlStr = unquoteUsesWithComments(yamlStr)
 	}
 	// Inject zizmor ignore annotations before uses: lines from unverified creators.
@@ -117,13 +117,17 @@ func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, err
 func unquoteUsesWithComments(yamlStr string) string {
 	stepConversionLog.Printf("Post-processing YAML to unquote uses-with-comments: %d chars", len(yamlStr))
 	lines := strings.Split(yamlStr, "\n")
+	var blockScalarState yamlBlockScalarState
 	for i, line := range lines {
+		if blockScalarState.update(line) {
+			continue
+		}
 		// Look for uses: followed by a quoted string containing a # comment
 		// This handles various indentation levels and formats
 		trimmed := strings.TrimSpace(line)
 
 		// Check if line contains uses: with a quoted value
-		if !strings.Contains(trimmed, "uses: \"") {
+		if !strings.HasPrefix(strings.TrimPrefix(trimmed, "- "), "uses: \"") {
 			continue
 		}
 
@@ -162,14 +166,14 @@ func unquoteUsesWithComments(yamlStr string) string {
 }
 
 // renderStepFromMap renders a GitHub Actions step from a map to YAML
-func (c *compilerInputs) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
+func (c *compilation) renderStepFromMap(out *strings.Builder, step map[string]any, data *WorkflowData, indent string) {
 	// Before rendering, extract any ${{ ... }} expressions from the run: field into
 	// env: variables to prevent shell injection attacks.  A compiler warning is emitted
 	// for every expression that is moved so that authors know their script was changed.
 	if sanitized, warnings, changed := sanitizeRunStepExpressions(step); changed {
 		stepConversionLog.Printf("Sanitized run-step expressions: %d warning(s) emitted", len(warnings))
 		for _, w := range warnings {
-			c.emitCountedWarning(console.FormatWarningMessageStderr(w))
+			c.settings.emitCountedWarning(console.FormatWarningMessageStderr(w))
 		}
 		step = sanitized
 	}

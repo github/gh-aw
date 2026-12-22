@@ -18,7 +18,7 @@ var dispatchRepositoryValidationLog = logger.New("workflow:dispatch_repository_v
 var repoSlugPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+/[a-zA-Z0-9._-]+$`)
 
 // validateDispatchRepository validates that the dispatch_repository configuration is correct.
-func (c *compilerInputs) validateDispatchRepository(data *WorkflowData, workflowPath string) error {
+func (c *compilation) validateDispatchRepository(data *WorkflowData, workflowPath string) error {
 	dispatchRepositoryValidationLog.Print("Starting dispatch_repository validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.DispatchRepository == nil {
@@ -32,7 +32,7 @@ func (c *compilerInputs) validateDispatchRepository(data *WorkflowData, workflow
 		return errors.New("dispatch_repository: must specify at least one dispatch tool\n\nExample configuration in workflow frontmatter:\nsafe-outputs:\n  dispatch_repository:\n    trigger_ci:\n      description: Trigger CI in another repository\n      workflow: ci.yml\n      event_type: ci_trigger\n      repository: org/target-repo")
 	}
 
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(c.settings.failFast)
 
 	for toolKey, tool := range config.Tools {
 		dispatchRepositoryValidationLog.Printf("Validating dispatch_repository tool: %s", toolKey)

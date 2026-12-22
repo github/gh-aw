@@ -235,7 +235,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 	for _, mode := range []ActionMode{ActionModeRelease, ActionModeScript} {
 		t.Run(string(mode), func(t *testing.T) {
 			compiler := withTestJobs(newWebhookCompiler())
-			compiler.actionMode = mode
+			compiler.settings.actionMode = mode
 
 			data := &WorkflowData{
 				DisplayName: "configured",
@@ -247,18 +247,18 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 					GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 				},
 			}
-			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
+			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engines, compiler.jobManager, data))
 			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)
 			requireSetupParity(t, gate)
-			assert.NotContains(t, strings.Join(gate.Steps, ""), "mint-otlp-oidc-token")
-			assert.NotContains(t, strings.Join(gate.Steps, ""), "https://example.com/collector")
+			assert.NotContains(t, strings.Join(gate.stepFragments(), ""), "mint-otlp-oidc-token")
+			assert.NotContains(t, strings.Join(gate.stepFragments(), ""), "https://example.com/collector")
 			assert.NotContains(t, gate.Permissions.RenderToYAML(), "id-token")
 			if mode.IsScript() {
-				assert.Contains(t, strings.Join(gate.Steps, ""), "if: always()\n        run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
+				assert.Contains(t, strings.Join(gate.stepFragments(), ""), "if: always()\n        run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
 			} else {
-				assert.NotContains(t, strings.Join(gate.Steps, ""), "Clean Scripts")
+				assert.NotContains(t, strings.Join(gate.stepFragments(), ""), "Clean Scripts")
 			}
 		})
 	}

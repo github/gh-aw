@@ -496,7 +496,7 @@ engine: claude
 		if !strings.Contains(lockContentStr, "GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY: ${{ secrets.WORKFLOW_APP_PRIVATE_KEY }}") {
 			t.Error("Expected step-local env alias for private key in mint step guard")
 		}
-		if !strings.Contains(lockContentStr, "if: ${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}") {
+		if !strings.Contains(lockContentStr, "if: env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != ''") {
 			t.Error("Expected skip-if-match app token mint step to use env-based ignore-if-missing guard")
 		}
 		if !strings.Contains(lockContentStr, "github-token: ${{ steps.pre-activation-app-token.outputs.token || secrets.GITHUB_TOKEN }}") {

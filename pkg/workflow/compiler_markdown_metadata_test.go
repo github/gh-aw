@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -156,7 +156,7 @@ func TestCompilerEmbedsPiRuntimeImportSkillDescription(t *testing.T) {
 	const description = "description: Reviews a runtime import."
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "fragment.md"), []byte("## skill: `review`\n---\n"+description+"\n---\nReview.\n"), 0o600))
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
+	compiler.settings.markdownPath = filepath.Join(workflows, "workflow.md")
 	_, catalog := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{
 		Engine:   &EngineConfig{ID: "pi"},
 		Document: WorkflowDocument{RawMarkdown: "{{#runtime-import fragment.md}}\n"},
@@ -186,7 +186,7 @@ jobs:
 	generated, _, env := compileActivationMetadataWorkflow(t, content.String())
 	require.Contains(t, generated, "echo authored")
 	require.Contains(t, generated, "      - name: Write activation metadata chunk 1\n        shell: bash\n        run: |\n          printf ")
-	require.NoError(t, NewCompiler().validateExpressionSizes(generated))
+	require.NoError(t, NewCompiler().standaloneSteps().validateExpressionSizes(generated))
 	require.NotContains(t, env, "GH_AW_INFO_MARKDOWN_METADATA")
 	require.Equal(t, "${{ runner.temp }}/gh-aw-markdown-metadata.json", env["GH_AW_INFO_MARKDOWN_METADATA_FILE"])
 	payload := executeActivationMetadataChunks(t, generated, t.TempDir())
@@ -253,19 +253,18 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
 	job := &Job{
 		Name: "activation",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			"      - name: Setup\n        id: setup\n        run: echo setup\n",
 			header + "          ENGINE: copilot\n        run: echo info\n",
-		},
-		stepSlots: []jobStepSlot{{name: builtinPreStepsSlot, before: 1}, {name: activationRunInfoSlot, before: 1, envStart: len(header)}},
+		}, []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}, {Name: activationRunInfoSlot, Before: 1, EnvStart: len(header)}}...),
 	}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
-	require.NoError(t, job.insertStepsAtSlot(builtinPreStepsSlot, []string{authored}))
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, []string{authored}))
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
-	require.Equal(t, authored, job.Steps[1])
-	require.Contains(t, job.Steps[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
+	require.Equal(t, authored, job.stepFragments()[1])
+	require.Contains(t, job.stepFragments()[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
 }
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
@@ -276,10 +275,10 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: value}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
-	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
+	runInfo := job.stepFragments()[job.steps.Position(activationRunInfoSlot)]
 	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
 	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
-	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.Steps, ""), t.TempDir())
+	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.stepFragments(), ""), t.TempDir())
 	expected, err := json.Marshal(catalog)
 	require.NoError(t, err)
 	require.Equal(t, expected, payload)
@@ -310,7 +309,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nReview.\n", path)
 	require.NoError(t, err)
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
-	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engineBinding, path})
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engines, path})
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(file, []byte("---\nmodel: replacement\n---\nReview.\n"), 0o600))
@@ -322,7 +321,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 
 func TestCompilerMarkdownMetadataWithoutActivation(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = filepath.Join(t.TempDir(), "workflow.md")
+	compiler.settings.markdownPath = filepath.Join(t.TempDir(), "workflow.md")
 	const agent = "## agent: reader\n---\nmodel: small\n---\nRead.\n"
 	_, workflow := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{
 		Document: WorkflowDocument{RawMarkdown: agent},
@@ -350,7 +349,7 @@ func TestCompilerMarkdownMetadataReusesCatalogWithoutMutation(t *testing.T) {
 	compiler := NewCompiler()
 	var header strings.Builder
 	header.WriteString("# gh-aw-metadata: {\"agent_model\":\"small\"}\n")
-	require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{markdown: catalog}))
+	require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&header, data, headerInventory{markdown: catalog}))
 	require.Contains(t, header.String(), `"metadata_refs"`)
 	require.Equal(t, []lockmanifest.MarkdownMetadataRecord{record}, catalog.Records, "manifest references must not leak into activation metadata")
 }
@@ -364,7 +363,7 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "skills", "reader", "SKILL.md"), []byte("---\ndescription: Reads skill files\n---\nBody"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".github", "agents", "import.txt"), []byte("---\n{description: Imported text, tools: [Read]}\n---\nBody"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "guidance", "reader", "SKILL.md"), []byte("---\ndescription: Custom directory\n---\nBody"), 0o644))
-	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}})
+	c := withTestJobs(&Compiler{resolver: resolver{operation: operation{markdownPath: filepath.Join(root, ".github", "workflows", "main.md")}}})
 	c.compileState.compiledPromptMarkdown = []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"}
 	data := &WorkflowData{
 		Document: WorkflowDocument{RawMarkdown: "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody"},
@@ -521,7 +520,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github"), 0o755))
 	c := newJobBuilderCompiler()
-	c.markdownPath = filepath.Join(root, ".github", "workflows", "main.md")
+	c.settings.markdownPath = filepath.Join(root, ".github", "workflows", "main.md")
 	data := &WorkflowData{
 		DisplayName: "metadata",
 		WorkflowID:  "metadata",
@@ -566,7 +565,7 @@ func TestCompilerMarkdownMetadataScopesWorkflowConfiguration(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "main.md"), []byte(raw), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "unrelated.md"), []byte("---\nmodel: unrelated\n---\n"+strings.ReplaceAll(body, "small", "unrelated")), 0o644))
 	imported := "---\nmodels:\n  local: [openai/model]\nsteps:\n  - run: " + strings.Repeat("irrelevant ", 3000) + "\n---\n"
-	c := withTestJobs(&Compiler{compilerInputs: compilerInputs{markdownPath: filepath.Join(workflows, "main.md")}})
+	c := withTestJobs(&Compiler{resolver: resolver{operation: operation{markdownPath: filepath.Join(workflows, "main.md")}}})
 	c.compileState.compiledPromptMarkdown = []string{"{{#runtime-import .github/workflows/main.md}}"}
 	data := &WorkflowData{
 		Document: WorkflowDocument{

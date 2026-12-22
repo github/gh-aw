@@ -55,9 +55,21 @@ plugins:
 
 `pre-steps` and Agent Plugin checkout run in the same generated `agent` job, so plugin auth can use `${{ steps.<id>.outputs.<name> }}` (or `${{ env.<name> }}` when an action exports credentials through `$GITHUB_ENV`). `${{ needs.<job>.outputs.<name> }}` crosses a job boundary and may be unsuitable for masked credentials.
 
+## Strict mode for agent steps
+
+Strict mode checks `pre-steps`, `steps`, `pre-agent-steps`, `post-steps`, `jobs.agent.setup-steps`, and `jobs.agent.pre-steps` in the workflow and its imports. Outside strict mode, violations produce warnings.
+
+Pass user-defined secrets through step-level `env:` or action `with:` inputs, not directly in `run:`. Keep steps that bind secrets separate from writes to `$GITHUB_ENV`. Set `GH_TOKEN` for `gh` commands and pass `runner.tool_cache` through `env:` instead of interpolating it in a script.
+
+For Markdown workflows, preview changes with `gh aw fix` and use `gh aw fix --write` to save the new `env:` bindings. Edit imported YAML files such as `copilot-setup-steps.yml` by hand. In either format, separate writes to `$GITHUB_ENV` manually.
+
 ## Custom Steps (`steps:`)
 
 Add custom steps before agentic execution. If unspecified, a default checkout step is added automatically.
+
+Ordinary custom steps support GitHub Actions' [parallel step syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsbackground): `background: true` starts a `run:` or `uses:` step asynchronously, `wait:` waits for one or more step IDs, bare `wait-all:` waits for all active background steps, and `cancel:` stops one background step. A `parallel:` group runs its nested steps together and waits for them before continuing. Sandboxed run steps and steps that require integrity proxy routing must remain sequential.
+
+A step's `env:` can be a mapping or a whole expression such as `${{ fromJSON(inputs.environment) }}`. Steps that require compiler-injected environment variables, such as sandboxed run steps, require a mapping.
 
 ```yaml wrap
 steps:
@@ -167,6 +179,26 @@ Behavior and limitations:
 
 Define custom jobs that run before agentic execution. The agentic execution job waits for all custom jobs to complete. Custom jobs can share data with the agent through artifacts or job outputs.
 
+Custom jobs support `container` and named `services` using the GitHub Actions image shorthand or mapping forms. Container mappings support `image`, `credentials`, `env`, `ports`, `volumes`, and `options`; service mappings also support `entrypoint` and `command`. Unknown fields are rejected. Use secret references for registry credentials; `gh aw lint` flags literal credential values.
+
+```yaml
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3
+      credentials:
+        username: ${{ secrets.REGISTRY_USERNAME }}
+        password: ${{ secrets.REGISTRY_PASSWORD }}
+    services:
+      redis:
+        image: redis:7
+    steps:
+      - run: echo "Run integration checks"
+```
+
+Container and service values cannot reference untrusted contexts such as `github.event`, `inputs`, or step outputs. Secret references remain supported for registry credentials. Ordinary custom jobs also support `defaults.run` (`shell` and `working-directory`), `snapshot` (string or `image-name` mapping), `cancel-timeout-minutes`, and `cache-mode` (`read`, `write`, `write-only`, or `none`). The `artifact-metadata` permission is accepted in workflow-level and job-level `permissions`; it is not granted unless explicitly configured. These job settings are not applied to compiler-owned built-in jobs, which reject `container`, `services`, `defaults`, `snapshot`, `cancel-timeout-minutes`, and `cache-mode`. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
+
 To run a custom job after agentic execution, add `needs: [agent, detection]` (or `needs: detection` if agent outputs are not referenced directly). The compiler also recognizes transitive post-agent dependencies. When detection is enabled, every downstream custom job gets a direct detection dependency and a non-overridable success guard. Failed, cancelled, skipped, missing, or warn-mode flagged results block it, including reusable workflow calls and `if: always()` jobs. Custom jobs cannot run between agent and detection. Disabling detection removes this gate.
 
 For notifications that must run even when detection fails or flags warn-mode findings, mark a leaf custom job `detection-gate: status-only`:
@@ -206,14 +238,18 @@ jobs:
 | `needs` | Jobs that must complete before this job runs |
 | `runs-on` | Runner label — string, array, or object form |
 | `if` | Conditional expression to control job execution |
-| `permissions` | GitHub token permissions for this job |
+| `permissions` | GitHub token permissions for this job, including explicit `artifact-metadata` access |
 | `outputs` | Values exposed to downstream jobs |
 | `env` | Environment variables available to all steps |
 | `timeout-minutes` | Maximum job duration (GitHub Actions default: 360) |
+| `cancel-timeout-minutes` | Maximum time to wait for cancellation before forcefully terminating the job |
+| `cache-mode` | Cache access mode: `read`, `write`, `write-only`, or `none` |
 | `concurrency` | Concurrency group to prevent parallel runs |
 | `continue-on-error` | Allow the workflow to continue if this job fails |
+| `defaults.run` | Default `shell` and `working-directory` for run steps |
+| `snapshot` | Custom runner image to create or update after a successful job |
 | `container` | Docker container to run steps in |
-| `services` | Service containers (e.g. databases) |
+| `services` | Service containers, including image, credentials, ports, entrypoint, and command |
 | `setup-steps` | Run first on built-in jobs that allow them, before framework setup. Not allowed on `activation` or `pre_activation`. |
 | `pre-steps` | Run after framework setup on built-in jobs that have it, including admission on `activation` when enabled. In custom jobs, run before checkout and `steps`. |
 | `steps` | List of steps — supports complete GitHub Actions step specification |

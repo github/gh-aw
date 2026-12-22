@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -32,7 +33,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_APP_ID: ${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}\n",
 		"          GH_AW_GATEWAY_APP_BOT_ID: ${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}\n",
@@ -46,24 +47,28 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 		"          script: |\n",
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	return jobs.AddJob(&Job{
+	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
+	return &Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
-		Steps:          steps,
-		setup:          setup.requirements,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",
 			"GITHUB_SERVER_URL": "${{ github.server_url }}",
 			"GITHUB_EVENT_PATH": "${{ github.event_path }}",
 		},
-	})
+	}
 }
 
 // Apply after job augmentation and typed condition lowering so no author-defined

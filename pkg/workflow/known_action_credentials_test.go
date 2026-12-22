@@ -5,12 +5,14 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 )
@@ -112,6 +114,19 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 			},
 		},
 		{
+			name: "credential leaking action nested in parallel",
+			steps: []map[string]any{
+				{"parallel": []any{
+					map[string]any{"uses": "azure/login@v2"},
+					map[string]any{"uses": "docker/login-action@v3"},
+				}},
+			},
+			expected: map[string]struct{}{
+				"GH_AW_CLEAN_AZURE":  {},
+				"GH_AW_CLEAN_DOCKER": {},
+			},
+		},
+		{
 			name: "all known actions detected",
 			steps: []map[string]any{
 				{"uses": "google-github-actions/auth@v2"},
@@ -172,7 +187,7 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var steps []aw.ExecutionStep
 			for _, fields := range tt.steps {
-				steps = append(steps, aw.ExecutionStep{Fields: fields})
+				steps = slices.AppendSeq(steps, (aw.ExecutionStep{Fields: fields}).WithParallel())
 			}
 			result, err := DetectKnownCredentialLeakingActions(steps, nil)
 			require.NoError(t, err)
@@ -212,7 +227,7 @@ func TestDetectKnownCredentialLeakingActionsFromYAML(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := WorkflowData{Steps: tt.yaml}
+			data := WorkflowData{Steps: testSteps(t, tt.yaml)}
 			steps, err := data.BeforeAgentSteps()
 			require.NoError(t, err)
 			result, err := DetectKnownCredentialLeakingActions(steps, nil)
@@ -288,8 +303,8 @@ Test.
 
 func TestKnownActionStepScope(t *testing.T) {
 	data := WorkflowData{
-		Steps:     "steps:\n  - parallel:\n      - uses: Azure/Login@v2",
-		PostSteps: "post-steps:\n  - uses: docker/login-action@v3",
+		Steps:     testSteps(t, "steps:\n  - parallel:\n      - uses: Azure/Login@v2"),
+		PostSteps: testSteps(t, "post-steps:\n  - uses: docker/login-action@v3"),
 		Jobs:      map[string]any{"activation": map[string]any{"pre-steps": []any{map[string]any{"uses": "google-github-actions/auth@v2"}}}},
 	}
 	steps, err := data.BeforeAgentSteps()
@@ -297,11 +312,36 @@ func TestKnownActionStepScope(t *testing.T) {
 	result, err := DetectKnownCredentialLeakingActions(steps, nil)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, result)
-	for _, text := range []string{"pre-steps: [", "steps: []", "pre-steps: [bad]"} {
-		data.PreSteps = text
-		_, err := data.BeforeAgentSteps()
-		require.ErrorContains(t, err, "pre-steps")
+	data.PreSteps = stepList{{"parallel": []any{"bad"}}}
+	_, err = data.BeforeAgentSteps()
+	require.ErrorContains(t, err, "pre-steps[0].parallel")
+
+}
+
+func TestKnownActionParallelPreAgentSections(t *testing.T) {
+	group := func(action string) map[string]any {
+		return map[string]any{"parallel": []any{map[string]any{"uses": action}}}
 	}
+	data := WorkflowData{
+		Jobs: map[string]any{"agent": map[string]any{
+			"setup-steps": []any{group("acme/login@v2")},
+			"pre-steps":   []any{group("google-github-actions/auth@v2")},
+		}},
+		PreSteps:      testSteps(t, "pre-steps:\n  - parallel:\n      - uses: docker/login-action@v3\n"),
+		Steps:         testSteps(t, "steps:\n  - parallel:\n      - uses: aws-actions/configure-aws-credentials@v4\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - parallel:\n      - uses: actions/checkout@v4\n        with:\n          ssh-key: example\n"),
+	}
+	steps, err := data.BeforeAgentSteps()
+	require.NoError(t, err)
+	pins := &actionpins.PinContext{Mappings: map[string]string{
+		"acme/login@v2": "azure/login@0123456789012345678901234567890123456789",
+	}}
+	result, err := DetectKnownCredentialLeakingActions(steps, pins)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]struct{}{
+		"GH_AW_CLEAN_AZURE": {}, "GH_AW_CLEAN_GCP": {}, "GH_AW_CLEAN_DOCKER": {},
+		"GH_AW_CLEAN_AWS": {}, "GH_AW_CLEAN_SSH": {},
+	}, result)
 }
 
 // TestGenerateCredentialsCleanerStep verifies the merged credentials cleaner step generation.
@@ -309,7 +349,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("no known actions - only git credentials script, no env block", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(nil)
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(nil)
 		require.NotNil(t, steps, "expected non-nil steps")
 
 		content := strings.Join(steps, "")
@@ -322,7 +362,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("empty map - same as nil", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{})
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{})
 		require.NotNil(t, steps, "expected non-nil steps")
 
 		content := strings.Join(steps, "")
@@ -331,7 +371,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("generates merged step for single known action", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_AWS": {},
 		})
 		require.NotNil(t, steps, "expected non-nil steps")
@@ -347,7 +387,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("generates merged step for multiple known actions", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_GCP":    {},
 			"GH_AW_CLEAN_DOCKER": {},
 		})
@@ -360,7 +400,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("env vars are in deterministic order", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_SSH":    {},
 			"GH_AW_CLEAN_GCP":    {},
 			"GH_AW_CLEAN_DOCKER": {},
@@ -384,7 +424,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("proper YAML indentation for job step level", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_GCP": {},
 		})
 		require.NotNil(t, steps, "expected non-nil steps")

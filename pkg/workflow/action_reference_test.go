@@ -102,7 +102,7 @@ func TestConvertToRemoteActionRef(t *testing.T) {
 				}
 			}
 
-			ref := compiler.convertToRemoteActionRef(tt.localPath, data)
+			ref := compiler.standaloneSteps().convertToRemoteActionRef(tt.localPath, data)
 
 			if tt.shouldBeEmpty {
 				assert.Empty(t, ref, "should return empty string for invalid/dev version")
@@ -180,7 +180,7 @@ func TestResolveActionReference(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler(WithVersion(tt.version))
-			compiler.actionMode = tt.actionMode
+			compiler.settings.actionMode = tt.actionMode
 
 			data := &WorkflowData{}
 			if tt.actionTag != "" {
@@ -195,6 +195,17 @@ func TestResolveActionReference(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGeneratedActionReferenceKeepsSourceLabel(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	const ref = "github/gh-aw-actions/create-issue@" + sha
+	data := &WorkflowData{}
+	data.WorkflowPolicy.Features = map[string]any{"action-tag": sha}
+	data.Document.ActionPinSourceVersions = map[string]string{ref: "v1.2.3"}
+	c := newJobBuilderCompiler()
+	c.settings.gitRoot = t.TempDir()
+	assert.Equal(t, ref+" # v1.2.3", c.resolveActionReference("./actions/create-issue", data))
 }
 
 func TestCompilerActionTag(t *testing.T) {
@@ -248,9 +259,9 @@ func TestCompilerActionTag(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler(WithVersion(tt.version))
-			compiler.actionMode = ActionModeRelease
+			compiler.settings.actionMode = ActionModeRelease
 			if tt.compilerActionTag != "" {
-				compiler.actionTag = tt.compilerActionTag
+				compiler.settings.actionTag = tt.compilerActionTag
 			}
 
 			data := &WorkflowData{}

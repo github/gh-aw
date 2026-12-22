@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
@@ -20,18 +21,35 @@ const (
 )
 
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
-func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInput) []string {
+type evalsEvidence struct {
+	prefix                 string
+	secrets                []string
+	judge                  bool
+	pr                     conditions.ConditionNode
+	workflowID, generation string
+}
+
+func (c *compilation) evalsEvidence(data *WorkflowData, input DecisionsInput) evalsEvidence {
+	e := evalsEvidence{prefix: artifactPrefixExprForDownstreamJob(data), secrets: collectEvalsSecretReferences(data, input.Model()), judge: c.adaptiveRoutingActive(data)}
+	if e.judge {
+		e.pr = adaptiveRoutingPullRequestDownstreamCondition(data)
+		e.workflowID, e.generation = data.WorkflowID, routingGenerationHash(data)
+	}
+	return e
+}
+
+func buildEvalsJobSteps(refs actionrefs.References, evidence evalsEvidence, input DecisionsInput) []string {
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
-	judge := c.adaptiveRoutingActive(data)
+	judge := evidence.judge
 	hasWorkflowEvals := len(input.Questions()) > 0
 	var workflowGate, judgeGate string
 	if judge && hasWorkflowEvals {
 		workflowGate = RenderCondition(evalsAgentSucceeded())
-		if pr := adaptiveRoutingPullRequestDownstreamCondition(data); pr != nil {
+		if pr := evidence.pr; pr != nil {
 			judgeGate = RenderCondition(pr)
 		}
 	}
-	scriptPin := c.getCachedActionPin("actions/github-script", data)
+	scriptPin := refs.Pin("actions/github-script")
 	if hasWorkflowEvals {
 		steps = append(steps, buildPrepareEvalsFilesStep(workflowGate)...)
 	}
@@ -43,11 +61,11 @@ func (c *compilation) buildEvalsJobSteps(data *WorkflowData, input DecisionsInpu
 		steps = append(steps, buildParseEvalsResultsStep(scriptPin, input, workflowGate)...)
 	}
 	if judge {
-		steps = append(steps, buildRoutingJudgeStep(scriptPin, input, data, judgeGate)...)
+		steps = append(steps, buildRoutingJudgeStep(scriptPin, input, evidence, judgeGate)...)
 	}
-	steps = append(steps, c.buildRedactEvalsSecretsStep(data, input.Model())...)
-	steps = append(steps, c.buildRenderEvalsSummaryStep(data)...)
-	return append(steps, c.buildUploadEvalsArtifactStep(data)...)
+	steps = append(steps, buildRedactEvalsSecretsStep(refs, evidence.secrets)...)
+	steps = append(steps, buildRenderEvalsSummaryStep(refs)...)
+	return append(steps, buildUploadEvalsArtifactStep(refs, evidence.prefix)...)
 }
 
 func evalsStepHeader(name, gate string) string {
@@ -71,7 +89,7 @@ type DecisionsInput = agentrun.DecisionsInput
 
 const decisionsGitHubToken = "${{ github.token }}"
 
-func (c *compilerInputs) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
+func (c *compilation) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 	if tokenBrokerRequestEnabled(data) {
 		key = tokenBrokerCopilotRequestOutput
@@ -113,7 +131,7 @@ func appendEvalsDecisionEnvLines(steps []string, input DecisionsInput, extra ...
 	return appendEvalsModelEnvLines(append(steps, extra...), input.Model())
 }
 
-func buildRoutingJudgeStep(scriptPin string, input DecisionsInput, data *WorkflowData, gate string) []string {
+func buildRoutingJudgeStep(scriptPin string, input DecisionsInput, evidence evalsEvidence, gate string) []string {
 	steps := []string{
 		evalsStepHeader("Ask the routing judge", gate),
 		"        id: routing_judge\n",
@@ -123,8 +141,8 @@ func buildRoutingJudgeStep(scriptPin string, input DecisionsInput, data *Workflo
 	}
 	steps = appendEvalsDecisionEnvLines(steps, input)
 	return append(steps,
-		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
-		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data)),
+		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", evidence.workflowID),
+		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", evidence.generation),
 		"          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}\n",
 		"          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n",
 		"        with:\n",
@@ -160,14 +178,14 @@ func buildParseEvalsResultsStep(scriptPin string, input DecisionsInput, gate str
 	return steps
 }
 
-func (c *compilation) buildRedactEvalsSecretsStep(data *WorkflowData, model string) []string {
+func buildRedactEvalsSecretsStep(pins actionrefs.References, refs []string) []string {
 	steps := []string{
 		"      - name: Redact secrets in evals results\n",
 		"        id: redact_evals_results\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", pins.Pin("actions/github-script")),
 	}
-	refs := collectEvalsSecretReferences(data, model)
+
 	if len(refs) > 0 {
 		steps = append(steps, "        env:\n")
 		escaped := make([]string, 0, len(refs))
@@ -190,12 +208,12 @@ func (c *compilation) buildRedactEvalsSecretsStep(data *WorkflowData, model stri
 	)
 }
 
-func (c *compilation) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
+func buildRenderEvalsSummaryStep(refs actionrefs.References) []string {
 	return []string{
 		"      - name: Render evals results to step summary\n",
 		"        if: always() && steps.redact_evals_results.outcome == 'success'\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
@@ -205,14 +223,14 @@ func (c *compilation) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
 	}
 }
 
-func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
-	name := artifactPrefixExprForDownstreamJob(data) + constants.EvalsArtifactName.String()
+func buildUploadEvalsArtifactStep(refs actionrefs.References, prefix string) []string {
+	name := prefix + constants.EvalsArtifactName.String()
 	steps := []string{
 		"      - name: Parse evals token usage for step summary\n",
 		"        id: parse_evals_token_usage\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
@@ -223,7 +241,7 @@ func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string 
 	return append(steps,
 		"      - name: Upload evals results\n",
 		"        if: always() && steps.redact_evals_results.outcome == 'success'\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/upload-artifact")),
 		"        with:\n",
 		"          name: "+name+"\n",
 		"          path: |\n",
@@ -234,7 +252,7 @@ func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string 
 		"          if-no-files-found: ignore\n",
 		"      - name: Upload evals accounting after failure\n",
 		"        if: always() && steps.redact_evals_results.outcome != 'success'\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/upload-artifact")),
 		"        with:\n",
 		"          name: "+name+"\n",
 		"          path: |\n",
@@ -244,7 +262,7 @@ func (c *compilation) buildUploadEvalsArtifactStep(data *WorkflowData) []string 
 	)
 }
 
-func (c *compilerInputs) resolveEvalsExecutionModel(data *WorkflowData) string {
+func (c *compilation) resolveEvalsExecutionModel(data *WorkflowData) string {
 	if data.Evals.Model != "" {
 		return data.Evals.Model
 	}

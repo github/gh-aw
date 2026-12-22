@@ -8,13 +8,12 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/checkoutpolicy"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/goccy/go-yaml"
 )
 
 var checkoutRefWarningLog = logger.New("workflow:checkout_ref_warning")
 
 // warnCheckoutRefWithSteps flags potentially untrusted code running before the sandbox.
-func (c *compilerInputs) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath string) {
 	if !hasCheckoutRefWarningHostSteps(data) {
 		checkoutRefWarningLog.Print("No host steps or pre-agent-steps; skipping checkout ref warning check")
 		return
@@ -39,31 +38,21 @@ func (c *compilerInputs) warnCheckoutRefWithSteps(data *WorkflowData, markdownPa
 			checkoutStepName(entry.Target),
 			entry.Ref,
 		)
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 		return
 	}
 }
 
 func hasCheckoutRefWarningHostSteps(data *WorkflowData) bool {
-	return hasCheckoutRefWarningSteps(data.Steps, "steps") ||
-		hasCheckoutRefWarningSteps(data.PreAgentSteps, "pre-agent-steps")
-}
-
-func hasCheckoutRefWarningSteps(sectionYAML, sectionName string) bool {
-	if strings.TrimSpace(sectionYAML) == "" {
-		return false
+	// Earlier hooks precede checkout; post-steps run after the agent.
+	for _, section := range data.AgentStepSections() {
+		if section.Path == "steps" || section.Path == "pre-agent-steps" {
+			if len(section.Steps) > 0 {
+				return true
+			}
+		}
 	}
-	var section map[string]any
-	if err := yaml.Unmarshal([]byte(sectionYAML), &section); err != nil {
-		checkoutRefWarningLog.Printf("Failed to parse %s YAML, treating as present: %v", sectionName, err)
-		return true
-	}
-	value, ok := section[sectionName]
-	if !ok || value == nil {
-		return false
-	}
-	steps, ok := value.([]any)
-	return !ok || len(steps) > 0
+	return false
 }
 
 func checkoutRefMayBeUntrusted(repository, ref string) bool {

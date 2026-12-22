@@ -21,8 +21,8 @@ func writeFormattedYAML(yaml *strings.Builder, format string, args ...any) {
 	yaml.WriteString(formatted)
 }
 
-func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
-	if c.split || !c.ghesArtifactCompat || data == nil {
+func (c *compilation) executingWorkflowContext(data *WorkflowData) string {
+	if c.settings.split || !c.settings.ghesArtifactCompat || data == nil {
 		return "job"
 	}
 	var parsed map[string]any
@@ -62,17 +62,39 @@ func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
 	return "github"
 }
 
-func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
-	c.generatePreStepsSection(yaml, data.PreSteps, data)
+func renderStepSection(name string, steps stepList) (string, error) {
+	if len(steps) == 0 {
+		return "", nil
+	}
+	out, err := yaml.Marshal(map[string]any{name: steps})
+	if err != nil {
+		return "", fmt.Errorf("writing %s: %w", name, err)
+	}
+	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (c *compilerInputs) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
-	writeStepsSection(yaml, preSteps)
-	writeStepsSection(yaml, generatedPreSteps(data))
+func withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string, steps stepList, rewritten bool) stepList {
+	if data.SandboxedInstallSection != name {
+		return steps
+	}
+	if rewritten || sectionStepsChanged(data, name, steps) {
+		return append(stepList{agentStepFields(sandboxedRunInstaller(data))}, steps...)
+	}
+	agentSteps{sandboxedRunAWFInstallStep(data)}.writeTo(out)
+	return steps
 }
 
-func (c *compilerInputs) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PostSteps)
+func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+	steps = withSandboxedInstall(out, data, name, steps, false)
+	text, err := renderStepSection(name, steps)
+	if err != nil {
+		return err
+	}
+	writeStepsSection(out, text)
+	if name == "pre-steps" {
+		writeStepsSection(out, generatedPreSteps(data))
+	}
+	return nil
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,
@@ -226,8 +248,8 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_AGENT_VERSION: \"%s\"\n", agentVersion)
 	// CLI version only for released builds
-	if c.release {
-		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.version)
+	if c.settings.release {
+		writeFormattedYAML(yaml, "          GH_AW_INFO_CLI_VERSION: \"%s\"\n", c.settings.version)
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_WORKFLOW_NAME: %q\n", data.DisplayName)
 	workflowContext := c.executingWorkflowContext(data)
@@ -236,7 +258,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	writeFormattedYAML(yaml, "          GH_AW_INFO_EXPERIMENTAL: \"%t\"\n", engine.IsExperimental())
 	writeFormattedYAML(yaml, "          GH_AW_INFO_SUPPORTS_TOOLS_ALLOWLIST: \"%t\"\n", engine.GetCapabilities().ToolsAllowlist)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_STAGED: \"%s\"\n", stagedValue)
-	if c.dryRun {
+	if c.settings.dryRun {
 		yaml.WriteString("          GH_AW_INFO_DRY_RUN: \"true\"\n")
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ALLOWED_DOMAINS: '%s'\n", domainsJSON)
@@ -248,14 +270,14 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	if harness := copilotEngineHarness(engineID, data); harness != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_HARNESS: \"%s\"\n", harness)
 	}
-	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.actionCache); modelConfigJSON != "" {
+	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.settings.actionCache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
 		if isModelRoutingDynamic(data) {
 			// The activation job records the routing mode its decision step chose.
-			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.actionCache)
+			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.settings.actionCache)
 		} else if isModelRoutingRuntimeGuarded(data) {
 			// The activation job records routing only when it applies to this run.
-			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.actionCache)
+			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.settings.actionCache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,
 				strings.ReplaceAll(modelConfigJSON, "'", "''"), strings.ReplaceAll(plainModelConfigJSON, "'", "''"))
 		}
@@ -283,7 +305,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
-	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.workflowStrict(data))
+	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.settings.workflowStrict(data))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
 	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Prompt.InlinedImports {
@@ -328,8 +350,8 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeSubagentModelDeclarations(yaml, data, engineID, true, c.settings.actionCache)
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
@@ -447,7 +469,7 @@ func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
 	yaml.WriteString("        if: " + condition + "\n")
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 
 	// Add environment variables for JSONL validation
 	yaml.WriteString("        env:\n")

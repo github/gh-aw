@@ -15,7 +15,7 @@ import (
 
 func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -34,7 +34,7 @@ func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "Upgrade gh CLI for frontmatter skills", "expected gh upgrade step in activation job")
 	assert.Contains(t, steps, "ensure_gh_cli_min_version.sh", "expected gh upgrade step to delegate to ensure_gh_cli_min_version.sh")
 	assert.Contains(t, steps, "Install frontmatter skill: githubnext/skills", "expected first frontmatter skill install step in activation job")
@@ -58,7 +58,7 @@ func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 
 func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	engine, err := compiler.engineRegistry.GetEngine("copilot")
+	engine, err := compiler.engines.engineRegistry.GetEngine("copilot")
 	require.NoError(t, err)
 	for _, data := range []*WorkflowData{
 		{Skills: testSkills("skills/review")},
@@ -71,7 +71,7 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 
 func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 	data := &WorkflowData{
 		DisplayName:    "inline-skills-workflow",
 		Triggers:       TriggerSummary{YAML: "\"on\":\n  workflow_dispatch:"},
@@ -81,14 +81,14 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	job, _, err := compiler.buildActivationJob(data, false, "", "inline-skills.lock.yml")
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "name: Inventory installed skills\n        if: (success() || failure()) && steps.setup.outcome == 'success'\n")
 	assert.Contains(t, steps, "/tmp/gh-aw/skill_inventory.json")
 }
 
 func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -114,7 +114,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "GH_TOKEN: ${{ secrets.SKILL_PAT }}", "expected first skill install step to use per-skill github-token")
 	assert.Contains(t, steps, "GH_AW_INFO_ENGINE_ID: \"copilot\"", "expected AI fallback engine id env var for gh skill agent mapping")
 	assert.Contains(t, steps, "GH_AW_GH_SKILL_AGENT_NAME: \"github-copilot\"", "expected gh skill agent env var for copilot fallback")
@@ -125,7 +125,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 
 func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -138,7 +138,7 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "GH_AW_INFO_ENGINE_ID: \"copilot\"", "expected default engine id env var for frontmatter skill installs")
 	assert.Contains(t, steps, "GH_AW_GH_SKILL_AGENT_NAME: \"github-copilot\"", "expected default gh skill agent env var for frontmatter skill installs")
 	assert.Contains(t, steps, "GH_AW_SKILL_DIR: \".github/skills\"", "expected default engine skill directory env var")
@@ -146,7 +146,7 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 
 func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -160,14 +160,14 @@ func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "/tmp/gh-aw/.claude/skills", "expected activation artifact upload to include the legacy ai engine skill directory")
 	assert.NotContains(t, steps, "/tmp/gh-aw/.github/skills", "expected legacy ai workflows to avoid the default copilot skill directory")
 }
 
 func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "skills-workflow",
@@ -190,7 +190,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(
 		t,
 		steps,
@@ -201,7 +201,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 
 func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "no-skills-workflow",
@@ -214,7 +214,7 @@ func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.NotContains(t, steps, "Upgrade gh CLI for frontmatter skills", "expected no gh upgrade step without frontmatter skills")
 	assert.NotContains(t, steps, "Install frontmatter skill", "expected no skill install step without frontmatter skills")
 }

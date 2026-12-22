@@ -263,7 +263,9 @@ A combined job would hold write permissions while running threat detection, defe
 
 All GitHub Actions are pinned to commit SHAs (e.g., `actions/checkout@b4ffde6...11 # v6`) to defend against supply chain attacks — tags can be moved, SHAs cannot. Resolution order is cache (`.github/aw/actions-lock.json`) → GitHub API → embedded pins.
 
-For actions that gh-aw adds to a compiled workflow, it uses the newest version in the cache when that is newer than the version bundled with gh-aw, and the bundled version otherwise. Every step that uses the action gets the same version. Run `gh aw upgrade` to refresh the cache.
+For actions that gh-aw adds by default, it uses the newest cached version if it is newer than the bundled version. Otherwise it uses the bundled version. In either case, it looks for the commit in the cache first. Run `gh aw upgrade` to refresh the cache, then recompile to update generated maintenance, auto-update and work queue workflows too.
+
+Each compile uses the same starting cache for all generated steps. Versions added by authored steps during compilation become available to generated steps on the next compile. The gh-aw setup actions still follow the installed version or configured tag. Enterprise Server artifact compatibility, private-key App token pins and repository pin mappings still apply.
 
 ### The actions-lock.json Cache
 
@@ -373,8 +375,8 @@ The optional `--actionlint`, `--zizmor`, `--poutine`, `--syft`, `--grype`, and
 compatible local scanner binaries resolved from `PATH`, set
 `GH_AW_TRUST_LOCAL_SCANNERS=true` in the environment running `gh aw compile`.
 Local binaries must meet the pinned Docker image versions (actionlint ≥ 1.7.12,
-zizmor ≥ 1.33.1, poutine ≥ 1.1.6, syft ≥ 1.57.2, grype ≥ 0.122.1, grant ≥
-0.8.0); missing, older, or unrecognized versions fall back to Docker. On Windows,
+zizmor ≥ 1.33.1, poutine ≥ 1.1.7, syft ≥ 1.58.0, grype ≥ 0.124.0, grant ≥
+0.8.1); missing, older, or unrecognized versions fall back to Docker. On Windows,
 executable `.exe` binaries on `PATH` are supported when local scanners are enabled.
 Local container scanners pull images directly from their registries and apply the
 same repository policies. Local actionlint uses shellcheck and pyflakes from `PATH`

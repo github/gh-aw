@@ -163,9 +163,9 @@ func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 		}},
 	}
 
-	engineID := compiler.getThreatDetectionEngineID(data)
+	engineID := compiler.engines.getThreatDetectionEngineID(data)
 	require.Equal(t, "codex", engineID)
-	require.NoError(t, compiler.validateBundledDetectionEngine(data))
+	require.NoError(t, compiler.engines.validateBundledDetectionEngine(data))
 	config := resolveExternalDetectorEngineConfig(data, engineID)
 	require.Equal(t, "codex", config.ID)
 	require.Equal(t, "0.105.0", config.Version)
@@ -206,7 +206,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 	}
 
 	compiler := newJobBuilderCompiler()
-	engineID := compiler.getThreatDetectionEngineID(data)
+	engineID := compiler.engines.getThreatDetectionEngineID(data)
 	if engineID != "codex" {
 		t.Fatalf("expected Pi/OpenAI to use Codex detection, got %q", engineID)
 	}
@@ -425,7 +425,7 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "pi"},
 			}},
 		}
-		require.ErrorContains(t, compiler.validateBundledDetectionEngine(data), `"pi" cannot replace main engine "copilot"`)
+		require.ErrorContains(t, compiler.engines.validateBundledDetectionEngine(data), `"pi" cannot replace main engine "copilot"`)
 	})
 
 	t.Run("Pi main workflow with explicit Copilot detection engine does not strip model", func(t *testing.T) {

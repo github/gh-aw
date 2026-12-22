@@ -84,7 +84,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 				Tools: NewTools(map[string]any{
 					"github": map[string]any{"toolsets": []string{"default"}},
 				}),
-				Steps: "steps:\n  - name: Fetch data\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch data\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: false,
 			desc:     "no guard policy (auto-lockdown only) should not trigger proxy",
@@ -110,7 +110,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"integrity-proxy": false,
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: false,
 			desc:     "integrity-proxy: false → proxy not triggered even when guard policy and GH_TOKEN present",
@@ -123,7 +123,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"min-integrity": "approved",
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: true,
 			desc:     "guard policy + custom steps with GH_TOKEN should trigger proxy by default (no feature flag needed)",
@@ -137,7 +137,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"integrity-proxy": true,
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: true,
 			desc:     "integrity-proxy: true explicitly set should trigger proxy",
@@ -157,7 +157,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"allowed-repos": []string{"owner/repo"},
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch PRs\n    env:\n      GH_TOKEN: ${{ secrets.MY_TOKEN }}\n    run: gh pr list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch PRs\n    env:\n      GH_TOKEN: ${{ secrets.MY_TOKEN }}\n    run: gh pr list"),
 			},
 			expected: true,
 			desc:     "allowed-repos + min-integrity + GH_TOKEN custom steps should trigger proxy by default",
@@ -166,7 +166,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var customSteps string
+			var customSteps stepList
 			if tt.data != nil {
 				customSteps = tt.data.Steps
 			}
@@ -196,14 +196,14 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "custom steps without GH_TOKEN",
 			data: &WorkflowData{
-				Steps: "steps:\n  - name: Build\n    run: make build\n",
+				Steps: testSteps(t, "steps:\n  - name: Build\n    run: make build\n"),
 			},
 			expected: false,
 		},
 		{
 			name: "custom steps with GH_TOKEN",
 			data: &WorkflowData{
-				Steps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list\n",
+				Steps: testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list\n"),
 			},
 			expected: true,
 		},
@@ -231,7 +231,7 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var customSteps string
+			var customSteps stepList
 			if tt.data != nil {
 				customSteps = tt.data.Steps
 			}
@@ -410,7 +410,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data, data.Steps)
@@ -437,7 +437,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 					"min-integrity": "approved",
 				},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
 		ensureDefaultMCPGatewayConfig(data)
@@ -471,7 +471,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			}),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
 	})
 
@@ -481,10 +481,10 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
-		c.generateStopDIFCProxyStep(&yaml, data, data.Steps)
+		c.standaloneSteps().generateStopDIFCProxyStep(&yaml, data, data.Steps)
 
 		result := yaml.String()
 		require.NotEmpty(t, result, "should generate proxy stop step")
@@ -510,7 +510,7 @@ func TestDIFCProxyLogPaths(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			}),
-			Steps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps: testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 		}
 		paths := difcProxyLogPaths(data)
 		require.Len(t, paths, 2, "should return include path and exclusion path")
@@ -587,11 +587,11 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 		"custom step should have GH_HOST in step-level env")
 	assert.Contains(t, result, "GH_REPO: ${{ github.repository }}",
 		"custom step should have GH_REPO in step-level env")
-	assert.Contains(t, result, "GITHUB_API_URL: https://localhost:18443/api/v3",
+	assert.Contains(t, result, `GITHUB_API_URL: "https://localhost:18443/api/v3"`,
 		"custom step should have GITHUB_API_URL in step-level env")
-	assert.Contains(t, result, "GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql",
+	assert.Contains(t, result, `GITHUB_GRAPHQL_URL: "https://localhost:18443/api/graphql"`,
 		"custom step should have GITHUB_GRAPHQL_URL in step-level env")
-	assert.Contains(t, result, "NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt",
+	assert.Contains(t, result, `NODE_EXTRA_CA_CERTS: "/tmp/gh-aw/proxy-logs/proxy-tls/ca.crt"`,
 		"custom step should have NODE_EXTRA_CA_CERTS in step-level env")
 
 	// Verify step ordering: Start proxy must come before Stop proxy
@@ -797,6 +797,30 @@ func TestProxyEnvVars(t *testing.T) {
 
 // TestInjectProxyEnvIntoCustomSteps verifies that proxy env vars are injected
 // into each custom step as step-level env, preserving existing env vars.
+func TestSanitizedProxyStepLayout(t *testing.T) {
+	steps := stepList{{
+		"name": "Print title",
+		"env":  map[string]any{"GH_TOKEN": "${{ github.token }}"},
+		"run":  `echo "${{ github.event.issue.title }}"`,
+	}}
+	var out strings.Builder
+	require.NoError(t, NewCompiler().standaloneSteps().writeCustomSteps(&out, steps, customStepLayout{proxy: true}))
+	assert.Equal(t, `      - env:
+          GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
+          GH_HOST: ${{ env.GH_HOST || 'github.com' }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: https://localhost:18443/api/v3
+          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
+          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
+        name: Print title
+        run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
+
+`, out.String())
+	assert.Equal(t, map[string]any{"GH_TOKEN": "${{ github.token }}"}, steps[0]["env"])
+	assert.Equal(t, `echo "${{ github.event.issue.title }}"`, steps[0]["run"])
+}
+
 func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -880,7 +904,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 			name: "uses version comments are preserved and unquoted",
 			customSteps: "steps:\n" +
 				"- name: Upload artifacts\n" +
-				"  uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7\n" +
+				"  uses: \"actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7\"\n" +
 				"  with:\n" +
 				"    name: output\n" +
 				"    path: /tmp/output\n",
@@ -939,7 +963,8 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := injectProxyEnvIntoCustomSteps(tt.customSteps)
+			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true, false)
+			require.NoError(t, err)
 
 			if tt.customSteps == "" {
 				assert.Empty(t, result, "empty input should produce empty output: %s", tt.desc)
@@ -1235,9 +1260,9 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{actionCache: cache}})
+			c := withTestJobs(&Compiler{resolver: resolver{operation: operation{compilerServices: compilerServices{actionCache: cache}}}})
 			if tt.mapped {
-				c.repositoryPins.containers = map[string]string{image: mappedImage}
+				c.settings.repositoryPins.containers = map[string]string{image: mappedImage}
 			}
 			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
 			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")

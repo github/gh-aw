@@ -23,7 +23,7 @@ import (
 var toolsLog = logger.New("workflow:tools")
 
 // applyDefaults applies default values for missing workflow sections
-func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
+func (c *resolver) applyDefaults(data *WorkflowData, markdownPath string) error {
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.DisplayName, markdownPath)
 
 	isCommandTrigger := data.Triggers.YAML == "" && data.Triggers.Commands.HasAny()
@@ -71,7 +71,7 @@ func isToolExplicitlyFalse(value any) bool {
 
 // applyDefaultOnSection sets data.Triggers.YAML when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
-func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
+func (c *resolver) applyDefaultOnSection(data *WorkflowData) error {
 	if data.Triggers.Commands.Slash.Enabled() {
 		return c.applyCommandTriggerOnSection(data)
 	}
@@ -107,7 +107,7 @@ func applyDefaultPermissions(data *WorkflowData) {
 
 // applyCommandTriggerOnSection generates the "on:" YAML section and job-level "if" condition
 // for slash_command (and deprecated command) trigger workflows.
-func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
+func (c *resolver) applyCommandTriggerOnSection(data *WorkflowData) error {
 	toolsLog.Print("Workflow is command trigger, configuring command events")
 
 	commandEventsMap, err := c.buildCommandTriggerEventsMap(data)
@@ -161,7 +161,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 // buildCommandTriggerEventsMap builds the events map for a slash_command/command trigger workflow.
 // In centralized mode it uses workflow_dispatch; in decentralized mode it merges comment events.
 // If label_command is also configured alongside the command trigger, it merges label events too.
-func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]any, error) {
+func (c *resolver) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]any, error) {
 	cmds := data.Triggers.Commands
 	commandEventsMap := make(map[string]any)
 	if cmds.Slash.Centralized {
@@ -209,7 +209,7 @@ func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]
 
 // applyLabelCommandTriggerOnSection generates the "on:" YAML section and job-level "if" condition
 // for label_command trigger workflows.
-func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
+func (c *resolver) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	toolsLog.Print("Workflow is label-command trigger, configuring label events")
 
 	labelEventsMap, hasDispatchItemNumber := c.buildLabelCommandEventsMap(data)
@@ -251,7 +251,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 // In decentralized mode it uses workflow_dispatch; in standard mode it generates label events.
 // The returned bool is true when a workflow_dispatch item-number input was added, requiring
 // the caller to set data.Triggers.HasDispatchItemNumber.
-func (c *Compiler) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
+func (c *resolver) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
 	label := data.Triggers.Commands.Label
 	labelEventsMap := make(map[string]any)
 	if label.Decentralized {
@@ -352,7 +352,7 @@ func hasIssueTrigger(onSection string) bool {
 }
 
 // injectWorkflowDispatchForIssue adds workflow_dispatch trigger with issue_number input
-func (c *Compiler) injectWorkflowDispatchForIssue(onSection string) string {
+func (c *resolver) injectWorkflowDispatchForIssue(onSection string) string {
 	toolsLog.Print("Injecting workflow_dispatch trigger for issue workflows")
 	// Parse the existing on section to understand its structure
 	var onData map[string]any

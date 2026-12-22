@@ -22,6 +22,7 @@ Schema validation, import resolution, and typed workflow configuration remain th
 | `CloneYAMLValue` | Clones supported YAML values recursively. |
 | `ParseActionsExpression` | Parses exactly one nonempty Actions expression into its syntax tree without semantic validation. |
 | `ExecutionBlocks` | Extracts execution blocks from an authored document for workflow analysis. |
+| `AgentStepSections` | Yields authored agent step lists by path: `jobs.agent.setup-steps` and `jobs.agent.pre-steps`, then root `pre-steps`, `steps`, `pre-agent-steps`, and `post-steps`. Call once per source document. |
 | `AuthoredJobDependencies` | Builds the dependency graph for authored custom jobs. |
 | `JobDependencyGraph.DependsOn` | Reports whether a job depends directly or transitively on another job; safe to call before cycle validation. |
 | `JobDependencyGraph.IsPreAgentCustomJob` | Reports whether graph edges prove a custom job runs before agent without depending on agent or detection data. |

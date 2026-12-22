@@ -13,6 +13,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
+	t.Chdir(t.TempDir())
+	host := NewCompiler()
+	data := &WorkflowData{}
+	data.WorkflowPolicy.ImportedSamples = true
+	file := host.inputsFor("example.md")
+	file.inheritedSplit = true
+	build, err := host.beginCompilation(data, file)
+	require.NoError(t, err)
+	defer host.finishOperation(&build.settings)
+
+	other := &WorkflowData{}
+	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
+	require.NoError(t, err)
+	assert.True(t, build.settings.workflowStrict(other))
+	assert.True(t, build.settings.effectiveUseSamples(other))
+	assert.True(t, build.settings.split)
+	assert.False(t, host.workflowStrict(other))
+	assert.False(t, host.effectiveUseSamples(other))
+	assert.False(t, host.split)
+}
+
 func TestCompilePolicy_SamplesForPinServicesDoesNotLoadRepoConfig(t *testing.T) {
 	c := NewCompiler()
 	c.useSamples = true
@@ -283,7 +305,7 @@ Run in trial mode.
 	})
 	trialYAML, err := trialCompiler.CompileToYAML(data, "trial.md")
 	require.NoError(t, err)
-	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: org/logical-target")
+	assert.Contains(t, trialYAML, "GH_AW_TARGET_REPO_SLUG: \"org/logical-target\"")
 	assert.Contains(t, trialYAML, `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
 	assert.Contains(t, trialYAML, "- **repository**: org/logical-target")
 	assert.NotContains(t, trialYAML, "GH_AW_INFO_DRY_RUN")

@@ -24,7 +24,7 @@ func TestAddCustomSafeOutputEnvVarsSortsKeys(t *testing.T) {
 		},
 	}
 
-	(&Compiler{}).addCustomSafeOutputEnvVars(&steps, data)
+	(&Compiler{}).standaloneSteps().addCustomSafeOutputEnvVars(&steps, data)
 
 	require.Equal(t, []string{
 		"          A_VAR: first\n",
@@ -1019,7 +1019,7 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 				compiler.trialLogicalRepoSlug = tt.trialRepoSlug
 			}
 
-			result := compiler.buildStandardSafeOutputEnvVars(compiler.markdownPath, tt.workflowData, tt.targetRepoSlug)
+			result := buildStandardSafeOutputEnvVars(compiler.effectiveTrial(), compiler.markdownPath, tt.workflowData, tt.targetRepoSlug)
 			resultStr := strings.Join(result, "")
 
 			for _, expected := range tt.expectedInVars {

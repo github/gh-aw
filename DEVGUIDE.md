@@ -1015,14 +1015,23 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 #### 1. Where compiler behavior belongs
 
-Before adding a compiler method, ask:
+Use these rules for new code in `pkg/workflow`. The migration is in progress:
+some jobs still store text and some checks still fill in defaults. Don't copy
+those patterns or assume the compiler enforces these boundaries yet.
 
-1. **Who owns the rule?** Put it with the feature that can explain and test it.
-2. **Which facts does it need?** Pass those values or the feature's typed
-   settings, not the whole `WorkflowData` or compiler.
-3. **Who decides the order?** Let the job builder place steps. A compiler
-   method is appropriate for work across features, such as combining jobs
-   or reporting diagnostics.
+| Rule | Before | After |
+|---|---|---|
+| Build steps as data | Join lines to write a metadata chunk step. | Set `Name` in `actions.StepOptions` and `Shell` and `Run` on `actions.RunStep`. Let the [job builder](pkg/workflow/compiler_yaml.go) place it in `jobsteps.Slot.Steps`. |
+| Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
+| Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
+| Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+Resolve authored settings and imports in their owner before consumers read
+them. Keep build-specific choices out of the shared source. For an ordinary
+warning, use [emitCountedWarning](pkg/workflow/compiler_error_formatter.go)
+at the compiler boundary rather than printing or incrementing counts in a
+feature. Use `emitCheckedWarning` when delivery must succeed and propagate
+its error.
 
 **Before:** To support `link-sub-issue`, a contributor following the old recipe
 would write a compiler method to read the workflow, grant issue permissions
@@ -1078,6 +1087,13 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Pass `*diagnostics.Reporter` from `pkg/workflow/diagnostics` to helpers that
+only report messages. For example, `report.Warning(console.FormatWarningMessage(message))`
+prints and counts a warning. Use `Notice` for uncounted output, `TipOnce` for
+a repeated suggestion, and return the error from `CheckedWarning` when a failed
+write must stop compilation. Use the current operation's reporter so worker
+output is published in file order and discarded attempts stay silent.
+
 Keep job eligibility separate from step conditions in `evals`. Workflow
 questions alone require agent success. A routing judge alone can also run
 after failure, with pull request eligibility checked on the job. In a shared
@@ -1092,6 +1108,15 @@ Adaptive routing fills that slot after runner timeouts and dependencies are
 final. Never replace a placeholder across the job: authored scripts can
 contain the same text.
 
+For the default GitHub token, record the exact field position and both
+values in `tokenFields` while emitting the generated step. For example,
+the checkout manifest requests a fallback for `GH_TOKEN`, not for the
+author's per-repository credentials. Never infer a recipient from a step
+name or ID. Job insertion moves these positions with the accepted mints.
+After dry-run replacement and hook placement, only a preceding official
+`create-token` in that job selects the minted value. Workload federation
+has separate pin, sandbox and permission checks.
+
 Pass GitHub App step options to the token generator instead of editing rendered
 YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
 coverage can choose its own ID without renaming a repository in the inputs.
@@ -1100,8 +1125,8 @@ Queue projection uses a fixed owner and tolerates issuance failure only.
 The conclusion job's `always()` and missing-key checks gate issuance, not
 owner resolution. Keep the warning conditional on a failed mint, not a skip.
 
-When steps arrive late, record a named `jobStepSlot` between complete steps
-in the builder. Use `insertStepsAtSlot` to check that the target is unique
+When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
+in the builder. Use `job.steps.Fill` to check that the target is unique
 and valid and shift later slots and checkout origins together. For example,
 activation marks the gap before ambient staging or, without ambient folders,
 just before upload. Changing a display name no longer moves author steps.
@@ -1114,6 +1139,12 @@ Safe outputs reserve the token slot after downloads and issue projection
 preparation, before queue controls and checkout. Fill it once handlers are
 known. Test the parsed step order with and without artifact staging. Adding
 a setup step should never require rebuilding setup to count YAML fragments.
+
+Use `Append` while building the initial list. After job registration, use
+`Fill` or `Insert` so new token mints are indexed. When adding a telemetry sign-in
+step that exchanges a GitHub OIDC token, set `telemetryOIDC` in the same
+setup result. The job then gets `id-token: write` even if the step is renamed.
+Do not search the rendered job to decide which permissions to grant.
 
 Carry the actions-folder checkout and telemetry identity requirement with
 the generated setup steps. Use `job.addSetup` when the job already exists.
@@ -1166,7 +1197,8 @@ graph LR
     P --> O[Core and feature owners]
     I --> O
     O --> W[WorkflowData]
-    W --> B[Job and YAML builders]
+    W --> S[Bind build settings]
+    S --> B[Job and YAML builders]
     B --> L[Lock file]
 ```
 
@@ -1289,6 +1321,27 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 
 ### Compiler import boundaries
 
+For a small job, follow [buildUnlockJob](pkg/workflow/compiler_unlock_job.go).
+Prepare setup and runner settings at the compiler boundary. Pass the builder
+only those results and the build's [action references](pkg/workflow/actionrefs)
+for generated steps. Keep engine runs and features out of `actionrefs`.
+
+For a job that saves state, see [buildPushRepoMemoryJob](pkg/workflow/repo_memory_push_job.go).
+The caller resolves dependencies and prepares the daily usage ledger separately.
+The builder inserts the ledger steps between downloads and pushes, then returns
+the job and its generated App token origins for validation.
+
+[Maintenance](pkg/workflow/maintenance) owns the maintenance, side-repository,
+activity report and auto-update generators. Pass it workflow summaries and
+repository settings. Neither the package nor its tests import the compiler
+or the assembled workflow model directly. Keep lock-file edits in the compiler.
+
+[Workflow YAML](pkg/workflow/workflowyaml) renders shared fragments and edits
+generated YAML. Keep settings parsing in `repoconfig`, action versions in
+`actionrefs` and job selection in the caller. The [app token package](pkg/workflow/apptoken)
+renders GitHub App token steps from supplied permissions and credentials.
+The caller decides when a token is needed and which permissions to grant.
+
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
 Put compiler compatibility tests in `pkg/workflow` instead. Features and their
@@ -1346,7 +1399,7 @@ pkg/workflow/
 ├── engine_helpers.go        # Shared engine utilities
 ├── compiler*.go             # Compilation logic
 ├── expressions.go           # Expression building
-├── validation.go            # Schema validation
+├── schema_validation.go     # Generated GitHub Actions YAML validation
 ├── strings.go               # String utilities
 └── *_test.go                # Tests alongside code
 ```

@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
-
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 // GenerateCheckoutAppTokenSteps generates GitHub App token minting steps for all
@@ -62,10 +62,7 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 func (c *Compiler) standaloneSteps() *compilation {
 	// Standalone callers can supply different workflows, so don't cache
 	// workflow-specific answers across calls.
-	c.reporting()
-	return &compilation{compilerInputs: c.compilerInputs, compileState: compileState{
-		pins: &pinEvidence{}, policy: compilePolicy{UseSamples: c.useSamples},
-	}}
+	return c.newBuild(c.currentInputs(), c.buildSettings, c.engineBinding)
 }
 
 func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilation, permissions *Permissions) []string {
@@ -171,6 +168,10 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 //
 // Returns an empty slice when there are no non-default cross-repo checkouts to record.
 func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string) string) []string {
+	return cm.checkoutManifestStep(getActionPin, nil, jobsteps.TokenPosition{})
+}
+
+func (cm *CheckoutManager) checkoutManifestStep(getActionPin func(string) string, fields *tokenFields, start jobsteps.TokenPosition) []string {
 	entries, dynamicIndexes := cm.checkoutManifestEntries()
 	if len(entries) == 0 && len(dynamicIndexes) == 0 {
 		return nil
@@ -183,7 +184,13 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 	sb.WriteString(cm.prFields())
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/github-script"))
 	sb.WriteString("        env:\n")
-	sb.WriteString("          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n")
+	sb.WriteString("          GH_TOKEN: ")
+	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+	if fields != nil {
+		start.Offset += sb.Len()
+		*fields = append(*fields, jobsteps.TokenField{TokenPosition: start, Fallback: fallback, Minted: combineTokenExpressions(mintedToken, fallback)})
+	}
+	sb.WriteString(fallback + "\n")
 	writeYAMLEnv(&sb, "          ", "GH_AW_CHECKOUT_MANIFEST_COUNT", strconv.Itoa(len(entries)))
 	if len(dynamicIndexes) > 0 {
 		writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEXES", strings.Join(dynamicIndexes, ","))
@@ -534,7 +541,7 @@ type checkoutActionOptions struct {
 
 func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, getActionPin func(string) string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "      - name: %s\n", opts.name)
+	fmt.Fprintf(&sb, "      - name: %s\n", authorYAMLString(opts.name))
 	sb.WriteString(opts.replay.fields(opts.prGate))
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
 	sb.WriteString("        with:\n")
@@ -548,7 +555,7 @@ func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, g
 		writeCheckoutRef(&sb, entry.Ref)
 	}
 	if entry.Path != "" {
-		fmt.Fprintf(&sb, "          path: %s\n", entry.Path)
+		fmt.Fprintf(&sb, "          path: %s\n", authorYAMLString(entry.Path))
 	}
 	if opts.token != "" {
 		fmt.Fprintf(&sb, "          token: %s\n", opts.token)

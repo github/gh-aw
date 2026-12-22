@@ -5,6 +5,11 @@ import (
 	"testing"
 )
 
+func containsEnvValue(stepContent, key, value string) bool {
+	return strings.Contains(stepContent, key+": "+value) ||
+		strings.Contains(stepContent, key+`: "`+value+`"`)
+}
+
 func extractWorkflowStepByName(t *testing.T, workflowYAML, stepName string) string {
 	t.Helper()
 

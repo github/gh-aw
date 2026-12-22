@@ -149,10 +149,10 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	cache.Set("github/gh-aw-actions/setup-cli", "v0.72.1", sha)
 
 	data := &WorkflowData{}
-	pins := actionPinServices{
+	pins := actionPinServices{actionReferences: actionReferences{
 		cache:    cache,
 		resolver: actioncache.NewActionResolver(cache),
-	}
+	}}
 
 	steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 		Runtime: ghAwRuntime,

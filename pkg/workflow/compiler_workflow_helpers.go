@@ -1,21 +1,18 @@
 package workflow
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
-
 // ContainsCheckout returns true if the given custom steps contain an actions/checkout step
-func ContainsCheckout(customSteps string) bool {
+func ContainsCheckout(customSteps stepList) bool {
 	_, found := findFirstCheckoutStepIndex(customSteps)
 	return found
 }
@@ -66,32 +63,28 @@ func checkoutCanSupplyGoMod(repository, ref string) bool {
 }
 
 // customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
-func customCheckoutHasRootGoMod(checkoutSteps string) bool {
-	var wrapper struct {
-		Steps []struct {
-			Uses string `yaml:"uses"`
-			If   any    `yaml:"if"`
-			With struct {
-				Path           string `yaml:"path"`
-				Repository     string `yaml:"repository"`
-				Ref            string `yaml:"ref"`
-				SparseCheckout string `yaml:"sparse-checkout"`
-				ConeMode       string `yaml:"sparse-checkout-cone-mode"`
-			} `yaml:"with"`
-		} `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(checkoutSteps), &wrapper); err != nil || len(wrapper.Steps) == 0 {
-		if err := yaml.Unmarshal([]byte(checkoutSteps), &wrapper.Steps); err != nil {
-			return false
-		}
-	}
-	for _, step := range wrapper.Steps {
-		if !isCheckoutActionReference(step.Uses) {
+func customCheckoutHasRootGoMod(steps stepList) bool {
+	for i, step := range steps {
+		if !stepContainsCheckout(step) {
 			continue
 		}
-		return filepath.Clean(step.With.Path) == "." && step.If == nil &&
-			checkoutCanSupplyGoMod(step.With.Repository, step.With.Ref) &&
-			sparseCheckoutIncludesRootGoMod(step.With.SparseCheckout, step.With.ConeMode)
+		if _, parallel := step["parallel"]; parallel {
+			return false
+		}
+		boundary := checkoutCompletionBoundary(steps, i)
+		if boundary > i && slices.ContainsFunc(steps[i+1:boundary+1], stepContainsCheckout) {
+			return false
+		}
+		with, _ := step["with"].(map[string]any)
+		input := func(key string) string {
+			if with[key] == nil {
+				return ""
+			}
+			return fmt.Sprint(with[key])
+		}
+		return filepath.Clean(input("path")) == "." && step["if"] == nil &&
+			checkoutCanSupplyGoMod(input("repository"), input("ref")) &&
+			sparseCheckoutIncludesRootGoMod(input("sparse-checkout"), input("sparse-checkout-cone-mode"))
 	}
 	return false
 }
@@ -139,101 +132,145 @@ func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
 	return included
 }
 
-// findLastCheckoutStepIndex returns the zero-based index of the last
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-// It uses the same parsing strategy as findFirstCheckoutStepIndex.
-func findLastCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
+func stepContainsCheckout(step map[string]any) bool {
+	if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
+		return true
 	}
-	lastIndex := -1
-	found := false
-
-	// Try the wrapped form first: "steps:\n  - ...\n"
-	var wrapper struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(customSteps), &wrapper); err == nil {
-		if len(wrapper.Steps) > 0 {
-			for i, step := range wrapper.Steps {
-				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
-					lastIndex = i
-					found = true
-				}
-			}
-			return lastIndex, found
+	children, _ := step["parallel"].([]any)
+	for _, raw := range children {
+		if child, ok := raw.(map[string]any); ok && stepContainsCheckout(child) {
+			return true
 		}
 	}
-
-	// Fall back to the bare sequence form: "- uses: ...\n"
-	var steps []map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &steps); err != nil {
-		// Malformed YAML: we cannot safely determine a checkout step index.
-		return 0, false
-	}
-
-	for i, step := range steps {
-		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
-			lastIndex = i
-			found = true
-		}
-	}
-	return lastIndex, found
+	return false
 }
 
-// findFirstCheckoutStepIndex returns the zero-based index of the first
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-//
-// It accepts both the wrapped form (with a "steps:" key) and the bare sequence
-// form (a YAML list) that older call sites may produce.  If the YAML cannot be
-// parsed in either form the function returns (0, false): the caller should not
-// attempt checkout-step insertion when the step list is unparseable.
-func findFirstCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
-	}
-
-	// Try the wrapped form first: "steps:\n  - ...\n"
-	var wrapper struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(customSteps), &wrapper); err == nil {
-		if len(wrapper.Steps) > 0 {
-			for i, step := range wrapper.Steps {
-				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
-					compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
-					return i, true
-				}
+func hasOpaqueStepEnvironment(steps stepList) bool {
+	var hasOpaque func(map[string]any) bool
+	hasOpaque = func(step map[string]any) bool {
+		if _, ok := step["env"].(string); ok {
+			return true
+		}
+		children, _ := step["parallel"].([]any)
+		for _, raw := range children {
+			if child, ok := raw.(map[string]any); ok && hasOpaque(child) {
+				return true
 			}
-			return 0, false
+		}
+		return false
+	}
+	return slices.ContainsFunc(steps, hasOpaque)
+}
+
+func checkoutCompletionBoundary(steps stepList, index int) int {
+	step := steps[index]
+	if _, isGroup := step["parallel"]; isGroup {
+		return index
+	}
+	if step["background"] != true {
+		return index
+	}
+	id, _ := step["id"].(string)
+	for i := index + 1; i < len(steps); i++ {
+		wait := steps[i]
+		if waitTargetsID(wait["wait"], id) {
+			return i
+		}
+		if _, exists := wait["wait-all"]; exists && wait["wait-all"] != false {
+			return i
 		}
 	}
+	return index
+}
 
-	// Fall back to the bare sequence form: "- uses: ...\n"
-	var steps []map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &steps); err != nil {
-		// Malformed YAML: we cannot safely determine a checkout step index.
-		return 0, false
-	}
-
+func findFirstCheckoutStepIndex(steps stepList) (int, bool) {
 	for i, step := range steps {
-		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
-			compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
-			return i, true
+		if stepContainsCheckout(step) {
+			return checkoutCompletionBoundary(steps, i), true
 		}
 	}
-
 	return 0, false
+}
+
+func findLastCheckoutStepIndex(steps stepList) (int, bool) {
+	last := -1
+	for i, step := range steps {
+		if stepContainsCheckout(step) {
+			last = max(last, checkoutCompletionBoundary(steps, i))
+		}
+	}
+	return last, last >= 0
 }
 
 func isCheckoutActionReference(uses string) bool {
 	trimmed := strings.TrimSpace(strings.Trim(uses, `"'`))
 	return strings.EqualFold(trimmed, "actions/checkout") ||
 		strings.HasPrefix(strings.ToLower(trimmed), "actions/checkout@")
+}
+
+func validateAgentCheckoutCompletion(steps []any) error {
+	for i, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if children, ok := step["parallel"].([]any); ok {
+			for j, childRaw := range children {
+				child, ok := childRaw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if uses, _ := child["uses"].(string); isCheckoutActionReference(uses) && child["background"] == true {
+					return fmt.Errorf("steps[%d].parallel[%d]: actions/checkout cannot run in the background inside a parallel group", i, j)
+				}
+				if err := validateAgentCheckoutCompletion([]any{child}); err != nil {
+					return fmt.Errorf("steps[%d].parallel[%d]: %w", i, j, err)
+				}
+			}
+			continue
+		}
+		uses, _ := step["uses"].(string)
+		if !isCheckoutActionReference(uses) || step["background"] != true {
+			continue
+		}
+		id, _ := step["id"].(string)
+		if id == "" {
+			return fmt.Errorf("steps[%d]: background actions/checkout requires an id and a later wait or wait-all before runtime setup", i)
+		}
+		completed := false
+		for _, rawWait := range steps[i+1:] {
+			wait, ok := rawWait.(map[string]any)
+			if !ok {
+				continue
+			}
+			if waitTargetsID(wait["wait"], id) || wait["wait-all"] == nil || wait["wait-all"] == true {
+				if _, exists := wait["wait-all"]; exists || waitTargetsID(wait["wait"], id) {
+					completed = true
+					break
+				}
+			}
+		}
+		if !completed {
+			return fmt.Errorf("steps[%d]: background actions/checkout %q must be followed by wait: %s or wait-all before runtime setup", i, id, id)
+		}
+	}
+	return nil
+}
+
+func waitTargetsID(value any, id string) bool {
+	if target, ok := value.(string); ok {
+		return target == id
+	}
+	targets, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	for _, target := range targets {
+		if target == id {
+			return true
+		}
+	}
+	return false
 }
 
 // GetWorkflowIDFromPath extracts the workflow ID from a markdown file path.

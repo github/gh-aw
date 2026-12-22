@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
@@ -51,7 +52,7 @@ func TestDetectionReplayAppConditions(t *testing.T) {
 			} {
 				values := map[string]string{
 					"needs.agent.outputs.has_patch": tc.patch, "vars.APP_ID": "app",
-					"env." + ignoreIfMissingPrivateKeyEnvVar:                                           tc.key,
+					"env." + apptoken.MissingPrivateKeyEnvVar:                                          tc.key,
 					"fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha": tc.sha,
 				}
 				want := tc.patch == "true" && (tc.sha != "" || step["id"] == "detection_checkout_state")
@@ -65,7 +66,7 @@ func TestDetectionReplayAppConditions(t *testing.T) {
 }
 
 func TestDetectionMintCombinesReplayAndStepGuard(t *testing.T) {
-	lines := NewCompiler().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
+	lines := NewCompiler().standaloneSteps().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
 		name: "Mint", id: "mint", optionalMint: true, optionalOwner: true,
 		replay: "snapshot.sha != ''", conditions: []string{"inputs.enabled == 'true'"},
 	})
@@ -113,7 +114,7 @@ func TestCustomDetectionCredentialGateConditionFormats(t *testing.T) {
 	for _, original := range []any{"always()", "always()\n&& true\n", "${{ always() }}", "${{\n always()\n}}", true, false} {
 		t.Run(fmt.Sprint(original), func(t *testing.T) {
 			input := map[string]any{"if": original, "run": "echo custom"} // No name: if serializes first.
-			steps := detectionReviewSteps(t, strings.Join(NewCompiler().buildCustomThreatDetectionSteps([]any{input}), ""))
+			steps := detectionReviewSteps(t, strings.Join(NewCompiler().standaloneSteps().buildCustomThreatDetectionSteps([]any{input}), ""))
 			require.Len(t, steps, 1)
 			require.Equal(t, original, input["if"], "generation must not mutate the source map")
 			condition := steps[0]["if"].(string)
@@ -140,7 +141,7 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		require.NotNil(t, replay.sparseConeMode)
 		require.False(t, *replay.sparseConeMode)
 		before := *replay.entry
-		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
+		steps := strings.Join(NewCompiler().standaloneSteps().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
 		require.Contains(t, steps, "if: always() && needs.agent.outputs.has_patch == 'true' && (snapshot[0].sha != '')")
 		require.Contains(t, steps, "continue-on-error: true")
 		require.Equal(t, before, *replay.entry)
@@ -209,7 +210,7 @@ Make a change.
 			ids[id] = true
 		}
 		if id == "gh-aw-captured-checkout-1" {
-			require.Equal(t, "${{ false }}", step["if"], "the skipped checkout must remain skipped")
+			require.Equal(t, "false", step["if"], "the skipped checkout must remain skipped")
 		}
 		if id == "capture_checkout_state" {
 			env := step["env"].(map[string]any)
@@ -227,19 +228,18 @@ Make a change.
 
 func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		PreSteps:      "pre-steps:\n  - uses: actions/checkout@v7 # checkout version\n",
-		Steps:         "steps:\n  - uses: actions/checkout@v7\n",
-		PreAgentSteps: "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n",
+		PreSteps:      testSteps(t, "pre-steps:\n  - uses: actions/checkout@v7 # checkout version\n"),
+		Steps:         testSteps(t, "steps:\n  - uses: actions/checkout@v7\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n"),
 	}
-	orig := *data
-	prepared, err := prepareDetectionCheckoutStepSections(data)
-	require.NoError(t, err)
-	require.Equal(t, orig, *data, "preparing checkout step IDs must not mutate WorkflowData")
-	require.Contains(t, prepared.preSteps, "id: gh-aw-captured-checkout-0")
-	require.Contains(t, prepared.preSteps, "# checkout version")
-	require.Contains(t, prepared.customSteps, "id: gh-aw-captured-checkout-1")
-	require.Contains(t, prepared.preAgentSteps, "id: existing")
-	repeated, err := prepareDetectionCheckoutStepSections(data)
-	require.NoError(t, err)
+	data.PreSteps[0]["uses"] = "actions/checkout@v7 # checkout version"
+	prepared := prepareDetectionCheckoutStepSections(data)
+	require.NotContains(t, data.PreSteps[0], "id")
+	require.NotContains(t, data.Steps[0], "id")
+	require.Equal(t, "gh-aw-captured-checkout-0", prepared.preSteps[0]["id"])
+	require.Contains(t, testSection(t, "pre-steps", prepared.preSteps), "# checkout version")
+	require.Equal(t, "gh-aw-captured-checkout-1", prepared.customSteps[0]["id"])
+	require.Equal(t, "existing", prepared.preAgentSteps[0]["id"])
+	repeated := prepareDetectionCheckoutStepSections(data)
 	require.Equal(t, prepared, repeated)
 }

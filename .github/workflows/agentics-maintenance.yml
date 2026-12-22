@@ -321,7 +321,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_AW_OPERATION: ${{ inputs.operation }}
-          GH_AW_CMD_PREFIX: ./gh-aw
+          GH_AW_CMD_PREFIX: "./gh-aw"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -491,7 +491,7 @@ jobs:
       - name: Create missing labels
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_CMD_PREFIX: ./gh-aw
+          GH_AW_CMD_PREFIX: "./gh-aw"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -555,10 +555,10 @@ jobs:
             ${{ runner.os }}-activity-report-logs-
       - name: Download activity report logs
         timeout-minutes: 20
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_CMD_PREFIX: ./gh-aw
+          GH_AW_CMD_PREFIX: "./gh-aw"
+        shell: bash
         run: |
           ${GH_AW_CMD_PREFIX} logs \
             --repo "$GITHUB_REPOSITORY" \
@@ -569,7 +569,7 @@ jobs:
             --report-file ./.cache/gh-aw/activity-report-logs/report.md
 
       - name: Save activity report logs cache
-        if: ${{ always() }}
+        if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ./.cache/gh-aw/activity-report-logs
@@ -670,10 +670,10 @@ jobs:
       - name: Generate forecast report
         id: generate_forecast_report
         timeout-minutes: 30
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_AW_CMD_PREFIX: ./gh-aw
+          GH_AW_CMD_PREFIX: "./gh-aw"
+        shell: bash
         run: |
           mkdir -p ./.cache/gh-aw/forecast
           set +e
@@ -692,7 +692,7 @@ jobs:
           fi
 
       - name: Debug forecast logs folder
-        if: ${{ always() }}
+        if: always()
         shell: bash
         run: |
           if [ ! -d ./.github/aw/logs ]; then
@@ -703,14 +703,14 @@ jobs:
           find ./.github/aw/logs -type f | sort
 
       - name: Save forecast report logs cache
-        if: ${{ always() }}
+        if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ./.github/aw/logs
           key: ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
 
       - name: Generate forecast issue
-        if: ${{ always() }}
+        if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           FORECAST_STEP_OUTCOME: ${{ steps.generate_forecast_report.outcome }}
@@ -812,7 +812,7 @@ jobs:
       - name: Validate workflows and file issue on findings
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          GH_AW_CMD_PREFIX: ./gh-aw
+          GH_AW_CMD_PREFIX: "./gh-aw"
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -860,8 +860,8 @@ jobs:
             await main();
 
       - name: Disable agentic workflow
-        if: ${{ steps.check_permissions.outcome == 'success' }}
-        uses: 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3' # v9.0.0
+        if: steps.check_permissions.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -911,8 +911,8 @@ jobs:
             await main();
 
       - name: Apply safe outputs from referenced run
-        if: ${{ steps.check_permissions.outcome == 'success' }}
-        uses: 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3' # v9.0.0
+        if: steps.check_permissions.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
@@ -1071,10 +1071,10 @@ jobs:
           destination: ${{ runner.temp }}/gh-aw/actions
 
       - name: Plan ledger compaction (arxiv-papers, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'arxiv-papers' }}
+        id: plan_0
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'arxiv-papers'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_0
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1150,10 +1150,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (audit-history, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'audit-history' }}
+        id: plan_1
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'audit-history'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_1
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1263,10 +1263,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (awf-feature-reviews, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'awf-feature-reviews' }}
+        id: plan_2
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'awf-feature-reviews'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_2
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1295,10 +1295,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (caveman-run-history, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'caveman-run-history' }}
+        id: plan_3
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'caveman-run-history'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_3
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1368,10 +1368,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (centralization, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'centralization' }}
+        id: plan_4
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'centralization'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_4
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1516,10 +1516,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (concurrency-audits, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'concurrency-audits' }}
+        id: plan_5
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'concurrency-audits'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_5
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1548,10 +1548,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (git-simulator-lessons, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'git-simulator-lessons' }}
+        id: plan_6
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'git-simulator-lessons'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_6
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1583,10 +1583,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (linkedin-publications, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'linkedin-publications' }}
+        id: plan_7
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'linkedin-publications'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_7
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1684,10 +1684,10 @@ jobs:
             await main();
 
       - name: Plan ledger compaction (smoke, untrusted, read-only)
-        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'smoke' }}
+        id: plan_8
+        if: inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'smoke'
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_8
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1742,8 +1742,8 @@ jobs:
             await main();
 
       - name: Upload ledger compaction plans
-        if: ${{ steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' || steps.plan_8.outputs.plan_created == 'true' }}
         id: upload_plans
+        if: steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' || steps.plan_8.outputs.plan_created == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ledger-compaction-plans
@@ -1751,7 +1751,7 @@ jobs:
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '1' }}
           if-no-files-found: error
       - name: Report ledger compaction planning failures
-        if: ${{ steps.plan_0.outcome == 'failure' || steps.plan_1.outcome == 'failure' || steps.plan_2.outcome == 'failure' || steps.plan_3.outcome == 'failure' || steps.plan_4.outcome == 'failure' || steps.plan_5.outcome == 'failure' || steps.plan_6.outcome == 'failure' || steps.plan_7.outcome == 'failure' || steps.plan_8.outcome == 'failure' }}
+        if: steps.plan_0.outcome == 'failure' || steps.plan_1.outcome == 'failure' || steps.plan_2.outcome == 'failure' || steps.plan_3.outcome == 'failure' || steps.plan_4.outcome == 'failure' || steps.plan_5.outcome == 'failure' || steps.plan_6.outcome == 'failure' || steps.plan_7.outcome == 'failure' || steps.plan_8.outcome == 'failure'
         run: exit 1
 
   ledger_compaction_apply:
@@ -1783,8 +1783,8 @@ jobs:
           path: ${{ runner.temp }}/gh-aw/ledger-compaction
 
       - name: Validate and apply ledger compaction (arxiv-papers, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_0_created == 'true' }}
         id: apply_0
+        if: needs.ledger_compaction_plan.outputs.plan_0_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1862,8 +1862,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (audit-history, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_1_created == 'true' }}
         id: apply_1
+        if: needs.ledger_compaction_plan.outputs.plan_1_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1975,8 +1975,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (awf-feature-reviews, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_2_created == 'true' }}
         id: apply_2
+        if: needs.ledger_compaction_plan.outputs.plan_2_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2007,8 +2007,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (caveman-run-history, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_3_created == 'true' }}
         id: apply_3
+        if: needs.ledger_compaction_plan.outputs.plan_3_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2080,8 +2080,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (centralization, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_4_created == 'true' }}
         id: apply_4
+        if: needs.ledger_compaction_plan.outputs.plan_4_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2228,8 +2228,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (concurrency-audits, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_5_created == 'true' }}
         id: apply_5
+        if: needs.ledger_compaction_plan.outputs.plan_5_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2260,8 +2260,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (git-simulator-lessons, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_6_created == 'true' }}
         id: apply_6
+        if: needs.ledger_compaction_plan.outputs.plan_6_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2295,8 +2295,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (linkedin-publications, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_7_created == 'true' }}
         id: apply_7
+        if: needs.ledger_compaction_plan.outputs.plan_7_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2396,8 +2396,8 @@ jobs:
             await main();
 
       - name: Validate and apply ledger compaction (smoke, trusted)
-        if: ${{ needs.ledger_compaction_plan.outputs.plan_8_created == 'true' }}
         id: apply_8
+        if: needs.ledger_compaction_plan.outputs.plan_8_created == 'true'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2453,7 +2453,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'ledger_compaction_apply.cjs'));
             await main();
       - name: Report ledger compaction application failures
-        if: ${{ steps.apply_0.outcome == 'failure' || steps.apply_1.outcome == 'failure' || steps.apply_2.outcome == 'failure' || steps.apply_3.outcome == 'failure' || steps.apply_4.outcome == 'failure' || steps.apply_5.outcome == 'failure' || steps.apply_6.outcome == 'failure' || steps.apply_7.outcome == 'failure' || steps.apply_8.outcome == 'failure' }}
+        if: steps.apply_0.outcome == 'failure' || steps.apply_1.outcome == 'failure' || steps.apply_2.outcome == 'failure' || steps.apply_3.outcome == 'failure' || steps.apply_4.outcome == 'failure' || steps.apply_5.outcome == 'failure' || steps.apply_6.outcome == 'failure' || steps.apply_7.outcome == 'failure' || steps.apply_8.outcome == 'failure'
         run: exit 1
 
   work_queue_compaction:

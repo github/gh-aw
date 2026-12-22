@@ -41,7 +41,7 @@ var runInstallScriptsLog = logger.New("workflow:run_install_scripts_validation")
 // validateRunInstallScripts emits a warning (non-strict mode) or returns an error (strict mode)
 // when run-install-scripts is enabled in the workflow. This alerts users to the supply chain
 // attack risk introduced by allowing npm pre/post install scripts.
-func (c *Compiler) validateRunInstallScripts(workflowData *WorkflowData) error {
+func (c *resolver) validateRunInstallScripts(workflowData *WorkflowData) error {
 	if !workflowData.Runtimes.RunInstallScripts {
 		runInstallScriptsLog.Print("run-install-scripts not enabled, skipping validation")
 		return nil

@@ -250,10 +250,10 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				Permissions: tokenperms.NewParser(tt.permissions).ToPermissions(),
-				Steps:       tt.customSteps,
+				Steps:       testSteps(t, tt.customSteps),
 			}
 
-			result := compiler.shouldAddCheckoutStep(data)
+			result := compiler.standaloneSteps().shouldAddCheckoutStep(data)
 			if result != tt.expected {
 				t.Errorf("shouldAddCheckoutStep() = %v, expected %v", result, tt.expected)
 			}

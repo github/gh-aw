@@ -15,15 +15,15 @@ func TestScriptModeUnlockCleanupCarriesGenAIAttribution(t *testing.T) {
 	findCleanupStep := func(t *testing.T, engine *EngineConfig) string {
 		t.Helper()
 		compiler := newJobBuilderCompiler(WithVersion("1.0.0"))
-		compiler.actionMode = ActionModeScript
-		job, err := compiler.buildUnlockJob(compiler.engineBinding, &WorkflowData{
+		compiler.settings.actionMode = ActionModeScript
+		job, err := compiler.prepareUnlockJob(compiler.engines, &WorkflowData{
 			DisplayName: "Test",
 			Triggers:    TriggerSummary{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 			Engine:      engine,
 		}, false)
 		require.NoError(t, err)
 		require.NotNil(t, job)
-		for _, step := range job.Steps {
+		for _, step := range job.stepFragments() {
 			if strings.Contains(step, "name: Clean Scripts") {
 				return step
 			}

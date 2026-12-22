@@ -62,6 +62,36 @@ func TestSafeJobGitHubAppCompilation(t *testing.T) {
 	}
 }
 
+func TestPrepareSafeJobStepsRejectsConcurrentAndOpaqueEnv(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		step map[string]any
+		want string
+	}{
+		{
+			name: "parallel",
+			step: map[string]any{"parallel": []any{map[string]any{"run": "echo safe"}}},
+			want: "parallel is not supported",
+		},
+		{
+			name: "whole-expression env",
+			step: map[string]any{"run": "echo safe", "env": "${{ fromJSON(inputs.env) }}"},
+			want: "env must be a mapping to receive compiler-managed bindings",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler := newJobBuilderCompiler()
+			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
+			entry := safeJobEntry{
+				normalizedName: "publish",
+				config:         &SafeJobConfig{Steps: []any{test.step}},
+			}
+			_, err := compiler.prepareSafeJobSteps(compiler.engines, data, entry, false)
+			require.ErrorContains(t, err, test.want)
+		})
+	}
+}
+
 func TestSafeJobOptionalAppTokenFallbackPreservesOverrides(t *testing.T) {
 	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
   jobs:
@@ -135,7 +165,6 @@ func TestFederatedSafeJobPreservesWorkflowPermissions(t *testing.T) {
 }
 
 func TestParseSafeJobsConfig(t *testing.T) {
-	c := NewCompiler()
 
 	// Test parseSafeJobsConfig internal function which now expects a jobs map directly.
 	// Note: User workflows should use "safe-outputs.jobs" syntax; this test validates
@@ -176,7 +205,7 @@ func TestParseSafeJobsConfig(t *testing.T) {
 		},
 	}
 
-	result := c.parseSafeJobsConfig(jobsMap)
+	result := parseSafeJobsConfig(jobsMap)
 
 	if result == nil {
 		t.Fatal("Expected safe-jobs config to be parsed, got nil")
@@ -277,12 +306,12 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 		"empty label":  []any{""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			host := NewCompiler()
-			c := withTestJobs(host)
-			safeJobs := host.parseSafeJobsConfig(map[string]any{
+
+			c := newJobBuilderCompiler()
+			safeJobs := parseSafeJobsConfig(map[string]any{
 				"notify": map[string]any{"runs-on": runsOn},
 			})
-			_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+			_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
@@ -297,7 +326,7 @@ func TestBuildSafeJobsDefaultsEmptyRunsOn(t *testing.T) {
 
 func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.markdownPath = ".github/workflows/custom-finding.md"
+	c.settings.markdownPath = ".github/workflows/custom-finding.md"
 	data := &WorkflowData{
 		DisplayName: "Custom Finding",
 		TrackerID:   "tracking-123",
@@ -320,7 +349,7 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
 	require.NoError(t, err)
 	job, exists := c.jobManager.GetJob("publish_finding")
 	require.True(t, exists)
@@ -331,13 +360,12 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	require.Equal(t, `"copilot"`, job.Env["GH_AW_ENGINE_ID"])
 	require.Equal(t, `"test-model"`, job.Env["GH_AW_ENGINE_MODEL"])
 	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "CUSTOM_VALUE: preserved")
 	require.Contains(t, steps, "GH_AW_WORKFLOW_NAME: Step override")
 }
 
 func TestParseSafeJobsConfigMax(t *testing.T) {
-	c := NewCompiler()
 
 	jobsMap := map[string]any{
 		"emit-finding": map[string]any{
@@ -361,7 +389,7 @@ func TestParseSafeJobsConfigMax(t *testing.T) {
 		},
 	}
 
-	result := c.parseSafeJobsConfig(jobsMap)
+	result := parseSafeJobsConfig(jobsMap)
 
 	if result == nil {
 		t.Fatal("Expected safe-jobs config to be parsed, got nil")
@@ -385,7 +413,6 @@ func TestParseSafeJobsConfigMax(t *testing.T) {
 }
 
 func TestParseSafeJobsConfigMaxInvalidIgnored(t *testing.T) {
-	c := NewCompiler()
 
 	jobsMap := map[string]any{
 		"bad-max": map[string]any{
@@ -402,7 +429,7 @@ func TestParseSafeJobsConfigMaxInvalidIgnored(t *testing.T) {
 		},
 	}
 
-	result := c.parseSafeJobsConfig(jobsMap)
+	result := parseSafeJobsConfig(jobsMap)
 
 	if result["bad-max"].Max != 0 {
 		t.Errorf("Expected negative max to be ignored (Max=0), got %d", result["bad-max"].Max)
@@ -447,7 +474,7 @@ func TestBuildSafeJobs(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -486,12 +513,12 @@ func TestBuildSafeJobs(t *testing.T) {
 	}
 
 	// Check that steps were generated
-	if len(job.Steps) == 0 {
+	if len(job.stepFragments()) == 0 {
 		t.Error("Expected steps to be generated")
 	}
 
 	// Check that environment setup step is created but no longer includes input variables
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if strings.Contains(stepsContent, "GH_AW_SAFE_JOB_ENVIRONMENT") {
 		t.Error("Input-specific environment variables should no longer be set (inputs should be processed from agent output via jq)")
 	}
@@ -555,10 +582,10 @@ safe-outputs:
 }
 
 func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
-	host := NewCompiler()
-	c := withTestJobs(host)
 
-	safeJobs := host.parseSafeJobsConfig(map[string]any{
+	c := newJobBuilderCompiler()
+
+	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": []any{"self-hosted", "linux"},
 			"steps": []any{
@@ -574,7 +601,7 @@ func TestParseAndBuildSafeJobsRunsOnList(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	require.NoError(t, err)
 
 	jobs := c.jobManager.GetAllJobs()
@@ -613,16 +640,16 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			host := NewCompiler()
-			c := withTestJobs(host)
-			safeJobs := host.parseSafeJobsConfig(map[string]any{
+
+			c := newJobBuilderCompiler()
+			safeJobs := parseSafeJobsConfig(map[string]any{
 				"deploy": map[string]any{
 					"runs-on": tt.runsOn,
 					"steps":   []any{map[string]any{"run": "echo 'Deploying'"}},
 				},
 			})
 
-			_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+			_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 				DisplayName: "test-workflow",
 				SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 			}, false)
@@ -638,16 +665,16 @@ func TestParseAndBuildSafeJobsRunsOnObject(t *testing.T) {
 }
 
 func TestBuildSafeJobsRejectsEmptyRunsOnObject(t *testing.T) {
-	host := NewCompiler()
-	c := withTestJobs(host)
-	safeJobs := host.parseSafeJobsConfig(map[string]any{
+
+	c := newJobBuilderCompiler()
+	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": map[string]any{},
 			"steps":   []any{map[string]any{"run": "echo 'Deploying'"}},
 		},
 	})
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{
 		DisplayName: "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}, false)
@@ -689,10 +716,10 @@ safe-outputs:
 }
 
 func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
-	host := NewCompiler()
-	c := withTestJobs(host)
 
-	safeJobs := host.parseSafeJobsConfig(map[string]any{
+	c := newJobBuilderCompiler()
+
+	safeJobs := parseSafeJobsConfig(map[string]any{
 		"deploy": map[string]any{
 			"runs-on": []any{"self-hosted"},
 			"steps": []any{
@@ -708,7 +735,7 @@ func TestParseAndBuildSafeJobsSingleRunsOnList(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{Jobs: safeJobs},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	require.NoError(t, err)
 
 	jobs := c.jobManager.GetAllJobs()
@@ -731,7 +758,7 @@ func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {
 		DisplayName: "test-workflow",
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Errorf("Expected no error with no safe-jobs, got %v", err)
 	}
@@ -741,7 +768,7 @@ func TestBuildSafeJobsWithNoConfiguration(t *testing.T) {
 		Jobs: map[string]*SafeJobConfig{},
 	}
 
-	_, err = c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err = c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Errorf("Expected no error with empty safe-jobs, got %v", err)
 	}
@@ -780,7 +807,7 @@ func TestBuildSafeJobsWithoutCustomIfCondition(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -823,7 +850,7 @@ func TestBuildSafeJobsWithDashesInName(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -1102,7 +1129,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 		},
 	}
 
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -1118,7 +1145,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 		break
 	}
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Neither expression-based nor literal env vars must ever be written to $GITHUB_OUTPUT.
 	if strings.Contains(stepsContent, `GITHUB_OUTPUT`) {
@@ -1139,7 +1166,6 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 // TestSafeJobsInputTypes tests that safe-jobs inputs support all input types
 // and share the same InputDefinition type with workflow_dispatch inputs
 func TestSafeJobsInputTypes(t *testing.T) {
-	c := NewCompiler()
 
 	jobsMap := map[string]any{
 		"test-job": map[string]any{
@@ -1184,7 +1210,7 @@ func TestSafeJobsInputTypes(t *testing.T) {
 		},
 	}
 
-	result := c.parseSafeJobsConfig(jobsMap)
+	result := parseSafeJobsConfig(jobsMap)
 
 	if result == nil {
 		t.Fatal("Expected safe-jobs config to be parsed, got nil")
@@ -1285,10 +1311,9 @@ func TestMergeSafeJobsFromIncludedConfigsRejectsMacOSRunner(t *testing.T) {
 }
 
 func TestParseSafeJobsConfigArtifacts(t *testing.T) {
-	c := NewCompiler()
 
 	t.Run("valid artifacts are parsed", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{
 					"/tmp/gh-aw/agent/review-bundles/",
@@ -1307,7 +1332,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("path outside /tmp/gh-aw/ is rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/other/path"},
 			},
@@ -1320,7 +1345,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("non-string entry is rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{123},
 			},
@@ -1332,7 +1357,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("path traversal segments are rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/../outside.json"},
 			},
@@ -1345,7 +1370,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("GitHub Actions expressions are rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/${{ '..' }}/outside.json"},
 			},
@@ -1358,7 +1383,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("control characters are rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/agent/output.json\n/tmp/outside.json"},
 			},
@@ -1371,7 +1396,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("double dots within a filename are accepted", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/agent/bundle..json"},
 			},
@@ -1383,7 +1408,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("hidden file path is rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/agent/bundle/.manifest"},
 			},
@@ -1396,7 +1421,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("hidden directory path is rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/agent/.cache/data.json"},
 			},
@@ -1409,7 +1434,7 @@ func TestParseSafeJobsConfigArtifacts(t *testing.T) {
 	})
 
 	t.Run("unscannable path is rejected", func(t *testing.T) {
-		result := c.parseSafeJobsConfig(map[string]any{
+		result := parseSafeJobsConfig(map[string]any{
 			"publish": map[string]any{
 				"artifacts": []any{"/tmp/gh-aw/agent/review-bundle-data"},
 			},
@@ -1437,7 +1462,7 @@ func TestBuildSafeJobsRejectsInvalidArtifacts(t *testing.T) {
 	data.SafeOutputs.Jobs["publish"].ArtifactsError = errors.New("bad artifact")
 
 	c := newJobBuilderCompiler()
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, false)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid artifacts for safe-job 'publish'")
 }
@@ -1475,8 +1500,8 @@ func TestCollectSafeJobArtifactPaths(t *testing.T) {
 }
 
 func TestMCPLogArtifactPathsRemainIncluded(t *testing.T) {
-	c := NewCompiler()
-	jobs := c.parseSafeJobsConfig(map[string]any{
+
+	jobs := parseSafeJobsConfig(map[string]any{
 		"direct": map[string]any{"artifacts": []any{"/tmp/gh-aw/aw-mcp/logs/runs.json"}},
 		"broad":  map[string]any{"artifacts": []any{"/tmp/gh-aw/"}},
 	})

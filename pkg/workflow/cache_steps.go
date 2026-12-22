@@ -12,7 +12,7 @@ import (
 )
 
 // generateCacheSteps generates cache steps for the workflow based on cache configuration
-func (c *compilerInputs) generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool, readOnly ...bool) {
+func (c *compilation) generateCacheSteps(sink diagnosticSink, builder *strings.Builder, data *WorkflowData, verbose bool, readOnly ...bool) {
 	if data.Cache == "" {
 		return
 	}
@@ -81,7 +81,7 @@ func normalizeCacheStepArray(cacheArray []any) []map[string]any {
 	return caches
 }
 
-func (c *compilerInputs) writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition conditions.ConditionNode) {
+func (c *compilation) writeConditionalCacheStep(builder *strings.Builder, cache map[string]any, idx, total int, action string, condition conditions.ConditionNode) {
 	stepName := resolveCacheStepName(cache, idx, total)
 	fmt.Fprintf(builder, "      - name: %s\n", stepName)
 	if condition != nil {
@@ -156,6 +156,18 @@ func buildCacheRestoreKeys(cacheKey, scope string) []string {
 		}
 	}
 	return keys
+}
+
+func cacheMemoryRestoreYAML(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	for _, key := range keys {
+		if strings.ContainsAny(key, "\r\n") {
+			return fmt.Sprintf("          restore-keys: %q\n", strings.Join(keys, "\n")+"\n")
+		}
+	}
+	return "          restore-keys: |\n            " + strings.Join(keys, "\n            ") + "\n"
 }
 
 func writeCacheRestoreKeys(builder *strings.Builder, restoreKeys any) {

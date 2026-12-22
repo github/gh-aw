@@ -70,7 +70,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 		RunName:     workQueueWorkerRunName,
 	}
 	compiler := NewFileCompiler(CompilerOptions{DryRun: true})
-	result := compiler.dryRunWorkflowData(data)
+	result := compiler.standaloneSteps().dryRunWorkflowData(data)
 	assert.Equal(t, activationfeedback.ReactionNone, result.Triggers.ActivationFeedback.Reaction.Type)
 	assert.False(t, result.Triggers.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Triggers.ActivationFeedback.LockForAgent)
@@ -105,7 +105,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, data.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
 	compiler.dryRun = false
-	assert.Same(t, data, compiler.dryRunWorkflowData(data))
+	assert.Same(t, data, compiler.standaloneSteps().dryRunWorkflowData(data))
 }
 
 func TestDryRunCompiledCacheMode(t *testing.T) {
@@ -147,7 +147,7 @@ Test dry-run cache isolation.
 				require.NoError(t, err)
 				var compiled map[string]any
 				require.NoError(t, yaml.Unmarshal(content, &compiled))
-				require.NoError(t, compiler.validateGitHubActionsSchemaFromParsed(compiled))
+				require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchemaFromParsed(compiled))
 				if dryRun && host == "github.com" {
 					assert.Equal(t, "read", compiled["cache-mode"])
 				} else {
@@ -195,13 +195,13 @@ func TestDevelopmentConclusion(t *testing.T) {
 			}
 			normal, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
-			require.Contains(t, strings.Join(normal.Steps, ""), "Update reaction comment with completion status")
-			require.Contains(t, strings.Join(normal.Steps, ""), "Log detection run")
-			require.Contains(t, strings.Join(normal.Steps, ""), "Report failed jobs")
-			compiler.dryRun = true
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Update reaction comment with completion status")
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Log detection run")
+			require.Contains(t, strings.Join(normal.stepFragments(), ""), "Report failed jobs")
+			compiler.settings.dryRun = true
 			job, err := compiler.buildConclusionJob(compiler.dryRunWorkflowData(data), "agent", nil)
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			for _, flag := range []string{"GH_AW_FAILURE_REPORT_AS_ISSUE", "GH_AW_NOOP_REPORT_AS_ISSUE", "GH_AW_MISSING_TOOL_CREATE_ISSUE", "GH_AW_REPORT_INCOMPLETE_CREATE_ISSUE"} {
 				assert.Contains(t, steps, flag+`: "false"`)
 			}
@@ -221,7 +221,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			assert.Equal(t, policy, *data.SafeOutputs.ReportIncomplete.CreateIssue)
 			assert.True(t, *data.SafeOutputs.ThreatDetection.ReportAsIssue)
 			assert.Nil(t, data.SafeOutputs.Staged)
-			compiler.dryRun = false
+			compiler.settings.dryRun = false
 			restored, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			assert.Equal(t, normal, restored)
@@ -240,7 +240,7 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 	}
 	normal := strings.Join(compiler.generateExperimentSteps(data), "")
 	assert.Contains(t, normal, "actions/cache/save@")
-	compiler.dryRun = true
+	compiler.settings.dryRun = true
 	steps := strings.Join(compiler.generateExperimentSteps(compiler.dryRunWorkflowData(data)), "")
 	assert.Contains(t, steps, "actions/cache/restore@")
 	assert.Contains(t, steps, "pick_experiment.cjs")
@@ -266,7 +266,7 @@ func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 		} else {
 			assert.Contains(t, normal.String(), "actions/cache@")
 		}
-		dryData := NewFileCompiler(CompilerOptions{DryRun: true}).dryRunWorkflowData(data)
+		dryData := NewFileCompiler(CompilerOptions{DryRun: true}).standaloneSteps().dryRunWorkflowData(data)
 		var steps strings.Builder
 		newJobBuilderCompiler().generateCacheMemorySteps(&steps, dryData)
 		generateDriveMemorySteps(&steps, dryData, getActionPin)

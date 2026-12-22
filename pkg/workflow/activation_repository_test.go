@@ -54,7 +54,7 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 			}
 
 			require.Equal(t, "${{ steps.resolve-host-repo.outputs.target_repo }}", activation.Outputs["target_repo"])
-			assert.Contains(t, strings.Join(activation.Steps, ""), "JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}")
+			assert.Contains(t, strings.Join(activation.stepFragments(), ""), "JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}")
 			checkout := strings.Join(manager.GenerateGitHubFolderCheckoutStep(manager.GetCrossRepoTargetRepo(), "", "", compiler.getActionPin), "")
 			assert.Contains(t, checkout, "repository: ${{ needs.activation.outputs.target_repo }}")
 			assert.NotContains(t, checkout, "|| github.repository")
@@ -89,16 +89,15 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	require.NoError(t, err)
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
-	output, err := compiler.buildSafeOutputJob(compiler.markdownPath, data, SafeOutputJobConfig{
-		JobName: "create_issue", StepName: "Create issue", StepID: "create_issue", MainJobName: string(constants.AgentJobName),
-		Script: "return {}",
-	})
+	data.SafeOutputs.UploadAssets = &UploadAssetsConfig{}
+	output, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName), false)
+	data.SafeOutputs.UploadAssets = nil
 	require.NoError(t, err)
 
 	for name, steps := range map[string][]string{
-		"safe outputs": safeOutputs.Steps,
-		"conclusion":   conclusion.Steps,
-		"output job":   output.Steps,
+		"safe outputs": safeOutputs.stepFragments(),
+		"conclusion":   conclusion.stepFragments(),
+		"output job":   output.stepFragments(),
 		"mentions":     compiler.addAppTokenMintingSteps(data),
 	} {
 		t.Run(name, func(t *testing.T) {

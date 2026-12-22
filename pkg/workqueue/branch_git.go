@@ -145,6 +145,7 @@ func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, ar
 
 type gitFailure struct {
 	retry, ambiguous, permanent bool
+	status                      string
 }
 
 func (s *gitLedgerStore) gitWithFailure(ctx context.Context, network bool, input []byte, args ...string) ([]byte, gitFailure, error) {
@@ -207,7 +208,7 @@ func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []b
 		}
 		permanent := network && status == "128" && permanentGitFailure(diagnostic.buffer.String())
 		retry := network && status == "128" && !permanent
-		failure := gitFailure{retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
+		failure := gitFailure{status: status, retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
 		return nil, failure, protocol.QueueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
 	}
 	return output.buffer.Bytes(), gitFailure{}, nil
@@ -263,33 +264,49 @@ func (s *gitLedgerStore) shallow() error {
 	return nil
 }
 
-// fetchObjects fetches and verifies the complete queue history once per advertisement.
+// Current reads need only the advertised snapshot. ReadAt opens a fresh store
+// without an advertisement and needs complete history to prove ancestry.
 func (s *gitLedgerStore) fetchObjects(ctx context.Context) error {
 	if s.fetched {
 		return nil
 	}
-	if err := s.shallow(); err != nil {
+	const localRef = "refs/heads/queue"
+	source := s.ref
+	// Detached maintenance can recreate files after the temporary store closes.
+	args := []string{"fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance"}
+	if s.advertisedOnce {
+		source = s.advertised[s.ref]
+		if !GitRevisionPattern.MatchString(source) {
+			return gitObjectInvalid()
+		}
+		if source == s.verifiedHead {
+			s.fetched = true
+			return nil
+		}
+		args = append(args, "--depth=1")
+	} else if err := s.shallow(); err != nil {
 		return err
 	}
-	// Recheck access through advertisement, then reuse the validated local history.
-	if s.verifiedHead != "" && s.advertised[s.ref] == s.verifiedHead {
-		s.fetched = true
-		return nil
-	}
-	if _, err := s.git(ctx, true, nil, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", s.remote, "+"+s.ref+":refs/heads/queue"); err != nil {
+	s.verifiedHead = ""
+	if _, err := s.git(ctx, true, nil, append(args, s.remote, "+"+source+":"+localRef)...); err != nil {
 		return err
 	}
-	if err := s.shallow(); err != nil {
-		return err
-	}
-	if _, err := s.git(ctx, false, nil, "fsck", "--connectivity-only", "--no-dangling", "--no-reflogs", "refs/heads/queue"); err != nil {
-		return err
-	}
-	head, err := s.git(ctx, false, nil, "rev-parse", "--verify", "refs/heads/queue^{commit}")
+	head, err := s.git(ctx, false, nil, "rev-parse", "--verify", localRef)
 	if err != nil {
 		return err
 	}
-	s.verifiedHead, s.fetched = strings.TrimSpace(string(head)), true
+	oid := strings.TrimSpace(string(head))
+	if s.advertisedOnce {
+		if oid != source {
+			return gitObjectInvalid()
+		}
+	} else if err := s.shallow(); err != nil {
+		return err
+	}
+	if _, err := s.git(ctx, false, nil, "fsck", "--connectivity-only", "--no-dangling", "--no-reflogs", localRef); err != nil {
+		return err
+	}
+	s.verifiedHead, s.fetched = oid, true
 	return nil
 }
 
@@ -350,9 +367,20 @@ type gitTreeEntry struct {
 }
 
 func (s *gitLedgerStore) commitTree(ctx context.Context, sha string) (string, error) {
+	if s.advertisedOnce && sha != s.advertised[s.ref] {
+		return "", gitObjectInvalid()
+	}
 	data, err := s.object(ctx, sha, "commit")
 	if err != nil {
 		return "", err
+	}
+	if !s.advertisedOnce {
+		if _, failure, err := s.gitWithFailure(ctx, false, nil, "merge-base", "--is-ancestor", sha, s.verifiedHead); err != nil {
+			if failure.status != "1" {
+				return "", err
+			}
+			return "", protocol.QueueError("ledger_invalid", "requested commit is not in queue history")
+		}
 	}
 	header, _, _ := strings.Cut(string(data), "\n\n")
 	for line := range strings.SplitSeq(header, "\n") {

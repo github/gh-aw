@@ -68,8 +68,8 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 			// Create workflow data
 			host := NewCompiler()
 			compiler := withTestJobs(host)
-			compiler.repoConfigLoaded = true
-			compiler.repoConfig = &RepoConfig{}
+			compiler.settings.repoConfigLoaded = true
+			compiler.settings.repoConfig = &RepoConfig{}
 			data := &WorkflowData{
 				Engine:      &EngineConfig{ID: "claude"},
 				RunsOn:      "ubuntu-latest",
@@ -125,8 +125,8 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 
 func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.repoConfigLoaded = true
-	compiler.repoConfig = &RepoConfig{UTC: "+02:00"}
+	compiler.settings.repoConfigLoaded = true
+	compiler.settings.repoConfig = &RepoConfig{UTC: "+02:00"}
 
 	data := &WorkflowData{
 		Engine:      &EngineConfig{ID: "claude"},

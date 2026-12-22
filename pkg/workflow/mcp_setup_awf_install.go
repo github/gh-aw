@@ -8,7 +8,7 @@ func generateAgenticWorkflowsInstallStep(c *compilation, yaml *strings.Builder, 
 	}
 
 	config := c.ghAwCLISetupConfig(workflowData, resolveGitHubToken(""))
-	config.actionMode = c.GetActionMode()
+	config.actionMode = c.settings.GetActionMode()
 	installStep, err := generateGhAwSetupStep(config)
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", config.actionRepo, config.cliVersion, err)
@@ -40,18 +40,18 @@ func (c *compilation) ghAwCLISetupConfig(data *WorkflowData, token string) ghAwS
 }
 
 func resolveAgenticWorkflowsCLIVersion(c *compilation, workflowData *WorkflowData) string {
-	cliVersion := c.actionTag
+	cliVersion := c.settings.actionTag
 	if cliVersion == "" {
 		cliVersion = getActionTagFromFeatures(workflowData)
 	}
 	if cliVersion == "" {
-		cliVersion = c.version
+		cliVersion = c.settings.version
 	}
 	// "dev" and empty versions are not valid release pins; fall back to the
 	// current compiler runtime version so setup-cli always receives a concrete
 	// pinned release tag in non-dev modes.
 	if cliVersion == "" || cliVersion == "dev" {
-		cliVersion = getDefaultGhAWRuntimeVersion(c.version)
+		cliVersion = getDefaultGhAWRuntimeVersion(c.settings.version)
 	}
 	return cliVersion
 }

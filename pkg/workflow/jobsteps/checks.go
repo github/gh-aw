@@ -1,0 +1,132 @@
+package jobsteps
+
+import (
+	"iter"
+	"regexp"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
+)
+
+// InterpolationReferences preserves the per-fragment scope of dry-run checks.
+func (job *List) InterpolationReferences() [][]string {
+	var paths [][]string
+	for _, fragment := range job.fragments {
+		paths = append(paths, conditions.InterpolationReferences(fragment)...)
+	}
+	return paths
+}
+
+// ExtractStepName extracts the step name from a YAML step string
+// Returns empty string if no name is found
+func ExtractStepName(stepYAML string) string {
+	// Look for "name: " in the step YAML
+	// Format is typically "      - name: Step Name" with various indentation
+	lines := strings.SplitSeq(stepYAML, "\n")
+	for line := range lines {
+		trimmed := strings.TrimSpace(line)
+		// Remove leading dash if present
+		trimmed = strings.TrimPrefix(trimmed, "-")
+		trimmed = strings.TrimSpace(trimmed)
+
+		if after, ok := strings.CutPrefix(trimmed, "name:"); ok {
+			// Extract the name value after "name:"
+			name := strings.TrimSpace(after)
+			// Remove quotes if present
+			name = strings.Trim(name, "\"'")
+			return name
+		}
+	}
+	return ""
+}
+
+func (job *List) DuplicateName() (string, int, int) {
+	// Track seen steps to detect duplicates
+	seen := make(map[string]int)
+
+	for i, step := range job.fragments {
+		// job.fragments entries may be either complete step blocks (multi-line) or
+		// individual YAML line fragments. Only elements that begin with the step
+		// leader "- " represent a new step definition; property lines (e.g.,
+		// "continue-on-error:", "name:" inside a "with:" block) start with
+		// plain indentation and should not be treated as step definitions.
+		if !strings.HasPrefix(strings.TrimSpace(step), "-") {
+			continue
+		}
+
+		// Extract step name from YAML for comparison
+		stepName := ExtractStepName(step)
+		if stepName == "" {
+			// Steps without names can't be checked for duplicates
+			continue
+		}
+
+		if firstIndex, exists := seen[stepName]; exists {
+			return stepName, firstIndex, i
+		}
+
+		seen[stepName] = i
+	}
+	return "", 0, 0
+}
+
+var yamlAssignmentPattern = regexp.MustCompile(`^\s*[A-Za-z0-9_.-]+:\s*`)
+
+// DeclarationIndex returns the byte offset of the first step declaring
+// `id: <stepID>` in the rendered job, or -1 when no such step exists.
+func DeclarationIndex(jobYAML string, stepID string) int {
+	//nolint:regexpdynamicpattern // The step id is escaped with regexp.QuoteMeta before compilation.
+	pattern := regexp.MustCompile(`(?m)^\s*(?:-\s+)?id:\s*["']?` + regexp.QuoteMeta(stepID) + `["']?\s*$`)
+	loc := pattern.FindStringIndex(jobYAML)
+	if loc == nil {
+		return -1
+	}
+	return loc[0]
+}
+
+// ConsumptionIndex returns the byte offset of the first place where the
+// rendered job assigns a `${{ steps.<stepID>.outputs.* }}` expression to a YAML key (for
+// example `token:`, `github-token:` or an env variable), or -1 when the job does not
+// consume the step output. Free-form occurrences inside run scripts or prompt text are
+// ignored so documentation-like content does not trigger false positives.
+func ConsumptionIndex(jobYAML string, stepID string) int {
+	spans, _ := actionslanguageservice.ExtractExpressions(jobYAML)
+	for _, span := range spans {
+		lineStart := strings.LastIndex(jobYAML[:span.Start], "\n") + 1
+		if !yamlAssignmentPattern.MatchString(jobYAML[lineStart:span.Start]) {
+			continue
+		}
+		expression, err := actionslanguageservice.ParseSyntax(span.Content)
+		if err != nil {
+			continue
+		}
+		for _, path := range actionslanguageservice.References(expression) {
+			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && path[1] == stepID && strings.EqualFold(path[2], "outputs") {
+				return lineStart
+			}
+		}
+	}
+	return -1
+}
+
+type TokenUse struct {
+	ID                          string
+	Declared, DeclaredBeforeUse bool
+}
+
+func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
+	return func(yield func(TokenUse) bool) {
+		text := strings.Join(job.fragments, "")
+		for _, id := range ids {
+			use := ConsumptionIndex(text, id)
+			if use < 0 {
+				continue
+			}
+			declared := DeclarationIndex(text, id)
+			if !yield(TokenUse{ID: id, Declared: declared >= 0, DeclaredBeforeUse: declared >= 0 && declared < use}) {
+				return
+			}
+		}
+	}
+}

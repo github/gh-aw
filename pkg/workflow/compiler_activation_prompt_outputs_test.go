@@ -24,7 +24,7 @@ func TestActivationPromptUsesLocalOutputBindings(t *testing.T) {
 			}
 			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			stepID := constants.GetTriggerLabelStepID
 			if removeLabel {
 				stepID = constants.RemoveTriggerLabelStepID
@@ -46,7 +46,7 @@ func TestActivationPromptOutputRewritePreservesOtherReferences(t *testing.T) {
 	}
 	var steps []string
 	builder := NewCompiler()
-	bindings, err := builder.standaloneSteps().generatePromptInActivationJob(builder.builderInputs(), &steps, data, true, []string{"prepare"}, map[string]string{
+	bindings, err := builder.standaloneSteps().generatePromptInActivationJob(builder.standaloneSteps().builderInputs(), &steps, data, true, []string{"prepare"}, map[string]string{
 		"label_command": "${{ steps.get_trigger_label.outputs.label_name || 'fallback' }}",
 	})
 	require.NoError(t, err)
