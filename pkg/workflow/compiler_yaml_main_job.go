@@ -77,7 +77,7 @@ func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInp
 
 	// Phase 2: Runtime detection, custom steps, and workspace setup
 	checkouts := checkoutMgr.agentCheckouts(c.settings.trialMode, c.settings.trialLogicalRepoSlug)
-	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(appTokens, in.engineBinding, yaml, data, stepSections.customSteps, checkouts, bindings)
+	effectiveCustomSteps, customStepsContainCheckout, driveAccess, err := c.generateRuntimeAndWorkspaceSetupSteps(appTokens, in, yaml, data, stepSections.customSteps, checkouts, bindings)
 	if err != nil {
 		return nil, err
 	}

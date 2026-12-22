@@ -32,12 +32,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		return nil, fmt.Errorf("failed to extract pre-activation custom fields (check that jobs.pre_activation and jobs.activation only use 'steps', 'outputs', and 'pre-steps' fields): %w", err)
 	}
 
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" {
-		return nil, errors.New("setup action reference is required but could not be resolved")
-	}
-
-	setup, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	setup, permissions := c.buildPreActivationPermissions(engines, data)
 	steps := setup.steps
 	steps = c.appendIssueStatusFilterStep(data, steps)
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
@@ -105,14 +100,8 @@ func newPreActivationJob(placement stateJobPlacement, access preActivationAccess
 	}
 }
 
-func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) (setupResult, *Permissions) {
-	// Add setup step to copy activation scripts (required - no inline fallback).
-	// This requires contents: read permission.
-	checkout := c.generateCheckoutActionsFolder(data)
-
-	// Pre-activation job doesn't need project support (no safe outputs processed here).
-	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
-	setup := c.generateBoundSetupStep(engines, checkout, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")
+func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData) (setupResult, *Permissions) {
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "pre_activation"})
 
 	var perms *Permissions
 	if setup.requirements.actionsCheckout {

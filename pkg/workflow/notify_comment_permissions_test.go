@@ -28,7 +28,7 @@ func TestConclusionFailureAnnotationAppPermissions(t *testing.T) {
 					},
 				}
 				compiler := newJobBuilderCompiler()
-				steps := compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data).steps
+				steps := compiler.buildConclusionSetupSteps(new(appTokenOrigins), compiler.engines, data, compiler.bindConnectorRoutes(data)).steps
 				if steering {
 					tokenSteps, token := compiler.buildConclusionSteeringIssueTokenSteps(new(appTokenOrigins), data)
 					require.Empty(t, tokenSteps)

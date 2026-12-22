@@ -68,11 +68,17 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepForJob(nil, "", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "").steps
+	return c.prepareSetup(setupStep{
+		ref: setupActionRef, destination: destination, env: c.engines.setupJobEnv(data, c.settings.split),
+		enableArtifactClient: enableArtifactClient, traceID: traceID, parentSpanID: parentSpanID,
+		telemetry: resolvedObservability(data),
+	}, nil).steps
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
-	return c.assembleConsolidatedSafeOutputsJob(c.outputInputs(path), data, name)
+	in := c.outputInputs(path)
+	in.routes = c.bindConnectorRoutes(data)
+	return c.assembleConsolidatedSafeOutputsJob(in, data, name)
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
@@ -88,7 +94,9 @@ func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name s
 }
 
 func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
-	return c.assembleConclusionJob(c.outputInputs(c.settings.markdownPath), data, name, outputs)
+	in := c.outputInputs(c.settings.markdownPath)
+	in.routes = c.bindConnectorRoutes(data)
+	return c.assembleConclusionJob(in, data, name, outputs)
 }
 
 func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
@@ -116,7 +124,7 @@ func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []s
 }
 
 func (c *compilation) builderInputs() jobInputs {
-	return jobInputs{c.engines, c.settings.markdownPath}
+	return jobInputs{engineBinding: c.engines, markdownPath: c.settings.markdownPath}
 }
 
 func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
@@ -124,7 +132,9 @@ func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool,
 }
 
 func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
-	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
+	in := c.builderInputs()
+	in.routes = c.bindConnectorRoutes(data)
+	job, result, err := in.buildMainJob(c.compilation, c.stepOrderTracker, data, activation)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,7 +176,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	defer c.finishOperation(&build.settings)
-	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engines, markdownPath})
+	doc, err := build.prepareWorkflowYAML(data, jobInputs{engineBinding: build.engines, markdownPath: markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

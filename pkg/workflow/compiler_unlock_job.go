@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -28,19 +27,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 		return nil, nil
 	}
 
-	// Add setup step to copy scripts
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
-		return nil, errors.New("setup action reference is required but could not be resolved")
-	}
-
-	checkout := c.generateCheckoutActionsFolder(data)
-
-	// Unlock job doesn't need project support
-	// Unlock job depends on activation, reuse its trace ID
-	unlockTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-	unlockParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-	setup := c.generateBoundSetupStep(engines, checkout, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "unlock", traceFrom: constants.ActivationJobName})
 	var cleanup string
 	if c.settings.GetActionMode().IsScript() {
 		cleanup = c.generateScriptModeCleanupStep(data)

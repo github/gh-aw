@@ -154,7 +154,7 @@ type conclusionReport struct {
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
 	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
-	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data)
+	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
 	job.steps = jobsteps.New(prepared.steps)
 	job.setup = prepared.setup
 	job.steps.Append(c.buildWorkQueueTerminationStep(&job.appTokens, data)...)

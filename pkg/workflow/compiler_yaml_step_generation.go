@@ -6,24 +6,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 var compilerYamlStepGenerationLog = logger.New("workflow:compiler_yaml_step_generation")
 
 const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-source-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ strategy.job-index }}"
-
-// generateCheckoutActionsFolder generates the checkout step for the actions folder
-// when running in dev mode and not using the action-tag feature. This is used to
-// checkout the local actions before running the setup action.
-//
-// Returns a slice of strings that can be appended to a steps array, where each
-// string represents a line of YAML for the checkout step. Returns nil if:
-// - Not in dev or script mode
-// - action-tag feature is specified (uses remote actions instead)
-func (c *compilation) generateCheckoutActionsFolder(data *WorkflowData) []string {
-	return c.checkoutActionsFolder(getActionTagFromFeatures(data), nil)
-}
 
 // checkoutActionsFolder emits the actions-folder checkout.
 func (c *compilation) checkoutActionsFolder(actionTagStr string, env []string) []string {
@@ -161,18 +150,46 @@ func (job *Job) addSetup(setup setupResult) {
 	job.setup = setup.requirements
 }
 
-func (c *compilation) generateSetupStepForJob(checkout []string, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) setupResult {
-	return c.generateBoundSetupStep(c.engines, checkout, jobName, data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
+type setupSource struct {
+	ref, tag string
 }
 
-func (c *compilation) generateBoundSetupStep(engines engineBinding, checkout []string, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) setupResult {
-	var appTokens appTokenOrigins
-	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(&appTokens, jobName, data)
+func (c *compilation) setupSource(data *WorkflowData) setupSource {
+	return setupSource{ref: c.resolveActionReference("./actions/setup", data), tag: getActionTagFromFeatures(data)}
+}
+
+type jobSetup struct {
+	jobName                 string
+	traceFrom               constants.JobName
+	enableArtifactClient    bool
+	artifactClientCondition string
+}
+
+// Isolated jobs supply only their identity, never workflow credentials or engine metadata.
+func (c *compilation) identitySetup(source setupSource, name, id string, stepEnv []string) setupResult {
+	return c.prepareSetup(setupStep{
+		ref: source.ref, destination: SetupActionDestination,
+		env: setupWorkflowEnv(name, id, c.settings.split), stepEnv: stepEnv,
+	}, c.checkoutActionsFolder(source.tag, stepEnv))
+}
+
+func (c *compilation) workflowSetup(engines engineBinding, data *WorkflowData, request jobSetup) setupResult {
+	source := c.setupSource(data)
 	setup := setupStep{
-		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data, c.settings.split),
-		traceID: traceID, parentSpanID: parentSpanID,
-		enableArtifactClient: enableArtifactClient, artifactClientCondition: strings.TrimSpace(artifactClientCondition),
+		ref: source.ref, destination: SetupActionDestination, env: engines.setupJobEnv(data, c.settings.split),
+		jobName: request.jobName, telemetry: resolvedObservability(data),
+		enableArtifactClient: request.enableArtifactClient, artifactClientCondition: request.artifactClientCondition,
 	}
+	if request.traceFrom != "" {
+		setup.traceID = fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", request.traceFrom)
+		setup.parentSpanID = setupParentSpanNeedsExpr(request.traceFrom)
+	}
+	return c.prepareSetup(setup, c.checkoutActionsFolder(source.tag, nil))
+}
+
+func (c *compilation) prepareSetup(setup setupStep, checkout []string) setupResult {
+	var appTokens appTokenOrigins
+	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(&appTokens, setup.jobName, setup.telemetry)
 	if len(lines) > 0 {
 		setup.otlpAuthTokenStepID = otlpAuthTokenStepID
 	}
@@ -194,6 +211,8 @@ func appendStepEnv(lines, env []string) []string {
 }
 
 type setupStep struct {
+	jobName                                    string
+	telemetry                                  observability.Resolved
 	stepEnv                                    []string
 	ref, destination                           string
 	env                                        []string

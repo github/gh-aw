@@ -1026,6 +1026,13 @@ those patterns or assume the compiler enforces these boundaries yet.
 | Keep one type per lifetime | Give a job builder the compiler or the file reader. | `Compiler` owns defaults, shared lookups and prior manifests. A [resolver](pkg/workflow/compiler_types.go) reads one source file. A [compilation](pkg/workflow/compiler_types.go) binds its own settings, action references, engines and results without embedding either. Return runtime requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
 
+For a new job, ask [workflowSetup](pkg/workflow/compiler_yaml_step_generation.go)
+for setup with a `jobSetup` naming the job and, if needed, its upstream trace
+job and artifact client. Use the returned steps and permission requirements
+together. For an isolated job, use `identitySetup` with the setup source and
+only the allowed workflow name and ID. It does not inherit telemetry credentials.
+Pass the connector routes selected in `buildJobs` through the job inputs.
+
 Resolve authored settings and imports in their owner before consumers read
 them. Keep build-specific choices out of the shared source. For an ordinary
 warning, use [emitCountedWarning](pkg/workflow/compiler_error_formatter.go)

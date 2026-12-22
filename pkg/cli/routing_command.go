@@ -970,7 +970,7 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 		}
 	}
 	if len(judged) > 0 {
-		summary += "; judge: " + strings.Join(judged, "; ")
+		summary += "; grades: " + strings.Join(judged, "; ")
 	}
 	var observations []string
 	for _, name := range routingObservationNames {

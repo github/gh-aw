@@ -84,24 +84,13 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		needs = append(needs, prerequisiteJobs...)
 	}
 
-	var setup setupResult
-	var steps []string
-
-	// Add setup action steps (same as agent job - installs the agentic engine)
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	hasSetup := setupActionRef != "" || c.settings.GetActionMode().IsScript()
-	if hasSetup {
-		checkout := c.generateCheckoutActionsFolder(data)
-		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
-		traceSourceJob := constants.ActivationJobName
-		if !prompt.hasActivation {
-			traceSourceJob = constants.AgentJobName
-		}
-		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
-		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
-		setup = c.generateBoundSetupStep(engines, checkout, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")
-		steps = append(steps, setup.steps...)
+	traceSourceJob := constants.ActivationJobName
+	if !prompt.hasActivation {
+		traceSourceJob = constants.AgentJobName
 	}
+	setup := c.workflowSetup(engines, data, jobSetup{jobName: "detection", traceFrom: traceSourceJob})
+	steps := setup.steps
+	hasSetup := len(steps) > 0
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
 	// Without an activation job there is no trusted prompt; the agent copy is never a substitute.

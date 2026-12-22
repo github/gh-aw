@@ -24,8 +24,8 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.Steps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(appTokens *appTokenOrigins, engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
-	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
+	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(in.engineBinding, data, customSteps, checkouts)
 	if err != nil {
 		return nil, false, "", err
 	}
@@ -59,7 +59,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(appTokens *appTokenO
 	// so that deterministic steps: blocks can read prior comment-memory state without an LLM
 	// turn. Unlike cache-memory/repo-memory (pure restores), comment-memory fetches comment
 	// content via the GitHub API, which is available at this point in the job.
-	c.generateActivationArtifactAndCommentMemorySteps(engines, yaml, data, bindings)
+	c.generateActivationArtifactAndCommentMemorySteps(in.engineBinding, yaml, data, bindings)
 
 	// Add cache-memory steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/cache-memory/<key>/ without an LLM turn.
@@ -84,7 +84,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(appTokens *appTokenO
 	compilerYamlLog.Printf("Generating cache steps for workflow")
 	c.generateCacheSteps(c.settings.sink(), yaml, data, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode)
 
-	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data)
+	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data, in.routes)
 }
 
 func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (customStepLayout, stepList, bool, error) {
