@@ -13,6 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func (c *resolver) parseFrontmatterSection(path string) (*frontmatterParseResult, error) {
+	return c.parseFrontmatter(path, nil)
+}
+
 // TestParseFrontmatterSection_ValidMainWorkflow tests parsing valid main workflow
 func TestParseFrontmatterSection_ValidMainWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "frontmatter-valid")

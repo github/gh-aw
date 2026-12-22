@@ -19,7 +19,7 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	data := &WorkflowData{}
 	data.WorkflowPolicy.ImportedSamples = true
 	file := host.inputsFor("example.md")
-	file.inheritedSplit = true
+	file.split = true
 	build, err := host.beginCompilation(data, file)
 	require.NoError(t, err)
 	defer host.finishOperation(&build.settings)

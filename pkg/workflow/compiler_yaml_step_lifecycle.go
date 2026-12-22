@@ -132,9 +132,7 @@ func writeStepsSection(yaml *strings.Builder, stepsYAML string) {
 	}
 }
 
-// Return the start of env entries so activation can reserve a metadata slot
-// without inspecting the rendered step.
-func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) int { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
+func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) { //nolint:largefunc // Existing run-info environment assembly keeps related fields together.
 	// Engine ID (prefer EngineConfig.ID, fallback to AI field for backwards compatibility)
 	engineID := engine.GetID()
 	if data.Engine != nil && data.Engine.ID != "" {
@@ -207,7 +205,6 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	yaml.WriteString("      - name: Generate agentic run info\n")
 	yaml.WriteString("        id: generate_aw_info\n")
 	yaml.WriteString("        env:\n")
-	envStart := yaml.Len()
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_ID: \"%s\"\n", engineID)
 	writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_NAME: \"%s\"\n", engine.GetDisplayName())
 	if provider := resolveBYOKGenAIProviderName(data); provider != "" {
@@ -358,7 +355,6 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/generate_aw_info.cjs');\n")
 	yaml.WriteString("            await main(core, context);\n")
-	return envStart
 }
 
 func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *actioncache.ActionCache) {

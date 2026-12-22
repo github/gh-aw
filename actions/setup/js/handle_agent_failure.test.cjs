@@ -2187,6 +2187,27 @@ describe("handle_agent_failure", () => {
       { name: "no receipt" },
       { name: "unprotected receipt", role: "serve", receiptPath: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
       {
+        name: "collector outage overrides the record grade",
+        agentConclusion: "failure",
+        outcome: "skip",
+        evalEvents: [{ id: "routing_environment", answer: "NO" }],
+      },
+      {
+        name: "streak without a judge answer",
+        agentConclusion: "failure",
+        outcome: "failure",
+        streak: { failures: 3, excused: 1, models: ["alpha", "beta"] },
+        judgeSentence: "This workflow failed 3 runs in a row on 2 models (alpha, beta). 1 failure was outside the model's control. The workflow itself probably needs a fix.",
+      },
+      {
+        name: "confirmed threat overrides an excuse",
+        agentConclusion: "failure",
+        outcome: "failure",
+        threat: true,
+        evalEvents: [{ id: "routing_environment", answer: "YES" }],
+        judgeSentence: "Adaptive routing classified this as a model failure.",
+      },
+      {
         name: "failed agent with environment YES",
         agentConclusion: "failure",
         evalEvents: [{ id: "routing_environment", answer: "YES" }],
@@ -2196,7 +2217,7 @@ describe("handle_agent_failure", () => {
         name: "failed agent with environment NO despite access and prerequisite observations",
         agentConclusion: "failure",
         evalEvents: [{ id: "routing_environment", answer: "NO", observations: { access: "YES", prereq: "YES", policy: "NO", delivery: "NO", recovered: "NO", gap: "YES", progress: "NO", limit: "NO", noop: "NO" } }],
-        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+        judgeSentence: "Adaptive routing classified this as a model failure.",
       },
       {
         name: "last trusted environment answer wins",
@@ -2206,7 +2227,7 @@ describe("handle_agent_failure", () => {
           { id: "routing_environment", answer: "NO" },
           { id: "routing_environment", answer: "YES", component: "agent" },
         ],
-        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+        judgeSentence: "Adaptive routing classified this as a model failure.",
       },
       {
         name: "failed agent with environment UNKNOWN",
@@ -2240,7 +2261,7 @@ describe("handle_agent_failure", () => {
       },
     ])(
       "reports adaptive routing judge views without hold notices ($name)",
-      async ({ role, reuse, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence }) => {
+      async ({ role, reuse, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence, outcome, threat, streak }) => {
         const session = path.join(tmpDir, "aw_session.jsonl");
         /** @type {unknown[]} */
         const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
@@ -2251,6 +2272,9 @@ describe("handle_agent_failure", () => {
             provenance: { component: "firewall", phase: "agent", path: receiptPath, index: 0 },
           });
         }
+        if (outcome) events.push({ type: "routing.observation", data: { outcome, ...(outcome === "skip" ? { reason: "infrastructure" } : {}) }, provenance: { component: "collector", phase: "conclusion" } });
+        if (streak) events.push({ type: "execution.result", data: { failureStreak: streak }, provenance: { component: "execution", phase: "evals", path: "evals/execution.json" } });
+        if (threat) events.push({ type: "detection.result", data: { reason: "threat_detected" }, provenance: { component: "detection", phase: "detection", path: "usage/detection/detection_result.json" } });
         for (const [index, ev] of evalEvents.entries()) {
           events.push({
             type: "eval.result",
@@ -2296,6 +2320,7 @@ describe("handle_agent_failure", () => {
             expect(body).toContain(`> [!NOTE]\n> ${judgeSentence}`);
           } else {
             expect(body).not.toContain("The routing judge thinks this failure");
+            expect(body).not.toContain("Adaptive routing classified");
           }
           expect(body).not.toContain("{adaptive_routing_context}");
         } finally {

@@ -83,7 +83,7 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) ([]string, PermissionLevel) {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(appTokens *appTokenOrigins, data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
@@ -106,7 +106,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 
 	if plan.Repo {
 		var repoMemorySteps strings.Builder
-		c.generateRepoMemorySteps(&repoMemorySteps, data, string(constants.PreActivationJobName))
+		c.generateRepoMemorySteps(appTokens, &repoMemorySteps, data, string(constants.PreActivationJobName))
 		if repoMemorySteps.Len() > 0 {
 			steps = append(steps, repoMemorySteps.String())
 		}
@@ -114,7 +114,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 
 	if plan.Comment {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
-			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
+			steps = append(steps, c.buildCommentMemoryAppTokenMintStep(appTokens, data, string(constants.PreActivationJobName), commentMemoryActivationAppTokenStepID)...)
 			steps = append(steps, strings.Join(configLines, ""))
 			var commentMemorySteps strings.Builder
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")

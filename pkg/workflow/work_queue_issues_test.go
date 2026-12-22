@@ -16,7 +16,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: &GitHubAppConfig{
 		AppID: "${{ secrets.PROJECTOR_APP_ID }}", PrivateKey: "${{ secrets.PROJECTOR_APP_KEY }}",
 	}}}
-	steps := compiler.workQueueProjectorTokenSteps(data, "conclusion")
+	steps := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, "conclusion")
 	var document map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(steps, "")), &document))
 	minted := document["steps"].([]any)[0].(map[string]any)
@@ -42,7 +42,7 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 				Optional bool   `yaml:"continue-on-error"`
 			} `yaml:"steps"`
 		}
-		lines := compiler.workQueueProjectorTokenSteps(data, job)
+		lines := compiler.workQueueProjectorTokenSteps(new(appTokenOrigins), data, job)
 		require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(lines, "")), &guarded))
 		require.Len(t, guarded.Steps, 2)
 		require.True(t, guarded.Steps[0].Optional)
@@ -78,7 +78,7 @@ func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	require.Equal(t, "always()", activation[2].If)
 	require.Contains(t, activation[2].With["script"], "invalidateBrokerTokens")
 
-	conclusion := strings.Join(compiler.buildWorkQueueTerminationStep(data), "")
+	conclusion := strings.Join(compiler.buildWorkQueueTerminationStep(new(appTokenOrigins), data), "")
 	require.Contains(t, conclusion, "GH_AW_WORK_QUEUE_TOKEN: ${{ steps.safe-outputs-app-token.outputs.token }}")
 	require.NotContains(t, conclusion, "secrets.GITHUB_TOKEN")
 	require.NotContains(t, conclusion, "work-queue-projector-token")

@@ -25,17 +25,13 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}
-	return agentrun.NewGraderJob(data.DisplayName, getActionTagFromFeatures(data),
-		c.resolveActionReference("./actions/setup", data), artifactPrefixExprForDownstreamJob(data), env), nil
+	source := c.setupSource(data)
+	return agentrun.NewGraderJob(data.DisplayName, source.tag, source.ref, artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
 func (c *compilation) prepareGraderSetup(input *GraderJobInput) []string {
-	steps := c.checkoutActionsFolder(input.ActionTag(), nil)
-	steps = append(steps, c.renderSetupStep(setupStep{
-		ref: input.SetupRef(), destination: SetupActionDestination,
-		env: setupWorkflowEnv(input.WorkflowName(), "", c.settings.split),
-	})...)
-	return steps
+	source := setupSource{tag: input.ActionTag(), ref: input.SetupRef()}
+	return c.identitySetup(source, input.WorkflowName(), "", nil).steps
 }
 
 func buildCustomGradersJob(refs actionrefs.References, steps []string, input *GraderJobInput) *Job {
@@ -70,6 +66,6 @@ func buildCustomGradersJob(refs actionrefs.References, steps []string, input *Gr
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps),
+		steps:          jobsteps.LegacyText(steps, nil),
 	}
 }

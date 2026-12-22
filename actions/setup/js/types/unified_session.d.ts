@@ -772,6 +772,8 @@ export interface EvalResultData {
   id?: JsonValue;
   answer?: JsonValue;
   observations?: Record<RoutingObservationName, RoutingObservationAnswer>;
+  limitAnswer?: RoutingObservationAnswer;
+  recordedLimit?: "credits" | "other";
   model?: JsonValue;
   error?: JsonValue;
   runId?: JsonValue;
@@ -779,6 +781,7 @@ export interface EvalResultData {
 }
 
 export interface ExecutionResultData {
+  failureStreak?: { failures: number; excused: number; models: string[] };
   outcome?: JsonValue;
   conclusion?: JsonValue;
   exitCode?: JsonValue;

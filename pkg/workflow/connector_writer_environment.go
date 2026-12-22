@@ -11,8 +11,8 @@ import (
 // An Entra federated credential can trust an environment subject, not a job
 // name. A distinct writer client ID is not a boundary if another job can
 // request an assertion with that subject.
-func (c *compilation) isolateConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData) error {
-	if len(c.routesForJob(data, "safe-output").brokers) == 0 {
+func (c *compilation) isolateConnectorWriterEnvironment(jobs *JobManager, data *WorkflowData, writer connectorJobRoutes) error {
+	if len(writer.brokers) == 0 {
 		return nil
 	}
 	return c.reserveConnectorWriterEnvironment(jobs, data)

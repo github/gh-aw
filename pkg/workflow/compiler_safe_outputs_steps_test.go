@@ -732,7 +732,7 @@ func TestAddAppTokenMintingSteps(t *testing.T) {
 				SafeOutputs: tt.safeOutputs,
 			}
 
-			steps := compiler.addAppTokenMintingSteps(workflowData)
+			steps := compiler.addAppTokenMintingSteps(new(appTokenOrigins), workflowData)
 
 			if tt.wantEmpty {
 				assert.Empty(t, steps)

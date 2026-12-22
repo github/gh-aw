@@ -320,6 +320,7 @@ func (c *compilation) workflowEnvForJobs(data *WorkflowData) *workflowEnvView {
 }
 
 type jobInputs struct {
+	routes connectorRoutes
 	engineBinding
 	markdownPath string
 }
@@ -331,10 +332,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Only share the current projection, after dry-run filtering, for this build.
 	c.compileState.jobEnv = readWorkflowEnv(data.Env)
-	c.compileState.connectorRoutes = map[string]connectorJobRoutes{
-		"agent":       c.selectConnectorRoutes(data, "agent"),
-		"safe-output": c.selectConnectorRoutes(data, "safe-output"),
-	}
+	in.routes = c.bindConnectorRoutes(data)
 
 	order := NewStepOrderTracker()
 	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
@@ -346,7 +344,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 		return nil, err
 	}
 
-	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
+	outputs := outputJobInputs{routes: in.routes, jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return nil, err
 	}
@@ -356,7 +354,7 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 
 	// Completion needs the full graph: augment dependencies before closing
 	// conclusion, then add the failure reporter that observes all prior jobs.
-	if err := c.finalizeBuiltJobs(jobs, data); err != nil {
+	if err := c.finalizeBuiltJobs(jobs, data, in.routes); err != nil {
 		return nil, err
 	}
 
@@ -418,7 +416,7 @@ func (c *compilation) buildEvalsJobWrapper(jobs *JobManager, data *WorkflowData)
 }
 
 // finalizeBuiltJobs applies final dependency, permission, and token-reference passes.
-func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) error {
+func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData, routes connectorRoutes) error {
 	if err := c.applyBuiltinJobAugmentations(jobs, data); err != nil {
 		return fmt.Errorf("built-in job needs augmentations could not be applied: %w. Check that jobs referenced in needs actually exist in the workflow", err)
 	}
@@ -431,14 +429,14 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 	}
 
 	jobs.ensureOTLPOIDCJobPermissions()
-	c.ensureConnectorOIDCJobPermissions(jobs, data)
+	c.ensureConnectorOIDCJobPermissions(jobs, data, routes)
 	if err := c.ensureStoragePermissions(jobs, data); err != nil {
 		return err
 	}
-	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
+	if err := routes.validateConnectorAzureBrokerRunners(jobs); err != nil {
 		return err
 	}
-	if err := c.isolateConnectorWriterEnvironment(jobs, data); err != nil {
+	if err := c.isolateConnectorWriterEnvironment(jobs, data, routes["safe-output"]); err != nil {
 		return err
 	}
 	jobs.annotateGeneratedJobs(data)
@@ -539,10 +537,10 @@ func (c *compilation) addPreActivationJob(engines engineBinding, jobs *JobManage
 // Later jobs consume the installed version and activation's prompt bindings.
 // The durable plan and the agent's direct dependencies stay with the agent.
 func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*agentResult, activationResult, error) {
-	if err := c.addGatewayProvenanceJob(in.engineBinding, jobs, data); err != nil {
+	if err := c.addGatewayProvenanceJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
-	if err := c.addGatewayAdmissionJob(in.engineBinding, jobs, data); err != nil {
+	if err := c.addGatewayAdmissionJob(jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
 	if err := c.resolveSafeOutputActionSchemas(data, in.markdownPath); err != nil {

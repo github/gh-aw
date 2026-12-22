@@ -185,7 +185,8 @@ func (c *Compiler) initLocalState(prior map[string]*lockmanifest.Manifest) {
 // NewStringCompiler creates the non-publishing editor and Wasm host.
 func NewStringCompiler(identifier string) *Compiler {
 	compilerOptionsLog.Printf("Creating string compiler: identifier=%s", identifier)
-	c := NewFileCompiler(CompilerOptions{NoEmit: true, WorkflowIdentifier: identifier})
+	c := NewFileCompiler(CompilerOptions{NoEmit: true, ReadOnly: true, WorkflowIdentifier: identifier})
 	c.stringInput = true
+	c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
 	return c
 }

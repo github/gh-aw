@@ -1338,7 +1338,7 @@ Test workflow.
 
 	assert.False(t, safeOutputsGlobalAppTokenMinted(workflowData.SafeOutputs),
 		"Staged handlers must not trigger global GitHub App token minting")
-	assert.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(workflowData, map[string]string{}),
+	assert.Empty(t, compiler.standaloneSteps().buildPreambleTokenSteps(new(appTokenOrigins), workflowData, map[string]string{}),
 		"No preamble token steps should be built when all handlers are staged")
 
 	lockContent, _, _, err := compiler.generateYAML(workflowData, testFile)

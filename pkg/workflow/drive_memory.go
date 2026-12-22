@@ -344,7 +344,7 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 		RunsOn:  "runs-on: ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		steps:   jobsteps.New(steps),
+		steps:   jobsteps.LegacyText(steps, nil),
 		setup:   setup.requirements,
 	}
 }

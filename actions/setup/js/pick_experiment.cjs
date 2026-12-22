@@ -122,6 +122,17 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/**
+ * Return the assignments that count as experiment selections. Date-gated experiments
+ * appear only in assignments; legacy records without active_assignments count them all.
+ *
+ * @param {{assignments?: Record<string, string>, active_assignments?: Record<string, string>}} run
+ * @returns {Record<string, string>}
+ */
+function countedAssignments(run) {
+  return (isPlainObject(run.active_assignments) ? run.active_assignments : run.assignments) || {};
+}
+
 function mergeBaselineCounts(targetCounts, baselineCounts) {
   if (!isPlainObject(baselineCounts)) {
     throw new Error("Invalid baseline counts");
@@ -148,7 +159,7 @@ function deriveCountsFromRuns(runs) {
     if (isPlainObject(run.baseline_counts)) {
       mergeBaselineCounts(counts, run.baseline_counts);
     }
-    for (const [name, variant] of Object.entries(run.assignments || {})) {
+    for (const [name, variant] of Object.entries(countedAssignments(run))) {
       if (!counts[name]) {
         counts[name] = {};
       }
@@ -239,8 +250,7 @@ function deriveInteractionCountsFromRuns(runs) {
     if (run.baseline_interaction_counts !== undefined) {
       mergeBaselineInteractionCounts(counts, run.baseline_interaction_counts);
     }
-    const assignments = isPlainObject(run.active_assignments) ? run.active_assignments : run.assignments;
-    addRunInteractionCounts(counts, run.timestamp, assignments);
+    addRunInteractionCounts(counts, run.timestamp, countedAssignments(run));
   }
   return counts;
 }
@@ -344,16 +354,16 @@ function loadState(stateFile) {
         if (entry.baseline_interaction_counts !== undefined) {
           mergeBaselineInteractionCounts(state.interactionCounts, entry.baseline_interaction_counts);
         }
-        const activeAssignments = isPlainObject(entry.active_assignments) ? entry.active_assignments : entry.assignments;
+        const activeAssignments = countedAssignments(entry);
+        if ([...Object.values(entry.assignments), ...Object.values(activeAssignments)].some(variant => typeof variant !== "string")) {
+          throw new Error("Invalid assignment variant");
+        }
         addRunInteractionCounts(state.interactionCounts, entry.timestamp, activeAssignments);
         state.runs.push(entry);
         if (state.runs.length > MAX_RUN_HISTORY) {
           state.runs = state.runs.slice(-MAX_RUN_HISTORY);
         }
-        for (const [name, variant] of Object.entries(entry.assignments)) {
-          if (typeof variant !== "string") {
-            throw new Error("Invalid assignment variant");
-          }
+        for (const [name, variant] of Object.entries(activeAssignments)) {
           if (!state.counts[name]) {
             state.counts[name] = {};
           }
@@ -628,7 +638,7 @@ async function writeSummary(assignments, configs, state, core) {
     const thisCount = counts[selected] || 0;
     // Prefer counting actual run records for the total when the runs array is present;
     // fall back to summing incremented counts (which excludes date-window gated runs).
-    const runsForExp = state.runs ? state.runs.filter(r => r.assignments && name in r.assignments) : null;
+    const runsForExp = state.runs ? state.runs.filter(r => name in countedAssignments(r)) : null;
     const totalCount = runsForExp !== null && runsForExp.length > 0 ? runsForExp.length : Object.values(/** @type {number[]} */ counts).reduce((a, b) => a + b, 0);
     lines.push(`| \`${name}\` | **${selected}** | ${thisCount} / ${totalCount} |`);
 

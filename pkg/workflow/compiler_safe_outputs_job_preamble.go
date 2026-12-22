@@ -3,6 +3,8 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -13,7 +15,7 @@ const stepNameLinePrefix = "      - name: "
 
 // buildPreambleTokenSteps builds GitHub App token minting steps that must be inserted before
 // checkout and safe-output handler steps. It also mutates outputs to track minting failures.
-func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[string]string) []string {
+func (c *compilation) buildPreambleTokenSteps(appTokens *appTokenOrigins, data *WorkflowData, outputs map[string]string) []string {
 	var preambleTokenSteps []string
 	if usesTokenBrokerSafeOutputs(data) {
 		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubBrokerTokenStep(data, "safe-outputs-app-token")...)
@@ -33,7 +35,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 			if hasWorkflowCallTrigger(data.Triggers.YAML) {
 				appTokenFallbackRepo = activationTargetRepoNameExpr
 			}
-			preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForRepository(
+			preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForRepository(appTokens,
 				"safe_outputs",
 				data.SafeOutputs.GitHubApp,
 				appPermissions,
@@ -44,7 +46,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 	}
 	if headApp := getSafeOutputsHeadApp(data.SafeOutputs); headApp != nil {
 		headRepoSlug := getSafeOutputsHeadRepoSlug(data.SafeOutputs)
-		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForJob(
+		preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForJob(appTokens,
 			"safe_outputs",
 			headApp,
 			permissions.NewContentsWritePRWrite(),
@@ -58,7 +60,7 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 		repoSlug := pr.TargetRepoSlug
 		repoName := headRepoNameFromSlug(repoSlug)
 		// Review-only authentication failures must not prevent PR creation.
-		preambleTokenSteps = append(preambleTokenSteps, c.buildAppTokenMintForJob(
+		preambleTokenSteps = append(preambleTokenSteps, c.buildAppTokenMintForJob(appTokens,
 			"safe_outputs",
 			pr.Review.GitHubApp,
 			permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionPullRequests: PermissionWrite}),
@@ -84,7 +86,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
 			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
-			job.steps.AppendWithTokens(redaction.String(), fields)
+			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
 			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
@@ -101,6 +103,6 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	job.steps.Append(steps...)
+	job.steps.Append(jobsteps.LegacyText(steps, nil))
 	job.hasSecretMaskingSteps = hasMasks
 }

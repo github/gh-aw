@@ -92,6 +92,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		env = map[string]string{}
 	}
 	return &Job{
+		appTokens:                  ctx.appTokens,
 		Name:                       string(constants.ActivationJobName),
 		If:                         ctx.activationCondition,
 		HasWorkflowRunSafetyChecks: workflowRunRepoSafety != "",
@@ -99,7 +100,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		steps:                      jobsteps.New(ctx.steps, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot),
+		steps:                      jobsteps.LegacyText(ctx.steps, &jobsteps.Legacy{Slots: []jobsteps.Slot{ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot}}),
 		setup:                      ctx.setup,
 
 		Outputs: ctx.outputs,
