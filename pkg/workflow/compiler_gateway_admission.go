@@ -31,7 +31,7 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
 		"        id: verify-gateway-admission\n",
-		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script")+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_GET_TOKEN_URL: ${{ secrets.GH_AW_GATEWAY_GET_TOKEN_URL || vars.GH_AW_GATEWAY_GET_TOKEN_URL }}\n",
 		"          GH_AW_GATEWAY_OIDC_AUDIENCE: ${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}\n",

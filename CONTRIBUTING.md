@@ -265,6 +265,12 @@ records to `Manifest.Header` instead of attaching the catalog to the manifest.
 
 #### Action pinning and lint
 
+For a generated step, use `c.getCachedActionPin("actions/checkout")` with
+the action's repository name. It uses the current build's cache and policy
+without a workflow or engine run. Pass the lookup to helpers that only need
+a reference. Leave repository redirects to final rendering and explicit
+author versions and SHA comments to source pinning.
+
 Use the parsed source and the current build's pin evidence for lint. The lock
 manifest records each distinct failure once, so it cannot tell whether an author
 and the compiler both chose the same unresolved reference. Lint must still check

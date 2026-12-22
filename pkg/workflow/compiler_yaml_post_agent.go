@@ -65,9 +65,7 @@ func (c *compilation) collectPostAgentOutputs(data *WorkflowData, engine CodingA
 	// Collect DIFC proxy logs (proxy-tls certs + container stderr) when proxy was injected
 	paths = append(paths, difcProxyLogPaths(data)...)
 
-	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, func(repo string) string {
-		return c.getCachedActionPin(repo, data)
-	})
+	scripts := buildMCPScriptsPostAgentOutputs(data.MCPScripts, c.getCachedActionPin)
 	paths = append(paths, scripts.artifactPaths...)
 
 	// Include the aggregated agent_usage.json in the agent artifact so third-party

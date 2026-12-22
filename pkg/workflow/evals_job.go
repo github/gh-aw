@@ -81,7 +81,7 @@ func (c *compilation) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	permissions := buildEvalsJobPermissions(decisionsData)
 	if decisionsData.APIKey() == tokenBrokerCopilotRequestOutput {
-		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), false)...)
+		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script"), false)...)
 	}
 
 	job := &Job{
@@ -225,7 +225,7 @@ func (c *compilation) buildPushEvalsStateScript(data *WorkflowData) []string {
 		"      - name: Push evals results to git\n",
 		"        id: push_evals_state\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		"          GITHUB_RUN_ID: ${{ github.run_id }}\n",

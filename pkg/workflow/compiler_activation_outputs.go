@@ -53,7 +53,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		ctx.steps = append(ctx.steps, "      - name: Remove trigger label\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.RemoveTriggerLabelStepID))
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		ctx.steps = append(ctx.steps, "        env:\n")
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
@@ -72,7 +72,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		compilerActivationJobLog.Print("Adding get-trigger-label step for label-command workflow")
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		if data.Triggers.Commands.Slash.Enabled() {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
@@ -236,7 +236,7 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: (success() || failure()) && steps.setup.outcome == 'success'\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
@@ -276,7 +276,7 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	step := workQueueStep{
 		Name:  "Snapshot work queue state",
 		ID:    "work_queue_snapshot",
-		Uses:  c.getCachedActionPin("actions/github-script", ctx.data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
 		Env:   c.workQueuePolicyEnvironment(ctx.data),
 		Step:  "snapshot",

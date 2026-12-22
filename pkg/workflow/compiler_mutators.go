@@ -239,22 +239,45 @@ func (c *compilerInputs) pinServices() actionPinServices {
 }
 
 func (c *compilerInputs) pinServicesFor(engines engineBinding) actionPinServices {
-	if c.actionPinWarnings == nil {
-		c.actionPinWarnings = make(map[string]bool)
+	return c.engineServices(engines, c.newActionReferences(nil))
+}
+
+func (c *compilerInputs) newActionReferences(evidence *pinEvidence) actionReferences {
+	refs := actionReferences{
+		actions: c.repositoryPins.actions, prefixes: c.repositoryPins.prefixes,
+		actionMode: c.GetActionMode(), strict: c.effectiveStrictMode(),
+		allowRefs: c.allowActionRefs, ghes: c.ghesArtifactCompat,
+		ctx: c.requestContext(), cache: c.actionCache, resolver: c.actionResolver,
+		warnings: c.GetSharedActionPinWarnings(), emitWarning: c.pinWarningServices().emitWarning,
 	}
-	services := c.pinWarningServices()
-	services.repositoryPins = c.repositoryPins
-	services.actionMode = c.GetActionMode()
-	services.strict = c.effectiveStrictMode()
-	services.allowRefs = c.allowActionRefs
-	services.ghes = c.ghesArtifactCompat
+	if evidence != nil {
+		refs.recordGeneratedRef = evidence.recordGeneratedActionRef
+		refs.recordResolutionFailure = evidence.recordActionResolutionFailure
+	}
+	return refs
+}
+
+func (c *compilation) references() actionReferences {
+	// Standalone builders without a supplied resolver must not start making
+	// GitHub requests. Full compiles bind their resolver in beginCompilation.
+	if c.refs.ctx == nil {
+		if c.actionResolver == nil {
+			c.actionResolver = actioncache.NewOfflineActionResolver(c.GetSharedActionCache())
+		}
+		return c.newActionReferences(c.compileState.pins)
+	}
+	return c.refs
+}
+
+func (c *compilation) getActionPin(repo string) string {
+	return c.references().strictPin(repo)
+}
+
+func (c *compilerInputs) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
+	services := actionPinServices{diagnosticSink: c.diagnosticSink, actionReferences: refs, containers: c.repositoryPins.containers}
 	services.validateAWF = !c.skipValidation
 	services.useSamples = c.useSamples
 	services.trial = c.effectiveTrial()
-	services.ctx = c.requestContext()
-	services.cache = c.actionCache
-	services.resolver = c.actionResolver
-	services.warnings = c.actionPinWarnings
 	services.compiledVersion = c.emittedVersion()
 	build := c.compilerBuild
 	services.build = &build
@@ -267,10 +290,8 @@ func (c *compilation) pinServices() actionPinServices {
 }
 
 func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
-	services := c.compilerInputs.pinServicesFor(engines)
+	services := c.engineServices(engines, c.references())
 	services.useSamples = c.compileState.policy.UseSamples
-	services.recordGeneratedRef = c.compileState.pins.recordGeneratedActionRef
-	services.recordResolutionFailure = c.compileState.pins.recordActionResolutionFailure
 	services.recordDockerImages = c.compileState.pins.recordDockerImages
 	if cache := c.compileState.cache; cache != nil {
 		services.allowedDomains = cache.agentDomains

@@ -148,7 +148,7 @@ func (c *compilation) buildBoundHandlerManagerStep(engines engineBinding, data *
 	// Step name and metadata
 	steps = append(steps, "      - name: Process Safe Outputs\n")
 	steps = append(steps, "        id: process_safe_outputs\n")
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 
 	// Environment variables
 	steps = append(steps, "        env:\n")

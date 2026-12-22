@@ -210,7 +210,7 @@ func (c *compilation) generateCommentMemoryRestoreLines(data *WorkflowData, jobN
 	lines = append(lines, c.buildCommentMemoryAppTokenMintStep(data, jobName, stepID)...)
 	lines = append(lines, "      # restore-memory: comment-memory (read-only restore)\n")
 	lines = append(lines, "      - name: Prepare comment memory files\n")
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	lines = append(lines, "        with:\n")
 	lines = append(lines, fmt.Sprintf("          github-token: %s\n", commentMemoryGitHubToken(data, stepID)))
 	lines = append(lines, "          script: |\n")

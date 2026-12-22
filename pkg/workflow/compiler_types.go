@@ -147,6 +147,7 @@ type engineBinding struct {
 type compilation struct {
 	compilerInputs
 	compileState compileState
+	refs         actionReferences
 }
 
 // Each source and each build gets independent indexes over the host's adapters.

@@ -132,9 +132,10 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 	inputs.engineBinding = engines
 	inputs.workflowReads = workflowReadRecorder{}
 	inputs.federatedMintPin = ""
-	return &compilation{compilerInputs: inputs, compileState: compileState{
+	pins := &pinEvidence{}
+	return &compilation{compilerInputs: inputs, refs: inputs.newActionReferences(pins), compileState: compileState{
 		sandboxedSteps: sandboxedStepExpansion{count: workflowData.SandboxedAgentStepCount},
-		cache:          &buildCache{}, pins: &pinEvidence{},
+		cache:          &buildCache{}, pins: pins,
 		policy:   compilePolicy{Strict: c.workflowStrict(workflowData), UseSamples: c.effectiveUseSamples(workflowData)},
 		features: featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
 	}}, nil
@@ -276,6 +277,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	}
 	if mode != "" {
 		c.actionMode = mode
+		c.refs.actionMode = mode
 	}
 
 	if err := c.validateCodexCompatibility(engines, workflowData); err != nil {

@@ -182,7 +182,7 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 	return preparedJobSteps{steps: append(steps, workQueueStep{
 		Name:  "Prepare isolated Claim adapter context",
 		ID:    "claim_adapter_context",
-		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "prepare-claim-adapter",

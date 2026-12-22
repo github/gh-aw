@@ -195,7 +195,7 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{}
-			pins := actionPinServices{repositoryPins: repositoryPins{containers: tt.mappings}}
+			pins := actionPinServices{containers: tt.mappings}
 			config := &sandbox.MCPConfig{Container: tt.image, Version: tt.version}
 			command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:       NewClaudeEngine(),

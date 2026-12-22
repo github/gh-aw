@@ -43,7 +43,7 @@ func (c *compilation) generateBrokerExperimentSteps(data *WorkflowData) []string
 		initializeBrokerExperimentStateStep(nil),
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 	}
 	steps = appendStepEnv(steps, experimentBrokerEnv(data, artifactPrefixExprForActivationJob(data)))
 	steps = append(steps,

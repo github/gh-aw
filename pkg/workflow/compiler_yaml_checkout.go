@@ -156,7 +156,7 @@ func (c *compilation) generateImportCheckoutAndMergeSteps(yaml *strings.Builder,
 
 	compilerYamlLog.Printf("Adding merge remote .github folder step")
 	yaml.WriteString("      - name: Merge remote .github folder\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        env:\n")
 
 	// Set repository imports if present

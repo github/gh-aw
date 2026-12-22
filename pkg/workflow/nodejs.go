@@ -38,7 +38,7 @@ func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) 
 	data := pins.settings(input)
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
-		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
+		"        uses: " + getCachedActionPinWithPins("actions/setup-node", data, pins),
 		"        with:",
 		fmt.Sprintf("          node-version: '%s'", constants.DefaultNodeVersion),
 		"          package-manager-cache: false",
@@ -71,7 +71,7 @@ func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices
 	data := pins.settings(input)
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
-		return getActionPinForDataWithPins("actions/setup-node", data, pins)
+		return getCachedActionPinWithPins("actions/setup-node", data, pins)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {

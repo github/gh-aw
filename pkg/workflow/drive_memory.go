@@ -440,7 +440,7 @@ func (c *compilation) buildDriveMemoryUpdateValidationStep(data *WorkflowData, d
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Validate drive-memory before commit (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        id: %s\n", driveMemoryValidationStepID(drive.ID))
-	fmt.Fprintf(&step, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	fmt.Fprintf(&step, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	step.WriteString("        env:\n")
 	fmt.Fprintf(&step, "          MEMORY_DIR: ${{ github.workspace }}/%s\n", mountPath)
 	fmt.Fprintf(&step, "          MEMORY_ID: %s\n", drive.ID)

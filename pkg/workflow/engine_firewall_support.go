@@ -112,7 +112,7 @@ func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData
 		"      - name: Upload Firewall Logs",
 		"        if: always()",
 		"        continue-on-error: true",
-		"        uses: " + getActionPinForDataWithPins("actions/upload-artifact", workflowData, activePins),
+		"        uses: " + getCachedActionPinWithPins("actions/upload-artifact", workflowData, activePins),
 		"        with:",
 		"          name: " + artifactName,
 		"          path: " + firewallLogsDir,

@@ -496,7 +496,7 @@ func (c *compilation) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetect
 			fmt.Fprintf(&validationStep, "      - name: Validate cache-memory before save (%s)\n", cache.ID)
 			fmt.Fprintf(&validationStep, "        id: %s\n", cacheMemoryValidationStepID(cache.ID))
 			fmt.Fprintf(&validationStep, "        if: steps.%s.outputs.has_content == 'true'\n", checkStepID)
-			fmt.Fprintf(&validationStep, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+			fmt.Fprintf(&validationStep, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 			validationStep.WriteString("        env:\n")
 			fmt.Fprintf(&validationStep, "          MEMORY_DIR: %s\n", cacheDir)
 			fmt.Fprintf(&validationStep, "          MEMORY_ID: %s\n", cache.ID)

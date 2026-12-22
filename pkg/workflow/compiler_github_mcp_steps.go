@@ -19,7 +19,7 @@ func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStep
 	}
 	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
 	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
-	pin := c.getCachedActionPin("actions/github-script", data)
+	pin := c.getCachedActionPin("actions/github-script")
 	snapshot := func(phase, condition string) string {
 		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
 			"        continue-on-error: true\n" +
@@ -130,7 +130,7 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 	const actionVersion = string(constants.DefaultGitHubScriptVersion)
 	pinnedAction := c.getActionPin(actionRepo)
 	// Keep explicit mappings for the historical major-version reference.
-	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	if c.references().hasExactActionPinMapping(actionRepo, actionVersion) {
 		mapped, err := c.getActionPinWithData(actionRepo, actionVersion, data)
 		if err != nil {
 			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)

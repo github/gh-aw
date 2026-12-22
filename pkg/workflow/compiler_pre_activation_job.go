@@ -159,7 +159,7 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", stopTime)
 	steps = append(steps, "      - name: Check stop-time limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckStopTimeStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(stopTime)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
@@ -171,7 +171,7 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData, steps []string) []string {
 	steps = append(steps, "      - name: Check command position\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCommandPositionStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	slash := data.Triggers.Commands.Slash
 	commandsJSON, _ := json.Marshal(slash.Names) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail

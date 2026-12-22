@@ -218,7 +218,7 @@ func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml 
 	yaml.WriteString("      - name: Redact secrets in logs\n")
 	yaml.WriteString("        id: redact_secrets\n")
 	yaml.WriteString("        if: always()\n")
-	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	durableCopilot := stagedPlan != nil && data.Engine != nil && data.Engine.ID == "copilot"

@@ -81,7 +81,7 @@ func (c *compilation) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledg
 	builder.WriteString("      - name: Append daily AIC repo-memory ledger\n")
 	builder.WriteString("        if: always()\n")
 	builder.WriteString("        continue-on-error: true\n")
-	fmt.Fprintf(&builder, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&builder, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
 	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data)) {
 		builder.WriteString(line)

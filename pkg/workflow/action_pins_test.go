@@ -677,7 +677,7 @@ func TestGetActionPinWithData_SemverPreference(t *testing.T) {
 			}
 
 			data := &WorkflowData{}
-			pins := actionPinServices{strict: tt.strictMode}
+			pins := actionPinServices{actionReferences: actionReferences{strict: tt.strictMode}}
 
 			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
 
@@ -1032,10 +1032,10 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 			}
 
 			data := &WorkflowData{}
-			pins := actionPinServices{
+			pins := actionPinServices{actionReferences: actionReferences{
 				cache:    cache,
 				resolver: resolver,
-			}
+			}}
 
 			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
 
@@ -1681,10 +1681,23 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 	}
 }
 
+func TestUnboundActionReferences(t *testing.T) {
+	require.Panics(t, func() { actionReferences{}.cachedPin("actions/checkout") })
+	require.Panics(t, func() { actionReferences{}.strictPin("actions/checkout") })
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	build := c.standaloneSteps()
+	require.NotEmpty(t, build.getCachedActionPin("actions/checkout"))
+	build.refs = build.references()
+	build.refs.resolver = nil
+	require.Panics(t, func() { build.getCachedActionPin("actions/checkout") })
+	require.Panics(t, func() { _, _ = build.getGeneratedActionPin("actions/checkout", "v4", nil) })
+}
+
 func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
 	t.Run("firewall log upload uses host compatibility", func(t *testing.T) {
 		data := &WorkflowData{DisplayName: "GHES Firewall"}
-		step := strings.Join([]string(generateSquidLogsUploadStep(data.DisplayName, data, actionPinServices{ghes: true})), "\n")
+		step := strings.Join([]string(generateSquidLogsUploadStep(data.DisplayName, data, actionPinServices{actionReferences: actionReferences{ghes: true}})), "\n")
 		if !strings.Contains(step, "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2") {
 			t.Fatalf("expected GHES upload-artifact pin in firewall step, got:\n%s", step)
 		}
@@ -1947,7 +1960,7 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
 	data := &WorkflowData{}
-	pins := actionPinServices{warnings: make(map[string]bool)}
+	pins := actionPinServices{actionReferences: actionReferences{warnings: make(map[string]bool)}}
 	output := captureStderrOutput(t, func() {
 		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
 		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
@@ -2218,7 +2231,7 @@ func TestMapPinnedUsesPreservesExactMappingPerStepThroughSanitization(t *testing
 }
 
 func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
-	pins := actionPinServices{repositoryPins: repositoryPins{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
+	pins := actionPinServices{actionReferences: actionReferences{actions: map[string]string{"actions/github-script@v9": "internal/missing@v1"}}}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
 	_, err := applyActionPinToTypedStepWithPins(step, &WorkflowData{}, pins)
 	if err == nil {

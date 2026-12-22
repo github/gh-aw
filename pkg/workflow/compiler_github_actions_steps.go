@@ -125,7 +125,7 @@ func (c *compilation) generateDeferredPromptSubstitutionStep(engines engineBindi
 	}
 	yaml.WriteString("      - name: " + constants.DeferredPromptStepName + "\n")
 	yaml.WriteString("        id: " + constants.DeferredPromptStepID.String() + "\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	generatePlaceholderEnvironment(yaml, bindings, "      ")

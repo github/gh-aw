@@ -557,13 +557,13 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				data = nil
 			}
 			var failures []pinFailure
-			pins := actionPinServices{allowRefs: tt.allowRefs,
+			pins := actionPinServices{actionReferences: actionReferences{allowRefs: tt.allowRefs,
 				cache:    cache,
 				resolver: resolver,
 				recordResolutionFailure: func(f pinFailure) {
 					failures = append(failures, f)
 				},
-			}
+			}}
 
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
@@ -669,7 +669,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			cache.Set(repo, version, sha)
 			resolver := actioncache.NewActionResolver(cache)
 			data := &WorkflowData{}
-			pins := actionPinServices{cache: cache, resolver: resolver}
+			pins := actionPinServices{actionReferences: actionReferences{cache: cache, resolver: resolver}}
 			step := tt.generate(data, pins)
 			assert.Contains(t, step, "        uses: "+formatActionReference(repo, sha, version))
 			assert.Contains(t, step, "          package-manager-cache: false")

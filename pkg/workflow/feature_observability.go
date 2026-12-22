@@ -152,7 +152,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines := []string{
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 		}
 		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
@@ -174,7 +174,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 	lines := []string{
 		"      - name: Mint OTLP OIDC token\n",
 		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
@@ -193,7 +193,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines = append(lines,
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
 		)
