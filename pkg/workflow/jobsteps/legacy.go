@@ -73,7 +73,7 @@ func LegacyText(fragments []string, meta *Legacy) List {
 	}
 	nodes := sequence.Values
 	lines := []int{0}
-	for i := 0; i < len(source); i++ {
+	for i := range len(source) {
 		if source[i] == '\n' || source[i] == '\r' && (i+1 == len(source) || source[i+1] != '\n') {
 			lines = append(lines, i+1)
 		}
