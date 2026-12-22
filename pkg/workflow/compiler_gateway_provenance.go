@@ -50,21 +50,25 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
 	}
-	return jobs.AddJob(&Job{
+	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildGatewayProvenanceJob(runsOn string, prepared preparedJobSteps) *Job {
+	return &Job{
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
-		steps:          jobsteps.New(steps),
-		setup:          setup.requirements,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",
 			"GITHUB_SERVER_URL": "${{ github.server_url }}",
 			"GITHUB_EVENT_PATH": "${{ github.event_path }}",
 		},
-	})
+	}
 }
 
 // Apply after job augmentation and typed condition lowering so no author-defined

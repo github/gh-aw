@@ -67,23 +67,39 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	runsOn := c.formatFrameworkJobRunsOn(data)
+	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
-		runsOn = "runs-on: ubuntu-latest"
+		placement.runsOn = "runs-on: ubuntu-latest"
 	}
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	access := preActivationAccess{permissions: permissions, drive: driveAccess}
+	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
+	return newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs), nil
+}
+
+type preActivationAccess struct {
+	permissions *Permissions
+	drive       PermissionLevel
+}
+
+type preActivationGate struct {
+	condition string
+	needs     []string
+}
+
+func newPreActivationJob(placement stateJobPlacement, access preActivationAccess, prepared preparedJobSteps, gate preActivationGate, outputs map[string]string) *Job {
 	return &Job{
 		Name:        string(constants.PreActivationJobName),
-		storage:     storageRequirements{drive: driveAccess},
-		If:          jobIfCondition,
-		RunsOn:      runsOn,
-		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions: permissions,
-		steps:       jobsteps.New(steps, setup.preStepSlots()...),
-		setup:       setup.requirements,
-
-		Outputs: buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
-		Needs:   sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
-	}, nil
+		storage:     storageRequirements{drive: access.drive},
+		If:          gate.condition,
+		RunsOn:      placement.runsOn,
+		Environment: placement.environment,
+		Permissions: access.permissions,
+		steps:       jobsteps.New(prepared.steps, prepared.stepSlots...),
+		setup:       prepared.setup,
+		Outputs:     outputs,
+		Needs:       sliceutil.Deduplicate(gate.needs),
+	}
 }
 
 func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) (setupResult, *Permissions) {

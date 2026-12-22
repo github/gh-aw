@@ -333,7 +333,34 @@ func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowDa
 	if err != nil {
 		return nil, err
 	}
-	callJob := &Job{
+	disabled := c.dryRunEffects().DisableCustomJobs
+	var access workerAccess
+	if !disabled {
+		access.secrets = callWorkflowSecrets(&c.workflowReads, jobName, workflowName, markdownPath)
+		if err := c.prepareCallWorkflowPermissions(&access, data.Permissions, jobName, workflowName, markdownPath); err != nil {
+			return nil, err
+		}
+	}
+	callJob := newCallWorkflowJob(jobName, workflowName, workflowPath, inputs, access)
+	if disabled {
+		callJob.Needs = []string{"safe_outputs"}
+		// Preserve dependency/output metadata before stripping the call. An inert
+		// job invokes no worker, so importing its secrets or permissions is unsafe
+		// and unnecessary; placeholders need neither credential postprocessing.
+		callJob.Outputs = dryRunReferencedOutputs(data.Triggers.YAML, data.Jobs, jobs.GetAllJobs())[jobName]
+		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
+	}
+	return callJob, nil
+}
+
+type workerAccess struct {
+	secrets     map[string]string
+	permissions *Permissions
+	comment     string
+}
+
+func newCallWorkflowJob(jobName, workflowName, workflowPath string, inputs map[string]any, access workerAccess) *Job {
+	return &Job{
 		Name: jobName,
 		Actions: &actions.Job{
 			If: actions.Binary{
@@ -345,23 +372,13 @@ func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowDa
 				Right:    actions.Literal(workflowName),
 			},
 		},
-		Uses: workflowPath,
-		With: inputs,
+		Uses:               workflowPath,
+		With:               inputs,
+		Secrets:            access.secrets,
+		SecretsInherit:     access.secrets == nil,
+		Permissions:        access.permissions,
+		PermissionsComment: access.comment,
 	}
-	if c.dryRunEffects().DisableCustomJobs {
-		callJob.Needs = []string{"safe_outputs"}
-		// Preserve dependency/output metadata before stripping the call. An inert
-		// job invokes no worker, so importing its secrets or permissions is unsafe
-		// and unnecessary; placeholders need neither credential postprocessing.
-		callJob.Outputs = dryRunReferencedOutputs(data.Triggers.YAML, data.Jobs, jobs.GetAllJobs())[jobName]
-		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
-		return callJob, nil
-	}
-	addCallWorkflowSecrets(&c.workflowReads, callJob, workflowName, markdownPath)
-	if err := c.addCallWorkflowPermissions(callJob, data, workflowName, markdownPath); err != nil {
-		return nil, err
-	}
-	return callJob, nil
 }
 
 func buildCallWorkflowInputs(reads *workflowReadRecorder, workflowName, markdownPath, jobName string, caches ...*parser.ImportCache) (map[string]any, error) {
@@ -408,8 +425,7 @@ func buildCallWorkflowInputs(reads *workflowReadRecorder, workflowName, markdown
 	return with, nil
 }
 
-func addCallWorkflowSecrets(reads *workflowReadRecorder, callJob *Job, workflowName, markdownPath string) {
-	jobName := callJob.Name
+func callWorkflowSecrets(reads *workflowReadRecorder, jobName, workflowName, markdownPath string) map[string]string {
 	// Infer the minimal set of secrets required by the worker workflow so we can
 	// pass them explicitly instead of using secrets: inherit. This requires the
 	// worker to have been compiled with on.workflow_call.secrets declarations.
@@ -420,29 +436,29 @@ func addCallWorkflowSecrets(reads *workflowReadRecorder, callJob *Job, workflowN
 		if secretsErr != nil {
 			compilerSafeOutputJobsLog.Printf("Warning: could not extract secrets for call-workflow job '%s': %v. "+
 				"Falling back to secrets: inherit.", jobName, secretsErr)
-			callJob.SecretsInherit = true
+			return nil
 		} else if len(workerSecrets) == 0 {
 			// No secrets were extracted from the worker. This can mean either the
 			// worker declares no workflow_call secrets or its compiled file was not
 			// found yet. Fall back to secrets: inherit for backward compatibility.
 			compilerSafeOutputJobsLog.Printf("No workflow_call secrets could be extracted for worker '%s' "+
 				"(worker may declare none or its compiled file may not exist yet); using secrets: inherit", workflowName)
-			callJob.SecretsInherit = true
+			return nil
 		} else {
 			// Map each declared secret explicitly.
-			callJob.Secrets = make(map[string]string, len(workerSecrets))
+			secrets := make(map[string]string, len(workerSecrets))
 			for _, s := range workerSecrets {
-				callJob.Secrets[s] = fmt.Sprintf("${{ secrets.%s }}", s)
+				secrets[s] = fmt.Sprintf("${{ secrets.%s }}", s)
 			}
 			compilerSafeOutputJobsLog.Printf("Mapped %d explicit secrets for call-workflow job '%s'", len(workerSecrets), jobName)
+			return secrets
 		}
 	} else {
-		callJob.SecretsInherit = true
+		return nil
 	}
 }
 
-func (c *compilerInputs) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) error {
-	jobName := callJob.Name
+func (c *compilerInputs) prepareCallWorkflowPermissions(access *workerAccess, callerPerms *Permissions, jobName, workflowName, markdownPath string) error {
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
 	//   2. The worker's job-level permissions (the minimum the worker needs to run).
@@ -451,7 +467,6 @@ func (c *compilerInputs) addCallWorkflowPermissions(callJob *Job, data *Workflow
 	// the worker requires. Taking the union ensures the call job always holds a
 	// sufficient grant without requiring the caller's markdown to enumerate every
 	// permission the worker needs.
-	callerPerms := data.Permissions
 
 	effectivePerms := callerPerms.Clone()
 	var importedPerms *callWorkflowPermissionImport
@@ -477,8 +492,8 @@ func (c *compilerInputs) addCallWorkflowPermissions(callJob *Job, data *Workflow
 	}
 
 	if effectivePerms.HasJobPermissions() && !effectivePerms.IsExplicitEmpty() {
-		callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
-		callJob.Permissions = effectivePerms
+		access.comment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
+		access.permissions = effectivePerms
 	}
 
 	return nil

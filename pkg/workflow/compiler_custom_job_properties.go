@@ -13,26 +13,26 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *compilerInputs) extractCustomJobProperties(job *Job, jobName string, configMap map[string]any) error {
-	if err := c.extractCustomJobCoreProperties(job, jobName, configMap); err != nil {
+func extractCustomJobProperties(job *Job, jobName string, configMap map[string]any) error {
+	if err := extractCustomJobCoreProperties(job, jobName, configMap); err != nil {
 		return err
 	}
 	extractCustomJobOutputs(job, jobName, configMap)
 	return nil
 }
 
-func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string, configMap map[string]any) error {
+func extractCustomJobCoreProperties(job *Job, jobName string, configMap map[string]any) error {
 	if _, hasInputs := configMap["inputs"]; hasInputs {
 		return fmt.Errorf("jobs.%s.inputs: inputs are not supported on jobs; use 'env' to pass values to job steps", jobName)
 	}
 
-	if err := c.extractCustomJobRunsOn(job, jobName, configMap); err != nil {
+	if err := extractCustomJobRunsOn(job, jobName, configMap); err != nil {
 		return err
 	}
 
 	if ifCond, hasIf := configMap["if"]; hasIf {
 		if ifStr, ok := ifCond.(string); ok {
-			job.If = c.extractExpressionFromIfString(ifStr)
+			job.If = extractExpressionFromIfString(ifStr)
 		}
 	}
 
@@ -98,7 +98,7 @@ func extractCustomJobDisplayName(job *Job, configMap map[string]any) {
 	}
 }
 
-func (c *compilerInputs) extractCustomJobRunsOn(job *Job, jobName string, configMap map[string]any) error {
+func extractCustomJobRunsOn(job *Job, jobName string, configMap map[string]any) error {
 	runsOn, hasRunsOn := configMap["runs-on"]
 	if !hasRunsOn {
 		return nil
