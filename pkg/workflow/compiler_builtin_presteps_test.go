@@ -85,18 +85,21 @@ func TestBuiltinPreStepsSafeJobActions(t *testing.T) {
     prepare-note:
       steps:
         - run: 'echo "uses: actions/create-github-app-token@v2"'
-        - uses: actions/checkout@v4
+        - uses: actions/checkout@v7.0.1
         - run: echo done
     mint-first:
       steps:
-        - uses: actions/create-github-app-token@v2
-        - uses: actions/checkout@v4
+        - uses: actions/create-github-app-token@v3.5.0
+        - uses: actions/checkout@v7.0.1
 jobs:
   record_note:
+    needs: [agent]
     pre-steps: [{name: Prepare, run: echo prepare}]
   prepare_note:
+    needs: [agent]
     pre-steps: [{name: Prepare, run: echo prepare}]
   mint_first:
+    needs: [agent]
     pre-steps: [{name: Prepare, run: echo prepare}]
 `)
 	for _, tc := range []struct {
