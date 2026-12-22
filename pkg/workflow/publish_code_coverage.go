@@ -123,7 +123,8 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	var setup setupResult
 	var steps []string
 	authorizationRequired := data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil
-	if coverageNeedsSetup(data) {
+	needsSetup := authorizationRequired || usesTokenBrokerCodeCoverage(data)
+	if needsSetup {
 		setup = c.buildSafeOutputsSetupSteps(engines, data)
 		steps = appendSafeOutputsMasks(setup.steps, data)
 	}
@@ -154,6 +155,7 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	waitForProcessingTimeout := cfg.WaitForProcessingTimeout
 
 	tokenSteps, coverageToken := c.buildUploadCodeCoverageToken(data, permissions)
+	beforeToken := len(steps)
 	steps = append(steps, tokenSteps...)
 
 	steps = append(steps, buildVerifyCodeCoverageReportStep(localCoveragePath)...)
@@ -181,11 +183,14 @@ func (c *compilation) buildUploadCodeCoverageSteps(engines engineBinding, data *
 	if authorizationRequired {
 		steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "upload_code_coverage")...)
 	}
-	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}, nil
-}
-
-func coverageNeedsSetup(data *WorkflowData) bool {
-	return data.SafeOutputs.AuthorizationRequirements["upload_code_coverage"] != nil || usesTokenBrokerCodeCoverage(data)
+	slots := setup.preStepSlots()
+	if !needsSetup {
+		if len(tokenSteps) == 0 {
+			beforeToken = len(steps)
+		}
+		slots = preStepsAt(beforeToken)
+	}
+	return preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: slots}, nil
 }
 
 func buildVerifyCodeCoverageReportStep(path string) []string {

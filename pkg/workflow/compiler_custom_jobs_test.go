@@ -1031,67 +1031,6 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 	}
 }
 
-// ========================================
-// insertPreStepsAtEarliestBoundary Tests
-// ========================================
-
-func TestInsertPreStepsAtEarliestBoundary(t *testing.T) {
-	tests := []struct {
-		name           string
-		steps          []string
-		preSteps       []string
-		expectedLength int
-		expectContains []string
-	}{
-		{
-			name:           "empty pre-steps returns original unchanged",
-			steps:          []string{"- run: echo step1"},
-			preSteps:       nil,
-			expectedLength: 1,
-			expectContains: []string{"- run: echo step1"},
-		},
-		{
-			name:           "no existing steps just returns pre-steps",
-			steps:          nil,
-			preSteps:       []string{"- run: echo pre"},
-			expectedLength: 1,
-			expectContains: []string{"- run: echo pre"},
-		},
-		{
-			name: "inserts before checkout step",
-			steps: []string{
-				"- name: other step",
-				"  run: echo other",
-				"- uses: actions/checkout@abc123",
-				"  with:",
-				"    persist-credentials: false",
-			},
-			preSteps:       []string{"- name: pre", "  run: echo pre"},
-			expectedLength: 7,
-		},
-		{
-			name: "inserts at end when no checkout or token-mint",
-			steps: []string{
-				"- run: echo step1",
-			},
-			preSteps:       []string{"- run: echo pre"},
-			expectedLength: 2,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			job := Job{Steps: tt.steps}
-			job.insertPreStepsAtEarliestBoundary(tt.preSteps)
-			result := job.Steps
-			assert.Len(t, result, tt.expectedLength)
-			for _, expected := range tt.expectContains {
-				assert.Contains(t, result, expected)
-			}
-		})
-	}
-}
-
 func TestInsertStepsAtSlot(t *testing.T) {
 	steps := []string{"- name: Generate\n", "  run: &cmd echo prompt\n", "- name: 'Renamed'\n  run: *cmd\n"}
 	slot := jobStepSlot{name: activationContentSlot, before: 2}

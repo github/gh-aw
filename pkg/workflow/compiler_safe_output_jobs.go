@@ -324,7 +324,8 @@ func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowDa
 		return nil, err
 	}
 	callJob := &Job{
-		Name: jobName,
+		Name:      jobName,
+		stepSlots: preStepsAt(0), // Reusable calls have no rendered steps.
 		Actions: &actions.Job{
 			If: actions.Binary{
 				Left: actions.OutputRef{
