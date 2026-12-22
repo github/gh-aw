@@ -309,7 +309,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nReview.\n", path)
 	require.NoError(t, err)
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
-	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engines, path})
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{engineBinding: run.engines, markdownPath: path})
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(file, []byte("---\nmodel: replacement\n---\nReview.\n"), 0o600))
