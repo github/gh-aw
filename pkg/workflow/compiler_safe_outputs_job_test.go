@@ -66,7 +66,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.NotContains(t, strings.Join(second["detection"].stepFragments(), ""), "Download activation artifact")
 	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
 	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
-	require.False(t, second["safe_outputs"].steps.HasCheckouts())
+	require.Empty(t, second["safe_outputs"].steps.CheckoutOrigins())
 	require.Contains(t, first["detection"].Needs, "activation")
 
 }
