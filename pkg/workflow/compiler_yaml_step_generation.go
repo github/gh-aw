@@ -123,6 +123,7 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 }
 
 type setupRequirements struct {
+	appTokens       appTokenOrigins
 	actionsCheckout bool
 	telemetryOIDC   bool // Direct OTLP mint or exchange only. App federation has its own grant.
 }
@@ -165,7 +166,8 @@ func (c *compilation) generateSetupStepForJob(checkout []string, jobName string,
 }
 
 func (c *compilation) generateBoundSetupStep(engines engineBinding, checkout []string, jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) setupResult {
-	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(jobName, data)
+	var appTokens appTokenOrigins
+	lines, otlpAuthTokenStepID, telemetryOIDC := c.generateOTLPOIDCMintStepForJob(&appTokens, jobName, data)
 	setup := setupStep{
 		ref: setupActionRef, destination: destination, env: engines.setupJobEnv(data, c.settings.split),
 		traceID: traceID, parentSpanID: parentSpanID,
@@ -177,6 +179,7 @@ func (c *compilation) generateBoundSetupStep(engines engineBinding, checkout []s
 	return setupResult{
 		steps: append(append(checkout, lines...), c.renderSetupStep(setup)...),
 		requirements: setupRequirements{
+			appTokens:       appTokens,
 			actionsCheckout: len(checkout) > 0,
 			telemetryOIDC:   telemetryOIDC,
 		},

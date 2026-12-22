@@ -118,15 +118,14 @@ func (c *compilation) addCommandFailureStatusJob(jobs *JobManager, data *Workflo
 	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: environment}
 	// Every other job must have settled, including jobs that run after conclusion.
 	needs := sliceutil.SortedKeys(jobs.GetAllJobs())
-	job, origins, err := buildCommandFailureStatusJob(c.jobRefs(), setup, placement, data, condition, needs)
+	job, err := buildCommandFailureStatusJob(c.jobRefs(), setup, placement, data, condition, needs)
 	if err != nil {
 		return err
 	}
-	c.compileState.wildcardAppTokenSteps.merge(origins)
 	return jobs.AddJob(job)
 }
 
-func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, condition string, needs []string) (*Job, appTokenOrigins, error) {
+func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placement stateJobPlacement, data *WorkflowData, condition string, needs []string) (*Job, error) {
 	var origins appTokenOrigins
 	perms := commandFailureStatusPermissions(data)
 	jobPerms := permissions.New()
@@ -150,11 +149,11 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 	if cmds.Label.Enabled() && (cmds.Label.Decentralized || cmds.Slash.Centralized) {
 		labels, err := json.Marshal(cmds.Label.Names)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		events, err := json.Marshal(FilterLabelCommandEvents(cmds.Label.Events))
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		env.steps = append(env.steps,
 			formatYAMLEnv("          ", "GH_AW_FAILURE_STATUS_LABELS", string(labels)),
@@ -175,6 +174,7 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		generateCommandFailureStatusScript(),
 	)
 	return &Job{
+		appTokens:        origins,
 		Name:             commandFailureStatusJob,
 		DisplayName:      "Command failure status",
 		RunsOn:           placement.runsOn,
@@ -185,5 +185,5 @@ func buildCommandFailureStatusJob(refs jobActionRefs, setup setupResult, placeme
 		Needs:            needs,
 		steps:            jobsteps.New(steps),
 		setup:            setup.requirements,
-	}, origins, nil
+	}, nil
 }

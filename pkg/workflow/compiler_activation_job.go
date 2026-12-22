@@ -92,6 +92,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		env = map[string]string{}
 	}
 	return &Job{
+		appTokens:                  ctx.appTokens,
 		Name:                       string(constants.ActivationJobName),
 		If:                         ctx.activationCondition,
 		HasWorkflowRunSafetyChecks: workflowRunRepoSafety != "",

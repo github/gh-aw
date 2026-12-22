@@ -328,7 +328,7 @@ func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in job
 		return "", nil, nil, err
 	}
 	// Schema, taint, lint and checkout provenance must see exactly the bytes returned.
-	if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content, c.compileState.wildcardAppTokenSteps); err != nil {
+	if err := c.validateFinalYAML(workflowData, markdownPath, lockFile, output, requireSelfHostedRunners, content, doc.appTokens); err != nil {
 		return "", nil, nil, err
 	}
 	if c.settings.lint {

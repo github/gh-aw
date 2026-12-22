@@ -13,13 +13,13 @@ import (
 // all job-level outputs derived from the handler, SARIF artifact upload, custom action steps,
 // and the named convenience outputs for first-created items.
 // It returns the collected steps, outputs map, and the list of safe-output step names registered.
-func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) ([]string, map[string]string, []string, error) {
+func (c *compilation) buildSafeOutputsHandlerOutputsAndActionSteps(appTokens *appTokenOrigins, in outputJobInputs, data *WorkflowData, agentArtifactPrefix string) ([]string, map[string]string, []string, error) {
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
 	if err := c.appendCustomScriptFilesStep(data, &state); err != nil {
 		return nil, nil, nil, err
 	}
 	c.appendUploadArtifactStagingDownloadStep(data, agentArtifactPrefix, &state)
-	if err := c.appendHandlerManagerStep(in.engines, data, &state); err != nil {
+	if err := c.appendHandlerManagerStep(appTokens, in.engines, data, &state); err != nil {
 		return nil, nil, nil, err
 	}
 	state.steps = append(state.steps, c.buildWorkQueueFinishStep(in.engines, data)...)
@@ -115,10 +115,10 @@ func (c *compilation) appendUploadArtifactStagingDownloadStep(data *WorkflowData
 
 // appendHandlerManagerStep appends the consolidated handler manager step, when the workflow
 // declares any safe-output type it handles, and records its outputs and step name.
-func (c *compilation) appendHandlerManagerStep(engines engineBinding, data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
+func (c *compilation) appendHandlerManagerStep(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
 	if hasHandlerManagerTypes(data) {
 		consolidatedSafeOutputsJobLog.Print("Using handler manager for safe outputs")
-		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(engines, data)
+		handlerManagerSteps, err := c.buildBoundHandlerManagerStep(appTokens, engines, data)
 		if err != nil {
 			return err
 		}

@@ -60,7 +60,7 @@ func buildDetectionQuotaBlockedSummaryStep() []string {
 }
 
 // buildConclusionSetupSteps extracts the common setup, token minting, and artifact steps.
-func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *WorkflowData) preparedJobSteps {
+func (c *compilation) buildConclusionSetupSteps(appTokens *appTokenOrigins, engines engineBinding, data *WorkflowData) preparedJobSteps {
 	var setup setupResult
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
@@ -85,7 +85,7 @@ func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *Wor
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
-		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(
+		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(appTokens,
 			"conclusion",
 			data.SafeOutputs.GitHubApp,
 			permissions,

@@ -22,6 +22,7 @@ import (
 func (c *compilation) assembleDetectionJob(engines engineBinding, data *WorkflowData, prompt activationResult, selected []detectionCheckout) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
 	threatLog.Print("Building separate detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
+		var appTokens appTokenOrigins
 		threatLog.Print("Threat detection not configured, skipping detection job")
 		return nil, nil
 	}
@@ -127,7 +128,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(data, checkouts)
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(&appTokens, data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
@@ -287,6 +288,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
+		appTokens:   appTokens,
 		Name:        string(constants.DetectionJobName),
 		Needs:       needs,
 		If:          jobCondition,

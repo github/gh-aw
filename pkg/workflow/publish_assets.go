@@ -71,9 +71,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 		CustomEnvVars: assetGitEnv(env, token), CustomToken: token,
 	}
 	parts = prepareAssetPublishing(refs, data, parts, script, brokered, actionRef)
-	job, origins := buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath))
-	c.compileState.wildcardAppTokenSteps.merge(origins)
-	return job, nil
+	return buildSafeOutputJob(setup, c.outputPlacement(data), config, parts, c.outputAuthorizationEnv(data, in.markdownPath)), nil
 }
 
 func prepareAssetSteps(refs jobActionRefs, trial trialPolicy, markdownPath string, data *WorkflowData) ([]string, []string, error) {

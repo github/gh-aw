@@ -53,7 +53,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Phase 2: Handler manager, SARIF, custom actions, and named outputs
-	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(in, data, agentArtifactPrefix)
+	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(&job.appTokens, in, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,7 +122,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	job.steps.Append(appendSafeOutputsMasks(nil, data)...)
 	job.steps.Append(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if c.workQueueProjectsIssues(data) {
-		job.steps.Append(c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
+		job.steps.Append(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")...)
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -288,7 +288,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	threatDetectionEnabled := opts.threatDetectionEnabled
 
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
-	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
+	preambleTokenSteps := c.buildPreambleTokenSteps(&job.appTokens, data, outputs)
 	if len(preambleTokenSteps) > 0 {
 		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, preambleTokenSteps); err != nil {
 			return nil, nil, err
