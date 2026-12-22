@@ -373,7 +373,7 @@ func TestImportedBuiltinJobSetupStepsMergeBeforeTokenMinting(t *testing.T) {
 
 	sharedWorkflowContent := `---
 jobs:
-  safe_outputs:
+  safe-outputs:
     setup-steps:
       - name: Imported safe outputs setup-step
         run: echo "imported-safe-outputs-setup"
