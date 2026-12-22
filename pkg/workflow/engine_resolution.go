@@ -43,7 +43,6 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 	}
 
 	resolver := c.inspectionResolver(cleanPath, cache)
-	resolver.report.FeatureUsage = c.report.FeatureUsage
 	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), dir, nil)
 	if err != nil {
 		return nil, err

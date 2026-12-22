@@ -176,7 +176,7 @@ func (c *resolver) getSharedImportCache() *parser.ImportCache {
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
-	c.importCache.SetDiagnosticSink(c.report.Sink.Notice)
+	c.importCache.SetDiagnosticSink(c.report.Notice)
 	return c.importCache
 }
 

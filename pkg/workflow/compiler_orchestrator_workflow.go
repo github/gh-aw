@@ -81,7 +81,7 @@ func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *reso
 		importCache: cache.WithContext(file.ctx),
 		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
 	}
-	r.importCache.SetDiagnosticSink(r.report.Sink.Notice)
+	r.importCache.SetDiagnosticSink(r.report.Notice)
 	return r
 }
 
