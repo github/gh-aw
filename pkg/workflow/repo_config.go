@@ -26,10 +26,6 @@ func LoadCLIRepoConfig(gitRoot string) (*RepoConfig, error) {
 	return repoconfig.LoadForVersion(gitRoot, GetVersion())
 }
 
-func issueLabelEnvYAML(r *RepoConfig) string {
-	return workflowyaml.IssueLabelEnv(r)
-}
-
 func shouldIncludeLockFileLogo(repoConfig *RepoConfig, noLogo ...bool) bool {
 	return workflowyaml.IncludeLogo(repoConfig, noLogo...)
 }
