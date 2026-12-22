@@ -83,7 +83,7 @@ func TestBuildMainJobCondition(t *testing.T) {
 					ContinueOnError: tt.continueOnError,
 				},
 			}
-			got := c.buildMainJobCondition(data, tt.activationJobCreated)
+			got := c.standaloneSteps().buildMainJobCondition(data, tt.activationJobCreated)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -94,14 +94,14 @@ func TestBuildMainJobDependencies(t *testing.T) {
 	t.Run("with activation includes activation in depends", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{}
-		depends, _ := c.buildMainJobDependencies(data, true)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, string(constants.ActivationJobName))
 	})
 
 	t.Run("without activation does not include activation in depends", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{}
-		depends, _ := c.buildMainJobDependencies(data, false)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
 		assert.NotContains(t, depends, string(constants.ActivationJobName))
 	})
 
@@ -114,7 +114,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.buildMainJobDependencies(data, false)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
 		assert.Contains(t, depends, "prepare")
 	})
 
@@ -128,7 +128,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.buildMainJobDependencies(data, false)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, false)
 		assert.NotContains(t, depends, "pre_act_job")
 	})
 
@@ -147,7 +147,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				Env: map[string]string{"REPORT": "${{ needs.report.result }}"},
 			},
 		}
-		depends, _ := c.buildMainJobDependencies(data, true)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 		assert.Equal(t, []string{"activation", "prepare"}, depends)
 	})
 
@@ -168,7 +168,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 						Env: map[string]string{"PUBLISH": "${{ needs.publish.result }}"},
 					},
 				}
-				depends, _ := c.buildMainJobDependencies(data, true)
+				depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 				assert.Equal(t, []string{"activation"}, depends)
 			})
 		}
@@ -182,7 +182,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 					job:       map[string]any{"runs-on": "ubuntu-latest"},
 					"publish": map[string]any{"needs": []any{job}},
 				}}
-				depends, _ := c.buildMainJobDependencies(data, true)
+				depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 				assert.Contains(t, depends, job)
 				assert.Contains(t, depends, "publish")
 			})
@@ -194,7 +194,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 		data := &WorkflowData{Jobs: map[string]any{
 			"publish": map[string]any{"needs": []any{"push_experiments_state"}},
 		}}
-		depends, _ := c.buildMainJobDependencies(data, true)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, "publish")
 	})
 
@@ -207,7 +207,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				},
 			},
 		}
-		depends, _ := c.buildMainJobDependencies(data, true)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 		// activation should appear exactly once (from the activationJobCreated flag, not from the jobs map)
 		count := 0
 		for _, d := range depends {
@@ -223,7 +223,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 		data := &WorkflowData{Jobs: map[string]any{
 			"prepare": map[string]any{"needs": []any{"pre_activation", "activation"}},
 		}}
-		depends, _ := c.buildMainJobDependencies(data, true)
+		depends, _ := c.standaloneSteps().buildMainJobDependencies(data, true)
 		assert.Contains(t, depends, "prepare")
 	})
 
@@ -235,7 +235,7 @@ func TestBuildMainJobDependencies(t *testing.T) {
 				Env: map[string]string{"FOO": "${{ needs.activation.outputs.model }}"},
 			},
 		}
-		_, engineEnvContent := c.buildMainJobDependencies(data, false)
+		_, engineEnvContent := c.standaloneSteps().buildMainJobDependencies(data, false)
 		assert.Contains(t, engineEnvContent, "needs.activation.outputs.model")
 	})
 }
@@ -315,15 +315,15 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}, Permissions: permissions.NewContentsRead()}
 		c := NewCompiler()
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
 		data.Checkout.Disabled = true
-		assert.NotContains(t, c.buildMainJobOutputs(c.engineBinding, data), "checkout_pr_invalidated")
+		assert.NotContains(t, c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data), "checkout_pr_invalidated")
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		require.NotNil(t, outputs)
 		assert.Contains(t, outputs, "model")
 		assert.Contains(t, outputs, "aic")
@@ -338,7 +338,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 			Engine:  &EngineConfig{ID: "claude"},
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		}
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])
 	})
@@ -349,7 +349,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 			Engine:      &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "output")
 		assert.Contains(t, outputs, "output_types")
 		assert.Contains(t, outputs, "has_patch")
@@ -358,7 +358,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("safe-outputs fields absent when SafeOutputs is nil", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{Engine: &EngineConfig{ID: "copilot"}}
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		assert.NotContains(t, outputs, "output")
 	})
 
@@ -372,7 +372,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 				}},
 			},
 		}
-		outputs := c.buildMainJobOutputs(c.engineBinding, data)
+		outputs := c.standaloneSteps().buildMainJobOutputs(c.engineBinding, data)
 		assert.Contains(t, outputs, "cache_memory_restore_0_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_1_matched_key")
 		assert.Contains(t, outputs, "cache_memory_restore_0_cache_hit")
@@ -387,7 +387,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{}
 		data := &WorkflowData{}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		assert.Nil(t, env)
 	})
 
@@ -398,7 +398,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Contains(t, env, "GH_AW_MCP_LOG_DIR")
 		assert.Contains(t, env, "DEFAULT_BRANCH")
@@ -419,7 +419,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 				},
 			},
 		}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Contains(t, env["GH_AW_ASSETS_BRANCH"], "assets")
 		assert.Equal(t, "500", env["GH_AW_ASSETS_MAX_SIZE_KB"])
@@ -428,7 +428,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 	t.Run("workflow ID sets GH_AW_WORKFLOW_ID_SANITIZED", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{WorkflowID: "my-workflow"}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.NotEmpty(t, env["GH_AW_WORKFLOW_ID_SANITIZED"])
 	})
@@ -438,7 +438,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		data := &WorkflowData{
 			Engine: &EngineConfig{Version: "${{ inputs.engine-version }}"},
 		}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Equal(t, `"${{ inputs.engine-version }}"`, env["GH_AW_ENGINE_VERSION"])
 	})
@@ -448,7 +448,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 		c.repoConfigLoaded = true
 		c.repoConfig = &RepoConfig{UTC: "+05:30"}
 		data := &WorkflowData{}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Contains(t, env["GH_AW_PROJECT_UTC"], "+05:30")
 	})
@@ -464,7 +464,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 				},
 			}),
 		}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Equal(t, "false", env["PLAYWRIGHT_MCP_SANDBOX"])
 	})
@@ -481,7 +481,7 @@ func TestBuildMainJobEnv(t *testing.T) {
 			}),
 			SafeOutputs: &SafeOutputsConfig{},
 		}
-		env := c.buildMainJobEnv(data)
+		env := c.standaloneSteps().buildMainJobEnv(data)
 		require.NotNil(t, env)
 		assert.Equal(t, "false", env["PLAYWRIGHT_MCP_SANDBOX"])
 		assert.Equal(t, "${{ github.event.repository.default_branch }}", env["DEFAULT_BRANCH"])
@@ -495,7 +495,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 			PreSteps:    testSteps(t, "pre-steps:\n- run: gh issue list"),
 		}
-		perms, err := NewCompiler().buildMainJobPermissions(data, false)
+		perms, err := NewCompiler().standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		level, ok := perms.Get(PermissionIssues)
 		require.True(t, ok)
@@ -509,7 +509,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{
 			Permissions: permissions.NewContentsRead(),
 		}
-		perms, err := c.buildMainJobPermissions(data, false)
+		perms, err := c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.Contains(t, perms.RenderToYAML(), "contents")
 	})
@@ -521,7 +521,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 			PreSteps:    testSteps(t, "pre-steps:\n- name: bad step\n  run: gh issue create --title oops"),
 		}
-		_, err := c.buildMainJobPermissions(data, false)
+		_, err := c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "write operations are not permitted")
 		require.ErrorContains(t, err, "gh issue create")
@@ -533,7 +533,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 			Permissions: permissions.NewEmpty(),
 			PreSteps:    testSteps(t, "pre-steps:\n- name: read step\n  run: gh issue list"),
 		}
-		perms, err := c.buildMainJobPermissions(data, false)
+		perms, err := c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		_, ok := perms.Get(PermissionIssues)
 		assert.False(t, ok)
@@ -546,7 +546,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
-		perms, err := c.buildMainJobPermissions(data, false)
+		perms, err := c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 		assert.Contains(t, perms.RenderToYAML(), "contents: read")
@@ -558,7 +558,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewEmpty()
-		_, err = c.buildMainJobPermissions(data, false)
+		_, err = c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 	})
 
@@ -570,7 +570,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		data := &WorkflowData{Graders: *graders}
 		data.Permissions = permissions.NewContentsRead()
 		data.Graders.Graders["loops"].Enabled = &disabled
-		perms, err := c.buildMainJobPermissions(data, false)
+		perms, err := c.standaloneSteps().buildMainJobPermissions(data, false)
 		require.NoError(t, err)
 		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 	})
@@ -581,21 +581,21 @@ func TestWarnBuiltinJobEnvReferences(t *testing.T) {
 	t.Run("warns when engine.env references a built-in job not in depends", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.warnBuiltinJobEnvReferences([]string{}, "${{ needs.safe_outputs.outputs.foo }}")
+		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{}, "${{ needs.safe_outputs.outputs.foo }}")
 		assert.Equal(t, initial+1, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when built-in is already a direct dependency", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.warnBuiltinJobEnvReferences([]string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
+		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{string(constants.ActivationJobName)}, "${{ needs.activation.outputs.model }}")
 		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 
 	t.Run("no warning when engine env content is empty", func(t *testing.T) {
 		c := NewCompiler()
 		initial := c.BatchReport().WarningCount
-		c.warnBuiltinJobEnvReferences([]string{}, "")
+		c.standaloneSteps().warnBuiltinJobEnvReferences([]string{}, "")
 		assert.Equal(t, initial, c.BatchReport().WarningCount)
 	})
 }

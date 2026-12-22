@@ -82,7 +82,7 @@ func TestGradersWarningUsesMainDeclaration(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{Graders: resolved}
 			var output strings.Builder
-			NewCompiler().emitExperimentalFeatureWarningsTo(data, &output)
+			NewCompiler().standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
 			assert.Equal(t, tc.warn, strings.Contains(output.String(), "Using experimental feature: graders"))
 		})
 	}

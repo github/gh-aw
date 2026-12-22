@@ -1237,7 +1237,7 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			require.NotEmpty(t, steps)
 			require.NotNil(t, workflowData.SafeOutputs)

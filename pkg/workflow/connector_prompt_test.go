@@ -37,7 +37,7 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 				require.Empty(t, data.Connectors.Resolved)
 			}
 
-			sections := c.collectPromptSections(data)
+			sections := c.standaloneSteps().collectPromptSections(data)
 			guardCount := 0
 			for _, section := range sections {
 				assert.NotContains(t, section.Content, connectorContextPath)

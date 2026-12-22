@@ -143,7 +143,7 @@ func hasAppTokenRevocation(with map[string]any) bool {
 
 // validateAppTokenPermissions checks the compiled jobs, including imported and
 // compiler-generated steps, for scope and mandatory gateway token cleanup.
-func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
+func (c *compilation) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
 	jobs, ok := workflow["jobs"].(map[string]any)
 	if !ok {
 		return nil
@@ -183,7 +183,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				c.emitCountedWarning(console.FormatWarningMessage(msg))
+				c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
 			}
 			if hasExplicitAppTokenPermission(with) {
 				continue
@@ -196,7 +196,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			c.emitCountedWarning(console.FormatWarningMessage(msg))
+			c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
 		}
 	}
 	return nil

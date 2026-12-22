@@ -97,7 +97,7 @@ func TestIndentYAMLLines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := compiler.indentYAMLLines(tt.input, tt.indent)
+			got := compiler.standaloneSteps().indentYAMLLines(tt.input, tt.indent)
 			assert.Equal(t, tt.wantOut, got, "indentYAMLLines should preserve formatting for %q", tt.name)
 		})
 	}

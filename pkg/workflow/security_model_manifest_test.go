@@ -30,7 +30,7 @@ func TestSecurityModelDetectionPolicyManifest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var header strings.Builder
-			err := compiler.generateWorkflowHeader(&header, &WorkflowData{
+			err := compiler.standaloneSteps().generateWorkflowHeader(&header, &WorkflowData{
 				SafeOutputs: tc.config,
 			}, "hash", "body", headerInventory{}, nil)
 			require.NoError(t, err)

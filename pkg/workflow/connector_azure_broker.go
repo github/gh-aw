@@ -53,7 +53,7 @@ func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase s
 	}
 	for _, route := range brokers {
 		alias, name, secret := route.alias, route.name, route.secret
-		timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
+		timeout := resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
 		if phase == "safe-output" {
 			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {

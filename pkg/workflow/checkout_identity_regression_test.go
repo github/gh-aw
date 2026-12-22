@@ -16,8 +16,8 @@ import (
 
 func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.trialMode = true
-	c.trialLogicalRepoSlug = "org/trial"
+	c.settings.trialMode = true
+	c.settings.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
 		WorkflowID: "identity",
 		Evals:      evals.Config{Questions: []evals.Question{{ID: "ok", Question: "OK?"}}},
@@ -72,7 +72,7 @@ func TestEffectiveRootGitCredentialIdentity(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 			}
 			for name, steps := range map[string][]string{
-				"agent":        c.generateGitConfigurationStepsForData(data),
+				"agent":        c.standaloneSteps().generateGitConfigurationStepsForData(data),
 				"safe outputs": c.standaloneSteps().buildSharedPRCheckoutSteps(data),
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -103,7 +103,7 @@ func TestCurrentWikiGitCredentialIdentity(t *testing.T) {
 					expected = "${{ github.repository }}.wiki"
 				}
 				require.Equal(t, expected, cm.GetCurrentRepository())
-				content := strings.Join(NewCompiler().generateGitConfigurationStepsForData(&WorkflowData{Checkout: checkoutslice.Resolved{Entries: configs}}), "")
+				content := strings.Join(NewCompiler().standaloneSteps().generateGitConfigurationStepsForData(&WorkflowData{Checkout: checkoutslice.Resolved{Entries: configs}}), "")
 				require.Contains(t, content, `GH_AW_GIT_REPOSITORY: "`+expected+`"`)
 				if path != "." {
 					require.Contains(t, content, `working-directory: "wiki"`)
@@ -125,7 +125,7 @@ func TestTrialWithoutLogicalRepositoryGitCredentialIdentity(t *testing.T) {
 	}), "")
 	require.NotContains(t, checkout, "repository:")
 	for name, steps := range map[string][]string{
-		"agent":        c.generateGitConfigurationStepsForData(data),
+		"agent":        c.standaloneSteps().generateGitConfigurationStepsForData(data),
 		"safe outputs": c.standaloneSteps().buildSharedPRCheckoutSteps(data),
 	} {
 		t.Run(name, func(t *testing.T) {

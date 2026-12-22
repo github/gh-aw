@@ -21,7 +21,7 @@ var onNeedsOutputExpressionPattern = actionslanguageservice.ReferencePattern(tru
 	return nil
 })
 
-func (c *compilerInputs) validateOnNeeds(data *WorkflowData) error {
+func (c *compilation) validateOnNeeds(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
@@ -47,15 +47,15 @@ func (c *compilerInputs) validateOnNeeds(data *WorkflowData) error {
 	return nil
 }
 
-func (c *compilerInputs) validatePromptNeedsAvailableBeforeActivation(data *WorkflowData) error {
+func (c *compilation) validatePromptNeedsAvailableBeforeActivation(data *WorkflowData) error {
 	if data == nil || len(data.Jobs) == 0 {
 		return nil
 	}
 
 	allowed := c.activationDependencySetForPromptNeeds(data)
-	runtimeMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(c.markdownPath, data)
+	runtimeMarkdown := c.collectRuntimeImportMarkdownForCompilerAnalysis(c.settings.markdownPath, data)
 	promptMarkdown := data.Prompt.MarkdownContent + "\n" + data.Prompt.ImportedMarkdown + "\n" + runtimeMarkdown
-	extractor := newExpressionExtractor(c.sink())
+	extractor := newExpressionExtractor(c.settings.sink())
 	mappings, err := extractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(promptMarkdown))
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func (c *compilerInputs) validatePromptNeedsAvailableBeforeActivation(data *Work
 	return nil
 }
 
-func (c *compilerInputs) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
+func (c *compilation) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
 	allowed := make(map[string]struct{})
 	for _, jobName := range data.Triggers.ActivationHooks.Needs {
 		allowed[jobName] = struct{}{}
@@ -90,7 +90,7 @@ func (c *compilerInputs) activationDependencySetForPromptNeeds(data *WorkflowDat
 	for _, jobName := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
 		allowed[jobName] = struct{}{}
 	}
-	for _, jobName := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.markdownPath, data) {
+	for _, jobName := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.settings.markdownPath, data) {
 		allowed[jobName] = struct{}{}
 	}
 	return allowed
@@ -158,7 +158,7 @@ func validateOnNeedsTargets(data *WorkflowData) error {
 	return nil
 }
 
-func (c *compilerInputs) validateOnNeedsDependencyChains(data *WorkflowData) error {
+func (c *compilation) validateOnNeedsDependencyChains(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
@@ -176,7 +176,7 @@ func (c *compilerInputs) validateOnNeedsDependencyChains(data *WorkflowData) err
 
 	promptReferencedSet := make(map[string]struct {
 	})
-	for _, job := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.markdownPath, data) {
+	for _, job := range c.getCustomJobsReferencedInPromptWithNoActivationDep(c.settings.markdownPath, data) {
 		promptReferencedSet[job] = struct {
 		}{}
 	}

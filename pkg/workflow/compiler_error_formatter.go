@@ -61,12 +61,12 @@ func formatCompilerMessage(path, kind, message string) string {
 
 type diagnosticSink diagnostics.Sink
 
-func (c *resolver) sink() diagnosticSink { return diagnosticSink(c.report.Sink) }
+func (c *operation) sink() diagnosticSink { return diagnosticSink(c.report.Sink) }
 
 func (s diagnosticSink) emitDiagnostic(line string) { diagnostics.Sink(s).Notice(line) }
-func (c *resolver) emitDiagnostic(line string)      { c.report.Notice(line) }
-func (c *resolver) emitCountedWarning(line string)  { c.report.Warning(line) }
-func (c *compilerInputs) emitTipOnce(path, message string) {
+func (c *operation) emitDiagnostic(line string)     { c.report.Notice(line) }
+func (c *operation) emitCountedWarning(line string) { c.report.Warning(line) }
+func (c *operation) emitTipOnce(path, message string) {
 	if !c.quiet {
 		c.report.TipOnce(path, message)
 	}

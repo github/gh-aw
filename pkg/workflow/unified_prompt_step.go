@@ -55,7 +55,7 @@ func removeConsecutiveEmptyLines(content string) string {
 }
 
 // collectPromptSections keeps cross-feature policy and prompt order in one place.
-func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
+func (c *compilation) collectBoundPromptSections(catalog *EngineCatalog, data *WorkflowData) []PromptSection {
 	var sections []PromptSection
 	if !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
 		sections = append(sections, PromptSection{Content: xpiaPromptFile, IsFile: true})
@@ -70,9 +70,9 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 	if hasPlaywrightTool(data.Tools) {
 		sections = append(sections, buildPlaywrightPromptSections(workflowFirewallEnabled(data))...)
 	}
-	if c.trialMode {
+	if c.settings.trialMode {
 		unifiedPromptLog.Print("Adding trial mode section")
-		sections = append(sections, buildTrialPromptSection(c.trialLogicalRepoSlug))
+		sections = append(sections, buildTrialPromptSection(c.settings.trialLogicalRepoSlug))
 	}
 	sections = append(sections, buildMemoryPromptSections(data.EffectiveTools().Memory)...)
 
@@ -81,7 +81,7 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 	cliProxy := isGitHubCLIModeEnabled(data)
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
 	if safeOutputsEnabled || data.EffectiveTools().Memory.Comment != nil || data.EffectiveTools().Memory.Ledger.Enabled() {
-		sections = append(sections, buildSafeOutputsPromptSections(c.sink(), data.SafeOutputs, safeOutputsPromptOptions{
+		sections = append(sections, buildSafeOutputsPromptSections(c.settings.sink(), data.SafeOutputs, safeOutputsPromptOptions{
 			commentMemory: data.EffectiveTools().Memory.Comment,
 			ledger:        data.EffectiveTools().Memory.Ledger,
 			cliOnly: !engineSupportsMCPToolCalls(catalog, data) ||
@@ -99,7 +99,7 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
-		if section := buildGitHubContextSection(c.sink(), data.Checkout.Entries, c.effectiveTrial()); section != nil {
+		if section := buildGitHubContextSection(c.settings.sink(), data.Checkout.Entries, c.settings.effectiveTrial()); section != nil {
 			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}
@@ -157,7 +157,7 @@ func buildSafeOutputsPromptSections(sink diagnosticSink, config *SafeOutputsConf
 // The function handles chunking for large content and ensures proper environment variable handling.
 // Returns the combined expression mappings for use in the placeholder substitution step.
 func (c *compilation) generateUnifiedPromptCreationStep(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) []*ExpressionMapping {
-	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
+	mappings, _ := c.generateUnifiedPromptCreationStepWithContent(c.engines.engineCatalog, yaml, builtinSections, assembledPrompt{chunks: userPromptChunks}, expressionMappings, data)
 	return mappings
 }
 

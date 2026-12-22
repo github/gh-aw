@@ -484,7 +484,7 @@ Run summary.
 	assert.Equal(t, "core-fields-123", data.TrackerID)
 
 	compiler.dryRun = true
-	for _, workflow := range []*WorkflowData{data, compiler.dryRunWorkflowData(data)} {
+	for _, workflow := range []*WorkflowData{data, compiler.standaloneSteps().dryRunWorkflowData(data)} {
 		assert.Equal(t, []string{"summary"}, workflow.Labels)
 		assert.Equal(t, []string{"shared/helper.md"}, workflow.Resources)
 		assert.Equal(t, "timeout-minutes: ${{ inputs.timeout }}", workflow.TimeoutMinutes)

@@ -34,8 +34,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	var steps []string
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.GetActionMode().IsScript())
+	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
+		compilerMainJobLog.Printf("Adding actions-folder checkout and setup steps (ref=%q, scriptMode=%v)", setupActionRef, c.settings.GetActionMode().IsScript())
 		checkout := c.generateCheckoutActionsFolder(data)
 		agentTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		agentParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
@@ -100,13 +100,13 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		compilerMainJobLog.Print("Adding script-mode cleanup step")
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
 	cacheMode := ""
-	if !c.ghesArtifactCompat && (c.dryRunEffects().ReadOnlyCacheMode || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
+	if !c.settings.ghesArtifactCompat && (c.settings.dryRunEffects().ReadOnlyCacheMode || (IsDetectionJobEnabled(data.SafeOutputs) && !hasDependencyCaches)) {
 		// Restore-only actions alone do not restrict the job's scoped cache token.
 		// Dependency caches use the runner's trigger-scoped default instead:
 		// trusted events can save, while low-trust events retain read-only access.
@@ -135,6 +135,6 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 
 		Needs:                    depends,
 		Outputs:                  outputs,
-		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),
+		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data)),
 	}, result, nil
 }

@@ -41,13 +41,13 @@ func (c *compilation) collectMarkdownMetadataCatalogs(data *WorkflowData) (full,
 	for _, agent := range data.SubAgents {
 		scan(agent.Content, "artifact")
 	}
-	root := markdownMetadataRoot(c.markdownPath)
-	scanRuntimeImportMetadata(&c.workflowReads, root, data, c.compileState.compiledPromptMarkdown, scan)
-	scanImportedDocumentMetadata(&c.workflowReads, root, c.markdownPath, data, scan)
+	root := markdownMetadataRoot(c.settings.markdownPath)
+	scanRuntimeImportMetadata(&c.settings.workflowReads, root, data, c.compileState.compiledPromptMarkdown, scan)
+	scanImportedDocumentMetadata(&c.settings.workflowReads, root, c.settings.markdownPath, data, scan)
 	workflow = sortedMarkdownMetadata(records)
 	// Records are keyed by kind and digest and the first entry wins, so adding
 	// repository records afterwards matches a single combined scan.
-	scanRepositoryArtifactMetadata(c.requestContext(), &c.workflowReads, root, scan)
+	scanRepositoryArtifactMetadata(c.settings.requestContext(), &c.settings.workflowReads, root, scan)
 	return sortedMarkdownMetadata(records), workflow
 }
 

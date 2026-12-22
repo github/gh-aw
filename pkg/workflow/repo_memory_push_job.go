@@ -114,8 +114,8 @@ type stateJobSetup struct {
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
 	ref := c.resolveActionReference("./actions/setup", data)
-	setup := stateJobSetup{hasRef: ref != "", dev: c.GetActionMode().IsDev()}
-	if setup.hasRef || c.GetActionMode().IsScript() {
+	setup := stateJobSetup{hasRef: ref != "", dev: c.settings.GetActionMode().IsDev()}
+	if setup.hasRef || c.settings.GetActionMode().IsScript() {
 		checkout := c.generateCheckoutActionsFolder(data)
 		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		setup.setupResult = c.generateSetupStepForJob(checkout, job, data, ref, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
