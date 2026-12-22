@@ -30,7 +30,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.GetActionMode().IsScript() {
+	if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
@@ -42,7 +42,7 @@ func (c *compilation) prepareUnlockJob(engines engineBinding, data *WorkflowData
 	unlockParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
 	setup := c.generateBoundSetupStep(engines, checkout, "unlock", data, setupActionRef, SetupActionDestination, false, unlockTraceID, unlockParentSpanID, "")
 	var cleanup string
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		cleanup = c.generateScriptModeCleanupStep(data)
 	}
 	return buildUnlockJob(c.references().generated, unlockJobInputs{

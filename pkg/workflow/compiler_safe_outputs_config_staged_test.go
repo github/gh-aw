@@ -166,7 +166,7 @@ func TestHandlerConfigStagedMode(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			require.NotEmpty(t, steps, "Steps should not be empty")
 
@@ -214,7 +214,7 @@ func TestHandlerConfigStagedExpression(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "Steps should not be empty")
 
 	for _, step := range steps {
@@ -261,7 +261,7 @@ func TestAddHandlerManagerConfigEnvVar_CallWorkflow(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps, "Steps should not be empty")
 

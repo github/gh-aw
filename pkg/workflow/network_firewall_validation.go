@@ -37,7 +37,7 @@ func validateNetworkFirewallConfig(networkPermissions *NetworkPermissions) error
 }
 
 // validateNetworkAllowedDomains validates the allowed domains in network configuration
-func (c *compilerInputs) validateNetworkAllowedDomains(networkPermissions *NetworkPermissions) error {
+func (c *compilation) validateNetworkAllowedDomains(networkPermissions *NetworkPermissions) error {
 	if networkPermissions == nil || len(networkPermissions.Allowed) == 0 {
 		return nil
 	}
@@ -46,7 +46,7 @@ func (c *compilerInputs) validateNetworkAllowedDomains(networkPermissions *Netwo
 		networkFirewallValidationLog.Printf("Validating %d network allowed domains", len(networkPermissions.Allowed))
 	}
 
-	if err := network.ValidateAllowedDomains(networkPermissions, isKnownEcosystemIdentifier, getValidEcosystemIdentifiers, c.failFast); err != nil {
+	if err := network.ValidateAllowedDomains(networkPermissions, isKnownEcosystemIdentifier, getValidEcosystemIdentifiers, c.settings.failFast); err != nil {
 		if networkFirewallValidationLog.Enabled() {
 			networkFirewallValidationLog.Printf("Network allowed domains validation failed: %v", err)
 		}

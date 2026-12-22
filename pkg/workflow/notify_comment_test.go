@@ -355,7 +355,7 @@ func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.settings.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
 
 	if !strings.Contains(condition, "needs.activation.outputs.skill_install_failure_count != ''") ||
 		!strings.Contains(condition, "needs.activation.outputs.skill_install_failure_count != '0'") {
@@ -372,7 +372,7 @@ func TestConclusionJobRunsForActivationFailuresButNotSkippedActivation(t *testin
 	assert.Contains(t, job.If, "needs.activation.result == 'failure'")
 	assert.NotContains(t, job.If, "needs.activation.result != 'skipped'")
 
-	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.settings.markdownPath).buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
 	assert.Contains(t, condition, "needs.agent.result != 'skipped' ||")
 	assert.Contains(t, condition, "needs.activation.result == 'failure'")
 }
@@ -389,7 +389,7 @@ func TestConclusionJobRunsForCustomPrerequisiteFailures(t *testing.T) {
 			"after_evals": map[string]any{"needs": "push_evals_state"},
 		},
 	}
-	condition := RenderCondition(compiler.outputInputs(compiler.markdownPath).buildConclusionJobCondition(data, "agent", nil))
+	condition := RenderCondition(compiler.outputInputs(compiler.settings.markdownPath).buildConclusionJobCondition(data, "agent", nil))
 	require.Contains(t, condition, "needs.snapshot.result == 'failure'")
 	require.Contains(t, condition, "needs.extract.result == 'failure'")
 	require.NotContains(t, condition, "needs.follow_up.result")
@@ -538,7 +538,7 @@ func TestConclusionHandlerReceivesActivationResult(t *testing.T) {
 	}
 
 	expected := "GH_AW_ACTIVATION_RESULT: ${{ needs.activation.result }}"
-	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))
+	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	assert.Contains(t, strings.Join(coreVars, ""), expected)
 	assert.Contains(t, strings.Join(coreVars, ""), "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
@@ -548,7 +548,7 @@ func TestAgentFailureNotificationReceivesDetectionModelEvidence(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 
-	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName))
+	coreVars, _, err := compiler.buildAgentFailureCoreVars(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName))
 	require.NoError(t, err)
 	vars := strings.Join(coreVars, "")
 	assert.Contains(t, vars, "GH_AW_DETECTION_MODELS: ${{ needs.detection.outputs.detection_models || '[]' }}")
@@ -576,7 +576,7 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.trialMode = tt.trial
-			assert.Equal(t, tt.expected, compiler.defaultCheckoutUsesTriggerRef(tt.data))
+			assert.Equal(t, tt.expected, compiler.standaloneSteps().defaultCheckoutUsesTriggerRef(tt.data))
 		})
 	}
 }
@@ -1028,7 +1028,7 @@ func TestConclusionJobActionFailureIssueExpiration_DefaultFromRepoConfig(t *test
 	gitRoot := t.TempDir()
 
 	compiler := newJobBuilderCompiler()
-	compiler.gitRoot = gitRoot
+	compiler.settings.gitRoot = gitRoot
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -1084,7 +1084,7 @@ func TestConclusionJobActionFailureIssueExpiration_UsesAWJSONConfig(t *testing.T
 	}
 
 	compiler := newJobBuilderCompiler()
-	compiler.gitRoot = gitRoot
+	compiler.settings.gitRoot = gitRoot
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
@@ -2632,7 +2632,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 func TestConclusionReportFailedJobsExpression(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	reportFailedJobs := TemplatableBool("${{ inputs.report-failed-jobs }}")
-	steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, &WorkflowData{
+	steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.settings.markdownPath, &WorkflowData{
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{
 			ReportFailedJobs: &reportFailedJobs,

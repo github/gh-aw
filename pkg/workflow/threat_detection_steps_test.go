@@ -339,7 +339,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := compiler.buildCustomThreatDetectionSteps(steps)
+		result := compiler.standaloneSteps().buildCustomThreatDetectionSteps(steps)
 		stepsStr := strings.Join(result, "")
 		if !strings.Contains(stepsStr, "if: "+detectionPreparedCondition+"\n") {
 			t.Errorf("Expected detection guard and preparation condition to be injected, got:\n%s", stepsStr)
@@ -355,7 +355,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 				"run":  "echo hello",
 			},
 		}
-		result := compiler.buildCustomThreatDetectionSteps(steps)
+		result := compiler.standaloneSteps().buildCustomThreatDetectionSteps(steps)
 		stepsStr := strings.Join(result, "")
 		if strings.Contains(stepsStr, detectionStepCondition) {
 			t.Error("Expected detection guard condition NOT to be injected when user provides if:")
@@ -412,7 +412,7 @@ func TestBuildWorkflowContextEnvVarsExcludesMarkdown(t *testing.T) {
 		Prompt:      PromptConfig{MarkdownContent: "This should not be included"},
 	}
 
-	envVars := compiler.buildWorkflowContextEnvVars(data)
+	envVars := compiler.standaloneSteps().buildWorkflowContextEnvVars(data)
 
 	// Join all env vars into a single string for easier verification
 	envVarsString := strings.Join(envVars, "")
@@ -437,7 +437,7 @@ func TestDetectionGuardStepCondition(t *testing.T) {
 	compiler := NewCompiler()
 
 	// Build the detection guard step
-	steps := compiler.buildDetectionGuardStep(false)
+	steps := compiler.standaloneSteps().buildDetectionGuardStep(false)
 
 	if len(steps) == 0 {
 		t.Fatal("Expected non-empty guard steps")

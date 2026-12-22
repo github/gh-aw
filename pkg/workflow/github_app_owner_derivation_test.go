@@ -98,7 +98,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildGitHubAppTokenMintStepWithMeta(
+			steps := compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
 				tt.app,
 				nil,
 				"",

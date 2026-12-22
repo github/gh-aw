@@ -143,7 +143,7 @@ func TestGenerateEngineOutputCleanup_NoOutputFiles(t *testing.T) {
 
 	// Claude has no declared output files
 	claudeEngine := NewClaudeEngine()
-	compiler.generateEngineOutputCleanup(&yaml, claudeEngine)
+	compiler.standaloneSteps().generateEngineOutputCleanup(&yaml, claudeEngine)
 
 	assert.Empty(t, yaml.String(), "generateEngineOutputCleanup should produce no output for engines with no declared files")
 }
@@ -159,7 +159,7 @@ func TestGenerateEngineOutputCleanup_WithWorkspaceFiles(t *testing.T) {
 	declaredFiles := codexEngine.GetDeclaredOutputFiles()
 	require.NotEmpty(t, declaredFiles, "Codex must declare files for this test")
 
-	compiler.generateEngineOutputCleanup(&yaml, codexEngine)
+	compiler.standaloneSteps().generateEngineOutputCleanup(&yaml, codexEngine)
 	result := yaml.String()
 
 	// If all Codex output files are under /tmp/gh-aw/, no cleanup step should be emitted

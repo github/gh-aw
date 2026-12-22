@@ -33,7 +33,7 @@ func TestRoleInputSnapshots(t *testing.T) {
 		Tools:  &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"echo"}}},
 	}
 	data.Evals.Questions = []evals.Question{{ID: "original"}}
-	decisions := NewCompiler().buildEvalsDecisionData(data)
+	decisions := NewCompiler().standaloneSteps().buildEvalsDecisionData(data)
 	run := NewMainEngineRun(data)
 	data.Engine.Env["KEY"] = "source"
 	data.Tools.Bash.AllowedCommands[0] = "source"

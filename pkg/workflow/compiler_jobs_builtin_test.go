@@ -30,7 +30,7 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, true)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}

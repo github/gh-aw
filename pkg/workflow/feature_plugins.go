@@ -72,7 +72,7 @@ func isPluginsEnabled(input engineInput) bool {
 	return workflowData != nil && workflowData.Plugins().Enabled()
 }
 
-func (c *compilerInputs) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
+func (c *compilation) resolveFrontmatterPluginRefs(workflowData *WorkflowData) error {
 	if !isPluginsEnabled(workflowData) {
 		return nil
 	}
@@ -87,12 +87,12 @@ func (c *compilerInputs) resolveFrontmatterPluginRefs(workflowData *WorkflowData
 		if parsed.IsFullSHA {
 			continue
 		}
-		if c.actionResolver == nil {
+		if c.settings.actionResolver == nil {
 			return fmt.Errorf("plugins[%d]: %q cannot be resolved to a commit SHA because no GitHub reference resolver is available; expected an ActionResolver to be configured", i, ref.Plugin)
 		}
 
-		sha, err := c.actionResolver.ResolveSHA(
-			c.requestContext(),
+		sha, err := c.settings.actionResolver.ResolveSHA(
+			c.settings.requestContext(),
 			parsed.RepoPath,
 			parsed.Ref,
 		)

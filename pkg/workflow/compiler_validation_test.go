@@ -414,7 +414,7 @@ jobs:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := compiler.validateGitHubActionsSchema(tt.yaml)
+			err := compiler.standaloneSteps().validateGitHubActionsSchema(tt.yaml)
 
 			if tt.wantErr {
 				if err == nil {

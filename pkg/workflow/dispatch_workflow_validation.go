@@ -17,7 +17,7 @@ import (
 var dispatchWorkflowValidationLog = logger.New("workflow:dispatch_workflow_validation")
 
 // validateDispatchWorkflow validates that the dispatch-workflow configuration is correct
-func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPath string) error {
+func (c *compilation) validateDispatchWorkflow(data *WorkflowData, workflowPath string) error {
 	dispatchWorkflowValidationLog.Print("Starting dispatch-workflow validation")
 
 	if data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
@@ -38,7 +38,7 @@ func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPa
 
 	currentWorkflowName := getCurrentWorkflowName(workflowPath)
 	dispatchWorkflowValidationLog.Printf("Current workflow name: %s", currentWorkflowName)
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(c.settings.failFast)
 
 	for _, workflowName := range config.Workflows {
 		dispatchWorkflowValidationLog.Printf("Validating workflow: %s", workflowName)
@@ -49,7 +49,7 @@ func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPa
 			}
 			continue
 		}
-		fileResult, err := findWorkflowFile(&c.workflowReads, workflowName, workflowPath)
+		fileResult, err := findWorkflowFile(&c.settings.workflowReads, workflowName, workflowPath)
 		if err != nil {
 			findErr := fmt.Errorf("dispatch-workflow: error finding workflow '%s': %w", workflowName, err)
 			if returnErr := collector.Add(findErr); returnErr != nil {
@@ -70,7 +70,7 @@ func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPa
 			continue
 		}
 
-		if err := validateDispatchWorkQueueTarget(data, workflowName, fileResult, c.getSharedImportCache()); err != nil {
+		if err := validateDispatchWorkQueueTarget(data, workflowName, fileResult, c.settings.getSharedImportCache()); err != nil {
 			if returnErr := collector.Add(err); returnErr != nil {
 				return returnErr
 			}
@@ -101,7 +101,7 @@ func (c *compilerInputs) validateDispatchWorkflow(data *WorkflowData, workflowPa
 				continue
 			}
 		} else {
-			mdHasDispatch, checkErr := mdHasWorkflowDispatch(fileResult.mdPath, c.getSharedImportCache())
+			mdHasDispatch, checkErr := mdHasWorkflowDispatch(fileResult.mdPath, c.settings.getSharedImportCache())
 			if checkErr != nil {
 				readErr := fmt.Errorf("dispatch-workflow: failed to read workflow source %s: %w", fileResult.mdPath, checkErr)
 				if returnErr := collector.Add(readErr); returnErr != nil {
@@ -171,7 +171,7 @@ func validateDispatchWorkQueueTarget(data *WorkflowData, workflowName string, fi
 	return nil
 }
 
-func (c *compilerInputs) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug string) bool {
+func (c *compilation) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlug string) bool {
 	trimmed := strings.TrimSpace(targetRepoSlug)
 	if trimmed == "" {
 		return false
@@ -191,7 +191,7 @@ func (c *compilerInputs) shouldSkipLocalDispatchWorkflowValidation(targetRepoSlu
 		return false
 	}
 
-	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.currentInputs().repositorySlug))
+	currentOwner, currentRepo, ok := parseRepoSlugLiteral(strings.TrimSpace(c.settings.currentInputs().repositorySlug))
 	if ok && strings.EqualFold(targetOwner, currentOwner) && strings.EqualFold(targetRepo, currentRepo) {
 		return false
 	}

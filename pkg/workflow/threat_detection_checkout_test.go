@@ -11,13 +11,13 @@ import (
 )
 
 // Standalone detector tests have no preceding agent build.
-func (c *compilerInputs) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	sections := prepareDetectionCheckoutStepSections(data)
 	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
 	return selected.workspaceCheckouts(sections)
 }
 
-func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+func (c *compilation) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
 	selected, err := c.testWorkspaceCheckouts(data)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	require.Len(t, result.checkouts, 3)
 	agent := strings.Join(job.stepFragments(), "")
 	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
-	detector, err := c.assembleDetectionJob(c.engineBinding, result.data, activationResult{}, result.checkouts)
+	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
 	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {
@@ -60,8 +60,8 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 
 func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.trialMode = true
-	c.trialLogicalRepoSlug = "org/trial"
+	c.settings.trialMode = true
+	c.settings.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 			GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: "${{ secrets.DETECTOR }}",

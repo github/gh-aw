@@ -280,7 +280,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
-	if !c.ghesArtifactCompat {
+	if !c.settings.ghesArtifactCompat {
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
 	}
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
@@ -289,7 +289,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 	admission := c.compileState.features.admission
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.EffectiveTools().LSP.StructuralDiffs, data.StructuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
-	if !c.ghesArtifactCompat {
+	if !c.settings.ghesArtifactCompat {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
 	if admission {
@@ -298,7 +298,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 		}
 		steps = append(steps, c.buildConclusionAdmissionStep(data)...)
 	}
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 	steps = append(steps, c.buildReactionCleanupSteps(data)...)

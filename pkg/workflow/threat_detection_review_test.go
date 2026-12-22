@@ -71,8 +71,8 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	def := &EngineDefinition{ID: "setup-test", Behaviors: &EngineBehaviorDefinition{Execution: &EngineExecutionDefinition{CommandName: "python3"}}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	compiler.engineCatalog.Register(def)
-	require.NoError(t, compiler.engineRegistry.Register(engine))
+	compiler.engines.engineCatalog.Register(def)
+	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
 		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}

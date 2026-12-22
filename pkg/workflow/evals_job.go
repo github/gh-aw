@@ -20,7 +20,7 @@ func evalsBranchName(workflowID string) string {
 	return WorkflowStateBranchName(constants.EvalsBranchPrefix, workflowID)
 }
 
-func (c *compilerInputs) hasEvalsJob(data *WorkflowData) bool {
+func (c *compilation) hasEvalsJob(data *WorkflowData) bool {
 	return data.Evals.HasEvals() || c.adaptiveRoutingActive(data)
 }
 

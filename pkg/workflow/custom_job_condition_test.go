@@ -65,7 +65,7 @@ func TestReferencesCustomJobOutputs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.referencesCustomJobOutputs(tt.condition, tt.customJobs)
+			result := c.standaloneSteps().referencesCustomJobOutputs(tt.condition, tt.customJobs)
 			if result != tt.expected {
 				t.Errorf("referencesCustomJobOutputs(%q, %v) = %v, want %v", tt.condition, tt.customJobs, result, tt.expected)
 			}
@@ -211,7 +211,7 @@ func TestGetCustomJobsDependingOnPreActivation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := c.getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := c.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
 			// Convert to maps for easier comparison (order doesn't matter)
 			resultMap := make(map[string]struct{})
 			for _, r := range result {

@@ -43,7 +43,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 			}
 			config := authorizationTestConfig(t, raw)
 			compiler := newJobBuilderCompiler()
-			_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), &WorkflowData{SafeOutputs: config}, false)
+			_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.settings.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 			require.NoError(t, err)
 			job, exists := compiler.jobManager.GetJob("notify")
 			require.True(t, exists)
@@ -80,7 +80,7 @@ func TestCustomStagingMetadataWithoutAuthorization(t *testing.T) {
 			}
 		}
 		var managerEnv []string
-		NewCompiler().addHandlerManagerConfigEnvVar(&managerEnv, &WorkflowData{SafeOutputs: config})
+		NewCompiler().standaloneSteps().addHandlerManagerConfigEnvVar(&managerEnv, &WorkflowData{SafeOutputs: config})
 		encoded := strings.TrimPrefix(strings.TrimSpace(strings.Join(managerEnv, "")), "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
 		decoded, err := strconv.Unquote(encoded)
 		require.NoError(t, err)
