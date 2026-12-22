@@ -361,3 +361,112 @@ func TestAzureWebIQConnectorBundledNode(t *testing.T) {
 	require.NoError(t, err, "%s", output)
 	require.Empty(t, string(output), "offline checks must not log provider content or credentials")
 }
+
+func webIQFederatedScenario(t *testing.T, servers map[string]any) (*Compiler, string) {
+	t.Helper()
+	return prepareConnectorScenario(t, connectorCompilerScenario{provider: "azure-web-iq"}, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-web-iq"] = servers
+	})
+}
+
+func TestAzureWebIQFederatedSelection(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search-federated": []any{"web"}})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-web-iq"]
+	require.Equal(t, []string{"search-federated__web"}, config.Agent.ToolNames())
+	require.NotContains(t, config.Agent.Secrets(), "AZURE_WEB_IQ_READ_ACCESS_TOKEN", "federation must not provision the stored-token reader")
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	require.Contains(t, env, connectorAzureSocketPrefix+connectorAppSecret(config.Alias, "federated-reader"))
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, output, "id-token: write")
+	require.Contains(t, output, "name: Start connector Azure OIDC broker azure-web-iq/federated-reader")
+	require.Contains(t, output, "name: Stop connector Azure OIDC broker azure-web-iq/federated-reader")
+	require.Contains(t, output, `GH_AW_AZURE_SCOPE: "https://api.microsoft.ai/.default"`)
+	require.Contains(t, output, "vars.WEB_IQ_TENANT_ID")
+	require.Contains(t, output, "vars.WEB_IQ_CLIENT_ID")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+	require.NotContains(t, output, "AZURE_WEB_IQ_READ_ACCESS_TOKEN")
+}
+
+func TestAzureWebIQStoredTokenCompatibility(t *testing.T) {
+	compiler, path := webIQFederatedScenario(t, map[string]any{"search": []any{"web"}})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-web-iq"]
+	require.Equal(t, []string{"AZURE_WEB_IQ_READ_ACCESS_TOKEN"}, config.Agent.Secrets())
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, output, "Start connector Azure OIDC broker azure-web-iq/")
+	require.NotContains(t, output, "WEB_IQ_CLIENT_ID")
+}
+
+func TestAzureWebIQFederatedBundledNodeRuntime(t *testing.T) {
+	for _, test := range []struct {
+		tool    string
+		invalid []map[string]any
+	}{
+		{"web", []map[string]any{{"query": "An unapproved query"}}},
+		{"news", []map[string]any{{"query": "An unapproved query"}}},
+		{"browse", []map[string]any{{"query": "An unapproved query"}, {"url": "https://example.com/unapproved"}}},
+	} {
+		t.Run(test.tool, func(t *testing.T) {
+			compiler, path := prepareConnectorScenario(t, connectorCompilerScenario{provider: "azure-web-iq"}, false, func(consumer, _ map[string]any) {
+				consumer["tools"].(map[string]any)["azure-web-iq"] = map[string]any{"search-federated": []any{test.tool}}
+				if test.tool == "browse" {
+					consumer["imports"].([]any)[0].(map[string]any)["with"].(map[string]any)["urls"] = []any{webIQURL}
+				}
+			})
+			data, err := compiler.ParseWorkflowFile(path)
+			require.NoError(t, err)
+			runFederatedConnectorNode(t, data.Connectors.Resolved["azure-web-iq"], "search-federated", test.tool, map[string]any{
+				"endpoint":   "https://api.microsoft.ai/v3/mcp",
+				"args":       webIQArguments(test.tool),
+				"invalid":    test.invalid,
+				"unselected": "search",
+				"env":        map[string]string{"GH_AW_CONNECTOR_SECRET_AZURE_WEB_IQ_READ_ACCESS_TOKEN": "stored-token-must-not-be-used"},
+			})
+		})
+	}
+}
+
+// Exclusivity follows the declaration: same endpoint with a stored-token and an
+// azure-oidc credential conflicts under any alias; independent servers do not.
+func TestAzureWebIQServerExclusivityFollowsDeclaration(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		alias   string
+		rewrite func(string) string
+		wantErr bool
+	}{
+		{"shipped alias conflicts", "azure-web-iq", nil, true},
+		{"renamed alias still conflicts", "renamed-web-iq", nil, true},
+		{"independent endpoint", "azure-web-iq", func(s string) string {
+			return strings.Replace(s, "      search-federated:\n        url: https://api.microsoft.ai/v3/mcp\n", "      search-federated:\n        url: https://other.example.com/mcp\n", 1)
+		}, false},
+		{"same credential kind", "azure-web-iq", func(s string) string {
+			return strings.Replace(s, "        credential: federated-reader\n", "        credential: reader\n", 1)
+		}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler, path := prepareConnectorScenario(t, connectorCompilerScenario{provider: "azure-web-iq"}, false, func(consumer, _ map[string]any) {
+				tools := consumer["tools"].(map[string]any)
+				delete(tools, "azure-web-iq")
+				tools[test.alias] = map[string]any{"search": []any{"web"}, "search-federated": []any{"news"}}
+			})
+			if test.alias != "azure-web-iq" || test.rewrite != nil {
+				renameConnectorDeclaration(t, path, "azure-web-iq", test.alias, test.rewrite)
+			}
+			data, err := compiler.ParseWorkflowFile(path)
+			if test.wantErr {
+				require.ErrorContains(t, err, "select either search or search-federated, not both")
+				return
+			}
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{"search__web", "search-federated__news"}, data.Connectors.Resolved[test.alias].Agent.ToolNames())
+		})
+	}
+}

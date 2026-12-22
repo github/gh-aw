@@ -179,16 +179,18 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 
 	api := exampleRoutingAPI()
 	api.files["abc123:runs.jsonl"] = `{"run":"1","number":810,"outcome":"success","counted":true,"quality":"NO"}
-{"run":"2","number":811,"outcome":"failure","counted":true,"environment":"YES","errors":["invocation_cap_exceeded"]}
+{"run":"2","number":811,"outcome":"failure","counted":false,"environment":"YES","note":"environment_failure","errors":["invocation_cap_exceeded"]}
 {"run":"3","number":812,"outcome":"success","counted":true,"quality":"UNKNOWN"}
+{"run":"4","number":813,"outcome":"failure","counted":false,"note":"no_verdict"}
 `
 	var text, data bytes.Buffer
 	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "judge: quality NO 1 (counted as failures), UNKNOWN 1; environment YES 1")
-	require.Len(t, status.Recent.Lines, 3)
+	assert.Contains(t, text.String(), "grades: quality NO 1 (counted as failures), UNKNOWN 1; environment YES 1")
+	assert.Contains(t, text.String(), "did not count: environment_failure 1, no_verdict 1")
+	require.Len(t, status.Recent.Lines, 4)
 	for _, line := range status.Recent.Lines {
 		switch line.Number {
 		case 811:
@@ -211,7 +213,7 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 	var mixedStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(mixedData.Bytes(), &mixedStatus))
 	require.NoError(t, printRoutingStatus(&mixedText, mixedStatus))
-	assert.Contains(t, mixedText.String(), "judge: quality NO 2 (1 counted as failures)")
+	assert.Contains(t, mixedText.String(), "grades: quality NO 2 (1 counted as failures)")
 }
 
 func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {

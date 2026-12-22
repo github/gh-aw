@@ -113,6 +113,7 @@ describe("buildSummary (contract 2)", () => {
       generation: GEN_A,
       scope: "copilot/cost/shared",
       observation: { outcome: ok ? "success" : "failure" },
+      environment: ok ? null : "NO",
       pair,
       cost: { credits: 12, model_credits: 10, tokens: [1000, 2000, 300, 400, null] },
       receipt: {

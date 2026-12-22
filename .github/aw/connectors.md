@@ -140,7 +140,7 @@ Adopting one for deployment requires explicitly copying it to `.github/workflows
 | Datadog | Alert/Warn monitor metadata to an investigation handoff | OAuth is currently restricted to approved partner clients with external refresh. Ordinary API/application-key pairs are unsupported; no telemetry or incident correlation is inferred. |
 | Zendesk | Known unresolved-ticket ownership handoff | Only ID/status/subject/update time are exposed. Live note verification has normalization/event-order restrictions; the golden explicitly selects a staged GitHub handoff instead. |
 | Notion | Reference accessibility or timestamp-based maintenance | Only page ID/URL/edit time are exposed, not body or title. Share the page with the internal connection; an old edit time is not proof of incorrect content. |
-| Web IQ | Approved public web/news research or known-URL passages | Exact query and browse-URL grants; externally renewed Entra token bound to one AppID. Hosted results remain unvalidated evidence; no API-key route, live crawl or provider writer. |
+| Web IQ | Approved public web/news research or known-URL passages | Exact query and browse-URL grants; externally renewed Entra token bound to one AppID, or keyless `search-federated` via `azure-oidc`. Hosted results remain unvalidated evidence; no API-key route, live crawl or provider writer. |
 | Azure AI Gateway | Approved model alias to a staged checklist | Explicit Copilot inference profile and hostname approval; key or native-engine Entra exchange. No reader, discovery or provider writer. Staging does not suppress prompt/context disclosure or model charges. |
 
 These are narrow experimental building blocks, not live-readiness certifications.
