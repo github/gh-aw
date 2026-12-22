@@ -1,54 +1,54 @@
 [imported/file]
 stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n⚠ .github/workflows/imported.md: warning: engine \"harness-engine\" does not resolve gh-aw model aliases yet: model \"copilot/gpt-5\" uses alias \"gpt-5\", which is passed to the engine unchanged. Use an exact model id with this engine\n\n✓ .github/workflows/imported.md (104.8 KB)\n"
-yaml sha256: 526def4290e6fc543e3e119184c2a01d9740a9d82fbd56442e9a252a6434f3b3
+yaml sha256: 649278bf720e9b2ad3996390f5dbb363da3e6830e84950a9699d6ed0c03ca8f3
 [imported/string]
 stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n"
-yaml sha256: 094b584459586f8f3060bdc8a756b7c76a755e575d2c3796dfb93b3873b21cd0
+yaml sha256: 4235eb761f73cef8be5f0cd5256758ca71dd3400eff8610ba7fa2fa7135255a2
 [imported/verification]
 stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n⚠ .github/workflows/imported.md: warning: engine \"harness-engine\" does not resolve gh-aw model aliases yet: model \"copilot/gpt-5\" uses alias \"gpt-5\", which is passed to the engine unchanged. Use an exact model id with this engine\n\n"
-yaml sha256: 526def4290e6fc543e3e119184c2a01d9740a9d82fbd56442e9a252a6434f3b3
+yaml sha256: 649278bf720e9b2ad3996390f5dbb363da3e6830e84950a9699d6ed0c03ca8f3
 [reusable/file]
 stderr: "i reusable.md: no model or routing configuration is set, so the copilot engine uses model routing with goal cost and mode auto on GitHub Copilot inference. Set model-routing: false to opt out, or choose a model. A nonempty vars.GH_AW_MODEL_AGENT_COPILOT or vars.GH_AW_DEFAULT_MODEL_COPILOT bypasses routing at run time. See https://github.github.com/gh-aw/reference/model-routing/\n.github/workflows/reusable.md: warning: safe update mode detected unapproved changes\n\nNew restricted secret(s):\n  - REPORT_KEY\n\nRemediation options:\n  1. Use the --approve flag to allow the changes.\n  2. Revert the unapproved changes.\n  3. Use an interactive coding agent to review and approve the changes.\n\n✓ .github/workflows/reusable.md (128.0 KB)\n"
-yaml sha256: 594e1d5cddee828f2f795fdad8e481f51afa57c5edd0530071c274bd91118ab2
+yaml sha256: 24dfd9ee90865689d754ef745fb88673962ea4f54d81c00dd7844b77a874b1f0
 [reusable/string]
 stderr: ".github/workflows/reusable.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n"
 diagnostic: .github/workflows/reusable.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: 1f1403741e31a1403f2b952cb7e4b7e3c7294a229c24e6138fcb6ee5cfbea454
+yaml sha256: 4e4561649f75721e35aaf2a1bc66e9e1d77ed3a043c05ac78a0ed6c17772be82
 [reusable/verification]
 stderr: ".github/workflows/reusable.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n"
 diagnostic: .github/workflows/reusable.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: 594e1d5cddee828f2f795fdad8e481f51afa57c5edd0530071c274bd91118ab2
+yaml sha256: 24dfd9ee90865689d754ef745fb88673962ea4f54d81c00dd7844b77a874b1f0
 [staged/file]
 stderr: "i staged.md: no model or routing configuration is set, so the copilot engine uses model routing with goal cost and mode auto on GitHub Copilot inference. Set model-routing: false to opt out, or choose a model. A nonempty vars.GH_AW_MODEL_AGENT_COPILOT or vars.GH_AW_DEFAULT_MODEL_COPILOT bypasses routing at run time. See https://github.github.com/gh-aw/reference/model-routing/\n✓ .github/workflows/staged.md (170.8 KB)\n"
-yaml sha256: 534445a0fd313cffb8bfb7fce226466a09056bb4551367b8331d7d7e63786126
+yaml sha256: a71d045272762155e693c07d6ea293320a199c2c0e46b9a3ea2f09d723b3e1cc
 [staged/string]
 stderr: ".github/workflows/staged.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n"
 diagnostic: .github/workflows/staged.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: d1d6af0174aafbe020138fc12b6b1da00c694712772cbdedfae8a1cb0d97dd94
+yaml sha256: 6990c67fd1fb72a51c9d8ed8b11310f59f8dd1bbcd3edf4345dc2036d4e7be7e
 [staged/verification]
 stderr: ".github/workflows/staged.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n"
 diagnostic: .github/workflows/staged.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: 534445a0fd313cffb8bfb7fce226466a09056bb4551367b8331d7d7e63786126
+yaml sha256: a71d045272762155e693c07d6ea293320a199c2c0e46b9a3ea2f09d723b3e1cc
 [gemini-steering/file]
 stderr: "i The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/\n.github/workflows/gemini-steering.md: warning: safe update mode detected unapproved changes\n\nNew restricted secret(s):\n  - GEMINI_API_KEY\n\nRemediation options:\n  1. Use the --approve flag to allow the changes.\n  2. Revert the unapproved changes.\n  3. Use an interactive coding agent to review and approve the changes.\n\n✓ .github/workflows/gemini-steering.md (157.5 KB)\n"
-yaml sha256: 4c7a807a6ee8aafa716c374a9e0453400efbbf81710cef87c0b9d8c0e5c2ba65
+yaml sha256: 5c9aac19cd93c7bc800f9edb6eb0cac0504bdccaba4b2bb36d9727d9cb29a7b6
 [gemini-steering/string]
 stderr: "i The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/\n"
-yaml sha256: 609b1ec75c33dd5165570bec7566800062b2db4244b385cee812db66743d2f83
+yaml sha256: defcb668559046efdc891a8d434744cf400a0d02ed1467f38f74b28534b434b8
 [gemini-steering/verification]
 stderr: ""
-yaml sha256: 4c7a807a6ee8aafa716c374a9e0453400efbbf81710cef87c0b9d8c0e5c2ba65
+yaml sha256: 5c9aac19cd93c7bc800f9edb6eb0cac0504bdccaba4b2bb36d9727d9cb29a7b6
 [durable-input/file]
 stderr: ".github/workflows/durable-input.md: warning: workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot.\n\n⚠ Using experimental feature: engine.durable\n✓ .github/workflows/durable-input.md (167.9 KB)\n"
-yaml sha256: f4b7fdc124312e450c61714abf53355834132bfe78c549af2d6d2a2c382dc0e5
+yaml sha256: 0095fb959abe5934a38603c06451c5767123307c396fdd062fb8b93e681b3c89
 [durable-input/string]
 stderr: ".github/workflows/durable-input.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n.github/workflows/durable-input.md: warning: workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot.\n\n⚠ Using experimental feature: engine.durable\n"
 diagnostic: .github/workflows/durable-input.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: 6572a750ca3cf061b5941b0f6e9db8c69af2d4a365bff251a27e82bd0e578d5a
+yaml sha256: 444fe3ad284d40c6e96cfe37159667729896b911585f0ab2f9d179de7f6983aa
 [durable-input/verification]
 stderr: ".github/workflows/durable-input.md: warning: Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.\n\n.github/workflows/durable-input.md: warning: workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot.\n\n⚠ Using experimental feature: engine.durable\n"
 diagnostic: .github/workflows/durable-input.md warning "Could not validate engine.cooldown for copilot@1.0.115 from public release metadata at https://api.github.com/repos/github/copilot-cli/releases/tags/v1.0.115: metadata lookup is unavailable during offline or editor compilation; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile."
-yaml sha256: f4b7fdc124312e450c61714abf53355834132bfe78c549af2d6d2a2c382dc0e5
+yaml sha256: 0095fb959abe5934a38603c06451c5767123307c396fdd062fb8b93e681b3c89
 [invalid/file]
 stderr: ""
 error: ".github/workflows/invalid.md:1:1: error: dispatch-workflow validation failed: Found 2 dispatch-workflow errors:\ndispatch-workflow: self-reference not allowed (workflow 'invalid' cannot dispatch itself)\n\nA workflow cannot trigger itself to prevent infinite loops.\nIf you need recurring execution, use a schedule trigger or workflow_dispatch instead\ndispatch-workflow: workflow 'missing' not found in .github/workflows\n\nChecked for: missing.md, missing.lock.yml, missing.yml, missing.yaml\n\nTo fix:\n1. Verify the workflow file exists in .github/workflows/\n2. Ensure the filename matches exactly (case-sensitive)\n3. Use the filename without extension in your configuration\n"

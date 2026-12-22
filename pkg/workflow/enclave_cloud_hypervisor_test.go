@@ -135,7 +135,7 @@ Run exactly one enclave script to build and test the repository.
 			require.GreaterOrEqual(t, gateway, 0)
 			assert.Less(t, gateway, awf)
 			assert.Equal(t, 1, strings.Count(lock, "- name: Download and verify cloud-hypervisor bundle"))
-			assert.Contains(t, lock, "GH_AW_AWF_VERSION: v0.28.47")
+			assert.Contains(t, lock, "GH_AW_AWF_VERSION: \"v0.28.47\"")
 			assert.Contains(t, lock, "GH_AW_AWF_VERSION: ${{ steps.cloud-hypervisor-bundle.outputs.release_tag }}")
 			assert.Contains(t, lock, `\"containerRuntime\":\"docker\"`)
 			assert.Contains(t, lock, `\"mountPolicy\":\"workspace-only\"`)
@@ -197,7 +197,7 @@ Run exactly one enclave script to inspect the repository.
 	assert.Less(t, bundle, enclaveArtifacts)
 	assert.Less(t, enclaveArtifacts, gateway)
 	assert.Less(t, gateway, awf)
-	assert.Contains(t, lock, "GH_AW_AWF_VERSION: v0.28.51")
+	assert.Contains(t, lock, "GH_AW_AWF_VERSION: \"v0.28.51\"")
 	assert.Contains(t, lock, "GH_AW_AWF_VERSION: ${{ steps.cloud-hypervisor-bundle.outputs.release_tag }}")
 
 	assert.Contains(t, lock, `"awf-enclave"`)

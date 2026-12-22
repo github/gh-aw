@@ -251,8 +251,8 @@ Inspect the repository.
 	content, err := os.ReadFile(filepath.Join(workflows, "databricks.lock.yml"))
 	require.NoError(t, err)
 	lock := string(content)
-	assert.Contains(t, lock, "AWF_AUTH_PROVIDER: databricks")
-	assert.Contains(t, lock, "AWF_AUTH_DATABRICKS_HOST: https://workspace.example.com")
+	assert.Contains(t, lock, `AWF_AUTH_PROVIDER: "databricks"`)
+	assert.Contains(t, lock, `AWF_AUTH_DATABRICKS_HOST: "https://workspace.example.com"`)
 	assert.Contains(t, lock, "AWF_AUTH_DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}")
 	assert.Contains(t, lock, "AWF_AUTH_OIDC_AUDIENCE: ${{ vars.DATABRICKS_ACCOUNT_ID }}")
 	assert.NotContains(t, lock, "Validate ANTHROPIC_API_KEY secret")
@@ -279,7 +279,7 @@ Inspect the repository.
 	require.NoError(t, err)
 	detection := extractJobSection(string(inheritedLock), "detection")
 	assert.Contains(t, detection, "id-token: write")
-	assert.Contains(t, detection, "AWF_AUTH_PROVIDER: databricks")
+	assert.Contains(t, detection, `AWF_AUTH_PROVIDER: "databricks"`)
 	for _, key := range []string{"AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE"} {
 		assert.Contains(t, detection, key+": ${{ secrets.")
 		assert.Contains(t, detection, "--exclude-env "+key)
@@ -350,7 +350,7 @@ Inspect the repository.
 	require.NoError(t, err)
 	detection := extractJobSection(string(lock), "detection")
 	assert.Contains(t, detection, "id-token: write")
-	assert.Contains(t, detection, "AWF_AUTH_PROVIDER: databricks")
+	assert.Contains(t, detection, `AWF_AUTH_PROVIDER: "databricks"`)
 	for _, key := range []string{"AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE"} {
 		assert.Contains(t, detection, key+": ${{ secrets.")
 		assert.Contains(t, detection, "--exclude-env "+key)
