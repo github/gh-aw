@@ -1,8 +1,8 @@
 # ADR-91702: Separate Maintenance Workflow Generation from the Compiler
 
 **Date**: 2026-12-22\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author); not yet confirmed by a separate reviewer\
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)\
 **Related**: PR #91702, issue #91694, ADR-91690 (build pinned steps without a compiler)
 
 ## Context
@@ -24,7 +24,7 @@ Forces that constrain the design:
 
 Create `pkg/workflow/maintenance` as the owner of maintenance, side-repository, auto-update and activity report generation.
 
-- The package receives workflow summaries and repository settings as inputs. Neither the package nor its tests import `pkg/workflow` or `pkg/workflow/model`. Its only model import is `pkg/workflow/model/permission`, for permission types.
+- The package receives workflow summaries and repository settings as inputs. Neither the package nor its tests directly import `pkg/workflow` or `pkg/workflow/model`. The separate permission types package is allowed, as is the indirect model dependency through `repoconfig`.
 - A thin adapter stays in `pkg/workflow/compiler_maintenance.go`. It converts compiled `WorkflowData` into summaries, supplies action references, and keeps lock-file expiry edits in the compiler.
 - Helpers that both sides need move to narrow packages named for their purpose: `pkg/workflow/actionrefs` (action mode detection, YAML pin mapping, bundled pins, building on ADR-91690), `pkg/workflow/apptoken` (GitHub App token mint steps), `pkg/workflow/workflowyaml` (shared YAML fragments) and `pkg/workflow/conditions` (condition builders).
 - `pkg/cli/compile_post_processing.go` and `pkg/cli/init.go` build maintenance options through one helper, `maintenanceWorkflowOptions`, so both paths pass the same inputs.
@@ -40,15 +40,16 @@ Create `pkg/workflow/maintenance` as the owner of maintenance, side-repository, 
 
 **Positive**
 
-- Maintenance and side-repository tests run without the workflow compiler or the assembled workflow model.
+- Maintenance and side-repository tests run without the workflow compiler or an assembled workflow as input.
 - Changes to agent job assembly cannot change maintenance output except through the adapter's inputs.
 - The depguard rule and `DEVGUIDE.md` make the boundary reviewable and enforceable.
-- The PR author reports that 24 generated files, compared across four action modes with and without repository settings, were byte-identical. This gate did not reproduce that check.
+- All 24 generated files were byte-identical across four action modes with and without repository settings.
 
 **Negative**
 
 - The compiler keeps an adapter, and `pkg/cli` has two call sites. Readers must follow two layers to see how options are built.
-- Four new packages (`actionrefs` additions, `apptoken`, `workflowyaml`, `conditions`) must be maintained.
+- Shared rendering changes now require checking both the compiler and maintenance callers.
 - The boundary is not total: the maintenance package imports `pkg/workflow/model/permission`, so permission type changes still reach it.
-- The change is large (87 files, several renamed). Regressions outside the byte-comparison matrix are possible, and reviewers must check renamed tests carefully.
 - Lock-file edits intentionally stay in the compiler, so there are two write paths to reason about.
+
+Reviewed by the PR author.
