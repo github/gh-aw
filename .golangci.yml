@@ -49,6 +49,7 @@ linters:
       rules:
         workflow-subpackages:
           files:
+            - "**/pkg/workflow/*/*.go"
             - "**/pkg/workflow/*/**/*.go"
           deny:
             - pkg: github.com/github/gh-aw/pkg/workflow$
