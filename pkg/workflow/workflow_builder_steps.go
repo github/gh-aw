@@ -31,7 +31,7 @@ func CollectImportedMarkdownSteps(frontmatters []parser.ImportedFrontmatter, sec
 	return collected, nil
 }
 
-func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
+func (c *resolver) prepareAgentSteps(ctx *workflowBuildContext, name string, raw any) (stepList, error) {
 	steps, ok := raw.([]any)
 	if !ok {
 		return nil, fmt.Errorf("%s YAML is not recognized, expected a valid list of GitHub Actions steps", name)
@@ -112,7 +112,7 @@ func mainStepFields(raw any) any {
 	return raw
 }
 
-func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, target *stepList) error {
+func (c *resolver) mergeAgentSection(ctx *workflowBuildContext, name string, target *stepList) error {
 	imports := ctx.engineSetup.importsResult
 	var imported stepList
 	add := func(path string, raw any) error {
@@ -183,19 +183,19 @@ func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, tar
 	return nil
 }
 
-func (c *Compiler) processAndMergeSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergeSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "steps", &ctx.workflowData.Steps)
 }
 
-func (c *Compiler) processAndMergePreSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePreSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "pre-steps", &ctx.workflowData.PreSteps)
 }
 
-func (c *Compiler) processAndMergePostSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePostSteps(ctx *workflowBuildContext) error {
 	return c.mergeAgentSection(ctx, "post-steps", &ctx.workflowData.PostSteps)
 }
 
-func (c *Compiler) processAndMergePreAgentSteps(ctx *workflowBuildContext) error {
+func (c *resolver) processAndMergePreAgentSteps(ctx *workflowBuildContext) error {
 	workflowData := ctx.workflowData
 	for id, prereqs := range workflowData.EnginePrerequisites {
 		var steps []any

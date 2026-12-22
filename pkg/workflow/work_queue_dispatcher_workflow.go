@@ -383,5 +383,5 @@ concurrency:
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return documentPermissionComments(finalized, "")
+	return formatWorkflow(finalized, "")
 }

@@ -127,9 +127,9 @@ tools:
 		assert.NotContains(t, gatewayStep[runIndex:], "steps.parse-guard-vars.outputs."+name)
 	}
 	assert.Contains(t, agentSection, "id: parse-guard-vars")
-	assert.Contains(t, agentSection, "GH_AW_BLOCKED_USERS_EXTRA: spam-bot")
-	assert.Contains(t, agentSection, "GH_AW_TRUSTED_USERS_EXTRA: reviewer")
-	assert.Contains(t, agentSection, "GH_AW_APPROVAL_LABELS_EXTRA: approved")
+	assert.Contains(t, agentSection, `GH_AW_BLOCKED_USERS_EXTRA: "spam-bot"`)
+	assert.Contains(t, agentSection, `GH_AW_TRUSTED_USERS_EXTRA: "reviewer"`)
+	assert.Contains(t, agentSection, `GH_AW_APPROVAL_LABELS_EXTRA: "approved"`)
 }
 
 func TestMCPGatewayCustomEnvIntegrationKeepsMetadataNameUnique(t *testing.T) {

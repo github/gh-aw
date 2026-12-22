@@ -10,7 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *Compiler) resolveActivationHooks(
+func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 ) error {
@@ -32,7 +32,7 @@ func (c *Compiler) resolveActivationHooks(
 	return nil
 }
 
-func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
+func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
 	anySteps := make([]any, len(steps))
 	for i, s := range steps {
 		if err := validateSequentialStep(s); err != nil {

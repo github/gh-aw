@@ -732,7 +732,7 @@ sandbox:
 	assert.Contains(t, lockStr, "Grant runner access to KVM")
 	assert.Contains(t, lockStr, "Check host eligibility for cloud-hypervisor")
 	assert.Contains(t, lockStr, "Download and verify cloud-hypervisor bundle")
-	assert.Contains(t, lockStr, "GH_AW_AWF_VERSION: v0.28.11")
+	assert.Contains(t, lockStr, `GH_AW_AWF_VERSION: "v0.28.11"`)
 	assert.Contains(t, lockStr, constants.AWFCloudHypervisorCommand)
 	assert.NotContains(t, lockStr, `install_awf_binary.sh" v0.28.1 --rootless`)
 	assert.NotContains(t, lockStr, `print_firewall_logs.sh" --rootless`)

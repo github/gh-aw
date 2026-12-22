@@ -21,7 +21,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 )
@@ -116,15 +115,13 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		}
 	}
 	c.ensureSharedActionCacheAndResolver()
-	if c.importCache != nil {
-		c.importCache.SetContext(file.ctx)
-	}
-	c.importRequestBound = true
 	c.configureGHESCompatibility()
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
 	inputs := c.compilerInputs
+	inputs.importCache = c.getSharedImportCache().WithContext(file.ctx)
+	c.activeImports = inputs.importCache
 	inputs.buildSettings = c.bindBuildSettings(workflowData, file)
 	inputs.ctx, inputs.markdownPath = file.ctx, file.path
 	inputs.workflowIdentifier, inputs.repositorySlug = file.identifier, file.repositorySlug
@@ -144,17 +141,11 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 // Include observations go to the worker's recorder. Direct reads also count
 // when validation fails, before there is a result to return.
 func (c *Compiler) acceptCompilation(build *compilation) {
+	c.activeImports = nil
 	c.workflowReads = build.workflowReads
 	c.collectWorkflowReads()
 	if c.engineReleaseCache == nil {
 		c.engineReleaseCache = build.engineReleaseCache
-	}
-	if c.importCache == nil {
-		c.importCache = build.importCache
-	}
-	c.importRequestBound = false
-	if c.importCache != nil {
-		c.importCache.SetContext(c.ctx)
 	}
 }
 
@@ -309,11 +300,10 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 
 func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in jobInputs, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	markdownPath := in.markdownPath
-	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
-	if err != nil {
+	if err := c.runnerPolicyErr; err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	requireSelfHostedRunners = requireSelfHostedRunners || c.requireSelfHosted
+	requireSelfHostedRunners := c.requireSelfHosted
 	if repoConfig, err := c.loadRepoConfig(); err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to load aw.json: %v", err), err)
 	} else if repoConfig != nil {
@@ -739,9 +729,7 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	strictInputs := c.compilerInputs
-	strictInputs.strictMode = c.workflowStrictMode
-	if err := strictInputs.validateStrictFirewall("", nil, &workflowData.Sandbox); err != nil {
+	if err := c.validateStrictFirewall(c.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 

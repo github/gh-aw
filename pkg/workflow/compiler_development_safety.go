@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -183,11 +182,10 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 }
 
 func (c *compilerInputs) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
-	requireSelfHosted, err := compilerenv.ResolveRequireSelfHostedRunners()
-	if err != nil {
+	if err := c.runnerPolicyErr; err != nil {
 		compilerDevelopmentLog.Printf("Cannot resolve self-hosted runner requirement for dry-run placeholder: %v", err)
 	}
-	requireSelfHosted = requireSelfHosted || c.requireSelfHosted
+	requireSelfHosted := c.requireSelfHosted
 	if config, err := c.loadRepoConfig(); err != nil {
 		compilerDevelopmentLog.Printf("Cannot load repository configuration for dry-run placeholder runner selection: %v", err)
 	} else if config != nil {

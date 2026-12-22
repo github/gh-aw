@@ -506,7 +506,7 @@ Test workflow content
 	}
 
 	// Literal value must also be injected directly into the step env: block.
-	if !strings.Contains(workflowStr, "STATIC: literal-value") {
+	if !strings.Contains(workflowStr, `STATIC: "literal-value"`) {
 		t.Error("Expected literal env var to be injected directly into step env: block in compiled output")
 	}
 }
