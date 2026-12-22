@@ -4,6 +4,7 @@ package actionrefs
 import (
 	"cmp"
 	"fmt"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -26,8 +27,8 @@ func New(pins actionpins.PinContext, cache *actioncache.ActionCache) References 
 func (p References) Context() *actionpins.PinContext {
 	if p.pins.Ctx == nil || p.cache == nil || p.pins.Resolver == nil {
 		panic("BUG: action references were not bound to a build")
-		return &p.pins
 	}
+	return &p.pins
 }
 
 func (p References) Pin(repo string) string {
@@ -35,7 +36,7 @@ func (p References) Pin(repo string) string {
 }
 
 func (p References) StrictPin(repo string) string {
-	p.Context()
+	settings := p.Context()
 	// The resolver would look up a bundled branch, such as main, on GitHub.
 	if bundled, ok := actionpins.GetLatestActionPinByRepo(repo); ok && semverutil.ParseVersion(bundled.Version) == nil {
 		if _, cached := p.cache.GeneratedSHA(repo, bundled.Version); !cached {
@@ -44,7 +45,7 @@ func (p References) StrictPin(repo string) string {
 	}
 	// Strict pinning makes an unusable cached version fall back to the bundled one.
 	pinCtx := &actionpins.PinContext{
-		Ctx: p.pins.Ctx, GHES: p.pins.GHES, StrictMode: true, EnforcePinned: true, Resolver: p.pins.Resolver,
+		Ctx: settings.Ctx, GHES: settings.GHES, StrictMode: true, EnforcePinned: true, Resolver: settings.Resolver,
 	}
 	return Resolve(repo, pinCtx, p.cache)
 }
