@@ -187,6 +187,72 @@ func TestRejectStrictAgentParallelCheckoutWithPersistedCredentials(t *testing.T)
 	require.ErrorContains(t, err, "strict mode: actions/checkout step(s) without 'persist-credentials: false'")
 }
 
+func TestCompileOpaqueStepEnvironmentBindings(t *testing.T) {
+	for _, test := range []struct {
+		name, config, steps, want string
+	}{
+		{
+			name:   "Windows POSIX requires explicit bindings",
+			config: "runs-on: windows-latest\n",
+			steps:  "steps:\n  - run: echo \"$CI\"\n    env: ${{ fromJSON('{\"CI\":\"true\"}') }}\n",
+			want:   "env must be a mapping for Windows WSL environment forwarding",
+		},
+		{
+			name:   "Windows nested POSIX requires explicit bindings",
+			config: "runs-on: windows-latest\n",
+			steps:  "steps:\n  - parallel:\n      - run: echo \"$CI\"\n        env: ${{ fromJSON('{\"CI\":\"true\"}') }}\n",
+			want:   ".parallel[0].env must be a mapping for Windows WSL environment forwarding",
+		},
+		{
+			name:   "Windows native shell preserves opaque environment",
+			config: "runs-on: windows-latest\n",
+			steps:  "steps:\n  - run: Write-Output $env:CI\n    shell: pwsh\n    env: ${{ fromJSON('{\"CI\":\"true\"}') }}\n",
+		},
+		{
+			name:   "Windows action preserves opaque environment",
+			config: "runs-on: windows-latest\n",
+			steps:  "steps:\n  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n    env: ${{ fromJSON('{\"CI\":\"true\"}') }}\n",
+		},
+		{
+			name:   "integrity guards require explicit bindings without literal token",
+			config: "tools:\n  github:\n    mode: local\n    min-integrity: approved\n",
+			steps:  "steps:\n  - run: echo ready\n    env: ${{ fromJSON(inputs.environment) }}\n",
+			want:   "whole-expression step env is not supported with integrity guards",
+		},
+		{
+			name:  "inline opaque environment rejected without lint",
+			steps: "steps:\n  - run: echo ${{ env.VALUE }}\n    env: ${{ fromJSON(inputs.environment) }}\n",
+			want:  "run expressions cannot read env.*",
+		},
+		{
+			name:   "strict nested secret binding retains safe authentication use",
+			config: "strict: true\n",
+			steps:  "steps:\n  - parallel:\n      - run: test -n \"$TOKEN\"\n        env:\n          TOKEN: ${{ secrets.TEST_TOKEN }}\n",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(false))
+			path := t.TempDir() + "/test.md"
+			data, err := compiler.ParseWorkflowString(customStepTestWorkflow(test.config+test.steps), path)
+			var lock string
+			if err == nil {
+				lock, err = compiler.CompileToYAML(data, path)
+			}
+			if test.want != "" {
+				require.ErrorContains(t, err, test.want)
+				return
+			}
+			require.NoError(t, err)
+			require.NotEmpty(t, lock)
+			if strings.Contains(test.steps, "env: ${{") {
+				require.Contains(t, lock, `env: ${{ fromJSON('{"CI":"true"}') }}`)
+			} else {
+				require.Contains(t, lock, "TOKEN: ${{ secrets.TEST_TOKEN }}")
+			}
+		})
+	}
+}
+
 func TestCheckoutCredentialsInOtherStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps", "post-steps"} {
 		t.Run(section, func(t *testing.T) {

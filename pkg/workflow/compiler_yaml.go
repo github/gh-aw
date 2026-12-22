@@ -181,6 +181,10 @@ func (c *compilation) buildJobsAndValidate(jobs *JobManager, data *WorkflowData,
 
 	c.finalizeAdaptiveRoutingMaxRunTime(jobs, data)
 
+	if err := jobs.validateWindowsStepEnvironments(); err != nil {
+		return nil, err
+	}
+
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := jobs.ValidateDuplicateSteps(); err != nil {
 		return nil, fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)

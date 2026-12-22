@@ -51,4 +51,4 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 - The additional traversal and validation add maintenance surface to compiler, lint, and schema code.
 - Sandboxed steps remain sequential. `env.*` references from `run` are rejected when `env` is opaque, and integrity-guarded workflows must use an environment mapping so the compiler can route `GH_TOKEN`.
 - Background checkouts require an explicit synchronization boundary; agent-job checkout credential validation applies equally to nested steps.
-- Windows steps that require compiler-injected environment bindings must use a mapping rather than an opaque environment. Activation hooks, safe jobs, and other sequential-only execution surfaces continue to reject parallel syntax at source.
+- Windows POSIX run steps must use an environment mapping so the WSL wrapper can forward explicit variable names. Native Windows shells and action steps retain whole-expression environments. Activation hooks, safe jobs, and other sequential-only execution surfaces continue to reject parallel syntax at source.
