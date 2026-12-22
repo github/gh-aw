@@ -222,7 +222,7 @@ func prepareAssetPublishing(refs jobActionRefs, data *WorkflowData, parts single
 		parts.script = buildGitHubScriptStepCommon(refs.References, &scriptData, script, true)
 	}
 	if brokered {
-		parts.post = append(parts.post, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())...)
+		parts.post = append(parts.post, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)...)
 	}
 	if safeoutputs.SafeOutputAuthorizationEnabled(data.SafeOutputs) && data.SafeOutputs.AuthorizationRequirements["upload_asset"] != nil {
 		parts.post = append(parts.post, renderAuthorizationEvidenceUploadStep(refs.StrictPin, data, "upload_assets")...)

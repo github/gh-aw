@@ -100,7 +100,7 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 		return nil, err
 	}
 	if usesTokenBrokerCodeCoverage(data) {
-		steps = append(steps, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())...)
+		steps = append(steps, renderBrokerInvalidationStep(refs.Pin("actions/github-script"), true)...)
 	}
 	jobCondition := fmt.Sprintf("needs.%s.outputs.upload_code_coverage_file != ''", constants.SafeOutputsJobName)
 	job := &Job{
