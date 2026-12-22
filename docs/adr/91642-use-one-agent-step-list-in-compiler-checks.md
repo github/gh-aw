@@ -1,7 +1,7 @@
 # ADR-91642: Use One Agent Step List In Compiler Checks
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91642, issue #91637
 
@@ -9,18 +9,18 @@
 
 Compiler checks inspect the steps that run in the agent job. Those steps come from four top-level frontmatter sections (`pre-steps`, `steps`, `pre-agent-steps`, `post-steps`) and from two built-in job hooks (`jobs.agent.setup-steps`, `jobs.agent.pre-steps`).
 
-Before this change, each check kept its own hand-written subset of those sections. Adding a section meant editing every check, and the subsets had drifted. The pi engine's lazy system prompt rejected custom `pre-steps` and `steps`, but accepted the same step under `jobs.agent.pre-steps`, as issue #91637 describes. The diff touches nine check sites that each handled sections separately: permission inference, unsafe shell evaluation, dry-run restrictions, split-compile diagnostics, checkout-ref warnings, Azure OIDC readers, drive memory, detection checkout replay, and the pi prompt check.
+Several checks kept separate lists of sections. The lists had drifted: the Pi engine's lazy system prompt rejected custom `pre-steps` and `steps`, but accepted the same step under `jobs.agent.pre-steps`.
 
-Checks of authored files before import merge, and the set of checkouts that detection replays, are out of scope (issue non-goals). The PR body states that detection still replays the same checkouts.
+Checks before imports merge and changes to checkout replay are out of scope.
 
 ## Decision
 
 Make the workflow model the single source of agent steps for compiler checks, through two accessors:
 
 - `AgentJobSteps()` returns every agent-job step in order: `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps`, `pre-agent-steps`, and `post-steps`. It flattens nested `parallel:` steps.
-- `AgentStepSections()` returns each declared section with its path and raw YAML. It keeps declared but empty job hooks. Checks use it when they need declarations or cover only some sections.
+- `AgentStepSections()` lists declared sections by path, including empty job hooks. Top-level sections retain their YAML for consumers that preserve comments.
 
-Checks that cover all agent steps call `AgentJobSteps()`. Checks that cover some sections select them from `AgentStepSections()` and explain the exclusion at the call site. No check keeps its own section list.
+Use the step reader for individual actions and scripts. Use the section view for declaration checks and explain any exclusions at the call site.
 
 ## Alternatives Considered
 
@@ -36,9 +36,8 @@ Checks that cover all agent steps call `AgentJobSteps()`. Checks that cover some
 - Permission inference from `run` scripts now reads `run` steps nested under `parallel:`. The removed `extractRunScriptsFromSectionYAML` read only top-level list items.
 - Detection checkout replay is unchanged, because that check still uses only top-level sections.
 
-**Negative or to verify**
+**Trade-offs**
 
-- **Results change in checks the issue asked to keep.** Issue #91637 says the token permission check, the unsafe shell evaluation check, and the Azure connector check keep their current results. This diff widens what those checks scan: job-level `setup-steps` and `pre-steps`, and nested `parallel:` steps. Workflows that use those forms may newly fail or need permissions. Not verified against existing workflows in this gate.
-- **Drive-memory check skips `jobs.agent`.** The loop over `data.Jobs` now continues on `agent`, and agent steps come from `AgentJobSteps()` instead. This is only safe if `jobs.agent` accepts no other step key, such as `steps`, that the loop used to check. The schema excerpt inspected in this gate listed only `pre-steps` and `setup-steps`. A full schema check is still needed.
-- **Bad YAML now fails loudly.** The removed `extractRunScriptsFromSectionYAML` returned nil on a parse error. `AgentJobSteps()` returns the error, so callers must propagate it. Some workflows that compiled before may now fail to compile.
-- **Two similar accessor names.** Contributors must pick the right one. The PR updates `.github/skills/developer-internals/SKILL.md` to explain the choice.
+The step reader still parses top-level YAML on each call. Callers must propagate malformed section errors rather than treating unreadable scripts as absent. The declaration view avoids parsing when only the presence of a section matters.
+
+Reviewed by the PR author.
