@@ -720,91 +720,92 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	}
 	defer c.finishOperation(&build.settings)
 	lockFile := filepath.Clean(stringutil.MarkdownToLockFile(file.path))
-	build.priorManifest, build.priorKnown = c.priorManifests[lockFile]
-	result, err := build.compileFile(workflowData, output)
-	c.rememberPriorManifest(lockFile, build.priorManifest)
-	return result, err
-}
-
-func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
-	markdownPath := c.settings.markdownPath
-	engines := c.engines
-	// Generate lock file name
-	lockFile := stringutil.MarkdownToLockFile(markdownPath)
-
-	// Sanitize the lock file path to prevent path traversal attacks
-	lockFile = filepath.Clean(lockFile)
-
-	workflowLog.Printf("Starting compilation: %s -> %s", markdownPath, lockFile)
+	workflowLog.Printf("Starting compilation: %s -> %s", file.path, lockFile)
 
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.settings.validateStrictFirewall(c.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
-		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
+	if err := build.settings.validateStrictFirewall(build.settings.workflowStrictMode, "", nil, &workflowData.Sandbox); err != nil {
+		return nil, formatCompilerError(file.path, "error", err.Error(), err)
 	}
 
-	// Resolve and cache the baseline manifest only when safe update mode is active.
-	// This avoids unnecessary git/filesystem reads on compile paths that skip safe update
-	// enforcement (e.g., --approve or strict: false).
-	safeUpdateEnabled := c.effectiveSafeUpdate(workflowData)
+	baseline := safeUpdateBaseline{lockFile: lockFile, enabled: build.effectiveSafeUpdate(workflowData)}
+	if baseline.enabled {
+		cached, known := c.priorManifests[lockFile]
+		baseline.manifest, baseline.hasPR, baseline.hasPRTarget = build.readBaseline(lockFile, cached, known)
+		// Worker replay must retain this observation even if a later diagnostic fails.
+		c.rememberPriorManifest(lockFile, baseline.manifest)
+	}
+	return build.compileFile(workflowData, output, baseline)
+}
+
+type safeUpdateBaseline struct {
+	lockFile           string
+	enabled            bool
+	manifest           *lockmanifest.Manifest
+	hasPR, hasPRTarget bool
+}
+
+func (c *compilation) readBaseline(lockFile string, cached *lockmanifest.Manifest, known bool) (*lockmanifest.Manifest, bool, bool) {
 	var oldManifest *lockmanifest.Manifest
 	var oldHasPR bool
 	var oldHasPRTarget bool
-	if safeUpdateEnabled {
-		// Read the existing lock file to extract the previous gh-aw-manifest for safe update
-		// enforcement.
-		//
-		// Priority (highest to lowest):
-		//  1. Pre-cached manifest supplied by the caller (e.g. MCP server collected at startup
-		//     before any agent interaction, making it tamper-proof without requiring git access).
-		//  2. Content from the last git commit (HEAD) – prevents a local agent from modifying
-		//     the .lock.yml file on disk to forge an approved manifest.
-		//  3. Filesystem read – fallback for first-time compilations or non-git environments.
-		if cached := c.priorManifest; c.priorKnown {
-			oldManifest = cached
-			if committedContent, readErr := c.readLockFileFromHEAD(lockFile); readErr == nil {
-				oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(committedContent)
-			}
-			secretCount := 0
-			if cached != nil {
-				secretCount = len(cached.Secrets)
-			}
-			workflowLog.Printf("Using pre-cached gh-aw-manifest for %s: %d secret(s)", lockFile, secretCount)
-		} else if committedContent, readErr := c.readLockFileFromHEAD(lockFile); readErr == nil {
+	// Read the existing lock file to extract the previous gh-aw-manifest for safe update
+	// enforcement.
+	//
+	// Priority (highest to lowest):
+	//  1. Pre-cached manifest supplied by the caller (e.g. MCP server collected at startup
+	//     before any agent interaction, making it tamper-proof without requiring git access).
+	//  2. Content from the last git commit (HEAD) – prevents a local agent from modifying
+	//     the .lock.yml file on disk to forge an approved manifest.
+	//  3. Filesystem read – fallback for first-time compilations or non-git environments.
+	if known {
+		oldManifest = cached
+		if committedContent, readErr := c.readLockFileFromHEAD(lockFile); readErr == nil {
 			oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(committedContent)
-			if m, parseErr := lockmanifest.Extract(committedContent); parseErr == nil {
-				oldManifest = m
-				if oldManifest != nil {
-					workflowLog.Printf("Loaded committed gh-aw-manifest from HEAD: %d secret(s)", len(oldManifest.Secrets))
-				}
-			} else {
-				workflowLog.Printf("Failed to parse committed gh-aw-manifest: %v. Safe update enforcement will proceed without baseline comparison (all secrets will be considered new).", parseErr)
+		}
+		secretCount := 0
+		if cached != nil {
+			secretCount = len(cached.Secrets)
+		}
+		workflowLog.Printf("Using pre-cached gh-aw-manifest for %s: %d secret(s)", lockFile, secretCount)
+	} else if committedContent, readErr := c.readLockFileFromHEAD(lockFile); readErr == nil {
+		oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(committedContent)
+		if m, parseErr := lockmanifest.Extract(committedContent); parseErr == nil {
+			oldManifest = m
+			if oldManifest != nil {
+				workflowLog.Printf("Loaded committed gh-aw-manifest from HEAD: %d secret(s)", len(oldManifest.Secrets))
 			}
 		} else {
-			workflowLog.Printf("Lock file %s not found in HEAD commit (%v); falling back to filesystem read.", lockFile, readErr)
-			c.settings.workflowReads.recordPath(lockFile)
-			if existingContent, fsErr := os.ReadFile(lockFile); fsErr == nil {
-				oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(string(existingContent))
-				if m, parseErr := lockmanifest.Extract(string(existingContent)); parseErr == nil {
-					oldManifest = m
-					if oldManifest != nil {
-						workflowLog.Printf("Loaded gh-aw-manifest from filesystem: %d secret(s)", len(oldManifest.Secrets))
-					}
-				} else {
-					workflowLog.Printf("Failed to parse filesystem gh-aw-manifest: %v. Safe update enforcement will treat as empty manifest.", parseErr)
+			workflowLog.Printf("Failed to parse committed gh-aw-manifest: %v. Safe update enforcement will proceed without baseline comparison (all secrets will be considered new).", parseErr)
+		}
+	} else {
+		workflowLog.Printf("Lock file %s not found in HEAD commit (%v); falling back to filesystem read.", lockFile, readErr)
+		c.settings.workflowReads.recordPath(lockFile)
+		if existingContent, fsErr := os.ReadFile(lockFile); fsErr == nil {
+			oldHasPR, oldHasPRTarget = extractPullRequestEventPresenceFromCompiledWorkflow(string(existingContent))
+			if m, parseErr := lockmanifest.Extract(string(existingContent)); parseErr == nil {
+				oldManifest = m
+				if oldManifest != nil {
+					workflowLog.Printf("Loaded gh-aw-manifest from filesystem: %d secret(s)", len(oldManifest.Secrets))
 				}
 			} else {
-				// No lock file anywhere — this is a brand-new workflow.  Use an empty
-				// (non-nil) manifest so EnforceSafeUpdate applies enforcement and flags
-				// any newly introduced secrets or actions for review.
-				workflowLog.Printf("Lock file %s not found (new workflow). Safe update enforcement will use an empty baseline.", lockFile)
-				oldManifest = &lockmanifest.Manifest{Version: lockmanifest.Version}
+				workflowLog.Printf("Failed to parse filesystem gh-aw-manifest: %v. Safe update enforcement will treat as empty manifest.", parseErr)
 			}
+		} else {
+			// No lock file anywhere — this is a brand-new workflow.  Use an empty
+			// (non-nil) manifest so EnforceSafeUpdate applies enforcement and flags
+			// any newly introduced secrets or actions for review.
+			workflowLog.Printf("Lock file %s not found (new workflow). Safe update enforcement will use an empty baseline.", lockFile)
+			oldManifest = &lockmanifest.Manifest{Version: lockmanifest.Version}
 		}
-		c.priorManifest = oldManifest
 	}
+	return oldManifest, oldHasPR, oldHasPRTarget
+}
 
+func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOutput, baseline safeUpdateBaseline) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+	markdownPath, lockFile := c.settings.markdownPath, baseline.lockFile
+	engines := c.engines
 	// Validate workflow data
 	if err := c.validateWorkflowData(engines, workflowData, markdownPath); err != nil {
 		// validateWorkflowData always returns formatCompilerError results; pass through directly.
@@ -851,15 +852,15 @@ func (c *compilation) compileFile(workflowData *WorkflowData, output workflowOut
 	//
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
-	if safeUpdateEnabled {
+	if baseline.enabled {
 		prTransition := PullRequestEventTransition{
-			OldHasPullRequest:           oldHasPR,
-			OldHasPullRequestTarget:     oldHasPRTarget,
+			OldHasPullRequest:           baseline.hasPR,
+			OldHasPullRequestTarget:     baseline.hasPRTarget,
 			CurrentHasPullRequest:       workflowData.Triggers.HasPullRequest,
 			CurrentHasPullRequestTarget: workflowData.Triggers.HasPullRequestTarget,
 		}
 		if err := EnforceSafeUpdate(SafeUpdateOptions{
-			Manifest:                oldManifest,
+			Manifest:                baseline.manifest,
 			SecretNames:             bodySecrets,
 			DynamicSecretReferences: compileResult.DynamicSecretReferences,
 			ActionRefs:              bodyActions,

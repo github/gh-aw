@@ -436,7 +436,9 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	require.ErrorContains(t, parent.CompileWorkflow("test.md"), "write pull_request_target warning")
 	require.Zero(t, parent.BatchReport().WarningCount)
 	require.NoFileExists(t, "test.lock.yml")
+	require.NotNil(t, parent.priorManifests["test.lock.yml"])
 
+	parent = newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer), WithLint(true))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
 	worker := parent.CloneForWorker()
@@ -444,6 +446,7 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
 	require.ErrorIs(t, err, io.ErrClosedPipe)
 	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.NotNil(t, parent.priorManifests["test.lock.yml"])
 	require.Zero(t, parent.BatchReport().WarningCount)
 	require.False(t, changed)
 	require.NoFileExists(t, "test.lock.yml")

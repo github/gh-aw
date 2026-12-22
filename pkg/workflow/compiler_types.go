@@ -106,8 +106,6 @@ type compilation struct {
 	engines             engineBinding
 	worker              *deferredWorkflowOutput
 	allowedDomainsCache map[string]allowedDomain
-	priorManifest       *lockmanifest.Manifest
-	priorKnown          bool
 	compileState        compileState
 	refs                actionReferences
 }
