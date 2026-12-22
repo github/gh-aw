@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 )
 
 const integrityWorkflowPrefix = ".github/workflows/"
@@ -71,17 +72,17 @@ func checkActionPins(ctx context.Context, input Input) ([]Diagnostic, error) {
 				failures = append(failures, fmt.Errorf("cannot inspect action reference at %s: invalid Actions step; correct the step before linting", stepPath))
 				continue
 			}
-			if value, exists := fields["uses"]; exists {
-				uses, ok := value.(string)
+			entry := aw.ExecutionStep{Path: stepPath, Fields: fields}
+			for step := range entry.WithParallel() {
+				uses, ok := step.Fields["uses"].(string)
 				if !ok {
-					failures = append(failures, fmt.Errorf("cannot inspect action reference at %s.uses: expected a string", stepPath))
-					continue
+					continue // LowerStep has already validated any uses field.
 				}
 				stepSeverity := severity
 				if _, generated := input.GeneratedActionRefs[uses]; generated {
 					stepSeverity = Warning
 				}
-				if diagnostic := integrityPinDiagnostic(uses, false, stepSeverity, stepPath+".uses"); diagnostic != nil {
+				if diagnostic := integrityPinDiagnostic(uses, false, stepSeverity, step.Path+".uses"); diagnostic != nil {
 					diagnostics = append(diagnostics, *diagnostic)
 				}
 			}

@@ -394,7 +394,7 @@ jobs:
 	if err != nil {
 		return "", err
 	}
-	return documentPermissionComments(finalYAML, "")
+	return formatWorkflow(finalYAML, "")
 }
 
 func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntry {

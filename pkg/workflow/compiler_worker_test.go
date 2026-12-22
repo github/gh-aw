@@ -10,14 +10,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/creack/pty"
 	"github.com/github/gh-aw/pkg/actionpins"
@@ -26,6 +23,8 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,180 +51,100 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 	parent.workflowReads.recordRuntimeImport("old.lock.yml")
 	parent.priorManifests["old.lock.yml"] = &lockmanifest.Manifest{}
 	parent.repositoryPins.actions = map[string]string{"source/action@v1": "actions/checkout@main"}
-	parent.engineReleaseWarnings = map[string]bool{"old": true}
+	parent.report.EngineReleaseWarnings = map[string]bool{"old": true}
 	parent.getSharedImportCache()
 	require.NoError(t, os.MkdirAll(filepath.Join(parent.gitRoot, filepath.Dir(RepoConfigFileName)), 0o755))
 	writeWorkflowFile(t, parent.gitRoot, RepoConfigFileName, `{`)
-	parent.writer = io.Discard
+	parent.report.Writer = io.Discard
 	parent.PrepareWorkerBatch()
 	t.Cleanup(parent.FinishWorkerBatch)
 	require.Error(t, parent.repoConfigErr)
 	return parent
 }
 
-func compilerFields(t *testing.T) []reflect.StructField {
-	t.Helper()
-	host := reflect.TypeFor[Compiler]()
-	inputs, ok := host.FieldByName("compilerInputs")
-	require.True(t, ok)
-	var fields []reflect.StructField
-	for _, field := range reflect.VisibleFields(host) {
-		if field.Name == "buildSettings" {
-			for _, setting := range reflect.VisibleFields(field.Type) {
-				if setting.Name == "bound" || setting.Name == "workflowStrictMode" {
-					continue
-				}
-				setting.Index = append([]int{field.Index[0], field.Index[1]}, setting.Index...)
-				fields = append(fields, setting)
+func TestWorkerBuildSettingsSnapshot(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nSay hello.\n"
+	for _, tc := range []struct {
+		env     string
+		flag    bool
+		wantErr string
+	}{
+		{"", false, ""},
+		{"", true, "self-hosted runner"},
+		{"true", false, "self-hosted runner"},
+		{"invalid", true, compilerenv.RequireSelfHostedRunners},
+	} {
+		t.Setenv(compilerenv.RequireSelfHostedRunners, tc.env)
+		parent := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev, NoEmit: true, RequireSelfHostedRunners: tc.flag})
+		t.Setenv(compilerenv.RequireSelfHostedRunners, "")
+		compile := func(c *Compiler) string {
+			data, err := c.ParseWorkflowString(source, "worker.md")
+			require.NoError(t, err)
+			got, err := c.CompileToYAML(data, "worker.md")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return err.Error()
 			}
-			continue
+			require.NoError(t, err)
+			require.Contains(t, got, "./actions/setup")
+			return got
 		}
-		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
-			continue
-		}
-		fields = append(fields, field)
+		serial := compile(parent)
+		parent.PrepareWorkerBatch()
+		got := compile(parent.CloneForWorker())
+		parent.FinishWorkerBatch()
+		require.Equal(t, serial, got)
 	}
-	return fields
 }
 
-func TestCompilerResolverFieldOwnership(t *testing.T) {
+func TestResolverIsolatesReadsAndReports(t *testing.T) {
 	host := newOwnershipTestCompiler(t)
 	host.worker = &deferredWorkflowOutput{}
-	host.writer = host.worker
-	host.federatedMintPin = "old"
-	host.warningCount = 3
-	host.featureUsage["old"] = 2
-	host.tipsShown["old"] = true
-	host.diagnostics = []CompilerDiagnostic{{Path: "old.md"}}
+	host.pinWarning = host.worker.emitPinWarning
+	host.report.Writer = host.worker
+	host.report.Defer = host.worker.deferReport
+	host.report.WarningCount = 3
+	host.report.FeatureUsage["old"] = 2
+	host.report.TipsShown["old"] = true
+	host.report.Diagnostics = []CompilerDiagnostic{{Path: "old.md"}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	file := fileInputs{path: "new.md", identifier: "new", repositorySlug: "new/repo", ctx: ctx}
 	parse := host.workflowResolver(file)
-	require.True(t, host.importRequestBound)
-	require.Same(t, ctx, host.importCache.Context())
-	engine := host.engineResolver("engine.md", host.importCache)
-	target := host.inspectionResolver("target.md", host.importCache)
-	src := reflect.ValueOf(host).Elem()
-	for _, field := range compilerFields(t) {
-		name := field.Name
-		a := src.FieldByIndex(field.Index)
-		for _, r := range []*Compiler{parse, engine, target} {
-			b := reflect.ValueOf(r).Elem().FieldByIndex(field.Index)
-			switch name {
-			case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost",
-				"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode", "allowActionRefs",
-				"approve", "dryRun", "environmentOverride", "trialMode", "trialLogicalRepoSlug", "useSamples", "refreshStopTime",
-				"forceRefreshActionPins", "failFast", "actionCacheCleared", "actionMode", "actionTag", "actionsRepo",
-				"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
-				"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured",
-				"engineBinding", "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache",
-				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr":
-				require.True(t, a.Equal(b), "%s lost %s", r.markdownPath, name)
-			case "repositoryPins":
-				require.Equal(t, host.repositoryPins, r.repositoryPins)
-			case "engineReleaseNow":
-				require.Equal(t, a.Pointer(), b.Pointer())
-			case "diagnosticSink":
-				require.Same(t, host.worker, r.destination())
-			case "forceStaged":
-				require.Equal(t, r == parse, r.forceStaged)
-			case "worker", "actionPinWarnings", "configuredModelValidator":
-				if r == parse {
-					require.Equal(t, a.Pointer(), b.Pointer(), name)
-				} else {
-					require.True(t, b.IsZero(), "inspection inherited %s", name)
-				}
-			case "fileTracker", "importRequestBound", "federatedMintPin", "priorManifests", "permissionWarningShown", "allowedDomainsCache":
-				require.True(t, b.IsZero(), "inherited host state %s", name)
-			case "ctx", "markdownPath", "workflowIdentifier", "repositorySlug", "workflowReads", "batchState":
-				// Check these together for each caller below.
-			default:
-				t.Errorf("classify Compiler.%s for parsing and inspection", name)
-			}
-		}
-	}
+	require.Same(t, ctx, parse.importCache.Context())
+	require.Same(t, host.ctx, host.importCache.Context())
+	target := host.inspectionResolver("target.md", parse.importCache)
 	require.Equal(t, file, parse.currentInputs())
-	require.Equal(t, fileInputs{path: "engine.md", ctx: ctx}, engine.currentInputs())
 	require.Equal(t, fileInputs{path: "target.md", ctx: ctx}, target.currentInputs())
 	require.Equal(t, workflowReadRecorder{paths: map[string]struct{}{file.path: {}}}, parse.workflowReads)
-	require.Zero(t, engine.workflowReads)
 	require.Zero(t, target.workflowReads)
-	require.Zero(t, parse.warningCount)
-	require.Empty(t, parse.diagnostics)
-	require.Empty(t, parse.featureUsage)
-	require.True(t, parse.tipsShown["old"])
-	require.Zero(t, engine.warningCount)
-	require.Empty(t, engine.diagnostics)
-	require.Empty(t, engine.tipsShown)
-	require.Same(t, host.batchState, target.batchState)
-	engine.featureUsage["old"]++
-	parse.warningCount++
-	parse.diagnostics = append(parse.diagnostics, CompilerDiagnostic{Path: file.path})
-	parse.featureUsage["old"]++
-	parse.tipsShown["new"] = true
-	require.Equal(t, 3, host.warningCount)
-	require.Equal(t, 3, host.featureUsage["old"])
-	require.True(t, host.tipsShown["new"])
+	require.Zero(t, parse.report.WarningCount)
+	require.Empty(t, parse.report.Diagnostics)
+	require.Empty(t, parse.report.FeatureUsage)
+	require.True(t, parse.report.TipsShown["old"])
+	target.report.IncrementWarningCount()
+	require.Empty(t, target.report.Diagnostics)
+	require.Empty(t, target.report.TipsShown)
+	cancel()
+	require.ErrorIs(t, target.importCache.Context().Err(), context.Canceled)
+	require.NoError(t, host.importCache.Context().Err())
+	parse.report.WarningCount++
+	parse.report.Diagnostics = append(parse.report.Diagnostics, CompilerDiagnostic{Path: file.path})
+	parse.report.FeatureUsage["old"]++
+	parse.report.TipsShown["new"] = true
+	require.Equal(t, 3, host.report.WarningCount)
+	require.Equal(t, 2, host.report.FeatureUsage["old"])
+	require.True(t, host.report.TipsShown["new"])
 	host.acceptResolution(parse)
-	require.Equal(t, 4, host.warningCount)
-	require.Equal(t, 4, host.featureUsage["old"])
-	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.diagnostics)
-	require.False(t, host.importRequestBound)
+	require.Equal(t, 4, host.report.WarningCount)
+	require.Equal(t, 3, host.report.FeatureUsage["old"])
+	require.Equal(t, []CompilerDiagnostic{{Path: "old.md"}, {Path: file.path}}, host.report.Diagnostics)
 	require.Same(t, host.ctx, host.importCache.Context())
 }
 
-func TestCompilerWorkerFieldOwnership(t *testing.T) {
+func TestWorkerImportContext(t *testing.T) {
 	parent := newOwnershipTestCompiler(t)
-	parent.federatedMintPin = "old"
 	worker := parent.CloneForWorker()
-	src, dst := reflect.ValueOf(parent).Elem(), reflect.ValueOf(worker).Elem()
-	for _, field := range compilerFields(t) {
-		name := field.Name
-		a, b := src.FieldByIndex(field.Index), dst.FieldByIndex(field.Index)
-		switch name {
-		case "diagnosticSink":
-			require.Same(t, worker.worker, worker.destination())
-		case "ctx":
-			require.Equal(t, parent.ctx.Done(), worker.ctx.Done())
-			resolver := parent.GetSharedActionResolver()
-			resolver.MarkCacheKeyForContext(parent.ctx, "example/parent@v1")
-			resolver.MarkCacheKeyForContext(worker.ctx, "example/worker@v1")
-			require.Contains(t, resolver.GetUsedCacheKeys(), "example/parent@v1")
-			require.NotContains(t, resolver.GetUsedCacheKeys(), "example/worker@v1")
-		case "stringInput", "verbose", "quiet", "batchMode", "engineOverride", "customOutput", "compilerBuild", "defaultGHHost",
-			"skipValidation", "lint", "noEmit", "readOnly", "verifyAuthorization", "strictMode",
-			"allowActionRefs", "approve", "forceStaged", "dryRun", "environmentOverride", "trialMode",
-			"trialLogicalRepoSlug", "useSamples", "refreshStopTime", "forceRefreshActionPins", "failFast",
-			"actionCacheCleared", "actionMode", "actionTag", "actionsRepo", "repositorySlug",
-			"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
-			"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured":
-			require.False(t, a.IsZero(), "exercise non-default option %s", name)
-			require.True(t, a.Equal(b), "lost option %s", name)
-		case "repoConfig", "repoConfigErr":
-			require.True(t, a.Equal(b), "lost repository snapshot %s", name)
-		case "configuredModelValidator", "engineReleaseNow":
-			require.Equal(t, a.Pointer(), b.Pointer(), "lost callback %s", name)
-		case "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache", "engineReleaseClient":
-			require.False(t, a.IsNil(), "unprepared service %s", name)
-			require.True(t, a.Equal(b), "not sharing synchronized service %s", name)
-		case "engineBinding":
-			require.NotSame(t, parent.engineCatalog, worker.engineCatalog)
-			require.NotSame(t, parent.engineRegistry, worker.engineRegistry)
-		case "importCache", "priorManifests", "actionPinWarnings",
-			"permissionWarningShown", "allowedDomainsCache", "worker":
-			require.False(t, b.IsNil(), "missing private state %s", name)
-			require.NotEqual(t, a.Pointer(), b.Pointer(), "shared mutable state %s", name)
-		case "repositoryPins":
-			require.Equal(t, parent.repositoryPins, worker.repositoryPins)
-		case "batchState":
-			require.Equal(t, newBatchState(), worker.batchState)
-			require.NotEqual(t, reflect.ValueOf(parent.featureUsage).Pointer(), reflect.ValueOf(worker.featureUsage).Pointer())
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "importRequestBound", "federatedMintPin":
-			require.True(t, b.IsZero(), "inherited scratch %s", name)
-		default:
-			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)
-		}
-	}
 	require.Same(t, parent.priorManifests["old.lock.yml"], worker.priorManifests["old.lock.yml"])
 	require.Equal(t, parent.importCache.GetCacheDir(), worker.importCache.GetCacheDir())
 	require.Same(t, parent.ctx, parent.importCache.Context())
@@ -246,7 +165,7 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 	c.SetContext(ctx)
 	cancel()
 	const spec = "owner/repo/shared.md@main"
-	err := scanImportedMarkdownFiles(c.diagnosticSink, []string{spec}, c.gitRoot, c.getSharedImportCache())
+	err := scanImportedMarkdownFiles(c.sink(), []string{spec}, c.gitRoot, c.getSharedImportCache())
 	require.ErrorIs(t, err, context.Canceled)
 
 	source := filepath.Join(c.gitRoot, "remote.md")
@@ -325,12 +244,12 @@ Save the report to /tmp/report.txt.
 	}
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
-		c.recordLowSeverityWarning(path, "before")
-		c.warnEngineReleaseCooldown(engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
-		c.recordLowSeverityWarning(path, "after")
+		c.standaloneSteps().recordLowSeverityWarning(path, "before")
+		warnEngineReleaseCooldown(&c.report, engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
+		c.standaloneSteps().recordLowSeverityWarning(path, "after")
 		c.emitTipOnce(path, "shared tip")
 		c.addScheduleWarning(path)
-		c.featureUsage["example"]++
+		c.report.FeatureUsage["example"]++
 		c.IncrementExperimentalWarningCount()
 		data := &WorkflowData{}
 		pins := c.pinServices()
@@ -517,7 +436,9 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	require.ErrorContains(t, parent.CompileWorkflow("test.md"), "write pull_request_target warning")
 	require.Zero(t, parent.BatchReport().WarningCount)
 	require.NoFileExists(t, "test.lock.yml")
+	require.NotNil(t, parent.priorManifests["test.lock.yml"])
 
+	parent = newHostContractCompiler(t, "file", "test.md", WithDiagnosticSink(writer), WithLint(true))
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
 	worker := parent.CloneForWorker()
@@ -525,6 +446,7 @@ func TestCompilerWorkerCheckedDiagnosticFailure(t *testing.T) {
 	changed, err := parent.MergeBatchState(worker.WorkerOutcome())
 	require.ErrorIs(t, err, io.ErrClosedPipe)
 	require.ErrorContains(t, err, "write pull_request_target warning")
+	require.NotNil(t, parent.priorManifests["test.lock.yml"])
 	require.Zero(t, parent.BatchReport().WarningCount)
 	require.False(t, changed)
 	require.NoFileExists(t, "test.lock.yml")
@@ -633,9 +555,9 @@ func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
 	defer parent.FinishWorkerBatch()
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
 	before := testutil.CaptureStderr(t, func() {
-		parent.CloneForWorker().actionAdvisoryIndex("steps:\n  - uses: example/discarded@v1.0.0\n")
-		second.actionAdvisoryIndex("steps:\n  - uses: example/second@v1.0.0\n")
-		first.actionAdvisoryIndex("steps:\n  - uses: example/first@v1.0.0\n")
+		parent.CloneForWorker().standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/discarded@v1.0.0\n")
+		second.standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/second@v1.0.0\n")
+		first.standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/first@v1.0.0\n")
 	})
 	require.Empty(t, before)
 	got := testutil.CaptureStderr(t, func() {
@@ -975,8 +897,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 				},
 			}
 			w.repositoryPins.containers = map[string]string{source: target}
-			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
-			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
+			require.NoError(t, w.standaloneSteps().validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
+			require.NoError(t, w.standaloneSteps().validateWIFEngineAuth(w.engineBinding, data))
 			job, err := w.standaloneSteps().buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -1035,8 +957,8 @@ esac`)
 		original := os.Stderr
 		os.Stderr = slave
 		defer func() { os.Stderr = original }()
-		require.True(t, c.repositoryOwnerIsIndividualUser())
-		require.True(t, c.computeIsPublicRepo())
+		require.True(t, c.standaloneSteps().repositoryOwnerIsIndividualUser())
+		require.True(t, c.standaloneSteps().computeIsPublicRepo())
 		_, err = slave.WriteString("\n")
 		require.NoError(t, err)
 		line, err := bufio.NewReader(master).ReadString('\n')
@@ -1054,7 +976,7 @@ esac`)
 	})
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	_, err := parent.CloneForWorker().runMetadataGH("Fetch metadata", "api", "/repos/missing/repo")
+	_, err := parent.CloneForWorker().standaloneSteps().runMetadataGH("Fetch metadata", "api", "/repos/missing/repo")
 	require.ErrorContains(t, err, "metadata unavailable")
 	require.ErrorIs(t, reported, err)
 }

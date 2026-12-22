@@ -33,6 +33,10 @@ A publisher MUST:
 
 Because operations are recomputed from each re-read state, a publisher that loses the race re-plans against the winner's commit.
 
+The reference stores check authenticated branch access on each current read. They fetch the advertised commit by ID at depth one, verify object integrity and connectivity within that snapshot, and replay the current ledger, including checkpoint validation (§14). They can reuse a verified snapshot only for the same advertised ID. A read does not prove that older Git objects are available or that a branch writer never replaced the history. Protect the queue branch against deletion and force pushes.
+
+Historical `ReadAt` reads fetch the full queue branch, reject shallow or disconnected history, and check that the requested commit belongs to that history. They return the ledger bytes for the caller to replay. Neither path reconstructs checkpoint state from earlier Git commits.
+
 ### 2.1 Canonical JSON
 
 All hashed and stored JSON uses the canonical encoding:

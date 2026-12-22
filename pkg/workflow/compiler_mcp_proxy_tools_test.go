@@ -23,7 +23,7 @@ func TestAdjustToolsForNonMCPEnginePreservesProxyConfiguration(t *testing.T) {
 	compiler := NewCompiler()
 	actual := compiler.adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, tools, actual)
-	assert.Zero(t, compiler.warningCount, "CLI-backed tools do not require native MCP allow-listing")
+	assert.Zero(t, compiler.BatchReport().WarningCount, "CLI-backed tools do not require native MCP allow-listing")
 }
 
 func TestResolveNonMCPEngineToolsPreservesToolsetsAndServers(t *testing.T) {
@@ -53,7 +53,7 @@ Run the configured tools.
 	assert.Contains(t, result.tools, "cache-memory")
 	assert.Contains(t, result.tools, "probe")
 	assert.Equal(t, true, result.tools["cli-proxy"])
-	assert.Zero(t, compiler.warningCount)
+	assert.Zero(t, compiler.BatchReport().WarningCount)
 }
 
 func TestResolveNonMCPEngineToolsRejectsRestrictedBash(t *testing.T) {
@@ -79,7 +79,7 @@ func TestAdjustToolsForNativeMCPEngineWithoutAllowlistRetainsFallback(t *testing
 	compiler := NewCompiler()
 	actual := compiler.adjustToolsForEngineCapabilities(true, engine, tools)
 	assert.Equal(t, map[string]any{"github": map[string]any{}}, actual)
-	assert.Equal(t, 2, compiler.warningCount)
+	assert.Equal(t, 2, compiler.BatchReport().WarningCount)
 	assert.Equal(t, 1, compiler.BatchReport().ExperimentalWarnings, "ignored tool restrictions are not experimental notices")
 }
 

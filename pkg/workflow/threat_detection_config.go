@@ -13,7 +13,7 @@ import (
 type ThreatDetectionConfig = model.ThreatDetectionConfig
 
 // parseThreatDetectionConfig handles threat-detection configuration
-func (c *Compiler) parseThreatDetectionConfig(outputMap map[string]any) *ThreatDetectionConfig {
+func (c *resolver) parseThreatDetectionConfig(outputMap map[string]any) *ThreatDetectionConfig {
 	if configData, exists := outputMap["threat-detection"]; exists {
 		threatLog.Print("Found threat-detection configuration")
 		// Handle boolean values
@@ -75,7 +75,7 @@ func (c *Compiler) parseThreatDetectionConfig(outputMap map[string]any) *ThreatD
 // parseThreatDetectionObjectConfig parses the object form of threat-detection config,
 // assuming enabled has already been checked and is truthy. It extracts prompt, steps,
 // post-steps, runs-on, continue-on-error, and engine fields.
-func (c *Compiler) parseThreatDetectionObjectConfig(configMap map[string]any) *ThreatDetectionConfig {
+func (c *resolver) parseThreatDetectionObjectConfig(configMap map[string]any) *ThreatDetectionConfig {
 	threatConfig := &ThreatDetectionConfig{}
 
 	parseThreatDetectionScalarFields(configMap, threatConfig)
@@ -197,7 +197,7 @@ func parseThreatDetectionReportingFields(configMap map[string]any, threatConfig 
 
 // parseThreatDetectionEngineField parses the engine field (supports string, object, and
 // boolean false formats) into threatConfig.
-func (c *Compiler) parseThreatDetectionEngineField(configMap map[string]any, threatConfig *ThreatDetectionConfig) {
+func (c *resolver) parseThreatDetectionEngineField(configMap map[string]any, threatConfig *ThreatDetectionConfig) {
 	engine, exists := configMap["engine"]
 	if !exists {
 		engine, exists = configMap["engine-config"]

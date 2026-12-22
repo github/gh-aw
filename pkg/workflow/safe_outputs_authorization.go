@@ -178,7 +178,7 @@ type authorizationGateOptions struct {
 	ArtifactRoot string
 }
 
-func (c *compilerInputs) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+func (c *compilation) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
 	return renderAuthorizationGateStep(c.getActionPin, data, name, executor, implementation, staged, options)
 }
 
@@ -232,7 +232,7 @@ func renderAuthorizationGateStep(pin func(string) string, data *WorkflowData, na
 	return step, nil
 }
 
-func (c *compilerInputs) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
+func (c *compilation) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
 	return renderAuthorizationEvidenceUploadStep(c.getActionPin, data, name)
 }
 

@@ -21,14 +21,14 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 
 	t.Run("no checkout configs produces no warning", func(t *testing.T) {
 		c := NewCompiler()
-		c.deriveAndWarnCrossRepoCheckoutPaths(nil, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(nil, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 	})
 
 	t.Run("default-only checkout (no repository) produces no warning", func(t *testing.T) {
 		c := NewCompiler()
 		configs := []*CheckoutConfig{{Path: "."}}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 		assert.Equal(t, ".", configs[0].Path, "path must not be modified")
 	})
@@ -38,7 +38,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "owner/repo", Path: "my-repo"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 		assert.Equal(t, "my-repo", configs[0].Path, "explicit path must not be changed")
 	})
@@ -48,7 +48,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "githubnext/gh-aw-side-repo"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 1, c.BatchReport().WarningCount)
 		assert.Equal(t, "gh-aw-side-repo", configs[0].Path, "path must be auto-derived from repo name")
 	})
@@ -58,7 +58,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "some-org/my-awesome-tool"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		require.Equal(t, 1, c.BatchReport().WarningCount)
 		assert.Equal(t, "my-awesome-tool", configs[0].Path)
 	})
@@ -70,7 +70,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 			{Repository: "owner/beta", Path: "explicit-beta"}, // already has path — unchanged
 			{Repository: "owner/gamma"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 2, c.BatchReport().WarningCount)
 		assert.Equal(t, "alpha", configs[0].Path)
 		assert.Equal(t, "explicit-beta", configs[1].Path, "pre-set path must not be changed")
@@ -80,7 +80,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 	t.Run("nil checkout entry in slice is skipped without panic", func(t *testing.T) {
 		c := NewCompiler()
 		configs := []*CheckoutConfig{nil}
-		require.NotPanics(t, func() { c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath) })
+		require.NotPanics(t, func() { c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath) })
 		assert.Equal(t, 0, c.BatchReport().WarningCount)
 	})
 
@@ -89,7 +89,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "${{ github.event.inputs.repo }}"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount, "dynamic expressions cannot be determined as cross-repo at compile time")
 		assert.Empty(t, configs[0].Path, "path must not be modified for dynamic repos")
 	})
@@ -99,7 +99,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "${{ github.repository }}"},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount, "github.repository is a same-repo pattern used in pull_request_target")
 		assert.Empty(t, configs[0].Path)
 	})
@@ -117,7 +117,7 @@ func TestDeriveAndWarnCrossRepoCheckoutPaths(t *testing.T) {
 		configs := []*CheckoutConfig{
 			{Repository: "owner/repo", PathExplicit: true},
 		}
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, markdownPath)
 		assert.Equal(t, 0, c.BatchReport().WarningCount, "explicit root path must not trigger auto-derivation")
 		assert.Empty(t, configs[0].Path, "explicit root path should stay at workspace root")
 	})
@@ -178,7 +178,7 @@ func warnCrossRepoPath(t *testing.T, repository string) (path string, stderrMsg 
 
 	c := NewCompiler()
 	cfg := &CheckoutConfig{Repository: repository}
-	c.deriveAndWarnCrossRepoCheckoutPaths([]*CheckoutConfig{cfg}, "test.md")
+	c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths([]*CheckoutConfig{cfg}, "test.md")
 
 	require.NoError(t, w.Close())
 	var buf bytes.Buffer
@@ -223,7 +223,7 @@ func TestCrossRepoCheckoutPathAppearsInManifestStep(t *testing.T) {
 			{Repository: "githubnext/gh-aw-side-repo"},
 		}
 		c := NewCompiler()
-		c.deriveAndWarnCrossRepoCheckoutPaths(configs, "test.md")
+		c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, "test.md")
 
 		cm := NewCheckoutManager(configs)
 		steps := cm.GenerateCheckoutManifestStep(getActionPin)
@@ -244,7 +244,7 @@ func TestCrossRepoCheckoutPathAppearsInCheckoutStep(t *testing.T) {
 		{Repository: "acme/my-lib"},
 	}
 	c := NewCompiler()
-	c.deriveAndWarnCrossRepoCheckoutPaths(configs, "test.md")
+	c.standaloneSteps().deriveAndWarnCrossRepoCheckoutPaths(configs, "test.md")
 
 	cm := NewCheckoutManager(configs)
 	lines := cm.GenerateAdditionalCheckoutSteps(getActionPin)

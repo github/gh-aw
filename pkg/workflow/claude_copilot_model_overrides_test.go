@@ -37,7 +37,7 @@ func TestClaudeCopilotModelOverridesResolvedAtRuntime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lock, _ := compileClaudeOverridesWorkflow(t, frontmatter)
 			agent := extractJobSection(lock, "agent")
-			assert.Contains(t, agent, "ANTHROPIC_MODEL: claude-haiku-4.5")
+			assert.Contains(t, agent, `ANTHROPIC_MODEL: "claude-haiku-4.5"`)
 			assert.NotContains(t, agent, "--settings", "the runtime harness resolves model overrides from AWF")
 			assert.Contains(t, agent, "claude_harness.cjs")
 			assert.NotContains(t, agent, `"claude-sonnet-5":`)
@@ -124,7 +124,7 @@ func TestClaudeCopilotThreatDetectionSettingsArgs(t *testing.T) {
 			detectionJob := extractJobSection(lock, "detection")
 			require.NotEmpty(t, detectionJob)
 			assert.Contains(t, detectionJob, "stage_threat_detection_runtime.cjs\" claude")
-			assert.Contains(t, detectionJob, claudeSettingsEnvVar+": /tmp/custom-settings.json")
+			assert.Contains(t, detectionJob, claudeSettingsEnvVar+`: "/tmp/custom-settings.json"`)
 			assert.NotContains(t, detectionJob, "modelOverrides")
 		})
 
@@ -134,7 +134,7 @@ func TestClaudeCopilotThreatDetectionSettingsArgs(t *testing.T) {
 			require.NotEmpty(t, detectionJob)
 			assert.Contains(t, detectionJob, "stage_threat_detection_runtime.cjs\" claude")
 			assert.Contains(t, detectionJob, "/tmp/custom-settings.json")
-			assert.Contains(t, detectionJob, claudeSettingsEnvVar+": /tmp/custom-settings.json")
+			assert.Contains(t, detectionJob, claudeSettingsEnvVar+`: "/tmp/custom-settings.json"`)
 			assert.NotContains(t, detectionJob, "modelOverrides")
 		})
 	}
@@ -146,5 +146,5 @@ func TestClaudeCopilotThreatDetectionSettingsWarningInheritsModel(t *testing.T) 
 	assert.NotContains(t, stderr, "warning: engine.args passes --settings")
 	detectionJob := extractJobSection(lock, "detection")
 	require.NotEmpty(t, detectionJob)
-	assert.Contains(t, detectionJob, claudeSettingsEnvVar+": /tmp/custom-settings.json")
+	assert.Contains(t, detectionJob, claudeSettingsEnvVar+`: "/tmp/custom-settings.json"`)
 }

@@ -136,6 +136,7 @@ func getActionPin(repo string) string {
 }
 
 type actionReferences struct {
+	federatedMint           string
 	generated               actionrefs.References
 	actions, prefixes       map[string]string
 	actionMode              ActionMode
@@ -237,7 +238,7 @@ func (p actionPinServices) pinContext(input engineInput) *actionpins.PinContext 
 // getActionPin returns the pinned reference for an action the compiler adds.
 // It applies the same version rule as getCachedActionPin for builders without
 // workflow settings, and records cached pins as used so pruning keeps them.
-func (c *compilerInputs) getActionPin(repo string) string {
+func (c *Compiler) getActionPin(repo string) string {
 	c.ensureSharedActionCacheAndResolver()
 	return c.newActionReferences(nil).generated.StrictPin(repo)
 }
@@ -472,6 +473,15 @@ func (c *compilation) applyActionPinToTypedStep(step *WorkflowStep, data *Workfl
 }
 
 func applyActionPinToTypedStepWithPins(step *WorkflowStep, data *WorkflowData, pins actionPinServices) (*WorkflowStep, error) {
+	if step != nil && len(step.Parallel) > 0 {
+		children, err := applyActionPinsToParallelTypedStepsWithPins(step.Parallel, data, pins)
+		if err != nil {
+			return nil, err
+		}
+		result := *step
+		result.Parallel = children
+		return &result, nil
+	}
 	if step == nil || !step.IsUsesStep() {
 		return step, nil
 	}
@@ -541,7 +551,7 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 }
 
 // Source steps are pinned once, so their failures must travel with the parsed workflow.
-func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
+func (c *resolver) applySourceActionPins(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
 	pins := c.pinServices()
 	pins.recordResolutionFailure = func(f pinFailure) {
 		data.Document.UnresolvedActions = append(data.Document.UnresolvedActions, f.ResolutionFailure)
@@ -550,18 +560,29 @@ func (c *Compiler) applySourceActionPins(steps []*WorkflowStep, data *WorkflowDa
 }
 
 func applyActionPinsToTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
+	return pinTypedSteps(steps, data, pins, false)
+}
+
+func applyActionPinsToParallelTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {
+	return pinTypedSteps(steps, data, pins, true)
+}
+
+func pinTypedSteps(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices, parallel bool) ([]*WorkflowStep, error) {
 	if steps == nil {
 		return nil, nil
 	}
 
 	result := make([]*WorkflowStep, 0, len(steps))
-	for _, step := range steps {
+	for i, step := range steps {
 		if step == nil {
 			result = append(result, nil)
 			continue
 		}
 		pinned, err := applyActionPinToTypedStepWithPins(step, data, pins)
 		if err != nil {
+			if parallel {
+				return nil, fmt.Errorf("parallel[%d]: %w", i, err)
+			}
 			return nil, err
 		}
 		result = append(result, pinned)

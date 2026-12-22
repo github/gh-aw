@@ -89,13 +89,13 @@ Update changesets.
 	require.NoError(t, err)
 	assert.Contains(t, compiled, `\"protected_files_path_exclude\":[\"pyproject.toml\",\".changeset/*.md\",\"README.md\"]`)
 
-	generated, err := generateSafeOutputsConfig(data, compiler.protectedFileExclusions())
+	generated, err := generateSafeOutputsConfig(data, compiler.standaloneSteps().protectedFileExclusions())
 	require.NoError(t, err)
 	var mcpConfig map[string]map[string]any
 	require.NoError(t, json.Unmarshal([]byte(generated), &mcpConfig))
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, data)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, data)
 	require.Len(t, steps, 1)
 	_, quoted, ok := strings.Cut(steps[0], "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
 	require.True(t, ok)
@@ -174,7 +174,7 @@ func TestProtectedFilesExclude(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 			require.NotEmpty(t, steps, "should produce config steps")
 
 			stepsContent := strings.Join(steps, "")
@@ -253,7 +253,7 @@ func TestProtectedFilesExcludePushToPRBranch(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string
@@ -368,7 +368,7 @@ func extractHandlerManagerConfigJSON(t *testing.T) map[string]map[string]any {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string
@@ -480,7 +480,7 @@ func TestHandlerConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string
@@ -548,7 +548,7 @@ func TestProtectedDotFolderExcludes(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string
@@ -604,7 +604,7 @@ func TestNoProtectedDotFolderExcludesWhenNoneDotFolderExcluded(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "should produce config steps")
 
 	var configJSON string

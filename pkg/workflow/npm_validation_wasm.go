@@ -2,6 +2,6 @@
 
 package workflow
 
-func (c *compilerInputs) validateNpxPackages(workflowData *WorkflowData) error {
+func (c *compilation) validateNpxPackages(workflowData *WorkflowData) error {
 	return nil
 }

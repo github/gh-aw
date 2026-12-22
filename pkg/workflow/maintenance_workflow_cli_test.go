@@ -46,7 +46,7 @@ func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 		if !strings.Contains(yaml, "make build") {
 			t.Errorf("Dev mode run_operation should build from source, got:\n%s", yaml)
 		}
-		if !strings.Contains(yaml, "GH_AW_CMD_PREFIX: ./gh-aw") {
+		if !strings.Contains(yaml, "GH_AW_CMD_PREFIX: \"./gh-aw\"") {
 			t.Errorf("Dev mode run_operation should use ./gh-aw prefix, got:\n%s", yaml)
 		}
 	})
@@ -76,7 +76,7 @@ func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 		if !strings.Contains(yaml, "github/gh-aw-actions/setup-cli@v1.0.0") {
 			t.Errorf("Release mode run_operation should use setup-cli action, got:\n%s", yaml)
 		}
-		if !strings.Contains(yaml, "GH_AW_CMD_PREFIX: gh aw") {
+		if !strings.Contains(yaml, "GH_AW_CMD_PREFIX: \"gh aw\"") {
 			t.Errorf("Release mode run_operation should use 'gh aw' prefix, got:\n%s", yaml)
 		}
 	})

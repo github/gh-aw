@@ -98,7 +98,7 @@ func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
 
-	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
+	configMap, hasSandboxedRunSteps, err := c.compileState.sandboxedSteps.expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.settings.actionCache)
 	if err != nil {
 		return customJobSteps{}, err
 	}
@@ -308,7 +308,7 @@ func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *Workfl
 	var lines []string
 	if includeSetup {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.GetActionMode().IsScript() {
+		if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
 			return setupResult{}, nil, fmt.Errorf("jobs.%s: sandboxed run steps require the setup action but no action ref was found", jobName)
 		}
 		checkout := c.generateCheckoutActionsFolder(data)

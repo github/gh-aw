@@ -54,7 +54,7 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	data.Prompt.MarkdownContent = "Review the repository."
 	data.WorkflowPolicy.Features = map[string]any{"action-mode": "dev"}
 	build := c.testBuild(t, data, c.inputsFor("workflow.md"))
-	require.NoError(t, build.validateWorkflowData(build.engineBinding, data, "workflow.md"))
+	require.NoError(t, build.validateWorkflowData(build.engines, data, "workflow.md"))
 	renderer := buildMCPRendererFactory(data, "json", false, false, mcpRenderInputs{pins: build.pinServices()})(true)
 	var output strings.Builder
 	renderer.RenderAgenticWorkflowsMCP(&output)
@@ -284,7 +284,7 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 	result := yaml.String()
 
@@ -323,7 +323,7 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	_, setupErr := c.standaloneSteps().generateMCPSetup(c.builderInputs(), &yaml, engine, workflowData, nil)
+	_, setupErr := c.standaloneSteps().generateMCPSetup(c.standaloneSteps().builderInputs(), &yaml, engine, workflowData, nil)
 	require.NoError(t, setupErr)
 	result := yaml.String()
 

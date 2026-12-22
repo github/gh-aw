@@ -234,7 +234,7 @@ sandbox:
 		}
 
 		// Verify custom env is included
-		if !strings.Contains(lockStr, "CUSTOM_VAR: custom_value") {
+		if !strings.Contains(lockStr, `CUSTOM_VAR: "custom_value"`) {
 			t.Error("Expected custom env 'CUSTOM_VAR: custom_value' in compiled workflow")
 		}
 
@@ -364,10 +364,10 @@ sandbox:
 		}
 
 		// Verify custom env is included
-		if !strings.Contains(lockStr, "AWF_CUSTOM_VAR: test_value") {
+		if !strings.Contains(lockStr, `AWF_CUSTOM_VAR: "test_value"`) {
 			t.Error("Expected custom env 'AWF_CUSTOM_VAR: test_value' in compiled workflow")
 		}
-		if !strings.Contains(lockStr, "AWF_DEBUG: true") {
+		if !strings.Contains(lockStr, `AWF_DEBUG: "true"`) {
 			t.Error("Expected custom env 'AWF_DEBUG: true' in compiled workflow")
 		}
 

@@ -360,6 +360,30 @@ func (a *analyzer) inputs(inputs map[string]actions.Expression, site Site, job a
 }
 
 func (a *analyzer) step(fields map[string]any, path string, env, persisted, files scope) error {
+	if children, ok := fields["parallel"].([]any); ok {
+		var branches []struct {
+			env, persisted, files scope
+		}
+		for i, child := range children {
+			childFields, ok := child.(map[string]any)
+			if !ok {
+				continue
+			}
+			branch := struct {
+				env, persisted, files scope
+			}{maps.Clone(env), maps.Clone(persisted), maps.Clone(files)}
+			if err := a.step(childFields, fmt.Sprintf("%s.parallel[%d]", path, i), branch.env, branch.persisted, branch.files); err != nil {
+				return err
+			}
+			branches = append(branches, branch)
+		}
+		for _, branch := range branches {
+			mergeTaintScope(env, branch.env)
+			mergeTaintScope(persisted, branch.persisted)
+			mergeTaintScope(files, branch.files)
+		}
+		return nil
+	}
 	// Runner command files belong to one step, unlike ordinary workspace files.
 	for _, name := range []string{"$GITHUB_OUTPUT", "$GITHUB_ENV", "$GITHUB_PATH", "$GITHUB_STEP_SUMMARY"} {
 		delete(files, name)
@@ -374,20 +398,29 @@ func (a *analyzer) step(fields map[string]any, path string, env, persisted, file
 	previous := a.stepOutput
 	a.stepOutput = &stepOutputTransport{id: id, bindings: bindings, modeled: a.workflowContext, recordStateKnown: true}
 	defer func() { a.stepOutput = previous }()
-	stepEnv, err := optionalField[map[string]any](fields, "env", path)
-	if err != nil {
-		return err
-	}
-	for _, key := range slices.Sorted(maps.Keys(stepEnv)) {
-		sources, err := a.text(fmt.Sprint(stepEnv[key]), path+".env."+key, parent)
+	switch stepEnv := fields["env"].(type) {
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(stepEnv)) {
+			sources, err := a.text(fmt.Sprint(stepEnv[key]), path+".env."+key, parent)
+			if err != nil {
+				return err
+			}
+			if key == "GH_AW_OTLP_ATTRIBUTES" || key == "OTEL_RESOURCE_ATTRIBUTES" {
+				a.emit(Site{Kind: OTLPAttribute, Path: path + ".env." + key, Input: key}, sources)
+			}
+			bindings["env."+strings.ToLower(key)] = sources
+			bindings["shell."+key] = sources
+		}
+	case string:
+		sources, err := a.text(stepEnv, path+".env", parent)
 		if err != nil {
 			return err
 		}
-		if key == "GH_AW_OTLP_ATTRIBUTES" || key == "OTEL_RESOURCE_ATTRIBUTES" {
-			a.emit(Site{Kind: OTLPAttribute, Path: path + ".env." + key, Input: key}, sources)
-		}
-		bindings["env."+strings.ToLower(key)] = sources
-		bindings["shell."+key] = sources
+		bindings["env.*"] = sources
+		bindings["shell.*"] = sources
+	case nil:
+	default:
+		return fmt.Errorf("invalid field type at %s.env", path)
 	}
 	name, err := optionalField[string](fields, "name", path)
 	if err != nil {
@@ -411,6 +444,12 @@ func (a *analyzer) step(fields map[string]any, path string, env, persisted, file
 		}
 	}
 	return nil
+}
+
+func mergeTaintScope(target, branch scope) {
+	for key, sources := range branch {
+		target[key] = union(target[key], sources)
+	}
 }
 
 func (a *analyzer) action(fields map[string]any, path string, bindings, files scope) error {

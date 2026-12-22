@@ -89,7 +89,7 @@ type DecisionsInput = agentrun.DecisionsInput
 
 const decisionsGitHubToken = "${{ github.token }}"
 
-func (c *compilerInputs) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
+func (c *compilation) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 	key := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 	if tokenBrokerRequestEnabled(data) {
 		key = tokenBrokerCopilotRequestOutput
@@ -262,7 +262,7 @@ func buildUploadEvalsArtifactStep(refs actionrefs.References, prefix string) []s
 	)
 }
 
-func (c *compilerInputs) resolveEvalsExecutionModel(data *WorkflowData) string {
+func (c *compilation) resolveEvalsExecutionModel(data *WorkflowData) string {
 	if data.Evals.Model != "" {
 		return data.Evals.Model
 	}

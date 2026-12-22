@@ -27,7 +27,7 @@ func TestConnectorSafeScriptThreatWarningPolicy(t *testing.T) {
 	require.NotContains(t, config["ordinary_script"], "threat_warning_policy")
 	compiler := NewCompiler()
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{
 		"custom-alias-mutate": {ConnectorInputSchema: map[string]any{}},
 		"ordinary-script":     {},
 	}}})
@@ -307,7 +307,7 @@ func TestPrepareSafeOutputsConfigPreservesResolvableNeedsExpressions(t *testing.
 		},
 	}
 
-	result, err := NewCompiler().prepareSafeOutputsConfig("", data, []string{"setup"})
+	result, err := NewCompiler().standaloneSteps().prepareSafeOutputsConfig("", data, []string{"setup"})
 	require.NoError(t, err)
 	assert.Contains(t, result, "needs.setup.outputs.pull_request_number")
 	assert.NotContains(t, result, "needs.approval_allowlist")

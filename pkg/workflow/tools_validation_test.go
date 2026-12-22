@@ -781,7 +781,7 @@ func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
 
 			compiler := NewCompiler()
 			stderrOutput := captureStderr(func() {
-				emitGitHubLockdownGuardPolicyWarning(compiler, tools, "test-workflow.md")
+				emitGitHubLockdownGuardPolicyWarning(&compiler.resolver, tools, "test-workflow.md")
 			})
 
 			assert.Contains(t, stderrOutput, "tools.github.lockdown: true")

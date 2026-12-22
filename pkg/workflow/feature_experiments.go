@@ -6,7 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
-func (c *Compiler) resolveExperiments(
+func (c *resolver) resolveExperiments(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

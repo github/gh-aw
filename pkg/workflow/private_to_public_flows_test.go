@@ -374,7 +374,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 				},
 			}
 
-			err := compiler.validatePrivateToPublicFlowsPolicy(workflowData)
+			err := compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(workflowData)
 			if tt.wantError {
 				require.Error(t, err)
 				require.ErrorContains(t, err, "tools.github.private-to-public-flows")
@@ -393,7 +393,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 	t.Run("absent setting has no warning", func(t *testing.T) {
 		compiler := NewCompiler()
 		initialWarnings := compiler.BatchReport().WarningCount
-		require.NoError(t, compiler.validatePrivateToPublicFlowsPolicy(&WorkflowData{
+		require.NoError(t, compiler.standaloneSteps().validatePrivateToPublicFlowsPolicy(&WorkflowData{
 			Tools: &Tools{GitHub: &GitHubToolConfig{}},
 		}))
 		assert.Equal(t, initialWarnings, compiler.BatchReport().WarningCount)

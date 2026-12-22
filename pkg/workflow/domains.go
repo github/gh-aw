@@ -802,8 +802,8 @@ func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string,
 }
 
 // Watch mode keeps only the latest frontmatter hash for each source path.
-func (c *compilerInputs) lookupAgentDomains(data *WorkflowData) (string, error) {
-	path, hash := c.currentInputs().path, data.Document.FrontmatterHash
+func (c *compilation) lookupAgentDomains(data *WorkflowData) (string, error) {
+	path, hash := c.settings.currentInputs().path, data.Document.FrontmatterHash
 	reusable := path != "" && hash != ""
 	if reusable {
 		if cached, ok := c.allowedDomainsCache[path]; ok && cached.frontmatterHash == hash {

@@ -338,7 +338,7 @@ func injectProxyEnvIntoCustomSteps(steps stepList) stepList {
 // to ensure the proxy container and CA cert are always cleaned up.
 //
 // The step is only emitted when hasDIFCProxyNeeded returns true.
-func (c *compilerInputs) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps stepList) {
+func (c *compilation) generateStopDIFCProxyStep(yaml *strings.Builder, data *WorkflowData, customSteps stepList) {
 	if !hasDIFCProxyNeeded(data, customSteps) {
 		return
 	}
@@ -501,7 +501,7 @@ func (c *compilation) buildStartCliProxyStepYAML(data *WorkflowData) string {
 // to ensure the proxy container is always cleaned up.
 //
 // The step is only emitted when isCliProxyNeeded returns true.
-func (c *compilerInputs) generateStopCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateStopCliProxyStep(yaml *strings.Builder, data *WorkflowData) {
 	if !isCliProxyNeeded(data) {
 		return
 	}

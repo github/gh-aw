@@ -134,7 +134,7 @@ func TestKiroSmokeExercisesNativeMCPAndGoBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, expected := range []string{
-		"GH_AW_ENGINE_VERSION: " + loadKiroWorkflowDefinition(t).Version,
+		`GH_AW_ENGINE_VERSION: "` + loadKiroWorkflowDefinition(t).Version + `"`,
 		"proxy.golang.org",
 		"sum.golang.org",
 		"storage.googleapis.com",

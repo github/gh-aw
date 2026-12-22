@@ -22,8 +22,8 @@ type repositoryVisibilityResponse struct {
 // for private/internal repos, when no repository slug is set, or when the API
 // call fails (e.g. no authentication, network error). This fail-safe default
 // ensures safety warnings are always shown when visibility cannot be determined.
-func (c *compilerInputs) computeRepositoryVisibility() string {
-	slug := c.currentInputs().repositorySlug
+func (c *compilation) computeRepositoryVisibility() string {
+	slug := c.settings.currentInputs().repositorySlug
 	if slug == "" || strings.Count(slug, "/") != 1 {
 		pushToPullRequestBranchValidationLog.Printf("Skipping repository visibility check: slug %q is not in owner/repo format", slug)
 		return ""
@@ -45,7 +45,7 @@ func (c *compilerInputs) computeRepositoryVisibility() string {
 	return visibility
 }
 
-func (c *compilerInputs) computeIsPublicRepo() bool {
+func (c *compilation) computeIsPublicRepo() bool {
 	visibility := c.computeRepositoryVisibility()
 	isPublic := visibility == "public"
 	pushToPullRequestBranchValidationLog.Printf("Repository visibility: %s (isPublic=%v)", visibility, isPublic)
@@ -87,7 +87,7 @@ func parseRepositoryVisibility(output []byte) string {
 //
 //  2. No constraints — target: "*" without required-author, required-title-prefix, or required-labels means the agent may
 //     push to any PR in the repository with no additional gating.
-func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutputsConfig, checkoutConfigs []*CheckoutConfig) {
+func (c *compilation) validatePushToPullRequestBranchWarnings(safeOutputs *SafeOutputsConfig, checkoutConfigs []*CheckoutConfig) {
 	if safeOutputs == nil || safeOutputs.PushToPullRequestBranch == nil {
 		return
 	}
@@ -115,7 +115,7 @@ func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *Sa
 				"    fetch: [\"*\"]      # fetch all remote branches",
 				"    fetch-depth: 0   # fetch full history",
 			}, "\n")
-			c.emitCountedWarning(console.FormatWarningMessageStderr(msg))
+			c.settings.emitCountedWarning(console.FormatWarningMessageStderr(msg))
 		}
 	}
 
@@ -133,7 +133,7 @@ func (c *compilerInputs) validatePushToPullRequestBranchWarnings(safeOutputs *Sa
 			"    required-title-prefix: \"[bot] \"  # only PRs whose title starts with this prefix",
 			"    required-labels: [automated]      # only PRs that carry all of these labels",
 		}, "\n")
-		c.emitCountedWarning(console.FormatWarningMessageStderr(msg))
+		c.settings.emitCountedWarning(console.FormatWarningMessageStderr(msg))
 	}
 }
 

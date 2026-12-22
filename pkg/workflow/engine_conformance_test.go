@@ -624,7 +624,7 @@ func TestEngineConformanceCatalogCoverage(t *testing.T) {
 			for _, expected := range []string{
 				"Prepare engine conformance fixtures", "Assert engine conformance",
 				"Upload engine conformance evidence", "conformance-challenge",
-				"ENGINE_CONFORMANCE_SENTINEL: conformance-" + id,
+				`ENGINE_CONFORMANCE_SENTINEL: "conformance-` + id + `"`,
 				"CONFORMANCE_EXECUTION: ${{ steps.agentic_execution.outcome }}",
 			} {
 				require.Contains(t, compiled, expected, "compiled %s is missing %s", id, expected)

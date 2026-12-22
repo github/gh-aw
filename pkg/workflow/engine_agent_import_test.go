@@ -453,7 +453,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.validateAgentFile(workflowData, workflowPath)
+		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error for valid agent file, got: %v", err)
 		}
@@ -470,7 +470,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.validateAgentFile(workflowData, workflowPath)
+		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
 		if err == nil {
 			t.Error("Expected error for non-existent agent file, got nil")
 		} else if !strings.Contains(err.Error(), "does not exist") {
@@ -488,7 +488,7 @@ This is a test agent file.
 		}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.validateAgentFile(workflowData, workflowPath)
+		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when agent file not specified, got: %v", err)
 		}
@@ -500,7 +500,7 @@ This is a test agent file.
 		workflowData := &WorkflowData{}
 
 		workflowPath := filepath.Join(workflowsDir, "test.md")
-		err := compiler.validateAgentFile(workflowData, workflowPath)
+		err := compiler.standaloneSteps().validateAgentFile(workflowData, workflowPath)
 		if err != nil {
 			t.Errorf("Expected no error when engine config is nil, got: %v", err)
 		}
@@ -574,7 +574,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewContentsRead(),
 		}
 
-		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
+		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified")
 		}
@@ -590,7 +590,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
+		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added when agent file is specified, even without contents permission")
 		}
@@ -608,7 +608,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Permissions: permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
-		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
+		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
 		if !shouldCheckout {
 			t.Error("Expected checkout to be added (always needed unless already in custom steps)")
 		}
@@ -624,7 +624,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			Steps:     testSteps(t, "steps:\n  - uses: actions/checkout@v4\n"),
 		}
 
-		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
+		shouldCheckout := compiler.standaloneSteps().shouldAddCheckoutStep(workflowData)
 		if shouldCheckout {
 			t.Error("Expected checkout NOT to be added when custom steps already contain checkout, even with agent file")
 		}
@@ -660,7 +660,7 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 	}
 
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = workflowFile
+	compiler.settings.markdownPath = workflowFile
 
 	var buf strings.Builder
 	compiler.generatePrompt(compiler.builderInputs(), &buf, workflowData, false, nil)
@@ -708,7 +708,7 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 	}
 
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = workflowFile
+	compiler.settings.markdownPath = workflowFile
 
 	var buf strings.Builder
 	compiler.generatePrompt(compiler.builderInputs(), &buf, workflowData, false, nil)

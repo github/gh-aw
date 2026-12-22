@@ -274,7 +274,7 @@ func (c *compilation) generateRepoMemorySteps(builder *strings.Builder, data *Wo
 	}
 }
 
-func (c *compilerInputs) generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}

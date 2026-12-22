@@ -12,7 +12,7 @@ import (
 
 var activationCredentialsLog = logger.New("workflow:activation_credentials")
 
-func (c *Compiler) resolveActivationCredentials(
+func (c *resolver) resolveActivationCredentials(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
@@ -40,7 +40,7 @@ func (c *Compiler) resolveActivationCredentials(
 
 // validateOnGitHubAppNeedsExpressions checks that any needs.<job>.outputs.*
 // reference in on.github-app targets a custom job available before activation.
-func (c *compilerInputs) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error {
+func (c *compilation) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error {
 	if data == nil || data.Triggers.ActivationCredentials.GitHubApp == nil {
 		return nil
 	}
@@ -93,7 +93,7 @@ func (c *compilerInputs) validateOnGitHubAppNeedsExpressions(data *WorkflowData)
 // When returning the app token reference, callers MUST ensure that
 // buildActivationAppTokenMintStep has already been called to generate the
 // 'activation-app-token' step.
-func (c *compilerInputs) resolveActivationToken(data *WorkflowData) string {
+func (c *compilation) resolveActivationToken(data *WorkflowData) string {
 	return resolveActivationToken(data)
 }
 
@@ -115,7 +115,7 @@ func resolveActivationToken(data *WorkflowData) string {
 // for skip-if check steps in the pre-activation job.
 // Priority: App token > custom github-token > empty (default).
 // When non-empty, callers should emit `with.github-token: <value>` in the step.
-func (c *compilerInputs) resolvePreActivationSkipIfToken(data *WorkflowData) string {
+func (c *compilation) resolvePreActivationSkipIfToken(data *WorkflowData) string {
 	creds := data.Triggers.ActivationCredentials
 	if creds.GitHubApp != nil {
 		appTokenExpr := fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID)

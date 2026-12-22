@@ -77,6 +77,31 @@ func TestDryRunScannerDifferential(t *testing.T) {
 	}
 }
 
+func TestScannerAWParallelStepIndexingKeepsAuthoredPaths(t *testing.T) {
+	content := []byte(`---
+on: workflow_dispatch
+steps:
+  - parallel:
+      - id: left
+        run: echo left
+      - id: right
+        run: echo right
+  - id: later
+    run: echo later
+---
+Test workflow.
+`)
+	source := &scannerSource{steps: make(map[string]string), nodes: make(map[string]string)}
+	_, _, err := source.indexAW(content)
+	require.NoError(t, err)
+	for _, path := range []string{"$.steps[0]", "$.steps[0].parallel[0]", "$.steps[0].parallel[1]", "$.steps[1]"} {
+		assert.Contains(t, source.steps, path)
+	}
+	assert.Contains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("later"))
+	assert.NotContains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("left"))
+	assert.NotContains(t, source.steps["$.steps[1]"], "[1]")
+}
+
 func TestScannerFindingIdentitySurvivesLineAndStepShifts(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "test.lock.yml")
@@ -222,6 +247,12 @@ func TestScannerFindingIdentityAST(t *testing.T) {
 			name: "AW dotted job ID", extension: ".md", same: true,
 			before:       "---\nsafe-jobs:\n  'a.b':\n    steps:\n      - id: check\n        run: echo unsafe\n---\nPrompt\n",
 			after:        "---\nsafe-jobs:\n  'a.b':\n    steps:\n      - run: echo safe\n      - id: check\n        run: echo unsafe\n---\nPrompt\n",
+			beforeTarget: "echo unsafe", afterTarget: "echo unsafe",
+		},
+		{
+			name: "AW anonymous parallel group insertions", extension: ".md", same: true,
+			before:       "---\nsteps:\n  - parallel:\n      - run: echo unsafe\n---\nPrompt\n",
+			after:        "---\nsteps:\n  - run: echo safe\n  - parallel:\n      - run: echo other\n      - run: echo unsafe\n---\nPrompt\n",
 			beforeTarget: "echo unsafe", afterTarget: "echo unsafe",
 		},
 		{

@@ -53,7 +53,7 @@ func TestBundledDetectionPreservesImportedBuiltinPrefixes(t *testing.T) {
 				require.Contains(t, job, `stage_threat_detection_runtime.cjs" `+id)
 				require.Contains(t, job, id+"_harness.cjs")
 				require.Contains(t, job, "Prepare private engine")
-				require.Contains(t, job, "GH_AW_ENGINE_VERSION: 1.2.3")
+				require.Contains(t, job, `GH_AW_ENGINE_VERSION: "1.2.3"`)
 				require.Contains(t, job, "Validate and publish detector candidate")
 			})
 		}
@@ -65,7 +65,7 @@ func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			c := newJobBuilderCompiler()
 			definition := fmt.Sprintf(`{"id":%q,"display-name":"Imported","behaviors":{"execution":{"command-name":"fixture"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture"}}`, id)
-			require.NoError(t, c.registerNamedEngineDefinitionFromJSON(definition))
+			require.NoError(t, c.engines.registerNamedEngineDefinitionFromJSON(definition))
 			detector := &EngineConfig{ID: id}
 			data := &WorkflowData{
 				Engine:      &EngineConfig{ID: id},
@@ -73,11 +73,11 @@ func TestBundledDetectionKeepsBuiltinPolicyForSameIDImport(t *testing.T) {
 			}
 			if id == "agy" {
 				detector.Version = "0.0.0"
-				require.ErrorContains(t, c.validateBundledDetectionEngine(data), `requested engine.version "0.0.0"`)
+				require.ErrorContains(t, c.engines.validateBundledDetectionEngine(data), `requested engine.version "0.0.0"`)
 				return
 			}
 			detector.LLMProvider = LLMProviderGitHub
-			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, c.getThreatDetectionEngineID(data)), ""), "models.json")
+			require.Contains(t, strings.Join(c.buildPrepareDetectionEngineConfigForExternalDetectorStep(data, c.engines.getThreatDetectionEngineID(data)), ""), "models.json")
 			require.Contains(t, strings.Join(c.buildExternalDetectorExecutionStep(data), ""), "--direct-tools")
 		})
 	}

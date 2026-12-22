@@ -5,7 +5,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
-func (c *Compiler) emitSafeOutputNotices(notices []safeoutputs.Notice) {
+func (c *resolver) emitSafeOutputNotices(notices []safeoutputs.Notice) {
 	for _, notice := range notices {
 		if !notice.VerboseWarning {
 			c.emitDiagnostic(formatCompilerMessage(c.markdownPath, "info", notice.Message))
@@ -57,7 +57,7 @@ func (c *Compiler) emitSafeOutputNotices(notices []safeoutputs.Notice) {
 //
 
 // extractSafeOutputsConfig extracts output configuration from frontmatter
-func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOutputsConfig {
+func (c *resolver) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOutputsConfig {
 	safeOutputsConfigLog.Print("Extracting safe-outputs configuration from frontmatter")
 
 	var config *SafeOutputsConfig

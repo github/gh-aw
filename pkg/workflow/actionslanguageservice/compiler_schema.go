@@ -5,15 +5,15 @@ import (
 	"sync"
 )
 
-// ValidateWorkflowWithCacheMode validates compiler output with cache-mode and
-// status_changed support absent from the pinned upstream schema.
+// ValidateWorkflowWithCacheMode validates compiler output with cache-mode,
+// status_changed, and background-step support.
 // The ordinary parser and its conformance schema remain unchanged.
 func ValidateWorkflowWithCacheMode(name, content string) error {
 	schema, err := loadCacheModeSchema()
 	if err != nil {
 		return err
 	}
-	workflow, err := parseWorkflow(name, content, schema)
+	workflow, err := parseWorkflow(name, content, schema, true)
 	if err != nil {
 		return err
 	}

@@ -369,7 +369,7 @@ func buildSideRepoMaintenanceWorkflowYAML(renderCtx sideRepoMaintenanceRenderCon
 	if err != nil {
 		return "", fmt.Errorf("runner temp safety: %w", err)
 	}
-	return workflowyaml.DocumentPermissionComments(finalYAML, "")
+	return workflowyaml.FormatWorkflow(finalYAML, "")
 }
 
 func buildSideRepoMaintenanceHeader(build workflowyaml.Build, repoSlug string, logo bool) string {

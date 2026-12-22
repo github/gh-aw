@@ -25,10 +25,10 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 					data.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": flag == "true"}
 				}
 				output := testutil.CaptureStderr(t, func() {
-					_, err := compiler.validateFeatureConfig(data, "deprecated.md")
+					_, err := compiler.standaloneSteps().validateFeatureConfig(data, "deprecated.md")
 					require.NoError(t, err)
 					if batch {
-						_, err = compiler.validateFeatureConfig(data, "another.md")
+						_, err = compiler.standaloneSteps().validateFeatureConfig(data, "another.md")
 						require.NoError(t, err)
 					}
 				})
