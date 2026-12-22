@@ -2,8 +2,9 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 type dailyAICLedger struct {

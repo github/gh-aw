@@ -2,10 +2,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
