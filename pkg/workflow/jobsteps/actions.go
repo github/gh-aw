@@ -16,7 +16,7 @@ func (list *List) Index(job *actions.Job) error {
 	// Resolve aliases across contributions without serializing the job.
 	var sequence ast.SequenceNode
 	for _, s := range list.steps {
-		if s.legacy != nil {
+		if s.legacy != nil && s.legacy.node != nil {
 			sequence.Values = append(sequence.Values, s.legacy.node)
 		}
 	}
@@ -31,7 +31,7 @@ func (list *List) Index(job *actions.Job) error {
 	index := func(end int) {
 		for _, s := range list.steps[next:end] {
 			fields := s.fields
-			if s.legacy != nil {
+			if s.legacy != nil && s.legacy.node != nil {
 				fields, decoded = decoded[0], decoded[1:]
 			}
 			job.Steps = append(job.Steps, actions.IndexedStep{ID: fields["id"]})

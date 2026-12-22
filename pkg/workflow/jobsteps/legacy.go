@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/parser"
 )
@@ -100,13 +101,28 @@ func LegacyText(fragments []string, meta *Legacy) List {
 		}
 		slot.Before = position
 	}
+	var decoded []map[string]any
+	if len(nodes) > 0 && len(ast.Filter(ast.AliasType, &sequence)) == 0 {
+		if err := yaml.NodeToValue(&sequence, &decoded); err != nil {
+			return List{err: err}
+		}
+	}
+	list.steps = make([]step, 0, len(nodes))
 	for i, node := range nodes {
 		begin := starts[i]
 		if i == 0 {
 			begin = 0
 		}
 		legacy := parseFields(source, lines, node, begin, starts[i+1])
-		fields := legacy.indexFields()
+		var fields map[string]any
+		if decoded != nil {
+			fields = decoded[i]
+		} else {
+			fields = legacy.indexFields()
+		}
+		if decoded != nil && len(ast.Filter(ast.AnchorType, node)) == 0 {
+			legacy.node = nil
+		}
 		list.steps = append(list.steps, step{legacy: legacy, fields: fields})
 	}
 	// Duplicate diagnostics historically cover only fragment leaders. Do not
@@ -189,7 +205,7 @@ func (s *legacyStep) indexFields() map[string]any {
 }
 
 func parseFields(source string, lines []int, node ast.Node, begin, end int) *legacyStep {
-	s := &legacyStep{node: node}
+	s := &legacyStep{node: node, fields: make([]field, 0, 8)}
 	last := begin
 	add := func(pair *ast.MappingValueNode, env bool) {
 		key, value := pair.Key.GetToken(), pair.Value.GetToken()
