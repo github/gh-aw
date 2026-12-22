@@ -24,9 +24,12 @@ D="${TMPDIR:-/tmp}/wq-debug"; mkdir -p "$D"
 gh aw work-queue --repo "$REPO" stats --json > "$D/stats.json"
 gh aw work-queue --repo "$REPO" replay --json > "$D/replay.json"
 gh api "repos/$REPO/commits?sha=work-queue&per_page=5" \
-  --jq '.[]|[.commit.committer.date,(.commit.message|split("\n")[0])]|@tsv'
+  --jq '.[]|[.commit.committer.date,(.commit.message|split("\n")[0])]|@tsv' \
+  || echo "no work-queue branch"
 ```
 
+No `work-queue` branch means an empty queue: `stats` reports zero Work and the
+first submission creates the branch. Report it and check producers (step 4).
 Use the installed `gh aw`. On `unsupported_protocol`, read the ledger version
 (`gh api "repos/$REPO/contents/work-queue.jsonl?ref=work-queue" -H "Accept:
 application/vnd.github.raw" | head -1 | jq .version`): `6` means the CLI is
@@ -86,8 +89,10 @@ submit Work, so their failures cut intake, not scheduling.
 ```bash
 gh workflow list --repo "$REPO" --all --limit 1000 --json path,state \
   --jq '.[]|select(.path|test("/wq-[^/]*[.]yml$"))|[.state,.path]|@tsv'
-gh run list --repo "$REPO" --workflow wq-POOL.yml --limit 5 \
+WF=wq-POOL.yml   # or agentics-maintenance.yml
+gh run list --repo "$REPO" --workflow "$WF" --limit 5 \
   --json createdAt,conclusion,databaseId --jq '.[]|[.createdAt,.conclusion,.databaseId]|@tsv'
+RUN=$(gh run list --repo "$REPO" --workflow "$WF" --limit 1 --json databaseId --jq '.[0].databaseId')
 J=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" \
   --jq '.jobs[]|select(.name|test("Dispatch work queue|Reconcile and checkpoint work queue"))|.id')
 gh api "repos/$REPO/actions/jobs/$J/logs" | grep -E 'Work queue|##\[(error|warning)\]'
@@ -106,11 +111,14 @@ Actions `success` does not mean the Claim completed. Audit `last_failed_run`
 per failing profile, zero-completion profiles first, in parallel:
 
 ```bash
-printf '%s\n' RUN... | xargs -P 4 -I{} sh -c 'gh aw audit {} --repo "$0" --no-baseline \
+RUNS="RUN_ID RUN_ID"   # last_failed_run values from step 2
+printf '%s\n' $RUNS | xargs -P 4 -I{} sh -c 'gh aw audit {} --repo "$0" --no-baseline \
   --output "$1/audit" --json > "$1/audit-{}.json" 2> "$1/audit-{}.err"' "$REPO" "$D"
-cat "$D/audit/run-$RUN/work-queue.finish.jsonl"
-jq -c '.items[]|{type,message}' "$D/audit/run-$RUN/agent_output.json"
-grep -m5 -iE 'fatal|failed|denied|exit code' "$D/audit/run-$RUN/agent-stdio.log"
+for RUN in $RUNS; do
+  A="$D/audit/run-$RUN"; echo "== $RUN"; cat "$A/work-queue.finish.jsonl"
+  jq -c '.items[]|{type,message}' "$A/agent_output.json"
+  grep -m5 -E '^\[ERROR\]|Fatal error' "$A/agent-stdio.log" | cut -c1-300
+done
 ```
 
 <!-- instruction-prefix-end -->
