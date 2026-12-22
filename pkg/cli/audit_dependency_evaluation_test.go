@@ -119,7 +119,7 @@ func TestDependencyEvidenceOfflineEvaluation(t *testing.T) {
 			observation := evaluationReread(t, tc.log)
 			encoded, err := json.Marshal(observation)
 			require.NoError(t, err)
-			for _, line := range strings.Split(strings.TrimSpace(tc.log), "\n") {
+			for line := range strings.SplitSeq(strings.TrimSpace(tc.log), "\n") {
 				require.NotContains(t, string(encoded), line, "saved observations must not contain log lines")
 			}
 			var saved AuditDependencyObservation

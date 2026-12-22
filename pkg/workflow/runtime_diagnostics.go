@@ -140,43 +140,43 @@ func newRuntimeDiagnosticRule(operation RuntimeDiagnosticOperation, patterns ...
 	return runtimeDiagnosticRule{operation: operation, patterns: patterns}
 }
 
-func diagnosticPattern(code RuntimeDiagnosticNativeCode, category RuntimeDiagnosticCategory, pattern string) runtimeDiagnosticPattern {
-	return runtimeDiagnosticPattern{code: code, category: category, pattern: regexp.MustCompile(pattern)}
+func diagnosticPattern(code RuntimeDiagnosticNativeCode, category RuntimeDiagnosticCategory, pattern *regexp.Regexp) runtimeDiagnosticPattern {
+	return runtimeDiagnosticPattern{code: code, category: category, pattern: pattern}
 }
 
 var (
 	npmDiagnosticPatterns = []runtimeDiagnosticPattern{
-		diagnosticPattern(RuntimeDiagnosticCodeNPMERESOLVE, RuntimeDiagnosticCategoryDependencyResolution, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ERESOLVE\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMEBADENGINE, RuntimeDiagnosticCategoryCompatibility, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EBADENGINE\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPME401, RuntimeDiagnosticCategoryAuthorization, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E401\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPME403, RuntimeDiagnosticCategoryAuthorization, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E403\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPME404, RuntimeDiagnosticCategoryPackageUnavailable, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E404\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPME429, RuntimeDiagnosticCategoryNetwork, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E429\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMENOENT, RuntimeDiagnosticCategoryFilesystem, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ENOENT\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMETARGET, RuntimeDiagnosticCategoryPackageUnavailable, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ETARGET\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMEINTEGRITY, RuntimeDiagnosticCategoryIntegrity, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EINTEGRITY\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMECONNRESET, RuntimeDiagnosticCategoryNetwork, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ECONNRESET\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMECONNREFUSED, RuntimeDiagnosticCategoryNetwork, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ECONNREFUSED\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMEAIAgain, RuntimeDiagnosticCategoryNetwork, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EAI_AGAIN\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMENotFound, RuntimeDiagnosticCategoryNetwork, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ENOTFOUND\b`),
-		diagnosticPattern(RuntimeDiagnosticCodeNPMETIMEDOUT, RuntimeDiagnosticCategoryTimeout, `(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ETIMEDOUT\b`),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMERESOLVE, RuntimeDiagnosticCategoryDependencyResolution, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ERESOLVE\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMEBADENGINE, RuntimeDiagnosticCategoryCompatibility, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EBADENGINE\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPME401, RuntimeDiagnosticCategoryAuthorization, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E401\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPME403, RuntimeDiagnosticCategoryAuthorization, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E403\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPME404, RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E404\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPME429, RuntimeDiagnosticCategoryNetwork, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?E429\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMENOENT, RuntimeDiagnosticCategoryFilesystem, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ENOENT\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMETARGET, RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ETARGET\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMEINTEGRITY, RuntimeDiagnosticCategoryIntegrity, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EINTEGRITY\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMECONNRESET, RuntimeDiagnosticCategoryNetwork, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ECONNRESET\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMECONNREFUSED, RuntimeDiagnosticCategoryNetwork, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ECONNREFUSED\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMEAIAgain, RuntimeDiagnosticCategoryNetwork, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?EAI_AGAIN\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMENotFound, RuntimeDiagnosticCategoryNetwork, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ENOTFOUND\b`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNPMETIMEDOUT, RuntimeDiagnosticCategoryTimeout, regexp.MustCompile(`(?im)^\s*npm\s+(?:ERR!|error)\s+(?:code\s+)?ETIMEDOUT\b`)),
 	}
 
 	uvDiagnosticPatterns = []runtimeDiagnosticPattern{
-		diagnosticPattern("", RuntimeDiagnosticCategoryUnsatisfiable, `(?im)^\s*(?:error:\s*)?(?:×\s*)?no solution found\b`),
-		diagnosticPattern("", RuntimeDiagnosticCategoryPackageUnavailable, `(?im)^\s*(?:error:\s*)?(?:×\s*)?no matching distribution found\b`),
-		diagnosticPattern("", RuntimeDiagnosticCategoryTimeout, `(?ims)^\s*(error:\s*)?(×\s*)?failed to download[^\n]*(\b(timed out|timeout)\b|(\n[ \t]*Caused by:[^\n]*){0,3}\n[ \t]*Caused by:[^\n]*\b(timed out|timeout)\b)`),
-		diagnosticPattern("", RuntimeDiagnosticCategoryIntegrity, `(?im)^\s*(?:error:\s*)?(?:×\s*)?hash mismatch\b`),
-		diagnosticPattern("", RuntimeDiagnosticCategoryBuild, `(?im)^\s*(?:error:\s*)?(?:×\s*)?failed to build\b`),
+		diagnosticPattern("", RuntimeDiagnosticCategoryUnsatisfiable, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?no solution found\b`)),
+		diagnosticPattern("", RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?no matching distribution found\b`)),
+		diagnosticPattern("", RuntimeDiagnosticCategoryTimeout, regexp.MustCompile(`(?ims)^\s*(error:\s*)?(×\s*)?failed to download[^\n]*(\b(timed out|timeout)\b|(\n[ \t]*Caused by:[^\n]*){0,3}\n[ \t]*Caused by:[^\n]*\b(timed out|timeout)\b)`)),
+		diagnosticPattern("", RuntimeDiagnosticCategoryIntegrity, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?hash mismatch\b`)),
+		diagnosticPattern("", RuntimeDiagnosticCategoryBuild, regexp.MustCompile(`(?im)^\s*(?:error:\s*)?(?:×\s*)?failed to build\b`)),
 	}
 
 	nugetDiagnosticPatterns = []runtimeDiagnosticPattern{
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1101, RuntimeDiagnosticCategoryPackageUnavailable, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1101\s*:`),
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1102, RuntimeDiagnosticCategoryPackageUnavailable, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1102\s*:`),
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1107, RuntimeDiagnosticCategoryDependencyResolution, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1107\s*:`),
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1202, RuntimeDiagnosticCategoryCompatibility, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1202\s*:`),
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1301, RuntimeDiagnosticCategoryServiceIndexUnavailable, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1301\s*:`),
-		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1605, RuntimeDiagnosticCategoryDependencyResolution, `(?im)^\s*(?:.+\s:\s*)?error\s+NU1605\s*:`),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1101, RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1101\s*:`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1102, RuntimeDiagnosticCategoryPackageUnavailable, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1102\s*:`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1107, RuntimeDiagnosticCategoryDependencyResolution, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1107\s*:`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1202, RuntimeDiagnosticCategoryCompatibility, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1202\s*:`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1301, RuntimeDiagnosticCategoryServiceIndexUnavailable, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1301\s*:`)),
+		diagnosticPattern(RuntimeDiagnosticCodeNuGetNU1605, RuntimeDiagnosticCategoryDependencyResolution, regexp.MustCompile(`(?im)^\s*(?:.+\s:\s*)?error\s+NU1605\s*:`)),
 	}
 
 	npmDiagnosticRules = []runtimeDiagnosticRule{
@@ -311,57 +311,57 @@ func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOpera
 	if len(fields) < 2 {
 		return "", "", false
 	}
-	first := strings.ToLower(fields[1])
+	first := fields[1]
 	second := ""
 	if len(fields) > 2 {
-		second = strings.ToLower(fields[2])
+		second = fields[2]
 	}
-	key := first
-	if (first == "add" || first == "pip") && second != "" {
-		key += " " + second
+	key := strings.ToLower(first)
+	if (strings.EqualFold(first, "add") || strings.EqualFold(first, "pip")) && second != "" {
+		key += " " + strings.ToLower(second)
 	}
 
 	var operation RuntimeDiagnosticOperation
 	switch runtime.diagnosticTool {
 	case RuntimeDiagnosticToolNPM:
-		switch first {
-		case "install":
+		switch {
+		case strings.EqualFold(first, "install"):
 			operation = RuntimeDiagnosticOperationInstall
-		case "ci":
+		case strings.EqualFold(first, "ci"):
 			operation = RuntimeDiagnosticOperationCI
-		case "update":
+		case strings.EqualFold(first, "update"):
 			operation = RuntimeDiagnosticOperationUpdate
-		case "add":
+		case strings.EqualFold(first, "add"):
 			operation = RuntimeDiagnosticOperationAdd
-		case "run":
+		case strings.EqualFold(first, "run"):
 			operation = RuntimeDiagnosticOperationRun
-		case "publish":
+		case strings.EqualFold(first, "publish"):
 			operation = RuntimeDiagnosticOperationPublish
 		}
 	case RuntimeDiagnosticToolUV:
 		switch {
-		case first == "sync":
+		case strings.EqualFold(first, "sync"):
 			operation = RuntimeDiagnosticOperationSync
-		case first == "pip" && second == "install":
+		case strings.EqualFold(first, "pip") && strings.EqualFold(second, "install"):
 			operation = RuntimeDiagnosticOperationPipInstall
-		case first == "add":
+		case strings.EqualFold(first, "add"):
 			operation = RuntimeDiagnosticOperationAdd
-		case first == "lock":
+		case strings.EqualFold(first, "lock"):
 			operation = RuntimeDiagnosticOperationLock
-		case first == "run":
+		case strings.EqualFold(first, "run"):
 			operation = RuntimeDiagnosticOperationRun
 		}
 	case RuntimeDiagnosticToolNuGet:
 		switch {
-		case first == "restore":
+		case strings.EqualFold(first, "restore"):
 			operation = RuntimeDiagnosticOperationRestore
-		case first == "add" && second == "package":
+		case strings.EqualFold(first, "add") && strings.EqualFold(second, "package"):
 			operation = RuntimeDiagnosticOperationAdd
-		case first == "build":
+		case strings.EqualFold(first, "build"):
 			operation = RuntimeDiagnosticOperationBuild
-		case first == "test":
+		case strings.EqualFold(first, "test"):
 			operation = RuntimeDiagnosticOperationTest
-		case first == "publish":
+		case strings.EqualFold(first, "publish"):
 			operation = RuntimeDiagnosticOperationPublish
 		}
 	}
@@ -380,7 +380,7 @@ func runtimeOperation(runtime *Runtime, fields []string) (RuntimeDiagnosticOpera
 func diagnosticCommands(stepLog string) ([]string, bool) {
 	var commands []string
 	inGroup, metadata, environment, repeated := false, false, false, false
-	for _, line := range strings.Split(stepLog, "\n") {
+	for line := range strings.SplitSeq(stepLog, "\n") {
 		line = strings.TrimSpace(line)
 		if inGroup {
 			if line == "##[endgroup]" {

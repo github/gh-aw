@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -170,7 +169,7 @@ func TestDependencyEvidenceDuplicateStep(t *testing.T) {
 		case strings.HasSuffix(endpoint, "/attempts/2/logs"):
 			return dependencyTestArchive(t, map[string]string{}), nil
 		default:
-			return nil, fmt.Errorf("unexpected request")
+			return nil, errors.New("unexpected request")
 		}
 	}
 	result, err := collectAuditDependencyEvidence(context.Background(), dependencyTestConfig(), fetch)
