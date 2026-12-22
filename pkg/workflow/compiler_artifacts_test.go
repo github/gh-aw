@@ -137,7 +137,7 @@ Test protected publication.
 				assert.Contains(t, parserStep, "GH_AW_SECRET_NAMES: 'CAPTURE_GLOBAL_SECRET,CAPTURE_TEST_SECRET,")
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_TEST_SECRET: ${{ secrets.CAPTURE_TEST_SECRET }}")
 				assert.Contains(t, parserStep, "SECRET_CAPTURE_GLOBAL_SECRET: ${{ secrets.CAPTURE_GLOBAL_SECRET }}")
-				assert.Contains(t, ingestStep, "GH_AW_PROTECTED_SESSION_CAPTURE: 1")
+				assert.Contains(t, ingestStep, `GH_AW_PROTECTED_SESSION_CAPTURE: "1"`)
 				for _, step := range []string{ingestStep, fallbackStep, uploadStep} {
 					assert.Contains(t, step, "steps.parse_agent_logs.outcome == 'success'")
 				}

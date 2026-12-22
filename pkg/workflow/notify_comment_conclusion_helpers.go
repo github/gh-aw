@@ -64,7 +64,7 @@ func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *Wor
 	var setup setupResult
 	var steps []string
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
+	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
 		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Notify comment job doesn't need project support
@@ -127,7 +127,7 @@ func (c *compilation) buildConclusionSetupSteps(engines engineBinding, data *Wor
 	return preparedJobSteps{steps: append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...), setup: setup.requirements}
 }
 
-func (c *compilerInputs) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
+func (c *compilation) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
 	condition := fmt.Sprintf("always() && needs.%[1]s.result == 'success' && needs.%[1]s.outputs.produced == 'true'", structuralDiffsJobName)
 	steps := []string{
 		"      - name: Prepare isolated structural diff download\n",
@@ -217,7 +217,7 @@ func serializeConclusionMessagesJSON(data *WorkflowData) string {
 }
 
 // buildAgentFailureCoreVars builds the core environment for the agent failure handler.
-func (c *compilerInputs) buildAgentFailureCoreVars(in outputJobInputs, data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
+func (c *compilation) buildAgentFailureCoreVars(in outputJobInputs, data *WorkflowData, mainJobName string) ([]string, CodingAgentEngine, error) {
 	var envVars []string
 	envVars = append(envVars, buildWorkflowMetadataEnvVarsWithTrackerID(data.DisplayName, data.Source, data.TrackerID, buildLocalWorkflowSourceURL(in.markdownPath))...)
 	envVars = append(envVars, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
@@ -231,7 +231,7 @@ func (c *compilerInputs) buildAgentFailureCoreVars(in outputJobInputs, data *Wor
 	if data.SafeOutputs != nil && data.SafeOutputs.ReportFailureAsIssue != nil && data.SafeOutputs.ReportFailureAsIssue.String() == "false" {
 		expiresHours = 0
 	} else {
-		repoConfig, err := c.loadRepoConfig()
+		repoConfig, err := c.settings.loadRepoConfig()
 		if err != nil {
 			notifyCommentLog.Printf("Warning: failed to load repo config for action failure issue expiration (using default %d hours): %v. Check that %s exists and matches schema requirements", DefaultActionFailureIssueExpiresHours, err, RepoConfigFileName)
 		} else {
@@ -475,8 +475,8 @@ func (c *compilation) buildAgentFailureStep(in outputJobInputs, data *WorkflowDa
 	}), nil
 }
 
-func (c *compilerInputs) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
-	if c.trialMode || !c.shouldAddCheckoutStep(data) {
+func (c *compilation) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
+	if c.settings.trialMode || !c.shouldAddCheckoutStep(data) {
 		return false
 	}
 	override := data.Checkout.Merge().Default()
@@ -484,7 +484,7 @@ func (c *compilerInputs) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool 
 }
 
 // buildConclusionScriptEnvVars builds environment variables for the completion status script.
-func (c *compilerInputs) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) []string {
+func (c *compilation) buildConclusionScriptEnvVars(data *WorkflowData, mainJobName string, inputs conclusionCommentInputs) []string {
 	// Build environment variables for the conclusion script
 	var envVars []string
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_COMMENT_ID: ${{ needs.%s.outputs.comment_id }}\n", constants.ActivationJobName))
@@ -529,8 +529,8 @@ func (c *compilerInputs) buildConclusionScriptEnvVars(data *WorkflowData, mainJo
 	return envVars
 }
 
-func (c *compilerInputs) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []string {
-	staged := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged)
+func (c *compilation) buildConclusionSafeOutputPolicyEnvVars(data *WorkflowData) []string {
+	staged := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged)
 	if staged == nil {
 		staged = new("false")
 	}
@@ -712,7 +712,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 }
 
 // buildConclusionJobConcurrency builds workflow-specific concurrency config.
-func (c *compilerInputs) buildConclusionJobConcurrency(data *WorkflowData) string {
+func (c *compilation) buildConclusionJobConcurrency(data *WorkflowData) string {
 	// Build concurrency config for the conclusion job using the workflow ID.
 	// This prevents concurrent agents on the same workflow from interfering with each other.
 	if data.WorkflowID == "" {

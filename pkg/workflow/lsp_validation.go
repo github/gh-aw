@@ -12,7 +12,7 @@ import (
 
 var lspValidationLog = logger.New("workflow:lsp_validation")
 
-func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
+func (c *resolver) validateLSPSupport(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}

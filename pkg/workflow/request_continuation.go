@@ -40,7 +40,7 @@ func isQueueRoutedRequestContinuation(config *SafeOutputsConfig) bool {
 
 // validateRequestContinuationRoute checks the effective (imported) route against the
 // workflow's role and resolves the dispatch target. Advisory forms are unchanged.
-func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
+func (c *compilation) validateRequestContinuationRoute(data *WorkflowData, markdownPath string) error {
 	if data == nil || data.SafeOutputs == nil || data.SafeOutputs.RequestContinuation == nil {
 		return nil
 	}
@@ -62,7 +62,7 @@ func (c *compilerInputs) validateRequestContinuationRoute(data *WorkflowData, ma
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
-		file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.getSharedImportCache())
+		file, awContext, err := resolveRequestContinuationDispatchTarget(&c.settings.workflowReads, config.Workflow, markdownPath, c.settings.getSharedImportCache())
 		if err != nil {
 			return err
 		}
@@ -232,27 +232,28 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
-func (c *compilerInputs) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
-	c.workflowReads.recordPath(mdPath)
+func (c *compilation) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
+	c.settings.workflowReads.recordPath(mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
 		return "", err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.getSharedImportCache()))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.settings.getSharedImportCache()))
 	if err != nil || result == nil {
 		return "", err
 	}
-	resolver := c.inspectionResolver(mdPath, c.getSharedImportCache())
+	source := resolver{operation: c.settings, engineBinding: c.engines}
+	resolver := source.inspectionResolver(mdPath, c.settings.getSharedImportCache())
 	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {
-		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.getSharedImportCache(), mdPath, string(content))
+		imports, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, filepath.Dir(mdPath), c.settings.getSharedImportCache(), mdPath, string(content))
 		if err != nil {
 			return "", err
 		}
 		imported = append(imported, ExtractImportedSafeOutputs(imports.Frontmatters)...)
 	}
-	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.getSharedImportCache())
+	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.settings.getSharedImportCache())
 	if err != nil {
 		return "", err
 	}
@@ -283,7 +284,7 @@ func continuationEvidenceExpression() string {
 // generateContinuationEvidenceStep hashes the final agent_output.json bytes right before
 // the agent output uploads, under the same redaction, envelope and protected-session
 // guards, so a later publisher can only route the attempt that produced the request.
-func (c *compilerInputs) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
+func (c *compilation) generateContinuationEvidenceStep(yaml *strings.Builder, data *WorkflowData, protectedSessionCapture bool) {
 	if data.SafeOutputs == nil || !safeoutputs.IsRoutedRequestContinuation(data.SafeOutputs) {
 		return
 	}
@@ -311,7 +312,7 @@ func (c *compilerInputs) generateContinuationEvidenceStep(yaml *strings.Builder,
 
 // workQueueContinuationFinishEnv passes the manager's accepted-request receipts, the
 // bound evidence and the compiled route policy to the worker finalizer.
-func (c *compilerInputs) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
+func (c *compilation) workQueueContinuationFinishEnv(engines engineBinding, data *WorkflowData) []string {
 	config := data.SafeOutputs.RequestContinuation
 	env := []string{
 		"          GH_AW_WORK_QUEUE_CONTINUATIONS: ${{ steps.process_safe_outputs.outputs.work_queue_continuations }}\n",

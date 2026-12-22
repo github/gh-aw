@@ -90,7 +90,7 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	conclusion, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
 	data.SafeOutputs.UploadAssets = &UploadAssetsConfig{}
-	output, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), data, string(constants.AgentJobName), false)
+	output, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.settings.markdownPath), data, string(constants.AgentJobName), false)
 	data.SafeOutputs.UploadAssets = nil
 	require.NoError(t, err)
 

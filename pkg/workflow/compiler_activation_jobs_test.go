@@ -28,7 +28,7 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with permission check")
 	require.NotNil(t, job)
 
@@ -54,7 +54,7 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 		Triggers:    TriggerSummary{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed without permission check")
 	require.NotNil(t, job)
 
@@ -76,7 +76,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with stop-time")
 	require.NotNil(t, job)
 
@@ -132,7 +132,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
-			preJob, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+			preJob, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 			require.NoError(t, err)
 			require.NotNil(t, preJob)
 			preStepsStr := strings.Join(preJob.stepFragments(), "\n")
@@ -188,7 +188,7 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 	require.NoError(t, err, "buildPreActivationJob should succeed with custom fields")
 	require.NotNil(t, job)
 
@@ -591,7 +591,7 @@ func TestExtractPreActivationCustomFields_NoCustomJob(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.extractPreActivationCustomFields(jobs)
+	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
 	require.NoError(t, err)
 	assert.Empty(t, steps, "Should have no custom steps")
 	assert.Empty(t, outputs, "Should have no custom outputs")
@@ -615,7 +615,7 @@ func TestExtractPreActivationCustomFields_WithCustomFields(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.extractPreActivationCustomFields(jobs)
+	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
 	require.NoError(t, err)
 	assert.NotEmpty(t, steps, "Should have custom steps")
 	assert.NotEmpty(t, outputs, "Should have custom outputs")
@@ -640,7 +640,7 @@ func TestExtractPreActivationCustomFields_InvalidSteps(t *testing.T) {
 		},
 	}
 
-	steps, outputs, err := compiler.extractPreActivationCustomFields(jobs)
+	steps, outputs, err := compiler.standaloneSteps().extractPreActivationCustomFields(jobs)
 	require.Error(t, err, "Should return error for invalid steps format")
 	require.ErrorContains(t, err, "must be an array", "Error should mention array requirement")
 	assert.Empty(t, steps, "Should have no steps with invalid format")
@@ -663,7 +663,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, true)
 	require.NoError(t, err, "buildPreActivationJob should succeed with all features")
 	require.NotNil(t, job)
 

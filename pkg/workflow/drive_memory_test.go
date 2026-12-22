@@ -129,7 +129,7 @@ func TestDriveMemoryPathsRejectUnsafeIDs(t *testing.T) {
 func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.batchMode = true
-	compiler.emitExperimentalFeatureWarnings(&WorkflowData{
+	compiler.standaloneSteps().emitExperimentalFeatureWarnings(&WorkflowData{
 		Tools: &ToolsConfig{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},
 	})
 
@@ -338,11 +338,11 @@ func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 		},
 	}
 
-	steps := strings.Join(compiler.generateDriveMemoryRestoreLines(data), "")
+	steps := strings.Join(compiler.standaloneSteps().generateDriveMemoryRestoreLines(data), "")
 	assert.Contains(t, steps, "GH_AW_MIN_INTEGRITY: approved")
 
 	var preActivation strings.Builder
-	compiler.generatePreActivationDriveMemoryRestoreSteps(&preActivation, data)
+	compiler.standaloneSteps().generatePreActivationDriveMemoryRestoreSteps(&preActivation, data)
 	assert.Contains(t, preActivation.String(), "GH_AW_MIN_INTEGRITY: approved")
 }
 

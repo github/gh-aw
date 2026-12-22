@@ -33,32 +33,15 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		configuredModelValidator: c.configuredModelValidator,
-		compilerInputs: compilerInputs{
-			buildSettings: c.buildSettings,
-			engineBinding: c.newEngineBinding(),
-			worker:        out, report: diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
-			compilerBuild: c.compilerBuild, defaultGHHost: c.defaultGHHost,
-			stringInput: c.stringInput, verbose: c.verbose, quiet: c.quiet, batchMode: c.batchMode,
-			engineOverride: c.engineOverride, customOutput: c.customOutput,
-			skipValidation: c.skipValidation, lint: c.lint, noEmit: c.noEmit, readOnly: c.readOnly,
-			verifyAuthorization: c.verifyAuthorization, failFast: c.failFast,
-			allowActionRefs: c.allowActionRefs, approve: c.approve,
-			refreshStopTime: c.refreshStopTime, forceRefreshActionPins: c.forceRefreshActionPins,
-			actionMode: c.actionMode, actionTag: c.actionTag, actionsRepo: c.actionsRepo,
-			skipHeader: c.skipHeader, noLogo: c.noLogo, inlinePrompt: c.inlinePrompt, splitSet: c.splitSet,
-			requireDocker: c.requireDocker, requireSelfHosted: c.requireSelfHosted,
+		worker: out, resolver: resolver{engineBinding: c.newEngineBinding(), operation: operation{
+			buildSettings:    c.buildSettings,
+			compilerServices: c.compilerServices,
 
-			gitRoot: c.gitRoot, repositorySlug: c.repositorySlug, repositorySlugLocked: c.repositorySlugLocked,
-			repoConfig: c.repoConfig, repoConfigErr: c.repoConfigErr, repoConfigLoaded: c.repoConfigLoaded,
-			repositoryPins: c.repositoryPins, ghesCompatFromCLI: c.ghesCompatFromCLI,
-			ghesCompatConfigured: c.ghesCompatConfigured,
-
-			actionCache: c.actionCache, actionResolver: c.actionResolver, actionCacheCleared: c.actionCacheCleared,
-			actionAdvisories: c.actionAdvisories, ownerTypeCache: c.ownerTypeCache,
-			engineReleaseCache: c.engineReleaseCache, engineReleaseClient: c.engineReleaseClient,
-			engineReleaseNow: c.engineReleaseNow,
-		},
+			stringInput:    c.stringInput,
+			repositorySlug: c.repositorySlug,
+			report:         diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
+			pinWarning:     out.emitPinWarning,
+		}},
 	}
 	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)
@@ -130,10 +113,12 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 
 // Keep diagnostics in order relative to release warnings, whose attribution,
 // diagnostic and count are decided together on the parent.
-func (c *compilerInputs) recordDiagnostic(d CompilerDiagnostic) {
-	if c.worker != nil {
-		c.worker.enqueue(func(parent *Compiler) {
-			parent.recordDiagnostic(d)
+func (c *operation) recordDiagnostic(d CompilerDiagnostic) {
+	if c.report.Defer != nil {
+		c.report.Defer(func(parent *diagnostics.Reporter) error {
+			report := parent.Totals()
+			report.Diagnostics = append(report.Diagnostics, d)
+			return nil
 		})
 		return
 	}
@@ -209,7 +194,7 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		}
 	}
 	if out.postLint != nil {
-		out.postLint.publish(&c.compilerInputs)
+		out.postLint.publish(&c.operation)
 	}
 	if out.lockFile == "" {
 		return false, nil

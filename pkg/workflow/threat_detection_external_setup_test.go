@@ -60,7 +60,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	engines := c.newEngineBinding()
+	engines := c.engines
 	engines.engineCatalog.Register(def)
 	require.NoError(t, engines.engineRegistry.Register(engine))
 	td := &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: id}, Model: "copilot/gpt-5.2"}

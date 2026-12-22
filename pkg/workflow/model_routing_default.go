@@ -186,7 +186,7 @@ func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineS
 
 // applyDefaultModelRouting applies the implicit cost/auto routing default to
 // an eligible workflow. Ineligible or uncertain workflows are left unchanged.
-func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
+func (c *resolver) applyDefaultModelRouting(ctx *workflowBuildContext) {
 	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil || ctx.engineSetup.modelChoiceDeclared {
 		return
 	}
@@ -209,7 +209,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 // received the implicit routing default. It runs once per compiled workflow from
 // the compilation path, so parse-only callers (such as dry-run baselines) stay
 // silent. Batch compilation counts workflows for one aggregated notice instead.
-func (c *compilerInputs) reportDefaultModelRouting(engineID, markdownPath string) {
+func (c *operation) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.batchMode {
 		c.report.DefaultRoutingCount++
 		return
@@ -417,7 +417,7 @@ func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) str
 // tentatively routed workflow; any failure or routed warning makes it
 // ineligible. formatErr formats the first validation error, defaulting to
 // error.Error when nil.
-func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
+func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.Engine.ID
 	validators := []func() error{
 		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },

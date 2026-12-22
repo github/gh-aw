@@ -31,7 +31,7 @@ func TestAddCommentGitHubTokenInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps, "steps should not be empty")
 	stepsContent := strings.Join(steps, "")
@@ -69,7 +69,7 @@ func TestCreateIssueGitHubTokenInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -100,7 +100,7 @@ func TestCreateDiscussionGitHubTokenInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -131,7 +131,7 @@ func TestCreateCodeScanningAlertCrossRepoInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -173,7 +173,7 @@ func TestUpdateIssueGitHubTokenInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -211,7 +211,7 @@ func TestMergePullRequestCrossRepoInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -247,7 +247,7 @@ func TestPushToPullRequestBranchCrossRepoInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -283,7 +283,7 @@ func TestDispatchWorkflowCrossRepoInHandlerConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	require.NotEmpty(t, steps)
 	handlerConfig := extractHandlerConfig(t, strings.Join(steps, ""))
@@ -313,7 +313,7 @@ func TestWorkflowCallDispatchRepoFallsBackWhenActivationOutputMissing(t *testing
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, data)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, data)
 	config := extractHandlerConfig(t, strings.Join(steps, ""))
 	assert.Equal(t, "${{ needs.activation.outputs.target_repo || github.repository }}",
 		config["dispatch_workflow"]["target-repo"])

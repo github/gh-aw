@@ -111,7 +111,7 @@ Test workflow to verify audit file is in artifact paths.
 func TestPreAgentAuditStepCallsShellScript(t *testing.T) {
 	var sb strings.Builder
 	compiler := NewCompiler()
-	compiler.generatePreAgentAuditStep(&sb)
+	compiler.standaloneSteps().generatePreAgentAuditStep(&sb)
 	stepYAML := sb.String()
 
 	assert.Contains(t, stepYAML, "audit_pre_agent_workspace.sh",
@@ -123,7 +123,7 @@ func TestPreAgentAuditStepCallsShellScript(t *testing.T) {
 func TestPreAgentAuditStepNoInlineInterpolation(t *testing.T) {
 	var sb strings.Builder
 	compiler := NewCompiler()
-	compiler.generatePreAgentAuditStep(&sb)
+	compiler.standaloneSteps().generatePreAgentAuditStep(&sb)
 	stepYAML := sb.String()
 
 	// The step must be a simple script invocation with no hardcoded paths or

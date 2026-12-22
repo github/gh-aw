@@ -57,7 +57,7 @@ func TestAuthorizationCoverageSetupPreservesStagedReport(t *testing.T) {
 				return
 			}
 			require.Equal(t, `"report"`, job.Env["GH_AW_WORKFLOW_ID"])
-			setup := authorizationExecutorSteps(t, compiler.buildSafeOutputsSetupSteps(compiler.engineBinding, data).steps)
+			setup := authorizationExecutorSteps(t, compiler.buildSafeOutputsSetupSteps(compiler.engines, data).steps)
 			require.NotEmpty(t, setup)
 			require.Equal(t, setup, steps[:len(setup)])
 			require.LessOrEqual(t, len(setup), download)
@@ -73,7 +73,7 @@ func TestAuthorizationGateInitializesSharedGlobals(t *testing.T) {
 	config := authorizationTestConfig(t, map[string]any{
 		"create-issue": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 	})
-	steps, err := NewCompiler().buildAuthorizationGateStep(
+	steps, err := NewCompiler().standaloneSteps().buildAuthorizationGateStep(
 		&WorkflowData{SafeOutputs: config}, "create_issue", "job", nil, nil, authorizationGateOptions{},
 	)
 	require.NoError(t, err)

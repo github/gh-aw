@@ -17,7 +17,7 @@ func TestUploadCodeCoverageNoExperimentalWarning(t *testing.T) {
 
 	c := NewCompiler()
 	var buf bytes.Buffer
-	c.emitExperimentalFeatureWarningsTo(data, &buf)
+	c.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &buf)
 
 	unexpectedMessage := "Using experimental feature: upload-code-coverage"
 	if strings.Contains(buf.String(), unexpectedMessage) {
@@ -40,7 +40,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 		},
 	}
 
-	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 		},
 	}
 
-	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 		},
 	}
 
-	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	_, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	_, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.settings.markdownPath), data, "agent")
 	if err == nil {
 		t.Fatal("Expected error when upload-code-coverage configuration is missing")
 	}

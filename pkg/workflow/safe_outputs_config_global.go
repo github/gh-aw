@@ -14,7 +14,7 @@ import (
 // keeping extractSafeOutputsConfig focused on routing handler-specific configuration.
 //
 //nolint:largefunc // Legacy global configuration extraction is intentionally centralized.
-func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *SafeOutputsConfig) {
+func (c *resolver) extractGlobalConfigFields(outputMap map[string]any, config *SafeOutputsConfig) {
 	config.TokenBroker = toolconfig.SectionTokenBrokerEnabled(outputMap)
 	// Handle steering issue mode.
 	if steer, exists := outputMap["steer"]; exists {

@@ -55,7 +55,7 @@ var engineValidationLog = logger.New("workflow:engine_validation")
 // validateEngineVersion warns when the workflow explicitly pins the engine CLI
 // to "latest". Unpinned "latest" versions change unpredictably and undermine
 // supply chain security guarantees.
-func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
+func (c *resolver) validateEngineVersion(workflowData *WorkflowData) error {
 	if err := c.validatePiEngineConfig(workflowData); err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func validateEngineFeatures(config *EngineConfig) error {
 
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.
 // The value must be a valid Go duration string of at least 5m (no upper bound).
-func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
+func (c *resolver) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPSessionTimeout == "" {
 		return nil
 	}
@@ -143,7 +143,7 @@ func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) e
 
 // validateEngineMCPToolTimeout validates optional engine.mcp.tool-timeout configuration.
 // The value must be a valid Go duration string between 10s and 600s inclusive.
-func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) error {
+func (c *resolver) validateEngineMCPToolTimeout(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.Engine == nil || workflowData.Engine.MCPToolTimeout == "" {
 		return nil
 	}
@@ -168,7 +168,7 @@ func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) erro
 }
 
 // validateSingleEngineSpecification validates that only one engine field exists across all files
-func (c *Compiler) validateSingleEngineSpecification(mainEngineSetting string, includedEnginesJSON []string) (string, error) { //nolint:largefunc // Preserve existing engine-import validation and error precedence.
+func (c *resolver) validateSingleEngineSpecification(mainEngineSetting string, includedEnginesJSON []string) (string, error) { //nolint:largefunc // Preserve existing engine-import validation and error precedence.
 	var allEngines []string
 	// firstIncludedRealEngine holds the raw JSON of the first non-model-only engine spec
 	// from included files. It is used below to extract the engine ID when the single

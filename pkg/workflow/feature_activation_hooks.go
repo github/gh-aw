@@ -10,7 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *Compiler) resolveActivationHooks(
+func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 ) error {
@@ -32,7 +32,7 @@ func (c *Compiler) resolveActivationHooks(
 	return nil
 }
 
-func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
+func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
 	anySteps := make([]any, len(steps))
 	for i, s := range steps {
 		if err := validateSequentialStep(s); err != nil {
@@ -133,14 +133,14 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 	return steps, driveAccess
 }
 
-func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
-func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -152,7 +152,7 @@ func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *s
 	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
-func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
+func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
 	hookSteps := data.Triggers.ActivationHooks.Steps
 	if len(hookSteps) == 0 {
 		return steps, nil, nil

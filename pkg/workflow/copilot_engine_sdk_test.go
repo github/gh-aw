@@ -12,11 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
-func containsEnvValue(stepContent, key, value string) bool {
-	return strings.Contains(stepContent, key+": "+value) ||
-		strings.Contains(stepContent, key+`: "`+value+`"`)
-}
-
 func TestCopilotSDKJavaInstallUsesMavenNotNpm(t *testing.T) {
 	spec := getInlineCopilotSDKInstallSpec("java")
 	step := strings.Join(specToInstallStep(spec), "\n")

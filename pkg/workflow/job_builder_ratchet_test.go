@@ -56,7 +56,7 @@ func takesCompiler(fields *ast.FieldList) bool {
 		for node := range ast.Preorder(field.Type) {
 			if id, ok := node.(*ast.Ident); ok {
 				switch id.Name {
-				case "Compiler", "compilerInputs", "compilation":
+				case "Compiler", "operation", "compilation":
 					return true
 				}
 			}

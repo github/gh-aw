@@ -134,7 +134,7 @@ Make a change.
 				Env:      WorkflowEnv{YAML: tc.env},
 				Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: tc.token}}},
 			}
-			_, err := NewCompiler().detectionCheckouts(data)
+			_, err := NewCompiler().standaloneSteps().detectionCheckouts(data)
 			if tc.valid {
 				require.NoError(t, err)
 			} else {
@@ -249,7 +249,7 @@ func TestDetectionCheckoutAuthMergeAndRuntimeSelection(t *testing.T) {
 			first, second = second, first
 		}
 		data := &WorkflowData{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{first, second}}}
-		entries, err := NewCompiler().detectionCheckouts(data)
+		entries, err := NewCompiler().standaloneSteps().detectionCheckouts(data)
 		require.NoError(t, err)
 		require.Len(t, entries, 1)
 		if firstApp {

@@ -62,12 +62,12 @@ func (c *Compiler) validateEnvSecrets(frontmatter map[string]any) error {
 	return c.validateEnvSecretsWithModels(frontmatter, BuiltinModelAliases())
 }
 
-func (c *Compiler) validateEarlyEnvSecrets(frontmatter map[string]any) error {
+func (c *resolver) validateEarlyEnvSecrets(frontmatter map[string]any) error {
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine)
+	return engineResolution{c, c.engineBinding}.validateEarlyEnvSecretsForEngine(c.effectiveStrictMode(), frontmatter, mainEngine)
 }
 
-func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
+func (c engineResolution) validateEarlyEnvSecretsForEngine(strict bool, frontmatter map[string]any, mainEngine engineconfig.Declaration) error {
 	if frontmatterDeclaresImports(frontmatter) {
 		// Validate the full top-level env after imported values have been merged.
 		return nil
@@ -75,24 +75,24 @@ func (c engineResolution) validateEarlyEnvSecretsForEngine(frontmatter map[strin
 	if mainEngine.Config != nil && len(mainEngine.Config.FallbackModels) > 0 {
 		strictModeValidationLog.Printf("Fallback models configured (%d); deferring engine.env secret validation until imports are merged", len(mainEngine.Config.FallbackModels))
 		// Provider aliases are not available until imports have been merged.
-		return c.validateEnvSecretsSection(frontmatter, "env", nil)
+		return c.validateEnvSecretsSection(strict, frontmatter, "env", nil)
 	}
-	if err := c.validateEnvSecretsSection(frontmatter, "env", nil); err != nil {
+	if err := c.validateEnvSecretsSection(strict, frontmatter, "env", nil); err != nil {
 		return err
 	}
-	return c.validateEngineEnvSecrets(mainEngine, BuiltinModelAliases())
+	return c.validateEngineEnvSecrets(strict, mainEngine, BuiltinModelAliases())
 }
 
-func (c *Compiler) validateEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
+func (c *resolver) validateEnvSecretsWithModels(frontmatter map[string]any, models map[string][]string) error {
 	// Check top-level env section (no allowed overrides here)
-	if err := c.validateEnvSecretsSection(frontmatter, "env", nil); err != nil {
+	if err := c.validateEnvSecretsSection(c.effectiveStrictMode(), frontmatter, "env", nil); err != nil {
 		return err
 	}
 	mainEngine := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
-	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(mainEngine, models)
+	return engineResolution{c, c.engineBinding}.validateEngineEnvSecrets(c.effectiveStrictMode(), mainEngine, models)
 }
 
-func (c engineResolution) validateEngineEnvSecrets(mainEngine engineconfig.Declaration, models map[string][]string) error {
+func (c engineResolution) validateEngineEnvSecrets(strict bool, mainEngine engineconfig.Declaration, models map[string][]string) error {
 	if len(mainEngine.AuthoredEnv) == 0 {
 		return nil
 	}
@@ -118,15 +118,15 @@ func (c engineResolution) validateEngineEnvSecrets(mainEngine engineconfig.Decla
 			allowedEnvVarKeys[name] = struct{}{}
 		}
 	}
-	return c.validateEnvSecretsMap(mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
+	return c.validateEnvSecretsMap(strict, mainEngine.AuthoredEnv, "engine.env", allowedEnvVarKeys)
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	c.Compiler = c.forValidation(c.workflowStrict(ctx.workflowData))
+	strict := c.workflowStrict(ctx.workflowData)
 	cfg := ctx.workflowData.Engine
 	if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 		// Top-level env was already checked before imports were merged.
-		if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
+		if err := c.validateEngineEnvSecrets(strict, ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
 			return err
 		}
 	}
@@ -135,7 +135,7 @@ func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildCon
 		if err != nil {
 			return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 		}
-		if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+		if strict && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
 			return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
 		}
 	}
@@ -180,7 +180,7 @@ func (c engineBinding) getEngineBaseEnvVarKeys(engineID string) map[string]struc
 // sectionName is used in log and error messages (e.g. "env" or "engine.env").
 // allowedEnvVarKeys is an optional set of env var key names whose secret values are
 // permitted (used for engine.env to allow overriding engine env vars).
-func (c *Compiler) validateEnvSecretsSection(config map[string]any, sectionName string, allowedEnvVarKeys map[string]struct {
+func (c *resolver) validateEnvSecretsSection(strict bool, config map[string]any, sectionName string, allowedEnvVarKeys map[string]struct {
 }) error {
 	envValue, exists := config["env"]
 	if !exists {
@@ -202,10 +202,10 @@ func (c *Compiler) validateEnvSecretsSection(config map[string]any, sectionName 
 			envStrings[key] = strValue
 		}
 	}
-	return c.validateEnvSecretsMap(envStrings, sectionName, allowedEnvVarKeys)
+	return c.validateEnvSecretsMap(strict, envStrings, sectionName, allowedEnvVarKeys)
 }
 
-func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
+func (c *resolver) validateEnvSecretsMap(strict bool, envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
 }) error {
 	filtered := make(map[string]string, len(envStrings))
 	for key, value := range envStrings {
@@ -228,7 +228,7 @@ func (c *Compiler) validateEnvSecretsMap(envStrings map[string]string, sectionNa
 	strictModeValidationLog.Printf("Found %d credential expression(s) in %s section: %v", len(secretRefs), sectionName, secretRefs)
 
 	// In strict mode, this is an error
-	if c.effectiveStrictMode() {
+	if strict {
 		if sectionName == "engine.env" {
 			// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
 			// (requires AWF v0.25.3+), so they are not leaked, but strict mode still requires

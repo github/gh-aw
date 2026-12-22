@@ -83,7 +83,7 @@ engine:
 	require.Greater(t, strings.Count(byok, "GH_AW_INFO_GENAI_ENDPOINT"), 1, "setup steps should carry the endpoint for job spans")
 
 	expression := compile(t, "  env:\n    COPILOT_PROVIDER_BASE_URL: ${{ vars.GATEWAY_URL }}\n")
-	assert.Contains(t, expression, `GH_AW_INFO_GENAI_ENDPOINT: "${{ vars.GATEWAY_URL }}"`)
+	assert.Contains(t, expression, `GH_AW_INFO_GENAI_ENDPOINT: ${{ vars.GATEWAY_URL }}`)
 
 	github := compile(t, "")
 	assert.NotContains(t, github, "GH_AW_INFO_GENAI_PROVIDER")

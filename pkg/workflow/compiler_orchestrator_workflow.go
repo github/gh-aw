@@ -47,7 +47,6 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 
 func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 	resolver := c.workflowResolver(file)
-	resolver.split = c.split || file.inheritedSplit
 	defer c.acceptResolution(resolver)
 
 	data, err := c.parseWorkflowFile(resolver)
@@ -58,45 +57,42 @@ func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 	return data, err
 }
 
-func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
+func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 	c.configureGHESCompatibility()
-	cache := c.getSharedImportCache()
-	cache.SetContext(file.ctx)
-	c.importRequestBound = true
-
-	r := c.sourceResolver(file)
-	r.configuredModelValidator = c.configuredModelValidator
-	r.report.Batch = diagnostics.NewBatch()
+	r := c.newResolver(file, c.getSharedImportCache())
+	c.activeImports = r.importCache
+	r.report.ActionPinWarnings = c.report.ActionPinWarnings
+	r.report.Defer = c.report.Defer
+	r.pinWarning = c.pinWarning
 	r.report.TipsShown = c.report.TipsShown
-	if r.worker != nil && file.path != "" {
+	if c.worker != nil && file.path != "" {
 		r.workflowReads.recordPath(file.path)
 	}
 	return r
 }
 
-// Snapshot after the caller has configured the import cache. Its include
-// observer and verification root belong to the request, not the direct reads.
-func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
-	r := &Compiler{compilerInputs: *c}
-	r.ctx, r.markdownPath = file.ctx, file.path
-	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
-	r.workflowReads = workflowReadRecorder{}
-	r.federatedMintPin = ""
-	r.priorManifests, r.report.PermissionWarningShown, r.allowedDomainsCache = nil, nil, nil
+func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
+	settings := c.buildSettings
+	settings.split = settings.split || file.inheritedSplit
+	r := &resolver{engineBinding: c.engineBinding, operation: operation{
+		buildSettings: settings, compilerServices: c.compilerServices,
+		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
+		workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
+		importCache: cache.WithContext(file.ctx),
+		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
+	}}
+	r.importCache.SetDiagnosticSink(r.report.Notice)
 	return r
 }
 
 // Failed parses contribute notices and reads too.
-func (c *Compiler) acceptResolution(r *Compiler) {
-	c.importRequestBound = false
-	c.importCache.SetContext(c.ctx)
+func (c *Compiler) acceptResolution(r *resolver) {
 	c.report.AddFileContribution(r.report.FileContribution)
 	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
-	c.workflowReads = r.workflowReads
-	c.collectWorkflowReads()
+	c.finishOperation(&r.operation)
 }
 
-func (c *Compiler) parseWorkflowFile(resolver *Compiler) (*WorkflowData, error) {
+func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) {
 	markdownPath := resolver.markdownPath
 	orchestratorWorkflowLog.Printf("Starting workflow file parsing: %s", markdownPath)
 
@@ -147,7 +143,7 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 }
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
-func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
+func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
 	// After schema validation, expand normalized connectors into native MCP
 	// servers, safe outputs, and engine config before downstream consumers run.
 	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
@@ -250,7 +246,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	return nil
 }
 
-func (c *Compiler) formatEngineSetupError(ctx *workflowBuildContext, err error) error {
+func (c *resolver) formatEngineSetupError(ctx *workflowBuildContext, err error) error {
 	if isFormattedCompilerError(err) {
 		return err
 	}
@@ -262,14 +258,14 @@ func (c *Compiler) formatEngineSetupError(ctx *workflowBuildContext, err error) 
 	return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 }
 
-func (c *Compiler) formatToolsProcessingError(cleanPath string, err error) error {
+func (c *resolver) formatToolsProcessingError(cleanPath string, err error) error {
 	if isFormattedCompilerError(err) {
 		return err
 	}
 	return formatCompilerError(cleanPath, "error", err.Error(), err)
 }
 
-func (c *Compiler) formatWorkflowSettingsError(ctx *workflowBuildContext, err error) error {
+func (c *resolver) formatWorkflowSettingsError(ctx *workflowBuildContext, err error) error {
 	var fcErr *frontmatterConfigError
 	if errors.As(err, &fcErr) {
 		return formatFrontmatterConfigError(ctx, fcErr)
@@ -304,7 +300,7 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 }
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
-func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error {
+func (c *resolver) validateWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err := c.validateWorkflowModelAliasMap(ctx); err != nil {
 		return err
 	}
@@ -331,7 +327,7 @@ func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Co
 	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
 }
 
-func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
+func (c *resolver) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
 	var engineModel string
 	if ctx.workflowData.Engine != nil {
 		engineModel = ctx.workflowData.Model
@@ -373,7 +369,7 @@ func (c engineResolution) validateWorkflowEngineSettings(cleanPath string, workf
 	return nil
 }
 
-func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext) error {
+func (c *resolver) validateWorkflowToolConfigurations(ctx *workflowBuildContext) error {
 	if ctx.workflowData.Prompt.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
@@ -405,7 +401,7 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 }
 
 // populateWorkflowBuildContext merges imported configuration and finalizes workflow data.
-func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
+func (c *resolver) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -504,7 +500,7 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 	return ok && strings.TrimSpace(groupString) != ""
 }
 
-func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
+func (c *resolver) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
 	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.Frontmatters); err != nil {
 		return fmt.Errorf("failed to merge cache from imports: %w", err)
 	}
@@ -528,7 +524,7 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 	return nil
 }
 
-func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
+func (c *resolver) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
 	topEnv := ExtractMapField(frontmatter, "env")
 	var frontmatters []parser.ImportedFrontmatter
 	if importsResult != nil {
@@ -543,7 +539,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return wrapConditionValidationError(err)
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.forValidation(c.workflowStrict(workflowData)).validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil); err != nil {
+		if err := c.validateEnvSecretsSection(c.workflowStrict(workflowData), map[string]any{"env": mergedEnvMap}, "env", nil); err != nil {
 			return err
 		}
 	}
@@ -569,7 +565,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 }
 
 // extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
-func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
+func (c *resolver) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
 	frontmatter map[string]any,
 	tools map[string]any,
 	markdownDir string,
@@ -732,7 +728,7 @@ func ensureOnMap(frontmatter map[string]any) map[string]any {
 }
 
 // processOnSectionAndFilters processes the on section configuration and applies various filters
-func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing orchestration phase remains centralized; unrelated to SDK tool catalog changes.
+func (c *resolver) processOnSectionAndFilters( //nolint:largefunc // Existing orchestration phase remains centralized; unrelated to SDK tool catalog changes.
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	cleanPath string,
