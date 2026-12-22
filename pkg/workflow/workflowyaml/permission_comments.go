@@ -16,12 +16,13 @@ type permissionCommentSource struct {
 }
 
 func permissionCommentEntry(node *yaml.Node, name string) permissionCommentSource {
-	if node == nil {
-		return permissionCommentSource{}
-	}
-	if node.Kind == yaml.AliasNode {
+	if node != nil && node.Kind == yaml.AliasNode {
 		node = node.Alias
 	}
+	return mappingEntry(node, name)
+}
+
+func mappingEntry(node *yaml.Node, name string) permissionCommentSource {
 	if node == nil || node.Kind != yaml.MappingNode {
 		return permissionCommentSource{}
 	}
@@ -236,9 +237,12 @@ func DocumentPermissionComments(content, frontmatter string) (string, error) {
 	return edits.render(), nil
 }
 
+// MappingValue looks up a physical mapping entry without following aliases.
+// Source edits must visit the anchor only once, not again for each alias.
 func MappingValue(node *yaml.Node, name string) *yaml.Node {
-	return permissionCommentEntry(node, name).value
+	return mappingEntry(node, name).value
 }
+
 func HasPermissionComment(key, value *yaml.Node) bool {
 	return hasPermissionScopeComment(permissionCommentSource{key: key, value: value})
 }

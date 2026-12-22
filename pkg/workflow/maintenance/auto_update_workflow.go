@@ -31,7 +31,6 @@ const autoUpdateWorkflowIdentifier = "agentic-auto-upgrade"
 
 // GenerateAutoUpdateWorkflowOptions configures an auto-update workflow generation run.
 type GenerateAutoUpdateWorkflowOptions struct {
-	Build workflowyaml.Build
 	// Context is used for action reference resolution in non-dev modes.
 	// When nil, context.Background() is used.
 	Context context.Context
@@ -80,7 +79,7 @@ type GenerateAutoUpdateWorkflowOptions struct {
 //
 // When disabled (or when maintenance is disabled), any existing agentic-auto-upgrade.yml
 // is deleted.
-func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { //nolint:largefunc // Generation keeps schedule resolution and emitted workflow inputs together.
+func GenerateAutoUpdateWorkflow(build workflowyaml.Build, opts GenerateAutoUpdateWorkflowOptions) error { //nolint:largefunc // Generation keeps schedule resolution and emitted workflow inputs together.
 	outputFile := filepath.Join(opts.WorkflowDir, AutoUpdateWorkflowFileName)
 
 	if !opts.Enabled {
@@ -97,7 +96,7 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 
 	actionMode := opts.ActionMode
 	if actionMode == "" {
-		actionMode = actionrefs.Detect(opts.Version, opts.Build.Release, os.Getenv)
+		actionMode = actionrefs.Detect(opts.Version, build.Release, os.Getenv)
 	}
 
 	var cronSchedule string
@@ -142,7 +141,7 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 		getCLICmdPrefix(actionMode),
 		opts.CustomCron != "",
 		opts.UpgradeOptions,
-		workflowyaml.IncludeLogo(opts.RepoConfig, opts.NoLogo), opts.Build,
+		workflowyaml.IncludeLogo(opts.RepoConfig, opts.NoLogo), build,
 	)
 	if pins.Err != nil {
 		return pins.Err

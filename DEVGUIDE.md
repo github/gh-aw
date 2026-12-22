@@ -1314,6 +1314,12 @@ activity report and auto-update generators. Pass it workflow summaries and
 repository settings. Neither the package nor its tests import the compiler
 or the assembled workflow model directly. Keep lock-file edits in the compiler.
 
+[Workflow YAML](pkg/workflow/workflowyaml) renders shared fragments and edits
+generated YAML. Keep settings parsing in `repoconfig`, action versions in
+`actionrefs` and job selection in the caller. The [app token package](pkg/workflow/apptoken)
+renders GitHub App token steps from supplied permissions and credentials.
+The caller decides when a token is needed and which permissions to grant.
+
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
 Put compiler compatibility tests in `pkg/workflow` instead. Features and their

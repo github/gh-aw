@@ -109,6 +109,5 @@ func FetchDefaultBranch(slug string) string {
 const AutoUpdateWorkflowFileName = maintenance.AutoUpdateWorkflowFileName
 
 func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error {
-	opts.Build = defaultCompilerBuild().headerBuild()
-	return maintenance.GenerateAutoUpdateWorkflow(opts)
+	return maintenance.GenerateAutoUpdateWorkflow(defaultCompilerBuild().headerBuild(), opts)
 }

@@ -180,7 +180,6 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 	workQueuePolicy := opts.WorkQueuePolicy
 
 	autoUpdate := GenerateAutoUpdateWorkflowOptions{
-		Build:          opts.Build,
 		RepoConfig:     repoConfig,
 		NoLogo:         opts.NoLogo,
 		PinWarnings:    pinWarnings,
@@ -202,7 +201,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 		if err := handleMaintenanceDisabled(workflowDataList, workflowDir); err != nil {
 			return true, err
 		}
-		return true, GenerateAutoUpdateWorkflow(autoUpdate)
+		return true, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 	}
 
 	// Determine the runs-on value to use for all maintenance jobs.
@@ -262,7 +261,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 			return true, err
 		}
 
-		return true, GenerateAutoUpdateWorkflow(autoUpdate)
+		return true, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 	}
 
 	if triggerReason == "" {
@@ -382,7 +381,7 @@ func Generate(ctx context.Context, opts Options) (skipped bool, err error) { //n
 		return false, err
 	}
 
-	return false, GenerateAutoUpdateWorkflow(autoUpdate)
+	return false, GenerateAutoUpdateWorkflow(opts.Build, autoUpdate)
 }
 
 // autoUpgradeCronFrom returns the custom cron expression from the repo config,

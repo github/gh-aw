@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/repoconfig"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ import (
 func TestGenerateAutoUpdateWorkflow_Enabled(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "owner/repo",
@@ -52,7 +53,7 @@ func TestGenerateAutoUpdateWorkflow_Enabled(t *testing.T) {
 func TestGenerateAutoUpdateWorkflow_Disabled(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     false,
 	})
@@ -66,7 +67,7 @@ func TestGenerateAutoUpdateWorkflow_Disabled(t *testing.T) {
 func TestGenerateAutoUpdateWorkflow_UpgradeOptions(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir:    dir,
 		Enabled:        true,
 		UpgradeOptions: []string{"--pre-releases"},
@@ -80,7 +81,7 @@ func TestGenerateAutoUpdateWorkflow_UpgradeOptions(t *testing.T) {
 
 func TestGenerateAutoUpdateWorkflow_IssueLabel(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoConfig:  &repoconfig.RepoConfig{IssueLabel: "area:agentic-workflows"},
@@ -97,7 +98,7 @@ func TestGenerateAutoUpdateWorkflow_DisabledDeletesExistingFile(t *testing.T) {
 	outputPath := filepath.Join(dir, AutoUpdateWorkflowFileName)
 	require.NoError(t, os.WriteFile(outputPath, []byte("old content"), 0o644))
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     false,
 	})
@@ -116,10 +117,10 @@ func TestGenerateAutoUpdateWorkflow_CronIsDeterministic(t *testing.T) {
 		Enabled:     true,
 		RepoSlug:    "myorg/myrepo",
 	}
-	require.NoError(t, GenerateAutoUpdateWorkflow(opts))
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, opts))
 
 	opts.WorkflowDir = dir2
-	require.NoError(t, GenerateAutoUpdateWorkflow(opts))
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, opts))
 
 	data1, err := os.ReadFile(filepath.Join(dir1, AutoUpdateWorkflowFileName))
 	require.NoError(t, err)
@@ -135,13 +136,13 @@ func TestGenerateAutoUpdateWorkflow_DifferentReposDifferentCron(t *testing.T) {
 
 	// Per-repo schedule scattering applies in all non-dev modes.
 	// Use actionrefs.ActionModeAction since that is what released binaries actually detect.
-	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir1,
 		Enabled:     true,
 		RepoSlug:    "org1/repo-alpha",
 		ActionMode:  actionrefs.ActionModeAction,
 	}))
-	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir2,
 		Enabled:     true,
 		RepoSlug:    "org2/repo-beta",
@@ -166,7 +167,7 @@ func TestGenerateAutoUpdateWorkflow_DifferentReposDifferentCron(t *testing.T) {
 func TestGenerateAutoUpdateWorkflow_NoRepoSlug(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "",
@@ -181,7 +182,7 @@ func TestGenerateAutoUpdateWorkflow_NoRepoSlug(t *testing.T) {
 func TestGenerateAutoUpdateWorkflow_CustomActionRefs(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir:     dir,
 		Enabled:         true,
 		RepoSlug:        "owner/repo",
@@ -199,7 +200,7 @@ func TestGenerateAutoUpdateWorkflow_CustomActionRefs(t *testing.T) {
 func TestGenerateAutoUpdateWorkflow_ReleaseModeUsesGhAwPrefix(t *testing.T) {
 	dir := t.TempDir()
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "owner/repo",
@@ -223,13 +224,13 @@ func TestGenerateAutoUpdateWorkflow_DevModeScheduleStable(t *testing.T) {
 	dir1 := t.TempDir()
 	dir2 := t.TempDir()
 
-	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir1,
 		Enabled:     true,
 		RepoSlug:    "github/gh-aw", // simulates --schedule-seed github/gh-aw
 		ActionMode:  actionrefs.ActionModeDev,
 	}))
-	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	require.NoError(t, GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir2,
 		Enabled:     true,
 		RepoSlug:    "", // simulates sandbox/CI where git remote detection yields empty slug
@@ -283,7 +284,7 @@ func TestGenerateAutoUpdateWorkflow_CustomCron(t *testing.T) {
 	dir := t.TempDir()
 	const customCron = "0 9 * * 1"
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "owner/repo",
@@ -304,7 +305,7 @@ func TestGenerateAutoUpdateWorkflow_CustomCronOverridesFuzzy(t *testing.T) {
 	dir := t.TempDir()
 	const customCron = "30 5 * * 1-5"
 
-	err := GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+	err := GenerateAutoUpdateWorkflow(workflowyaml.Build{}, GenerateAutoUpdateWorkflowOptions{
 		WorkflowDir: dir,
 		Enabled:     true,
 		RepoSlug:    "org/repo",
