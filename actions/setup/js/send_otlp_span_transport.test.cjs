@@ -22,7 +22,7 @@ beforeEach(() => {
   });
   vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
   append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
-  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  warn = vi.spyOn(global.core, "warning").mockImplementation(() => {});
   spawn = vi.spyOn(childProcess, "spawnSync");
 });
 

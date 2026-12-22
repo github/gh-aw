@@ -176,7 +176,7 @@ describe("OTLP delivery diagnostics across transports", () => {
     });
     append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
     write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
-    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warn = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     spawn = vi.spyOn(childProcess, "spawnSync");
   });
 

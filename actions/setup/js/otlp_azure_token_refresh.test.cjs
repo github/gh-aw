@@ -15,7 +15,7 @@ const client = "00000000-0000-0000-0000-000000000002";
 const endpoint = "https://example.region.ingest.monitor.azure.com/dataCollectionRules/dcr/streams/Microsoft-OTLP-Traces/otlp";
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const header = token => `Authorization=Bearer ${token}`;
-const coreMock = { setSecret: vi.fn() };
+const coreMock = { setSecret: vi.fn(), warning: vi.fn(), debug: vi.fn() };
 
 /** @param {number} expiresOnSeconds */
 function stubMetadata(expiresOnSeconds, token = "initial-token") {
@@ -56,7 +56,6 @@ describe("Azure Monitor OTLP token refresh", () => {
   beforeEach(() => {
     refresh.resetForTests();
     vi.stubGlobal("core", coreMock);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const key of [
       "HTTPS_PROXY",
       "https_proxy",
@@ -129,6 +128,9 @@ describe("Azure Monitor OTLP token refresh", () => {
     expect(Object.fromEntries(entraOptions.body)).toMatchObject({ client_id: client, client_assertion: "oidc-assertion", scope: "https://monitor.azure.com/.default" });
     expect(coreMock.setSecret).toHaveBeenCalledWith("oidc-assertion");
     expect(coreMock.setSecret).toHaveBeenCalledWith("fresh-token");
+    expect(coreMock.debug).toHaveBeenCalledWith("[otlp] refreshed Azure Monitor access token");
+    expect(coreMock.warning).not.toHaveBeenCalled();
+    expect(JSON.stringify(coreMock.debug.mock.calls)).not.toMatch(/initial-token|request-token|oidc-assertion|fresh-token/);
 
     // The refreshed token is cached for later exports in the same process.
     fetchMock.mockClear();
@@ -143,6 +145,7 @@ describe("Azure Monitor OTLP token refresh", () => {
     expect(results.map(r => r.headers)).toEqual([header("fresh-token"), header("fresh-token"), header("fresh-token")]);
     expect(callsTo(fetchMock, "https://token.actions.example/")).toHaveLength(1);
     expect(callsTo(fetchMock, "https://login.microsoftonline.com/")).toHaveLength(1);
+    expect(coreMock.debug).toHaveBeenCalledWith("[otlp] waiting for an in-flight Azure Monitor token refresh");
   });
 
   it("forces one refresh after a rejection and reuses it for exports holding the rejected token", async () => {
@@ -201,8 +204,8 @@ describe("Azure Monitor OTLP token refresh", () => {
     // Cooldown: a second export does not hammer the token endpoints.
     expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("initial-token"));
     expect(fetchMock.mock.calls.length).toBe(requests);
-    expect(console.warn).toHaveBeenCalledTimes(1);
-    const logged = vi.mocked(console.warn).mock.calls.flat().join("\n");
+    expect(coreMock.warning).toHaveBeenCalledTimes(1);
+    const logged = [...coreMock.warning.mock.calls, ...coreMock.debug.mock.calls].flat().join("\n");
     for (const secret of ["initial-token", "request-token", "oidc-assertion"]) expect(logged).not.toContain(secret);
   });
 

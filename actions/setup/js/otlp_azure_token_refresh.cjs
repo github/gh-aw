@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+require("./shim.cjs");
 
 /**
  * otlp_azure_token_refresh.cjs
@@ -115,7 +116,7 @@ function replaceBearerToken(rawHeaders, current, next) {
 function warnOnce(message) {
   if (state.warned) return;
   state.warned = true;
-  console.warn(`[otlp] ${message}; continuing with the current token`);
+  core.warning(`[otlp] ${message}; continuing with the current token`);
 }
 
 /**
@@ -195,7 +196,7 @@ async function refresh(metadata) {
     state.expiresOnMs = expiresOn * 1000;
     state.managed.add(sha256(accessToken));
     state.lastFailureMs = 0;
-    console.warn("[otlp] refreshed Azure Monitor access token");
+    core.debug("[otlp] refreshed Azure Monitor access token");
     return true;
   } catch (error) {
     state.lastFailureMs = Date.now();
@@ -211,8 +212,15 @@ async function refresh(metadata) {
  * @returns {Promise<boolean>}
  */
 function refreshSingleFlight(metadata) {
-  if (state.inflight) return state.inflight;
-  if (state.lastFailureMs && Date.now() - state.lastFailureMs < FAILURE_COOLDOWN_MS) return Promise.resolve(false);
+  if (state.inflight) {
+    core.debug("[otlp] waiting for an in-flight Azure Monitor token refresh");
+    return state.inflight;
+  }
+  if (state.lastFailureMs && Date.now() - state.lastFailureMs < FAILURE_COOLDOWN_MS) {
+    core.debug("[otlp] Azure Monitor token refresh is in cooldown");
+    return Promise.resolve(false);
+  }
+  core.debug("[otlp] refreshing Azure Monitor access token");
   state.inflight = refresh(metadata).finally(() => {
     state.inflight = null;
   });
@@ -248,6 +256,7 @@ async function resolveOTLPAuthorizationHeaders(rawHeaders, { forceRefresh = fals
     const stale = () => state.expiresOnMs > 0 && Date.now() >= state.expiresOnMs - REFRESH_SKEW_MS;
     // On 401, refresh unless a concurrent export already replaced the rejected token.
     const needsRefresh = forceRefresh ? state.token === current || stale() : stale();
+    if (needsRefresh) core.debug(forceRefresh ? "[otlp] refreshing after Azure Monitor authorization failure" : "[otlp] Azure Monitor access token is near expiry");
     if (needsRefresh) await refreshSingleFlight(metadata);
     const headers = state.token && state.token !== current ? replaceBearerToken(rawHeaders, current, state.token) : rawHeaders;
     return { headers, managed: true };

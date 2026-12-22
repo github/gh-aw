@@ -268,7 +268,7 @@ describe("protobuf OTLP transport", () => {
     vi.spyOn(fs, "mkdirSync").mockImplementation(() => {});
     vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
     vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(global.core, "warning").mockImplementation(() => {});
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
   });
 
@@ -322,14 +322,14 @@ describe("protobuf OTLP transport", () => {
     expect(options.headers["Content-Type"]).toBe(expected === "http/protobuf" ? "application/x-protobuf" : "application/json");
     expect(options.body).toEqual(expected === "http/protobuf" ? encodeOTLPLogsRequest(logsPayload()) : JSON.stringify(logsPayload()));
     expect(fs.appendFileSync).not.toHaveBeenCalled();
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(global.core.warning).not.toHaveBeenCalled();
   });
 
   it("ignores an unsupported logs protocol for traces", async () => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc");
     await sendOTLPSpan("https://collector.example.com", payload());
     expect(fetch.mock.calls[0][1].headers["Content-Type"]).toBe("application/json");
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(global.core.warning).not.toHaveBeenCalled();
   });
 
   it("reports an unsupported logs protocol without sending or falling back to traces", async () => {
@@ -337,7 +337,7 @@ describe("protobuf OTLP transport", () => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "http/json");
     await sendOTLPSpan("https://collector.example.com", logsPayload(), { signal: "logs", skipJSONL: true });
     expect(fetch).not.toHaveBeenCalled();
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("Unsupported OTLP logs protocol"));
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Unsupported OTLP logs protocol"));
   });
 
   it.each(["http/json", "http/protobuf"])("sends %s logs through the proxy without changing their bytes or endpoint credentials", async protocol => {
@@ -390,7 +390,7 @@ describe("protobuf OTLP transport", () => {
     expect(fetch.mock.calls.map(call => call[0])).toEqual([expected, expected]);
     expect(spawn).toHaveBeenCalledTimes(2);
     for (const [, args] of spawn.mock.calls) expect(args).toContain(expected);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(global.core.warning).not.toHaveBeenCalled();
   });
 
   it("passes binary bytes unchanged to curl stdin when a proxy is configured", async () => {
@@ -457,14 +457,14 @@ describe("protobuf OTLP transport", () => {
     fetch.mockResolvedValue({ ok: false, status: 403 });
     await sendOTLPSpan("https://collector.example.com", payload());
     expect(fetch).toHaveBeenCalledOnce();
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("unchanged credentials will not be retried"));
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("unchanged credentials will not be retried"));
   });
 
   it.each(["grpc", "invalid"])("reports unsupported protocol %s without sending or losing the mirror", async protocol => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol);
     await expect(sendOTLPSpan("https://collector.example.com", payload())).resolves.toBe(false);
     expect(fetch).not.toHaveBeenCalled();
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("Unsupported OTLP traces protocol"));
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Unsupported OTLP traces protocol"));
     expect(fs.appendFileSync).toHaveBeenCalledWith(OTEL_JSONL_PATH, expect.any(String));
     expect(fs.appendFileSync).toHaveBeenCalledWith("/tmp/gh-aw/otlp-export-errors.jsonl", expect.stringContaining("Unsupported OTLP traces protocol"));
   });
@@ -475,7 +475,7 @@ describe("protobuf OTLP transport", () => {
     request.resourceSpans[0].scopeSpans[0].spans[0].startTimeUnixNano = "invalid";
     await expect(sendOTLPSpan("https://collector.example.com", request)).resolves.toBe(false);
     expect(fetch).not.toHaveBeenCalled();
-    expect(console.warn).toHaveBeenCalledOnce();
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("OTLP export encoding failed"));
+    expect(global.core.warning).toHaveBeenCalledOnce();
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("OTLP export encoding failed"));
   });
 });

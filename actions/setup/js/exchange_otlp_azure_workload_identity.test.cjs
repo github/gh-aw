@@ -21,7 +21,7 @@ function fakeCurl({ status = 0, stdout = "", hang = false } = {}) {
   }
   return child;
 }
-const coreMock = { getIDToken: vi.fn(), setSecret: vi.fn(), setOutput: vi.fn() };
+const coreMock = { getIDToken: vi.fn(), setSecret: vi.fn(), setOutput: vi.fn(), debug: vi.fn() };
 const tenant = "00000000-0000-0000-0000-000000000001";
 const client = "00000000-0000-0000-0000-000000000002";
 const defaults = {
@@ -84,6 +84,8 @@ describe("Azure Monitor workload identity exchange", () => {
     expect(coreMock.setSecret.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder[0]);
     expect(coreMock.setSecret.mock.invocationCallOrder[1]).toBeLessThan(coreMock.setOutput.mock.invocationCallOrder[0]);
     expect(coreMock.setOutput).toHaveBeenCalledWith("token", "access-token");
+    expect(coreMock.debug).toHaveBeenCalledWith("[otlp] Azure Monitor workload identity exchange succeeded");
+    expect(JSON.stringify(coreMock.debug.mock.calls)).not.toMatch(/oidc-assertion|access-token/);
   });
 
   it.each(["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "GH_AW_OTLP_METRICS_ENDPOINT"])(

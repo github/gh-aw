@@ -255,7 +255,11 @@ async function requestAccessToken(config, assertion, mask) {
 
 async function main() {
   const config = configuration(process.env);
-  if (!config) return;
+  if (!config) {
+    core.debug("[otlp] Azure Monitor workload identity exchange skipped");
+    return;
+  }
+  core.debug("[otlp] requesting GitHub OIDC assertion for Azure Monitor");
   let assertion;
   try {
     assertion = await core.getIDToken(config.audience);
@@ -266,6 +270,7 @@ async function main() {
   core.setSecret(assertion);
 
   const { accessToken, expiresOn } = await requestAccessToken(config, assertion, secret => core.setSecret(secret));
+  core.debug("[otlp] Azure Monitor workload identity exchange succeeded");
   core.setOutput("token", accessToken);
   // Non-secret metadata lets later exporters in this job refresh the token before it expires.
   if (typeof core.exportVariable === "function") {
