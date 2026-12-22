@@ -118,7 +118,8 @@ func resolveWorkflowDisplayName(ctx context.Context, workflowPath, owner, repo, 
 	}
 	args = append(args, endpoint, "--jq", ".name")
 
-	out, err := ghcli.RunGHCombinedContext(ctx, "Fetching workflow name...", args...)
+	// Stdout only: a gh warning on stderr would otherwise be prepended to the display name.
+	out, err := ghcli.RunGHContext(ctx, "Fetching workflow name...", args...)
 	if err != nil {
 		auditLog.Printf("Failed to fetch workflow display name for %q: %v", workflowPath, err)
 		return ""

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -584,9 +585,15 @@ type activationSymlinkScan struct {
 
 func (s *activationSymlinkScan) loadCheckoutFiles() {
 	cmd := exec.Command("git", "-C", s.repoRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	output, err := cmd.CombinedOutput()
+	// Capture stdout only: a git warning on stderr would otherwise be merged into
+	// the first NUL-separated path and that checkout file would be missing from the scan.
+	output, err := cmd.Output()
 	if err != nil {
-		compilerActivationJobLog.Printf("Cannot list checkout files: %v: %s", err, output)
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		compilerActivationJobLog.Printf("Cannot list checkout files: %v", err)
 		return
 	}
 	s.checkoutFiles = make(map[string]struct{})
