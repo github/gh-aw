@@ -263,7 +263,7 @@ A combined job would hold write permissions while running threat detection, defe
 
 All GitHub Actions are pinned to commit SHAs (e.g., `actions/checkout@b4ffde6...11 # v6`) to defend against supply chain attacks — tags can be moved, SHAs cannot. Resolution order is cache (`.github/aw/actions-lock.json`) → GitHub API → embedded pins.
 
-For actions that gh-aw adds to a compiled workflow, it uses the newest version in the cache when that is newer than the version bundled with gh-aw, and the bundled version otherwise. Every step that uses the action gets the same version. Run `gh aw update-actions` and recompile to refresh them.
+For actions that gh-aw adds to a compiled workflow, it uses the newest version in the cache when that is newer than the version bundled with gh-aw, and the bundled version otherwise. Every step that uses the action gets the same version. Run `gh aw upgrade` to refresh the cache.
 
 ### The actions-lock.json Cache
 

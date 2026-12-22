@@ -529,6 +529,7 @@ func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *a
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)
 		version := latestEmbedded.Version
+		var selectedSHA string
 		if !hasEmbedded || newestVersion == nil {
 			actionPinsLog.Printf("No valid embedded version baseline for cached action pin selection for %s", repo)
 		} else {
@@ -539,7 +540,7 @@ func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *a
 					actionPinsLog.Printf("Ignoring cached action pin with unparseable version for %s: cache=%s", repo, entry.Version)
 				} else if cachedVersion.IsNewer(newestVersion) {
 					actionPinsLog.Printf("Using newer cached action version for %s: cache=%s embedded=%s", repo, entry.Version, latestEmbedded.Version)
-					version = entry.Version
+					version, selectedSHA = entry.Version, entry.SHA
 				} else {
 					actionPinsLog.Printf("Ignoring cached action version that is not newer for %s: cache=%s embedded=%s", repo, entry.Version, latestEmbedded.Version)
 				}
@@ -549,6 +550,11 @@ func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *a
 			if version != latestEmbedded.Version {
 				actionPinsLog.Printf("Resolving selected cached action version for %s: %s", repo, version)
 				if ref, err := actionpins.ResolveActionPin(repo, version, pinCtx); err == nil && ref != "" {
+					// Repository mappings are looked up by this label, so keep the selected
+					// version even when a bundled version has the same commit.
+					if actioncache.ExtractSHAFromPinnedRef(ref) == selectedSHA {
+						ref = actionpins.FormatPinnedActionReference(repo, selectedSHA, version)
+					}
 					actionPinsLog.Printf("Resolved cached action pin for %s@%s: %s", repo, version, ref)
 					return ref
 				} else if err != nil {
