@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
-	"github.com/goccy/go-yaml/token"
 )
 
 // CollectImportedMarkdownSteps returns the raw steps for source-level codemods.
@@ -96,7 +95,7 @@ func mainStepFields(raw any) any {
 			return fields
 		}
 	case string:
-		if !model.NeedsScalarWhitespaceProtection(v) && !token.IsNeedQuoted(v) {
+		if !model.NeedsScalarWhitespaceProtection(v) {
 			return strings.TrimSuffix(v, "\n")
 		}
 	}

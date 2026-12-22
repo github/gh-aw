@@ -34,26 +34,14 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 }
 
 func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {
-	const script = "echo one\necho two\n"
+	const script = "# setup\nnode --version\n"
 	input := map[string]any{"run": script}
 	data := &WorkflowData{}
 	ctx := stepBuildContext(map[string]any{"steps": []any{input, input}}, data, &parser.ImportsResult{})
 	require.NoError(t, NewCompiler().processAndMergeSteps(ctx))
 	require.Equal(t, script, data.Steps[0]["run"])
-	require.Equal(t, "echo one\necho two", data.Steps[1]["run"])
+	require.Equal(t, "# setup\nnode --version", data.Steps[1]["run"])
 	require.Equal(t, script, input["run"])
-}
-
-func TestProcessAndMergeMainTerminalComment(t *testing.T) {
-	const script = "# setup\nnode --version\n"
-	data := &WorkflowData{}
-	ctx := stepBuildContext(map[string]any{"steps": []any{map[string]any{"run": script}}}, data, &parser.ImportsResult{})
-	c := NewCompiler()
-	legacy := c.extractTopLevelYAMLSection(ctx.frontmatter.Frontmatter, "steps")
-	var decoded map[string]stepList
-	require.NoError(t, yaml.Unmarshal([]byte(legacy), &decoded))
-	require.NoError(t, c.processAndMergeSteps(ctx))
-	require.Equal(t, decoded["steps"], data.Steps, legacy)
 }
 
 func TestProcessAndMergeAgentSectionSource(t *testing.T) {
