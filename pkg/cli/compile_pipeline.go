@@ -55,10 +55,10 @@ func compileSpecificFiles(
 	}
 
 	stage := compilePipelineStage{compiler: compiler, config: config, stats: stats, results: validationResults}
-	defer compiler.FinishWorkerBatch()
 	if err := stage.compile(ctx, config.MarkdownFiles, true); err != nil {
 		return stage.workflows, err
 	}
+	defer compiler.FinishWorkerBatch()
 	if config.DryRun {
 		stage.batch.workflowDir = config.dryRunWorkflowDir
 	}
@@ -141,10 +141,10 @@ func compileAllFilesInDirectory(
 	}
 
 	stage := compilePipelineStage{compiler: compiler, config: config, stats: stats, results: validationResults}
-	defer compiler.FinishWorkerBatch()
 	if err := stage.compile(ctx, mdFiles, false); err != nil {
 		return stage.workflows, err
 	}
+	defer compiler.FinishWorkerBatch()
 	stage.batch.workflowDir = workflowsDir
 	if config.DryRun {
 		stage.batch.workflowDir = firstNonEmpty(config.dryRunWorkflowDir, workflowsDir)

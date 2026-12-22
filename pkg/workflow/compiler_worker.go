@@ -23,9 +23,7 @@ func (c *Compiler) PrepareWorkerBatch() {
 
 // FinishWorkerBatch restores live pin selection after all workers and replays.
 func (c *Compiler) FinishWorkerBatch() {
-	if c.actionCache != nil {
-		c.actionCache.UnfreezePinView()
-	}
+	c.actionCache.UnfreezePinView()
 }
 
 // CloneForWorker creates a single-file compiler from a prepared parent. Only
