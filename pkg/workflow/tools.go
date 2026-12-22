@@ -413,7 +413,8 @@ func applyWorkflowToolDefaults(data *WorkflowData, sandbox bool) {
 }
 
 func canOmitCopilotSDKEdit(data *WorkflowData) bool {
-	if data.Engine == nil || data.Engine.ID != "copilot" || !data.Engine.CopilotSDK {
+	engine := data.Engine
+	if engine == nil || engine.ID != "copilot" || !engine.CopilotSDK || engine.Driver != "" || engine.Command != "" || engine.HarnessScript != "" {
 		return false
 	}
 	// A restricted shell may not be able to write scratch files.
@@ -434,23 +435,38 @@ func canOmitCopilotSDKEdit(data *WorkflowData) bool {
 			}
 		}
 	}
-	for _, connector := range data.Connectors.Resolved {
-		if connector.SafeOutputs != nil && slices.ContainsFunc(connector.SafeOutputs.SafeOutputNames(), connector.SafeOutputs.UsesStagedFile) {
+	for _, server := range tools.ResolvedMCPServers {
+		if server != nil && len(server.Mounts) > 0 {
 			return false
 		}
 	}
-	// Git outputs independently require edit, even outside the sandbox.
+	return !hasFilePublishingOutput(data)
+}
+
+func hasFilePublishingOutput(data *WorkflowData) bool {
 	out := data.SafeOutputs
 	if out == nil {
-		return true
-	}
-	if out.CreateIssues != nil && out.CreateIssues.EffectiveMaxIssueArtifacts() > 0 ||
-		out.UpdateIssues != nil && out.UpdateIssues.EffectiveMaxIssueArtifacts() > 0 {
 		return false
 	}
-	return out.CreateIssueArtifact == nil && out.CreatePullRequestArtifact == nil &&
-		out.UploadAssets == nil && out.UploadArtifact == nil && out.UploadCodeCoverage == nil &&
-		len(collectSafeJobArtifactPaths(out.Jobs)) == 0
+	if safeoutputs.NeedsGitCommands(out) || out.UploadAssets != nil || out.UploadArtifact != nil || out.UploadCodeCoverage != nil {
+		return true
+	}
+	if out.CreateIssueArtifact != nil || out.CreatePullRequestArtifact != nil ||
+		out.CreateIssues != nil && out.CreateIssues.EffectiveMaxIssueArtifacts() > 0 ||
+		out.UpdateIssues != nil && out.UpdateIssues.EffectiveMaxIssueArtifacts() > 0 {
+		return true
+	}
+	for _, script := range out.Scripts {
+		if script == nil || script.ConnectorOptions == nil {
+			return true
+		}
+	}
+	for _, connector := range data.Connectors.Resolved {
+		if connector.SafeOutputs != nil && slices.ContainsFunc(connector.SafeOutputs.SafeOutputNames(), connector.SafeOutputs.UsesStagedFile) {
+			return true
+		}
+	}
+	return len(out.Actions) > 0 || len(collectSafeJobArtifactPaths(out.Jobs)) > 0
 }
 
 // An action such as actions/cache can save files in a post hook even when

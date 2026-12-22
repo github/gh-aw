@@ -381,6 +381,9 @@ func TestCopilotSDKEditDefaults(t *testing.T) {
 		{"masking steps", "secret-masking:\n  steps:\n    - run: cat report.txt", "", true},
 		{"structural diff", "tools: {lsp: {languages: [go], structural-diffs: true}}", "", true},
 		{"writable mount", "sandbox: {agent: {mounts: ['/host:/reports:rw']}}", "", true},
+		{"mounted server", "mcp-servers:\n  reports:\n    container: reports\n    mounts: ['/reports:/reports:ro']", "", true},
+		{"custom script", "safe-outputs:\n  scripts:\n    publish:\n      description: Publish report\n      script: return 1", "", true},
+		{"custom driver", "engine: {id: copilot, driver: review.cjs}", "", true},
 		{"workflow cache", "cache: {key: reports, path: /tmp/gh-aw/agent}", "", true},
 		{"cache memory", "tools: {cache-memory: true}", "", true},
 		{"repo", "tools: {repo-memory: true}", "", true},
@@ -403,7 +406,13 @@ func TestCopilotSDKEditDefaults(t *testing.T) {
 				}
 				settings += "\nimports: [./shared.md]"
 			}
-			source := "---\non: workflow_dispatch\nengine: {id: copilot, copilot-sdk: true}\n" + settings + "\n---\n# Review\n"
+			if !strings.Contains(settings, "safe-outputs:") {
+				settings += "\nsafe-outputs: {add-comment: {}}"
+			}
+			if !strings.Contains(settings, "engine:") {
+				settings += "\nengine: {id: copilot, copilot-sdk: true}"
+			}
+			source := "---\non: workflow_dispatch\n" + settings + "\n---\n# Review\n"
 			data, err := NewCompiler(WithSkipValidation(true)).ParseWorkflowString(source, filepath.Join(dir, "review.md"))
 			if err != nil {
 				t.Fatal(err)

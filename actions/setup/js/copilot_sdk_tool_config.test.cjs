@@ -505,11 +505,19 @@ describe("buildCopilotSDKSessionToolConfig", () => {
       permissions: { allowedTools: ["read", "safeoutputs", "shell", "web_fetch"] },
       explicitlyDisabledTools: ["cli-proxy"],
     });
-    const tools = buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools).availableTools.toArray();
-    expect(tools).toContain("builtin:write_bash");
-    expect(tools).not.toContain("builtin:edit");
-    toolConfig.explicitlyDisabledTools.push("edit");
-    expect(buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools).availableTools.toArray()).not.toContain("builtin:write_bash");
+    const tools = () => buildCopilotSDKSessionToolConfig(toolConfig, fakeSDKTools).availableTools.toArray();
+    try {
+      vi.stubEnv("GH_AW_PHASE", "agent");
+      vi.stubEnv("AWF_REFLECT_ENABLED", undefined);
+      expect(tools()).not.toContain("builtin:write_bash");
+      vi.stubEnv("AWF_REFLECT_ENABLED", "1");
+      expect(tools()).toContain("builtin:write_bash");
+      expect(tools()).not.toContain("builtin:edit");
+      toolConfig.explicitlyDisabledTools.push("edit");
+      expect(tools()).not.toContain("builtin:write_bash");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("rejects unavailable native web_search even with matching permissions", () => {

@@ -295,7 +295,7 @@ function buildCopilotSDKSessionToolConfig(config, sdk, options = {}) {
   if (config.capabilities.bash) availableTools.addBuiltIn(COPILOT_SDK_SHELL_BUILTIN_TOOLS);
   if (config.capabilities.edit) availableTools.addBuiltIn(COPILOT_SDK_EDIT_BUILTIN_TOOLS);
   // Sending input to an unrestricted shell session does not require file editing.
-  else if (config.capabilities.bash && config.permissions.allowedTools.includes("shell") && !config.explicitlyDisabledTools.includes("edit")) {
+  else if (process.env.AWF_REFLECT_ENABLED === "1" && process.env.GH_AW_PHASE === "agent" && config.permissions.allowedTools.includes("shell") && !config.explicitlyDisabledTools.includes("edit")) {
     availableTools.addBuiltIn(["write_bash"]);
   }
   if (config.capabilities.webSearch) {
