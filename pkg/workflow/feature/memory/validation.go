@@ -71,13 +71,13 @@ func IsValidFileExtension(s string) bool {
 }
 
 func validateNoDuplicateIDs[T any](items []T, idFunc func(T) string, onDuplicate func(string) error) error {
-	seen := make(map[string]bool, len(items))
+	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
 		id := idFunc(item)
-		if seen[id] {
+		if _, duplicate := seen[id]; duplicate {
 			return onDuplicate(id)
 		}
-		seen[id] = true
+		seen[id] = struct{}{}
 	}
 	return nil
 }

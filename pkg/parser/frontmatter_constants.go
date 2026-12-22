@@ -264,17 +264,17 @@ func collectImportAnchors(node ast.Node, anchors map[string]ast.Node) {
 }
 
 func resolveImportAlias(node ast.Node, anchors map[string]ast.Node) ast.Node {
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	for {
 		switch value := node.(type) {
 		case *ast.AnchorNode:
 			node = value.Value
 		case *ast.AliasNode:
 			name := value.Value.GetToken().Value
-			if seen[name] {
+			if _, duplicate := seen[name]; duplicate {
 				return nil
 			}
-			seen[name] = true
+			seen[name] = struct{}{}
 			node = anchors[name]
 		default:
 			return node

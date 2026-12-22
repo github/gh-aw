@@ -169,7 +169,7 @@ func Export(in Input) ([]byte, error) {
 	}
 	d.Metadata.Properties = sortedProperties(d.Metadata.Properties)
 	refs := []string{d.Metadata.Component.Ref}
-	seen := make(map[string]bool)
+	seen := make(map[string]struct{})
 	for i, entry := range in.Entries {
 		c, s, err := exportEntry(entry)
 		if err != nil {
@@ -179,11 +179,11 @@ func Export(in Input) ([]byte, error) {
 		if entry.Type == "service" {
 			ref = s.Ref
 		}
-		if seen[ref] {
+		if _, duplicate := seen[ref]; duplicate {
 			exportLog.Printf("Skipping duplicate BOM entry %d", i)
 			continue
 		}
-		seen[ref] = true
+		seen[ref] = struct{}{}
 		refs = append(refs, ref)
 		if entry.Type == "service" {
 			d.Services = append(d.Services, s)

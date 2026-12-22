@@ -122,12 +122,13 @@ func validateServerGuest(field, image string, readinessTimeout int, paths []stri
 	if len(paths) > 8 {
 		return fmt.Errorf("%s.writable_paths supports at most 8 paths", field)
 	}
-	seen := make(map[string]bool, len(paths))
+	seen := make(map[string]struct{}, len(paths))
 	for i, path := range paths {
-		if len(path) > 256 || !serverWritablePathPattern.MatchString(path) || serverReservedPathPattern.MatchString(path) || seen[path] {
+		_, duplicate := seen[path]
+		if len(path) > 256 || !serverWritablePathPattern.MatchString(path) || serverReservedPathPattern.MatchString(path) || duplicate {
 			return fmt.Errorf("%s.writable_paths[%d] must be a unique absolute path outside reserved directories, without traversal", field, i)
 		}
-		seen[path] = true
+		seen[path] = struct{}{}
 	}
 	return nil
 }
@@ -142,12 +143,13 @@ func (b BrowserConfig) validate(field string) error {
 	if len(b.RedactHeaders) > 32 {
 		return fmt.Errorf("%s.redact_headers supports at most 32 headers", field)
 	}
-	seen := make(map[string]bool, len(b.RedactHeaders))
+	seen := make(map[string]struct{}, len(b.RedactHeaders))
 	for i, header := range b.RedactHeaders {
-		if !browserHeaderPattern.MatchString(header) || seen[header] {
+		_, duplicate := seen[header]
+		if !browserHeaderPattern.MatchString(header) || duplicate {
 			return fmt.Errorf("%s.redact_headers[%d] must be a unique lowercase header name of 1–128 letters, digits or hyphens", field, i)
 		}
-		seen[header] = true
+		seen[header] = struct{}{}
 	}
 	if b.Limits != nil {
 		return b.Limits.validate(field+".limits", true, b.Limits)

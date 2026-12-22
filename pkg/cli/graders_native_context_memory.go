@@ -854,7 +854,7 @@ func nativeContextHistoryOverhead(history []nativeContextMemoryRecord, inference
 		if !ok {
 			return nativeNone
 		}
-		seen := make(map[string]bool)
+		seen := make(map[string]struct{})
 		return nativeContextSum(attributions, func(raw any) nativeOptional {
 			attribution, ok := raw.(map[string]any)
 			if !ok || !nativeContextMemoryIdentity(attribution["callId"]) {
@@ -867,10 +867,11 @@ func nativeContextHistoryOverhead(history []nativeContextMemoryRecord, inference
 			key := nativeJSStableStringify([]any{row.scope, attribution["callId"]})
 			call := calls[key]
 			total := claimed[key] + tokens
-			if call == nil || call.Input == nil || call.Index <= row.event.Index || seen[key] || total > float64(*call.Input) {
+			_, duplicate := seen[key]
+			if call == nil || call.Input == nil || call.Index <= row.event.Index || duplicate || total > float64(*call.Input) {
 				return nativeNone
 			}
-			seen[key] = true
+			seen[key] = struct{}{}
 			claimed[key] = total
 			return nativeSome(tokens)
 		})
