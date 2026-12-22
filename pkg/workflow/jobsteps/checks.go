@@ -6,7 +6,17 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
+
+// InterpolationReferences preserves the per-fragment scope of dry-run checks.
+func (job *List) InterpolationReferences() [][]string {
+	var paths [][]string
+	for _, fragment := range job.fragments {
+		paths = append(paths, conditions.InterpolationReferences(fragment)...)
+	}
+	return paths
+}
 
 // ExtractStepName extracts the step name from a YAML step string
 // Returns empty string if no name is found

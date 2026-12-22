@@ -224,12 +224,23 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 		}
 		outputs[job][output] = "''"
 	}
+	addPaths := func(paths [][]string) {
+		for _, path := range paths {
+			if job, output, ok := dryRunOutputReference(path); ok {
+				add(job, output)
+			}
+		}
+	}
 	var visit func(reflect.Value, bool)
 	visit = func(value reflect.Value, implicitCondition bool) {
 		if !value.IsValid() {
 			return
 		}
 		if value.CanInterface() {
+			// The exported-field walk below cannot see a job's private steps.
+			if job, ok := value.Interface().(Job); ok {
+				addPaths(job.steps.InterpolationReferences())
+			}
 			if ref, ok := value.Interface().(actions.OutputRef); ok && ref.Step == "" {
 				add(string(ref.Job), string(ref.Name))
 				return
@@ -249,11 +260,7 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 					paths = append(paths, actionslanguageservice.References(expression)...)
 				}
 			}
-			for _, path := range paths {
-				if job, output, ok := dryRunOutputReference(path); ok {
-					add(job, output)
-				}
-			}
+			addPaths(paths)
 		case reflect.Map:
 			iter := value.MapRange()
 			for iter.Next() {
