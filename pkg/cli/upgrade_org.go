@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
@@ -110,12 +111,17 @@ func previewUpgradeRepoCheckout(repo, checkoutDir string, verbose bool) (orgRepo
 	if err != nil {
 		return orgRepoPreview{}, false, fmt.Errorf("failed to scan compiler versions in %s: %w", repo, err)
 	}
+	_, versionUpdate, err := upgradeProjectVersionFile(checkoutDir, GetVersion())
+	if err != nil {
+		return orgRepoPreview{}, false, fmt.Errorf("failed to scan %s: %w", repo, err)
+	}
 	preview := orgRepoPreview{
 		Repo:                 repo,
 		TotalWorkflows:       mdCount,
 		CurrentVersions:      versions,
 		UnknownVersionLocks:  unknown,
 		MissingWorkflowLocks: missing,
+		NeedsVersionUpdate:   versionUpdate != nil,
 	}
 	currentVersions := formatUpgradeCompilerVersions(preview)
 	upgradeOrgLog.Printf("Scanned %s: workflows=%d, compilerVersions=%s", repo, mdCount, currentVersions)
@@ -205,7 +211,7 @@ func normalizeDisplayVersion(version string) string {
 
 // runUpgradeForTargetRepo checks out repo to a temporary directory, runs the
 // upgrade command inside it, and opens a pull request with the resulting changes.
-func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptions, createPR bool, verbose bool) error { //nolint:largefunc // Checkout lifetime, upgrade, and PR creation share ordered cleanup.
+func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptions, createPR bool, verbose bool) (runErr error) { //nolint:largefunc // Checkout lifetime, upgrade, and PR creation share ordered cleanup.
 	ctx = withUpdateRepository(ctx, repo)
 	if rollout := orgRolloutFromContext(ctx); rollout != nil && rollout.worker && rollout.dryRun {
 		preview, include, err := scanUpgradeRepoFn(ctx, repo, verbose)
@@ -235,8 +241,25 @@ func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptio
 	}
 
 	checkoutDir := filepath.Join(updatesDir, sanitizeRepoPath(repo))
-	if err := shallowCloneTargetRepo(ctx, repo, checkoutDir); err != nil {
+	cloneRepo := repo
+	if opts.batchResult != nil {
+		if _, host := repoutil.NormalizeRepoForAPI(repo); host == "" {
+			cloneRepo = defaultUpgradeRepoHost() + "/" + repo
+		}
+	}
+	if err := shallowCloneTargetRepo(ctx, cloneRepo, checkoutDir); err != nil {
 		return err
+	}
+
+	if opts.batchResult != nil {
+		includes, err := hasUpgradeWorkflowSources(checkoutDir)
+		if err != nil {
+			return err
+		}
+		if !includes {
+			opts.batchResult.Status = orgUpgradeNoWorkflowsStatus
+			return nil
+		}
 	}
 
 	var preview *orgRepoPreview
@@ -274,7 +297,12 @@ func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptio
 		return fmt.Errorf("failed to read current directory: %w", err)
 	}
 	defer func() {
-		_ = os.Chdir(originalDir)
+		if err := os.Chdir(originalDir); err != nil {
+			if opts.batchResult != nil {
+				opts.batchResult.Stop = true
+			}
+			runErr = errors.Join(runErr, fmt.Errorf("failed to restore working directory %s: %w", originalDir, err))
+		}
 	}()
 
 	if err := os.Chdir(checkoutDir); err != nil {
@@ -318,6 +346,9 @@ func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptio
 		return err
 	}
 	if !changed {
+		if opts.batchResult != nil {
+			opts.batchResult.Status = "unchanged"
+		}
 		if rollout := orgRolloutFromContext(ctx); rollout != nil && rollout.worker {
 			return emitOrgRolloutResult(orgRolloutResult{Status: "unchanged", Preview: preview}, ctx)
 		}
@@ -340,12 +371,25 @@ func runUpgradeForTargetRepo(ctx context.Context, repo string, opts upgradeOptio
 	}
 
 	// Close stale PRs only after the replacement description is validated.
+	repoSlug, _ := repoutil.NormalizeRepoForAPI(repo)
 	if orgRolloutFromContext(ctx) == nil {
-		closeExistingOrgPRsByMarker(ctx, repo, ghawUpgradeMarkerPrefix, verbose)
+		closeExistingOrgPRsByMarker(ctx, repoSlug, ghawUpgradeMarkerPrefix, verbose)
 	}
 
-	prURL, err := createPRWithChanges(ctx, "upgrade-agentic-workflows", "chore: upgrade agentic workflows",
-		updatePRTitle("Upgrade agentic workflows"), prBody, verbose, opts.autoMerge)
+	prRepo := ""
+	if opts.batchResult != nil {
+		// In a batch, GH_REPO and GH_HOST may refer to a different target.
+		prRepo = cloneRepo
+	}
+	prURL, err := createPRWithBranchForRepo(ctx, newPRBranchName("upgrade-agentic-workflows"), "chore: upgrade agentic workflows",
+		updatePRTitle("Upgrade agentic workflows"), prBody, prRepo, verbose, opts.autoMerge)
+	if opts.batchResult != nil {
+		if prURL != "" {
+			opts.batchResult.Status, opts.batchResult.URL = "created", prURL
+		} else if err == nil {
+			return errors.New("pull request creation returned no URL")
+		}
+	}
 	if prURL != "" {
 		addLabelToOrgPR(ctx, prURL, agenticWorkflowsLabel, verbose)
 	}

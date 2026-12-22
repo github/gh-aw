@@ -10,7 +10,7 @@
 
 ### Context
 
-Certain well-known GitHub Actions authenticate to cloud providers or container registries and leave credentials on disk after executing. Actions such as `google-github-actions/auth`, `aws-actions/configure-aws-credentials`, `azure/login`, `docker/login-action`, and `actions/checkout` (with deploy keys) write credentials to well-known filesystem locations (e.g., `~/.aws/credentials`, `~/.azure/`, `~/.docker/config.json`, `~/.ssh/`). When the gh-aw agentic engine executes inside the same GitHub Actions job, it operates in the same runner environment and can read — and potentially exfiltrate — those credentials. This is a security boundary violation: users configure cloud credentials for their workflow steps, not for the AI agent.
+Workflow authors can sign in to cloud providers and registries or check out a repository with a deploy key during setup. Credential cleanup should work the same way in every supported section, including imported steps.
 
 ### Decision
 
@@ -24,16 +24,16 @@ Run a single cleanup step that removes all known credential locations unconditio
 
 #### Alternative 2: Policy-Only / Documentation
 
-Document the credential exposure risk and require workflow authors to add their own cleanup steps before agent execution. This requires zero platform changes and preserves maximum flexibility, but it relies entirely on user awareness and compliance. Given that the agentic engine runs in a context where most users may not anticipate credential exposure, a passive documentation-only approach was deemed insufficient to meet the security bar.
+Requiring authors to add cleanup steps by hand would make consistent cleanup depend on each workflow.
 
 #### Alternative 3: Block Workflows That Use Credential-Leaking Actions
 
-Reject compilation of any workflow that includes a known credential-leaking action. This is maximally secure but is too restrictive: it would break the common and legitimate use case of authenticating to a cloud provider to perform pre-agent setup steps (e.g., pulling a container image, fetching secrets for the agent's environment). Users should be able to use these actions — just not have their credentials available to the agent.
+Rejecting these actions would prevent legitimate setup tasks such as pulling a private container image.
 
 ### Consequences
 
 #### Positive
-- Prevents the agentic engine from accessing cloud-provider credentials that were intended only for pre-agent workflow steps.
+- Applies the same cleanup to local and imported steps.
 - Cleanup is surgical and targeted: only credential locations for detected actions are removed, reducing the risk of breaking legitimate non-agent usage.
 - The cleanup step is visible in the compiled lock YAML, making the security measure auditable and transparent to workflow authors.
 - No cleanup step is emitted when no known credential-leaking actions are present, keeping the compiled output minimal.
@@ -45,8 +45,7 @@ Reject compilation of any workflow that includes a known credential-leaking acti
 
 #### Neutral
 - The cleanup step uses `continue-on-error: true`, meaning failures in credential removal do not abort the job. This is consistent with the existing `clean_git_credentials.sh` step but means a silent failure leaves credentials in place.
-- The compiled lock files for existing workflows that use known credential-leaking actions will gain a new step on the next recompile (a backward-compatible, additive change).
-- Detection runs across all three step collections (`customSteps`, `preSteps`, `preAgentSteps`), which future step collection additions would require updating.
+- On recompilation, cleanup covers `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps`, and `pre-agent-steps`. `post-steps` can no longer rely on credential files from an earlier login. Sign in again if a post-step needs them.
 
 ---
 
@@ -56,10 +55,10 @@ Reject compilation of any workflow that includes a known credential-leaking acti
 
 ### Detection
 
-1. The workflow compiler **MUST** scan all merged step collections (custom steps, pre-steps, and pre-agent-steps) for known credential-leaking actions at compile time, before generating the final YAML output.
+1. The workflow compiler **MUST** scan merged `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps`, and `pre-agent-steps` for known credential-leaking actions, including imported steps.
 2. Detection **MUST** match on the action name prefix (the portion before `@version`), stripping inline comments (` # …`) before comparison.
 3. The set of known credential-leaking actions **MUST** include at minimum: `google-github-actions/auth`, `aws-actions/configure-aws-credentials`, `azure/login`, `docker/login-action`, and `actions/checkout`.
-4. Detection results **MUST** be stored on the `WorkflowData` struct so that downstream compilation steps can consume them without re-scanning.
+4. Detection **MUST** run when emitting cleanup, after agent hooks are merged. Unreadable steps must fail compilation.
 
 ### Cleanup Step Injection
 

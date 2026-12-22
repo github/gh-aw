@@ -70,9 +70,9 @@ compilation_failed() {
   jq -es --arg repo "$1" '
     [.[] | select(.schema_version == 1 and .command == "upgrade" and .repository == $repo)] as $events
     | [$events[] | select(.event == "warning" and .kind == "compilation") | .error] as $errors
-    | $events[-1] as $result
+    | ([$events[] | select(.event == "repository_completed" or .event == "command_completed")] | last) as $result
     | ($errors | length) > 0
-      and $result.event == "command_completed" and $result.status == "error"
+      and ($result.status == "failed" or $result.status == "error")
       and all($events[]; .event != "pull_request")
       and (($result.error | gsub("failed to (recompile after container pin update|compile workflows): "; "")) == ($errors | join("\n")))
   ' "$work_dir/upgrade.jsonl" >/dev/null
@@ -105,6 +105,29 @@ publish_recovery() (
 git init -q "$work_dir/rollout"
 (
   cd "$work_dir/rollout"
+  # Older prereleases silently keep only the last --repo, so check before dispatch.
+  upgrade_help=$("$binary" upgrade --help 2>&1)
+  batch_repo_flag='--repo[[:blank:]]+(strings|stringArray)([[:blank:]]|$)'
+  if [[ "$upgrade_help" =~ $batch_repo_flag ]]; then
+    args=(upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge --jsonl)
+    for repo in "${repos[@]}"; do args+=(--repo "$repo"); done
+    if [[ "$recover_failed" == 0 ]]; then
+      "$binary" "${args[@]}"
+      exit
+    fi
+    status=0
+    "$binary" "${args[@]}" | tee "$work_dir/upgrade.jsonl" || status=$?
+    if (( status != 0 )); then
+      for repo in "${repos[@]}"; do
+        if compilation_failed "$repo" && ! publish_recovery "$repo"; then
+          echo "Could not complete recovery for $repo; any branch or draft already created was left in place." >&2
+        fi
+      done
+    fi
+    exit "$status"
+  fi
+
+  echo "gh-aw $tag does not support repeatable --repo; using one invocation per repository." >&2
   failed=()
   for repo in "${repos[@]}"; do
     echo "Upgrading $repo with $tag"

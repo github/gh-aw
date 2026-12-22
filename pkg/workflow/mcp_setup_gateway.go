@@ -33,10 +33,10 @@ var optionalPRHeadEnvVars = []string{
 }
 
 func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error {
-	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
+	return (*tokenFields)(nil).generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
 }
 
-func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
+func (fields *tokenFields) generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -60,7 +60,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows, pins.trial)
 	run := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
-	if err := writeGatewayBootstrap(yaml, run, workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
+	if err := fields.writeGatewayBootstrap(yaml, run, workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
 		return err
 	}
 	return renderEngineMCPConfig(engine, yaml, tools, mcpTools, workflowData, mcpRenderInputs{
@@ -68,7 +68,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	})
 }
 
-func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *WorkflowData, engine CodingAgentEngine, tools map[string]any, mcpTools []string, mcpEnvVars, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
+func (fields *tokenFields) writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *WorkflowData, engine CodingAgentEngine, tools map[string]any, mcpTools []string, mcpEnvVars, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
 	gatewayConfig := run.Sandbox().MCP
@@ -82,7 +82,7 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 			stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = "${{ env.OTEL_RESOURCE_ATTRIBUTES }}"
 		}
 	}
-	writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, stepEnvVars, safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID)
+	fields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, stepEnvVars, safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID, workflowData)
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
 	yaml.WriteString("          mkdir -p \"${RUNNER_TEMP}/gh-aw/mcp-config\"\n")
@@ -144,7 +144,7 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	return nil
 }
 
-func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string) {
+func (fields *tokenFields) writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string, data *WorkflowData) {
 	if len(mcpEnvVars) == 0 && len(safeOutputsInputEnvVars) == 0 && len(customEnvVarNames) == 0 && configuredAgentID == "" {
 		return
 	}
@@ -166,7 +166,14 @@ func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpE
 		if strings.HasPrefix(envVarName, mcpconfig.ExpressionEnvPrefix) {
 			writeYAMLEnv(yaml, "          ", envVarName, mcpEnvVars[envVarName])
 		} else {
-			fmt.Fprintf(yaml, "          %s: %s\n", envVarName, mcpEnvVars[envVarName])
+			value := mcpEnvVars[envVarName]
+			yaml.WriteString("          " + envVarName + ": ")
+			// Custom servers also contribute secret names to this map. Only
+			// the built-in GitHub server owns a default token binding.
+			if fields != nil && envVarName == "GITHUB_MCP_SERVER_TOKEN" && value == resolveGitHubToken("") && usesDefaultGatewayToken(data) {
+				fields.add(yaml.Len(), value, combineTokenExpressions(mintedToken, value))
+			}
+			yaml.WriteString(value + "\n")
 		}
 	}
 	// Write safe-outputs input env vars (sorted); these must also be present in the
@@ -225,6 +232,14 @@ func sanitizedGatewayEnvNames(gatewayEnvVars map[string]string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+func usesDefaultGatewayToken(data *WorkflowData) bool {
+	if data == nil || getEngineEnvOverrides(data)["GITHUB_MCP_SERVER_TOKEN"] != "" {
+		return false
+	}
+	github := data.EffectiveTools().GitHub
+	return github == nil || github.GitHubToken == ""
 }
 
 func mcpGatewayCustomEnvTransportName(index int) string {

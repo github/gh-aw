@@ -67,7 +67,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
 			cache := &actioncache.ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
 			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), actionPins: actionPinServices{cache: cache}})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), actionPins: actionPinServices{actionReferences: actionReferences{cache: cache}}})
 			require.ErrorContains(t, err, image)
 		})
 	}

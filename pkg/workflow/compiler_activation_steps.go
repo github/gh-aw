@@ -23,11 +23,9 @@ func (c *compilerInputs) addActivationSecretValidationStep(ctx *activationJobBui
 		stepIDs = append(stepIDs, "validate-secret")
 	}
 	for _, step := range buildFallbackProviderValidationSteps(ctx.data) {
-		for _, line := range step {
+		stepIDs = append(stepIDs, step.id)
+		for _, line := range step.lines {
 			ctx.steps = append(ctx.steps, line+"\n")
-			if id, ok := strings.CutPrefix(line, "        id: "); ok {
-				stepIDs = append(stepIDs, id)
-			}
 		}
 	}
 	for i, secretValidationStep := range buildSafeOutputSecretValidationSteps(ctx.data) {
@@ -172,7 +170,7 @@ func (c *compilation) addActivationLockFileStep(ctx *activationJobBuildContext) 
 	ctx.steps = append(ctx.steps, "      - name: Check workflow lock file\n")
 	ctx.steps = append(ctx.steps, "        id: check-lock-file\n")
 	ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, ctx.data)
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_FILE: \"%s\"\n", ctx.lockFilename))
 	ctx.steps = append(ctx.steps, "          GH_AW_CONTEXT_WORKFLOW_REF: \"${{ github.workflow_ref }}\"\n")
@@ -194,7 +192,7 @@ func (c *compilation) addActivationVersionCheckStep(ctx *activationJobBuildConte
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")
 	ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, ctx.data)
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_COMPILED_VERSION: \"%s\"\n", c.version))
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_HAS_SAFE_OUTPUTS: \"%t\"\n", ctx.data.SafeOutputs != nil))
@@ -244,7 +242,7 @@ func (c *compilation) addActivationSkillInstallSteps(ctx *activationJobBuildCont
 		ctx.steps = append(ctx.steps,
 			"      - name: Resolve skill enablement\n",
 			"        id: resolve-skills\n",
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 			formatYAMLEnv("          ", "GH_AW_SKILL_CONDITIONS", strings.ReplaceAll(string(encoded), "$", `\u0024`)),
 		)
@@ -304,7 +302,7 @@ func (c *compilation) addActivationSingleSkillInstallStep(ctx *activationJobBuil
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir))
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_INSTALL_INDEX", strconv.Itoa(stepNumber)))
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_FRONTMATTER_SKILLS", skillRef.Skill))
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	ctx.steps = append(ctx.steps, "        with:\n")
 	ctx.steps = append(ctx.steps, "          script: |\n")
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("install_frontmatter_skills.cjs"))
@@ -342,7 +340,7 @@ func (c *compilation) addActivationSkillFailureCollectionStep(ctx *activationJob
 	ctx.steps = append(ctx.steps, "      - name: Collect skill install failures\n")
 	ctx.steps = append(ctx.steps, "        id: collect-skill-install-failures\n")
 	ctx.steps = append(ctx.steps, "        if: always()\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	ctx.steps = append(ctx.steps, "        with:\n")
 	ctx.steps = append(ctx.steps, "          script: |\n")
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("collect_skill_install_failures.cjs"))
@@ -358,7 +356,7 @@ func (c *compilation) addActivationTextOutputStep(ctx *activationJobBuildContext
 	ctx.steps = append(ctx.steps, "      - name: Compute current body text\n")
 	ctx.steps = append(ctx.steps, "        id: sanitized\n")
 	ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, ctx.data)
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	domainsStr, err := c.computeActivationSanitizationDomains(ctx.data)
 	if err != nil {
 		return err

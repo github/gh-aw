@@ -48,6 +48,11 @@ graph LR
 
 **Location:** `pkg/workflow/validation.go` (core compile-time checks)
 
+After imports and job hooks merge, use `WorkflowData.AgentJobSteps()` for
+agent-job checks, including nested parallel steps. Use `AgentStepSections()`
+for declaration checks or section-specific policies. Explain any exclusions
+at the caller rather than adding policy to the reader.
+
 **Purpose:** General-purpose validation that applies across the entire workflow system
 
 **Key Functions:**

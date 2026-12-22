@@ -68,7 +68,7 @@ func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) 
 }
 
 func (c *compilation) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+	return c.generateSetupStepForJob(nil, "", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "").steps
 }
 
 func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, path string) (*Job, []string, error) {
@@ -267,4 +267,9 @@ func TestExtractJobSection(t *testing.T) {
 		got := extractJobSection(yamlContent, "missing")
 		assert.Empty(t, got)
 	})
+}
+
+func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, idMap bool) string {
+	entry, _ := dailyAICRepoMemoryEntry(data)
+	return buildSinglePushRepoMemoryStep(c.references().generated, memory, useRequire, idMap, entry.ID)
 }

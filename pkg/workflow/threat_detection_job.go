@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -83,14 +84,14 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		needs = append(needs, prerequisiteJobs...)
 	}
 
+	var setup setupResult
 	var steps []string
 
 	// Add setup action steps (same as agent job - installs the agentic engine)
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	hasSetup := setupActionRef != "" || c.GetActionMode().IsScript()
 	if hasSetup {
-		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 		// Detection job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		traceSourceJob := constants.ActivationJobName
 		if !prompt.hasActivation {
@@ -98,7 +99,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		}
 		detectionTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", traceSourceJob)
 		detectionParentSpanID := setupParentSpanNeedsExpr(traceSourceJob)
-		steps = append(steps, c.generateBoundSetupStep(engines, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")...)
+		setup = c.generateBoundSetupStep(engines, checkout, "detection", data, setupActionRef, SetupActionDestination, false, detectionTraceID, detectionParentSpanID, "")
+		steps = append(steps, setup.steps...)
 	}
 
 	// Keep activation's prompt separate from the agent's diagnostic copy.
@@ -125,7 +127,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps := c.renderDetectionCheckouts(data, checkouts)
+	checkoutSteps, checkoutNeeds := c.renderDetectionCheckouts(data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
@@ -154,7 +156,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 	effectiveDetectionEnv := mergeThreatDetectionEngineEnv(data, detectionEngineID, detectionSpecificEnv)
 	var engineConfigBuilder strings.Builder
-	engineConfigBuilder.WriteString(strings.Join(checkoutSteps, ""))
 	for _, envValue := range effectiveDetectionEnv {
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)
@@ -184,7 +185,9 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	engineConfigContent := engineConfigBuilder.String()
 	// Use the same parsed reference discovery as prompt dependencies so dotted
 	// and bracket access are equivalent, and quoted data is not a dependency.
-	for _, jobName := range extractNeedsJobReferencesFromPrompt(engineConfigContent) {
+	references := append(checkoutNeeds, extractNeedsJobReferencesFromPrompt(engineConfigContent)...)
+	slices.Sort(references)
+	for _, jobName := range slices.Compact(references) {
 		if slices.Contains(needs, jobName) {
 			continue
 		}
@@ -245,8 +248,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   to mint a GitHub OIDC token for the token exchange. Without id-token: write,
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
-	// - When observability.otlp.github-app is configured without app-id/private-key
-	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
 	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
@@ -274,9 +275,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		}
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	if hasOTLPGitHubOIDCAuth(data) {
-		perms.Set(PermissionIdToken, PermissionWrite)
-	}
 
 	// Determine environment: use threat detection override if set, otherwise inherit from
 	// the top-level environment (matching the same unconditional fallback used by agent
@@ -289,13 +287,15 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	job := &Job{
-		Name:                     string(constants.DetectionJobName),
-		Needs:                    needs,
-		If:                       jobCondition,
-		RunsOn:                   c.indentYAMLLines(runsOn, "    "),
-		Environment:              c.indentYAMLLines(environment, "    "),
-		Permissions:              perms,
-		Steps:                    steps,
+		Name:        string(constants.DetectionJobName),
+		Needs:       needs,
+		If:          jobCondition,
+		RunsOn:      c.indentYAMLLines(runsOn, "    "),
+		Environment: c.indentYAMLLines(environment, "    "),
+		Permissions: perms,
+		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		setup:       setup.requirements,
+
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -64,7 +65,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.Steps = append(job.Steps, handlerSteps...)
+	job.steps.Append(handlerSteps...)
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -83,10 +84,6 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
-	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data) {
-		permissions.Set(PermissionIdToken, PermissionWrite)
-	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
 	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
@@ -120,10 +117,12 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // agent artifact downloads, patch artifact download (when PR operations are configured),
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
-	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(engines, data)...)
-	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
+	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
+	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
+	job.steps.Append(appendSafeOutputsMasks(nil, data)...)
+	job.steps.Append(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if c.workQueueProjectsIssues(data) {
-		job.Steps = append(job.Steps, c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
+		job.steps.Append(c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -131,8 +130,8 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	}
 	// Controls can consume the token before checkout. Handler selection later
 	// determines whether this job and its tokens are needed at all.
-	job.stepSlots = append(job.stepSlots, jobStepSlot{name: safeOutputsTokenSlot, before: len(job.Steps)})
-	job.Steps = append(job.Steps, controls...)
+	job.steps.Reserve(jobsteps.Slot{Name: safeOutputsTokenSlot, Before: job.steps.Len()})
+	job.steps.Append(controls...)
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
 	}
@@ -142,27 +141,23 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	job.Steps = append(job.Steps, generateGHESHostConfigurationStep())
+	job.steps.Append(generateGHESHostConfigurationStep(false))
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {
 		return err
 	}
-	job.Steps = append(job.Steps, userSteps...)
+	job.steps.Append(userSteps...)
 
 	return nil
 }
 
-// buildSafeOutputsSetupSteps returns the setup action and OTLP header/attribute
-// masking steps that must run first in the consolidated safe-outputs job.
-func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) []string {
-	var steps []string
+func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) setupResult {
 
 	// Add setup action to copy JavaScript files
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
 	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		// For dev mode (local action path), checkout the actions folder first
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
+		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Enable artifact client flag if upload-artifact safe output is configured
 		enableArtifactClient := data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil
@@ -170,9 +165,13 @@ func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *Wo
 		// Safe outputs job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
 		safeOutputsTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
 		safeOutputsParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateBoundSetupStep(engines, "safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")...)
+		return c.generateBoundSetupStep(engines, checkout, "safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")
 	}
 
+	return setupResult{}
+}
+
+func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {
 	// Mask OTLP telemetry headers immediately after setup so authentication tokens cannot
 	// leak into runner debug logs for any subsequent step in the safe outputs job.
 	if isOTLPHeadersPresent(data) {
@@ -288,12 +287,12 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		if err := job.insertStepsAtSlot(safeOutputsTokenSlot, preambleTokenSteps); err != nil {
+		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, preambleTokenSteps); err != nil {
 			return nil, nil, err
 		}
 	}
 
-	job.Steps = c.appendFinalSafeOutputSteps(opts.in.order, data, job.Steps, agentArtifactPrefix)
+	c.appendFinalSafeOutputSteps(opts.in.order, data, job, agentArtifactPrefix)
 
 	jobCondition := buildSafeOutputsJobCondition(data, threatDetectionEnabled)
 	needs := buildSafeOutputsJobNeeds(opts.in.jobs, data, mainJobName, threatDetectionEnabled)

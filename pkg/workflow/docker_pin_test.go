@@ -109,7 +109,7 @@ func TestApplyContainerPins(t *testing.T) {
 				for k, v := range tt.pins {
 					cache.SetContainerPin(k, v.Digest, v.PinnedImage)
 				}
-				pins = actionPinServices{cache: cache}
+				pins = actionPinServices{actionReferences: actionReferences{cache: cache}}
 			}
 
 			refs, pinEntries := applyContainerPinsWithPins(tt.images, nil, pins)
@@ -198,9 +198,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 		data := &WorkflowData{
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}},
 		}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			probeImage: "registry.example.com/custom/busybox:latest@sha256:" + strings.Repeat("b", 64),
-		}}}
+		}}
 		tools := map[string]any{
 			"custom": map[string]any{
 				"type":      "stdio",
@@ -276,10 +276,10 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 			},
 		},
 	}
-	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+	pins := actionPinServices{containers: map[string]string{
 		constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
 		constants.DefaultAlpineImage:                        mappedAlpine,
-	}}}
+	}}
 
 	require.NoError(t, validateSandboxAgentImages(workflowData))
 	images, imagePins := collectDockerImagesWithInventory(map[string]any{"agentic-workflows": map[string]any{}}, workflowData, ActionModeRelease, pins)
@@ -315,7 +315,7 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 			},
 		},
 	}
-	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{pinnedSquid: mappedMCP}}}
+	pins := actionPinServices{containers: map[string]string{pinnedSquid: mappedMCP}}
 	tools := map[string]any{
 		"custom": map[string]any{
 			"type":      "stdio",
@@ -455,9 +455,9 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	t.Run("digest-pinned mapped image returned as mapped", func(t *testing.T) {
 		workflowData := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			"ghcr.io/owner/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-		}}}
+		}}
 		refs, pinEntries := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "registry.acme.com/image:v1@sha256:"+digest, refs[0],
@@ -469,9 +469,9 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 
 	t.Run("unmapped image passes through unchanged", func(t *testing.T) {
 		workflowData := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-		}}}
+		}}
 		refs, _ := applyContainerPinsWithPins([]string{"ghcr.io/owner/image:v1"}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, "ghcr.io/owner/image:v1", refs[0],
@@ -482,7 +482,7 @@ func TestApplyContainerPins_ContainerPinMappings(t *testing.T) {
 		source := "ghcr.io/owner/image:v1@sha256:" + digest
 		mapped := "registry.acme.com/image:v1@sha256:" + strings.Repeat("a", 64)
 		workflowData := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{source: mapped}}}
+		pins := actionPinServices{containers: map[string]string{source: mapped}}
 		refs, _ := applyContainerPinsWithPins([]string{source}, workflowData, pins)
 		require.Len(t, refs, 1)
 		assert.Equal(t, mapped, refs[0])
@@ -504,9 +504,9 @@ func TestCollectDockerImages_DefaultAlpineContainerPinMapping(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	mapped := "registry.acme.com/alpine@sha256:" + digest
 	workflowData := &WorkflowData{}
-	pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+	pins := actionPinServices{containers: map[string]string{
 		constants.DefaultAlpineImage: mapped,
-	}}}
+	}}
 
 	tools := map[string]any{
 		"agentic-workflows": map[string]any{},
@@ -571,7 +571,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	t.Run("cached digest", func(t *testing.T) {
 		cache := actioncache.NewActionCache(t.TempDir())
 		cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{cache: cache}))
+		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{actionReferences: actionReferences{cache: cache}}))
 	})
 	t.Run("embedded digest", func(t *testing.T) {
 		pin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
@@ -586,7 +586,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("mapped digest", func(t *testing.T) {
 		data := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{image: pinned}}}
+		pins := actionPinServices{containers: map[string]string{image: pinned}}
 		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, data, pins))
 	})
 }
@@ -597,9 +597,9 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 	const digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	t.Run("mapped image returns digest-pinned redirected image", func(t *testing.T) {
 		data := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			"ghcr.io/owner/img:v1": "registry.acme.com/img:v1@sha256:" + digest,
-		}}}
+		}}
 		got := resolveContainerImageWithPins("ghcr.io/owner/img:v1", data, pins)
 		assert.Equal(t, "registry.acme.com/img:v1@sha256:"+digest, got,
 			"resolveContainerImage should return the mapped replacement image")
@@ -607,9 +607,9 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 
 	t.Run("mapped image does not inherit embedded pin from source", func(t *testing.T) {
 		data := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			"node:lts-alpine": "registry.acme.com/node:lts-alpine@sha256:" + digest,
-		}}}
+		}}
 		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
 		assert.Equal(t, "registry.acme.com/node:lts-alpine@sha256:"+digest, got,
 			"mapped image keeps its configured digest instead of the source image digest")
@@ -617,9 +617,9 @@ func TestResolveContainerImage_AppliesContainerPinMapping(t *testing.T) {
 
 	t.Run("unmapped image passes through to normal resolution", func(t *testing.T) {
 		data := &WorkflowData{}
-		pins := actionPinServices{repositoryPins: repositoryPins{containers: map[string]string{
+		pins := actionPinServices{containers: map[string]string{
 			"other.registry.io/image:v1": "registry.acme.com/image:v1@sha256:" + digest,
-		}}}
+		}}
 		// node:lts-alpine is not in the mappings but has an embedded digest pin.
 		got := resolveContainerImageWithPins("node:lts-alpine", data, pins)
 		assert.Contains(t, got, "sha256:",

@@ -218,7 +218,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		}
 		eng, err := NewBehaviorDefinedEngine(collisionDef)
 		require.NoError(t, err)
-		harnessStep := eng.buildHarnessWriteStep()
+		harnessStep := eng.buildHarnessWriteStep("")
 		assert.Nil(t, harnessStep, "harness write step must be skipped when script contains the heredoc delimiter")
 	})
 }

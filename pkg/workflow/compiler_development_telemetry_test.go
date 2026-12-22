@@ -33,7 +33,7 @@ env: &shared
     first
     OTEL_LITERAL: keep this value
 jobs:
-  test:
+  test: &shared_job
     env: *shared
     container:
       image: node:24
@@ -65,6 +65,7 @@ jobs:
             OTEL_SERVICE_NAME: action-input
       - run: echo empty
         env: {OTEL_SERVICE_NAME: removed}
+  another: *shared_job
 `
 	content, err := removeDryRunTelemetryEnv(source)
 	require.NoError(t, err)
@@ -88,6 +89,7 @@ jobs:
 		"ANTHROPIC_CUSTOM_HEADERS": "x-aw-gw-github-repo: ${{ github.repository }}",
 	}, compiled.Env)
 	job := compiled.Jobs["test"]
+	assert.Equal(t, job, compiled.Jobs["another"])
 	assert.Equal(t, compiled.Env, job.Env)
 	assert.Equal(t, map[string]string{"KEEP": "container"}, job.Container.Env)
 	assert.Equal(t, map[string]string{"KEEP": "service"}, job.Services["server"].Env)
@@ -253,7 +255,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Empty(t, observabilityPrimaryEndpoint(result).Headers)
 	assert.Empty(t, result.Observability.EncodeEndpoints())
 	assert.False(t, isOTLPDefaultCredentialsCheckNeeded(result))
-	assert.False(t, hasOTLPGitHubOIDCAuth(result))
+	assert.False(t, resolvedObservability(result).HasGitHubOIDCAuth())
 	assert.Nil(t, result.Observability.GitHubAppCredentials())
 	assert.Empty(t, compiler.generateOTLPOIDCMintStep(result))
 	assert.False(t, isOTLPLocalTelemetryEnabled(result))
@@ -266,7 +268,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Len(t, data.Engine.Env, 3)
 	assert.False(t, data.Observability.IsSuppressed())
 	assert.Equal(t, "https://traces.example.com", data.Observability.PrimaryEndpoint().URL)
-	assert.True(t, hasOTLPGitHubOIDCAuth(data))
+	assert.True(t, resolvedObservability(data).HasGitHubOIDCAuth())
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.Env.Sources, 4)

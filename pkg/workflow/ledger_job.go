@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -17,36 +19,58 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 	if IsDetectionJobEnabled(data.SafeOutputs) && threatDetectionEnabled {
 		needs = append(needs, string(constants.DetectionJobName))
 	}
-	steps := c.buildCommentMemoryAppTokenMintStep(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
-	steps = append(steps, c.generateCheckoutActionsFolder(data)...)
-	steps = append(steps, c.generateSetupStepForJob("push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")...)
+	steps, tokens := c.prepareCommentMemoryToken(data, pushLedgerChangesJobName, commentMemoryLedgerAppTokenStepID)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateSetupStepForJob(checkout, "push_ledger_changes", data, c.resolveActionReference("./actions/setup", data), SetupActionDestination, false, "", "", "")
+	steps = append(steps, setup.steps...)
 	if data.EffectiveTools().Memory.Ledger.HasCommentStorage() {
 		lines, _ := c.generateCommentMemoryEarlyConfigLines(data)
 		steps = append(steps, lines...)
 	}
-	steps = append(steps,
+	env := ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)
+	env = append(env, c.ledgerPersistenceStagedEnv(data)...)
+	permissions, concurrency := ledgerPersistencePolicy(data)
+	prepared := ledgerSetup{setupResult: setupResult{steps: steps, requirements: setup.requirements}, tokens: tokens, env: env}
+	policy := ledgerPolicy{permissions: permissions, concurrency: concurrency}
+	job, origins := buildPushLedgerChangesJob(c.references().generated, prepared, ledgerConfig, policy, needs, c.formatFrameworkJobRunsOn(data))
+	c.compileState.wildcardAppTokenSteps.merge(origins)
+	return job, nil
+}
+
+type ledgerSetup struct {
+	setupResult
+	tokens appTokenOrigins
+	env    []string
+}
+
+type ledgerPolicy struct {
+	permissions *Permissions
+	concurrency string
+}
+
+func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, ledgerConfig string, policy ledgerPolicy, needs []string, runsOn string) (*Job, appTokenOrigins) {
+	steps := append(setup.steps,
 		"      - name: Download validated ledger transactions\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/download-artifact")),
 		"        with:\n",
 		fmt.Sprintf("          name: %s\n", ledgerTransactionsArtifactName),
 		fmt.Sprintf("          path: %s\n", ledgerTransactionsArtifactDir),
 	)
 	steps = append(steps,
 		"      - name: Checkout repository\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/checkout")),
 		"        with:\n",
 		"          persist-credentials: false\n",
 		"      - name: Reconcile and push ledger changes\n",
 		"        id: push_ledger_changes\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", refs.Pin("actions/github-script")),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath),
 		fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS_ARTIFACT_NAME: %s\n", ledgerTransactionsArtifactName),
 		fmt.Sprintf("          GH_AW_LEDGER_CONFIG_BASE64: %s\n", ledgerConfig),
 	)
-	steps = append(steps, ledgerCommentMemoryCredentialEnv(data, commentMemoryLedgerAppTokenStepID)...)
-	steps = append(steps, c.ledgerPersistenceStagedEnv(data)...)
+	steps = append(steps, setup.env...)
 	steps = append(steps, "        with:\n")
 	steps = append(steps,
 		"          script: |\n",
@@ -55,16 +79,17 @@ func (c *compilation) buildPushLedgerChangesJob(data *WorkflowData, threatDetect
 		"            const { main } = require('"+SetupActionDestination+"/push_ledger_changes.cjs');\n",
 		"            await main();\n",
 	)
-	permissions, concurrency := ledgerPersistencePolicy(data)
+
 	return &Job{
 		Name:        pushLedgerChangesJobName,
-		RunsOn:      c.formatFrameworkJobRunsOn(data),
+		RunsOn:      runsOn,
 		If:          "always() && needs.safe_outputs.result == 'success'",
-		Permissions: permissions,
-		Concurrency: concurrency,
+		Permissions: policy.permissions,
+		Concurrency: policy.concurrency,
 		Needs:       needs,
-		Steps:       steps,
-	}, nil
+		steps:       jobsteps.New(steps),
+		setup:       setup.requirements,
+	}, setup.tokens
 }
 
 func ledgerCommentMemoryCredentialEnv(data *WorkflowData, stepID string) []string {

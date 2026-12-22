@@ -25,7 +25,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 			job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			if !enabled {
 				require.NotContains(t, steps, "work_queue_step.cjs")
 				require.NotContains(t, steps, "setup-cli")
@@ -78,7 +78,7 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 		compiler := newJobBuilderCompiler()
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"safe_outputs"})
 		require.NoError(t, err)
-		steps := strings.Join(job.Steps, "")
+		steps := strings.Join(job.stepFragments(), "")
 		if !required {
 			require.NotContains(t, steps, `await main("terminate");`)
 			continue
@@ -124,7 +124,7 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 			job, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			for _, id := range []string{"noop", "missing_tool", "report_incomplete", "report_failed_jobs"} {
 				require.Equal(t, !tc.participant, strings.Contains(steps, "        id: "+id+"\n"), id)
 			}
@@ -181,7 +181,7 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			require.Contains(t, job.Needs, "activation")
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			require.Contains(t, steps, "          name: "+tc.artifactName+"\n")
 			require.NotContains(t, steps, "steps.artifact-prefix.outputs.prefix")
 		})

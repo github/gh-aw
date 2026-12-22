@@ -293,8 +293,8 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 			output := captureStderrOutput(t, func() {
 				compiler.warnCheckoutRefWithSteps(&WorkflowData{
 					Checkout:      checkoutslice.Resolved{Entries: tt.configs, SkipDefault: tt.skipDefault},
-					Steps:         steps,
-					PreAgentSteps: tt.preAgentSteps,
+					Steps:         testSteps(t, steps),
+					PreAgentSteps: testSteps(t, tt.preAgentSteps),
 				}, "workflow.md")
 			})
 			assert.Equal(t, tt.warn, compiler.BatchReport().WarningCount > 0)

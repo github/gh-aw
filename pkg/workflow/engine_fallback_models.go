@@ -163,20 +163,27 @@ func fallbackProviderValidationStepID(provider LLMProvider) string {
 	return "validate-fallback-" + string(provider)
 }
 
-func buildFallbackProviderValidationSteps(data *WorkflowData) []GitHubActionStep {
+type fallbackValidationStep struct {
+	id    string
+	lines GitHubActionStep
+}
+
+func buildFallbackProviderValidationSteps(data *WorkflowData) []fallbackValidationStep {
 	providers := fallbackModelProviders(data)
 	if len(providers) < 2 || data.Engine.Command != "" || strings.TrimSpace(data.Environment) != "" {
 		return nil
 	}
-	var steps []GitHubActionStep
+	var steps []fallbackValidationStep
 	for _, provider := range providers[1:] {
 		if provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(data) ||
 			provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) {
 			continue
 		}
-		steps = append(steps, GenerateMultiSecretValidationStepWithID(
+		id := fallbackProviderValidationStepID(provider)
+		lines := GenerateMultiSecretValidationStepWithID(
 			llmProviderSecretNames(provider), "fallback "+string(provider), llmProviderDocsURL(provider),
-			getEngineEnvOverrides(data), fallbackProviderValidationStepID(provider)))
+			getEngineEnvOverrides(data), id)
+		steps = append(steps, fallbackValidationStep{id: id, lines: lines})
 	}
 	return steps
 }

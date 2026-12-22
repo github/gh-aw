@@ -13,13 +13,13 @@ import (
 )
 
 func TestSafeJobOutcomeOutputsPropagation(t *testing.T) {
-	host := NewCompiler()
-	c := withTestJobs(host)
+
+	c := newJobBuilderCompiler()
 	outputs := map[string]string{
 		"status": "${{ steps.publish.outputs.status }}",
 		"url":    "${{ steps.publish.outputs.url }}",
 	}
-	jobs := host.parseSafeJobsConfig(map[string]any{
+	jobs := parseSafeJobsConfig(map[string]any{
 		"publish-report": map[string]any{
 			"outputs": map[string]any{"url": outputs["url"], "status": outputs["status"]},
 			"steps":   []any{map[string]any{"id": "publish", "run": "echo published"}},
@@ -78,7 +78,7 @@ func TestConclusionSafeJobOutcomeAllowlist(t *testing.T) {
 					Env  map[string]string `yaml:"env"`
 				} `yaml:"steps"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &compiled))
+			require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &compiled))
 			var collectionEnv map[string]string
 			for _, step := range compiled.Steps {
 				if step.Name == "Generate usage activity summary and unified session" {

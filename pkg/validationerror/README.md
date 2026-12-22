@@ -13,6 +13,7 @@ The `validationerror` package centralizes field, value, reason, and suggestion d
 | Type | Description |
 |------|-------------|
 | `Payload` | Validation details containing the exported `Field`, `Value`, `Reason`, and `Suggestion` string fields |
+| `FieldError` | Embeddable error type wrapping `Payload`; its `Error()` uses `FormatFieldError(p, true)` so packages need not re-implement it |
 | `ValidationError` | Interface for errors exposing `ValidationField`, `ValidationValue`, `ValidationReason`, and `ValidationSuggestion` |
 
 ### Constants
@@ -25,6 +26,7 @@ The `validationerror` package centralizes field, value, reason, and suggestion d
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
+| `NewFieldError` | `func NewFieldError(field, value, reason, suggestion string) FieldError` | Constructs an embeddable `FieldError` (a `Payload` plus an `Error()` method rendered with `FormatFieldError` and value truncation) |
 | `NewPayload` | `func NewPayload(field, value, reason, suggestion string) Payload` | Constructs a payload from its field, value, reason, and suggestion |
 | `Format` | `func Format(header string, p Payload, truncateValue bool) string` | Formats a header and payload as a deterministic multi-line message |
 | `FormatFieldError` | `func FormatFieldError(p Payload, truncateValue bool) string` | Formats the payload with the standard `Validation failed for field '<field>'` header |

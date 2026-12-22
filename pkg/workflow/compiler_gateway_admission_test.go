@@ -148,10 +148,11 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			}
 
 			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, data))
-			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
+			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			job, exists := compiler.jobManager.GetJob(gatewayAdmissionJobName)
 			require.True(t, exists)
-			steps := strings.Join(job.Steps, "")
+			requireSetupParity(t, job)
+			steps := strings.Join(job.stepFragments(), "")
 			assert.NotContains(t, steps, "mint-otlp-oidc-token")
 			assert.NotContains(t, steps, "https://example.com/collector")
 			assert.NotContains(t, steps, "create-github-app-token")

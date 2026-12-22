@@ -3,7 +3,7 @@ package stats
 
 import (
 	"math"
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 )
@@ -113,7 +113,7 @@ func (s *StatVar) Median() float64 {
 	statsLog.Printf("Median: sorting %d observations", len(s.values))
 	sorted := make([]float64, len(s.values))
 	copy(sorted, s.values)
-	sort.Float64s(sorted)
+	slices.Sort(sorted)
 	n := len(sorted)
 	if n%2 == 1 {
 		return sorted[n/2]

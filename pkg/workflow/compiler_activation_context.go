@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 // compiler_activation_context contains activation job build context initialization and engine-resolution helpers.
@@ -22,8 +23,10 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
-	runInfoSlot            jobStepSlot
-	contentSlot            jobStepSlot
+	setup                  setupRequirements
+	runInfoSlot            jobsteps.Slot
+	preStepsSlot           jobsteps.Slot
+	contentSlot            jobsteps.Slot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -142,14 +145,14 @@ func cacheActivationPreStepPermissions(ctx *activationJobBuildContext) error {
 }
 
 func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobBuildContext, setupActionRef string) error {
-	ctx.steps = append(ctx.steps, c.generateCheckoutActionsFolder(ctx.data)...)
+	checkout := c.generateCheckoutActionsFolder(ctx.data)
 	activationSetupTraceID, activationSetupParentSpanID := buildActivationSetupParentSpans(ctx.preActivationJob)
 	enableArtifactClient := hasMaxDailyAICGuardrail(ctx.data)
 	artifactClientCondition := ""
 	if enableArtifactClient {
 		artifactClientCondition = maxDailyAICreditsConfiguredIfExpr
 	}
-	ctx.steps = append(ctx.steps, c.generateBoundSetupStep(ctx.inputs.engineBinding,
+	setup := c.generateBoundSetupStep(ctx.inputs.engineBinding, checkout,
 		"activation",
 		ctx.data,
 		setupActionRef,
@@ -158,13 +161,16 @@ func (c *compilation) addActivationSetupAndWorkflowCallSteps(ctx *activationJobB
 		activationSetupTraceID,
 		activationSetupParentSpanID,
 		artifactClientCondition,
-	)...)
+	)
+	ctx.steps = append(ctx.steps, setup.steps...)
+	ctx.setup = setup.requirements
 	ctx.outputs["setup-trace-id"] = "${{ steps.setup.outputs.trace-id }}"
 	ctx.outputs["setup-span-id"] = "${{ steps.setup.outputs.span-id }}"
 	ctx.outputs["setup-parent-span-id"] = "${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}"
 	if err := c.addActivationAdmissionStep(ctx); err != nil {
 		return err
 	}
+	ctx.preStepsSlot = jobsteps.Slot{Name: builtinPreStepsSlot, Before: len(ctx.steps)}
 	c.addActivationWorkflowCallResolutionSteps(ctx)
 	return nil
 }
@@ -238,7 +244,7 @@ func (c *compilation) addActivationEngineOutputs(ctx *activationJobBuildContext,
 	}
 	var awInfoYAML strings.Builder
 	envStart := c.generateCreateAwInfo(ctx.inputs.engineRegistry, &awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
+	ctx.runInfoSlot = jobsteps.Slot{Name: activationRunInfoSlot, Before: len(ctx.steps), EnvStart: envStart}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

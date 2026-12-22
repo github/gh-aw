@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestJobManager_ValidateDuplicateSteps_NoDuplicates(t *testing.T) {
@@ -14,14 +16,14 @@ func TestJobManager_ValidateDuplicateSteps_NoDuplicates(t *testing.T) {
 	job := &Job{
 		Name:   "test-job",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Checkout code
         uses: actions/checkout@v4`,
 			`      - name: Setup Node.js
         uses: actions/setup-node@v4`,
 			`      - name: Install dependencies
         run: npm install`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {
@@ -42,14 +44,14 @@ func TestJobManager_ValidateDuplicateSteps_WithDuplicates(t *testing.T) {
 	job := &Job{
 		Name:   "test-job",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Checkout code
         uses: actions/checkout@v4`,
 			`      - name: Setup Node.js
         uses: actions/setup-node@v4`,
 			`      - name: Checkout code
         uses: actions/checkout@v4`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {
@@ -84,23 +86,23 @@ func TestJobManager_ValidateDuplicateSteps_MultipleJobs(t *testing.T) {
 	job1 := &Job{
 		Name:   "job1",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Checkout code
         uses: actions/checkout@v4`,
 			`      - name: Setup Node.js
         uses: actions/setup-node@v4`,
-		},
+		}),
 	}
 
 	job2 := &Job{
 		Name:   "job2",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Checkout code
         uses: actions/checkout@v4`, // Same name as in job1 - this is OK
 			`      - name: Run tests
         run: npm test`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job1); err != nil {
@@ -123,18 +125,18 @@ func TestJobManager_ValidateDuplicateSteps_MultipleInvalidJobsDeterministic(t *t
 		{
 			Name:   "z-job",
 			RunsOn: "ubuntu-latest",
-			Steps: []string{
+			steps: jobsteps.New([]string{
 				`      - name: Duplicate`,
 				`      - name: Duplicate`,
-			},
+			}),
 		},
 		{
 			Name:   "a-job",
 			RunsOn: "ubuntu-latest",
-			Steps: []string{
+			steps: jobsteps.New([]string{
 				`      - name: Duplicate`,
 				`      - name: Duplicate`,
-			},
+			}),
 		},
 	} {
 		if err := jm.AddJob(job); err != nil {
@@ -159,7 +161,7 @@ func TestJobManager_ValidateDuplicateSteps_EmptyJobs(t *testing.T) {
 	job1 := &Job{
 		Name:   "job1",
 		RunsOn: "ubuntu-latest",
-		Steps:  []string{},
+		steps:  jobsteps.New([]string{}),
 	}
 
 	job2 := &Job{
@@ -189,12 +191,12 @@ func TestJobManager_ValidateDuplicateSteps_StepsWithoutNames(t *testing.T) {
 	job := &Job{
 		Name:   "test-job",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - uses: actions/checkout@v4`, // No name
 			`      - run: echo "Hello"`,         // No name
 			`      - name: Named step
         run: echo "World"`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {
@@ -215,7 +217,7 @@ func TestJobManager_ValidateDuplicateSteps_MultipleIdenticalSteps(t *testing.T) 
 	job := &Job{
 		Name:   "buggy-job",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Setup Scripts
         uses: ./actions/setup`,
 			`      - name: Install tools
@@ -224,7 +226,7 @@ func TestJobManager_ValidateDuplicateSteps_MultipleIdenticalSteps(t *testing.T) 
         uses: ./actions/setup`,
 			`      - name: Setup Scripts
         uses: ./actions/setup`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {
@@ -303,9 +305,9 @@ func TestExtractStepName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := extractStepName(tt.stepYAML)
+			got := jobsteps.ExtractStepName(tt.stepYAML)
 			if got != tt.want {
-				t.Errorf("extractStepName() = %q, want %q", got, tt.want)
+				t.Errorf("jobsteps.ExtractStepName() = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -318,14 +320,14 @@ func TestJobManager_ValidateDuplicateSteps_CaseSensitive(t *testing.T) {
 	job := &Job{
 		Name:   "test-job",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: checkout code
         uses: actions/checkout@v4`,
 			`      - name: Checkout Code
         uses: actions/checkout@v4`,
 			`      - name: CHECKOUT CODE
         uses: actions/checkout@v4`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {
@@ -346,7 +348,7 @@ func TestJobManager_ValidateDuplicateSteps_ReportsCorrectPosition(t *testing.T) 
 	job := &Job{
 		Name:   "position-test",
 		RunsOn: "ubuntu-latest",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			`      - name: Step A
         run: echo "A"`,
 			`      - name: Step B
@@ -355,7 +357,7 @@ func TestJobManager_ValidateDuplicateSteps_ReportsCorrectPosition(t *testing.T) 
         run: echo "C"`,
 			`      - name: Step B
         run: echo "B again"`,
-		},
+		}),
 	}
 
 	if err := jm.AddJob(job); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
 )
@@ -66,16 +67,16 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if job == "" {
 				job = "agent"
 			}
-			assembled := &Job{Name: job, RunsOn: "runs-on: ubuntu-latest", Steps: []string{tc.before}}
+			assembled := &Job{Name: job, RunsOn: "runs-on: ubuntu-latest", steps: jobsteps.New([]string{tc.before})}
 			if tc.duplicate {
-				assembled.Steps = append(assembled.Steps, block)
+				assembled.steps.Append(block)
 			}
 			if tc.noProvenance {
-				assembled.Steps = append(assembled.Steps, block)
+				assembled.steps.Append(block)
 			} else {
-				assembled.appendOwnedCheckoutSteps(steps)
+				assembled.steps.AppendCheckout(steps)
 			}
-			assembled.Steps = append(assembled.Steps, tc.after)
+			assembled.steps.Append(tc.after)
 			source, positions := renderCheckoutLintTestJob(t, assembled)
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
@@ -116,8 +117,8 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			}
 			compiler := newJobBuilderCompiler()
 			var generated strings.Builder
-			var origins []stepFragmentPosition
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, "", &origins)
+			var origins []jobsteps.CheckoutStart
+			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, nil, &origins)
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {
@@ -126,7 +127,8 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			require.Contains(t, block, "\r            secrets.CONTROL_TOKEN")
 			require.Equal(t, 3, strings.Count(block, "persist-credentials: true"))
 			require.Equal(t, 3, strings.Count(block, "verify_git_credentials.sh"))
-			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", Steps: []string{block}, checkoutStepStarts: origins}
+			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", steps: jobsteps.New([]string{block})}
+			job.steps.MarkCheckouts(origins)
 			source, positions := renderCheckoutLintTestJob(t, job)
 			graph, err := actions.Parse([]byte(source))
 			require.NoError(t, err)
@@ -202,7 +204,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 	t.Parallel()
 	compiler := newJobBuilderCompiler(WithLint(true))
 	job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest"}
-	job.appendOwnedCheckoutSteps([]string{generateCheckoutCredentialsCleanupStep()})
+	job.steps.AppendCheckout([]string{generateCheckoutCredentialsCleanupStep()})
 	source, positions := renderCheckoutLintTestJob(t, job)
 	source += "      - run: echo extra\n"
 	require.ErrorContains(t, compiler.lintFinalWorkflow(&WorkflowData{}, source, "cleanup.md", lintOrigins{checkouts: positions}), "checkout origins do not align")
@@ -211,7 +213,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 func renderCheckoutLintTestJob(t *testing.T, job *Job) (string, checkoutPositions) {
 	t.Helper()
 	jobs := NewJobManager()
-	require.NoError(t, job.indexCheckoutOrigins())
+	require.NoError(t, job.steps.IndexCheckoutOrigins(job.Name))
 	require.NoError(t, jobs.AddJob(job))
 	var out strings.Builder
 	positions := jobs.writeJobsYAML(&out)

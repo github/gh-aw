@@ -100,6 +100,8 @@ func TestCompilePiSystemPromptCompatibility(t *testing.T) {
 		{name: "lazy default native skills", mode: "lazy"},
 		{name: "lazy explicit non-bare", mode: "lazy", bare: "  bare: false\n"},
 		{name: "lazy native skills with custom steps", mode: "lazy", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
+		{name: "lazy agent setup", mode: "lazy", extra: "jobs:\n  agent:\n    setup-steps:\n      - run: echo setup\n", wantError: "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"},
+		{name: "lazy bare agent pre-steps", mode: "lazy", bare: "  bare: true\n", extra: "jobs:\n  agent:\n    pre-steps:\n      - run: echo setup\n", wantError: "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"},
 		{name: "lazy custom steps", mode: "lazy", bare: "  bare: true\n", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
 		{name: "lazy custom sandbox", mode: "lazy", bare: "  bare: true\n", extra: "sandbox:\n  agent:\n    mounts: [/var/cache:/var/cache:ro]\n", wantError: "standard AWF Docker sandbox"},
 		{name: "explicit eager with setup", mode: "eager", extra: "pre-agent-steps:\n  - run: echo setup\n"},

@@ -54,6 +54,10 @@ func TestUpgradeRepoMatchesVersion(t *testing.T) {
 			assert.False(t, upgradeRepoMatchesVersion(preview, test.target), "empty repositories cannot be classified by version")
 		})
 	}
+
+	assert.False(t, upgradeRepoMatchesVersion(orgRepoPreview{
+		TotalWorkflows: 2, CurrentVersions: []string{"v1.2.3"}, NeedsVersionUpdate: true,
+	}, "v1.2.3"), "a configuration pin update must remain eligible after JSON transport")
 }
 
 func TestCountUpgradeWorkflowFiles(t *testing.T) {

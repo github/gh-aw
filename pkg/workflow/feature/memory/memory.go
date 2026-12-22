@@ -67,19 +67,14 @@ type ResolveOptions struct {
 }
 
 // ValidationError is a structured validation error produced by the memory slice.
-// It embeds validationerror.Payload so compiler adapters can preserve
+// It embeds validationerror.FieldError so compiler adapters can preserve
 // *WorkflowValidationError compatibility and YAML field position lookup.
 type ValidationError struct {
-	validationerror.Payload
-}
-
-// Error implements the error interface.
-func (e *ValidationError) Error() string {
-	return validationerror.FormatFieldError(e.Payload, true)
+	validationerror.FieldError
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
+	return &ValidationError{FieldError: validationerror.NewFieldError(field, value, reason, suggestion)}
 }
 
 // Decode decodes cache-memory, drive-memory, comment-memory, repo-memory, and

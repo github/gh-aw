@@ -47,7 +47,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
-	"github.com/goccy/go-yaml"
 )
 
 var runtimeValidationLog = logger.New("workflow:runtime_validation")
@@ -323,23 +322,9 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 	return nil
 }
 
-func customSetupUVCacheWarnings(customSteps string) []string {
-	var stepsWrapper map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &stepsWrapper); err != nil {
-		return nil
-	}
-
-	steps, ok := stepsWrapper["steps"].([]any)
-	if !ok {
-		return nil
-	}
-
+func customSetupUVCacheWarnings(steps stepList) []string {
 	var warnings []string
-	for index, stepValue := range steps {
-		step, ok := stepValue.(map[string]any)
-		if !ok {
-			continue
-		}
+	for index, step := range steps {
 		uses, ok := step["uses"].(string)
 		if !ok || !strings.EqualFold(extractActionRepo(uses), "astral-sh/setup-uv") {
 			continue

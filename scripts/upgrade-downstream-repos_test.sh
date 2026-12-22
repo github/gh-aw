@@ -30,27 +30,53 @@ esac
 [[ "$PWD" == "$TMPDIR"/*/rollout && "$(git rev-parse --show-toplevel)" == "$PWD" ]]
 [[ "$(git config --get credential.https://github.com.helper)" == '!gh auth git-credential' ]]
 [[ "$(git config --get user.name)" == 'Operator Fixture' ]]
-repo=$3
-[[ "$1 $2 $4 $5 $6 $7" == 'upgrade --repo --skip-extension-upgrade --yes --create-pull-request --auto-merge' ]]
-printf '%s\n' "$repo" >>"$CALLS"
-if [[ "${RECOVER_FAILED_UPGRADES:-0}" == 1 ]]; then
-  [[ "$8" == --jsonl ]]
-  if [[ "$repo" == "${COMPILE_FAIL_REPO:-}" ]]; then
+if [[ "$*" == 'upgrade --help' ]]; then
+  if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
+    echo "  -r, --repo ${NATIVE_BATCH_TYPE:-strings}        Target repository; repeatable" >&2
+  else
+    echo '  -r, --repo string         Target repository' >&2
+  fi
+  exit
+fi
+
+upgrade_fixture() {
+  local repo=$1 terminal_event=$2 failure_status=$3
+  printf '%s\n' "$repo" >>"$CALLS"
+  if [[ "${RECOVER_FAILED_UPGRADES:-0}" == 1 && "$repo" == "${COMPILE_FAIL_REPO:-}" ]]; then
     checkout=".github/aw/updates/${repo//\//__}"
     git init -q -b main "$checkout"
     git -C "$checkout" config user.email fixture@example.invalid
     git -C "$checkout" remote add origin "$FIXTURE_REMOTE"
     git -C "$checkout" commit -qm initial --allow-empty
     echo partial > "$checkout/change"
-    jq -cn --arg repo "$repo" '
+    jq -cn --arg repo "$repo" --arg terminal "$terminal_event" --arg status "$failure_status" '
       {schema_version: 1, command: "upgrade", repository: $repo} as $event
       | ($event + {event: "warning", kind: "compilation", error: "compilation failed"}),
-        ($event + {event: "command_completed", status: "error", error: "failed to compile workflows: compilation failed"})
+        ($event + {event: $terminal, status: $status, error: "failed to compile workflows: compilation failed"})
     '
-    exit 1
+    return 1
   fi
+  [[ "$repo" != "${FAIL_REPO:-}" ]]
+}
+
+if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
+  [[ "$1 $2 $3 $4 $5 $6" == 'upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge --jsonl' ]]
+  shift 6
+  echo native >>"$CALLS"
+  status=0
+  while [[ "${1:-}" == --repo ]]; do
+    upgrade_fixture "$2" repository_completed failed || status=$?
+    shift 2
+  done
+  [[ "$#" == 0 ]]
+  exit "$status"
 fi
-[[ "$repo" != "${FAIL_REPO:-}" ]]
+
+[[ "$1 $2 $4 $5 $6 $7" == 'upgrade --repo --skip-extension-upgrade --yes --create-pull-request --auto-merge' ]]
+if [[ "${RECOVER_FAILED_UPGRADES:-0}" == 1 ]]; then
+  [[ "$8" == --jsonl ]]
+fi
+upgrade_fixture "$3" command_completed error
 BINARY
 if command -v sha256sum >/dev/null; then
   fixture_hash=$(sha256sum <"$FIXTURE")
@@ -164,5 +190,35 @@ githubnext/cracktro
 githubnext/gh-cao
 EXPECTED
 grep -q '^Upgrade failed for: githubnext/gh-aw-test githubnext/gh-aw-wizard$' "$work_dir/error"
+
+: >"$CALLS"
+NATIVE_BATCH=1 bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"
+[[ "$(grep -c '^native$' "$CALLS")" == 1 ]]
+[[ "$(grep -c '^githubnext/' "$CALLS")" == 7 ]]
+
+: >"$CALLS"
+NATIVE_BATCH=1 NATIVE_BATCH_TYPE=stringArray bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"
+[[ "$(grep -c '^native$' "$CALLS")" == 1 ]]
+[[ "$(grep -c '^githubnext/' "$CALLS")" == 7 ]]
+
+: >"$CALLS"
+if NATIVE_BATCH=1 RECOVER_FAILED_UPGRADES=1 COMPILE_FAIL_REPO=githubnext/gh-aw-test FAIL_REPO=githubnext/gh-aw-wizard \
+  bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"; then
+  echo 'Expected the native batch to preserve the failure exit status' >&2
+  exit 1
+fi
+diff -u "$CALLS" - <<'EXPECTED'
+download
+native
+githubnext/gh-aw-test
+githubnext/gh-aw-security
+githubnext/gh-aw-wizard
+githubnext/gh-aw-workshop
+githubnext/repotown
+githubnext/cracktro
+githubnext/gh-cao
+draft
+task
+EXPECTED
 [[ -z "$(ls -A "$TMPDIR")" ]]
 [[ ! -e "$GITHUB_OUTPUT" ]]

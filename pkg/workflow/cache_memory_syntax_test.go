@@ -256,7 +256,7 @@ func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	job, err := compiler.buildUpdateCacheMemoryJob(data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	updateYAML := strings.Join(job.Steps, "\n")
+	updateYAML := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, updateYAML, "Validate cache-memory before save (default)")
 	assert.Contains(t, updateYAML, "VALIDATION_TIMEOUT_SECONDS: 60")
 	assert.Contains(t, updateYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")

@@ -321,7 +321,7 @@ func (c *compilation) generateUnifiedPromptCreationStepWithContent(catalog *Engi
 	if systemPromptMode(data) != "" {
 		yaml.WriteString("        id: create-system-prompt\n")
 	}
-	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions\n")
 	yaml.WriteString("          GH_AW_PROMPT: " + constants.AwPromptsFileExpr + "\n")

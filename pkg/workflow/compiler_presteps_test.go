@@ -499,7 +499,7 @@ func TestPreStepsSecretsValidation(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateStepsSecrets(frontmatter)
+	err := compiler.validateAgentSteps(frontmatter, nil)
 	if err == nil {
 		t.Error("Expected strict-mode error for secrets in pre-steps but got nil")
 	}

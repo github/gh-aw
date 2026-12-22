@@ -300,7 +300,7 @@ func (c *Compiler) extractGlobalConfigFields(outputMap map[string]any, config *S
 	// Handle jobs (safe-jobs must be under safe-outputs)
 	if jobs, exists := outputMap["jobs"]; exists {
 		if jobsMap, ok := jobs.(map[string]any); ok {
-			config.Jobs = c.parseSafeJobsConfig(jobsMap)
+			config.Jobs = parseSafeJobsConfig(jobsMap)
 		}
 	}
 
