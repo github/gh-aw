@@ -252,8 +252,12 @@ func (s *sandboxedStepExpansion) expandCustomJobSandboxedRunSteps(jobName string
 		if _, ok := runDefaults["working-directory"]; ok {
 			// The step now changes directory inside AWF, so its host wrapper must not.
 			for i, raw := range steps {
-				if step, isMap := raw.(map[string]any); isMap && isSandboxedRunStep(step) {
-					expanded[i].(map[string]any)["working-directory"] = "${{ github.workspace }}"
+				step, isMap := raw.(map[string]any)
+				if !isMap || !isSandboxedRunStep(step) {
+					continue
+				}
+				if wrapper, ok := expanded[i].(map[string]any); ok {
+					wrapper["working-directory"] = "${{ github.workspace }}"
 				}
 			}
 		}
