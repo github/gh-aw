@@ -160,6 +160,24 @@ func preStepHook() map[string]any {
 	return map[string]any{"pre-steps": []any{map[string]any{"name": "Prepare", "run": "echo prepare"}}}
 }
 
+func TestBuiltinPreStepsDryRunCall(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.dryRun = true
+	c := withTestJobs(compiler)
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}},
+		Jobs:        map[string]any{"call-worker": preStepHook()},
+	}
+	_, err := c.buildCallWorkflowJobs(c.outputInputs(""), data)
+	require.NoError(t, err)
+	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+	job, ok := c.jobManager.GetJob("call-worker")
+	require.True(t, ok)
+	require.Empty(t, job.Uses)
+	require.Equal(t, "${{ !always() }}", job.If)
+	assertStepOrderInSection(t, strings.Join(job.Steps, ""), "Custom job disabled in dry-run", "name: Prepare")
+}
+
 func TestBuiltinPreStepsGeneratedReceivers(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{SafeOutputs: authorizationTestConfig(t, map[string]any{
