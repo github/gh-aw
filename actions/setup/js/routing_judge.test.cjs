@@ -470,7 +470,7 @@ it.each([true, false])("keeps a model loss and asks about limits separately (ava
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(Object.keys(request(fetch.mock.calls[0]).questions)).toEqual(["routing_environment"]);
   expect(Object.keys(request().questions)).toEqual(["limit"]);
-  expect(usageRows()).toHaveLength(available ? 2 : 1);
+  expect(usageRows()).toMatchObject([{ purpose: "routing_judge", input_tokens: available ? 200 : 100 }]);
   const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
   expect(events.find(event => event.type === "eval.result").data).toMatchObject({ answer: "NO", limitAnswer: available ? "YES" : "UNAVAILABLE" });
 });

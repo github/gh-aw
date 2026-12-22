@@ -375,10 +375,18 @@ async function buildQuestion() {
     output.errors.length > 0 &&
     output.errors.every(error => typeof error === "string" && /^Too few items of type '[^']+'\. Minimum required: [1-9]\d*, found: 0\.$/.test(error));
   const noAttempt = ((failureCause === "missing_terminal_safe_output" && summary?.errors === 0) || missingMinimum) && !attempted && noSubmissionAttempt(output?.items);
-  const stopped = confirmedTimeout || budgetReached(execution.categories, harnessClasses) || truncated || failureCause === "output_token_exhaustion";
+  const limited =
+    confirmedTimeout ||
+    budgetReached(
+      execution.categories.filter(value => value !== "permission_denied_limit_exceeded"),
+      harnessClasses
+    ) ||
+    truncated ||
+    failureCause === "output_token_exhaustion";
+  const stopped = limited || execution.categories.includes("permission_denied_limit_exceeded");
   let recordedLimit;
   if (execution.categories.includes("max_ai_credits_exceeded") || harnessClasses.includes("ai_credits_exhausted")) recordedLimit = "credits";
-  else if (stopped && !execution.categories.includes("permission_denied_limit_exceeded")) recordedLimit = "other";
+  else if (limited) recordedLimit = "other";
   if ((stopped || noAttempt) && !hasGenuineOutageSignal(execution, harnessClasses)) {
     return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO", recordedLimit };
   }
