@@ -524,6 +524,7 @@ func renderCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentials
 }
 
 type checkoutActionOptions struct {
+	replay             replayGate
 	name, token        string
 	persistCredentials bool
 	sparseConeMode     *bool
@@ -532,6 +533,7 @@ type checkoutActionOptions struct {
 func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, getActionPin func(string) string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "      - name: %s\n", opts.name)
+	sb.WriteString(opts.replay.fields(""))
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
 	sb.WriteString("        with:\n")
 
