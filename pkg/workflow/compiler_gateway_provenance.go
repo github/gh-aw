@@ -40,7 +40,7 @@ func (c *compilation) addGatewayProvenanceJob(jobs *JobManager, data *WorkflowDa
 		generateGitHubScriptWithRequire("check_gateway_provenance.cjs"),
 	)
 	if c.settings.GetActionMode().IsScript() {
-		steps = append(steps, c.generateScriptModeCleanupStep(setupData))
+		steps = append(steps, c.generateScriptModeCleanupStep(nil))
 	}
 	return jobs.AddJob(buildGatewayProvenanceJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
 }
