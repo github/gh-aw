@@ -40,6 +40,7 @@ func fetchWorkflowRunBatch(ctx context.Context, opts LogsDownloadOptions, before
 		Verbose:                opts.Verbose,
 		CachedJSONLCache:       opts.cachedJSONLCache,
 		CachedJSONLWriter:      opts.cachedJSONLWriter,
+		remoteWorkflowIDs:      opts.remoteWorkflowIDs,
 	})
 	return workflowRunBatch{runs: runs, totalFetched: totalFetched, batchSize: batchSize, oldestFetchedCreatedAt: oldestFetchedCreatedAt, oldestFetchedRunID: oldestFetchedRunID}, err
 }

@@ -160,6 +160,12 @@ func fetchGitHubWorkflowsFiltered(ctx context.Context, repoOverride string, verb
 			workflowMap[name] = workflow
 		}
 	}
+	if agenticOnly {
+		if !verbose {
+			spinner.Stop()
+		}
+		return workflowMap, nil
+	}
 
 	// Count user workflows (those with .md files)
 	mdFiles, _ := getMarkdownWorkflowFiles("")
