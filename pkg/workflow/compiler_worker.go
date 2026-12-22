@@ -1,14 +1,14 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
-
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.

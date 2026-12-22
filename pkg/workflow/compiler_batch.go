@@ -1,9 +1,8 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
-
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )
 
 // StartBatch prepares the compiler for another batch after all workers finish.

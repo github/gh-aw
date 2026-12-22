@@ -3,12 +3,13 @@ package diagnostics
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/scanfindings"
 	"io"
 	"maps"
 	"os"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
 var log = logger.New("workflow:compiler")

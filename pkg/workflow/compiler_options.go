@@ -2,15 +2,14 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"io"
 	"maps"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
 
 var compilerOptionsLog = logger.New("workflow:compiler_options")

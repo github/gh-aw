@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"errors"
+
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 )

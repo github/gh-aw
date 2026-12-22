@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"io"
 	"net/http"
 	"os"
@@ -18,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/creack/pty"
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/console"
@@ -27,6 +24,8 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
 )
 

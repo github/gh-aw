@@ -2,15 +2,14 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"net/http"
 	"time"
 
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 )
