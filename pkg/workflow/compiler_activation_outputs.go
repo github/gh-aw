@@ -22,7 +22,7 @@ func (c *compilation) addActivationFeedbackAndValidationSteps(ctx *activationJob
 		ctx.hasReaction, ctx.hasStatusComment, ctx.shouldRemoveLabel, ctx.needsAppTokenForAccess)
 	c.maybeAddActivationAppTokenMintStep(ctx)
 	if hasMaxDailyAICGuardrail(data) {
-		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(data)...)
+		ctx.steps = append(ctx.steps, c.buildActivationDailyAICGuardrailStep(&ctx.appTokens, data)...)
 		ctx.outputs["daily_ai_credits_exceeded"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded == 'true' }}"
 		ctx.outputs["daily_ai_credits_guardrail_status"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status || '' }}"
 		ctx.outputs["daily_ai_credits_guardrail_error"] = "${{ steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_error || '' }}"

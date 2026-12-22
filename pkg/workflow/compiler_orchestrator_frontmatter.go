@@ -79,19 +79,26 @@ func (c *resolver) validateEngineBeforeSchema(
 	return nil
 }
 
-// parseFrontmatterSection reads the workflow file and parses its frontmatter.
-// It returns a frontmatterParseResult containing the parsed data and validation information.
-// If the workflow is detected as a shared workflow (no 'on' field), isSharedWorkflow is set to true.
-// If the workflow is detected as a redirect-only file (has redirect but no 'on' field),
-// isRedirectOnly is set to true with the redirect target in redirectTarget.
-func (c *resolver) parseFrontmatterSection(markdownPath string) (*frontmatterParseResult, error) {
-	orchestratorFrontmatterLog.Printf("Starting frontmatter parsing: %s", markdownPath)
-	workflowLog.Printf("Reading file: %s", markdownPath)
-
-	cleanPath, content, contentString, document, result, err := c.readAndParseFrontmatter(markdownPath)
-	if err != nil {
-		return nil, err
+// A nil text reads the file; even empty virtual text must never fall back to disk.
+func (c *resolver) parseFrontmatter(markdownPath string, text *string) (*frontmatterParseResult, error) {
+	cleanPath := filepath.Clean(markdownPath)
+	var content []byte
+	if text == nil {
+		raw, err := os.ReadFile(cleanPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read file: %w", frontmatterReadError{message: err.Error()})
+		}
+		content = raw
+	} else {
+		content = []byte(*text)
 	}
+	contentString := string(content)
+	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
+	if err != nil {
+		return nil, c.createFrontmatterError(cleanPath, contentString, err, 2)
+	}
+	document.Location.Virtual = text != nil
+	result := document.FrontmatterResult()
 
 	// Treat comment-only frontmatter as present, but keep whitespace-only
 	// and missing blocks rejected as "no frontmatter found".
@@ -142,31 +149,9 @@ func (c *resolver) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 	return parsed, nil
 }
 
-func (c *resolver) readAndParseFrontmatter(markdownPath string) (string, []byte, string, *aw.Document, *parser.FrontmatterResult, error) {
-	// Clean the path to prevent path traversal issues (gosec G304)
-	// filepath.Clean removes ".." and other problematic path elements
-	cleanPath := filepath.Clean(markdownPath)
-
-	// Read the file
-	content, err := os.ReadFile(cleanPath)
-	if err != nil {
-		orchestratorFrontmatterLog.Printf("Failed to read file: %s, error: %v", cleanPath, err)
-		// Keep the user-facing message while avoiding exposure of os.PathError internals.
-		return "", nil, "", nil, nil, fmt.Errorf("failed to read file: %w", frontmatterReadError{message: err.Error()})
-	}
-	contentString := string(content)
-
-	workflowLog.Printf("File size: %d bytes", len(content))
-
-	// Parse frontmatter and markdown
-	orchestratorFrontmatterLog.Printf("Parsing frontmatter from file: %s", cleanPath)
-	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
-	if err != nil {
-		orchestratorFrontmatterLog.Printf("Frontmatter extraction failed: %v", err)
-		return "", nil, "", nil, nil, c.createFrontmatterError(cleanPath, contentString, err, 2)
-	}
-
-	return cleanPath, content, contentString, document, document.FrontmatterResult(), nil
+func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
+	on, present := frontmatter["on"]
+	return parser.HasConnectorTriggers(frontmatter) || (present && !parser.IsImportSafeSharedWorkflowOn(on))
 }
 
 func (c *resolver) parseSharedOrRedirectWorkflow(
@@ -177,11 +162,7 @@ func (c *resolver) parseSharedOrRedirectWorkflow(
 ) (*frontmatterParseResult, bool, error) {
 	// Check if "on" field is missing or contains only import-safe shared fields -
 	// if so, treat as a shared/imported workflow.
-	onValue, hasOnField := frontmatterForValidation["on"]
-	if parser.HasConnectorTriggers(frontmatterForValidation) {
-		return nil, false, nil
-	}
-	if hasOnField && !parser.IsImportSafeSharedWorkflowOn(onValue) {
+	if isMainWorkflowFrontmatter(frontmatterForValidation) {
 		return nil, false, nil
 	}
 
@@ -190,7 +171,7 @@ func (c *resolver) parseSharedOrRedirectWorkflow(
 	// that point to a workflow's new canonical location and are not intended to be imported.
 	// They occur when `gh aw add` downloads a workflow that has been moved but the redirect
 	// was not resolved to the full content during download.
-	if !hasOnField {
+	if _, hasOnField := frontmatterForValidation["on"]; !hasOnField {
 		if redirectTarget := decodeFrontmatterRedirect(frontmatterForValidation); redirectTarget != "" {
 			detectionLog.Printf("Redirect-only workflow detected: redirect=%s", redirectTarget)
 			return createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation, withRedirectOnly(redirectTarget)), true, nil

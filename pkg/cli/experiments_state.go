@@ -28,9 +28,20 @@ type ExperimentRunRecord struct {
 	RunID                     string                       `json:"run_id"`
 	Timestamp                 string                       `json:"timestamp"`
 	Assignments               map[string]string            `json:"assignments"`
-	ActiveAssignments         map[string]string            `json:"active_assignments,omitempty"`
+	ActiveAssignments         map[string]string            `json:"active_assignments,omitzero"`
 	BaselineCounts            map[string]map[string]int    `json:"baseline_counts,omitempty"`
 	BaselineInteractionCounts []ExperimentInteractionCount `json:"baseline_interaction_counts,omitempty"`
+}
+
+// countedAssignments returns the assignments that count as experiment selections.
+// Date-gated experiments appear only in Assignments. A non-nil empty
+// ActiveAssignments means every experiment was gated; only legacy records
+// without the field fall back to Assignments.
+func (r ExperimentRunRecord) countedAssignments() map[string]string {
+	if r.ActiveAssignments != nil {
+		return r.ActiveAssignments
+	}
+	return r.Assignments
 }
 
 // ExperimentInteractionCount preserves a dated joint assignment count across
@@ -124,7 +135,7 @@ func appendExperimentRun(state *ExperimentState, run ExperimentRunRecord) {
 			state.Counts[name][variant] += count
 		}
 	}
-	for name, variant := range run.Assignments {
+	for name, variant := range run.countedAssignments() {
 		if state.Counts[name] == nil {
 			state.Counts[name] = map[string]int{}
 		}
@@ -229,10 +240,7 @@ func normalizeExperimentInteractionCounts(state *ExperimentState) {
 			}
 			seenRuns[run.RunID] = struct{}{}
 		}
-		assignments := run.ActiveAssignments
-		if assignments == nil {
-			assignments = run.Assignments
-		}
+		assignments := run.countedAssignments()
 		timestamp, err := time.Parse(time.RFC3339Nano, run.Timestamp)
 		if err != nil {
 			continue

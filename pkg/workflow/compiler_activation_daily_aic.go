@@ -81,7 +81,7 @@ func (c *compilation) resolveDailyAICToken(data *WorkflowData) string {
 	return c.resolveActivationToken(data)
 }
 
-func (c *compilation) buildActivationDailyAICGuardrailStep(data *WorkflowData) []string {
+func (c *compilation) buildActivationDailyAICGuardrailStep(appTokens *appTokenOrigins, data *WorkflowData) []string {
 	daily := data.DailyAICredits
 	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", daily.GitHubApp != nil, data.WorkflowID != "")
 	var steps []string
@@ -92,7 +92,7 @@ func (c *compilation) buildActivationDailyAICGuardrailStep(data *WorkflowData) [
 		steps = append(steps, c.buildDailyAICAppTokenMintStep(daily.GitHubApp)...)
 	}
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
-		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(entry)...)
+		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(appTokens, entry)...)
 	}
 	// Only restore observations from a verified workflow-run artifact. Actions
 	// cache restore-key matches do not establish producer provenance or freshness.
@@ -207,7 +207,7 @@ func dailyAICRepoMemoryTargetRepo(memory RepoMemoryEntry) string {
 	return repoMemoryTargetRepo(memory, PermissionRead)
 }
 
-func (c *compilation) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []string {
+func (c *compilation) buildDailyAICRepoMemoryCloneStep(appTokens *appTokenOrigins, memory RepoMemoryEntry) []string {
 	targetRepo := dailyAICRepoMemoryTargetRepo(memory)
 	memoryLabel := "repo-memory"
 	if memory.Wiki {
@@ -221,7 +221,7 @@ func (c *compilation) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) [
 	var steps []string
 	condition := admissionDailyAICFallbackIfExpr
 	if memory.GitHubAppForRead() != nil {
-		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionRead, string(constants.ActivationJobName), condition)...)
+		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(appTokens, memory, PermissionRead, string(constants.ActivationJobName), condition)...)
 	}
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionRead); targetCondition != "" {
 		condition = combineGitHubIfExpressions(condition, targetCondition)

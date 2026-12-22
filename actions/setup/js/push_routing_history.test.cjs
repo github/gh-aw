@@ -525,6 +525,27 @@ describe("push_routing_history saves", () => {
     if (outcome === "failure") expect(rendered).toContain("not counted (environment_failure)");
   });
 
+  it.each([
+    [8, { limitAnswer: "YES" }, "credits"],
+    [7.99, { limitAnswer: "YES" }, "other"],
+    [9, { limitAnswer: "UNAVAILABLE" }, null],
+    [9, { recordedLimit: "other" }, "other"],
+    [1, { recordedLimit: "credits" }, "credits"],
+    [9, { limitAnswer: "YES", runId: "9002" }, null],
+  ])("saves the limit for %s credits and %j", async (aic, fields, limit) => {
+    const remote = bareRemote();
+    const session = sessionFile("failure", "failure", { number: 1, generation: GENERATION });
+    const events = fs.readFileSync(session, "utf8").trim().split("\n").map(JSON.parse);
+    events.find(event => event.type === "firewall.token_usage").data.aic = aic;
+    Object.assign(events.at(-1).data, { runId: "9001", ...fields });
+    events.push({ type: "model.config", data: { maxAiCredits: 10 }, provenance: { component: "workflow", phase: "activation" } });
+    fs.writeFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
+    await save(remote, 1, "failure", { session });
+    expect(remoteRuns(remote)[0]).toMatchObject({ counted: true, limit });
+    expect(remoteState(remote).scopes["copilot/cost/shared"].last_failure).toMatchObject({ pair: PAIR, limit, repeated: false });
+    expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining(`Last failure: \`${PAIR}\`, limit: ${limit ?? "none"}, repeated: no`));
+  });
+
   it("does not borrow observations from another run, attempt or superseded answer", () => {
     const run = { id: "9001", attempt: 1 };
     const result = { type: "eval.result", data: { id: "routing_environment", answer: "YES", runId: run.id, observations }, provenance: { component: "eval", phase: "evals" } };

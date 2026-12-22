@@ -17,6 +17,16 @@ type appTokenStepKey struct {
 
 type appTokenOrigins map[appTokenStepKey]bool
 
+// Only jobs retained in the rendered graph can authorize a wildcard mint.
+func (jm *JobManager) appTokenOrigins() appTokenOrigins {
+	origins := make(appTokenOrigins)
+	for _, job := range jm.jobs {
+		maps.Copy(origins, job.appTokens)
+		maps.Copy(origins, job.setup.appTokens)
+	}
+	return origins
+}
+
 func (origins appTokenOrigins) consume(jobName string, step, with map[string]any) bool {
 	id, ok := step["id"].(string)
 	if !ok {
@@ -80,15 +90,15 @@ func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHub
 	return steps
 }
 
-func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
-	return c.buildAppTokenMintForJob(jobName, app, permissions, appTokenMintOptions{
+func (c *compilation) buildGitHubAppTokenMintStepForJob(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
+	return c.buildAppTokenMintForJob(appTokens, jobName, app, permissions, appTokenMintOptions{
 		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: conditions,
 	})
 }
 
-func (c *compilation) buildAppTokenMintForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
+func (c *compilation) buildAppTokenMintForJob(appTokens *appTokenOrigins, jobName string, app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
 	steps := c.renderAppTokenMint(app, permissions, opts)
-	c.compileState.wildcardAppTokenSteps.record(jobName, app, opts.id)
+	appTokens.record(jobName, app, opts.id)
 	return steps
 }
 

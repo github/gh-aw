@@ -79,7 +79,7 @@ func (c *compilation) captureCheckoutStateStep(checkouts []detectionCheckout) st
 
 // Detection uses the same checkout generators as the agent, with immutable HEADs
 // and without the safe_outputs job's credential-persistence mode.
-func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
+func (c *compilation) renderDetectionCheckouts(appTokens *appTokenOrigins, data *WorkflowData, checkouts []detectionCheckout) ([]string, []string) {
 	if c.getActionPin("actions/checkout") == "" {
 		return nil, nil
 	}
@@ -123,7 +123,7 @@ func (c *compilation) renderDetectionCheckouts(data *WorkflowData, checkouts []d
 				}
 				entry.GitHubApp = app
 			}
-			mint := c.buildAppTokenMintForJob("detection", entry.GitHubApp, permissions, opts)
+			mint := c.buildAppTokenMintForJob(appTokens, "detection", entry.GitHubApp, permissions, opts)
 			steps = append(steps, collapseYAMLLinesIntoSteps(mint)...)
 		}
 		// The App's missing-key guard reads the same credentials as the mint.

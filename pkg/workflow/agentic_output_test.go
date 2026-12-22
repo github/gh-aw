@@ -79,7 +79,7 @@ func TestOutputCollectionGitHubAppToken(t *testing.T) {
 				Mentions: &MentionsConfig{GitHubApp: app, GitHubToken: tt.pat, AllowedTeams: []string{"my-org/my-team"}},
 			}}
 			compiler := newJobBuilderCompiler()
-			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
+			output := strings.Join(compiler.addAppTokenMintingSteps(new(appTokenOrigins), data), "")
 			assert.Contains(t, output, "owner: my-org\n")
 			assert.Contains(t, output, "repositories: |-\n            my-repo\n            another-repo\n")
 			assert.NotContains(t, output, "permission-contents:")
@@ -115,14 +115,15 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
 			compiler := newJobBuilderCompiler()
-			output := strings.Join(compiler.addAppTokenMintingSteps(data), "")
+			var appTokens appTokenOrigins
+			output := strings.Join(compiler.addAppTokenMintingSteps(&appTokens, data), "")
 			assert.Contains(t, output, "- name: Derive GitHub App owner for mention resolution\n")
 			assert.Contains(t, output, "GH_AW_TARGET_REPOSITORY: ${{ needs.activation.outputs.target_repo || github.repository }}")
 			assert.Contains(t, output, "owner: ${{ steps.safe-outputs-mentions-app-token-owner.outputs.owner }}")
 			assert.NotContains(t, output, "permission-members:")
 			if wildcard {
 				assert.NotContains(t, output, "repositories:")
-				assert.True(t, compiler.compileState.wildcardAppTokenSteps[appTokenStepKey{
+				assert.True(t, appTokens[appTokenStepKey{
 					jobName: "safe_outputs", id: "safe-outputs-mentions-app-token", clientID: app.AppID, privateKey: app.PrivateKey,
 				}])
 			} else {

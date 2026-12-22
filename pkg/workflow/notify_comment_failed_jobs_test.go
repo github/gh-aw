@@ -172,7 +172,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(conclusion))
 	require.NoError(t, compiler.buildCustomJobs(data, true))
-	require.NoError(t, compiler.finalizeBuiltJobs(compiler.jobManager, data))
+	require.NoError(t, compiler.finalizeBuiltJobs(compiler.jobManager, data, compiler.bindConnectorRoutes(data)))
 
 	require.Contains(t, agent.Needs, "snapshot")
 	require.NotContains(t, agent.Needs, "follow_up")

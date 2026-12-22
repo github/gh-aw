@@ -170,6 +170,7 @@ func generateRepoMemoryUploadArtifactStep(builder *strings.Builder, p repoMemory
 	recoveryStepID := "validate_recovery_repo_" + p.sanitizedID
 	generateRecoveryEnvelopeValidationStep(builder, recoveryStepID, "repo memory ("+p.sanitizedID+")", p.data, p.pinAction, p.memoryDir)
 	fmt.Fprintf(builder, "      - name: Upload %s artifact (%s)\n", p.memoryLabel, p.memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(builder, "        id: %s\n", repoMemoryUploadStepID(p.memory.ID))               //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	conditions := []string{secretRedactionSuccessCondition(p.data), "steps." + recoveryStepID + ".outcome == 'success'"}
 	if p.skipCondition != "" {
 		conditions = append(conditions, p.skipCondition)
@@ -208,6 +209,14 @@ func repoMemoryValidationStepID(memoryID string) string {
 	return memoryValidationStepID("validate_repo_memory", memoryID)
 }
 
+func repoMemoryUploadStepID(memoryID string) string {
+	return "upload_repo_memory_" + memoryID
+}
+
+func repoMemoryEmptyUploadOutput(memoryID string) string {
+	return "repo_memory_empty_upload_" + memoryID
+}
+
 // repoMemoryCloneStepID identifies the agent job step that clones a memory branch.
 // Its head output is the commit the agent starts from.
 func repoMemoryCloneStepID(memoryID string) string {
@@ -220,18 +229,21 @@ func repoMemoryBaseCommitOutput(memoryID string) string {
 	return "repo_memory_base_commit_" + memoryID
 }
 
-// addRepoMemoryBaseCommitOutputs exposes each memory's cloned commit from the agent job.
-func addRepoMemoryBaseCommitOutputs(outputs map[string]string, data *WorkflowData) {
+// addRepoMemoryOutputs exposes each memory's starting commit and whether its upload found no files.
+func addRepoMemoryOutputs(outputs map[string]string, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Repo == nil {
 		return
 	}
 	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
 		outputs[repoMemoryBaseCommitOutput(memory.ID)] = fmt.Sprintf("${{ steps.%s.outputs.head }}", repoMemoryCloneStepID(memory.ID))
+		uploadID := repoMemoryUploadStepID(memory.ID)
+		// With if-no-files-found: ignore, only a successful upload without an artifact ID confirms an empty upload.
+		outputs[repoMemoryEmptyUploadOutput(memory.ID)] = fmt.Sprintf("${{ steps.%s.outcome == 'success' && steps.%s.outputs.artifact-id == '' }}", uploadID, uploadID)
 	}
 }
 
 // generateRepoMemorySteps generates git steps for the repo-memory configuration
-func (c *compilation) generateRepoMemorySteps(builder *strings.Builder, data *WorkflowData, jobName string) {
+func (c *compilation) generateRepoMemorySteps(appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData, jobName string) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
@@ -247,7 +259,7 @@ func (c *compilation) generateRepoMemorySteps(builder *strings.Builder, data *Wo
 		memoryDir := constants.TmpRepoMemoryDir + memory.ID
 		token := "${{ github.token }}"
 		if memory.GitHubAppForRead() != nil && (memory.TargetRepo != "" || memory.GitHubAppRead != nil) {
-			builder.WriteString(strings.Join(c.buildRepoMemoryAppTokenMintStep(memory, PermissionRead, jobName), ""))
+			builder.WriteString(strings.Join(c.buildRepoMemoryAppTokenMintStep(appTokens, memory, PermissionRead, jobName), ""))
 			token = repoMemoryAppToken(memory, PermissionRead)
 		}
 
@@ -298,7 +310,7 @@ func (c *compilation) generateRepoMemoryBaselineValidationSteps(builder *strings
 	}
 }
 
-func (c *compilation) generateRepoMemoryStepsForAgent(builder *strings.Builder, data *WorkflowData) {
-	c.generateRepoMemorySteps(builder, data, string(constants.AgentJobName))
+func (c *compilation) generateRepoMemoryStepsForAgent(appTokens *appTokenOrigins, builder *strings.Builder, data *WorkflowData) {
+	c.generateRepoMemorySteps(appTokens, builder, data, string(constants.AgentJobName))
 	c.generateRepoMemoryBaselineValidationSteps(builder, data)
 }

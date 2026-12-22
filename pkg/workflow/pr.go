@@ -176,8 +176,7 @@ func (c *compilation) generatePRReadyForReviewCheckout(yaml *strings.Builder, da
 	}
 
 	// Determine script loading method based on action mode
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	useRequire := setupActionRef != ""
+	useRequire := c.setupSource(data).ref != ""
 
 	// Always add the step with a condition that checks if PR context is available
 	yaml.WriteString("      - name: Checkout PR branch\n")

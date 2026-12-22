@@ -159,7 +159,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					Name: name, If: "${{ always() }}", Permissions: permissions.NewIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
-					steps: jobsteps.New([]string{"      - id: publish\n        run: gh issue close 1\n"}),
+					steps: jobsteps.LegacyText([]string{"      - id: publish\n        run: gh issue close 1\n"}, nil),
 				}
 				if name == "reusable" {
 					job.steps = jobsteps.List{}
