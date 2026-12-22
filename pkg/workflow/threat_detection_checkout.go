@@ -84,7 +84,7 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 				app := entry.GitHubApp.Clone()
 				if len(app.Repositories) == 0 {
 					stepID := fmt.Sprintf("checkout-app-token-%d", checkout.index)
-					owner, scope := buildGitHubAppScopeResolutionSteps(repository, stepName, stepID, true, entry.Wiki)
+					owner, scope := buildGitHubAppScopeResolutionSteps(repository, stepName, stepID, true, entry.Wiki, false)
 					scopeSteps = collapseYAMLLinesIntoSteps(scope)
 					if app.Owner == "" {
 						app.Owner = owner
