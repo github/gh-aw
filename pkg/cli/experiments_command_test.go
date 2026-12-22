@@ -410,6 +410,10 @@ func TestParseExperimentStateJSONLCountsOnlyActiveAssignments(t *testing.T) {
 			assert.Equal(t, tt.want, state.Counts)
 			require.Len(t, state.Runs, 1)
 			assert.Equal(t, "concise", state.Runs[0].Assignments["style"], "run history should keep gated assignments")
+
+			record, err := json.Marshal(state.Runs[0])
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, parseExperimentState(record).Counts, "counts should survive a JSON round trip")
 		})
 	}
 }

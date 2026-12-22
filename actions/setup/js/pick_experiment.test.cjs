@@ -568,6 +568,7 @@ describe("pick_experiment", () => {
       const state = loadState(stateFile);
       expect(state.counts).toEqual({ planning: { shallow: 1, deep: 1 } });
       expect(state.runs.map(run => run.assignments.style)).toEqual(["concise", "concise"]);
+      expect(mockCore.summary.addRaw).toHaveBeenLastCalledWith(expect.stringContaining("| `style` | **concise** | 0 / 0 |"));
     });
 
     it("uses control variant when today is after end_date", async () => {

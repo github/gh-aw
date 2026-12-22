@@ -638,7 +638,7 @@ async function writeSummary(assignments, configs, state, core) {
     const thisCount = counts[selected] || 0;
     // Prefer counting actual run records for the total when the runs array is present;
     // fall back to summing incremented counts (which excludes date-window gated runs).
-    const runsForExp = state.runs ? state.runs.filter(r => r.assignments && name in r.assignments) : null;
+    const runsForExp = state.runs ? state.runs.filter(r => name in countedAssignments(r)) : null;
     const totalCount = runsForExp !== null && runsForExp.length > 0 ? runsForExp.length : Object.values(/** @type {number[]} */ counts).reduce((a, b) => a + b, 0);
     lines.push(`| \`${name}\` | **${selected}** | ${thisCount} / ${totalCount} |`);
 

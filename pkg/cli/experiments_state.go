@@ -28,7 +28,7 @@ type ExperimentRunRecord struct {
 	RunID                     string                       `json:"run_id"`
 	Timestamp                 string                       `json:"timestamp"`
 	Assignments               map[string]string            `json:"assignments"`
-	ActiveAssignments         map[string]string            `json:"active_assignments,omitempty"`
+	ActiveAssignments         map[string]string            `json:"active_assignments,omitzero"`
 	BaselineCounts            map[string]map[string]int    `json:"baseline_counts,omitempty"`
 	BaselineInteractionCounts []ExperimentInteractionCount `json:"baseline_interaction_counts,omitempty"`
 }
