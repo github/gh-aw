@@ -19,7 +19,7 @@ var importsLog = logger.New("workflow:imports")
 
 // MergeTools merges two tools maps, combining allowed arrays when keys coincide
 // Handles newline-separated JSON objects from multiple imports/includes
-func (c *Compiler) MergeTools(topTools map[string]any, includedToolsJSON string) (map[string]any, error) {
+func (c *resolver) MergeTools(topTools map[string]any, includedToolsJSON string) (map[string]any, error) {
 	importsLog.Print("Merging tools from imports")
 
 	if includedToolsJSON == "" || includedToolsJSON == "{}" {
@@ -62,7 +62,7 @@ func (c *Compiler) MergeTools(topTools map[string]any, includedToolsJSON string)
 
 // MergeMCPServers merges mcp-servers from imports with top-level mcp-servers
 // Takes object maps and merges them directly
-func (c *Compiler) MergeMCPServers(topMCPServers map[string]any, importedMCPServersJSON string) (map[string]any, error) {
+func (c *resolver) MergeMCPServers(topMCPServers map[string]any, importedMCPServersJSON string) (map[string]any, error) {
 	importsLog.Print("Merging MCP servers from imports")
 
 	if importedMCPServersJSON == "" || importedMCPServersJSON == "{}" {
@@ -138,7 +138,7 @@ func ExtractImportedSafeOutputs(frontmatters []parser.ImportedFrontmatter) []str
 // supply those keys for callers constructing the top-level config directly.
 //
 //nolint:largefunc // Existing import merge flow remains sequential to preserve conflict and precedence semantics.
-func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedSafeOutputsJSON []string, topRawSafeOutputs map[string]any) (*SafeOutputsConfig, error) {
+func (c *resolver) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedSafeOutputsJSON []string, topRawSafeOutputs map[string]any) (*SafeOutputsConfig, error) {
 	importsLog.Print("Merging safe-outputs from imports")
 
 	if len(importedSafeOutputsJSON) == 0 {

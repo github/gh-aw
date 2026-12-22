@@ -186,7 +186,7 @@ func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineS
 
 // applyDefaultModelRouting applies the implicit cost/auto routing default to
 // an eligible workflow. Ineligible or uncertain workflows are left unchanged.
-func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
+func (c *resolver) applyDefaultModelRouting(ctx *workflowBuildContext) {
 	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil || ctx.engineSetup.modelChoiceDeclared {
 		return
 	}

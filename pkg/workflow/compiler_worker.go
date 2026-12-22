@@ -33,15 +33,15 @@ func (c *Compiler) FinishWorkerBatch() {
 func (c *Compiler) CloneForWorker() *Compiler {
 	out := &deferredWorkflowOutput{}
 	w := &Compiler{
-		compilerInputs: compilerInputs{
+		compilerInputs: compilerInputs{worker: out, resolver: resolver{
 			buildSettings:    c.buildSettings,
 			compilerServices: c.compilerServices,
 			engineBinding:    c.newEngineBinding(),
 			stringInput:      c.stringInput,
 			repositorySlug:   c.repositorySlug,
-			worker:           out,
 			report:           diagnostics.Reporter{Sink: diagnostics.Sink{Writer: out}, Defer: out.deferReport},
-		},
+			pinWarning:       out.emitPinWarning,
+		}},
 	}
 	w.initLocalState(c.priorManifests)
 	w.SetContext(c.ctx)

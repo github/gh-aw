@@ -43,7 +43,7 @@ func isAuthoredAutoModelValue(model string) (string, bool) {
 // applyAutoModelRouting normalizes a statically authored main-agent `model: auto`
 // or `model: copilot/auto` to `model: router` using the same two-stage
 // eligibility and validation contract as implicit default routing.
-func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
+func (c *resolver) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if ctx == nil || ctx.workflowData == nil || ctx.engineSetup == nil {
 		return
 	}
@@ -78,7 +78,7 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	data.ModelPolicy.AutoRouting = outcome
 }
 
-func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
+func (c *resolver) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
 	addedGitHubProvider := false
 
 	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {

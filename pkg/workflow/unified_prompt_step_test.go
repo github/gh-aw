@@ -32,10 +32,10 @@ func TestMemoryPromptSections(t *testing.T) {
 
 func TestCollectPromptSections_Order(t *testing.T) {
 	// Test that sections are collected in the correct order
-	compiler := &Compiler{compilerInputs: compilerInputs{buildSettings: buildSettings{
+	compiler := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{
 		trialMode:            true,
 		trialLogicalRepoSlug: "owner/repo",
-	}}}
+	}}}}
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{
@@ -747,7 +747,7 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapAdjacentToRuntimeImport(t 
 }
 
 func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
-	compiler := &Compiler{compilerInputs: compilerInputs{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/target"}}}
+	compiler := &Compiler{compilerInputs: compilerInputs{resolver: resolver{buildSettings: buildSettings{trialMode: true, trialLogicalRepoSlug: "owner/target"}}}}
 
 	data := &WorkflowData{
 		Tools: NewTools(map[string]any{

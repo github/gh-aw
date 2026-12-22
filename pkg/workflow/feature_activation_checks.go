@@ -8,7 +8,7 @@ import (
 
 var activationChecksLog = logger.New("workflow:activation_checks")
 
-func (c *Compiler) resolveActivationChecks(
+func (c *resolver) resolveActivationChecks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 ) error {

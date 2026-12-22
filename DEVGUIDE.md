@@ -1023,7 +1023,7 @@ those patterns or assume the compiler enforces these boundaries yet.
 |---|---|---|
 | Build steps as data | Join lines to write a metadata chunk step. | Set `Name` in `actions.StepOptions` and `Shell` and `Run` on `actions.RunStep`. Let the [job builder](pkg/workflow/compiler_yaml.go) place it in `jobsteps.Slot.Steps`. |
 | Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
-| Keep one type per lifetime | Save the last build's runtime requirements on the reusable compiler. | Keep shared options on `Compiler`, file resolution in [workflowBuildContext](pkg/workflow/compiler_orchestrator_workflow.go) and build state in [compilation](pkg/workflow/compiler_types.go). Return requirements in `CompileResult`. |
+| Keep one type per lifetime | Save the last build's runtime requirements on the reusable compiler. | Keep shared options on `Compiler`, one file's imports, diagnostics and reads on its [resolver](pkg/workflow/compiler_types.go), and build state in [compilation](pkg/workflow/compiler_types.go). Return requirements in `CompileResult`. |
 | Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
 
 Resolve authored settings and imports in their owner before consumers read

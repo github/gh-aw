@@ -58,7 +58,7 @@ var runnerToolCacheInRunPattern = conditions.ExpressionReferenceAccessPattern([]
 // detected.
 //
 // In strict mode violations are errors; in non-strict mode they are warnings.
-func (c *Compiler) validateStepShellScriptsSection(steps []any, sectionName string, workflowHasGHToken bool) error {
+func (c *Compiler) validateStepShellScriptsSection(strict bool, steps []any, sectionName string, workflowHasGHToken bool) error {
 	var violations []string
 	for _, raw := range steps {
 		fields, ok := raw.(map[string]any)
@@ -84,7 +84,7 @@ func (c *Compiler) validateStepShellScriptsSection(steps []any, sectionName stri
 
 	message := fmt.Sprintf("shell script validation failed in '%s'. Affected step(s): %s", sectionName, strings.Join(violations, ", "))
 
-	if c.effectiveStrictMode() {
+	if strict {
 		return fmt.Errorf("strict mode: %s", message)
 	}
 

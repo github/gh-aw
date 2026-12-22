@@ -1260,7 +1260,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 			if tt.pinned {
 				cache.SetContainerPin(image, digest, pinnedImage)
 			}
-			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{compilerServices: compilerServices{actionCache: cache}}})
+			c := withTestJobs(&Compiler{compilerInputs: compilerInputs{resolver: resolver{compilerServices: compilerServices{actionCache: cache}}}})
 			if tt.mapped {
 				c.repositoryPins.containers = map[string]string{image: mappedImage}
 			}

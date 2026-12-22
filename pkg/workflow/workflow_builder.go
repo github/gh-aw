@@ -18,7 +18,7 @@ var workflowBuilderLog = logger.New("workflow:workflow_builder")
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
 //nolint:largefunc // Keep the existing workflow-data assembly together when adding metadata inputs.
-func (c *Compiler) buildInitialWorkflowData(
+func (c *resolver) buildInitialWorkflowData(
 	result *parser.FrontmatterResult,
 	toolsResult *toolsProcessingResult,
 	engineSetup *engineSetupResult,

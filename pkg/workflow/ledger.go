@@ -44,7 +44,7 @@ func encodeLedgerConfigBase64(config *LedgerToolConfig) (string, error) {
 	return encodedBase64, nil
 }
 
-func (c *Compiler) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
+func (c *resolver) resolveLedgerSchemas(config *memory.LedgerToolConfig, markdownDir string) error {
 	if !config.Enabled() {
 		return nil
 	}

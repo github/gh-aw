@@ -42,7 +42,7 @@ func (c *compilerInputs) indentYAMLLines(yamlContent, indent string) string {
 }
 
 // extractTopLevelYAMLSection extracts a top-level YAML section from frontmatter
-func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
+func (c *resolver) extractTopLevelYAMLSection(frontmatter map[string]any, key string) string {
 	value, exists := frontmatter[key]
 	if !exists {
 		return ""
@@ -141,7 +141,7 @@ func extractPermissions(frontmatter map[string]any) *Permissions {
 
 // Keep the workflow_run filter separate as well: pre-activation cannot
 // evaluate the merged expression when it depends on that job's own outputs.
-func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
+func (c *resolver) extractIfCondition(frontmatter map[string]any) (ifExpr, conclusionCondition string, err error) {
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
