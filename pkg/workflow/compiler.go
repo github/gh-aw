@@ -120,9 +120,8 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
 	inputs := c.compilerInputs
-	if c.importCache != nil {
-		inputs.importCache = c.importCache.WithContext(file.ctx)
-	}
+	inputs.importCache = c.getSharedImportCache().WithContext(file.ctx)
+	c.activeImports = inputs.importCache
 	inputs.buildSettings = c.bindBuildSettings(workflowData, file)
 	inputs.ctx, inputs.markdownPath = file.ctx, file.path
 	inputs.workflowIdentifier, inputs.repositorySlug = file.identifier, file.repositorySlug
@@ -142,13 +141,11 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 // Include observations go to the worker's recorder. Direct reads also count
 // when validation fails, before there is a result to return.
 func (c *Compiler) acceptCompilation(build *compilation) {
+	c.activeImports = nil
 	c.workflowReads = build.workflowReads
 	c.collectWorkflowReads()
 	if c.engineReleaseCache == nil {
 		c.engineReleaseCache = build.engineReleaseCache
-	}
-	if c.importCache == nil && build.importCache != nil {
-		c.importCache = build.importCache.WithContext(c.ctx)
 	}
 }
 

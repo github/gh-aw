@@ -154,6 +154,13 @@ func (c *compilerInputs) ensureSharedActionCacheAndResolver() (*actioncache.Acti
 
 // getSharedImportCache returns the shared import cache, initializing it on first use
 // This ensures all workflows compiled by this compiler instance share the same import cache
+func (c *Compiler) getSharedImportCache() *parser.ImportCache {
+	if c.activeImports != nil {
+		return c.activeImports
+	}
+	return c.resolver.getSharedImportCache()
+}
+
 func (c *resolver) getSharedImportCache() *parser.ImportCache {
 	if c.importCache == nil {
 		baseDir := c.gitRoot
@@ -169,7 +176,7 @@ func (c *resolver) getSharedImportCache() *parser.ImportCache {
 		logTypes.Print("Initialized shared import cache for compiler")
 	}
 	c.importCache.SetReadOnly(c.readOnly)
-	c.importCache.SetDiagnosticSink(c.emitDiagnostic)
+	c.importCache.SetDiagnosticSink(c.report.Sink.Notice)
 	return c.importCache
 }
 

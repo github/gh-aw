@@ -178,7 +178,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				} else {
 					require.True(t, b.IsZero(), "inspection inherited %s", name)
 				}
-			case "fileTracker", "worker", "federatedMintPin", "priorManifests", "allowedDomainsCache":
+			case "fileTracker", "activeImports", "worker", "federatedMintPin", "priorManifests", "allowedDomainsCache":
 				require.False(t, b.IsValid(), "inherited host state %s", name)
 			case "ctx", "markdownPath", "workflowIdentifier", "repositorySlug", "workflowReads":
 				// Check these together for each caller below.
@@ -267,7 +267,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 
 		case "pinWarning":
 			require.NotNil(t, worker.pinWarning)
-		case "markdownPath", "fileTracker", "workflowIdentifier", "workflowReads", "federatedMintPin":
+		case "markdownPath", "fileTracker", "activeImports", "workflowIdentifier", "workflowReads", "federatedMintPin":
 			require.True(t, b.IsZero(), "inherited scratch %s", name)
 		default:
 			t.Errorf("classify Compiler.%s as copied, synchronized or isolated", name)

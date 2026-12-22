@@ -28,6 +28,8 @@ type EngineReleaseMetadataWarning = diagnostics.EngineReleaseMetadataWarning
 type Compiler struct {
 	compilerInputs
 	fileTracker FileCreationTracker
+	// Inspections from callbacks follow the active file even after SetContext.
+	activeImports *parser.ImportCache
 }
 
 // compilerServices holds synchronized lookups and the repository snapshot prepared before fan-out.

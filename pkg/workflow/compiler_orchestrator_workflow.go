@@ -60,6 +60,7 @@ func (c *Compiler) parseFile(file fileInputs) (*WorkflowData, error) {
 func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 	c.configureGHESCompatibility()
 	r := c.newResolver(file, c.getSharedImportCache())
+	c.activeImports = r.importCache
 	r.report.ActionPinWarnings = c.report.ActionPinWarnings
 	r.report.Defer = c.report.Defer
 	r.pinWarning = c.pinWarning
@@ -73,17 +74,20 @@ func (c *Compiler) workflowResolver(file fileInputs) *resolver {
 func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *resolver {
 	settings := c.buildSettings
 	settings.split = settings.split || file.inheritedSplit
-	return &resolver{
+	r := &resolver{
 		buildSettings: settings, compilerServices: c.compilerServices, engineBinding: c.engineBinding,
 		ctx: file.ctx, markdownPath: file.path, stringInput: c.stringInput,
 		workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
 		importCache: cache.WithContext(file.ctx),
 		report:      diagnostics.Reporter{Sink: c.report.Sink, Batch: diagnostics.NewBatch()},
 	}
+	r.importCache.SetDiagnosticSink(r.report.Sink.Notice)
+	return r
 }
 
 // Failed parses contribute notices and reads too.
 func (c *Compiler) acceptResolution(r *resolver) {
+	c.activeImports = nil
 	c.report.AddFileContribution(r.report.FileContribution)
 	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
 	c.workflowReads = r.workflowReads
