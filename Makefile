@@ -1659,7 +1659,7 @@ help:
 	@echo "  build            - Build the binary for current platform"
 	@echo "  build-awmg       - Build the awmg (MCP gateway) binary for current platform"
 	@echo "  build-all        - Build binaries for all platforms (gh-aw and awmg)"
-	@echo "  upgrade-downstream-repos - Use the newest published gh-aw release or prerelease to open auto-merge upgrade PRs (requires GH_TOKEN)"
+	@echo "  upgrade-downstream-repos - Use the newest published gh-aw prerelease to open auto-merge upgrade PRs (requires GH_TOKEN)"
 	@echo "  test             - Run Go tests (unit + integration)"
 	@echo "  test-unit        - Run impacted Go unit tests first (~$(TEST_UNIT_MAX_SECONDS)s budget); set TEST_UNIT_RUN_FULL=1 for full suite"
 	@echo "  test-unit-all    - Run full Go unit test suite"

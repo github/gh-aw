@@ -5,27 +5,8 @@ set -euo pipefail
 for tool in gh git jq; do
   command -v "$tool" >/dev/null || { echo "Required command not found: $tool" >&2; exit 1; }
 done
-if command -v sha256sum >/dev/null; then
-  checksum=(sha256sum)
-elif command -v shasum >/dev/null; then
-  checksum=(shasum -a 256)
-else
-  echo 'sha256sum or shasum is required to verify the release binary.' >&2
-  exit 1
-fi
 
-case "$(uname -s)" in
-  Linux) os=linux ;;
-  Darwin) os=darwin ;;
-  FreeBSD) os=freebsd ;;
-  *) echo "Unsupported operating system: $(uname -s)" >&2; exit 1 ;;
-esac
-case "$(uname -m)" in
-  x86_64|amd64) arch=amd64 ;;
-  aarch64|arm64) arch=arm64 ;;
-  *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
-esac
-
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 work_dir=$(mktemp -d)
 trap 'rm -rf -- "$work_dir"' EXIT
 work_dir=$(cd "$work_dir" && pwd -P)
@@ -53,34 +34,24 @@ export "GIT_CONFIG_KEY_$git_config_count=credential.https://github.com.helper" "
 export "GIT_CONFIG_KEY_$git_config_count=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$git_config_count=!gh auth git-credential"
 export GIT_CONFIG_COUNT=$((git_config_count + 1))
 
-asset="$os-$arch"
-release=$(gh api --paginate --slurp "repos/$upstream/releases?per_page=100" |
-  jq -er --arg asset "$asset" '
-    [.[][] | select(.draft == false and .published_at != null)] | max_by(.published_at) |
-    [.tag_name, (.assets // [] | map(select(.name == $asset)) | .[0].digest)] | @tsv
-  ') || {
-  echo "Could not resolve the newest published $upstream release." >&2
+tag=$(gh api --paginate --slurp "repos/$upstream/releases?per_page=100" |
+  jq -r '[.[][] | select(.draft == false and .prerelease == true and .published_at != null)] | max_by(.published_at) | .tag_name') || {
+  echo "Could not resolve the newest published $upstream prerelease." >&2
   exit 1
 }
-IFS=$'\t' read -r tag digest <<<"$release"
 if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$ ]]; then
-  echo "No valid published $upstream release tag found." >&2
+  echo "No valid published $upstream prerelease tag found." >&2
   exit 1
 fi
-if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo "No valid SHA-256 digest for $upstream $tag asset $asset." >&2
-  exit 1
+# The release is public. Keep the operator token out of the installer's curl
+# arguments, and isolate installation without changing HOME for the upgrades.
+install_home="$work_dir/home"
+mkdir "$install_home"
+HOME="$install_home" GH_TOKEN= INPUT_VERSION= GITHUB_OUTPUT= bash "$script_dir/../install-gh-aw.sh" "$tag"
+binary="$install_home/.local/share/gh/extensions/gh-aw/gh-aw"
+if [[ ! -f "$binary" ]]; then
+  binary="$binary.exe"
 fi
-
-echo "Downloading $upstream $tag ($asset)"
-binary="$work_dir/gh-aw"
-gh release download "$tag" --repo "$upstream" --pattern "$asset" --output "$binary"
-actual=$("${checksum[@]}" <"$binary")
-if [[ "sha256:${actual%% *}" != "$digest" ]]; then
-  echo "SHA-256 mismatch for $upstream $tag asset $asset; refusing to run it." >&2
-  exit 1
-fi
-chmod +x "$binary"
 
 # Remote upgrade places its working clones under the current Git root.
 git init -q "$work_dir/rollout"
