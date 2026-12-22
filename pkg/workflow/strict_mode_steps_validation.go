@@ -26,7 +26,9 @@ import (
 
 // Check merge inputs while the original scripts and import paths are still available.
 func (c *Compiler) validateAgentSteps(main map[string]any, imports *parser.ImportsResult) error {
-	hasToken := workflowEnvHasGHToken(main)
+	hasToken := workflowEnvHasGHToken(main) || imports != nil && slices.ContainsFunc(imports.Frontmatters, func(imp parser.ImportedFrontmatter) bool {
+		return workflowEnvHasGHToken(imp.Frontmatter)
+	})
 	validate := func(path string, source map[string]any) error {
 		for section, steps := range aw.AgentStepSections(source) {
 			if path != "" {

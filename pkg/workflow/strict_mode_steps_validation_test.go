@@ -62,7 +62,7 @@ func TestImportedAgentStepRules(t *testing.T) {
 }
 
 func TestImportedAgentStepBindings(t *testing.T) {
-	main := map[string]any{"env": map[string]any{"GH_TOKEN": "${{ github.token }}"}}
+	main := map[string]any{"env": map[string]any{"GH_TOKEN": "${{ vars.CLI_TOKEN }}"}}
 	hooks := []any{
 		map[string]any{"run": "gh issue list", "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}},
 		map[string]any{"uses": "example/action@v1", "with": map[string]any{"key": "${{ secrets.EXAMPLE }}"}},
@@ -76,6 +76,21 @@ func TestImportedAgentStepBindings(t *testing.T) {
 	c := NewCompiler()
 	c.strictMode = true
 	require.NoError(t, c.validateAgentSteps(main, imports))
+}
+
+func TestImportedAgentStepWorkflowToken(t *testing.T) {
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
+		{Path: "hook.md", Frontmatter: map[string]any{"jobs": map[string]any{
+			"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "gh issue list"}}},
+		}}},
+		{Path: "env.md", Frontmatter: map[string]any{"env": map[string]any{"GH_TOKEN": "${{ vars.CLI_TOKEN }}"}}},
+	}}
+	for _, strict := range []bool{true, false} {
+		c := NewCompiler()
+		c.strictMode = strict
+		require.NoError(t, c.validateAgentSteps(nil, imports))
+		require.Zero(t, c.BatchReport().WarningCount)
+	}
 }
 
 func TestValidateStepsSecrets(t *testing.T) {
