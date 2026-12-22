@@ -3,8 +3,9 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/model"

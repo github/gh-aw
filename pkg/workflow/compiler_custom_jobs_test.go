@@ -1010,11 +1010,11 @@ func TestInsertStepsAtSlot(t *testing.T) {
 }
 
 func TestInsertStepsAtSlotEnd(t *testing.T) {
-	job := Job{steps: jobsteps.LegacyText([]string{"- run: echo existing"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{jobsteps.Slot{Name: "end", Before: 1}}})}
+	job := Job{steps: jobsteps.LegacyText([]string{"- run: echo existing"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})}
 	user := []string{"- run: echo user\n"}
 	require.ErrorContains(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)), "line boundary")
 	require.Equal(t, []string{"- run: echo existing"}, job.stepFragments())
-	job.steps = jobsteps.LegacyText([]string{"- run: echo existing\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{jobsteps.Slot{Name: "end", Before: 1}}})
+	job.steps = jobsteps.LegacyText([]string{"- run: echo existing\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "end", Before: 1}}})
 	require.NoError(t, job.steps.Fill(job.Name, "end", jobsteps.LegacyText(user, nil)))
 	require.Equal(t, "- run: echo existing\n- run: echo user\n", strings.Join(job.stepFragments(), ""))
 }

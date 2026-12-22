@@ -53,7 +53,7 @@ func TestCreateTokenLateHook(t *testing.T) {
 	jobs := NewJobManager()
 	steps := []string{consumer, authored, consumer}
 	fields := tokenFields{testFallback(t, steps, 0, fallback), testFallback(t, steps, 2, fallback)}
-	job := &Job{Name: "agent", steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: []jobsteps.Slot{jobsteps.Slot{Name: builtinPreStepsSlot, Before: 1}}})}
+	job := &Job{Name: "agent", steps: jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}}})}
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText([]string{hook}, nil)))
 	disabled := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{hook}, nil)}

@@ -80,7 +80,7 @@ func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
 			jm := NewJobManager()
 			require.NoError(t, jm.AddJob(&Job{
 				Name: "build", RunsOn: "runs-on: ubuntu-latest",
-				steps:   jobsteps.LegacyText([]string{"      - run: &script echo ready\n", "      - run: *script\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{jobsteps.Slot{Name: "middle", Before: 1, Steps: tc.steps}}}),
+				steps:   jobsteps.LegacyText([]string{"      - run: &script echo ready\n", "      - run: *script\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "middle", Before: 1, Steps: tc.steps}}}),
 				Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
 			}))
 			require.NoError(t, jm.resolveActions())
@@ -94,7 +94,7 @@ func TestActionsASTRejectsSlotInsideLegacyStep(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
 		Name: "build", RunsOn: "runs-on: ubuntu-latest",
-		steps: jobsteps.LegacyText([]string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{jobsteps.Slot{Name: "middle", Before: 1, Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}}}),
+		steps: jobsteps.LegacyText([]string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"}, &jobsteps.Legacy{Slots: []jobsteps.Slot{{Name: "middle", Before: 1, Steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}}}),
 	}))
 	require.ErrorContains(t, jm.resolveActions(), `invalid legacy steps after the last slot`)
 }
