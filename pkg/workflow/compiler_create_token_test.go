@@ -10,12 +10,56 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
-	"github.com/github/gh-aw/pkg/workflow/aw"
-	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func registerTestFallback(t *testing.T, job *Job, fragment int, value string) {
+	t.Helper()
+	offset := strings.Index(job.Steps[fragment], value)
+	require.GreaterOrEqual(t, offset, 0)
+	job.tokenFields = append(job.tokenFields, tokenField{tokenPosition{fragment, offset}, value, combineTokenExpressions(mintedToken, value)})
+}
+
+func TestCreateTokenCrossStepAlias(t *testing.T) {
+	const inputs = "      - uses: example/setup@v1\n        with: &app_inputs\n          client-id: app\n"
+	const mint = "      - &mint\n        id: 'create-token'\n        uses: actions/create-github-app-token@v3\n        with: *app_inputs\n"
+	for _, late := range []bool{false, true} {
+		jobs := NewJobManager()
+		job := &Job{Name: "custom", Steps: []string{inputs}}
+		if !late {
+			job.Steps = append(job.Steps, mint)
+		}
+		require.NoError(t, jobs.AddJob(job))
+		if late {
+			require.NoError(t, job.insertLegacySteps(1, []string{mint}))
+		}
+		require.NoError(t, jobs.wireCreateTokenJobs(nil))
+		require.NotNil(t, job.Permissions)
+		assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		assert.Equal(t, []string{inputs, mint}, job.Steps)
+	}
+}
+
+func TestCreateTokenLateHook(t *testing.T) {
+	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+	const consumer = "      - run: echo generated\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	const hook = "      - id: create-token\n        uses: actions/create-github-app-token@v3\n"
+	const authored = "      - id: start-mcp-gateway\n        run: echo authored\n        env:\n          GH_TOKEN: " + fallback + "\n"
+	jobs := NewJobManager()
+	job := &Job{Name: "agent", Steps: []string{consumer, authored, consumer}, stepSlots: []jobStepSlot{{name: builtinPreStepsSlot, before: 1}}}
+	registerTestFallback(t, job, 0, fallback)
+	registerTestFallback(t, job, 2, fallback)
+	require.NoError(t, jobs.AddJob(job))
+	require.NoError(t, job.insertStepsAtSlot(builtinPreStepsSlot, []string{hook}))
+	disabled := &Job{Name: "custom", Steps: []string{hook}}
+	require.NoError(t, jobs.AddJob(disabled))
+	makeDryRunJobInert(disabled, "ubuntu-latest")
+	require.NoError(t, jobs.wireCreateTokenJobs(nil))
+	assert.Equal(t, []string{consumer, hook, authored, strings.Replace(consumer, fallback, combineTokenExpressions(mintedToken, fallback), 1)}, job.Steps)
+	assert.NotContains(t, disabled.Permissions.RenderToYAML(), "id-token: write")
+}
 
 func TestCreateTokenJobBindings(t *testing.T) {
 	for _, jobName := range []string{"activation", "agent", "safe_outputs", "conclusion"} {
@@ -44,6 +88,17 @@ func TestCreateTokenJobBindings(t *testing.T) {
 						"      - run: echo authored\n        env:\n          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n",
 						"      - run: |\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n",
 					}}
+					for _, i := range []int{4, 5, 6, 7, 10} {
+						_, value, found := strings.Cut(job.Steps[i], ": ${{")
+						require.True(t, found)
+						registerTestFallback(t, job, i, "${{"+strings.TrimSuffix(value, "\n"))
+					}
+					var redaction strings.Builder
+					fields := writeSecretRedactionEnvironment(&redaction, []string{"GH_AW_GITHUB_TOKEN"}, nil)
+					for _, field := range fields {
+						field.fragment = 13
+						job.tokenFields = append(job.tokenFields, field)
+					}
 					fragmentCount := len(job.Steps)
 					lastFragment := job.Steps[fragmentCount-1]
 					require.NoError(t, compiler.jobManager.AddJob(job))
@@ -306,162 +361,65 @@ func federatedAppTokenStep(t *testing.T) string {
 `, pin)
 }
 
-func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
-	tests := []struct {
-		name         string
-		jobName      string
-		value        string
-		safeOutputs  *SafeOutputsConfig
-		engineConfig *EngineConfig
-	}{
-		{
-			name:    "job token only",
-			jobName: "agent",
-			value:   "${{ secrets.GITHUB_TOKEN }}",
-		},
-		{
-			name:    "explicit safe output handler token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				CreatePullRequests: &CreatePullRequestsConfig{
-					BaseSafeOutputConfig: BaseSafeOutputConfig{
-						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-					},
-				},
-			},
-		},
-		{
-			name:    "explicit safe output global token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			},
-		},
-		{
-			name:    "explicit safe output mentions token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				Mentions: &MentionsConfig{
-					GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-				},
-			},
-		},
-		{
-			name:    "explicit safe output review token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				CreatePullRequests: &CreatePullRequestsConfig{
-					Review: &CreatePullRequestReviewConfig{
-						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-					},
-				},
-			},
-		},
-		{
-			name:    "explicit safe output dispatch-repository tool token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				DispatchRepository: &DispatchRepositoryConfig{
-					Tools: map[string]*DispatchRepositoryToolConfig{
-						"deploy": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
-					},
-				},
-			},
-		},
-		{
-			name:    "explicit safe output custom job token",
-			jobName: "safe_outputs",
-			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			safeOutputs: &SafeOutputsConfig{
-				Jobs: map[string]*SafeJobConfig{
-					"notify": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
-				},
-			},
-		},
-		{
-			name:         "engine environment override",
-			jobName:      "agent",
-			value:        "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			engineConfig: &EngineConfig{Env: map[string]string{"GITHUB_MCP_SERVER_TOKEN": "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"}},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			compiler := newJobBuilderCompiler()
-
-			job := &Job{Name: tt.jobName, Steps: []string{fmt.Sprintf(`      - id: create-token
-        uses: actions/create-github-app-token@v2
-      - name: Start MCP Gateway
-        id: start-mcp-gateway
-        env:
-          GITHUB_MCP_SERVER_TOKEN: %s
-`, tt.value)}}
-			if tt.jobName == "safe_outputs" {
-				job.Steps = append(job.Steps, fmt.Sprintf(`      - name: Build checkout manifest for safe-outputs handlers
-        uses: actions/github-script@v8
-        env:
-          GH_TOKEN: %s
-`, tt.value))
-			}
-			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.NoError(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, Engine: tt.engineConfig}))
-			assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
-			assert.NotContains(t, job.Steps[0], "steps.create-token.outputs.token")
-			if tt.jobName == "safe_outputs" {
-				assert.Contains(t, job.Steps[1], "GH_TOKEN: "+combineTokenExpressions("${{ steps.create-token.outputs.token }}", tt.value))
-			}
-		})
-	}
+func TestCreateTokenManifestKeepsExplicitCredential(t *testing.T) {
+	fallback := resolveSafeOutputGitHubToken("")
+	cm := NewCheckoutManager([]*CheckoutConfig{{Repository: "owner/other", Path: "./other", GitHubToken: fallback}})
+	job := &Job{Name: "safe_outputs", Steps: []string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n"}}
+	manifest := cm.checkoutManifestStep(getActionPin, &job.tokenFields, tokenPosition{fragment: 1})
+	job.Steps = append(job.Steps, manifest...)
+	jobs := NewJobManager()
+	require.NoError(t, jobs.AddJob(job))
+	require.NoError(t, jobs.wireCreateTokenJobs(&WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubToken: fallback}}))
+	require.Len(t, job.Steps, 2)
+	assert.Contains(t, job.Steps[1], "GH_TOKEN: "+combineTokenExpressions(mintedToken, fallback))
+	assert.Contains(t, job.Steps[1], "GH_AW_CHECKOUT_TOKEN_0: "+fallback)
 }
 
-func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
-	compiler := newJobBuilderCompiler()
-
-	value := "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
-	job := &Job{Name: "safe_outputs", Steps: []string{fmt.Sprintf(`      - id: create-token
-        uses: actions/create-github-app-token@v2
-      - name: Start MCP Gateway
-        id: start-mcp-gateway
-        env:
-          GITHUB_MCP_SERVER_TOKEN: %s
-`, value)}}
-	require.NoError(t, compiler.jobManager.AddJob(job))
-	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(&WorkflowData{
-		Document: WorkflowDocument{
-			Source: model.NewSourceDocument(&aw.Document{Frontmatter: map[string]any{
-				"safe-outputs": map[string]any{
-					"create-pull-request": map[string]any{
-						"github-token": value,
-					},
-				},
-			}}),
-		},
-	}))
-	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
+func TestCreateTokenGatewayKeepsExplicitCredentials(t *testing.T) {
+	const explicit = "${{ secrets.GH_AW_GITHUB_TOKEN }}"
+	tools := map[string]any{
+		"github": map[string]any{},
+		"custom": map[string]any{"type": "http", "url": "https://example.com/mcp", "headers": map[string]any{"Authorization": "Bearer " + explicit}},
+	}
+	for _, override := range []bool{false, true} {
+		data := &WorkflowData{}
+		want := resolveGitHubToken("")
+		if override {
+			data.Engine = &EngineConfig{Env: map[string]string{"GITHUB_MCP_SERVER_TOKEN": want}}
+		} else {
+			want = combineTokenExpressions(mintedToken, want)
+		}
+		env := collectMCPEnvironmentVariables(tools, []string{"github", "custom"}, data, false)
+		var out strings.Builder
+		out.WriteString("      - id: create-token\n        uses: actions/create-github-app-token@v3\n      - name: Gateway\n")
+		job := &Job{Name: "agent"}
+		job.tokenFields.writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&out, env, nil, nil, nil, "", data)
+		job.Steps = []string{out.String()}
+		jobs := NewJobManager()
+		require.NoError(t, jobs.AddJob(job))
+		require.NoError(t, jobs.wireCreateTokenJobs(data))
+		assert.Contains(t, job.Steps[0], "GH_AW_GITHUB_TOKEN: "+explicit)
+		assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+want)
+	}
 }
 
 func TestCreateTokenRedactionFallbackCollision(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	job := &Job{Name: "agent", Steps: []string{`      - id: create-token
+	var step strings.Builder
+	step.WriteString(`      - id: create-token
         uses: actions/create-github-app-token@v2
       - name: Redact secrets in logs
         id: redact_secrets
         env:
-          GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED'
-          SECRET_GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
-          SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.OTHER_TOKEN }}
-`}}
+`)
+	fields := writeSecretRedactionEnvironment(&step, []string{"GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN_MINTED", "GH_AW_GITHUB_TOKEN_MINTED_1"}, nil)
+	job := &Job{Name: "agent", Steps: []string{step.String()}, tokenFields: fields}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	content := strings.Join(job.Steps, "")
-	assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_2'")
-	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.OTHER_TOKEN }}")
+	assert.Contains(t, content, "GH_AW_SECRET_NAMES: 'GH_AW_GITHUB_TOKEN,GH_AW_GITHUB_TOKEN_MINTED,GH_AW_GITHUB_TOKEN_MINTED_1,GH_AW_GITHUB_TOKEN_MINTED_2'")
+	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_1: ${{ secrets.GH_AW_GITHUB_TOKEN_MINTED_1 }}")
 	assert.Contains(t, content, "SECRET_GH_AW_GITHUB_TOKEN_MINTED_2: ${{ steps.create-token.outputs.token }}")
 	require.NoError(t, compiler.jobManager.wireCreateTokenJobs(nil))
 	assert.Equal(t, content, strings.Join(job.Steps, ""))

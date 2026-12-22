@@ -9,6 +9,7 @@ import (
 
 // GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run.
 type GenerateMaintenanceWorkflowOptions struct {
+	GHESCompat        bool
 	WorkflowDataList  []*WorkflowData
 	WorkQueuePolicies WorkQueuePolicies
 	WorkflowDir       string
@@ -27,6 +28,7 @@ type GenerateMaintenanceWorkflowOptions struct {
 func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWorkflowOptions) error {
 	workflows := summarizeMaintenance(opts.WorkflowDataList)
 	skipped, err := generateMaintenanceWorkflow(ctx, maintenanceOptions{
+		GHESCompat:        opts.GHESCompat,
 		Workflows:         workflows,
 		WorkQueuePolicies: opts.WorkQueuePolicies,
 		WorkflowDir:       opts.WorkflowDir,

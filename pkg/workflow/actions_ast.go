@@ -276,6 +276,8 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 	}
 	job.Steps = slices.Clone(job.Steps)
 	job.stepSlots = slices.Clone(job.stepSlots)
+	job.tokenFields = slices.Clone(job.tokenFields)
+	job.tokenMints = slices.Clone(job.tokenMints)
 	job.checkoutStepStarts = slices.Clone(job.checkoutStepStarts)
 	for i, slot := range job.stepSlots {
 		if err := job.lowerStepSlot(slot, resolved); err != nil {
@@ -299,8 +301,7 @@ func (job *Job) lowerStepSlot(slot jobStepSlot, resolved *actions.Workflow) erro
 		}
 		steps = append(steps, rendered)
 	}
-	job.insertLegacySteps(slot.before, steps)
-	return nil
+	return job.insertLegacySteps(slot.before, steps)
 }
 
 func renderActionsScalar(value actions.Expression, id actions.JobID, resolved *actions.Workflow) (string, error) {

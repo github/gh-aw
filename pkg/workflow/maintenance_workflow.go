@@ -25,7 +25,7 @@ var maintenanceLog = logger.New("workflow:maintenance_workflow")
 func generateInstallCLISteps(ctx context.Context, actionMode ActionMode, version string, actionTag string, resolver SHAResolver) string {
 	if actionMode == ActionModeDev {
 		return `      - name: Setup Go
-        uses: ` + getActionPin("actions/setup-go") + `
+        uses: ` + getCachedActionPinFromResolver("actions/setup-go", resolver) + `
         with:
           go-version-file: go.mod
           cache: true
@@ -132,6 +132,7 @@ type maintenanceInput struct {
 }
 
 type maintenanceOptions struct {
+	GHESCompat        bool
 	Workflows         []maintenanceInput
 	WorkQueuePolicies WorkQueuePolicies
 	WorkflowDir       string
@@ -171,31 +172,31 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 	// paths including the maintenance-disabled early-exit path.
 	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, version, actionTag, resolver)
-	githubScriptPin := getCachedActionPinFromResolver("actions/github-script", resolver)
 	workQueuePolicy := opts.WorkQueuePolicies.repositoryPolicyJSON()
+
+	autoUpdate := GenerateAutoUpdateWorkflowOptions{
+		RepoConfig:     repoConfig,
+		NoLogo:         opts.NoLogo,
+		PinWarnings:    pinWarnings,
+		Context:        ctx,
+		WorkflowDir:    workflowDir,
+		Enabled:        repoConfig != nil && repoConfig.IsAutoUpgradeEnabled(),
+		RepoSlug:       repoSlug,
+		SetupActionRef: setupActionRef,
+		ActionMode:     actionMode,
+		Version:        version,
+		ActionTag:      actionTag,
+		Resolver:       resolver,
+		CustomCron:     autoUpgradeCronFrom(repoConfig),
+		UpgradeOptions: autoUpgradeOptionsFrom(repoConfig),
+	}
 
 	// Respect explicit opt-out from aw.json: maintenance: false
 	if repoConfig != nil && repoConfig.MaintenanceDisabled {
 		if err := handleMaintenanceDisabled(workflowDataList, workflowDir); err != nil {
 			return true, err
 		}
-		return true, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
-			RepoConfig:      repoConfig,
-			NoLogo:          opts.NoLogo,
-			PinWarnings:     pinWarnings,
-			Context:         ctx,
-			WorkflowDir:     workflowDir,
-			Enabled:         repoConfig.IsAutoUpgradeEnabled(),
-			RepoSlug:        repoSlug,
-			SetupActionRef:  setupActionRef,
-			GitHubScriptPin: githubScriptPin,
-			ActionMode:      actionMode,
-			Version:         version,
-			ActionTag:       actionTag,
-			Resolver:        resolver,
-			CustomCron:      autoUpgradeCronFrom(repoConfig),
-			UpgradeOptions:  autoUpgradeOptionsFrom(repoConfig),
-		})
+		return true, GenerateAutoUpdateWorkflow(autoUpdate)
 	}
 
 	// Determine the runs-on value to use for all maintenance jobs.
@@ -254,23 +255,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 			return true, err
 		}
 
-		return true, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
-			RepoConfig:      repoConfig,
-			NoLogo:          opts.NoLogo,
-			PinWarnings:     pinWarnings,
-			Context:         ctx,
-			WorkflowDir:     workflowDir,
-			Enabled:         repoConfig != nil && repoConfig.IsAutoUpgradeEnabled(),
-			RepoSlug:        repoSlug,
-			SetupActionRef:  setupActionRef,
-			GitHubScriptPin: githubScriptPin,
-			ActionMode:      actionMode,
-			Version:         version,
-			ActionTag:       actionTag,
-			Resolver:        resolver,
-			CustomCron:      autoUpgradeCronFrom(repoConfig),
-			UpgradeOptions:  autoUpgradeOptionsFrom(repoConfig),
-		})
+		return true, GenerateAutoUpdateWorkflow(autoUpdate)
 	}
 
 	if triggerReason == "" {
@@ -327,6 +312,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		version:             version,
 		actionTag:           actionTag,
 		resolver:            resolver,
+		ghes:                opts.GHESCompat || (repoConfig != nil && repoConfig.GHES),
 		configuredRunsOn:    configuredRunsOn,
 		defaultBranch:       defaultBranch,
 		disableLabelTrigger: disableLabelTrigger,
@@ -387,23 +373,7 @@ func generateMaintenanceWorkflow(ctx context.Context, opts maintenanceOptions) (
 		return false, err
 	}
 
-	return false, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
-		RepoConfig:      repoConfig,
-		NoLogo:          opts.NoLogo,
-		PinWarnings:     pinWarnings,
-		Context:         ctx,
-		WorkflowDir:     workflowDir,
-		Enabled:         repoConfig != nil && repoConfig.IsAutoUpgradeEnabled(),
-		RepoSlug:        repoSlug,
-		SetupActionRef:  setupActionRef,
-		GitHubScriptPin: githubScriptPin,
-		ActionMode:      actionMode,
-		Version:         version,
-		ActionTag:       actionTag,
-		Resolver:        resolver,
-		CustomCron:      autoUpgradeCronFrom(repoConfig),
-		UpgradeOptions:  autoUpgradeOptionsFrom(repoConfig),
-	})
+	return false, GenerateAutoUpdateWorkflow(autoUpdate)
 }
 
 // autoUpgradeCronFrom returns the custom cron expression from the repo config,

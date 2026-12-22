@@ -2795,7 +2795,9 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			}
 			order := NewStepOrderTracker()
 			order.MarkAgentExecutionComplete()
-			steps, _ := compiler.appendFinalSafeOutputSteps(order, data, before, "")
+			job := &Job{Steps: before}
+			compiler.appendFinalSafeOutputSteps(order, data, job, "")
+			steps := job.Steps
 			content := strings.Join(steps, "")
 			require.Equal(t, test.worker, order.secretRedactionAdded)
 			require.Empty(t, compiler.stepOrderTracker.steps)

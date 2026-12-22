@@ -343,6 +343,24 @@ func TestMaintenanceWorkflowRejectsUnsafeActionPinsWithoutLabelTriggers(t *testi
 	}
 }
 
+func TestMaintenanceDisabledRejectsUnsafeAutoUpdateSetup(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, AutoUpdateWorkflowFileName)
+	require.NoError(t, os.WriteFile(path, []byte("previous\n"), 0o600))
+	cache := actioncache.NewActionCache(dir)
+	cache.Set("github/gh-aw/actions/setup", "v1.0.0", "sha\n        run: injected")
+	enabled := true
+	err := GenerateMaintenanceWorkflow(t.Context(), GenerateMaintenanceWorkflowOptions{
+		WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeRelease,
+		RepoConfig: &RepoConfig{MaintenanceDisabled: true, AutoUpgrade: &enabled},
+		Resolver:   actioncache.NewOfflineActionResolver(cache),
+	})
+	require.ErrorContains(t, err, "invalid action pin")
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "previous\n", string(content))
+}
+
 func TestGenerateMaintenanceWorkflow_DefaultRejectsUnsafeActionPin(t *testing.T) {
 	dir := t.TempDir()
 	cache := actioncache.NewActionCache(dir)

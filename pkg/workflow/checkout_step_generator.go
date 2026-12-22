@@ -171,6 +171,10 @@ func (cm *CheckoutManager) GenerateAdditionalCheckoutSteps(getActionPin func(str
 //
 // Returns an empty slice when there are no non-default cross-repo checkouts to record.
 func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string) string) []string {
+	return cm.checkoutManifestStep(getActionPin, nil, tokenPosition{})
+}
+
+func (cm *CheckoutManager) checkoutManifestStep(getActionPin func(string) string, fields *tokenFields, start tokenPosition) []string {
 	entries, dynamicIndexes := cm.checkoutManifestEntries()
 	if len(entries) == 0 && len(dynamicIndexes) == 0 {
 		return nil
@@ -183,7 +187,13 @@ func (cm *CheckoutManager) GenerateCheckoutManifestStep(getActionPin func(string
 	sb.WriteString(cm.prFields())
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/github-script"))
 	sb.WriteString("        env:\n")
-	sb.WriteString("          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}\n")
+	sb.WriteString("          GH_TOKEN: ")
+	const fallback = "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+	if fields != nil {
+		start.offset += sb.Len()
+		*fields = append(*fields, tokenField{start, fallback, combineTokenExpressions(mintedToken, fallback)})
+	}
+	sb.WriteString(fallback + "\n")
 	writeYAMLEnv(&sb, "          ", "GH_AW_CHECKOUT_MANIFEST_COUNT", strconv.Itoa(len(entries)))
 	if len(dynamicIndexes) > 0 {
 		writeYAMLEnv(&sb, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEXES", strings.Join(dynamicIndexes, ","))

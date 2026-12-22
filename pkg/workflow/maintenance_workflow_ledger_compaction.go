@@ -189,7 +189,7 @@ func writeLedgerCompactionPlanJob(b *strings.Builder, opts buildMaintenanceWorkf
 	b.WriteString(`      - name: Upload ledger compaction plans
         if: ${{ ` + strings.Join(created, " || ") + ` }}
         id: upload_plans
-        uses: ` + getActionPin("actions/upload-artifact") + `
+        uses: ` + opts.actionPin("actions/upload-artifact") + `
         with:
           name: ledger-compaction-plans
           path: ` + maintenanceLedgerCompactionPlanDir + `
@@ -222,7 +222,7 @@ func writeLedgerCompactionApplyJob(b *strings.Builder, opts buildMaintenanceWork
 	writeMaintenanceConditionalActionsCheckoutStep(b, opts)
 	writeMaintenanceSetupScriptsStep(b, setupActionRef)
 	b.WriteString(`      - name: Download ledger compaction plans
-        uses: ` + getActionPin("actions/download-artifact") + `
+        uses: ` + opts.actionPin("actions/download-artifact") + `
         with:
           name: ledger-compaction-plans
           path: ` + maintenanceLedgerCompactionPlanDir + `

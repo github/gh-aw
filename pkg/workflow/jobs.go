@@ -81,6 +81,8 @@ type Job struct {
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
 	stepSlots                  []jobStepSlot
+	tokenMints                 []tokenMint
+	tokenFields                tokenFields
 	checkoutStepStarts         []stepFragmentPosition
 	checkoutOrigins            []int // Source line of each owned step; zero for other steps.
 	// Actions contributes trailing typed steps, and typed conditions,
@@ -156,13 +158,27 @@ func (job *Job) insertStepsAtSlot(name string, steps []string) error {
 			return fmt.Errorf("job %q step slot %q is not between complete steps", job.Name, name)
 		}
 	}
-	job.insertLegacySteps(at, steps)
-	return nil
+	return job.insertLegacySteps(at, steps)
 }
 
-func (job *Job) insertLegacySteps(at int, steps []string) {
+func (job *Job) insertLegacySteps(at int, steps []string) error {
 	if len(steps) == 0 {
-		return
+		return nil
+	}
+	mints, err := acceptedTokenMints(steps, at)
+	if err != nil {
+		return fmt.Errorf("cannot wire create-token in job %q: %w", job.Name, err)
+	}
+	for i, mint := range job.tokenMints {
+		if at <= mint.fragment {
+			job.tokenMints[i].fragment += len(steps)
+		}
+	}
+	job.tokenMints = append(job.tokenMints, mints...)
+	for i, field := range job.tokenFields {
+		if at <= field.fragment {
+			job.tokenFields[i].fragment += len(steps)
+		}
 	}
 	job.Steps = slices.Insert(job.Steps, at, steps...)
 	for i := range job.stepSlots {
@@ -175,6 +191,7 @@ func (job *Job) insertLegacySteps(at int, steps []string) {
 			job.checkoutStepStarts[i].fragment += len(steps)
 		}
 	}
+	return nil
 }
 
 func (job *Job) ensurePermissions() *Permissions {
@@ -218,6 +235,11 @@ func (jm *JobManager) AddJob(job *Job) error {
 		return fmt.Errorf("job '%s' already exists", job.Name)
 	}
 
+	mints, err := acceptedTokenMints(job.Steps, 0)
+	if err != nil {
+		return fmt.Errorf("cannot wire create-token in job %q: %w", job.Name, err)
+	}
+	job.tokenMints = mints
 	jobLog.Printf("Adding job: %s", job.Name)
 	jm.jobs[job.Name] = job
 	jm.jobOrder = append(jm.jobOrder, job.Name)

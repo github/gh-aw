@@ -375,7 +375,7 @@ func TestSideRepoMaintenanceFederatedMintPermissions(t *testing.T) {
 		repoSlug:           "org/repo",
 		runsOnValue:        "ubuntu-latest",
 		formattedRunsOn:    "ubuntu-latest",
-		mintStepYAML:       sideRepoAppTokenMintStepYAML(app, "org/repo"),
+		mintStepYAML:       sideRepoAppTokenMintStepYAML(app, "org/repo", nil),
 		workloadFederation: true,
 		setupActionRef:     "github/gh-aw/actions/setup@sha",
 	}

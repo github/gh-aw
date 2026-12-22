@@ -43,7 +43,7 @@ type GenerateAutoUpdateWorkflowOptions struct {
 	// When empty, "./actions/setup" is used as a fallback.
 	SetupActionRef string
 	// GitHubScriptPin is the pinned reference for actions/github-script.
-	// When empty, getActionPin("actions/github-script") is used as a fallback.
+	// When empty, getCachedActionPinFromResolver("actions/github-script", opts.Resolver) is used as a fallback.
 	GitHubScriptPin string
 	// ActionMode controls how CLI install steps and command prefixes are generated.
 	// Defaults to ActionModeDev when empty.
@@ -112,9 +112,18 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 	if setupActionRef == "" {
 		setupActionRef = "./actions/setup"
 	}
+	pins := &maintenanceActionPinValidator{resolver: opts.Resolver}
+	if opts.Resolver != nil {
+		opts.Resolver = pins
+	}
 	githubScriptPin := opts.GitHubScriptPin
 	if githubScriptPin == "" {
-		githubScriptPin = getActionPin("actions/github-script")
+		githubScriptPin = getCachedActionPinFromResolver("actions/github-script", opts.Resolver)
+	}
+	pins.validate("setup", setupActionRef)
+	pins.validate("actions/github-script", githubScriptPin)
+	if pins.err != nil {
+		return pins.err
 	}
 
 	ctx := ctxutil.OrBackground(opts.Context)
@@ -122,12 +131,16 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 		cronSchedule,
 		setupActionRef,
 		githubScriptPin,
+		getCachedActionPinFromResolver("actions/checkout", opts.Resolver),
 		generateInstallCLISteps(ctx, actionMode, opts.Version, opts.ActionTag, opts.Resolver),
 		getCLICmdPrefix(actionMode),
 		opts.CustomCron != "",
 		opts.UpgradeOptions,
 		shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 	)
+	if pins.err != nil {
+		return pins.err
+	}
 	if err != nil {
 		return fmt.Errorf("failed to finalize auto-update workflow YAML: %w", err)
 	}
@@ -184,7 +197,7 @@ func buildScatterSeed(identifier, repoSlug string, actionMode ActionMode) string
 
 // buildAutoUpdateWorkflowYAML generates the YAML content for agentic-auto-upgrade.yml.
 func buildAutoUpdateWorkflowYAML( //nolint:largefunc // The renderer preserves the generated workflow field order.
-	cronSchedule, setupActionRef, githubScriptPin, installCLISteps, cliCmdPrefix string,
+	cronSchedule, setupActionRef, githubScriptPin, checkoutPin, installCLISteps, cliCmdPrefix string,
 	isCustomCron bool,
 	upgradeOptions []string,
 	logo bool,
@@ -242,7 +255,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + checkoutPin + `
         with:
           persist-credentials: false
 

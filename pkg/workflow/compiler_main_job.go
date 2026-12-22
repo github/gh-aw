@@ -55,12 +55,21 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
+	c.compileState.agentTokenFields = nil
 	result, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
 	var slots []jobStepSlot
+	fields := c.compileState.agentTokenFields
+	for i := range fields {
+		fields[i].fragment = len(steps)
+		if result.routingEnvStart > 0 && fields[i].offset >= result.routingEnd {
+			fields[i].fragment += 2
+			fields[i].offset -= result.routingEnd
+		}
+	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -121,6 +130,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		storage:                  result.storage,
 		hasSecretMaskingSteps:    hasSecretMaskingSteps(data),
 		stepSlots:                append(setup.preStepSlots(), slots...),
+		tokenFields:              fields,
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,

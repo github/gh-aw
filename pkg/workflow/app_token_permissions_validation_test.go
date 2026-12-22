@@ -408,6 +408,7 @@ func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	sideRepoSteps := sideRepoAppTokenMintStepYAML(
 		&GitHubAppConfig{AppID: "app-id", PrivateKey: "private-key"},
 		"owner/repo",
+		nil,
 	)
 	for _, permission := range []string{
 		"permission-actions: read",
