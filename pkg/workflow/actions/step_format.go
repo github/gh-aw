@@ -110,8 +110,16 @@ func formatStepValue(lines []string, key, value *yaml.Node, parent string) {
 	if value.Style == 0 && source != value.Value || value.Style != 0 && (len(source) < 2 || source[0] != source[len(source)-1]) {
 		return
 	}
-	if parent == "env" && !strings.Contains(text, "${{") || token.IsNeedQuoted(text) || (&yaml.Node{Kind: yaml.ScalarNode, Value: text}).ShortTag() != "!!str" {
+	if parent == "env" && !strings.Contains(text, "${{") || needsStepQuotes(text) {
 		text = strconv.Quote(text)
+	}
+
+	func needsStepQuotes(text string) bool {
+		if strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
+			return true
+		}
+		plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}
+		return plain.ShortTag() != "!!str"
 	}
 	lines[value.Line-1] = line[:col] + text + line[col+len(source):]
 }

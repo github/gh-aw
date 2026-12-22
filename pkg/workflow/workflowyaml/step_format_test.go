@@ -26,6 +26,7 @@ func TestFormatWorkflowSteps(t *testing.T) {
           Z: 30
           # keep this
           A: "${{ github.ref }}"
+          BODY: "run ${{ github.run_id }}\n\nDetails"
       - uses: example/action@v1 # pin
         with:
           count: "30"
@@ -41,6 +42,7 @@ func TestFormatWorkflowSteps(t *testing.T) {
           Z: "30"
           # keep this
           A: ${{ github.ref }}
+          BODY: "run ${{ github.run_id }}\n\nDetails"
         shell: bash
 ` + script + `      - uses: example/action@v1 # pin
         env:
