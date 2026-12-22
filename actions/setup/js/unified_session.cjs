@@ -27,6 +27,7 @@ const {
 } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { hasConfirmedThreat, routingJudgeAnswers } = require("./routing_evidence.cjs");
+const { routingFailureStreak } = require("./routing_judge_observations.cjs");
 const { detectOutputTokenExhaustion } = require("./output_token_exhaustion.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -414,10 +415,11 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
   const allSources = [...sources, { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", events: [format, ...warnings, ...routingEstimates, ...routingObservations, summary] }];
   const events = correlateHarnessAttempts(mergeSessionSources(allSources, engine ?? (canonicalCopilot ? "copilot" : undefined)));
   const execution = events.find(event => event.type === "execution.result" && event.provenance.component === "execution" && event.provenance.phase === "evals");
-  if (execution?.data.failureStreak) {
+  const streak = routingFailureStreak(execution?.data.failureStreak);
+  if (execution && streak) {
     if (routingObservations[0]?.data.outcome !== "failure") delete execution.data.failureStreak;
-    else if (hasConfirmedThreat(events) && routingJudgeAnswers(events).get("routing_environment")?.answer === "YES" && execution.data.failureStreak.excused > 0) {
-      execution.data.failureStreak.excused--;
+    else if (streak.excused > 0 && hasConfirmedThreat(events) && routingJudgeAnswers(events).get("routing_environment")?.answer === "YES") {
+      execution.data.failureStreak = { ...streak, excused: streak.excused - 1 };
     }
   }
   const formatIndex = events.findIndex(event => event.type === "session.format" && event.provenance.component === "collector" && event.provenance.index === 0);
