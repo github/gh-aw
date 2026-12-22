@@ -22,15 +22,25 @@ type detectionCheckoutStepSections struct {
 // Existing IDs are preserved and every authored section participates in collision
 // avoidance. Repeated calls produce identical sections.
 func prepareDetectionCheckoutStepSections(data *WorkflowData) (detectionCheckoutStepSections, error) {
-	result := detectionCheckoutStepSections{
-		preSteps:      data.PreSteps,
-		customSteps:   data.Steps,
-		preAgentSteps: data.PreAgentSteps,
+	var result detectionCheckoutStepSections
+	var postSteps string
+	// Replay only top-level setup, not job hooks. Post-step IDs still reserve names.
+	for _, section := range data.AgentStepSections() {
+		switch section.Path {
+		case "pre-steps":
+			result.preSteps = section.YAML
+		case "steps":
+			result.customSteps = section.YAML
+		case "pre-agent-steps":
+			result.preAgentSteps = section.YAML
+		case "post-steps":
+			postSteps = section.YAML
+		}
 	}
 	if !needsDetectionCheckoutState(data) {
 		return result, nil
 	}
-	sections := []string{result.preSteps, result.customSteps, result.preAgentSteps, generatedPreSteps(data), data.PostSteps}
+	sections := []string{result.preSteps, result.customSteps, result.preAgentSteps, generatedPreSteps(data), postSteps}
 	documents := make([]map[string][]map[string]any, len(sections))
 	comments := make([]yaml.CommentMap, len(sections))
 	used := map[string]bool{}

@@ -98,7 +98,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData, useSamples ...bool) s
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0:
 		return "requires the default managed Pi CLI without engine overrides"
-	case data.PreSteps != "" || data.Steps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
+	case len(data.AgentStepSections()) > 0:
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
 	case data.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Skills.Enabled():
 		return "plugins, ambient folders, and external skills are unsupported"
