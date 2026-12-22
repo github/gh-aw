@@ -156,8 +156,8 @@ func TestFindWritePermissions(t *testing.T) {
 		{
 			name:               "write-all shorthand",
 			permissions:        tokenperms.NewWriteAll(),
-			expectedWriteCount: 17,  // All GitHub Actions permission scopes except id-token and metadata (which are excluded)
-			expectedScopes:     nil, // Don't check specific scopes for shorthand
+			expectedWriteCount: 18, // All GitHub Actions permission scopes except id-token and metadata (which are excluded)
+			expectedScopes:     []PermissionScope{PermissionArtifactMetadata},
 		},
 		{
 			name:               "mixed read and write",

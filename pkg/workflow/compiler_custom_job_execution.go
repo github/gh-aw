@@ -140,7 +140,7 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		job.Steps = append(job.Steps, generateGHESHostConfigurationStep(job.Container != ""))
+		injectedSteps := []string{generateGHESHostConfigurationStep(job.Container != "")}
 
 		// Inject gh-aw setup + memory restore steps when restore-memory is requested.
 		// Setup lines come first (they install scripts needed by repo/comment memory).
@@ -152,8 +152,8 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 				return memErr
 			}
 			hasSetupAction = len(memorySetupLines) > 0
-			job.Steps = append(job.Steps, memorySetupLines...)
-			job.Steps = append(job.Steps, memoryRestoreLines...)
+			injectedSteps = append(injectedSteps, memorySetupLines...)
+			injectedSteps = append(injectedSteps, memoryRestoreLines...)
 		}
 
 		// Sandboxed run steps need AWF, whose installer ships with the gh-aw setup action.
@@ -162,14 +162,54 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 			if installErr != nil {
 				return installErr
 			}
-			job.Steps = append(job.Steps, installLines...)
+			injectedSteps = append(injectedSteps, installLines...)
 		}
 
+		if job.Defaults != "" {
+			injectedSteps = isolateCustomJobRunSteps(injectedSteps, job.Container != "")
+		}
+		job.Steps = append(job.Steps, injectedSteps...)
 		job.Steps = append(job.Steps, preSteps...)
 		job.Steps = append(job.Steps, regularSteps...)
 	}
 
 	return nil
+}
+
+// isolateCustomJobRunSteps keeps compiler scaffolding independent of authored run defaults.
+func isolateCustomJobRunSteps(chunks []string, container bool) []string {
+	lines := strings.SplitAfter(strings.Join(chunks, ""), "\n")
+	shell := "bash"
+	if container {
+		shell = "sh"
+	}
+	var result []string
+	for start := 0; start < len(lines); {
+		end := start + 1
+		for end < len(lines) && !strings.HasPrefix(lines[end], "      - ") {
+			end++
+		}
+		step := lines[start:end]
+		hasRun, hasShell, hasDirectory := false, false, false
+		for _, line := range step {
+			hasRun = hasRun || strings.HasPrefix(line, "        run:")
+			hasShell = hasShell || strings.HasPrefix(line, "        shell:")
+			hasDirectory = hasDirectory || strings.HasPrefix(line, "        working-directory:")
+		}
+		for _, line := range step {
+			if hasRun && strings.HasPrefix(line, "        run:") {
+				if !hasShell {
+					result = append(result, "        shell: "+shell+"\n")
+				}
+				if !hasDirectory {
+					result = append(result, "        working-directory: ${{ github.workspace }}\n")
+				}
+			}
+			result = append(result, line)
+		}
+		start = end
+	}
+	return result
 }
 
 // expandCustomJobSandboxedRunSteps rewrites sandboxed run steps in a custom

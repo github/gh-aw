@@ -297,6 +297,9 @@ func extractCustomJobDefaults(job *Job, jobName string, configMap map[string]any
 	if _, ok := defaults.(map[string]any); !ok {
 		return fmt.Errorf("defaults field for job '%s' must be an object", jobName)
 	}
+	if err := validateCustomJobInputExpressions(defaults, fmt.Sprintf("jobs.%s.defaults", jobName)); err != nil {
+		return err
+	}
 	formatted, err := formatIndentedYAMLField("defaults", defaults, false)
 	if err != nil {
 		return fmt.Errorf("defaults field for job '%s' could not be converted to YAML: %w", jobName, err)

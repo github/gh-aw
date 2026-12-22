@@ -675,9 +675,13 @@ permissions:
   contents: read
 engine: copilot
 strict: false
+tools:
+  cache-memory: true
 jobs:
   extra:
     runs-on: ubuntu-latest
+    container: alpine:3
+    restore-memory: true
     permissions:
       artifact-metadata: write
     defaults:
@@ -686,7 +690,7 @@ jobs:
         working-directory: src
     snapshot:
       image-name: custom-runner
-      version: v2
+      version: '2'
       if: github.ref == 'refs/heads/main'
     cancel-timeout-minutes: 5
     cache-mode: ` + cacheMode + `
@@ -716,9 +720,33 @@ Say hello.
 			}, extra["defaults"])
 			assert.Equal(t, map[string]any{
 				"image-name": "custom-runner",
-				"version":    "v2",
+				"version":    "2",
 				"if":         "github.ref == 'refs/heads/main'",
 			}, extra["snapshot"])
+			steps, ok := extra["steps"].([]any)
+			require.True(t, ok)
+			foundHost, foundMemory, foundUser := false, false, false
+			for _, rawStep := range steps {
+				step := rawStep.(map[string]any)
+				name, _ := step["name"].(string)
+				switch {
+				case step["id"] == "ghes-host-config":
+					foundHost = true
+					assert.Equal(t, "sh", step["shell"])
+					assert.Equal(t, "${{ github.workspace }}", step["working-directory"])
+				case strings.HasPrefix(name, "Create cache-memory directory"):
+					foundMemory = true
+					assert.Equal(t, "sh", step["shell"])
+					assert.Equal(t, "${{ github.workspace }}", step["working-directory"])
+				case step["run"] == "echo extra":
+					foundUser = true
+					assert.NotContains(t, step, "shell")
+					assert.NotContains(t, step, "working-directory")
+				}
+			}
+			assert.True(t, foundHost)
+			assert.True(t, foundMemory)
+			assert.True(t, foundUser)
 			extraPermissions, ok := extra["permissions"].(map[string]any)
 			require.True(t, ok)
 			assert.Equal(t, "write", extraPermissions["artifact-metadata"])
@@ -739,6 +767,10 @@ strict: false
 jobs:
   extra:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: sh
+        working-directory: src
     cancel-timeout-minutes: '${{ github.run_number }}'
     steps:
       - run: echo extra
@@ -758,6 +790,13 @@ Say hello.
 		}
 		require.NoError(t, yaml.Unmarshal(lock, &compiled))
 		assert.Equal(t, "${{ github.run_number }}", compiled.Jobs["extra"]["cancel-timeout-minutes"])
+		steps, ok := compiled.Jobs["extra"]["steps"].([]any)
+		require.True(t, ok)
+		host, ok := steps[0].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, "ghes-host-config", host["id"])
+		assert.Equal(t, "bash", host["shell"])
+		assert.Equal(t, "${{ github.workspace }}", host["working-directory"])
 	})
 
 	t.Run("snapshot shorthand", func(t *testing.T) {
@@ -800,11 +839,14 @@ func TestCustomJobAdditionalActionFieldsRejectInvalidForms(t *testing.T) {
 	}{
 		{name: "unknown cache mode", fields: "    cache-mode: invalid\n", wantError: "cache-mode"},
 		{name: "unknown run default", fields: "    defaults:\n      run:\n        invalid: value\n", wantError: "invalid"},
+		{name: "untrusted default shell", fields: "    defaults:\n      run:\n        shell: '${{ github.event.issue.title }}'\n", wantError: "untrusted context"},
+		{name: "untrusted default directory", fields: "    defaults:\n      run:\n        working-directory: '${{ github.event.issue.title }}'\n", wantError: "untrusted context"},
 		{name: "snapshot without image name", fields: "    snapshot:\n      version: v2\n", wantError: "image-name"},
 		{name: "invalid cancel timeout type", fields: "    cancel-timeout-minutes: true\n", wantError: "cancel-timeout-minutes"},
 		{name: "invalid artifact metadata permission", fields: "    permissions:\n      artifact-metadata: admin\n", wantError: "artifact-metadata"},
 		{name: "invalid service entrypoint type", fields: "    services:\n      cache:\n        image: redis:7\n        entrypoint: [bad]\n", wantError: "entrypoint"},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tmpDir := testutil.TempDir(t, "custom-job-action-fields-invalid")
@@ -830,6 +872,18 @@ Say hello.
 			require.ErrorContains(t, err, tt.wantError)
 		})
 	}
+}
+
+func TestIsolateCustomJobRunSteps(t *testing.T) {
+	input := []string{
+		"      - name: Explicit shell\n        shell: bash\n        run: echo one\n",
+		"      - name: Action\n        uses: actions/example@v1\n",
+		"      - name: Default shell\n        run: echo two\n",
+	}
+	output := strings.Join(isolateCustomJobRunSteps(input, true), "")
+	assert.Contains(t, output, "        shell: bash\n        working-directory: ${{ github.workspace }}\n        run: echo one\n")
+	assert.Contains(t, output, "      - name: Action\n        uses: actions/example@v1\n")
+	assert.Contains(t, output, "        shell: sh\n        working-directory: ${{ github.workspace }}\n        run: echo two\n")
 }
 
 func TestCustomJobArtifactMetadataPermissionNotGrantedByDefault(t *testing.T) {
