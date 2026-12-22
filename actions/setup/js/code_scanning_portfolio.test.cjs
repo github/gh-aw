@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
+import { BATCH, CLUSTER_SIZE, POOL, WORKER, alertFingerprint, buildCodeScanningPlan, clusterId, describeSelectedAlerts, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster } from "./code_scanning_portfolio.cjs";
 import { createRequire } from "node:module";
 import { sanitizeContent } from "./sanitize_content.cjs";
 
@@ -374,5 +374,44 @@ describe("code scanning work-queue portfolio", () => {
     expect(() => plan([])).toThrow(/No schedulable/);
     for (const id of ["0", "007", "github-actions[bot]"]) expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository, repositoryId: id })).toThrow(/identity/);
     expect(() => buildCodeScanningPlan({ alerts: [alert(7)], pulls: [], works: [], repository: "not-a-repo", repositoryId })).toThrow(/owner\/name/);
+  });
+
+  it("attaches bounded details of open alerts and moves dismissed, fixed or deleted alerts out of the fix list", async () => {
+    const repo = { owner: "owner", repo: "repo" };
+    const open = alert(1, { rule: "go/sql-injection", path: "db/q.go", line: 12, message: "x".repeat(400) });
+    open.rule = { ...open.rule, name: "SQL injection", description: "Building SQL from user input", tags: ["security", "external/cwe/cwe-089", "external/cwe/CWE-564"] };
+    open.most_recent_instance.location = { ...open.most_recent_instance.location, end_line: 14, start_column: 3, end_column: "9" };
+    const alerts = { 1: open, 2: { ...alert(2), state: "dismissed" }, 3: { ...alert(3), state: "fixed" } };
+    const github = {
+      rest: {
+        codeScanning: {
+          getAlert: async (/** @type {any} */ { owner, repo: name, alert_number }) => {
+            expect({ owner, repo: name }).toEqual(repo);
+            if (alert_number === 4) throw Object.assign(new Error("Not Found"), { status: 404 });
+            if (alert_number === 5) throw Object.assign(new Error("secret upstream detail"), { status: 503 });
+            return { data: alerts[alert_number] };
+          },
+        },
+      },
+    };
+    const member = (/** @type {number} */ number) => ({ number, severity: "high", fingerprint: `f${number}` });
+    const selection = { claim_handle: "h1", cluster_id: "c", tool: "CodeQL", ai_scan: false, rule_id: "go/sql-injection", alerts: [1, 2, 3, 4].map(member), covered_alerts: [{ number: 6, pull_numbers: [9] }] };
+    const described = await describeSelectedAlerts(github, repo, selection);
+    expect(described).toMatchObject({ claim_handle: "h1", covered_alerts: [{ number: 6, pull_numbers: [9] }] });
+    expect(described.closed_alerts).toEqual([
+      { number: 2, state: "dismissed" },
+      { number: 3, state: "fixed" },
+      { number: 4, state: "missing" },
+    ]);
+    expect(described.alerts).toEqual([
+      {
+        ...member(1),
+        rule: { id: "go/sql-injection", name: "SQL injection", description: "Building SQL from user input", security_severity_level: "medium", cwe: ["CWE-089", "CWE-564"] },
+        location: { path: "db/q.go", start_line: 12, end_line: 14, start_column: 3, end_column: null },
+        message: "x".repeat(256),
+      },
+    ]);
+    // Fails closed without echoing the upstream message into public logs.
+    await expect(describeSelectedAlerts(github, repo, { ...selection, alerts: [member(5)] })).rejects.toThrow(/^Code scanning alert #5 could not be read \(HTTP 503\)$/);
   });
 });

@@ -2,6 +2,7 @@
 "use strict";
 
 const { canonicalBytes, digest } = require("./strict_json.cjs");
+const { getErrorStatus } = require("./error_helpers.cjs");
 // The queue's bound on one Work payload (pkg/workqueue limits.go PayloadBytes).
 const PAYLOAD_BYTES = 16 * 1024;
 
@@ -16,6 +17,9 @@ const CLUSTER_ID_PREFIX = "code-scanning-cluster-v1-";
 const CLUSTER_ID_PATTERN = /^code-scanning-cluster-v1-[0-9a-f]{64}$/;
 const FIX_TITLE_PREFIX = "[code-scanning-fix]";
 const CLUSTER_MARKER = "Code scanning cluster: ";
+// Alert text the worker sees is capped like the fingerprint message the queue payload already records.
+const ALERT_TEXT_LIMIT = 256;
+const CWE_TAG = /^external\/cwe\/(cwe-\d+)$/i;
 // GitHub stops listing a pull request's changed files at 3,000.
 const MAX_PULL_FILES = 3000;
 const ALERT_KEYWORD = /\b(?:alerts?|ai[ -]scan|code[ -]scanning)\b/i;
@@ -410,4 +414,66 @@ function selectAssignedCluster({ assignment, pulls, repository }) {
   return { claim_handle: handle, cluster_id, tool: String(work.tool ?? ""), ai_scan: work.ai_scan === true, rule_id: String(work.rule_id ?? ""), alerts: selected, covered_alerts: covered };
 }
 
-module.exports = { POOL, WORKER, BATCH, CLUSTER_SIZE, alertFingerprint, clusterId, buildCodeScanningPlan, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster };
+/** @param {unknown} value */
+function lineNumber(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+/**
+ * Re-reads each selected alert with the job token and adds the rule and location the agent needs.
+ * The MCP gateway filters code scanning alerts as private-scoped data in public repositories, so the
+ * agent cannot read them itself. Only fixed, bounded fields pass: the rule, location and message the
+ * queue payload's fingerprint already records, plus rule metadata. Alerts no longer open move to
+ * `closed_alerts`. Any read failure other than a deleted alert fails the step: a worker must not fix
+ * an alert it could not confirm.
+ * @param {any} github Octokit client from actions/github-script
+ * @param {{owner: string, repo: string}} repo
+ * @param {ReturnType<typeof selectAssignedCluster>} selection
+ */
+async function describeSelectedAlerts(github, repo, selection) {
+  /** @type {any[]} */
+  const alerts = [];
+  /** @type {Array<{number: number, state: string}>} */
+  const closed_alerts = [];
+  for (const member of selection.alerts) {
+    let alert;
+    try {
+      ({ data: alert } = await github.rest.codeScanning.getAlert({ ...repo, alert_number: member.number }));
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status === 404) {
+        closed_alerts.push({ number: member.number, state: "missing" });
+        continue;
+      }
+      throw new Error(`Code scanning alert #${member.number} could not be read (HTTP ${status ?? "error"})`, { cause: error });
+    }
+    if (alert?.state !== "open") {
+      closed_alerts.push({ number: member.number, state: String(alert?.state ?? "unknown") });
+      continue;
+    }
+    const instance = alert.most_recent_instance ?? {};
+    const location = instance.location ?? {};
+    const tags = Array.isArray(alert.rule?.tags) ? alert.rule.tags : [];
+    alerts.push({
+      ...member,
+      rule: {
+        id: String(alert.rule?.id ?? ""),
+        name: truncate(alert.rule?.name, 128),
+        description: truncate(alert.rule?.description, ALERT_TEXT_LIMIT),
+        security_severity_level: truncate(alert.rule?.security_severity_level, 16),
+        cwe: tags.flatMap((/** @type {unknown} */ tag) => (typeof tag === "string" && CWE_TAG.test(tag) ? [tag.replace(CWE_TAG, "$1").toUpperCase()] : [])),
+      },
+      location: {
+        path: alertPath(alert),
+        start_line: lineNumber(location.start_line),
+        end_line: lineNumber(location.end_line),
+        start_column: lineNumber(location.start_column),
+        end_column: lineNumber(location.end_column),
+      },
+      message: truncate(instance.message?.text, ALERT_TEXT_LIMIT),
+    });
+  }
+  return { ...selection, alerts, closed_alerts };
+}
+
+module.exports = { POOL, WORKER, BATCH, CLUSTER_SIZE, alertFingerprint, clusterId, buildCodeScanningPlan, describeSelectedAlerts, hasUncoveredAlert, listOpenPullFiles, selectAssignedCluster };
