@@ -383,8 +383,9 @@ func TestAppendedTokenBindingCannotRetargetEarlierStep(t *testing.T) {
 	const consumer = "      - run: echo ok\n        env:\n          GH_TOKEN: " + fallback + "\n"
 	steps := []string{"      - id: create-token\n        uses: actions/create-github-app-token@v3\n", consumer}
 	job := &Job{Name: "custom", steps: jobsteps.LegacyText(steps, nil)}
-	field := testFallback(t, steps, 1, fallback)
-	job.steps.Append(jobsteps.LegacyText([]string{consumer}, &jobsteps.Legacy{Tokens: tokenFields{field}}))
+	appended := []string{consumer}
+	field := testFallback(t, appended, 0, fallback)
+	job.steps.Append(jobsteps.LegacyText(appended, &jobsteps.Legacy{Tokens: tokenFields{field}}))
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	require.NoError(t, jobs.wireCreateTokenJobs(nil))
