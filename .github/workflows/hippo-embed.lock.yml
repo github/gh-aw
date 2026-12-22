@@ -612,7 +612,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/mask_otlp_headers.sh"
       - name: Install PMG (Package Manager Guard)
         # zizmor: ignore[github_action_from_unverified_creator_used]
-        uses: safedep/pmg@5ac0f275b83d9d5a9342c6aae977ec32fa330daa # v1
+        uses: safedep/pmg@2551523c3d610db677ecf176688c01c9c59e0300 # v2
 
       - name: Checkout repository (gh-aw default)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
