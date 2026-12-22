@@ -1,7 +1,7 @@
 # ADR-91553: Apply Pull Request Checkout Conditions Before Rendering
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91553, issue #91542
 
@@ -20,7 +20,7 @@ Issue #91542 asks for the condition to be supplied when each operation is genera
 
 The safe-output job sets one pull request gate on `CheckoutManager` (`prGate`, rendered once from `buildPRCheckoutCondition`). Each generator that emits a workspace operation uses that gate directly:
 
-- `prFields()` writes the gate as an `if:` line for the default checkout, the manifest step, fetch steps, sparse-checkout cleanup and the runtime repository validation step.
+- `prFields()` writes the gate for the default checkout, manifest, fetch, sparse-checkout cleanup and single-repository validation. Static checkout actions and runtime repository lists receive the gate through their rendering options.
 - `appTokenMintOptions.checkoutCondition` combines the gate with an existing guard as `(gate) && (guard)`. An optional App token keeps its credential check in the same expression.
 - `generateCheckoutStepLines` replaces `renderCheckoutStepLines`. It also owns the unsigned-push path, which previously had its own branch in `GenerateAdditionalCheckoutSteps`. Unsigned-push destinations still persist credentials scoped to the selected checkout through `dynamicCheckoutToken`.
 - `injectStepCondition` is no longer applied to these safe-output checkout operations.
@@ -43,5 +43,6 @@ The safe-output job sets one pull request gate on `CheckoutManager` (`prGate`, r
 
 **Negative**
 
-- Several package functions became `CheckoutManager` methods, so agent and detection tests now call `new(CheckoutManager).generateFetchStepLines(...)`. A zero-value manager silently has no gate, which is easy to misuse.
-- In `generateDynamicCheckoutSteps`, the detection-state branch builds the runtime checkout condition from the replay gate and the prepare-step outcome only, without the PR gate. The safe-output path does not set `detectionState` in this diff, so the gap is not reached there today.
+- The manager is specific to one job. A new safe-output workspace operation must use the configured manager rather than creating a fresh one without the gate. Detection keeps its separate replay policy, including the successful preparation check.
+
+Reviewed by the PR author.
