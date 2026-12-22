@@ -44,7 +44,7 @@ func TestImportedAgentStepRules(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"run": `echo "X=$X" >> "$GITHUB_ENV"`, "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}}, "secrets expressions"},
-		{map[string]any{"run": "gh issue list"}, "GH_TOKEN"},
+		{map[string]any{"name": "List issues", "run": "gh issue list"}, "List issues"},
 		{map[string]any{"run": "echo ${{ runner.tool_cache }}"}, "runner.tool_cache"},
 	} {
 		imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{{
@@ -59,6 +59,23 @@ func TestImportedAgentStepRules(t *testing.T) {
 		require.NoError(t, c.validateAgentSteps(nil, imports))
 		require.Equal(t, 1, c.BatchReport().WarningCount)
 	}
+}
+
+func TestImportedAgentStepBindings(t *testing.T) {
+	main := map[string]any{"env": map[string]any{"GH_TOKEN": "${{ github.token }}"}}
+	hooks := []any{
+		map[string]any{"run": "gh issue list", "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}},
+		map[string]any{"uses": "example/action@v1", "with": map[string]any{"key": "${{ secrets.EXAMPLE }}"}},
+	}
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{{
+		Path: "shared.md", Frontmatter: map[string]any{"jobs": map[string]any{
+			"agent":      map[string]any{"setup-steps": hooks},
+			"activation": map[string]any{"pre-steps": []any{map[string]any{"run": "echo ${{ secrets.OTHER }}"}}},
+		}},
+	}}}
+	c := NewCompiler()
+	c.strictMode = true
+	require.NoError(t, c.validateAgentSteps(main, imports))
 }
 
 func TestValidateStepsSecrets(t *testing.T) {
