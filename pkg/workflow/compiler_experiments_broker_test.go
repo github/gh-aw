@@ -280,7 +280,7 @@ func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	assert.False(t, exists)
 	data.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires a conclusion job")
-	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.New([]string{"      - run: echo conclusion\n"})}))
+	require.NoError(t, jobs.AddJob(&Job{Name: "conclusion", steps: jobsteps.LegacyText([]string{"      - run: echo conclusion\n"}, nil)}))
 	require.ErrorContains(t, compiler.addReportExperimentsJob(jobs, data), "requires an agent job")
 	name, err := compiler.buildPushExperimentsStateJobWrapper(jobs, data)
 	require.NoError(t, err)

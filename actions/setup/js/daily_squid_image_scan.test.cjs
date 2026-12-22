@@ -132,7 +132,7 @@ describe("daily container image scan analysis", () => {
   });
 
   it("wires the same gates and duplicate constraints into the compiled workflow", () => {
-    const compiledGate = lock.match(/name: Enforce vendored vulnerability and license gates\n\s+run: (".+")/);
+    const compiledGate = lock.match(/- name: Enforce vendored vulnerability and license gates\n(?: {8,}.*\n)*? {8}run: (".+")/);
     expect(compiledGate).not.toBeNull();
     expect(JSON.parse(compiledGate[1]).trim()).toBe(gate.trim());
     expect(compiledCloseConfig.required_title_prefix).toBe("[container-image-scan] Container findings for ");
@@ -258,7 +258,7 @@ fi
         });
         expect(result.error).toBeUndefined();
         expect(result.status, result.stdout + result.stderr).toBe(0);
-        const compiledRun = lock.split(`        name: ${name}\n`)[1].split("\n      - ")[0].split("        run: ")[1];
+        const compiledRun = lock.split(`      - name: ${name}\n`)[1].split("\n      - ")[0].split("        run: ")[1];
         const compiledScript = compiledRun.startsWith("|")
           ? compiledRun
               .split("\n")
@@ -385,7 +385,7 @@ fi
       expect(onPermission({ kind: "read", path: join(scanLog, "..", file) })).toEqual({ kind: "approve-once" });
     }
     expect(onPermission({ kind: "shell", fullCommandText: indexScript }).kind).toBe("reject");
-    const compiledIndex = lock.match(/name: Index scan logs with fixed queries\n\s+run: (".+")/);
+    const compiledIndex = lock.match(/- name: Index scan logs with fixed queries\n(?: {8,}.*\n)*? {8}run: (".+")/);
     expect(compiledIndex).not.toBeNull();
     expect(JSON.parse(compiledIndex[1]).trim()).toBe(indexScript.trim());
     expect(lock.indexOf("name: Index scan logs with fixed queries")).toBeLessThan(lock.indexOf("name: Execute GitHub Copilot CLI"));

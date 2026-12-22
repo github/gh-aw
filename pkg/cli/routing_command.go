@@ -82,6 +82,10 @@ type routingUpdated struct {
 }
 
 type routingHistoryScope struct {
+	LastFailure *struct {
+		RoutingFailure
+		At time.Time `json:"at"`
+	} `json:"last_failure,omitempty"`
 	Incumbent *string                        `json:"incumbent"`
 	Seq       int64                          `json:"seq"`
 	Pairs     map[string]*routingHistoryPair `json:"pairs"`
@@ -124,6 +128,7 @@ type RoutingRunLine struct {
 	Capacity     *int64            `json:"capacity,omitempty"`
 	Quality      *string           `json:"quality,omitempty"`
 	Environment  *string           `json:"environment,omitempty"`
+	Limit        *string           `json:"limit,omitempty"`
 	Errors       []string          `json:"errors,omitempty"`
 	Observations map[string]string `json:"observations,omitempty"`
 }
@@ -210,12 +215,20 @@ type RoutingWindowRun struct {
 	EffectiveVerdict string `json:"effective_verdict"`
 }
 
+// RoutingFailure describes the newest graded loss in a scope.
+type RoutingFailure struct {
+	Pair     string  `json:"pair"`
+	Limit    *string `json:"limit"`
+	Repeated bool    `json:"repeated"`
+}
+
 // RoutingScopeStatus is one scope's evidence.
 type RoutingScopeStatus struct {
-	Scope      string              `json:"scope"`
-	Incumbent  *string             `json:"incumbent"`
-	NextAction string              `json:"next_action,omitempty"`
-	Pairs      []RoutingPairStatus `json:"pairs"`
+	LastFailure *RoutingFailure     `json:"last_failure"`
+	Scope       string              `json:"scope"`
+	Incumbent   *string             `json:"incumbent"`
+	NextAction  string              `json:"next_action,omitempty"`
+	Pairs       []RoutingPairStatus `json:"pairs"`
 }
 
 // RoutingPairStatus is one pair's evidence, with its rates as of the last write.
@@ -537,6 +550,9 @@ func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMod
 		Incumbent:  scope.Incumbent,
 		NextAction: routingScopeNextAction(scope, currentMode, unexplained),
 		Pairs:      make([]RoutingPairStatus, 0, len(scope.Pairs)),
+	}
+	if failure := scope.LastFailure; failure != nil && time.Since(failure.At) < 60*24*time.Hour {
+		view.LastFailure = &failure.RoutingFailure
 	}
 	for pairName, pair := range scope.Pairs {
 		entry := RoutingPairStatus{
@@ -880,6 +896,13 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	for _, scope := range status.Scopes {
 		text.WriteString("\n")
 		text.WriteString(routingScopeTable(scope, status.Mode == "observe"))
+		if failure := scope.LastFailure; failure != nil {
+			limit := "none"
+			if failure.Limit != nil {
+				limit = *failure.Limit
+			}
+			line(fmt.Sprintf("  Last failure: %s, limit: %s, repeated: %t", failure.Pair, limit, failure.Repeated))
+		}
 		if scope.NextAction != "" {
 			line("  Next action: ", scope.NextAction)
 		}
@@ -970,7 +993,7 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 		}
 	}
 	if len(judged) > 0 {
-		summary += "; judge: " + strings.Join(judged, "; ")
+		summary += "; grades: " + strings.Join(judged, "; ")
 	}
 	var observations []string
 	for _, name := range routingObservationNames {

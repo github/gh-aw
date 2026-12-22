@@ -122,10 +122,11 @@ type buildSettings struct {
 
 func (c *Compiler) bindBuildSettings(data *WorkflowData, file fileInputs) buildSettings {
 	settings := c.buildSettings
+	settings.split = file.split
 	if data.SplitSet {
 		settings.split = data.Split
-	} else {
-		settings.split = settings.split || file.inheritedSplit
+	} else if data.Document.Source != nil {
+		settings.split = data.WorkflowPolicy.Split
 	}
 	settings.workflowStrictMode = c.workflowStrict(data)
 	settings.useSamples = c.effectiveUseSamples(data)

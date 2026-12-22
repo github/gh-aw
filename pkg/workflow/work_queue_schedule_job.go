@@ -45,13 +45,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	}
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
-		return errors.New("setup action reference is required but could not be resolved")
-	}
-
-	checkout := c.generateCheckoutActionsFolder(data)
-	setup := c.generateSetupStepForJob(checkout, workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+	setup := c.workflowSetup(c.engines, data, jobSetup{jobName: workQueueScheduleJobName})
 	steps := setup.steps
 	env := []string{
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
@@ -88,7 +82,7 @@ func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 		Name:           workQueueScheduleJobName,
 		RunsOn:         runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.New(prepared.steps),
+		steps:          jobsteps.LegacyText(prepared.steps, nil),
 		setup:          prepared.setup,
 		TimeoutMinutes: 5,
 	}

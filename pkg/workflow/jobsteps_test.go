@@ -1,5 +1,13 @@
 package workflow
 
+import "strings"
+
+func (jm *JobManager) renderJobTo(out *strings.Builder, job *Job) {
+	if err := jm.renderJobWithOrigins(out, job, nil); err != nil {
+		panic(err)
+	}
+}
+
 // Some assembly tests distinguish fragments from complete YAML steps.
 type fragmentWriter []string
 

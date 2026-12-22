@@ -132,12 +132,7 @@ func TestAzureFoundryIQRenameAliasSelection(t *testing.T) {
 				}
 				tools["renamed-foundry"] = servers
 			})
-			declarationPath := filepath.Join(filepath.Dir(path), "connectors", "azure-foundry-iq.md")
-			declaration, err := os.ReadFile(declarationPath)
-			require.NoError(t, err)
-			require.Contains(t, string(declaration), "\n  azure-foundry-iq:\n")
-			renamed := strings.Replace(string(declaration), "\n  azure-foundry-iq:\n", "\n  renamed-foundry:\n", 1)
-			require.NoError(t, os.WriteFile(declarationPath, []byte(renamed), 0600))
+			renameConnectorDeclaration(t, path, "azure-foundry-iq", "renamed-foundry", nil)
 
 			data, err := compiler.ParseWorkflowFile(path)
 			if len(test.servers) == 2 {
@@ -328,22 +323,10 @@ func TestAzureFoundryIQFederatedBundledNodeRuntime(t *testing.T) {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	config := data.Connectors.Resolved["azure-foundry-iq"]
-	encoded, err := config.Agent.Encode()
-	require.NoError(t, err)
-	env, err := connectorEnv(config.Agent, config)
-	require.NoError(t, err)
-	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
-	require.Contains(t, env, socketKey)
-	payload, err := json.Marshal(map[string]any{
-		"plan": encoded, "question": foundryIQQuestion, "endpoint": foundryIQEndpoint, "socketKey": socketKey,
+	runFederatedConnectorNode(t, data.Connectors.Resolved["azure-foundry-iq"], "knowledge-base-federated", "knowledge_base_retrieve", map[string]any{
+		"endpoint":   foundryIQEndpoint,
+		"args":       map[string]any{"query_variants": []string{foundryIQQuestion}},
+		"invalid":    []map[string]any{{"query_variants": []string{"An unapproved question"}}},
+		"unselected": "knowledge-base",
 	})
-	require.NoError(t, err)
-	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
-	require.NoError(t, err)
-	command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_foundry_iq_connector_azure_foundry_iq_federated_bundled_node_runtime.cjs"), runtime)
-	command.Env = []string{}
-	command.Stdin = strings.NewReader(string(payload))
-	output, err := command.CombinedOutput()
-	require.NoError(t, err, "%s", output)
 }

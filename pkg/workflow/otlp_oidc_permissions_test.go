@@ -72,7 +72,7 @@ Review changes.
 	data.Triggers.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentFailureOnly
 	build := c.testBuild(t, data, c.inputsFor(path))
 	jobs := NewJobManager()
-	_, err = build.buildJobs(jobs, data, jobInputs{build.engines, path})
+	_, err = build.buildJobs(jobs, data, jobInputs{engineBinding: build.engines, markdownPath: path})
 	require.NoError(t, err)
 	for _, name := range []string{"activation", "agent", "conclusion", "safe_outputs", "upload_assets", "unlock", "restore", "isolated", "push_repo_memory", "update_cache_memory", commandFailureStatusJob} {
 		job, ok := jobs.GetJob(name)
@@ -105,10 +105,10 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	mixed := &Job{Name: "agent"}
 	mixedSetup := c.buildSafeOutputsSetupSteps(c.engines, &suppressed)
 	mixed.addSetup(mixedSetup)
-	mixed.steps.Reserve(mixedSetup.preStepSlots()...)
+	mixed.steps.Reserve(preStepsAt(mixed.steps.Len())...)
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
-	authored := &Job{Name: "custom", steps: jobsteps.New([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"})}
+	authored := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}, nil)}
 	for _, job := range []*Job{generated, mixed, authored} {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}

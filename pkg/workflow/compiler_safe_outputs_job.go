@@ -53,7 +53,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Phase 2: Handler manager, SARIF, custom actions, and named outputs
-	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(in, data, agentArtifactPrefix)
+	handlerSteps, outputs, safeOutputStepNames, err := c.buildSafeOutputsHandlerOutputsAndActionSteps(&job.appTokens, in, data, agentArtifactPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -65,7 +65,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(handlerSteps...)
+	job.steps.Append(jobsteps.LegacyText(handlerSteps, nil))
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -119,10 +119,10 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
 	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
-	job.steps.Append(appendSafeOutputsMasks(nil, data)...)
-	job.steps.Append(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
+	job.steps.Append(jobsteps.LegacyText(appendSafeOutputsMasks(nil, data), nil))
+	job.steps.Append(jobsteps.LegacyText(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix), nil))
 	if c.workQueueProjectsIssues(data) {
-		job.steps.Append(c.workQueueProjectorTokenSteps(data, "safe_outputs")...)
+		job.steps.Append(jobsteps.LegacyText(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs"), nil))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -131,7 +131,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// Controls can consume the token before checkout. Handler selection later
 	// determines whether this job and its tokens are needed at all.
 	job.steps.Reserve(jobsteps.Slot{Name: safeOutputsTokenSlot, Before: job.steps.Len()})
-	job.steps.Append(controls...)
+	job.steps.Append(jobsteps.LegacyText(controls, nil))
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
 	}
@@ -141,34 +141,20 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	job.steps.Append(generateGHESHostConfigurationStep(false))
+	job.steps.Append(jobsteps.LegacyText([]string{generateGHESHostConfigurationStep(false)}, nil))
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {
 		return err
 	}
-	job.steps.Append(userSteps...)
+	job.steps.Append(jobsteps.LegacyText(userSteps, nil))
 
 	return nil
 }
 
 func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *WorkflowData) setupResult {
-
-	// Add setup action to copy JavaScript files
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
-		checkout := c.generateCheckoutActionsFolder(data)
-
-		// Enable artifact client flag if upload-artifact safe output is configured
-		enableArtifactClient := data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil
-
-		// Safe outputs job depends on agent job; reuse the agent's trace ID so all jobs share one OTLP trace
-		safeOutputsTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		safeOutputsParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		return c.generateBoundSetupStep(engines, checkout, "safe_outputs", data, setupActionRef, SetupActionDestination, enableArtifactClient, safeOutputsTraceID, safeOutputsParentSpanID, "")
-	}
-
-	return setupResult{}
+	return c.workflowSetup(engines, data, jobSetup{jobName: "safe_outputs", traceFrom: constants.ActivationJobName,
+		enableArtifactClient: data.SafeOutputs != nil && data.SafeOutputs.UploadArtifact != nil})
 }
 
 func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {
@@ -288,9 +274,9 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	threatDetectionEnabled := opts.threatDetectionEnabled
 
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
-	preambleTokenSteps := c.buildPreambleTokenSteps(data, outputs)
+	preambleTokenSteps := c.buildPreambleTokenSteps(&job.appTokens, data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, preambleTokenSteps); err != nil {
+		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, jobsteps.LegacyText(preambleTokenSteps, nil)); err != nil {
 			return nil, nil, err
 		}
 	}

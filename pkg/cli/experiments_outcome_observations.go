@@ -204,7 +204,7 @@ func loadOutcomeRunData(ctx context.Context, runs []ExperimentRunRecord, windows
 	for _, run := range runs {
 		for name, window := range windows {
 			_, auto := automatic[name]
-			if _, assigned := run.Assignments[name]; !assigned || !auto && outcomeRunMaturity(run, window, now) != "" {
+			if _, assigned := run.countedAssignments()[name]; !assigned || !auto && outcomeRunMaturity(run, window, now) != "" {
 				continue
 			}
 			runIDs[run.RunID] = struct{}{}
@@ -314,7 +314,7 @@ func collectOutcomeWindowObservations(runs []ExperimentRunRecord, automatic map[
 		}
 		include := false
 		for name := range automatic {
-			if _, assigned := run.Assignments[name]; assigned {
+			if _, assigned := run.countedAssignments()[name]; assigned {
 				include = true
 				break
 			}
@@ -439,7 +439,7 @@ func buildOutcomeMetricObservationSets(experiments []ExperimentVariantStats, run
 }
 
 func appendOutcomeMetricObservation(run ExperimentRunRecord, name, kind string, window time.Duration, now time.Time, data map[string]outcomeRunData, state *graderObservationState) {
-	variant, assigned := run.Assignments[name]
+	variant, assigned := run.countedAssignments()[name]
 	if !assigned {
 		return
 	}

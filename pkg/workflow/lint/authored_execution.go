@@ -113,7 +113,7 @@ func checkAuthoredTemplateInjection(ctx context.Context, input Input) ([]Diagnos
 			if strings.Contains(step.Path, ".parallel[") {
 				continue
 			}
-			err := checker.step(ctx, actions.RawStep{Fields: step.Fields}, step.Path, "", nil, bindings)
+			err := checker.step(ctx, actions.AuthoredStep(step.Fields), step.Path, "", nil, bindings)
 			failures = append(failures, err)
 		}
 	}

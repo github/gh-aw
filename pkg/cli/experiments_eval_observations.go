@@ -121,7 +121,7 @@ func appendEvalObservation(
 	state *graderObservationState,
 	byRunAndEval map[string]map[string]evalResultRecord,
 ) {
-	variant, assigned := run.Assignments[experimentName]
+	variant, assigned := run.countedAssignments()[experimentName]
 	if !assigned {
 		return
 	}

@@ -269,6 +269,22 @@ describe("push_experiment_state", () => {
     expect(entries[0].baseline_interaction_counts.reduce((sum, entry) => sum + entry.count, 0)).toBe(4);
   });
 
+  it("mergeExperimentStateJSONL leaves gated assignments out of compacted counts", () => {
+    const baseMs = Date.UTC(2026, 0, 1);
+    const runs = Array.from({ length: 514 }, (_, i) => ({
+      run_id: `run-${String(i).padStart(4, "0")}`,
+      timestamp: new Date(baseMs + i * 60000).toISOString(),
+      assignments: { style: "concise", planning: "shallow" },
+      // The first record predates active_assignments, so all its assignments count.
+      ...(i > 0 && { active_assignments: { planning: "shallow" } }),
+    }));
+
+    const result = mergeExperimentStateJSONL(`${runs.map(run => JSON.stringify(run)).join("\n")}\n`, "");
+    const first = JSON.parse(result.split("\n")[0]);
+    expect(first.baseline_counts).toEqual({ style: { concise: 1 }, planning: { shallow: 2 } });
+    expect(first.assignments.style).toBe("concise");
+  });
+
   it("mergeExperimentStateJSONL deduplicates and handles empty inputs", () => {
     const line = '{"run_id":"X1","timestamp":"2026-08-01T12:00:00.000Z","assignments":{"f":"A"}}\n';
     const result = mergeExperimentStateJSONL(line, line);

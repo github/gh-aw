@@ -111,7 +111,7 @@ func buildUploadCodeCoverageJob(refs jobActionRefs, setup setupResult, placement
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps, prepared.stepSlots...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:          prepared.setup,
 
 		Needs: []string{mainJobName, string(constants.SafeOutputsJobName)},
