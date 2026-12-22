@@ -1,7 +1,7 @@
 # ADR-91514: Build Detection Checkout Steps with Their Execution Conditions
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91514, issue #91509
 
@@ -44,5 +44,7 @@ Printed step text is no longer edited after rendering on this path.
 ### Negative
 
 - Several producer signatures change (`buildGitHubAppScopeResolutionSteps`, `buildDynamicCheckoutScriptStep`, `buildStaticDetectionCheckoutSteps`, and the app-token mint path). Contributors must pass the gate to every new producer. `DEVGUIDE.md` now documents this.
-- The generated `if:` expressions are longer and more nested. Tests pin the exact strings, so changes to the expression shape require test updates.
-- Runtime checkout steps now depend on the detection state being passed through `dynamicCheckoutOptions`. Any caller that forgets to set it skips the preparation-outcome guard.
+- Tests preserve the existing expression shape, so intentional changes to grouping require corresponding test updates.
+- Runtime replay callers must supply both the recorded state and the matching gate. Ordinary checkout supplies neither.
+
+Reviewed by the PR author.
