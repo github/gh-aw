@@ -77,6 +77,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --dir custom/workflows      # Upgrade workflows in custom directory
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --engine claude             # Override AI engine for compilation
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --repo owner/repo           # Upgrade workflows in another repository
+  ` + string(constants.CLIExtensionPrefix) + ` upgrade --repo owner/repo --repo 'org/service-*' --create-pull-request --yes
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --org my-org                # Preview upgrade pull requests across an organization
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --org my-org --interactive --create-pull-request  # Select repositories and watch PR creation
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --enterprise my-enterprise --dry-run  # Preview accessible enterprise organizations
@@ -113,7 +114,15 @@ This command upgrades all Markdown files in the workflow directory (default .git
 			approveUpgrade, _ := cmd.Flags().GetBool("approve")
 			preReleases, _ := cmd.Flags().GetBool("pre-releases")
 			engineOverride, _ := cmd.Flags().GetString("engine")
-			targetRepo, _ := cmd.Flags().GetString("repo")
+			targetRepos, _ := cmd.Flags().GetStringArray("repo")
+			batch := len(targetRepos) > 1 || (len(targetRepos) == 1 && isUpgradeRepoGlob(targetRepos[0]))
+			targetRepo := ""
+			if len(targetRepos) > 0 {
+				targetRepo = targetRepos[0]
+				if strings.TrimSpace(targetRepo) == "" {
+					return errors.New("--repo cannot be empty")
+				}
+			}
 			targetOrg, _ := cmd.Flags().GetString("org")
 			repoGlobs, _ := cmd.Flags().GetStringSlice("repos")
 
@@ -178,6 +187,12 @@ This command upgrades all Markdown files in the workflow directory (default .git
 			}
 
 			rollout := orgRolloutFromContext(cmd.Context())
+			if batch {
+				if rollout != nil && rollout.worker {
+					return errors.New("--rollout-worker requires one concrete --repo")
+				}
+				return runUpgradeForRepos(cmd.Context(), targetRepos, opts, createPR, listUpgradeWildcardRepos, runUpgradeForTargetRepoFn)
+			}
 			if targetRepo != "" && (rollout == nil || !rollout.worker) {
 				if err := ensureUpgradeExtension(opts); err != nil {
 					return err
@@ -224,7 +239,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 	}
 
 	addEngineFlag(cmd)
-	addRepoFlag(cmd)
+	cmd.Flags().StringArrayP("repo", "r", nil, "Target repository ([HOST/]owner/repo format); repeatable, supports owner/repo* patterns. Defaults to current repository")
 	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
 	cmd.Flags().Bool("no-fix", false, "Skip codemods, action version updates, and workflow compilation (refresh repository setup only)")
 	cmd.Flags().Bool("no-actions", false, "Skip updating GitHub Actions versions (ignored when --no-fix is set)")
@@ -299,6 +314,7 @@ type upgradeOptions struct {
 	autoMerge            bool
 	prMessage            string
 	summary              *updatePRSummary
+	batchResult          *orgRolloutResult
 }
 
 // runUpgradeCommand executes the upgrade process
@@ -340,6 +356,10 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Upgrade complete"))
 		}
 	}()
+
+	if err := updateUpgradeProjectVersion(GetVersion()); err != nil {
+		return err
+	}
 
 	// Step 1: Update dispatcher skill and related Copilot artifacts (like init command)
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Updating dispatcher skill..."))

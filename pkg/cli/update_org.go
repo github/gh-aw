@@ -70,6 +70,7 @@ type orgRepoPreview struct {
 	CurrentVersions      []string
 	UnknownVersionLocks  int
 	MissingWorkflowLocks int
+	needsVersionUpdate   bool
 }
 
 func runUpdateForOrg(ctx context.Context, org string, repoGlobs []string, opts UpdateWorkflowsOptions, createPR bool, createIssue bool, verbose bool) error {

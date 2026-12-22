@@ -18,7 +18,7 @@ const (
 func upgradeRepoMatchesVersion(preview orgRepoPreview, target string) bool {
 	target = normalizeDisplayVersion(target)
 	if target == "" || preview.TotalWorkflows == 0 || len(preview.CurrentVersions) == 0 ||
-		preview.UnknownVersionLocks > 0 || preview.MissingWorkflowLocks > 0 {
+		preview.UnknownVersionLocks > 0 || preview.MissingWorkflowLocks > 0 || preview.needsVersionUpdate {
 		return false
 	}
 	for _, version := range preview.CurrentVersions {

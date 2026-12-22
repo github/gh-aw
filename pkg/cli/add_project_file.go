@@ -84,11 +84,15 @@ func mergeProjectJSON(existing, added []byte) ([]byte, error) {
 		return nil, errors.New("project files must contain JSON objects")
 	}
 	mergeProjectSettings(existingSettings, addedSettings)
+	return encodeProjectJSON(existingSettings)
+}
+
+func encodeProjectJSON(settings map[string]any) ([]byte, error) {
 	var merged bytes.Buffer
 	encoder := json.NewEncoder(&merged)
 	encoder.SetIndent("", "  ")
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(existingSettings); err != nil {
+	if err := encoder.Encode(settings); err != nil {
 		return nil, fmt.Errorf("failed to encode merged project file: %w", err)
 	}
 	return merged.Bytes(), nil
