@@ -124,7 +124,7 @@ func nonYAMLText(pass *analysis.Pass) map[ast.Expr]bool {
 				}
 				if fn, ok := info.Uses[sel.Sel].(*types.Func); ok {
 					switch fn.FullName() {
-					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut":
+					case "strings.HasPrefix", "strings.TrimPrefix", "strings.Contains", "strings.Cut", "strings.CutPrefix":
 						ignored[x.Args[1]] = true
 					case "fmt.Errorf", "errors.New":
 						ignored[x.Args[0]] = true
@@ -162,7 +162,7 @@ func inspect(info *types.Info, decl ast.Decl, owner string, ignored map[ast.Expr
 				if checkText(info, x, report) {
 					return false
 				}
-				if rhs := info.Types[x.Y].Value; rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
+				if rhs := info.Types[x.Y].Value; !ignored[x] && rhs != nil && rhs.Kind() == constant.String && jobLine.MatchString(constant.StringVal(rhs)) {
 					report(x.Y.Pos(), "job", constant.StringVal(rhs))
 					ignored[x.Y] = true
 				}
@@ -214,10 +214,10 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 		return false
 	}
 	text := constant.StringVal(value)
-	if strings.Contains(text, "Example:\n") {
-		return true
-	}
 	for line := range strings.SplitSeq(text, "\n") {
+		if line == "tools:" || line == "sandbox:" || line == "evals:" {
+			return true
+		}
 		if kind := yamlKind(line); kind != "" {
 			report(expr.Pos(), kind, line)
 		}
