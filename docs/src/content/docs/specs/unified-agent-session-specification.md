@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.23.0"
+version: "2.23.1"
 status: Draft
-publication_date: "2026-12-21"
+publication_date: "2026-12-22"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.23.0<br>
+**Version**: 2.23.1<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-21<br>
+**Publication Date**: 2026-12-22<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.23.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.23.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -3307,6 +3307,13 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 ### Version 2.23.0 - Draft (2026-12-21)
 
 - **Added**: Optional diagnostic observations on the adaptive routing judge's `eval.result` without changing grading or serialization-format version 1.
+
+### Version 2.23.1 - Draft (2026-12-22)
+
+- **Changed**: Clarified that budget and terminal-evidence failures can record
+  `routing_environment: NO` without `data.model` when no judge was called,
+  while unresolved failures continue to use the routing judge.
+- **Retained**: Serialization-format version 1 and all existing requirements.
 
 ### Version 2.22.0 - Draft (2026-12-16)
 
