@@ -144,8 +144,9 @@ gh aw audit "$BASE_RUN_ID" "$RUN_ID" --repo "$REPO" \
   --output "$EVIDENCE" --json
 ```
 
-Compare model/provider, credential source (names only), revision/runtimes/inventory.
-Same-version AWF differences don't prove regression or retirement.
+Compare with the first run: model/provider, credential source (names only),
+revision/runtimes/inventory. Differences at the same AWF version are not proof
+of regression or retirement.
 Find pins with `git log -S 'model: PROVIDER/MODEL' -- WORKFLOW.md`.
 Verify provider/API/capabilities/policy before editing; recompilation != inference.
 
