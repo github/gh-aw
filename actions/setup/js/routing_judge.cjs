@@ -185,21 +185,19 @@ function readCurrentModelIdentity() {
         malformed = true;
         break;
       }
-      // Classifier attempts share a stage even when a sub-agent's final classification degraded.
-      if (record.stage === "subagent_selection" || record.stage === "subagent_classification" || record.stage === "classification") {
-        if (record.stage !== "classification") sawSubagent = true;
-        const name = record.stage === "subagent_selection" ? record.wire_model : record.classifier_model;
-        if (record.stage !== "subagent_selection" && name == null) continue;
-        const model = validateModelIdentifier(name);
-        if (!baseModel(model)) {
-          malformed = true;
-          break;
-        }
-        subagentModels.add(model);
-      }
-      if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model);
       // AWF marks failures during execution of an already selected route as primary.
       if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
+      if (record.stage === "failure" || record.stage === "request") continue;
+      if (record.stage === "subagent_selection" || record.stage === "subagent_classification") sawSubagent = true;
+      const classification = record.stage === "classification" || record.stage === "subagent_classification";
+      if (classification && record.classifier_model == null) continue;
+      const model = validateModelIdentifier(classification ? record.classifier_model : record.wire_model);
+      if (!baseModel(model)) {
+        malformed = true;
+        break;
+      }
+      if (record.stage === "selection") selectedModel = model;
+      else subagentModels.add(model);
     }
     if (malformed) {
       core.warning("Cannot resolve the model identity from a malformed protected routing log");

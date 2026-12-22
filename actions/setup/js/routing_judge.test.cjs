@@ -636,6 +636,14 @@ it("masks audit-only choices and failed classifier attempts without replacing th
   expect(log_tail.startsWith(`${this_run_model} used`)).toBe(true);
 });
 
+it("skips a malformed audit selection even with a valid proxy selection", async () => {
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "main-model" }]);
+  stageRoutingLog(auditRoutingLog, [helperSelection, { stage: "selection", wire_model: "***" }]);
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("malformed protected routing log"));
+});
+
 it("does not use the advisory outcome when only a sub-agent was selected", async () => {
   stageRoutingLog(primaryRoutingLog, [helperSelection]);
   await main();
