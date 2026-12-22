@@ -337,7 +337,11 @@ func (e *PiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []
 
 func (e *PiEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	run, command, env := e.preparePiExecution(workflowData, logFile, pins)
-	return e.buildPiExecutionStep(run, command, env)
+	return engineExecution{
+		header:  executionHeader(run, "Execute Pi CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     env,
+	}
 }
 
 func (e *PiEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
@@ -746,15 +750,6 @@ func applyPiModelEnv(env map[string]string, workflowData *EngineRun, modelConfig
 		env["GH_AW_PI_MODEL"] = workflowData.Model()
 		env["GH_AW_PI_NATIVE_PROVIDER"] = piExecutionProvider(workflowData)
 	}
-}
-
-func (e *PiEngine) buildPiExecutionStep(workflowData *EngineRun, command string, env map[string]string) engineExecution {
-	stepLines := []string{
-		"      - name: Execute Pi CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
-	}
-	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: env}
 }
 
 // PiStreamingLogFile is the path where Pi CLI writes its streaming JSONL event log.

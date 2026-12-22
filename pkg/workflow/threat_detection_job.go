@@ -18,7 +18,7 @@ import (
 // The job downloads the agent artifact to access output files, then runs all threat detection
 // steps. It outputs detection_success and detection_conclusion for downstream jobs.
 // Returns nil if threat detection is not configured.
-func (c *compilation) assembleDetectionJob(engines engineBinding, data *WorkflowData, prompt activationResult) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
+func (c *compilation) assembleDetectionJob(engines engineBinding, data *WorkflowData, prompt activationResult, selected []detectionCheckout) (*Job, error) { //nolint:largefunc // Keep detection job assembly and its ordered setup steps together.
 	threatLog.Print("Building separate detection job")
 	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil {
 		threatLog.Print("Threat detection not configured, skipping detection job")
@@ -35,7 +35,8 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	if err := engines.validateBundledDetectionEngine(data); err != nil {
 		return nil, err
 	}
-	if _, err := c.detectionCheckouts(data); err != nil {
+	checkouts, err := replayCheckouts(selected, c.workflowEnvForJobs(data))
+	if err != nil {
 		return nil, err
 	}
 	detectionEngineID := engines.getThreatDetectionEngineID(data)
@@ -124,7 +125,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	}
 
 	// Restore the agent's prepared repositories for offline bundle inspection.
-	checkoutSteps := c.buildWorkspaceCheckoutForDetectionStep(data)
+	checkoutSteps := c.renderDetectionCheckouts(data, checkouts)
 	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps

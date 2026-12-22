@@ -75,6 +75,13 @@ func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
+	if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) &&
+		observabilityPrimaryEndpoint(workflowData).URL != "" &&
+		!slices.Contains(customGatewayEnvNames, "OTEL_RESOURCE_ATTRIBUTES") {
+		if _, exists := stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"]; !exists {
+			stepEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = "${{ env.OTEL_RESOURCE_ATTRIBUTES }}"
+		}
+	}
 	writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, stepEnvVars, safeOutputsInputEnvVars, gatewayConfig.Env, customGatewayEnvNames, gatewayConfig.AgentID)
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          set -eo pipefail\n")
@@ -541,7 +548,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	containerCmd.WriteString(" --group-add ${DOCKER_SOCK_GID}")
 	containerCmd.WriteString(" -v ${DOCKER_SOCK_PATH}:/var/run/docker.sock")
 	appendMCPGatewayBaseEnvFlags(&containerCmd, payloadPathPrefix)
-	appendMCPGatewayConditionalEnvFlags(&containerCmd, workflowData, engine, hasGitHub, githubTool, tools)
+	appendMCPGatewayConditionalEnvFlags(&containerCmd, workflowData, engine, hasGitHub, githubTool, tools, customGatewayEnvNames)
 	appendMCPGatewaySafeOutputsInputEnvFlags(&containerCmd, safeOutputsInputEnvVars)
 	appendMCPGatewayCustomAndHTTPEnvFlagsWithCustomGatewayEnvNames(&containerCmd, workflowData, customGatewayEnvNames, mcpEnvVars, hasGitHub, githubTool, tools, engine)
 	if payloadDir != "" {
@@ -814,7 +821,7 @@ func extractMCPVolumeArgMounts(argsRaw any) []string {
 	return mounts
 }
 
-func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflowData *WorkflowData, engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any, tools map[string]any) {
+func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflowData *WorkflowData, engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any, tools map[string]any, customGatewayEnvNames []string) {
 	if enclavesEnabled(workflowData) {
 		containerCmd.WriteString(" -e " + enclaveMCPCapabilityEnv)
 		containerCmd.WriteString(" -e " + enclaveMCPDeferredServersEnv)
@@ -840,6 +847,9 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 		// are not embedded in the stdin JSON config pipe. mcpg reads this env var
 		// as the standard OTel mechanism for providing OTLP authentication headers.
 		containerCmd.WriteString(" -e OTEL_EXPORTER_OTLP_HEADERS")
+		if !slices.Contains(customGatewayEnvNames, "OTEL_RESOURCE_ATTRIBUTES") {
+			containerCmd.WriteString(" -e OTEL_RESOURCE_ATTRIBUTES")
+		}
 	}
 	if hasGitHubOIDCAuthInTools(tools) {
 		containerCmd.WriteString(" -e ACTIONS_ID_TOKEN_REQUEST_URL")
@@ -921,6 +931,7 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 		addedEnvVars["GITHUB_AW_OTEL_TRACE_ID"] = struct{}{}
 		addedEnvVars["GITHUB_AW_OTEL_PARENT_SPAN_ID"] = struct{}{}
 		addedEnvVars["OTEL_EXPORTER_OTLP_HEADERS"] = struct{}{}
+		addedEnvVars["OTEL_RESOURCE_ATTRIBUTES"] = struct{}{}
 	}
 	if hasGitHubOIDCAuthInTools(tools) {
 		addedEnvVars["ACTIONS_ID_TOKEN_REQUEST_URL"] = struct{}{}

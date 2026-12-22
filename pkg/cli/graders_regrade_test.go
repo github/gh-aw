@@ -101,6 +101,41 @@ func TestRegradeProcessedRunsPreservesEvidenceAndProvenance(t *testing.T) {
 	require.Equal(t, "z-count", definitions[0].ID, "caller-owned definitions must not be sorted in place")
 }
 
+func TestRegradeShellExitPreservesVersion3Results(t *testing.T) {
+	root := t.TempDir()
+	session := `{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"first"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}}
+{"type":"tool.execution_complete","data":{"toolCallId":"first","success":true,"exitCode":128},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}}
+{"type":"tool.execution_start","data":{"toolName":"bash","toolCallId":"second"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}}
+{"type":"tool.execution_complete","data":{"toolCallId":"second","success":true,"exitCode":0},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+`
+	run := regradeTestRun(t, root, 21, session)
+	const original = `{"version":2,"results":[{"id":"tool-failure-count","value":0,"implementation":{"id":"gh-aw/graders","version":3}},{"id":"tool-success-rate","value":1,"implementation":{"id":"gh-aw/graders","version":3}}]}`
+	originalPath := regradeTestFile(t, run.Run.LogsPath, "usage/graders/grader_results.json", original)
+	definitions := []graderRunDefinition{
+		{ID: "tool-failure-count", Source: "builtin"},
+		{ID: "tool-success-rate", Source: "builtin"},
+	}
+
+	results, err := regradeProcessedRuns(t.Context(), root, []ProcessedRun{run}, definitions)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	assert.JSONEq(t, original, string(results[0].OriginalGraders))
+	require.Len(t, results[0].Results, 2)
+	for index, want := range []float64{1, 0.5} {
+		var result nativeGraderResult
+		require.NoError(t, json.Unmarshal(results[0].Results[index], &result))
+		require.NotNil(t, result.Value)
+		assert.InDelta(t, want, *result.Value, 0)
+		assert.Equal(t, nativeImplementation{ID: "gh-aw/graders", Version: 4}, result.Implementation)
+	}
+	after, err := os.ReadFile(originalPath)
+	require.NoError(t, err)
+	assert.Equal(t, original, string(after)) //nolint:testifylint // Exact evidence bytes, not semantic JSON.
+	after, err = os.ReadFile(results[0].SessionPath)
+	require.NoError(t, err)
+	assert.Equal(t, session, string(after))
+}
+
 func TestRegradeMultipleRunsAndFailuresAreDeterministic(t *testing.T) {
 	regradeTestRequireNode(t)
 	root := t.TempDir()

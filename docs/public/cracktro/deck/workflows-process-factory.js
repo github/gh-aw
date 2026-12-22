@@ -702,7 +702,7 @@ window.CracktroDeck.slide({
 
     const count = (n, a) => (
       (hr.textContent = `${n} ${n === 1 ? "repository" : "repositories"}`),
-      (ha.textContent = n === REPOS ? `about ${(Math.round(a / 100) * 100).toLocaleString("en-US")} agents` : `${a.toLocaleString("en-US")} agents`)
+      (ha.textContent = n === REPOS ? `about ${window.CracktroMeasurements.format({ value: Math.round(a / 100) * 100 })} agents` : `${window.CracktroMeasurements.format({ value: a })} agents`)
     );
     const fade = (node, o, instant, delay = 0) => {
       node.style.transition = instant ? "none" : `opacity .6s ease ${delay}s`;

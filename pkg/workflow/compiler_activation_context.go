@@ -23,6 +23,7 @@ type activationJobBuildContext struct {
 	lockFilename           string
 	steps                  []string
 	runInfoSlot            jobStepSlot
+	contentSlot            jobStepSlot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool

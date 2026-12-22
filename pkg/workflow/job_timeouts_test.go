@@ -492,6 +492,39 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 	}
 }
 
+func TestEngineLaunchTimeout(t *testing.T) {
+	harness, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
+	require.NoError(t, err)
+	engines := map[string]WorkflowExecutor{harness.GetID(): harness}
+	for _, id := range NewEngineRegistry().GetSupportedEngines() {
+		engines[id] = builtinEngine(id)
+	}
+	for id, engine := range engines {
+		for _, tc := range []struct {
+			name, budget, want string
+			disabled           bool
+		}{
+			{"firewall", "20", "22", false},
+			{"expression", "${{ inputs.timeout }}", "${{ inputs.timeout }}", false},
+			{"no firewall", "20", "20", true},
+		} {
+			t.Run(id+"/"+tc.name, func(t *testing.T) {
+				data := &WorkflowData{
+					Engine:         &EngineConfig{ID: id},
+					TimeoutMinutes: "timeout-minutes: " + tc.budget,
+					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: !tc.disabled, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}},
+					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: tc.disabled}},
+				}
+				steps := engine.GetExecutionSteps(NewMainEngineRun(data), "test.log")
+				require.NotEmpty(t, steps)
+				launch := steps[len(steps)-1]
+				require.Contains(t, launch, "        id: agentic_execution")
+				assert.Contains(t, launch, "        timeout-minutes: "+tc.want)
+			})
+		}
+	}
+}
+
 func TestDetectionStepTimeoutWithoutHeadroom(t *testing.T) {
 	run := newDetectionBase(&WorkflowData{}, "copilot", actionPinServices{})
 	assert.Equal(t, "10", resolveStepTimeoutValue(run))

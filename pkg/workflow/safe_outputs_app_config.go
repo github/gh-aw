@@ -266,14 +266,12 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 // GitHub App Token Steps Generation
 // ========================================
 
-// buildGitHubAppTokenMintStep generates the step to mint a GitHub App installation access token
-// Permissions are automatically computed from the safe output job requirements.
-// fallbackRepoExpr overrides the default ${{ github.event.repository.name }} fallback when
-// no explicit repositories are configured (e.g. pass needs.activation.outputs.target_repo_name for
-// workflow_call relay workflows so the token is scoped to the platform repo's NAME, not the full
-// owner/repo slug — actions/create-github-app-token expects repo names only when owner is also set).
-func (c *compilerInputs) buildGitHubAppTokenMintStep(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string) []string {
-	return c.buildGitHubAppTokenMintStepWithMeta(app, permissions, fallbackRepoExpr, "", "Generate GitHub App token", "safe-outputs-app-token")
+type appTokenMintOptions struct {
+	name, id                    string
+	fallbackRepoExpr            string // Short repository name, not the owner/repo slug.
+	ownerSourceRepository       string
+	conditions                  []string
+	optionalOwner, optionalMint bool
 }
 
 func (c *compilation) buildGitHubAppTokenMintStepForRepository(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []string {
@@ -332,16 +330,34 @@ func appendGitHubAppTokenRepositoryInput(steps []string, app *GitHubAppConfig, f
 }
 
 func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, stepConditions ...string) []string {
-	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
-	var steps []string
+	return c.renderAppTokenMint(app, permissions, appTokenMintOptions{
+		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: stepConditions,
+	})
+}
 
-	owner, ownerSteps := resolveGitHubAppOwner(app, ownerSourceRepository, stepName, stepID)
-	steps = append(steps, ownerSteps...)
-	steps = append(steps, fmt.Sprintf("      - name: %s\n", stepName))
-	steps = append(steps, fmt.Sprintf("        id: %s\n", stepID))
-	condition := strings.Join(stepConditions, " && ")
-	if len(stepConditions) > 1 {
-		condition = combineGitHubIfExpressions(stepConditions...)
+func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
+	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
+	owner, steps := resolveGitHubAppOwner(app, opts)
+	steps = append(steps, fmt.Sprintf("      - name: %s\n", opts.name))
+	condition := strings.Join(opts.conditions, " && ")
+	if len(opts.conditions) > 1 {
+		condition = combineGitHubIfExpressions(opts.conditions...)
+	}
+	// Preserve the existing field order for optional review and projector steps.
+	if opts.optionalMint && condition != "" {
+		if app.ShouldIgnoreMissingKey() {
+			condition = "(" + conditions.StripExpressionWrapper(condition) + ")"
+		} else {
+			steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
+			condition = ""
+		}
+	}
+	if opts.optionalMint && opts.optionalOwner {
+		steps = append(steps, "        continue-on-error: true\n")
+	}
+	steps = append(steps, fmt.Sprintf("        id: %s\n", opts.id))
+	if opts.optionalMint && !opts.optionalOwner {
+		steps = append(steps, "        continue-on-error: true\n")
 	}
 	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
@@ -355,7 +371,7 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = appendAppTokenInputs(steps, app, owner, fallbackRepoExpr)
+	steps = appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
 
 	permissionFields := appTokenPermissionFields(app, permissions)
 	keys := sliceutil.SortedKeys(permissionFields)

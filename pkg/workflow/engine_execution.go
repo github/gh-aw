@@ -15,6 +15,16 @@ type engineExecution struct {
 	env     map[string]string
 }
 
+func executionHeader(data *EngineRun, name, toolComment string) []string {
+	header := []string{"      - name: " + name, "        id: agentic_execution"}
+	if toolComment != "" {
+		for line := range strings.SplitSeq(strings.TrimSuffix(toolComment, "\n"), "\n") {
+			header = append(header, strings.TrimSuffix(line, "\r"))
+		}
+	}
+	return append(header, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(data))
+}
+
 type launchBinding struct {
 	key, value string
 }

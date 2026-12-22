@@ -203,7 +203,12 @@ func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile strin
 
 func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
-	return e.buildCopilotExecutionStep(workflowData, command, env, toolArgs)
+	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
+	return engineExecution{
+		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
+		command: command,
+		env:     env,
+	}
 }
 
 func (e *CopilotEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
@@ -747,20 +752,6 @@ func (e *CopilotEngine) addCopilotSDKStepEnv(env map[string]string, workflowData
 	if currentPythonPath, exists := env["PYTHONPATH"]; copilotSDKRuntimeID(workflowData) == "python" && (!exists || currentPythonPath == "") {
 		env["PYTHONPATH"] = copilotSDKPythonPathExpression
 	}
-}
-
-func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *EngineRun, command string, env map[string]string, toolArgs []string) engineExecution {
-	// Generate the step for Copilot CLI execution
-	stepLines := []string{"      - name: " + copilotExecutionStepName, "        id: agentic_execution"}
-	// Add tool arguments comment before the run section
-	toolArgsComment := generateCopilotToolArgumentsComment(toolArgs, "        ")
-	if toolArgsComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(toolArgsComment, "\n"), "\n") {
-			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))
-		}
-	}
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-	return engineExecution{header: stepLines, command: command, env: env}
 }
 
 // copilotSupportsNoAskUser returns true when the effective Copilot CLI version supports the

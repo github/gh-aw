@@ -417,7 +417,7 @@ window.CracktroDeck.slide({
           c = Math.floor(e / CYC),
           u = e % CYC,
           fn = ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * fn).toLocaleString("en-US")));
+        nums.forEach((n, i) => (n.textContent = window.CracktroMeasurements.format({ value: Math.round(STATS[i][0] * fn) })));
         if (c !== cyc) {
           cyc = c;
           reset();

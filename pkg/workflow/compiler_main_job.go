@@ -19,7 +19,7 @@ func isBuiltinJobName(jobName string) bool {
 // This job depends on the activation job if it exists, and handles the main workflow logic.
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
-func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *WorkflowData, error) {
+func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
@@ -53,10 +53,11 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
 	var checkoutStarts []stepFragmentPosition
-	data, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	result, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
+	data = result.data
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -109,5 +110,5 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Needs:                    depends,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data)),
-	}, data, nil
+	}, result, nil
 }

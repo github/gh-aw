@@ -332,8 +332,11 @@ func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, 
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
-	env := e.executionBindings(workflowData, pins)
-	return e.buildCodexExecutionStep(workflowData, command, env)
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
+	}
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
@@ -564,15 +567,6 @@ func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) ma
 	modelConfigured := data.Model() != "" && !isModelRoutingUnconditional(data)
 	env := e.buildCodexExecutionEnv(data, runFirewallEnabled(data), modelConfigured, e.codexModelEnvVar(data))
 	return filteredExecutionEnv(data, env, e.GetRequiredSecretNames(data))
-}
-
-func (e *CodexEngine) buildCodexExecutionStep(workflowData *EngineRun, command string, env map[string]string) engineExecution {
-	stepLines := []string{
-		"      - name: Execute Codex CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
-	}
-	return engineExecution{header: stepLines, command: wrapAgentExecutionCommand(command), env: env}
 }
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)

@@ -204,6 +204,9 @@ test-inline-*.lock.yml
 /.pi/skills/cracktro/
 /docs/public/cracktro/runtime.js
 /docs/public/cracktro/runtime.d.ts
+/docs/public/cracktro/protocol.js
+/docs/public/cracktro/measurements.js
+/docs/public/fonts/MonaSansVF.pdf.json
 /docs/public/cracktro/sim.js
 /docs/public/cracktro/pipeline.js
 /docs/public/cracktro/plot.js

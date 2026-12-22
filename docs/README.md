@@ -88,7 +88,7 @@ Security, Human agent processes, FinOps, Agentic Engineering, Enterprise, Centra
 slide that lists the band's slides (click or tap a tile to jump) and a map of all bands.
 The Central Agentic Ops (CAO, `gh cao`) band covers a research prototype, so each of its
 slides carries a "Research prototype" badge.
-Clicking a slide never changes it; on touch screens, swipe left/right to step, up/down to walk a column or switch bands, and pinch in to zoom out to the slide map.
+Clicking a slide never changes it. On touch screens, tap to reveal the next step, swipe left/right to change slides, swipe up/down to walk a column or switch bands, and pinch in to open the slide map.
 Cmd+Left/Right on macOS or Alt+Left/Right on Windows and Linux (and the dock's ‹ › buttons) move between the slides of the main line in reading
 order and wrap between bands, never through a slide's in-slide steps; Right/Space/Enter (and Left/Backspace)
 play a slide's in-slide steps first and then move on (a faint row of pips at the bottom of the screen counts
@@ -106,7 +106,7 @@ typography and sound style); a link picks one with `?skin=<name>`, and the last 
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
 system reduced-motion setting, and entrances and transitions finish at once. The
-[theme guide](https://github.com/githubnext/cracktro/blob/v0.6.0/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+[theme guide](https://github.com/githubnext/cracktro/blob/v0.11.0/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -134,7 +134,7 @@ at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 o
 opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes guide](https://github.com/githubnext/cracktro/blob/v0.6.0/skills/cracktro/speaker-notes.md)
+The [speaker-notes guide](https://github.com/githubnext/cracktro/blob/v0.11.0/skills/cracktro/speaker-notes.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
@@ -257,7 +257,7 @@ operator-owned infrastructure diagrams come from `public/cracktro/ops-visuals.js
 a dependency-free script that sets `window.AW_OPS_VISUALS` for the deck. The
 homepage imports the same file at build time for its matching sections, so
 edit those diagrams in one place and keep them free of external references.
-The deck uses [Cracktro v0.6.0](https://github.com/githubnext/cracktro/releases/tag/v0.6.0).
+The deck uses [Cracktro v0.11.0](https://github.com/githubnext/cracktro/releases/tag/v0.11.0).
 The docs build verifies the pinned source archive and stages the runtime and its
 assets beside `deck.js`, which holds shared helpers, styles, prompts, themes
 and sound. Each authored slide registers in `public/cracktro/deck/<id>.js`.
@@ -275,7 +275,8 @@ story dossier structure and recorded voice sync. The upstream `--tool verify`
 gate also checks navigation contracts and expects a Kokoro voice track; see
 the [deck layout](../.github/cracktro.md) for the existing recordings.
 Mona Sans reuses `public/fonts/`; Monaspace Neon and its SIL Open Font License
-are in `public/cracktro/fonts/`.
+are in `public/cracktro/fonts/`. Preparation stages each font's `.pdf.json`
+file beside its web font so PDF exports can embed both fonts.
 
 ## Homepage slideshow
 

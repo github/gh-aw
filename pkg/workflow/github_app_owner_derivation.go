@@ -52,13 +52,9 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 	return repository
 }
 
-func buildGitHubAppOwnerResolutionSteps(repositoryExpr, stepName, stepID string) (string, []string) {
-	return buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID, false, true)
-}
-
 // includeRepository also exposes the short repository name for callers that
 // scope a token to a captured repository rather than the triggering repository.
-func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string, includeRepository, stripWikiSuffix bool) (string, []string) {
+func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string, includeRepository, stripWikiSuffix, optional bool) (string, []string) {
 	if owner, ok := deriveLiteralGitHubAppOwner(repositoryExpr); ok && !includeRepository {
 		githubAppOwnerDerivationLog.Printf("Resolved GitHub App owner %q from literal repository %q", owner, repositoryExpr)
 		return owner, nil
@@ -76,6 +72,9 @@ func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string,
 
 	var steps []string
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", ownerStepName))
+	if optional {
+		steps = append(steps, "        continue-on-error: true\n")
+	}
 	steps = append(steps, fmt.Sprintf("        id: %s\n", ownerStepID))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_TARGET_REPOSITORY: %s\n", githubExpressionWhitespaceReplacer.Replace(repositoryExpr)))
@@ -103,11 +102,11 @@ func buildGitHubAppScopeResolutionSteps(repositoryExpr, stepName, stepID string,
 	return "${{ steps." + ownerStepID + ".outputs.owner }}", steps
 }
 
-func resolveGitHubAppOwner(app *GitHubAppConfig, ownerSourceRepository, stepName, stepID string) (string, []string) {
+func resolveGitHubAppOwner(app *GitHubAppConfig, opts appTokenMintOptions) (string, []string) {
 	if app != nil && strings.TrimSpace(app.Owner) != "" {
 		return app.Owner, nil
 	}
-	return buildGitHubAppOwnerResolutionSteps(ownerSourceRepository, stepName, stepID)
+	return buildGitHubAppScopeResolutionSteps(opts.ownerSourceRepository, opts.name, opts.id, false, true, opts.optionalOwner)
 }
 
 func deriveLiteralGitHubAppOwner(repository string) (string, bool) {

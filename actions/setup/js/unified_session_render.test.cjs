@@ -8,6 +8,7 @@ import { publishUnifiedSessionSummary, validateSessionFileHeader } from "./unifi
 import { MCP_GATEWAY_CONFIG_PATHS } from "./redact_secrets.cjs";
 import { main, mergeSessionSources } from "./unified_session.cjs";
 import { normalizeClaudeSession } from "./claude_session.cjs";
+import { computeGraders } from "./trace_graders.cjs";
 import { dynamicWorkflow } from "./fixtures/claude_dynamic_workflow.cjs";
 
 function event(type, data, component, index, timestampMs, sourcePath = `${component}.jsonl`) {
@@ -673,6 +674,23 @@ describe("unified session publication views", () => {
       expect(output).not.toContain("cross-stream-secret-value");
     }
     expect(events[1].data.content).toBe("Result: cross-stream-");
+  });
+
+  it("agrees with the conclusion graders on a recovered shell failure", () => {
+    const events = [
+      header,
+      event("tool.execution_start", { toolName: "bash", toolCallId: "first", input: { command: "git status" } }, "agent", 0, 0),
+      event("tool.execution_complete", { toolCallId: "first", success: true, exitCode: 128 }, "agent", 1, 1),
+      event("tool.execution_start", { toolName: "bash", toolCallId: "second", input: { command: "git -C repo status" } }, "agent", 2, 2),
+      event("tool.execution_complete", { toolCallId: "second", success: true, exitCode: 0 }, "agent", 3, 3),
+    ];
+    for (const output of [generatePlainTextSummary(events), generateCopilotCliStyleSummary(events)]) {
+      expect(output).toContain("Tools: 1/2 succeeded");
+      expect(output).toContain("Failed Tools: 1");
+    }
+    const { output } = computeGraders(events);
+    const values = Object.fromEntries(output.results.map(result => [result.id, result.value]));
+    expect(values).toMatchObject({ "tool-failure-count": 1, "tool-success-rate": 0.5 });
   });
 
   it("retains private pairing keys until projection so redaction cannot merge distinct tool calls", () => {
