@@ -5,15 +5,70 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
 
-func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
-	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
+// Only authored uses fields inform diagnostics. They never request a grant.
+func (c *compilation) warnAuthoredDrivePermissions(jobs *JobManager, data *WorkflowData) {
+	if data.EffectiveTools().Memory.Drive == nil {
 		return
+	}
+	for name, job := range jobs.ordered {
+		var needed PermissionLevel
+		check := func(step map[string]any) {
+			uses, _ := step["uses"].(string)
+			action, _, _ := strings.Cut(uses, "@")
+			switch strings.ToLower(action) {
+			case "actions/gh-drives-preview/commit":
+				needed = PermissionWrite
+			case "actions/gh-drives-preview/checkout":
+				if needed == "" {
+					needed = PermissionRead
+				}
+				inputs, _ := step["with"].(map[string]any)
+				if fmt.Sprint(inputs["write"]) == "true" {
+					needed = PermissionWrite
+				}
+			}
+		}
+		if name == string(constants.PreActivationJobName) {
+			for _, step := range data.Triggers.ActivationHooks.Steps {
+				check(step)
+			}
+		}
+		config, _ := data.Jobs[name].(map[string]any)
+		for _, field := range []string{"setup-steps", "pre-steps", "steps", "post-steps"} {
+			steps, _ := config[field].([]any)
+			for _, raw := range steps {
+				step, _ := raw.(map[string]any)
+				check(step)
+			}
+		}
+		if needed == "" {
+			continue
+		}
+		var missing []string
+		if !job.Permissions.HasContentsReadAccess() {
+			missing = append(missing, "contents: read")
+		}
+		if level, _ := job.Permissions.Get(PermissionIdToken); level != PermissionWrite {
+			missing = append(missing, "id-token: write")
+		}
+		if level, _ := job.Permissions.Get(PermissionDrives); level != PermissionWrite && level != needed {
+			missing = append(missing, "drives: "+string(needed))
+		}
+		if len(missing) > 0 {
+			c.emitCountedWarning(console.FormatWarningMessageStderr(fmt.Sprintf("Job %q uses a drive action directly. Declare the missing permissions: %s.", name, strings.Join(missing, ", "))))
+		}
+	}
+}
+
+func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) PermissionLevel {
+	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
+		return ""
 	}
 
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
@@ -59,6 +114,7 @@ func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinA
 
 		generateDriveMemoryGitSetupStep(builder, drive, memoryDir, integrityLevel)
 	}
+	return PermissionRead
 }
 
 func generateDriveMemoryBaselineSteps(builder *strings.Builder, data *WorkflowData, drive DriveMemoryEntry, mountPath string, pinAction func(string) string) {
@@ -141,10 +197,11 @@ func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData,
 	}
 }
 
-func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) {
+func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData, pinAction func(string) string) bool {
 	if data.EffectiveTools().Memory.Drive == nil {
-		return
+		return false
 	}
+	commits := false
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	for _, drive := range data.EffectiveTools().Memory.Drive.Drives {
@@ -170,6 +227,7 @@ func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData
 			continue
 		}
 
+		commits = true
 		fmt.Fprintf(builder, "      - name: Commit drive-memory file share (%s)\n", drive.ID)
 		if driveHasValidationStep(drive) {
 			fmt.Fprintf(builder, "        if: success() && steps.%s.outcome == 'success'\n", driveMemoryValidationStepID(drive.ID))
@@ -179,6 +237,7 @@ func generateDriveMemoryPersistence(builder *strings.Builder, data *WorkflowData
 		fmt.Fprintf(builder, "          drive-name: %q\n", drive.DriveName)
 		fmt.Fprintf(builder, "          path: %q\n", driveMemoryMountPathFor(drive.ID))
 	}
+	return commits
 }
 
 func buildDriveMemoryPromptSection(config *DriveMemoryConfig) *PromptSection {
@@ -242,18 +301,14 @@ func (c *compilation) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetect
 		BuildStringLiteral("success"),
 	)
 	condition := RenderCondition(BuildAnd(BuildAnd(BuildFunctionCall("always"), buildDetectionAcceptedCondition()), agentSucceeded))
-	perms := permissions.NewEmpty()
-	perms.Set(PermissionContents, PermissionRead)
-	perms.Set(PermissionIdToken, PermissionWrite)
-	perms.Set(PermissionDrives, PermissionWrite)
 	return &Job{
-		Name:        updateDriveMemoryJobName,
-		RunsOn:      "runs-on: ubuntu-latest",
-		If:          condition,
-		Permissions: perms,
-		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		Steps:       steps,
-		setup:       setup.requirements,
+		Name:    updateDriveMemoryJobName,
+		storage: storageRequirements{drive: PermissionWrite},
+		RunsOn:  "runs-on: ubuntu-latest",
+		If:      condition,
+		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
+		Steps:   steps,
+		setup:   setup.requirements,
 	}, nil
 }
 

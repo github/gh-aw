@@ -49,7 +49,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
 	steps = c.appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
-	steps = c.buildActivationHooksMemoryRestoreSteps(data, steps)
+	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
 		return nil, err
@@ -72,6 +72,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 	return &Job{
 		Name:        string(constants.PreActivationJobName),
+		storage:     storageRequirements{drive: driveAccess},
 		If:          jobIfCondition,
 		RunsOn:      runsOn,
 		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),

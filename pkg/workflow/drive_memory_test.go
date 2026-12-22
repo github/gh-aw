@@ -346,6 +346,46 @@ func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	assert.Contains(t, preActivation.String(), "GH_AW_MIN_INTEGRITY: approved")
 }
 
+func TestAuthoredDrivePermissions(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "drive.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+strict: false
+tools:
+  drive-memory: true
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+  writer:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      drives: write
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+      - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+---
+Use drive memory.
+`), 0o600))
+	var diagnostics strings.Builder
+	require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "drive.lock.yml"))
+	require.NoError(t, err)
+	reader := extractJobSection(string(lock), "reader")
+	require.Contains(t, reader, "contents: read")
+	assert.NotContains(t, reader, "id-token:")
+	assert.NotContains(t, reader, "drives:")
+	assert.Contains(t, diagnostics.String(), `Job "reader" uses a drive action directly. Declare the missing permissions: id-token: write, drives: read.`)
+	assert.NotContains(t, diagnostics.String(), `Job "writer"`)
+	assert.Contains(t, extractJobSection(string(lock), "writer"), "drives: write")
+}
+
 func TestCompileDriveMemoryWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "drive-memory")
 	workflowPath := filepath.Join(tmpDir, "drive.md")
@@ -475,6 +515,9 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
+	jobs := NewJobManager()
+	require.NoError(t, jobs.AddJob(job))
+	jobs.ensureStoragePermissions()
 	assert.Contains(t, job.Permissions.RenderToYAML(), "drives: write")
 	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)

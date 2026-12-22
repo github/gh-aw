@@ -16,6 +16,10 @@ Drive memory is an experimental, feature-gated integration backed by the [GitHub
 
 For enrolled preview repositories, the compiler mounts configured drives into the agent at `/tmp/gh-aw/drive-memory/` (or `/tmp/gh-aw/drive-memory-{id}/` for named entries). It grants the generated job `contents: read`, `id-token: write`, and the required `drives` permission.
 
+Jobs that restore memory get `drives: read`. Only jobs that commit changes get `drives: write`. With threat detection, the agent reads the drive and a separate update job writes it after detection succeeds.
+
+**Release note:** Recompiling no longer adds permissions just because your job calls a drive action. For your own checkout, declare `contents: read`, `id-token: write`, and `drives: read` on the job. Use `drives: write` instead for a writable checkout or commit. For example, a custom job that declared only `contents: read` must now add the other two permissions.
+
 The compiler checks out each drive before the agent and commits validated changes afterward. With threat detection enabled, it stages drive contents as an artifact; a separate `update_drive_memory` job publishes it only after the agent succeeds and detection explicitly accepts the output, and verifies the drive has not changed since checkout. Failed, skipped, missing, or rejected detection blocks publication, including rejection in warning mode.
 
 Drive names are repository-wide and branch-aware according to the preview service. GitHub Drives allows one active writer for a drive, so overlapping runs that write the same drive can contend for the writer lease.

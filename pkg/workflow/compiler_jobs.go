@@ -30,29 +30,21 @@ func (c *compilerInputs) isActivationJobNeeded() bool {
 	return true
 }
 
-// ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
-// to jobs containing compiler-generated drive-memory steps.
-func (jm *JobManager) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return
-	}
+type storageRequirements struct {
+	drive          PermissionLevel
+	durableRestore bool
+}
+
+func (jm *JobManager) ensureStoragePermissions() {
 	for _, job := range jm.ordered {
-		hasCheckout := false
-		hasCommit := false
-		for _, step := range job.Steps {
-			hasCheckout = hasCheckout || strings.Contains(step, "actions/gh-drives-preview/checkout@")
-			hasCommit = hasCommit || strings.Contains(step, "actions/gh-drives-preview/commit@")
+		if job.storage.drive != "" {
+			perms := job.ensurePermissions()
+			perms.Set(PermissionContents, PermissionRead)
+			perms.Set(PermissionIdToken, PermissionWrite)
+			perms.Set(PermissionDrives, job.storage.drive)
 		}
-		if !hasCheckout {
-			continue
-		}
-		perms := job.ensurePermissions()
-		perms.Set(PermissionContents, PermissionRead)
-		perms.Set(PermissionIdToken, PermissionWrite)
-		if hasCommit {
-			perms.Set(PermissionDrives, PermissionWrite)
-		} else {
-			perms.Set(PermissionDrives, PermissionRead)
+		if job.storage.durableRestore {
+			job.ensurePermissions().Set(PermissionActions, PermissionRead)
 		}
 	}
 }
@@ -422,8 +414,8 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 
 	jobs.ensureOTLPOIDCJobPermissions()
 	c.ensureConnectorOIDCJobPermissions(jobs, data)
-	jobs.ensureDriveMemoryJobPermissions(data)
-	jobs.ensureDurableArtifactJobPermissions(data)
+	jobs.ensureStoragePermissions()
+	c.warnAuthoredDrivePermissions(jobs, data)
 	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
 		return err
 	}
@@ -440,20 +432,6 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 	}
 
 	return nil
-}
-
-func (jm *JobManager) ensureDurableArtifactJobPermissions(data *WorkflowData) {
-	if data.Engine == nil || data.Engine.Durable == nil {
-		return
-	}
-	for _, job := range jm.ordered {
-		for _, step := range job.Steps {
-			if strings.Contains(step, "id: durable_checkpoint") {
-				job.ensurePermissions().Set(PermissionActions, PermissionRead)
-				break
-			}
-		}
-	}
 }
 
 // Job-level permissions replace workflow grants, so apply setup requirements after overrides.

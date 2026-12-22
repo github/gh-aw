@@ -23,10 +23,10 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.CustomSteps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, checkouts agentCheckouts, bindings []*ExpressionMapping) (string, bool, error) {
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps string, checkouts agentCheckouts, bindings []*ExpressionMapping) (string, bool, PermissionLevel, error) {
 	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
 	if err != nil {
-		return "", false, err
+		return "", false, "", err
 	}
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
@@ -67,7 +67,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 
 	// Mount experimental drive-memory stores before custom steps.
 	compilerYamlLog.Printf("Generating drive-memory steps for workflow")
-	generateDriveMemorySteps(yaml, data, c.getActionPin)
+	driveAccess := generateDriveMemorySteps(yaml, data, c.getActionPin)
 
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
@@ -81,7 +81,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	compilerYamlLog.Printf("Generating cache steps for workflow")
 	generateCacheSteps(c.diagnosticSink, yaml, data, c.verbose, c.dryRunEffects().ReadOnlyCacheMode)
 
-	return effectiveCustomSteps, customStepsContainCheckout, c.generateAgentConnectorSteps(yaml, data)
+	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data)
 }
 
 func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps string, checkouts agentCheckouts) (installation, string, bool, error) {

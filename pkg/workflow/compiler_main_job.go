@@ -119,6 +119,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Steps:                    steps,
 		stepSlots:                slots,
 		setup:                    setup.requirements,
+		storage:                  result.storage,
 		stepSlots:                setup.preStepSlots(),
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
