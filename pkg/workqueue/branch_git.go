@@ -145,6 +145,7 @@ func (s *gitLedgerStore) git(ctx context.Context, network bool, input []byte, ar
 
 type gitFailure struct {
 	retry, ambiguous, permanent bool
+	status                      string
 }
 
 func (s *gitLedgerStore) gitWithFailure(ctx context.Context, network bool, input []byte, args ...string) ([]byte, gitFailure, error) {
@@ -207,7 +208,7 @@ func (s *gitLedgerStore) gitAttempt(ctx context.Context, network bool, input []b
 		}
 		permanent := network && status == "128" && permanentGitFailure(diagnostic.buffer.String())
 		retry := network && status == "128" && !permanent
-		failure := gitFailure{retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
+		failure := gitFailure{status: status, retry: retry, ambiguous: network && (retry || status == "transport"), permanent: permanent}
 		return nil, failure, protocol.QueueError("git_transport_failed", "queue Git %s failed (%s); check queue credentials and repository access", args[0], status)
 	}
 	return output.buffer.Bytes(), gitFailure{}, nil
@@ -374,7 +375,10 @@ func (s *gitLedgerStore) commitTree(ctx context.Context, sha string) (string, er
 		return "", err
 	}
 	if !s.advertisedOnce {
-		if _, err := s.git(ctx, false, nil, "merge-base", "--is-ancestor", sha, s.verifiedHead); err != nil {
+		if _, failure, err := s.gitWithFailure(ctx, false, nil, "merge-base", "--is-ancestor", sha, s.verifiedHead); err != nil {
+			if failure.status != "1" {
+				return "", err
+			}
 			return "", protocol.QueueError("ledger_invalid", "requested commit is not in queue history")
 		}
 	}

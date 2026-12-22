@@ -328,6 +328,9 @@ func TestBranchGitHistoricalReadRequiresCompleteAncestry(t *testing.T) {
 	unrelated := gitTestRun(t, store.dir, "unrelated", "commit-tree", tree)
 	_, err = branch.ReadAt(t.Context(), unrelated)
 	requireCode(t, err, "ledger_invalid")
+	store.verifiedHead = strings.Repeat("f", 40)
+	_, err = branch.ReadAt(t.Context(), published.Head)
+	requireCode(t, err, "git_transport_failed")
 
 	shallow, err := newGitLedgerStore(t.Context(), branch)
 	require.NoError(t, err)

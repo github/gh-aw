@@ -135,7 +135,7 @@ function objectInvalid() {
 }
 
 /**
- * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean, cancelled?: boolean}} GitFailure
+ * @typedef {{retry: boolean, ambiguous: boolean, permanent: boolean, cancelled?: boolean, status?: string}} GitFailure
  * @typedef {{mode: string, kind: string, sha: string, path: string}} TreeEntry
  */
 
@@ -218,7 +218,7 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
       const retry = network && status === "128" && !permanent;
       return {
         output: Buffer.alloc(0),
-        failure: { retry, ambiguous: network && (retry || status === "transport"), permanent, cancelled: failed.code === "ECANCELED" },
+        failure: { status, retry, ambiguous: network && (retry || status === "transport"), permanent, cancelled: failed.code === "ECANCELED" },
         error: queueError("git_transport_failed", `queue Git ${args[0]} failed (${status}); check queue credentials and repository access`),
       };
     }
@@ -327,7 +327,8 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     if (pinned && pinned === verifiedHead) return;
     if (!pinned) rejectShallow();
     verifiedHead = "";
-    await git(true, null, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", ...(pinned ? ["--depth=1"] : []), url, `+${pinned || ref}:refs/heads/queue`);
+    // Detached maintenance can recreate files after the temporary store closes.
+    await git(true, null, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance", ...(pinned ? ["--depth=1"] : []), url, `+${pinned || ref}:refs/heads/queue`);
     if (!pinned) rejectShallow();
     const actual = (await git(false, null, "rev-parse", "--verify", "refs/heads/queue")).toString("utf8").trim();
     if (pinned && actual !== pinned) throw objectInvalid();
@@ -451,7 +452,11 @@ function createGitStore({ remote, branch, host, token, remoteURL }) {
     if (advertisedOnce && pinned !== commit) throw objectInvalid();
     await fetchObjects(pinned);
     const treeSHA = await commitTree(commit);
-    if (!pinned && (await gitWithFailure(false, null, "merge-base", "--is-ancestor", commit, "refs/heads/queue")).error) throw objectInvalid();
+    if (!pinned) {
+      const { failure, error } = await gitWithFailure(false, null, "merge-base", "--is-ancestor", commit, verifiedHead);
+      if (failure.status === "1") throw queueError("ledger_invalid", "requested commit is not in queue history");
+      if (error) throw error;
+    }
     if (treeSHA === "") {
       throw queueError("ledger_invalid", "queue commit has no tree");
     }
