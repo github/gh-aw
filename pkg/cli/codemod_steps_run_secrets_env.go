@@ -26,7 +26,7 @@ func getStepsRunSecretsToEnvCodemod() Codemod {
 		IntroducedIn: "0.26.0",
 		Guided:       true,
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			if !hasTopLevelSection(frontmatter, aw.StepSections) && !hasAgentJobSection(frontmatter, []string{"setup-steps", "pre-steps"}) {
+			if !hasAgentStepSections(frontmatter) {
 				return content, false, nil
 			}
 			return codemod.Apply(content, func(f *codemod.Frontmatter) error {
@@ -47,6 +47,13 @@ func getStepsRunSecretsToEnvCodemod() Codemod {
 			})
 		},
 	}
+}
+
+func hasAgentStepSections(frontmatter map[string]any) bool {
+	for range aw.AgentStepSections(frontmatter) {
+		return true
+	}
+	return false
 }
 
 func hoistStepRunExpressions(step map[string]any) error {
