@@ -135,13 +135,19 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 	}
 
 	if hasSetupStepsField || hasPreStepsField || hasStepsField || hasRestoreMemory {
-		job.Steps = append(job.Steps, setupSteps...)
+		job.steps.Append(setupSteps...)
 		// Prepend GH_HOST configuration step for GHES/GHEC compatibility.
 		// Custom frontmatter jobs run as independent GitHub Actions jobs that
 		// don't inherit GITHUB_ENV from the agent job, so the gh CLI won't
 		// know which host to target without this step.
-		scaffoldStart := len(job.Steps)
-		job.Steps = append(job.Steps, generateGHESHostConfigurationStep(job.Container != ""))
+		scaffold := []string{generateGHESHostConfigurationStep(job.Container != "")}
+		addScaffold := func(setup setupResult, lines []string) {
+			if len(setup.steps) > 0 {
+				job.setup = setup.requirements
+				scaffold = append(scaffold, setup.steps...)
+			}
+			scaffold = append(scaffold, lines...)
+		}
 
 		// Inject gh-aw setup + memory restore steps when restore-memory is requested.
 		// Setup lines come first (they install scripts needed by repo/comment memory).
@@ -153,8 +159,7 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 				return memErr
 			}
 			hasSetupAction = len(memorySetup.steps) > 0
-			job.addSetup(memorySetup)
-			job.Steps = append(job.Steps, memoryRestoreLines...)
+			addScaffold(memorySetup, memoryRestoreLines)
 			if restoreMemCfg.DriveMemory {
 				job.storage.drive = PermissionRead
 			}
@@ -166,16 +171,15 @@ func (c *compilation) configureCustomJobSteps(job *Job, jobName string, configMa
 			if installErr != nil {
 				return installErr
 			}
-			job.addSetup(installSetup)
-			job.Steps = append(job.Steps, installLines...)
+			addScaffold(installSetup, installLines)
 		}
 
 		if job.Defaults != "" {
-			scaffold := isolateCustomJobRunSteps(job.Steps[scaffoldStart:], job.Container != "")
-			job.Steps = append(job.Steps[:scaffoldStart], scaffold...)
+			scaffold = isolateCustomJobRunSteps(scaffold, job.Container != "")
 		}
-		job.Steps = append(job.Steps, preSteps...)
-		job.Steps = append(job.Steps, regularSteps...)
+		job.steps.Append(scaffold...)
+		job.steps.Append(preSteps...)
+		job.steps.Append(regularSteps...)
 	}
 
 	return nil

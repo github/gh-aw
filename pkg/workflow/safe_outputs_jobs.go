@@ -5,6 +5,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
@@ -242,7 +243,7 @@ func (c *compilation) buildSafeOutputJob(markdownPath string, data *WorkflowData
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10, // 10-minute timeout as required for all safe output jobs
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 		Outputs:        config.Outputs,
 		Needs:          needs,
 		Env:            jobEnv,

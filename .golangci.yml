@@ -81,6 +81,14 @@ linters:
           deny:
             - pkg: github.com/github/gh-aw/pkg/workflow$
               desc: "Pass inputs from the compiler; put compiler compatibility tests in pkg/workflow"
+        workflow-jobsteps:
+          files:
+            - "**/pkg/workflow/jobsteps/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/parser$
+              desc: "Keep workflow parsing in the compiler and pass complete steps"
+            - pkg: github.com/github/gh-aw/pkg/workflow/feature/
+              desc: "Pass generated steps and their positions, not feature settings"
         workflow-actionrefs:
           files:
             - "**/pkg/workflow/actionrefs/*.go"

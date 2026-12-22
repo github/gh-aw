@@ -65,11 +65,11 @@ func TestConclusionReportSlots(t *testing.T) {
 	require.NoError(t, err)
 	last := -1
 	for _, id := range []string{"request_continuation", "noop", "detection_runs", "missing_tool", "report_incomplete"} {
-		slot := job.stepSlot(id)
-		require.NotNil(t, slot, id)
-		require.Greater(t, slot.before, last)
-		require.Equal(t, "        id: "+id+"\n", job.Steps[slot.before+1])
-		last = slot.before
+		at := job.steps.Position(id)
+		require.GreaterOrEqual(t, at, 0, id)
+		require.Greater(t, at, last)
+		require.Equal(t, "        id: "+id+"\n", job.stepFragments()[at+1])
+		last = at
 	}
 }
 
@@ -317,7 +317,7 @@ func TestConclusionJob(t *testing.T) {
 				// as they don't require write permissions on their own
 
 				// Check that the job has the update reaction step (if expected)
-				stepsYAML := strings.Join(job.Steps, "")
+				stepsYAML := strings.Join(job.stepFragments(), "")
 				hasUpdateStep := strings.Contains(stepsYAML, "Update reaction comment with completion status")
 				if tt.expectUpdateStep {
 					if !hasUpdateStep {
@@ -451,10 +451,10 @@ func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 			require.NoError(t, err)
 			if reporting == "false" {
 				require.NotContains(t, job.If, "needs.snapshot.result")
-				require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
+				require.NotContains(t, strings.Join(job.stepFragments(), ""), "id: report_failed_jobs")
 			} else {
 				require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
-				require.Contains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs\n        if: always()")
+				require.Contains(t, strings.Join(job.stepFragments(), ""), "id: report_failed_jobs\n        if: always()")
 			}
 			require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 			if reporting == "true" {
@@ -487,7 +487,7 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 			job, err := compiler.buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
-			require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
+			require.NotContains(t, strings.Join(job.stepFragments(), ""), "id: report_failed_jobs")
 			require.Contains(t, job.Permissions.RenderToYAML(), "checks: read")
 			for _, scope := range []string{"pull-requests: read", "issues: read"} {
 				if tt.wantPRReads {
@@ -612,7 +612,7 @@ func TestConclusionJobIntegration(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, jobYAML, "id: conclusion\n        if: always() && !(needs.add_comment.outputs.comment_id)\n")
 
 	// Check that environment variables reference activation outputs
@@ -695,7 +695,7 @@ func TestConclusionJobSafeOutputsResult(t *testing.T) {
 				t.Fatal("Expected conclusion job to be created")
 			}
 
-			jobYAML := strings.Join(job.Steps, "")
+			jobYAML := strings.Join(job.stepFragments(), "")
 			envVarDeclaration := "GH_AW_SAFE_OUTPUTS_RESULT: ${{ needs.safe_outputs.result }}"
 			hasEnvVar := strings.Contains(jobYAML, envVarDeclaration)
 
@@ -756,7 +756,7 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 			if job == nil {
 				t.Fatal("Expected conclusion job to be created")
 			}
-			hasEnvVar := strings.Contains(strings.Join(job.Steps, ""), envVarDeclaration)
+			hasEnvVar := strings.Contains(strings.Join(job.stepFragments(), ""), envVarDeclaration)
 			if hasEnvVar != tt.expectEnvVar {
 				t.Errorf("Expected env var presence %v, got %v", tt.expectEnvVar, hasEnvVar)
 			}
@@ -801,7 +801,7 @@ func TestConclusionJobWithMessages(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 
 	// Check that GH_AW_SAFE_OUTPUT_MESSAGES environment variable is declared in env section
 	envVarDeclaration := "          GH_AW_SAFE_OUTPUT_MESSAGES: "
@@ -851,7 +851,7 @@ func TestConclusionJobWithoutMessages(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 
 	// Check that GH_AW_SAFE_OUTPUT_MESSAGES environment variable is NOT set in env section
 	// Note: The script itself contains references to GH_AW_SAFE_OUTPUT_MESSAGES (for parsing),
@@ -901,7 +901,7 @@ func TestActivationJobWithMessages(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 
 	// Check that GH_AW_SAFE_OUTPUT_MESSAGES environment variable is declared
 	envVarDeclaration := "          GH_AW_SAFE_OUTPUT_MESSAGES: "
@@ -947,7 +947,7 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 
 	// Check that GH_AW_SAFE_OUTPUT_MESSAGES environment variable is NOT declared
 	// Note: The script itself contains references to GH_AW_SAFE_OUTPUT_MESSAGES (for parsing),
@@ -1001,7 +1001,7 @@ func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 	}
 
 	// Convert job to YAML string for checking
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 
 	// Check that GH_AW_SAFE_OUTPUT_JOBS environment variable is declared with JSON mapping
 	if !strings.Contains(jobYAML, "GH_AW_SAFE_OUTPUT_JOBS:") {
@@ -1042,7 +1042,7 @@ func TestConclusionJobActionFailureIssueExpiration_DefaultFromRepoConfig(t *test
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(jobYAML, `GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "168"`) {
 		t.Error("Expected default action failure issue expiration env var (168 hours) in conclusion job")
 	}
@@ -1066,7 +1066,7 @@ func TestConclusionJobActionFailureIssueExpiration_DisabledWhenFailureReportingI
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(jobYAML, `GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "0"`) {
 		t.Error("Expected disabled action failure issue expiration env var when failure reporting is disabled")
 	}
@@ -1099,7 +1099,7 @@ func TestConclusionJobActionFailureIssueExpiration_UsesAWJSONConfig(t *testing.T
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(jobYAML, `GH_AW_ACTION_FAILURE_ISSUE_EXPIRES_HOURS: "48"`) {
 		t.Error("Expected action failure issue expiration env var from aw.json in conclusion job")
 	}
@@ -1309,7 +1309,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 				t.Fatalf("Failed to build activation job: %v", err)
 			}
 
-			activationSteps := strings.Join(activationJob.Steps, "")
+			activationSteps := strings.Join(activationJob.stepFragments(), "")
 
 			// Check for activation comment step
 			hasActivationComment := strings.Contains(activationSteps, "Add comment with workflow run link")
@@ -1327,7 +1327,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 				t.Fatal("Expected conclusion job to be created")
 			}
 
-			conclusionSteps := strings.Join(conclusionJob.Steps, "")
+			conclusionSteps := strings.Join(conclusionJob.stepFragments(), "")
 
 			// Check for conclusion update step
 			hasConclusionUpdate := strings.Contains(conclusionSteps, "Update reaction comment with completion status")
@@ -1552,7 +1552,7 @@ func TestConclusionJobPushRepoMemoryResult(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(allSteps, "GH_AW_PUSH_REPO_MEMORY_RESULT") {
 		t.Error("Expected conclusion job to include GH_AW_PUSH_REPO_MEMORY_RESULT env var for push job failure reporting")
 	}
@@ -1580,7 +1580,7 @@ func TestConclusionJobNoPushRepoMemoryResult(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 	if strings.Contains(allSteps, "GH_AW_PUSH_REPO_MEMORY_RESULT") {
 		t.Error("Expected conclusion job to NOT include GH_AW_PUSH_REPO_MEMORY_RESULT when repo-memory is not configured")
 	}
@@ -1607,7 +1607,7 @@ func TestConclusionJobWorkflowCallArtifactPrefix(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 
 	// In workflow_call context, the artifact download must use the prefixed name
 	// to match the upload step which uses needs.activation.outputs.artifact_prefix.
@@ -1647,7 +1647,7 @@ func TestConclusionJobNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 
 	// In non-workflow_call context, the artifact download should use the plain (unprefixed) name.
 	if strings.Contains(allSteps, "needs.activation.outputs.artifact_prefix") {
@@ -1682,7 +1682,7 @@ func TestConclusionJobCategoriesFilterQuoting(t *testing.T) {
 			t.Fatal("Expected conclusion job to be created")
 		}
 
-		jobYAML := strings.Join(job.Steps, "")
+		jobYAML := strings.Join(job.stepFragments(), "")
 		// Must use double-quoted YAML scalar (produced by %q), not single-quoted
 		if !strings.Contains(jobYAML, `GH_AW_FAILURE_CATEGORIES_FILTER: "[\"it's-a-category\",\"normal-category\"]"`) {
 			t.Errorf("Expected GH_AW_FAILURE_CATEGORIES_FILTER to be a safe double-quoted YAML scalar.\nGenerated YAML:\n%s", jobYAML)
@@ -1711,7 +1711,7 @@ func TestConclusionJobCategoriesFilterQuoting(t *testing.T) {
 			t.Fatal("Expected conclusion job to be created")
 		}
 
-		jobYAML := strings.Join(job.Steps, "")
+		jobYAML := strings.Join(job.stepFragments(), "")
 		// Must use double-quoted YAML scalar (produced by %q), not single-quoted
 		if !strings.Contains(jobYAML, `GH_AW_FAILURE_EXCLUDED_CATEGORIES_FILTER: "[\"it's-excluded\",\"other-excluded\"]"`) {
 			t.Errorf("Expected GH_AW_FAILURE_EXCLUDED_CATEGORIES_FILTER to be a safe double-quoted YAML scalar.\nGenerated YAML:\n%s", jobYAML)
@@ -1741,7 +1741,7 @@ func TestConclusionJobReportFailureAsIssueTemplatableExpression(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	jobYAML := strings.Join(job.Steps, "")
+	jobYAML := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(jobYAML, "GH_AW_FAILURE_REPORT_AS_ISSUE:") || !strings.Contains(jobYAML, "${{ inputs.report-failure-as-issue }}") {
 		t.Errorf("Expected templatable GH_AW_FAILURE_REPORT_AS_ISSUE env var in generated conclusion job YAML.\nGenerated YAML:\n%s", jobYAML)
 	}
@@ -1755,7 +1755,7 @@ func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	job, err := compiler.buildConclusionJob(data, string(constants.AgentJobName), nil)
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "Download detection artifact")
 	assert.Contains(t, steps, "/tmp/gh-aw/usage/detection/detection_result.json")
 
@@ -1792,7 +1792,7 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 
 	// Read the shell script that implements the collection logic.
 	scriptPath := filepath.Join("..", "..", "actions", "setup", "sh", "collect_usage_artifact_files.sh")
@@ -2021,7 +2021,7 @@ func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(allSteps, "Download evals artifact") {
 		t.Errorf("Expected conclusion job to download the evals artifact.\nGenerated steps:\n%s", allSteps)
 	}
@@ -2074,7 +2074,7 @@ func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
 		t.Fatal("Expected conclusion job to be created")
 	}
 
-	allSteps := strings.Join(job.Steps, "\n")
+	allSteps := strings.Join(job.stepFragments(), "\n")
 	if !strings.Contains(allSteps, "id: download-experiment-artifact") {
 		t.Errorf("Expected conclusion job to download the experiment artifact.\nGenerated steps:\n%s", allSteps)
 	}
@@ -2126,7 +2126,7 @@ func TestConclusionJobOmitsExperimentDownloadWithoutExperiments(t *testing.T) {
 	if job == nil {
 		t.Fatal("Expected conclusion job to be created")
 	}
-	if strings.Contains(strings.Join(job.Steps, "\n"), "download-experiment-artifact") {
+	if strings.Contains(strings.Join(job.stepFragments(), "\n"), "download-experiment-artifact") {
 		t.Errorf("Expected no experiment artifact download when no experiments are declared")
 	}
 }
@@ -2401,7 +2401,7 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 			t.Errorf("conclusion job should NOT have 'issues: write' when every issue-creating mechanism is disabled, got: %q", job.Permissions.RenderToYAML())
 		}
 		assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
-		assert.NotContains(t, strings.Join(job.Steps, ""), "GH_AW_JOB_DURATIONS:")
+		assert.NotContains(t, strings.Join(job.stepFragments(), ""), "GH_AW_JOB_DURATIONS:")
 	})
 
 	t.Run("no issues: write when threat detection is enabled but issue reporting is disabled", func(t *testing.T) {
@@ -2594,7 +2594,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				t.Fatal("Expected conclusion job to be non-nil")
 			}
 
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			for _, stepID := range []string{"handle_agent_failure", "report_failed_jobs"} {
 				if tt.worker ||
 					(stepID == "report_failed_jobs" && tt.reportFailedJobs != nil && tt.reportFailedJobs.String() == "false") {

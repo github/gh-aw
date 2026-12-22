@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -76,7 +77,7 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          jobNeeds,
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 		setup:          prepared.setup,
 		Outputs:        buildPushRepoMemoryOutputs(data.EffectiveTools().Memory.Repo.Memories),
 	}, nil

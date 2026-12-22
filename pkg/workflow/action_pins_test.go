@@ -1695,8 +1695,8 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "setup\n", job.Steps[0])
-	require.Contains(t, strings.Join(job.Steps, ""), "uses: actions/github-script@"+sha+" # v999.0.0")
+	require.Equal(t, "setup\n", job.stepFragments()[0])
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 
 func TestUnboundActionReferences(t *testing.T) {

@@ -128,7 +128,7 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, "agent", "review-test.md")
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			assert.Contains(t, steps, tc.expectedRepo)
 			assert.Contains(t, steps, "permission-pull-requests: write")
 			assert.Contains(t, steps, "skip-token-revoke: false")

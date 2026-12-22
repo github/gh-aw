@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -253,19 +253,18 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
 	job := &Job{
 		Name: "activation",
-		Steps: []string{
+		steps: jobsteps.New([]string{
 			"      - name: Setup\n        id: setup\n        run: echo setup\n",
 			header + "          ENGINE: copilot\n        run: echo info\n",
-		},
-		stepSlots: []jobStepSlot{{name: builtinPreStepsSlot, before: 1}, {name: activationRunInfoSlot, before: 1, envStart: len(header)}},
+		}, []jobsteps.Slot{{Name: builtinPreStepsSlot, Before: 1}, {Name: activationRunInfoSlot, Before: 1, EnvStart: len(header)}}...),
 	}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
-	require.NoError(t, job.insertStepsAtSlot(builtinPreStepsSlot, []string{authored}))
+	require.NoError(t, job.steps.Fill(job.Name, builtinPreStepsSlot, []string{authored}))
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
-	require.Equal(t, authored, job.Steps[1])
-	require.Contains(t, job.Steps[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
+	require.Equal(t, authored, job.stepFragments()[1])
+	require.Contains(t, job.stepFragments()[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
 }
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
@@ -276,10 +275,10 @@ func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
 	catalog := &lockmanifest.MarkdownMetadata{Version: 2, Records: []lockmanifest.MarkdownMetadataRecord{{Value: value}}}
 	require.NoError(t, compiler.jobManager.embedActivationMarkdownMetadata(catalog))
-	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
+	runInfo := job.stepFragments()[job.steps.Position(activationRunInfoSlot)]
 	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
 	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
-	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.Steps, ""), t.TempDir())
+	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.stepFragments(), ""), t.TempDir())
 	expected, err := json.Marshal(catalog)
 	require.NoError(t, err)
 	require.Equal(t, expected, payload)

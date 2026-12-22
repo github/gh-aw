@@ -24,7 +24,7 @@ func TestActivationPromptUsesLocalOutputBindings(t *testing.T) {
 			}
 			job, _, err := newJobBuilderCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			stepID := constants.GetTriggerLabelStepID
 			if removeLabel {
 				stepID = constants.RemoveTriggerLabelStepID

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -308,11 +309,11 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"        run: echo setup",
 	}
 
-	job := Job{Steps: steps}
-	if err := job.insertLegacySteps(0, setupSteps); err != nil {
+	job := Job{steps: jobsteps.New(steps)}
+	if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
 		t.Fatal(err)
 	}
-	got := job.Steps
+	got := job.stepFragments()
 	want := []string{
 		"      - name: Setup extension",
 		"        run: echo setup",

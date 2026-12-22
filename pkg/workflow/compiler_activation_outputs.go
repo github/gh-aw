@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 )
 
@@ -170,7 +171,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	activationArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.ActivationArtifactName.String()
 	ambient := generateStageAmbientFoldersStep(ctx.data)
 	if len(ambient) > 0 {
-		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
 		ctx.steps = append(ctx.steps, ambient...)
 	}
 	ctx.steps = append(ctx.steps,
@@ -180,7 +181,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 		"          cp -a \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n",
 	)
 	if len(ambient) == 0 {
-		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
 	}
 	ctx.steps = append(ctx.steps, "      - name: "+constants.ActivationUploadArtifactStepName+"\n")
 	ctx.steps = append(ctx.steps, "        if: success() || failure()\n")

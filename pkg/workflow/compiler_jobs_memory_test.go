@@ -131,7 +131,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	if !slices.Contains(pushRepoMemoryJob.Needs, string(constants.SafeOutputsJobName)) {
 		t.Error("push_repo_memory should depend on safe_outputs so temporary ID mappings are finalized first")
 	}
-	pushSteps := strings.Join(pushRepoMemoryJob.Steps, "\n")
+	pushSteps := strings.Join(pushRepoMemoryJob.stepFragments(), "\n")
 	if !strings.Contains(pushSteps, "Download safe-output temporary ID map") {
 		t.Error("push_repo_memory should download the temporary ID map artifact from safe_outputs")
 	}
@@ -178,7 +178,7 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	if slices.Contains(pushRepoMemoryJob.Needs, string(constants.SafeOutputsJobName)) {
 		t.Error("push_repo_memory should not depend on a consolidated safe_outputs job that was not created")
 	}
-	if strings.Contains(strings.Join(pushRepoMemoryJob.Steps, "\n"), "GH_AW_TEMPORARY_ID_MAP") {
+	if strings.Contains(strings.Join(pushRepoMemoryJob.stepFragments(), "\n"), "GH_AW_TEMPORARY_ID_MAP") {
 		t.Error("push_repo_memory should not reference a temporary ID map from a consolidated safe_outputs job that was not created")
 	}
 }

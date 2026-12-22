@@ -73,16 +73,16 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		}
 
 		if len(preSteps) > 0 {
-			if err := job.insertStepsAtSlot(builtinPreStepsSlot, preSteps); err != nil {
+			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, preSteps); err != nil {
 				return err
 			}
 		}
 		if len(regularSteps) > 0 {
-			if err := job.insertStepsAtSlot(activationContentSlot, regularSteps); err != nil {
+			if err := job.steps.Fill(job.Name, activationContentSlot, regularSteps); err != nil {
 				return err
 			}
 		}
-		if err := job.insertLegacySteps(0, setupSteps); err != nil {
+		if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
 			return err
 		}
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)

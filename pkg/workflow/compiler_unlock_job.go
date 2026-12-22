@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -123,9 +124,8 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 		If:             RenderCondition(jobCondition),
 		RunsOn:         in.runsOn,
 		Permissions:    permissions,
-		Steps:          steps,
+		steps:          jobsteps.New(steps, setup.preStepSlots()...),
 		setup:          setup.requirements,
-		stepSlots:      setup.preStepSlots(),
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}
 

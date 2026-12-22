@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -37,13 +38,13 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	steps = append(steps, gate...)
 	steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)...)
 	job := &Job{
-		setup:     setup.requirements,
-		stepSlots: setup.preStepSlots(),
-		Name:      "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
+		setup: setup.requirements,
+
+		Name: "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),
-		Steps:   steps,
+		steps:   jobsteps.New(steps, setup.preStepSlots()...),
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
 	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`

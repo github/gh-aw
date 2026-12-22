@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -83,7 +84,7 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 		Name:           workQueueScheduleJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions,
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 		setup:          setup.requirements,
 		TimeoutMinutes: 5,
 	})

@@ -4,9 +4,10 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
-// Unlike late-bound jobStepSlot entries, these slots must be written into the
+// Unlike late-bound jobsteps.Slot entries, these slots must be written into the
 // agent fragment in order: redaction scans the preceding YAML before upload.
 type agentStepSlots struct {
 	afterEngineInstall agentSteps
@@ -53,7 +54,7 @@ type agentResult struct {
 	routingStart, routingEnd, routingEnvStart int
 }
 
-func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]stepFragmentPosition) (*agentResult, error) {
+func (c *compilation) generateMainJobSteps(in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.DisplayName)
 	stepSections := prepareDetectionCheckoutStepSections(data)
 

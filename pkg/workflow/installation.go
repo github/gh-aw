@@ -3,6 +3,8 @@ package workflow
 import (
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 type installKind uint8
@@ -51,7 +53,7 @@ func acceptInstallation(actions []GitHubActionStep) installation {
 		switch {
 		case strings.Contains(text, "install_awf_binary.sh"):
 			step.kind = installAWF
-		case extractStepName(text) == "Setup Node.js":
+		case jobsteps.ExtractStepName(text) == "Setup Node.js":
 			step.kind = installNode
 			for _, line := range action {
 				if value, ok := strings.CutPrefix(line, stepIndent(action)+"if:"); ok {

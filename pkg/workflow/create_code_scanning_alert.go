@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -128,9 +129,9 @@ func (c *compilation) buildCodeScanningUploadJob(data *WorkflowData) (*Job, erro
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          steps,
-		stepSlots:      preStepsAt(0), // App mint or checkout is always first.
-		Needs:          needs,
+		steps:          jobsteps.New(steps, preStepsAt(0)...),
+		// App mint or checkout is always first.
+		Needs: needs,
 	}
 
 	createCodeScanningAlertLog.Print("Built upload_code_scanning_sarif job")

@@ -331,7 +331,7 @@ func TestBuildSafeJobsAttributionMetadata(t *testing.T) {
 	require.Equal(t, `"copilot"`, job.Env["GH_AW_ENGINE_ID"])
 	require.Equal(t, `"test-model"`, job.Env["GH_AW_ENGINE_MODEL"])
 	require.Equal(t, `"true"`, job.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "CUSTOM_VALUE: preserved")
 	require.Contains(t, steps, "GH_AW_WORKFLOW_NAME: Step override")
 }
@@ -486,12 +486,12 @@ func TestBuildSafeJobs(t *testing.T) {
 	}
 
 	// Check that steps were generated
-	if len(job.Steps) == 0 {
+	if len(job.stepFragments()) == 0 {
 		t.Error("Expected steps to be generated")
 	}
 
 	// Check that environment setup step is created but no longer includes input variables
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if strings.Contains(stepsContent, "GH_AW_SAFE_JOB_ENVIRONMENT") {
 		t.Error("Input-specific environment variables should no longer be set (inputs should be processed from agent output via jq)")
 	}
@@ -1118,7 +1118,7 @@ func TestBuildSafeJobsEnvExpressionHoisting(t *testing.T) {
 		break
 	}
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Neither expression-based nor literal env vars must ever be written to $GITHUB_OUTPUT.
 	if strings.Contains(stepsContent, `GITHUB_OUTPUT`) {

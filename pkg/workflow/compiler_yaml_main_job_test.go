@@ -1112,7 +1112,7 @@ func TestPreparedAgentVersion(t *testing.T) {
 			require.Same(t, cfg, data.Engine)
 			require.Equal(t, tc.declared, cfg.Version)
 
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			before, _, ok := strings.Cut(steps, "id: agentic_execution")
 			require.True(t, ok)
 			if tc.want == "" {
@@ -1216,7 +1216,7 @@ func TestPreparedAgentVersionAfterFailure(t *testing.T) {
 	require.NoError(t, err)
 	want, _, err := newJobBuilderCompiler().buildMainJob(plain, activationResult{})
 	require.NoError(t, err)
-	require.Equal(t, want.Steps, job.Steps)
+	require.Equal(t, want.stepFragments(), job.stepFragments())
 	require.Equal(t, want.Env, job.Env)
 
 	cfg.Driver = ""

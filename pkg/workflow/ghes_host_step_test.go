@@ -62,13 +62,13 @@ func TestGHESHostStepInCustomJobs(t *testing.T) {
 	assert.True(t, exists, "custom-job should exist")
 
 	// First step should be the GH_HOST configuration
-	assert.Greater(t, len(job.Steps), 1, "should have at least 2 steps (GH_HOST config + custom)")
-	assert.Contains(t, job.Steps[0], "Configure GH_HOST for enterprise compatibility",
+	assert.Greater(t, len(job.stepFragments()), 1, "should have at least 2 steps (GH_HOST config + custom)")
+	assert.Contains(t, job.stepFragments()[0], "Configure GH_HOST for enterprise compatibility",
 		"first step should be the GH_HOST configuration step")
-	assert.Contains(t, job.Steps[0], "shell: bash", "host-runner jobs should retain the bash shell")
+	assert.Contains(t, job.stepFragments()[0], "shell: bash", "host-runner jobs should retain the bash shell")
 
 	// Second step should be the user's custom step
-	assert.Contains(t, job.Steps[1], "My custom step",
+	assert.Contains(t, job.stepFragments()[1], "My custom step",
 		"second step should be the user's custom step")
 }
 
@@ -91,5 +91,5 @@ func TestGHESHostStepNotInReusableWorkflowJobs(t *testing.T) {
 	assert.True(t, exists, "reusable-job should exist")
 
 	// Reusable workflow jobs should have no steps (they use `uses:`)
-	assert.Empty(t, job.Steps, "reusable workflow jobs should have no steps")
+	assert.Empty(t, job.stepFragments(), "reusable workflow jobs should have no steps")
 }
