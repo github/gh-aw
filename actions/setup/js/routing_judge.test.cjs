@@ -280,6 +280,18 @@ it.each([1, 2, 24])("bounds the streak with %i previous failures and counts the 
   expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 1, models: ["alpha"] });
 });
 
+it("ends the streak at a success saved before twenty older failures without reordering judge input", async () => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", "22");
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "alpha" }]);
+  const history = [{ number: 21, outcome: "success" }, ...Array.from({ length: 20 }, (_, i) => ({ number: i + 1, outcome: "failure" }))];
+  getContent
+    .mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } })
+    .mockResolvedValueOnce({ data: { content: history.map(row => JSON.stringify({ ...row, generation: "current", counted: true, pair: "copilot/alpha@low" })).join("\n") } });
+  await main();
+  expect(read("evals/execution.json")).not.toHaveProperty("failureStreak");
+  expect(input().recent_runs.map(run => run.number)).toEqual(history.slice(1).map(run => run.number));
+});
+
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
   stage("agent-errors.jsonl", "{invalid");
   stage(

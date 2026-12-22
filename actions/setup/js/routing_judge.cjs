@@ -74,7 +74,6 @@ async function readRecentRuns() {
     const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
     return [...iterateJsonl(text, { strict: true })]
       .filter(row => row.generation === generation && row.note !== "before_reset" && !(typeof row.number === "number" && row.number <= resetAfterRun))
-      .slice(-20)
       .map(({ number, pair, outcome, counted, note, quality, errors }) => ({
         number,
         pair: typeof pair === "string" ? pair.slice(pair.lastIndexOf("/") + 1) : null,
@@ -394,8 +393,9 @@ async function buildQuestion() {
     };
   }
 
-  const runs = await readRecentRuns();
-  const streak = agentResult === "failure" && identity.protectedSelection ? failureStreak(runs, currentModel) : undefined;
+  const history = await readRecentRuns();
+  const runs = history.slice(-20);
+  const streak = agentResult === "failure" && identity.protectedSelection ? failureStreak(history, currentModel) : undefined;
   const { excerpts, models, truncated, attempted } = readSessionTail();
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));

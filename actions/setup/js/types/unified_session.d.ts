@@ -781,6 +781,7 @@ export interface EvalResultData {
 }
 
 export interface ExecutionResultData {
+  failureStreak?: { failures: number; excused: number; models: string[] };
   outcome?: JsonValue;
   conclusion?: JsonValue;
   exitCode?: JsonValue;
