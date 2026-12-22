@@ -143,7 +143,7 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 					assert.Less(t, strings.Index(generated, "id: artifact-prefix"), strings.Index(generated, "id: pick-experiment"))
 				}
 				assert.Equal(t, activationInvocation, pickEnv["GH_AW_EXPERIMENT_INVOCATION_ID"])
-				assert.Contains(t, reportSection, "GH_AW_EXPERIMENT_INVOCATION_ID: \""+reportInvocation+"\"")
+				assert.True(t, containsEnvValue(reportSection, "GH_AW_EXPERIMENT_INVOCATION_ID", reportInvocation))
 				assert.Contains(t, reportSection, "name: "+artifact)
 				assert.Contains(t, reportSection, "name: "+artifactPrefixExprForDownstreamJob(data)+"usage")
 				assert.Equal(t, 2, strings.Count(extractJobSection(generated, "conclusion"), "/tmp/gh-aw/usage/activity/experiment-results.json"))

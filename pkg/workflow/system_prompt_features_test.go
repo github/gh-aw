@@ -130,7 +130,7 @@ Say hello.
 				return
 			}
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
-			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: \""+tc.mode+"\"")
+			assert.True(t, containsEnvValue(lock, "GH_AW_SYSTEM_PROMPT_MODE", tc.mode))
 			if (tc.mode == "lazy" || conditions.IsExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
 				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-native-skills-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)

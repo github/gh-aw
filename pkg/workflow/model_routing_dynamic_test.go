@@ -326,7 +326,7 @@ Report.
 	require.Equal(t, "${{ steps.pick-experiment.outputs.model }}", outputs["model"])
 	require.Equal(t, "${{ "+modelSelectorInActivation+" }}", outputs[modelSelectorOutput])
 	activation := extractJobSection(compiled.lock, "activation")
-	require.Contains(t, activation, `GH_AW_MODEL_SELECTOR: "${{ steps.pick-experiment.outputs.model }}"`)
+	require.Contains(t, activation, `GH_AW_MODEL_SELECTOR: ${{ steps.pick-experiment.outputs.model }}`)
 	require.Less(t, strings.Index(activation, "id: pick-experiment"), strings.Index(activation, "id: "+modelRoutingDecisionStepID),
 		"the experiment is picked before the routing decision")
 	require.Contains(t, extractJobSection(compiled.lock, "agent"),
@@ -359,7 +359,7 @@ Report.
 	require.NoError(t, compiled.err)
 	require.True(t, isModelRoutingDynamic(compiled.data))
 	require.NotContains(t, compiled.stderr, "needs-consistency")
-	require.Contains(t, extractJobSection(compiled.lock, "activation"), `GH_AW_MODEL_SELECTOR: "${{ needs.pre_activation.outputs.level }}"`)
+	require.Contains(t, extractJobSection(compiled.lock, "activation"), `GH_AW_MODEL_SELECTOR: ${{ needs.pre_activation.outputs.level }}`)
 	for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion"} {
 		section := extractJobSection(compiled.lock, job)
 		require.NotEmpty(t, section, job)

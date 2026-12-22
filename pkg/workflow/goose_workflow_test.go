@@ -694,7 +694,7 @@ func TestGooseTierSelectorWorkflowCompilation(t *testing.T) {
 	require.NoError(t, err)
 	compiled := string(lock)
 	assert.Contains(t, compiled, "selectDeclarativeModelFromAWF")
-	assert.Contains(t, compiled, "GOOSE_MODEL: copilot/auto")
+	assert.Contains(t, compiled, `GOOSE_MODEL: "copilot/auto"`)
 	assert.Contains(t, compiled, "/tmp/gh-aw/agent/model-resolution.json")
 	assert.NotContains(t, compiled, "GH_AW_MODEL_ROUTING")
 }

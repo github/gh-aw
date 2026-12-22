@@ -674,7 +674,10 @@ network:
 			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
 			compiled, err := os.ReadFile(filepath.Join(dir, "routed.lock.yml"))
 			require.NoError(t, err)
-			require.Contains(t, string(compiled), output.String())
+			step := extractWorkflowStepByName(t, string(compiled), "Prepare model-routing conversation")
+			require.True(t, containsEnvValue(step, "GH_AW_ROUTING_PROMPT", tc.prompt))
+			require.True(t, containsEnvValue(step, "GH_AW_ROUTING_PROMPT_FALLBACK", tc.fallback))
+			require.Contains(t, step, modelRoutingConversationFile)
 		})
 	}
 }

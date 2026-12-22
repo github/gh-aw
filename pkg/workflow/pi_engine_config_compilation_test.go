@@ -37,7 +37,7 @@ Report status.
 			lock, err := os.ReadFile(filepath.Join(dir, "pi-openrouter.lock.yml"))
 			require.NoError(t, err)
 			require.Contains(t, string(lock), "GH_AW_PI_MODEL: \"openrouter/"+model+"\"")
-			require.Contains(t, string(lock), "GH_AW_PI_NATIVE_PROVIDER: openrouter")
+			require.Contains(t, string(lock), `GH_AW_PI_NATIVE_PROVIDER: "openrouter"`)
 			require.Contains(t, string(lock), "GH_AW_LLM_PROVIDER=openai")
 			require.Contains(t, string(lock), "https://openrouter.ai/api/v1")
 			require.Equal(t, model, extractPiModelID("openrouter/"+model))

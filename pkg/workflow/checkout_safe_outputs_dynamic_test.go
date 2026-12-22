@@ -735,10 +735,8 @@ Test scoped credentials.
 	}
 }
 
-func verifyOptionalAppMintCondition(t *testing.T, condition string) {
+func verifyOptionalAppMintCondition(t *testing.T, inner string) {
 	t.Helper()
-	inner, ok := extractWrappedGitHubExpression(condition)
-	require.True(t, ok)
 	for _, create := range []bool{false, true} {
 		for _, push := range []bool{false, true} {
 			for _, idPresent := range []bool{false, true} {

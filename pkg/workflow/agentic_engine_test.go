@@ -182,7 +182,7 @@ timeout-minutes: 60
 		assert.Equal(t, uint64(62), step["timeout-minutes"])
 		env, ok := step["env"].(map[string]any)
 		require.True(t, ok)
-		assert.Equal(t, uint64(60), env["GH_AW_TIMEOUT_MINUTES"])
+		assert.Equal(t, "60", env["GH_AW_TIMEOUT_MINUTES"])
 		return
 	}
 	t.Fatal("agentic_execution step not found")

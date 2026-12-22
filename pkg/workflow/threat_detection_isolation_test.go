@@ -305,7 +305,7 @@ Test workflow`
 	if agentSection == "" {
 		t.Fatal("Agent job not found in compiled workflow")
 	}
-	if !strings.Contains(agentSection, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath) {
+	if !strings.Contains(agentSection, `GITHUB_STEP_SUMMARY: "`+AgentStepSummaryPath+`"`) {
 		t.Errorf("Agent job should still use AgentStepSummaryPath %q for GITHUB_STEP_SUMMARY", AgentStepSummaryPath)
 	}
 }

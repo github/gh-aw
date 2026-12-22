@@ -75,7 +75,7 @@ Inspect the repository.
 `)
 	detection := extractJobSection(lock, "detection")
 	require.Contains(t, detection, "stage_threat_detection_runtime.cjs\" pi")
-	require.Contains(t, detection, "GH_AW_PI_MODEL: openrouter/vendor/model")
+	require.Contains(t, detection, `GH_AW_PI_MODEL: "openrouter/vendor/model"`)
 	require.Contains(t, detection, "GH_AW_LLM_PROVIDER: openai")
 	require.Contains(t, detection, "https://openrouter.ai/api/v1")
 	require.Contains(t, detection, "secrets.OPENROUTER_API_KEY")
