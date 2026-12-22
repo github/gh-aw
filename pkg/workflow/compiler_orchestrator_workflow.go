@@ -433,7 +433,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	}
 	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
-	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
 		var validationErr *WorkflowValidationError
 		if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
