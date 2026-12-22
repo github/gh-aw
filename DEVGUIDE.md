@@ -1145,9 +1145,10 @@ graph LR
   repositories and commits. Detection validates its own credentials and
   replays those commits, not setup commands or agent credentials.
   Report direct detection dependencies from the inputs replay evaluates, not
-  from generated YAML. A job that selects a repository is already reflected in
-  the recorded checkout. A job that selects the replay token or App scope
-  must also be a direct dependency of detection.
+  from generated YAML. Detection reads the checkout target from the recorded
+  state, so it does not need the job that chose that target solely for that
+  choice. It still needs jobs that supply replay credentials, App repository
+  scope or the runtime repository allowlist.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
