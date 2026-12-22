@@ -30,6 +30,10 @@ const ADAPTIVE_ROUTING_REASONS = new Set([
   "no_turn",
   "probe_due",
   "challenger_hopeful_clears_need",
+  "lower_effort",
+  "go_down",
+  "go_up",
+  "next_model",
 ]);
 const ADAPTIVE_ROUTING_EXPLORE_REASONS = new Set([
   "clear",

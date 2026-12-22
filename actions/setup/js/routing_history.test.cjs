@@ -31,7 +31,13 @@ function expectSame(actual, expected, path = "state") {
     return;
   }
   expect(Array.isArray(actual), path).toBe(Array.isArray(expected));
-  expect(Object.keys(actual ?? {}).sort(), path).toEqual(Object.keys(expected).sort());
+  // The original vectors predate last-failure evidence, asserted separately below.
+  expect(
+    Object.keys(actual ?? {})
+      .filter(key => key !== "last_failure" && key !== "limit")
+      .sort(),
+    path
+  ).toEqual(Object.keys(expected).sort());
   for (const key of Object.keys(expected)) expectSame(actual[key], expected[key], `${path}.${key}`);
 }
 
@@ -415,6 +421,40 @@ describe("per-scope decay and write-time last_ok guard", () => {
       prepare: null,
       ...overrides,
     });
+
+  it("uses save order for failures, ignoring skips, credit predecessors and expired or forgiven losses", () => {
+    const { buildSummary } = require("./prepare_routing_history.cjs");
+    let state = emptyState("pr-sous-chef");
+    const at = "2026-11-01T00:00:00Z";
+    const save = run => {
+      const result = applyRun(state, [], run);
+      state = result.state;
+      return result.lines.at(-1);
+    };
+    const summary = (time = at, generation = gen) => buildSummary({ state, run: makeRun(10, time, modelA, "success", { generation }), level: "balanced" }).last_failure;
+    expect(save(makeRun(1, at, modelA, "failure", { environment: "NO", limit: "credits" })).limit).toBe("credits");
+    save(makeRun(3, at, modelB, "failure", { environment: "NO", limit: "other" }));
+    save(makeRun(4, at, modelA, "skip"));
+    expect(summary()).toEqual({ pair: modelB, limit: "other", repeated: false });
+    expect(save(makeRun(2, at, modelA, "success", { quality: "NO" })).limit).toBeNull();
+    expect(summary()).toEqual({ pair: modelA, limit: null, repeated: true });
+    expect(summary("2026-12-31T00:00:00Z")).toBeNull();
+    expect(summary(at, "new")).toBeNull();
+    save(makeRun(5, at, modelB, "success"));
+    expect(summary()).toBeNull();
+  });
+
+  it("keeps the last failure when an uncounted test evicts the failed pair", () => {
+    const { buildSummary } = require("./prepare_routing_history.cjs");
+    const first = applyRun(emptyState("pr-sous-chef"), [], makeRun(1, "2026-11-01T00:00:00Z", modelA, "failure", { environment: "NO" }));
+    const test = makeRun(2, "2026-11-02T00:00:00Z", modelB, "skip");
+    test.receipt.role = "test";
+    const { state } = applyRun(first.state, first.lines, test, { bounds: { pairs: 1 } });
+    expect(Object.keys(state.scopes[scopeA].pairs)).toEqual([modelB]);
+    const run = makeRun(3, "2026-11-03T00:00:00Z", modelB, "failure", { environment: "NO" });
+    expect(buildSummary({ state, run, level: "balanced" }).last_failure.pair).toBe(modelA);
+    expect(applyRun(state, [], run).state.scopes[scopeA].last_failure.repeated).toBe(true);
+  });
 
   it("decays outcomes by 0.98 per counted outcome in the same scope, unaffected by uncounted runs or other scopes", () => {
     let state = emptyState("pr-sous-chef");
