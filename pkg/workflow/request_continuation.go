@@ -242,7 +242,8 @@ func (c *compilation) workQueueWorkerContinuationRoute(mdPath string) (string, e
 	if err != nil || result == nil {
 		return "", err
 	}
-	resolver := c.inspectionResolver(mdPath, c.settings.getSharedImportCache())
+	source := resolver{operation: c.settings, engineBinding: c.engines}
+	resolver := source.inspectionResolver(mdPath, c.settings.getSharedImportCache())
 	config := resolver.extractSafeOutputsConfig(result.Frontmatter)
 	var imported []string
 	if frontmatterDeclaresImports(result.Frontmatter) {

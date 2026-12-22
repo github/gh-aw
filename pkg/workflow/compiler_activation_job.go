@@ -48,7 +48,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !c.workflowStrict(data) {
+	if !c.settings.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 
@@ -78,7 +78,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 

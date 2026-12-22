@@ -108,11 +108,11 @@ func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activati
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
-	return c.installDetectorEngine(c.engines, data, c.getThreatDetectionEngineID(data))
+	return c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return c.executeDetectorEngine(c.engines, data, c.getThreatDetectionEngineID(data))
+	return c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
 func (c *compilation) builderInputs() jobInputs {
@@ -166,7 +166,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	defer c.acceptCompilation(build)
-	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engineBinding, markdownPath})
+	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engines, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

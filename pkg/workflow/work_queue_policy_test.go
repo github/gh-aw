@@ -90,13 +90,13 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 		}
 	}
 	compiler := NewCompiler()
-	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher("worker"), markdownPath))
+	require.NoError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("worker"), markdownPath))
 	require.True(t, compiler.ReadOtherWorkflow())
-	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
+	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
 		"work-queue: approved target \"ordinary\" must declare tools.work-queue.worker: true; ordinary delegated workflows have no Claim-scoped delivery adapter")
-	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
+	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
 		"work-queue: approved worker \"../outside\": invalid workflow name '../outside' (path traversal not allowed)")
-	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("generated"), markdownPath),
+	require.EqualError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher("generated"), markdownPath),
 		"work-queue: approved worker \"generated\" requires compiler-managed workflow source")
 }
 
@@ -138,7 +138,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	compiler := newJobBuilderCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(observer, "observer.md"))
 	require.Equal(t, "observer", workQueueRuntimeRole(observer))
-	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, observer))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engines, observer))
 	controlSteps, err := compiler.buildWorkQueueControlProcessingStep(observer)
 	require.NoError(t, err)
 	require.Empty(t, controlSteps)
@@ -156,7 +156,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	worker := &WorkflowData{Tools: &ToolsConfig{WorkQueue: workQueueWorkerSlice()}}
 	require.Equal(t, `"worker"`, compiler.buildMainJobEnv(worker)["GH_AW_WORK_QUEUE_ROLE"])
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
-	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engineBinding, worker), "work_queue_origin")
+	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engines, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
 		permissions, err := compiler.buildMainJobPermissions(role, false)
 		require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.Contains(t, step, "uses: actions/github-script@")
 
 	setup := &Job{}
-	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engineBinding, setup, data, ""))
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engines, setup, data, ""))
 	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
 	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
@@ -261,7 +261,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	// The worker-launch credential is its own variable, never part of the control config.
 	require.Contains(t, step, "GH_AW_WORK_QUEUE_DISPATCH_TOKEN: ${{ secrets.LAUNCH_TOKEN }}\n")
 	require.Equal(t, 1, strings.Count(step, "secrets.LAUNCH_TOKEN"))
-	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engineBinding, dispatcher))
+	require.Empty(t, compiler.buildWorkQueueFinishStep(compiler.engines, dispatcher))
 }
 
 func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {
@@ -412,7 +412,7 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *tes
 	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.dryRun = true
-	dryData := compiler.dryRunWorkflowData(data)
+	dryData := compiler.standaloneSteps().dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
 	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
 	require.NotContains(t, gatewaySetupServers(dryData).names, "work-queue")
@@ -438,7 +438,7 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 		Tools:       &ToolsConfig{WorkQueue: workQueuePolicySlice()},
 		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
-	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher, dispatcherPath))
+	require.NoError(t, compiler.standaloneSteps().validateWorkQueueTargets(dispatcher, dispatcherPath))
 }
 
 func TestWorkQueueDecodeErrorSurvivesInterleavedParse(t *testing.T) {

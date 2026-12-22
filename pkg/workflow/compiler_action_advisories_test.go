@@ -35,7 +35,7 @@ jobs:
 			return []actioncache.GitHubActionAdvisory{{GHSAID: "GHSA-mrrh-fwg8-r2c3", Severity: "high", Vulnerabilities: []actioncache.GitHubActionAdvisoryVulnerability{v}}}, nil
 		}
 		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = actioncache.NewActionAdvisoryChecker(fetch)
+		compiler.settings.actionAdvisories = actioncache.NewActionAdvisoryChecker(fetch)
 		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
 		require.ErrorContains(t, err, "[known-vulnerable-actions]")
 		require.ErrorContains(t, err, "GHSA-mrrh-fwg8-r2c3 (high severity")
@@ -43,10 +43,10 @@ jobs:
 	})
 	t.Run("lookup failure only warns", func(t *testing.T) {
 		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
+		compiler.settings.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 			return nil, errors.New("offline")
 		})
-		_, err := compiler.actionAdvisories.LookupIndex(t.Context(), nil, "steps:\n  - uses: example/lint@v1.2.3\n")
+		_, err := compiler.settings.actionAdvisories.LookupIndex(t.Context(), nil, "steps:\n  - uses: example/lint@v1.2.3\n")
 		require.ErrorContains(t, err, "example/lint: offline")
 		output := testutil.CaptureStderr(t, func() {
 			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
@@ -79,7 +79,7 @@ jobs:
 `
 	lint := func(advisories ...actioncache.GitHubActionAdvisory) error {
 		compiler := newJobBuilderCompiler(WithLint(true))
-		compiler.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
+		compiler.settings.actionAdvisories = actioncache.NewActionAdvisoryChecker(func(context.Context, string) ([]actioncache.GitHubActionAdvisory, error) {
 			return advisories, nil
 		})
 		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")

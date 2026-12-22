@@ -27,9 +27,9 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	other := &WorkflowData{}
 	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)
 	require.NoError(t, err)
-	assert.True(t, build.workflowStrict(other))
-	assert.True(t, build.effectiveUseSamples(other))
-	assert.True(t, build.split)
+	assert.True(t, build.settings.workflowStrict(other))
+	assert.True(t, build.settings.effectiveUseSamples(other))
+	assert.True(t, build.settings.split)
 	assert.False(t, host.workflowStrict(other))
 	assert.False(t, host.effectiveUseSamples(other))
 	assert.False(t, host.split)

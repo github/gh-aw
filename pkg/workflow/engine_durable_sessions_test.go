@@ -85,7 +85,7 @@ func (e *durablePreparationEngine) GetDurableExecutionPlan(*WorkflowData, string
 func TestDurableAgentPreparation(t *testing.T) {
 	c := newJobBuilderCompiler()
 	engine := &durablePreparationEngine{configRenderingEngine: newConfigRenderingEngine(nil)}
-	require.NoError(t, c.engineRegistry.Register(engine))
+	require.NoError(t, c.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}
 	prepare := func() (*preparedAgent, error) {
 		return c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
@@ -108,7 +108,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
 	var execution strings.Builder
-	c.generateEngineExecutionSteps(c.engineBinding, &execution, agent, constants.AgentStdioLogPath)
+	c.generateEngineExecutionSteps(c.engines, &execution, agent, constants.AgentStdioLogPath)
 	require.Equal(t, "      - name: Continue session\n", execution.String())
 	require.Equal(t, 1, engine.calls)
 }

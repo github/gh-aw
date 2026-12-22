@@ -406,7 +406,7 @@ func TestActionsParserSchemaIntegration(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			source := "on: push\njobs:\n  test:\n    if: " + test.expression +
 				"\n    runs-on: ubuntu-latest\n    steps: [{run: echo hello}]\n"
-			err := NewCompiler().validateGitHubActionsSchema(source)
+			err := NewCompiler().standaloneSteps().validateGitHubActionsSchema(source)
 			if test.want == "" {
 				require.NoError(t, err)
 			} else {

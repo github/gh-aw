@@ -66,7 +66,7 @@ func TestDetectionReplayAppConditions(t *testing.T) {
 }
 
 func TestDetectionMintCombinesReplayAndStepGuard(t *testing.T) {
-	lines := NewCompiler().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
+	lines := NewCompiler().standaloneSteps().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
 		name: "Mint", id: "mint", optionalMint: true, optionalOwner: true,
 		replay: "snapshot.sha != ''", conditions: []string{"inputs.enabled == 'true'"},
 	})
@@ -114,7 +114,7 @@ func TestCustomDetectionCredentialGateConditionFormats(t *testing.T) {
 	for _, original := range []any{"always()", "always()\n&& true\n", "${{ always() }}", "${{\n always()\n}}", true, false} {
 		t.Run(fmt.Sprint(original), func(t *testing.T) {
 			input := map[string]any{"if": original, "run": "echo custom"} // No name: if serializes first.
-			steps := detectionReviewSteps(t, strings.Join(NewCompiler().buildCustomThreatDetectionSteps([]any{input}), ""))
+			steps := detectionReviewSteps(t, strings.Join(NewCompiler().standaloneSteps().buildCustomThreatDetectionSteps([]any{input}), ""))
 			require.Len(t, steps, 1)
 			require.Equal(t, original, input["if"], "generation must not mutate the source map")
 			condition := steps[0]["if"].(string)
@@ -141,7 +141,7 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		require.NotNil(t, replay.sparseConeMode)
 		require.False(t, *replay.sparseConeMode)
 		before := *replay.entry
-		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
+		steps := strings.Join(NewCompiler().standaloneSteps().buildStaticDetectionCheckoutSteps(*replay.entry, *replay, "snapshot", "snapshot[0].sha != ''"), "")
 		require.Contains(t, steps, "if: always() && needs.agent.outputs.has_patch == 'true' && (snapshot[0].sha != '')")
 		require.Contains(t, steps, "continue-on-error: true")
 		require.Equal(t, before, *replay.entry)

@@ -54,7 +54,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 		Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
 	}}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 
 	// Verify we have sections
 	require.NotEmpty(t, sections, "Should collect sections")
@@ -251,7 +251,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 			WorkflowPolicy: workflowpolicy.Resolved{Features: nil},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// Check that XPIA section is included
@@ -274,7 +274,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 			}},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should still collect other sections")
 
 		// Check that XPIA section is NOT included
@@ -297,7 +297,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 			}},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// Check that XPIA section is included
@@ -345,7 +345,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 			},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// No inline section should claim safeoutputs handles "all GitHub operations"
@@ -377,7 +377,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 			SafeOutputs: nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// The base GitHub MCP guidance file must be selected (without safeoutputs)
@@ -404,7 +404,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 			},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		// Without GitHub MCP there should be no github_mcp_tools file section
 		for _, section := range sections {
@@ -428,7 +428,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// Should include cli-proxy prompt
@@ -458,7 +458,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		var cliProxySection *PromptSection
@@ -482,7 +482,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 			},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 		require.NotEmpty(t, sections, "Should collect sections")
 
 		// Should include the with-safeoutputs cli-proxy prompt
@@ -513,7 +513,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 			SafeOutputs:    nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		for i := range sections {
 			if sections[i].IsFile && sections[i].Content == cliProxyPromptFile {
@@ -531,7 +531,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 			SafeOutputs:    nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		// Should include the standard GitHub MCP tools prompt
 		var githubMCPSection *PromptSection
@@ -567,7 +567,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 			},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		var guidanceSection *PromptSection
 		for i := range sections {
@@ -591,7 +591,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 			},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		var guidanceSection *PromptSection
 		for i := range sections {
@@ -612,7 +612,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		for _, section := range sections {
 			assert.NotEqual(t, prContextPushToPRBranchGuidanceFile, section.Content,
@@ -627,7 +627,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		sections := compiler.collectPromptSections(data)
+		sections := compiler.standaloneSteps().collectPromptSections(data)
 
 		for _, section := range sections {
 			assert.NotEqual(t, prContextPushToPRBranchGuidanceFile, section.Content,
@@ -757,7 +757,7 @@ func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 
 	var githubContext string
 	for _, section := range sections {
@@ -787,7 +787,7 @@ func TestCollectPromptSections_NoTrialLogicalRepoKeepsHostRepo(t *testing.T) {
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 
 	var githubContext string
 	for _, section := range sections {

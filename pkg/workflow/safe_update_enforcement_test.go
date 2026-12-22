@@ -740,7 +740,7 @@ func TestEffectiveSafeUpdate(t *testing.T) {
 			data := &WorkflowData{
 				WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: tt.strictDisabled},
 			}
-			got := c.effectiveSafeUpdate(data)
+			got := c.standaloneSteps().effectiveSafeUpdate(data)
 			assert.Equal(t, tt.want, got, "effectiveSafeUpdate result")
 		})
 	}

@@ -126,7 +126,7 @@ func TestExecutingWorkflowContextFailsClosed(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.triggers}}
-			assert.Equal(t, tt.want, compiler.executingWorkflowContext(data))
+			assert.Equal(t, tt.want, compiler.standaloneSteps().executingWorkflowContext(data))
 		})
 	}
 }

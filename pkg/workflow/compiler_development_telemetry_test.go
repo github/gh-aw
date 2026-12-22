@@ -247,7 +247,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 			"ENGINE_KEEP":                  "preserved",
 		}},
 	}
-	compiler.dryRun = true
+	compiler.settings.dryRun = true
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.True(t, result.Observability.IsSuppressed())
@@ -272,7 +272,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.Env.Sources, 4)
-	compiler.dryRun = false
+	compiler.settings.dryRun = false
 	normal, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
@@ -311,7 +311,7 @@ func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
 		Sources: map[string]string{"OTEL_SERVICE_NAME": "shared.md"},
 	}}
 	before := snapshotWorkflowData(data)
-	result, err := compiler.prepareDryRunWorkflowData(data)
+	result, err := compiler.standaloneSteps().prepareDryRunWorkflowData(data)
 	require.EqualError(t, err, "cannot remove dry-run telemetry environment variables: yaml: line 1: did not find expected ',' or ']'")
 	assert.Nil(t, result)
 	assert.Equal(t, before, snapshotWorkflowData(data))

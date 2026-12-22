@@ -117,31 +117,11 @@ var newCompilerActionResolver = actioncache.NewActionResolverForHost
 // in-memory cache.
 func (c *Compiler) ensureSharedActionCacheAndResolver() (*actioncache.ActionCache, *actioncache.ActionResolver) {
 	if c.actionCache == nil {
-		// Initialize cache and resolver on first use
-		// Use git root if provided, otherwise fall back to current working directory
-		baseDir := c.gitRoot
-		if baseDir == "" {
-			cwd, err := os.Getwd()
-			if err != nil {
-				cwd = "."
-			}
-			baseDir = cwd
-		}
-		c.actionCache = actioncache.NewActionCache(baseDir)
-
-		// Load existing cache unless force refresh is enabled
-		if !c.forceRefreshActionPins {
-			_ = c.actionCache.Load() // Ignore errors if cache doesn't exist
-		} else {
-			logTypes.Print("Force refresh action pins enabled: skipping cache load and will resolve all actions dynamically")
-			// Mark as cleared since we skipped loading
-			c.actionCacheCleared = true
-		}
-
+		c.actionCache = c.loadActionCache()
+		c.actionCacheCleared = c.forceRefreshActionPins
 		c.actionResolver = newCompilerActionResolver(c.actionCache, c.defaultGHHost)
 		logTypes.Print("Initialized shared action cache and resolver for compiler")
 	} else if c.forceRefreshActionPins && !c.actionCacheCleared {
-		// If cache already exists but force refresh is set and we haven't cleared it yet, clear it once
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
 		c.actionCache.ClearEntries()
 		if c.actionResolver != nil {
@@ -150,6 +130,27 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*actioncache.ActionCach
 		c.actionCacheCleared = true
 	}
 	return c.actionCache, c.actionResolver
+}
+
+func (c *buildSettings) loadActionCache() *actioncache.ActionCache {
+	// Use git root if provided, otherwise fall back to current working directory
+	baseDir := c.gitRoot
+	if baseDir == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			cwd = "."
+		}
+		baseDir = cwd
+	}
+	cache := actioncache.NewActionCache(baseDir)
+
+	// Load existing cache unless force refresh is enabled
+	if !c.forceRefreshActionPins {
+		_ = cache.Load() // Ignore errors if cache doesn't exist
+	} else {
+		logTypes.Print("Force refresh action pins enabled: skipping cache load and will resolve all actions dynamically")
+	}
+	return cache
 }
 
 // getSharedImportCache returns the shared import cache, initializing it on first use
@@ -239,6 +240,9 @@ func (c *compilation) references() actionReferences {
 	// GitHub requests. Full compiles bind their resolver in beginCompilation.
 	if c.refs.ctx == nil {
 		if c.settings.actionResolver == nil {
+			if c.settings.actionCache == nil {
+				c.settings.actionCache = c.settings.loadActionCache()
+			}
 			c.settings.actionResolver = actioncache.NewOfflineActionResolver(c.settings.actionCache)
 		}
 		return c.settings.newActionReferences(c.compileState.pins)

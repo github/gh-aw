@@ -56,7 +56,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.NoError(t, err)
 				var header strings.Builder
 				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
-				require.NoError(t, compiler.generateManifestHeader(&header, data, inventory))
+				require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&header, data, inventory))
 				manifest, err := lockmanifest.Extract(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)

@@ -221,7 +221,7 @@ func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 	c.settings.report.PermissionWarningShown[path] = fingerprint
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
-			parent.emitPermissionWarning(path, fingerprint, message)
+			parent.standaloneSteps().emitPermissionWarning(path, fingerprint, message)
 		})
 		return
 	}

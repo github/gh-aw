@@ -150,7 +150,7 @@ func (c *compilation) validateReleaseCooldown(engines engineBinding, config *Eng
 	if !supported {
 		return nil
 	}
-	now := c.releaseCheckTime()
+	now := c.settings.releaseCheckTime()
 	metadata := c.engineReleaseMetadata(target, c.settings.stringInput)
 	if err := c.settings.requestContext().Err(); err != nil {
 		return err
@@ -167,9 +167,9 @@ func (c *compilation) validateReleaseCooldown(engines engineBinding, config *Eng
 	return nil
 }
 
-func (c *compilation) releaseCheckTime() time.Time {
-	if c.settings.engineReleaseNow != nil {
-		return c.settings.engineReleaseNow()
+func (c *operation) releaseCheckTime() time.Time {
+	if c.engineReleaseNow != nil {
+		return c.engineReleaseNow()
 	}
 	return time.Now()
 }
@@ -253,7 +253,7 @@ func (c *compilation) warnEngineReleaseCooldown(target engineReleaseTarget, mark
 		c.settings.report.EngineReleaseWarnings[key] = true
 		if c.worker != nil {
 			c.worker.enqueue(func(parent *Compiler) {
-				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
+				parent.standaloneSteps().warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return
 		}

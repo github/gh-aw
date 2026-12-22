@@ -46,7 +46,7 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	require.Len(t, result.checkouts, 3)
 	agent := strings.Join(job.stepFragments(), "")
 	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
-	detector, err := c.assembleDetectionJob(c.engineBinding, result.data, activationResult{}, result.checkouts)
+	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
 	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {
@@ -60,8 +60,8 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 
 func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.trialMode = true
-	c.trialLogicalRepoSlug = "org/trial"
+	c.settings.trialMode = true
+	c.settings.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 			GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: "${{ secrets.DETECTOR }}",

@@ -20,7 +20,15 @@ const workQueueRepositoryTemplate = "${{ github.repository }}"
 
 // PrepareWorkQueuePolicy is shared by compilation and init. Repository
 // conflicts precede declaration validation, which precedes worker discovery.
-func (c *compilation) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
+func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
+	build := c.standaloneSteps()
+	build.settings.workflowReads = c.workflowReads
+	policy, err := build.prepareWorkQueuePolicy(data, markdownPath)
+	c.workflowReads = build.settings.workflowReads
+	return policy, err
+}
+
+func (c *compilation) prepareWorkQueuePolicy(data *WorkflowData, markdownPath string) (workqueueslice.Bound, error) {
 	var bound workqueueslice.Bound
 	var settings workqueue.Settings
 	if isWorkQueueEnabled(data) {

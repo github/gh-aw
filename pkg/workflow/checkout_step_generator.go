@@ -62,14 +62,7 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 func (c *Compiler) standaloneSteps() *compilation {
 	// Standalone callers can supply different workflows, so don't cache
 	// workflow-specific answers across calls.
-	c.report.Totals()
-	return &compilation{settings: operation{
-		buildSettings: c.buildSettings, compilerServices: c.compilerServices, report: c.report, pinWarning: c.pinWarning,
-		ctx: c.ctx, markdownPath: c.markdownPath, workflowIdentifier: c.workflowIdentifier, repositorySlug: c.repositorySlug,
-		stringInput: c.stringInput, importCache: c.importCache,
-	}, engines: c.engineBinding, allowedDomainsCache: make(map[string]allowedDomain), compileState: compileState{
-		pins: &pinEvidence{},
-	}}
+	return c.newBuild(c.currentInputs(), c.buildSettings, c.engineBinding)
 }
 
 func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilation, permissions *Permissions) []string {

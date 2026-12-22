@@ -163,7 +163,7 @@ func TestReactionCleanupDryRun(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 	c := newJobBuilderCompiler()
-	c.dryRun = true
+	c.settings.dryRun = true
 	dry := c.dryRunWorkflowData(data)
 	assert.False(t, dry.Triggers.ActivationFeedback.Reaction.RemoveOnComplete)
 	assert.Equal(t, activationfeedback.ReactionNone, dry.Triggers.ActivationFeedback.Reaction.Type)
@@ -186,7 +186,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	}
 	c := newJobBuilderCompiler()
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
-	setup := strings.Join(c.buildConclusionSetupSteps(c.engineBinding, data).steps, "")
+	setup := strings.Join(c.buildConclusionSetupSteps(c.engines, data).steps, "")
 	assert.NotContains(t, setup, "permission-discussions:")
 	cleanup := strings.Join(c.buildReactionCleanupSteps(data), "")
 	assert.Contains(t, cleanup, "github-token: ${{ secrets.GITHUB_TOKEN }}")

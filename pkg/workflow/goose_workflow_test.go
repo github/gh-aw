@@ -408,7 +408,7 @@ Warning: Failed to start extension 'broken' (connection error)
 
 func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.engineCatalog.Register(loadGooseSample(t))
+	compiler.engines.engineCatalog.Register(loadGooseSample(t))
 	data := &WorkflowData{
 		Model:       "copilot/auto",
 		Engine:      &EngineConfig{ID: "goose", Version: "1.53.0"},

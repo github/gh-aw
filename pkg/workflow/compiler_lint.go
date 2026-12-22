@@ -170,7 +170,7 @@ func (c *compilation) compilerLintInput(data *WorkflowData, graph *actions.Workf
 	// Containment checks are github.com-only; never send enterprise pins there.
 	host := ghcli.RequestHost(c.settings.requestContext())
 	if !c.settings.verifyAuthorization && !c.settings.ghesArtifactCompat && (host == "" || host == "github.com") {
-		if resolver := c.GetSharedActionResolver(); resolver != nil {
+		if resolver := c.settings.actionResolver; resolver != nil {
 			input.CommitVerifier = resolver
 		}
 	}

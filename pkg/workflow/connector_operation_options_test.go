@@ -147,7 +147,7 @@ Review.
 	var mcp map[string]any
 	require.NoError(t, json.Unmarshal([]byte(mcpConfig), &mcp))
 	var lines []string
-	c.addHandlerManagerConfigEnvVar(&lines, data)
+	c.standaloneSteps().addHandlerManagerConfigEnvVar(&lines, data)
 	_, quoted, ok := strings.Cut(strings.TrimSpace(strings.Join(lines, "")), "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG: ")
 	require.True(t, ok)
 	handlerJSON, err := strconv.Unquote(strings.TrimSpace(quoted))

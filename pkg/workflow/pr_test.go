@@ -482,7 +482,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 					assert.Equal(t, 1, strings.Count(steps, restoreStepName))
 					restoreStep := extractWorkflowStepByName(t, steps, restoreStepName)
 					assert.Equal(t, tt.afterPRCheckout, strings.Contains(restoreStep, "if: steps.checkout-pr.outputs.checked_out == 'true'"))
-					folders, files := resolveAgentManifestPaths(compiler.engineRegistry, tt.data)
+					folders, files := resolveAgentManifestPaths(compiler.engines.engineRegistry, tt.data)
 					assert.Contains(t, restoreStep, `GH_AW_AGENT_FOLDERS: "`+strings.Join(folders, " ")+`"`)
 					assert.Contains(t, restoreStep, `GH_AW_AGENT_FILES: "`+strings.Join(files, " ")+`"`)
 					assert.Less(t, restore, strings.Index(steps, "Prepare extensions"))
@@ -500,7 +500,7 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	engine := NewClaudeEngine()
 	engine.id = "dynamic-manifest-test"
 	compiler := newJobBuilderCompiler()
-	require.NoError(t, compiler.engineRegistry.Register(engine))
+	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}

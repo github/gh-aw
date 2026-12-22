@@ -491,7 +491,7 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			if tt.mode != "" {
-				compiler.actionMode = tt.mode
+				compiler.settings.actionMode = tt.mode
 			}
 			job, err := compiler.buildDetectionJob(dataForTest(tt.arc), activationResult{hasActivation: true})
 			require.NoError(t, err)

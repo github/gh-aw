@@ -114,9 +114,11 @@ func (out *deferredWorkflowOutput) emitPinWarning(key, message string) {
 // Keep diagnostics in order relative to release warnings, whose attribution,
 // diagnostic and count are decided together on the parent.
 func (c *operation) recordDiagnostic(d CompilerDiagnostic) {
-	if c.worker != nil {
-		c.worker.enqueue(func(parent *Compiler) {
-			parent.recordDiagnostic(d)
+	if c.report.Defer != nil {
+		c.report.Defer(func(parent *diagnostics.Reporter) error {
+			report := parent.Totals()
+			report.Diagnostics = append(report.Diagnostics, d)
+			return nil
 		})
 		return
 	}

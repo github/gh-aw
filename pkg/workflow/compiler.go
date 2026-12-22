@@ -119,20 +119,31 @@ func (c *Compiler) beginCompilation(workflowData *WorkflowData, file fileInputs)
 	if c.ghesArtifactCompat {
 		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
 	}
-	settings := operation{
-		buildSettings: c.bindBuildSettings(workflowData, file), compilerServices: c.compilerServices,
-		ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
-		stringInput: c.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual()),
-		report:      c.report, pinWarning: c.pinWarning, importCache: c.getSharedImportCache().WithContext(file.ctx),
-	}
-	c.activeImports = settings.importCache
-	pins := &pinEvidence{}
-	return &compilation{settings: settings, engines: engines, worker: c.worker, allowedDomainsCache: make(map[string]allowedDomain), refs: settings.newActionReferences(pins), compileState: compileState{
-		sandboxedSteps: sandboxedStepExpansion{count: workflowData.SandboxedAgentStepCount},
-		cache:          &buildCache{}, pins: pins,
+	settings := c.bindBuildSettings(workflowData, file)
+	c.ensureEngineReleaseCache()
+	build := c.newBuild(file, settings, engines)
+	build.settings.stringInput = c.stringInput || (workflowData.Document.Source != nil && workflowData.Document.Source.IsVirtual())
+	build.settings.importCache = c.getSharedImportCache().WithContext(file.ctx)
+	c.activeImports = build.settings.importCache
+	build.refs = build.settings.newActionReferences(build.compileState.pins)
+	build.compileState.sandboxedSteps.count = workflowData.SandboxedAgentStepCount
+	build.compileState.cache = &buildCache{}
+	build.compileState.features.adaptive = c.bindAdaptiveRouting(workflowData)
+	return build, nil
+}
 
-		features: featureBindings{adaptive: c.bindAdaptiveRouting(workflowData)},
-	}}, nil
+func (c *Compiler) newBuild(file fileInputs, settings buildSettings, engines engineBinding) *compilation {
+	c.report.Totals()
+	return &compilation{
+		settings: operation{
+			buildSettings: settings, compilerServices: c.compilerServices,
+			ctx: file.ctx, markdownPath: file.path, workflowIdentifier: file.identifier, repositorySlug: file.repositorySlug,
+			report: c.report, pinWarning: c.pinWarning, stringInput: c.stringInput, importCache: c.importCache,
+		},
+		engines: engines, worker: c.worker,
+		allowedDomainsCache: make(map[string]allowedDomain),
+		compileState:        compileState{pins: &pinEvidence{}},
+	}
 }
 
 // Include observations go to the worker's recorder. Direct reads also count
@@ -141,9 +152,6 @@ func (c *Compiler) acceptCompilation(build *compilation) {
 	c.activeImports = nil
 	c.workflowReads = build.settings.workflowReads
 	c.collectWorkflowReads()
-	if c.engineReleaseCache == nil {
-		c.engineReleaseCache = build.settings.engineReleaseCache
-	}
 }
 
 func (p *pinEvidence) recordActionResolutionFailure(failure pinFailure) {
@@ -187,7 +195,7 @@ func (c *compilation) buildCompileResult(data *WorkflowData) *CompileResult {
 	}
 }
 
-func (c *Compiler) configureGHESCompatibility() {
+func (c *operation) configureGHESCompatibility() {
 	if c.ghesCompatConfigured {
 		return
 	}
@@ -228,7 +236,7 @@ func (c *compilation) validateWorkflowData(engines engineBinding, workflowData *
 	if err := validateReservedWorkflowInputs(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	queue, err := c.PrepareWorkQueuePolicy(workflowData, markdownPath)
+	queue, err := c.prepareWorkQueuePolicy(workflowData, markdownPath)
 	if err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -554,7 +562,7 @@ func (c *operation) writeWorkflowOutput(output workflowOutput, lockFile, yamlCon
 		return err
 	}
 	size, err := output.writeLock(lockFile, yamlContent, markdownPath)
-	if err != nil || c.worker != nil {
+	if _, deferred := output.(*deferredWorkflowOutput); err != nil || deferred {
 		return err
 	}
 	if c.noEmit {

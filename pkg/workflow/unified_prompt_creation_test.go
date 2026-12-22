@@ -138,7 +138,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 
 	var creation strings.Builder
 	mappings := compiler.generateUnifiedPromptCreationStep(&creation, []PromptSection{section}, nil, nil, data)
-	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &creation, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engines, &creation, mappings, data, false)
 
 	var workflow struct {
 		Jobs map[string]struct {
@@ -170,7 +170,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T
 	require.Len(t, mappings, 1)
 	assert.True(t, mappings[0].IsLiteral)
 	assert.Equal(t, literal, mappings[0].environmentValue())
-	compiler.generateInterpolationAndTemplateStep(compiler.engineBinding, &creation, mappings, data, false)
+	compiler.generateInterpolationAndTemplateStep(compiler.engines, &creation, mappings, data, false)
 
 	var workflow struct {
 		Jobs map[string]struct {

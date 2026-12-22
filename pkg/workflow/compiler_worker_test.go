@@ -24,7 +24,6 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
 )
@@ -245,9 +244,9 @@ Save the report to /tmp/report.txt.
 	}
 	compile := func(c *Compiler, path string) error {
 		c.SetWorkflowIdentifier(path)
-		c.recordLowSeverityWarning(path, "before")
-		c.warnEngineReleaseCooldown(engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
-		c.recordLowSeverityWarning(path, "after")
+		c.standaloneSteps().recordLowSeverityWarning(path, "before")
+		c.standaloneSteps().warnEngineReleaseCooldown(engineReleaseTarget{id: "test", version: "1.0", endpoint: "example"}, path, errors.New("offline"))
+		c.standaloneSteps().recordLowSeverityWarning(path, "after")
 		c.emitTipOnce(path, "shared tip")
 		c.addScheduleWarning(path)
 		c.report.FeatureUsage["example"]++
@@ -553,9 +552,9 @@ func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
 	defer parent.FinishWorkerBatch()
 	first, second := parent.CloneForWorker(), parent.CloneForWorker()
 	before := testutil.CaptureStderr(t, func() {
-		parent.CloneForWorker().actionAdvisoryIndex("steps:\n  - uses: example/discarded@v1.0.0\n")
-		second.actionAdvisoryIndex("steps:\n  - uses: example/second@v1.0.0\n")
-		first.actionAdvisoryIndex("steps:\n  - uses: example/first@v1.0.0\n")
+		parent.CloneForWorker().standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/discarded@v1.0.0\n")
+		second.standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/second@v1.0.0\n")
+		first.standaloneSteps().actionAdvisoryIndex("steps:\n  - uses: example/first@v1.0.0\n")
 	})
 	require.Empty(t, before)
 	got := testutil.CaptureStderr(t, func() {
@@ -895,8 +894,8 @@ func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
 				},
 			}
 			w.repositoryPins.containers = map[string]string{source: target}
-			require.NoError(t, w.validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
-			require.NoError(t, w.validateWIFEngineAuth(w.engineBinding, data))
+			require.NoError(t, w.standaloneSteps().validateBYOKProviderHostAllowlist(w.engineBinding, data, "test.md"))
+			require.NoError(t, w.standaloneSteps().validateWIFEngineAuth(w.engineBinding, data))
 			job, err := w.standaloneSteps().buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -955,8 +954,8 @@ esac`)
 		original := os.Stderr
 		os.Stderr = slave
 		defer func() { os.Stderr = original }()
-		require.True(t, c.repositoryOwnerIsIndividualUser())
-		require.True(t, c.computeIsPublicRepo())
+		require.True(t, c.standaloneSteps().repositoryOwnerIsIndividualUser())
+		require.True(t, c.standaloneSteps().computeIsPublicRepo())
 		_, err = slave.WriteString("\n")
 		require.NoError(t, err)
 		line, err := bufio.NewReader(master).ReadString('\n')
@@ -974,7 +973,7 @@ esac`)
 	})
 	parent.PrepareWorkerBatch()
 	defer parent.FinishWorkerBatch()
-	_, err := parent.CloneForWorker().runMetadataGH("Fetch metadata", "api", "/repos/missing/repo")
+	_, err := parent.CloneForWorker().standaloneSteps().runMetadataGH("Fetch metadata", "api", "/repos/missing/repo")
 	require.ErrorContains(t, err, "metadata unavailable")
 	require.ErrorIs(t, reported, err)
 }

@@ -139,7 +139,7 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 						expectedGitHub = cliProxyWithSafeOutputsPromptFile
 					}
 				}
-				sections := NewCompiler().collectPromptSections(data)
+				sections := NewCompiler().standaloneSteps().collectPromptSections(data)
 				var files []string
 				var composed strings.Builder
 				for _, section := range sections {
@@ -229,7 +229,7 @@ func TestPromptToolGuidanceRequiresEnabledTools(t *testing.T) {
 				SafeOutputs: tc.safeOutputs,
 			}
 			var files []string
-			for _, section := range NewCompiler().collectPromptSections(data) {
+			for _, section := range NewCompiler().standaloneSteps().collectPromptSections(data) {
 				if section.IsFile {
 					files = append(files, section.Content)
 				}
@@ -388,7 +388,7 @@ func TestComposedPromptSafeOutputsGuidanceStaysTransportNeutral(t *testing.T) {
 		},
 	}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 	require.NotEmpty(t, sections, "should collect prompt sections")
 
 	wd, err := os.Getwd()
@@ -454,7 +454,7 @@ func TestComposedPromptForNonMCPEngineStatesCLIIsOnlyTransport(t *testing.T) {
 		},
 	}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 	require.NotEmpty(t, sections, "should collect prompt sections")
 
 	wd, err := os.Getwd()
@@ -504,7 +504,7 @@ func TestComposedPromptForCompilerRegisteredNonMCPEngineStatesCLIIsOnlyTransport
 		},
 	}
 
-	sections := compiler.collectPromptSections(data)
+	sections := compiler.standaloneSteps().collectPromptSections(data)
 	require.NotEmpty(t, sections, "should collect prompt sections")
 
 	wd, err := os.Getwd()

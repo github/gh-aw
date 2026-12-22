@@ -349,7 +349,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("no known actions - only git credentials script, no env block", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(nil)
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(nil)
 		require.NotNil(t, steps, "expected non-nil steps")
 
 		content := strings.Join(steps, "")
@@ -362,7 +362,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("empty map - same as nil", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{})
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{})
 		require.NotNil(t, steps, "expected non-nil steps")
 
 		content := strings.Join(steps, "")
@@ -371,7 +371,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("generates merged step for single known action", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_AWS": {},
 		})
 		require.NotNil(t, steps, "expected non-nil steps")
@@ -387,7 +387,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("generates merged step for multiple known actions", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_GCP":    {},
 			"GH_AW_CLEAN_DOCKER": {},
 		})
@@ -400,7 +400,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("env vars are in deterministic order", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_SSH":    {},
 			"GH_AW_CLEAN_GCP":    {},
 			"GH_AW_CLEAN_DOCKER": {},
@@ -424,7 +424,7 @@ func TestGenerateCredentialsCleanerStep(t *testing.T) {
 	})
 
 	t.Run("proper YAML indentation for job step level", func(t *testing.T) {
-		steps := compiler.generateCredentialsCleanerStep(map[string]struct{}{
+		steps := compiler.standaloneSteps().generateCredentialsCleanerStep(map[string]struct{}{
 			"GH_AW_CLEAN_GCP": {},
 		})
 		require.NotNil(t, steps, "expected non-nil steps")

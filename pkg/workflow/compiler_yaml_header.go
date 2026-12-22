@@ -78,7 +78,7 @@ func (c *compilation) headerInputs(data *WorkflowData) headerInputs {
 		compilerBuild: c.settings.compilerBuild, engineBinding: c.engines,
 		skipHeader: c.settings.skipHeader, noLogo: c.settings.noLogo,
 		strict: c.settings.workflowStrict(data), dryRun: c.settings.dryRun, useSamples: c.settings.effectiveUseSamples(data),
-		hasActionTag: c.GetActionTag() != "",
+		hasActionTag: c.settings.actionTag != "",
 	}
 }
 

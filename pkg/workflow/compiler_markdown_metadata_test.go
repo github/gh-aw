@@ -156,7 +156,7 @@ func TestCompilerEmbedsPiRuntimeImportSkillDescription(t *testing.T) {
 	const description = "description: Reviews a runtime import."
 	require.NoError(t, os.WriteFile(filepath.Join(workflows, "fragment.md"), []byte("## skill: `review`\n---\n"+description+"\n---\nReview.\n"), 0o600))
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
+	compiler.settings.markdownPath = filepath.Join(workflows, "workflow.md")
 	_, catalog := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{
 		Engine:   &EngineConfig{ID: "pi"},
 		Document: WorkflowDocument{RawMarkdown: "{{#runtime-import fragment.md}}\n"},
@@ -186,7 +186,7 @@ jobs:
 	generated, _, env := compileActivationMetadataWorkflow(t, content.String())
 	require.Contains(t, generated, "echo authored")
 	require.Contains(t, generated, "      - name: Write activation metadata chunk 1\n        shell: bash\n        run: |\n          printf ")
-	require.NoError(t, NewCompiler().validateExpressionSizes(generated))
+	require.NoError(t, NewCompiler().standaloneSteps().validateExpressionSizes(generated))
 	require.NotContains(t, env, "GH_AW_INFO_MARKDOWN_METADATA")
 	require.Equal(t, "${{ runner.temp }}/gh-aw-markdown-metadata.json", env["GH_AW_INFO_MARKDOWN_METADATA_FILE"])
 	payload := executeActivationMetadataChunks(t, generated, t.TempDir())
@@ -309,7 +309,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 	data, err := compiler.ParseWorkflowString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\nReview.\n", path)
 	require.NoError(t, err)
 	run := compiler.testBuild(t, data, compiler.inputsFor(path))
-	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engineBinding, path})
+	doc, err := run.prepareWorkflowYAML(data, jobInputs{run.engines, path})
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(file, []byte("---\nmodel: replacement\n---\nReview.\n"), 0o600))
@@ -321,7 +321,7 @@ func TestCompilerMarkdownMetadataStaysWithPreparedDocument(t *testing.T) {
 
 func TestCompilerMarkdownMetadataWithoutActivation(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = filepath.Join(t.TempDir(), "workflow.md")
+	compiler.settings.markdownPath = filepath.Join(t.TempDir(), "workflow.md")
 	const agent = "## agent: reader\n---\nmodel: small\n---\nRead.\n"
 	_, workflow := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{
 		Document: WorkflowDocument{RawMarkdown: agent},
@@ -349,7 +349,7 @@ func TestCompilerMarkdownMetadataReusesCatalogWithoutMutation(t *testing.T) {
 	compiler := NewCompiler()
 	var header strings.Builder
 	header.WriteString("# gh-aw-metadata: {\"agent_model\":\"small\"}\n")
-	require.NoError(t, compiler.generateManifestHeader(&header, data, headerInventory{markdown: catalog}))
+	require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&header, data, headerInventory{markdown: catalog}))
 	require.Contains(t, header.String(), `"metadata_refs"`)
 	require.Equal(t, []lockmanifest.MarkdownMetadataRecord{record}, catalog.Records, "manifest references must not leak into activation metadata")
 }
@@ -520,7 +520,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".github"), 0o755))
 	c := newJobBuilderCompiler()
-	c.markdownPath = filepath.Join(root, ".github", "workflows", "main.md")
+	c.settings.markdownPath = filepath.Join(root, ".github", "workflows", "main.md")
 	data := &WorkflowData{
 		DisplayName: "metadata",
 		WorkflowID:  "metadata",

@@ -169,7 +169,7 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 
 func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: true}))
-	compiler.configureGHESCompatibility()
+	compiler.settings.configureGHESCompatibility()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -318,7 +318,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 
 func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler := withTestJobs(NewFileCompiler(CompilerOptions{GHESCompat: true}))
-	compiler.configureGHESCompatibility()
+	compiler.settings.configureGHESCompatibility()
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",

@@ -11,7 +11,7 @@ import (
 
 func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = "/tmp/workflow-a.md"
+	compiler.settings.markdownPath = "/tmp/workflow-a.md"
 
 	data := &WorkflowData{
 		Document: WorkflowDocument{FrontmatterHash: "hash-1"},
@@ -38,7 +38,7 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	require.Equal(t, "hash-2", compiler.allowedDomainsCache["/tmp/workflow-a.md"].frontmatterHash)
 	require.Equal(t, second, compiler.allowedDomainsCache["/tmp/workflow-a.md"].domains)
 
-	compiler.markdownPath = "/tmp/workflow-b.md"
+	compiler.settings.markdownPath = "/tmp/workflow-b.md"
 	data3 := &WorkflowData{
 		Document: WorkflowDocument{FrontmatterHash: "hash-2"},
 		Engine:   &EngineConfig{ID: "copilot"},
