@@ -1,4 +1,11 @@
-## Workflow Health note — 2026-12-21 (WH run 50728497741)
+## Workflow Health note — 2026-12-22 (WH run 50972373219)
+- WH 2026-12-22 (24h window 2026-12-21T02:44Z–2026-12-22T02:44Z, per-workflow coverage complete): Healthy 59, Warning 7, Critical 26, Low-sample 174, Inactive 94, Command gating (expected) 23. Measured 383. Trends unavailable (partial daily snapshots, not comparable).
+- Root cause verified (local reproduction, logs 403): CI `make test-guidance` fails on `ECANCELED`. #91461 (9f3abb3) added the emitter and test without a `debug-playbook.md` row. P1 queued. AP: cite that issue, do not re-file.
+- Stale closure correction: #90719 and #90720 were closed NOT_PLANNED on 2026-12-21, but their workflows still fail. Re-triage requested in the WH dashboard. Do not treat them as fixed.
+- Triage queued (P1): security-review 0/3 (conclusion step), scooby-doo-dispatcher 1/24, and systemic daily setup/gate failures across six workflows. Root causes unverified.
+
+## Workflow Health note — 2026-12-21 (WH run 50728497741), superseded for #90719
+- Correction (12-22): #90719 is CLOSED NOT_PLANNED as of 2026-12-21. Do not cite it as OPEN.
 - WH 2026-12-21 (metrics 2026-12-21T02:42Z, window 2026-12-20T02:42Z–2026-12-21T02:42Z, 0.61h, partial, API fallback): tiers not assigned because coverage is incomplete. Trends unavailable. Non-comparable to 12-20.
 - New untracked P1: CI red on main (29 of the last 30 CI runs failed, none succeeded since 2026-12-20T20:12Z). The release-alignment job has no tracker. The spec-pin job is tracked by #90930 (open). AP: do not re-file; cite the 2026-12-21 WH tracker "[workflow-health] P1: CI red on main since 2026-12-20".
 - Correction: #90006 and #90008 are still CLOSED not_planned (verified 2026-12-21). Cite #90719, not those two.

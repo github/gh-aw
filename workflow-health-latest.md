@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-21 (metrics snapshot 2026-12-21T02:42:48Z)
+# Workflow Health Manager — 2026-12-22 (metrics snapshot 2026-12-22T02:56:33Z)
+
+- Run 50972373219 (actor pelikhan). Window 2026-12-21T02:44:21Z–2026-12-22T02:44:21Z (24h). Top-level `collection_status: partial`, but all 383 per-workflow records report coverage complete. Run logs HTTP 403 (DIFC). Compile status unavailable (`compile-validate.txt` is install-only).
+- Inventory 383 executable, 383 lock files. Totals: 3,928 runs, 1,754 executed (1,445 successful, 309 failed), 2,085 skipped, 89 action-required.
+- Tiers (sum 383): Healthy 59, Warning 7, Critical 26, Low-sample 174, Inactive 94, Command gating (expected) 23. Command/mention workflows with zero activated runs are command gating, not Inactive.
+- Trends: 7-day and 30-day rates unavailable. Daily snapshots from 2026-12-09 are partial, with cohort sizes 377 to 402. Not comparable to 12-21.
+- Root causes verified: CI `make test-guidance` fails on `ECANCELED`. `work_queue_git_store.cjs` emits it, and #91461 (9f3abb3) added the test without a `debug-playbook.md` row. Reproduced locally (104 tests in `agentic-workflows/tests`, 1 failure). Queued as P1 issue.
+- Queued P1 issues: CI red on main (ECANCELED), security-review 0/3 in conclusion, scooby-doo-dispatcher 1/24, systemic daily setup/gate failures (six workflows). Dashboard queued.
+- Stale closures: #90719 and #90720 were closed NOT_PLANNED on 2026-12-21 while their workflows still fail. Re-triage requested in the dashboard. Status comments could not be posted: `add_comment` is limited to the triggering target in this workflow.
+- #90006 and #90008 remain CLOSED NOT_PLANNED (2026-12-19).
+- Unverified: `daily-workflow-security-model` tracker status. Daily setup-failure cause is unverified.
+
+## Run 2026-12-21 (superseded)
 
 - Run 50728497741 (actor pelikhan). Metrics window 2026-12-20T02:42:48Z–2026-12-21T02:42:48Z (coverage 0.61h, `coverage_complete: false`, `collection_status: partial`, API fallback). Run logs HTTP 403. Compile status unavailable (`compile-validate.txt` is install-only).
 - Inventory: 383 executable `.md`, 383 lock files, 0 missing. Metrics has 402 records, all `coverage: partial` (one page of runs each). Tiers not assigned: zero counts mean not observed, not inactive. Trends unavailable (partial daily snapshots, cohort and window differ from 12-20).
