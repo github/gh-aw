@@ -1,10 +1,10 @@
 package workflow
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"regexp"
 	"strings"
 
@@ -148,6 +148,7 @@ func getActionPin(repo string) string {
 }
 
 type actionReferences struct {
+	generated               actionrefs.References
 	actions, prefixes       map[string]string
 	actionMode              ActionMode
 	strict, allowRefs, ghes bool
@@ -179,12 +180,6 @@ func (p actionReferences) effectiveCache() *actioncache.ActionCache {
 		return p.cache
 	}
 	return p.resolver.Cache()
-}
-
-func (p actionReferences) requireBound() {
-	if p.ctx == nil || p.cache == nil || p.resolver == nil {
-		panic("BUG: action references were not bound to a build")
-	}
 }
 
 func (pins actionReferences) context() *actionpins.PinContext {
@@ -256,22 +251,7 @@ func (p actionPinServices) pinContext(input engineInput) *actionpins.PinContext 
 // workflow settings, and records cached pins as used so pruning keeps them.
 func (c *compilerInputs) getActionPin(repo string) string {
 	c.ensureSharedActionCacheAndResolver()
-	return c.newActionReferences(nil).strictPin(repo)
-}
-
-func (p actionReferences) strictPin(repo string) string {
-	p.requireBound()
-	// The resolver would look up a bundled branch, such as main, on GitHub.
-	if bundled, ok := getLatestActionPinByRepo(repo); ok && semverutil.ParseVersion(bundled.Version) == nil {
-		if _, cached := p.cache.GeneratedSHA(repo, bundled.Version); !cached {
-			return actionpins.FormatPinnedActionReference(repo, bundled.SHA, bundled.Version)
-		}
-	}
-	// Strict pinning makes an unusable cached version fall back to the bundled one.
-	pinCtx := &actionpins.PinContext{
-		Ctx: p.ctx, GHES: p.ghes, StrictMode: true, EnforcePinned: true, Resolver: p.resolver,
-	}
-	return resolveCachedActionPin(repo, pinCtx, p.cache)
+	return c.newActionReferences(nil).generated.StrictPin(repo)
 }
 
 // mapPinnedUsesInYAML covers standalone generators which build action steps
@@ -399,27 +379,14 @@ func getCachedActionPinFromResolver(repo string, resolver SHAResolver) string {
 		}
 		return actionpins.ResolveLatestActionPin(repo, &actionpins.PinContext{Resolver: resolver})
 	}
-	bundled, ok := getLatestActionPinByRepo(repo)
-	if !ok {
+	ref, err := actionrefs.SnapshotPin(repo, shared)
+	if err != nil && validator != nil && validator.err == nil {
+		validator.err = err
+	}
+	if ref == "" {
 		return getActionPin(repo)
 	}
-	cache := shared.Cache()
-	version := bundled.Version
-	if entry, newer := newerCachedAction(repo, version, cache); newer {
-		version = entry.Version
-	}
-	sha, cached := cache.GeneratedSHA(repo, version)
-	if !cached {
-		return getActionPin(repo)
-	}
-	if !gitutil.IsValidFullSHA(sha) {
-		if validator != nil && validator.err == nil {
-			validator.err = fmt.Errorf("maintenance action %s: invalid action pin for %s", repo, version)
-		}
-		return getActionPin(repo)
-	}
-	shared.MarkCacheKeyAsUsed(formatActionCacheKey(repo, version))
-	return actionpins.FormatPinnedActionReference(repo, sha, version)
+	return ref
 }
 
 // --------------------------------------------------------------------------
@@ -519,8 +486,7 @@ func (c *compilation) getActionPinWithData(actionRepo, version string, data *Wor
 
 func (c *compilation) getGeneratedActionPin(actionRepo, version string, sourceVersions map[string]string) (string, error) {
 	refs := c.references()
-	refs.requireBound()
-	ctx := refs.context()
+	ctx := refs.generated.Context()
 	ctx.Mappings = refs.actions
 	ctx.SourceVersions = sourceVersions
 	return resolveVersion(actionRepo, version, ctx, true, refs)
@@ -562,12 +528,7 @@ func getCachedActionPin(repo string, input engineInput) string {
 }
 
 func (c *compilation) getCachedActionPin(repo string) string {
-	return c.references().cachedPin(repo)
-}
-
-func (p actionReferences) cachedPin(repo string) string {
-	p.requireBound()
-	return resolveCachedActionPin(repo, p.context(), p.cache)
+	return c.references().generated.Pin(repo)
 }
 
 // getCachedActionPinWithPins returns the pinned action reference for a given repository,
@@ -578,50 +539,7 @@ func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinSe
 		return getActionPin(repo)
 	}
 	ctx.Mappings, ctx.PrefixMappings = nil, nil
-	return resolveCachedActionPin(repo, ctx, pins.effectiveCache())
-}
-
-func newerCachedAction(repo, version string, cache *actioncache.ActionCache) (actioncache.ActionCacheEntry, bool) {
-	bundled := semverutil.ParseVersion(version)
-	_, entry, found := cache.FindNewestEntryForRepo(repo)
-	cached := semverutil.ParseVersion(entry.Version)
-	return entry, found && bundled != nil && cached != nil && cached.IsNewer(bundled)
-}
-
-// resolveCachedActionPin picks the newest cached version when it is newer than the
-// bundled one, otherwise the bundled version, and takes its commit from the cache
-// first. The result is labeled with the picked version even when another bundled
-// version has the same commit, because repository mappings are looked up by label.
-func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *actioncache.ActionCache) string {
-	bundled, ok := getLatestActionPinByRepo(repo)
-	if !ok || pinCtx == nil || pinCtx.Resolver == nil || cache == nil {
-		actionPinsLog.Printf("No action cache or bundled version for %s; resolving the latest action pin", repo)
-		return actionpins.ResolveLatestActionPin(repo, pinCtx)
-	}
-	if pinCtx.GHES {
-		if ref, ok := actionpins.ResolveGHESActionPin(repo); ok {
-			return ref
-		}
-	}
-	if resolver, ok := cache.FrozenPinResolver(pinCtx.Resolver); ok {
-		frozen := *pinCtx
-		frozen.Resolver = resolver
-		pinCtx = &frozen
-	}
-
-	if entry, newer := newerCachedAction(repo, bundled.Version, cache); newer {
-		ref, err := actionpins.ResolveActionPin(repo, entry.Version, pinCtx)
-		if err == nil && ref != "" && actioncache.ExtractSHAFromPinnedRef(ref) == entry.SHA {
-			actionPinsLog.Printf("Using newer cached action version for %s: cache=%s bundled=%s", repo, entry.Version, bundled.Version)
-			return actionpins.FormatPinnedActionReference(repo, entry.SHA, entry.Version)
-		}
-		actionPinsLog.Printf("Failed to resolve cached action version for %s@%s; using bundled version: %v", repo, entry.Version, err)
-	}
-
-	ref := actionpins.ResolveLatestActionPin(repo, pinCtx)
-	// The cache file is not validated on load, so ignore a malformed commit.
-	sha := cmp.Or(actioncache.ExtractSHAFromPinnedRef(ref), bundled.SHA)
-	return actionpins.FormatPinnedActionReference(repo, sha, bundled.Version)
+	return actionrefs.Resolve(repo, ctx, pins.effectiveCache())
 }
 
 // --------------------------------------------------------------------------

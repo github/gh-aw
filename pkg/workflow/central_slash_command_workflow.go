@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,8 +102,8 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 		mergedEvents,
 		resolveCentralSlashRunsOn(workflowDataList),
 		setupActionRef,
-		resolveCachedActionPin("actions/checkout", pinContext, cache),
-		resolveCachedActionPin("actions/github-script", pinContext, cache),
+		actionrefs.Resolve("actions/checkout", pinContext, cache),
+		actionrefs.Resolve("actions/github-script", pinContext, cache),
 		helpCommands,
 		helpCommandEnabled,
 		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),

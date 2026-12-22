@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"os"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -254,6 +255,7 @@ func (c *compilerInputs) newActionReferences(evidence *pinEvidence) actionRefere
 		refs.recordGeneratedRef = evidence.recordGeneratedActionRef
 		refs.recordResolutionFailure = evidence.recordActionResolutionFailure
 	}
+	refs.generated = actionrefs.New(*refs.context(), refs.cache)
 	return refs
 }
 
@@ -270,7 +272,7 @@ func (c *compilation) references() actionReferences {
 }
 
 func (c *compilation) getActionPin(repo string) string {
-	return c.references().strictPin(repo)
+	return c.references().generated.StrictPin(repo)
 }
 
 func (c *compilerInputs) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
