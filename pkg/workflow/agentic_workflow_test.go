@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,6 +49,9 @@ func TestAgenticWorkflowsActionModeOverride(t *testing.T) {
 	c.gitRoot = t.TempDir()
 	c.actionMode = ActionModeRelease
 	data := workflowDataWithAgenticWorkflows()
+	data.Permissions = permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead})
+	data.Engine = &EngineConfig{ID: "copilot"}
+	data.Prompt.MarkdownContent = "Review the repository."
 	data.WorkflowPolicy.Features = map[string]any{"action-mode": "dev"}
 	build := c.testBuild(t, data, c.inputsFor("workflow.md"))
 	require.NoError(t, build.validateWorkflowData(build.engineBinding, data, "workflow.md"))
