@@ -615,6 +615,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	node --test scripts/release-workflows.test.cjs
 	node --test scripts/maintenance-workflows.test.cjs
 	node --test scripts/branch-gc-observations.test.cjs
+	node --test scripts/aw-failure-recovery.test.cjs
 	node --test scripts/auditor-workflow.test.cjs
 	bash scripts/extract-workflow-frontmatter-keys_test.sh
 	bash scripts/check-stale-lock-files_test.sh
@@ -1666,7 +1667,7 @@ help:
 	@echo "  test-impacted-js - Run impacted JavaScript unit tests, statistically prioritized within JS_IMPACTED_TEST_MAX_SECONDS (120)"
 	@echo "  test-impacted-go - Run impacted Go unit tests for current branch changes"
 	@echo "  test-impacted    - Run impacted JavaScript and Go unit tests for current branch changes"
-	@echo "  test-scripts     - Run Bash script tests (check-stale-lock-files, check-workflow-drift)"
+	@echo "  test-scripts     - Run Node and Bash script tests"
 	@echo "  check-npm-1es    - Verify locked npm package tarballs are available in the 1ES feed"
 	@echo "  test-all         - Run all tests (Go, JavaScript, wasm golden, shell scripts, and guidance contracts)"
 	@echo "  test-guidance    - Run agentic-workflows documentation contract tests"

@@ -633,3 +633,144 @@ permissions:
 ```
 
 Cross-run JSON can be large — extract only the slices your model needs.
+
+## Opt-in failed-job evidence recovery
+
+The standalone `aw_failure_recovery.cjs` script provides a read-only recovery
+path for failed npm-install jobs associated with `.github/workflows/*.lock.yml`.
+It does not change the scheduled investigator, create or update issues, or
+dispatch workflows. It is scoped to `github.com` and requires an authorized
+`GH_TOKEN` or `GITHUB_TOKEN` with read access to Actions and issues.
+
+The script reads the investigator's real prefetch file at
+`/tmp/gh-aw/agent/failure-investigator/prefetch.json`. That file uses the
+`repository`, `failed_run_ids`, `failures`, and `existing_tracking_issues`
+fields. A failure entry contains `run_id`, `workflow_path`, `conclusion`,
+`failed_steps`, and `truncated_error_logs`; each log entry has `job_id`,
+`job_name`, `line_count`, `tail_lines`, and `capture_likely_missed_fault`.
+The recovery script ignores `existing_tracking_issues`.
+
+The `review` command checks the selected prefetch entry against a fresh run
+read, the explicit current attempt's complete jobs listing, and
+`gh run view --attempt N --job ID --log`. The 50-line capture must be an exact
+match and `capture_likely_missed_fault` must be `false`; an otherwise
+recognizable code does not repair an unreliable prefetch. The selected code
+must occur in the failed npm step's `gh run view` job-and-step prefix.
+Conflicting supported codes anywhere in the job, or multiple codes in the
+captured window, return `incomplete`.
+
+```bash
+node .github/scripts/aw_failure_recovery.cjs review \
+  --repo OWNER/REPO --run RUN_ID --attempt ATTEMPT --job JOB_ID \
+  --prefetch /tmp/gh-aw/agent/failure-investigator/prefetch.json
+
+node .github/scripts/aw_failure_recovery.cjs reread \
+  --repo OWNER/REPO --run RUN_ID --attempt ATTEMPT --job JOB_ID
+```
+
+`reread` does not need the prefetch file, but still verifies the live run,
+attempt-scoped job, failed npm step, and bounded step-prefixed log before
+deciding. Both commands return JSON with `decision: tracked`, `new`, or
+`incomplete`. `tracked` includes one issue number; `new` means only that no
+matching issue was established and never creates an issue.
+
+### Private handoff format
+
+Use `capture` before the prefetch or job log may disappear. It signs only after
+the fresh attempt-specific GitHub reads and full log window exactly verify the
+prefetch observation. The record is canonical version-1 JSON with exactly
+these fields: `version`, `repository`, `tracking_destination`,
+`workflow_path`, `source_run_id`, `source_attempt`, `job_id`, `step`, and
+`error_code`. The detached HMAC-SHA256 signature is stored separately. Raw
+logs, issue numbers, conclusions, inventory, credentials, and model reasoning
+are not retained.
+
+```bash
+install -d -m 700 "$HOME/.local/share/aw-failure-recovery"
+export AW_RECOVERY_HMAC_KEY="$(openssl rand -base64 32)"
+node .github/scripts/aw_failure_recovery.cjs capture \
+  --repo OWNER/REPO --run RUN_ID --attempt ATTEMPT --job JOB_ID \
+  --prefetch /tmp/gh-aw/agent/failure-investigator/prefetch.json \
+  --record "$HOME/.local/share/aw-failure-recovery/evidence.json" \
+  --signature "$HOME/.local/share/aw-failure-recovery/evidence.sig"
+```
+
+Provision the same 32-byte key privately to the resume process; do not put it
+in the repository, handoff files, command arguments, or logs. Keep the handoff
+directory at mode `0700` and files at `0600`. Resume requires repository, run,
+attempt, and job to be supplied explicitly; the authenticated record is data,
+not authorization. The script rechecks the current run attempt, workflow,
+attempt-specific job, and failed npm step. If the log still exists, it must
+agree with the record. Only a confirmed `404` or `410` log response permits
+the authenticated capture to stand in for the missing log.
+
+```bash
+node .github/scripts/aw_failure_recovery.cjs resume \
+  --repo OWNER/REPO --run RUN_ID --attempt ATTEMPT --job JOB_ID \
+  --record "$HOME/.local/share/aw-failure-recovery/evidence.json" \
+  --signature "$HOME/.local/share/aw-failure-recovery/evidence.sig"
+rm "$HOME/.local/share/aw-failure-recovery/evidence.json" \
+   "$HOME/.local/share/aw-failure-recovery/evidence.sig"
+```
+
+### Tracker decisions and offline example
+
+Every decision reads the complete open `agentic-workflows` label inventory
+from the GitHub REST issues endpoint, excludes pull requests, follows pages
+until exhaustion, and repeats the full enumeration. Missing labels, malformed
+or closed states, page errors, unstable results, a pagination cap, or an
+inventory taking over five minutes returns `incomplete`. The inventory includes
+trackers from other workflows. Standalone
+`<!-- gh-aw-tracker-id: ... -->` and combined
+`<!-- gh-aw-agentic-workflow: ..., gh-aw-tracker-id: ..., ... -->` comments are
+ignored for affected-workflow matching: these markers can identify the
+investigator rather than the workflow that failed. The script does not use
+GitHub search, the prefetch's tracker snapshot, or a supplied inventory.
+
+An issue is an exact match when one three-column table row scopes the
+workflow path, npm step, and error code in that order. For example, a row that names
+`.github/workflows/npm-ci.lock.yml`, `Install dependencies` (`npm ci`), and
+`ETIMEDOUT` is a match. The explicit `AW recovery signature` form is also
+supported:
+
+```text
+AW recovery signature:
+Workflow: `.github/workflows/npm-ci.lock.yml`
+Step: `Install dependencies`
+Error code: `ETIMEDOUT`
+```
+
+Innocuous prose elsewhere does not affect a scoped assertion. The same
+headline, an unrelated historical log, or fields scattered across issue text
+cannot form a match. Partial or conflicting workflow/step/code assertions make
+the result `incomplete`; a tracker is excluded only when its scoped evidence
+establishes a different workflow signature.
+
+The offline, sanitized AW-shaped example is executable without credentials or
+a live workflow run:
+
+```bash
+node --test scripts/aw-failure-recovery.test.cjs
+```
+
+The test invokes the actual CLI in separate Node processes. A test-only
+preloader mocks REST reads and `gh run view`; the same source, capture-window,
+record authentication, and tracker checks run as in the CLI. The fixture
+prefetch includes `failed_run_ids`, `failures`, `failed_steps`,
+`truncated_error_logs`, and a deliberately stale `existing_tracking_issues`
+entry. The test removes the prefetch before resuming the detached record.
+
+Across four independently labeled cases, the harness compares uninterrupted
+review, targeted reread, saved-record resume with the log unavailable, and
+headline-only recovery:
+
+| Method | Correct | Wrong matches | Justified abstentions | Unnecessary abstentions |
+|---|---:|---:|---:|---:|
+| Uninterrupted review | 3 | 0 | 1 | 0 |
+| Targeted reread | 3 | 0 | 1 | 0 |
+| Saved record, prefetch/log removed | 3 | 0 | 1 | 0 |
+| Headline only | 0 | 0 | 4 | 0 |
+
+The evidence-backed methods agree on each unchanged tracker state. The
+headline-only case always abstains. The test also verifies that closing the
+only matching issue during handoff changes `tracked` to `new` on resume.
