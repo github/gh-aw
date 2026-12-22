@@ -38,8 +38,8 @@ func TestGenerateAutoUpdateWorkflow_Enabled(t *testing.T) {
 	assert.Contains(t, content, "contents: read", "should grant contents: read for checkout")
 	assert.Contains(t, content, "issues: write", "should grant issues: write")
 	assert.Contains(t, content, "run_operation_update_upgrade.cjs", "should inline upgrade JS")
-	assert.Contains(t, content, "GH_AW_OPERATION: upgrade", "should set upgrade operation")
-	assert.Contains(t, content, "GH_AW_CMD_PREFIX: ./gh-aw", "should use dev CLI prefix by default")
+	assert.Contains(t, content, `GH_AW_OPERATION: "upgrade"`, "should set upgrade operation")
+	assert.Contains(t, content, `GH_AW_CMD_PREFIX: "./gh-aw"`, "should use dev CLI prefix by default")
 	assert.Contains(t, content, "Checkout repository", "should include checkout step")
 	assert.Contains(t, content, "persist-credentials: false", "should not persist checkout credentials")
 	assert.Contains(t, content, "Build gh-aw", "should include local gh-aw build step in dev mode")
@@ -76,7 +76,7 @@ func TestGenerateAutoUpdateWorkflow_UpgradeOptions(t *testing.T) {
 
 	data, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `GH_AW_UPGRADE_OPTIONS: '["--pre-releases"]'`)
+	assert.Contains(t, string(data), `GH_AW_UPGRADE_OPTIONS: "[\"--pre-releases\"]"`)
 }
 
 func TestGenerateAutoUpdateWorkflow_IssueLabel(t *testing.T) {
@@ -211,7 +211,7 @@ func TestGenerateAutoUpdateWorkflow_ReleaseModeUsesGhAwPrefix(t *testing.T) {
 
 	content, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
 	require.NoError(t, err)
-	assert.Contains(t, string(content), "GH_AW_CMD_PREFIX: gh aw", "should use gh aw prefix outside dev mode")
+	assert.Contains(t, string(content), `GH_AW_CMD_PREFIX: "gh aw"`, "should use gh aw prefix outside dev mode")
 	assert.Contains(t, string(content), "name: Install gh-aw", "should install gh-aw in release mode")
 	assert.NotContains(t, string(content), "Build gh-aw", "should not build gh-aw from source in release mode")
 }
