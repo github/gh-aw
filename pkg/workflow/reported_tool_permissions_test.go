@@ -68,12 +68,13 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 							"restricted fixer must not import the full-Bash security prompt: %s", importedFile)
 					}
 					assert.Contains(t, data.Prompt.MarkdownContent, "Tests not run: test execution is not available in this workflow")
-					assert.Contains(t, data.Prompt.MarkdownContent, "DIFC/policy-filtered result")
+					assert.Contains(t, data.Prompt.MarkdownContent, "Do not call `github get_code_scanning_alert`")
 					assert.Contains(t, data.Prompt.MarkdownContent, "work_queue_claim_finish")
 					github, ok := data.Tools.ToMap()["github"].(map[string]any)
 					require.True(t, ok)
 					assert.Contains(t, github["toolsets"], "repos")
-					assert.Contains(t, github["toolsets"], "code_security")
+					assert.NotContains(t, github["toolsets"], "code_security",
+						"the gateway filters code scanning alerts in public repositories; the trusted pre-agent step supplies alert details")
 				}
 				if tt.workflow == "tidy" {
 					assert.NotContains(t, args, "shell(git status:*)")
