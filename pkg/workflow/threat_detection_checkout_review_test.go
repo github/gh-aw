@@ -144,7 +144,7 @@ func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
 		require.Contains(t, steps, "if: always() && needs.agent.outputs.has_patch == 'true' && (snapshot[0].sha != '')")
 		require.Contains(t, steps, "continue-on-error: true")
 		require.Equal(t, before, *replay.entry)
-		require.NotContains(t, strings.Join(generateCheckoutStepLines(replay.entry, 0, false, "", NewCompiler().getActionPin), ""), "sparse-checkout-cone-mode")
+		require.NotContains(t, strings.Join(new(CheckoutManager).generateCheckoutStepLines(replay.entry, 0, NewCompiler().getActionPin), ""), "sparse-checkout-cone-mode")
 		require.Contains(t, steps, "sparse-checkout-cone-mode: false")
 		require.Contains(t, steps, "/go.mod")
 	}

@@ -1116,13 +1116,19 @@ decode errors rather than falling back to the authored document.
 
 Ordinary checkout and static threat detection share `renderCheckoutAction`,
 not a list of rendered steps. Add ordinary operations such as extra fetches
-in `renderCheckoutStepLines`. Detection uses the validated repository, path
+in `generateCheckoutStepLines`. Detection uses the validated repository, path
 and recorded commit, then restores recorded refs and clears sparse markers
 in `restoreRefs`. It verifies credentials even after failure. Choose labels
 at the call site; never filter generated YAML by step name. Pass the replay
 gate to each producer before rendering. For example, runtime checkout and
 finalization also require successful preparation. Do not splice conditions
 or failure handling into printed steps.
+
+The safe-output job sets one pull request condition on its checkout manager.
+Use it when generating each workspace operation, including runtime checkout
+and the manifest. For example, owner resolution needs only the pull request
+condition, while an optional App token also checks for its credentials.
+Keep push access scoped to the selected destination.
 
 For inline sub-agents the compiler supplies effective roles, provider and
 alias matches, runtime capabilities and image availability for each run.

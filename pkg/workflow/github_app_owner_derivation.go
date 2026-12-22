@@ -76,8 +76,8 @@ func buildGitHubAppScopeResolutionSteps(opts appTokenMintOptions, includeReposit
 	if opts.optionalOwner {
 		steps = append(steps, "        continue-on-error: true\n")
 	}
-	if opts.replay != "" {
-		steps = append(steps, "        if: "+opts.replay.condition("")+"\n")
+	if gate := opts.checkoutCondition(""); gate != "" {
+		steps = append(steps, "        if: "+gate+"\n")
 	}
 	steps = append(steps, fmt.Sprintf("        id: %s\n", ownerStepID))
 	steps = append(steps, "        env:\n")
