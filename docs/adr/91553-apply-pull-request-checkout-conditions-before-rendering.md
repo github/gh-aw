@@ -25,7 +25,7 @@ The safe-output job sets one pull request gate on `CheckoutManager` (`prGate`, r
 - `generateCheckoutStepLines` replaces `renderCheckoutStepLines`. It also owns the unsigned-push path, which previously had its own branch in `GenerateAdditionalCheckoutSteps`. Unsigned-push destinations still persist credentials scoped to the selected checkout through `dynamicCheckoutToken`.
 - `injectStepCondition` is no longer applied to these safe-output checkout operations.
 
-`TestSharedPRCheckoutGuards` checks that every generated step's `if:` equals the gate. The two App token steps are the exception: their `if:` contains both the gate and the `vars.APP_ID` guard. `DEVGUIDE.md` documents the rule.
+`TestSharedPRCheckoutGuards` checks that every generated step's `if:` equals the gate, including both required App token steps. Optional App tokens also check their credentials. `DEVGUIDE.md` documents the rule.
 
 ## Alternatives Considered
 
@@ -39,7 +39,6 @@ The safe-output job sets one pull request gate on `CheckoutManager` (`prGate`, r
 
 - Each workspace operation carries its own `if:`, and all of them come from one gate. Condition changes happen in one field, and no rendered YAML is edited after the fact.
 - `renderCheckoutStepLines` and the separate unsigned-push branch are merged into `generateCheckoutStepLines`, which removes one duplicate path.
-- `TestSharedPRCheckoutGuards` checks each generated step's `if:` against the gate and confirms that the two App token steps combine it with their `vars.APP_ID` guard.
 
 **Negative**
 
