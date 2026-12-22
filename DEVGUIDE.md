@@ -1087,6 +1087,11 @@ and valid and shift later slots and checkout origins together. For example,
 activation marks the gap before ambient staging or, without ambient folders,
 just before upload. Changing a display name no longer moves author steps.
 
+Safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Fill it once handlers are
+known. Test the parsed step order with and without artifact staging. Adding
+a setup step should never require rebuilding setup to count YAML fragments.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 
