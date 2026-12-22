@@ -22,7 +22,7 @@ const { PATTERNS } = require("./work_queue_runtime_schema.cjs");
  * @typedef {{id: string, kind: string, parameters: any}} QueueRequest
  * @typedef {{
  *   head(): Promise<string>,
- *   read(head: string): Promise<{data: Buffer, tree: string}>,
+ *   read(head: string, historical?: boolean): Promise<{data: Buffer, tree: string}>,
  *   write(parent: string, baseTree: string, content: Buffer, message: string): Promise<string>,
  *   defaultBranch(): Promise<string>,
  *   advertisedRef(ref: string): Promise<string>,
@@ -220,7 +220,7 @@ function createQueueStore({ store, repository, branch = DEFAULT_BRANCH, now = Da
    */
   async function readAt(sha) {
     open();
-    const { data, tree } = await store.read(sha);
+    const { data, tree } = await store.read(sha, true);
     return { head: sha, tree, data };
   }
 
