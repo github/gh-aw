@@ -345,7 +345,7 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 		condition = combineGitHubIfExpressions(opts.conditions...)
 	}
 	// Preserve the existing field order for optional review and projector steps.
-	if opts.optionalMint && condition != "" {
+	if opts.optionalMint && opts.replay == "" && condition != "" {
 		if app.ShouldIgnoreMissingKey() {
 			condition = "(" + conditions.StripExpressionWrapper(condition) + ")"
 		} else {
@@ -357,7 +357,8 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 		steps = append(steps, "        continue-on-error: true\n")
 	}
 	if opts.replay != "" && !app.ShouldIgnoreMissingKey() {
-		steps = append(steps, "        if: "+opts.replay.condition("")+"\n")
+		steps = append(steps, "        if: "+opts.replay.condition(condition)+"\n")
+		condition = ""
 	}
 	steps = append(steps, fmt.Sprintf("        id: %s\n", opts.id))
 	if opts.optionalMint && !opts.optionalOwner {

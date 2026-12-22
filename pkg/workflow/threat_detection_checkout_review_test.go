@@ -19,6 +19,10 @@ func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, va
 		return evaluateDetectionReviewGate(t, and.Left, values) && evaluateDetectionReviewGate(t, and.Right, values)
 	}
 	if expression, ok := node.(*conditions.ExpressionNode); ok {
+		if property, ok := strings.CutSuffix(expression.Expression, " != ''"); ok {
+			require.Contains(t, values, property)
+			return values[property] != ""
+		}
 		switch expression.Expression {
 		case "true":
 			return true
@@ -30,26 +34,50 @@ func evaluateDetectionReviewGate(t *testing.T, node conditions.ConditionNode, va
 }
 
 func TestDetectionReplayAppConditions(t *testing.T) {
-	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{
-		Repository: "org/source", Path: "source",
-		DetectionGitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true},
-	}}}}
-	steps := detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), ""))
-	require.Len(t, steps, 6)
-	const patch = "always() && needs.agent.outputs.has_patch == 'true'"
-	const present = "fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha != ''"
-	require.Equal(t, patch, steps[0]["if"])
-	for _, step := range steps[:5] {
-		require.Equal(t, true, step["continue-on-error"], step["name"])
+	for _, ignore := range []bool{true, false} {
+		app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: ignore}
+		data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{
+			Repository: "org/source", Path: "source", DetectionGitHubApp: app,
+		}}}}
+		steps := detectionReviewSteps(t, strings.Join(newJobBuilderCompiler().testReplaySteps(t, data), ""))
+		require.Len(t, steps, 6)
+		for _, step := range steps {
+			node, err := conditions.ParseExpression(conditions.StripExpressionWrapper(step["if"].(string)))
+			require.NoError(t, err)
+			verify := step["id"] == "detection_checkout_credentials"
+			require.Equal(t, !verify, step["continue-on-error"] == true, step["name"])
+			for _, tc := range []struct{ patch, sha, key string }{
+				{"false", "abc", "key"}, {"true", "", "key"}, {"true", "abc", ""}, {"true", "abc", "key"},
+			} {
+				values := map[string]string{
+					"needs.agent.outputs.has_patch": tc.patch, "vars.APP_ID": "app",
+					"env." + ignoreIfMissingPrivateKeyEnvVar:                                           tc.key,
+					"fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha": tc.sha,
+				}
+				want := tc.patch == "true" && (tc.sha != "" || step["id"] == "detection_checkout_state")
+				if step["id"] == "checkout-app-token-0" && ignore && tc.key == "" {
+					want = false
+				}
+				require.Equal(t, verify || want, evaluateDetectionReviewGate(t, node, values), "%v: %+v", step["name"], tc)
+			}
+		}
 	}
-	for _, index := range []int{1, 3, 4} {
-		require.Equal(t, patch+" && ("+present+")", steps[index]["if"])
-	}
-	require.Equal(t, "checkout-app-token-0", steps[2]["id"])
-	require.Contains(t, steps[2]["if"], "${{ ("+patch+") && (("+present+") && (")
-	require.Contains(t, steps[2]["if"], "vars.APP_ID != ''")
-	require.Equal(t, "always()", steps[5]["if"])
-	require.Nil(t, steps[5]["continue-on-error"])
+}
+
+func TestDetectionMintCombinesReplayAndStepGuard(t *testing.T) {
+	lines := NewCompiler().renderAppTokenMint(&GitHubAppConfig{AppID: "app", PrivateKey: "key"}, nil, appTokenMintOptions{
+		name: "Mint", id: "mint", optionalMint: true, optionalOwner: true,
+		replay: "snapshot.sha != ''", conditions: []string{"inputs.enabled == 'true'"},
+	})
+	steps := detectionReviewSteps(t, strings.Join(lines, ""))
+	node, err := conditions.ParseExpression(steps[0]["if"].(string))
+	require.NoError(t, err)
+	values := map[string]string{"needs.agent.outputs.has_patch": "true", "snapshot.sha": "abc", "inputs.enabled": "false"}
+	require.False(t, evaluateDetectionReviewGate(t, node, values))
+	values["inputs.enabled"] = "true"
+	require.True(t, evaluateDetectionReviewGate(t, node, values))
+	values["snapshot.sha"] = ""
+	require.False(t, evaluateDetectionReviewGate(t, node, values))
 }
 
 func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
