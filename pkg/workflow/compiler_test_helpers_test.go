@@ -165,7 +165,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, err
 	}
-	defer c.acceptCompilation(build)
+	defer c.finishReads(&build.settings.workflowReads)
 	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engines, markdownPath})
 	if err != nil {
 		return "", nil, nil, err

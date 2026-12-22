@@ -50,6 +50,23 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	require.Len(t, compiler.allowedDomainsCache, 2)
 }
 
+func TestBuildDoesNotReuseDomainsForSameSource(t *testing.T) {
+	host := NewCompiler()
+	data := &WorkflowData{
+		Document: WorkflowDocument{FrontmatterHash: "same-source"},
+		Network:  NetworkPermissions{Allowed: []string{"first.example.org"}},
+	}
+	file := host.inputsFor("workflow.md")
+	first, err := host.testBuild(t, data, file).computeAllowedDomainsForSanitization(data)
+	require.NoError(t, err)
+	require.Contains(t, first, "first.example.org")
+	data.Network.Allowed = []string{"second.example.org"}
+	second, err := host.testBuild(t, data, file).computeAllowedDomainsForSanitization(data)
+	require.NoError(t, err)
+	require.Contains(t, second, "second.example.org")
+	require.NotContains(t, second, "first.example.org")
+}
+
 func TestBuildCacheDoesNotFollowCompilerToNextBuild(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{Network: NetworkPermissions{ExplicitlyDefined: true}}

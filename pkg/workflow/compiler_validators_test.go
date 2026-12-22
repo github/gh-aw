@@ -615,7 +615,7 @@ func TestValidatePermissions(t *testing.T) {
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
 			compiler := newJobBuilderCompiler()
-			compiler.settings.strictMode = tt.settings.strictMode
+			compiler.settings.strictMode = tt.strictMode
 
 			perms, err := compiler.validatePermissions(tt.workflowData, markdownPath)
 			if tt.shouldError {

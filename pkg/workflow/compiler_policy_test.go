@@ -22,7 +22,7 @@ func TestCompilePolicy_BuildKeepsResolvedSettings(t *testing.T) {
 	file.inheritedSplit = true
 	build, err := host.beginCompilation(data, file)
 	require.NoError(t, err)
-	defer host.acceptCompilation(build)
+	defer host.finishReads(&build.settings.workflowReads)
 
 	other := &WorkflowData{}
 	other.WorkflowPolicy, err = resolveWorkflowPolicy(map[string]any{"strict": false}, nil)

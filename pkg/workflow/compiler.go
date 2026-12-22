@@ -148,9 +148,9 @@ func (c *Compiler) newBuild(file fileInputs, settings buildSettings, engines eng
 
 // Include observations go to the worker's recorder. Direct reads also count
 // when validation fails, before there is a result to return.
-func (c *Compiler) acceptCompilation(build *compilation) {
+func (c *Compiler) finishReads(reads *workflowReadRecorder) {
 	c.activeImports = nil
-	c.workflowReads = build.settings.workflowReads
+	c.workflowReads = *reads
 	c.collectWorkflowReads()
 }
 
@@ -716,7 +716,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInpu
 	if err != nil {
 		return nil, err
 	}
-	defer c.acceptCompilation(build)
+	defer c.finishReads(&build.settings.workflowReads)
 	lockFile := filepath.Clean(stringutil.MarkdownToLockFile(file.path))
 	build.priorManifest, build.priorKnown = c.priorManifests[lockFile]
 	result, err := build.compileFile(workflowData, output)

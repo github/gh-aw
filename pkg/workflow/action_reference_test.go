@@ -180,7 +180,7 @@ func TestResolveActionReference(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler(WithVersion(tt.version))
-			compiler.settings.actionMode = tt.settings.actionMode
+			compiler.settings.actionMode = tt.actionMode
 
 			data := &WorkflowData{}
 			if tt.actionTag != "" {

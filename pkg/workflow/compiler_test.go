@@ -616,7 +616,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			markdownPath := filepath.Join(tmpDir, "test.md")
 
 			compiler := newJobBuilderCompiler()
-			compiler.settings.strictMode = tt.settings.strictMode
+			compiler.settings.strictMode = tt.strictMode
 			err := compiler.validateWorkflowData(compiler.engines, tt.workflowData, markdownPath)
 
 			if tt.shouldError {

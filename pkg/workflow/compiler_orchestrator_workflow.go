@@ -87,11 +87,9 @@ func (c *resolver) newResolver(file fileInputs, cache *parser.ImportCache) *reso
 
 // Failed parses contribute notices and reads too.
 func (c *Compiler) acceptResolution(r *resolver) {
-	c.activeImports = nil
 	c.report.AddFileContribution(r.report.FileContribution)
 	c.report.Diagnostics = append(c.report.Diagnostics, r.report.Diagnostics...)
-	c.workflowReads = r.workflowReads
-	c.collectWorkflowReads()
+	c.finishReads(&r.workflowReads)
 }
 
 func (c *Compiler) parseWorkflowFile(resolver *resolver) (*WorkflowData, error) {
