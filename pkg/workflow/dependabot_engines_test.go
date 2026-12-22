@@ -65,9 +65,9 @@ func TestDependabotCompiledEngineDependencies(t *testing.T) {
 func TestDependabotEngineDependencyPrecedence(t *testing.T) {
 	c := NewCompiler()
 	data := []*WorkflowData{
-		{Engine: &EngineConfig{ID: "codex", Version: "1.0.0"}, Steps: "npx zod@3.0.0"},
+		{Engine: &EngineConfig{ID: "codex", Version: "1.0.0"}, Steps: stepList{{"run": "npx zod@3.0.0"}}},
 		{Engine: &EngineConfig{ID: "claude", Version: "2.0.0"}},
-		{Engine: &EngineConfig{ID: "codex", Version: "3.0.0"}, Steps: "npx @openai/codex@4.0.0\nnpx zod@2.0.0"},
+		{Engine: &EngineConfig{ID: "codex", Version: "3.0.0"}, Steps: stepList{{"run": "npx @openai/codex@4.0.0\nnpx zod@2.0.0"}}},
 	}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@anthropic-ai/claude-code", Version: "2.0.0"},

@@ -94,9 +94,9 @@ func (c *compilerInputs) buildMainJobDependencies(data *WorkflowData, activation
 	// Also check engine.env values, which may contain needs.<job>.outputs.* expressions.
 	var contentBuilder strings.Builder
 	contentBuilder.WriteString(data.Prompt.MarkdownContent)
-	if data.Steps != "" {
+	for _, step := range data.Steps {
 		contentBuilder.WriteByte('\n')
-		contentBuilder.WriteString(data.Steps)
+		fmt.Fprint(&contentBuilder, step)
 	}
 	// Compute engine.env content once; returned for use in the built-in job reference warning.
 	if data.Engine != nil && len(data.Engine.Env) > 0 {

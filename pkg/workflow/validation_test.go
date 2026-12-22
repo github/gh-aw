@@ -95,14 +95,14 @@ func TestExtractNpxPackages(t *testing.T) {
 		{
 			name: "no npx packages",
 			workflowData: &WorkflowData{
-				Steps: "echo hello",
+				Steps: stepList{{"run": "echo hello"}},
 			},
 			expected: []string{},
 		},
 		{
 			name: "npx in custom steps",
 			workflowData: &WorkflowData{
-				Steps: "npx @playwright/mcp@latest",
+				Steps: stepList{{"run": "npx @playwright/mcp@latest"}},
 			},
 			expected: []string{"@playwright/mcp@latest"},
 		},
@@ -121,7 +121,7 @@ func TestExtractNpxPackages(t *testing.T) {
 		{
 			name: "multiple npx packages",
 			workflowData: &WorkflowData{
-				Steps: "npx package1 && npx package2",
+				Steps: stepList{{"run": "npx package1 && npx package2"}},
 				Tools: NewTools(map[string]any{
 					"tool1": map[string]any{
 						"command": "npx",
@@ -233,7 +233,7 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "no runtime packages",
 			workflowData: &WorkflowData{
-				Steps: "echo hello",
+				Steps: stepList{{"run": "echo hello"}},
 			},
 			expectError: false,
 		},
@@ -320,7 +320,7 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "extract from custom steps only",
 			workflowData: &WorkflowData{
-				Steps: "command1",
+				Steps: stepList{{"run": "command1"}},
 			},
 			toolCommand: "",
 			expected:    []string{"pkg1", "pkg2"},
@@ -354,7 +354,7 @@ func TestCollectPackagesFromWorkflow(t *testing.T) {
 		{
 			name: "deduplicate across custom steps and MCP tools",
 			workflowData: &WorkflowData{
-				Steps: "command1",
+				Steps: stepList{{"run": "command1"}},
 				Tools: NewTools(map[string]any{
 					"test-tool": map[string]any{
 						"command": "test-cmd",

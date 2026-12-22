@@ -116,7 +116,7 @@ func TestValidateStepsOutputsNotInPrompt(t *testing.T) {
 			workflowData := &WorkflowData{
 				DisplayName: "Test",
 				Prompt:      PromptConfig{MarkdownContent: tt.markdownBody},
-				Steps:       tt.customSteps,
+				Steps:       testSteps(t, tt.customSteps),
 			}
 
 			err := validateStepsOutputsNotInPrompt(workflowData)
@@ -185,10 +185,10 @@ func TestExtractAgentJobStepIDs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Steps:         tt.customSteps,
-				PreSteps:      tt.preSteps,
-				PreAgentSteps: tt.preAgentSteps,
-				PostSteps:     tt.postSteps,
+				Steps:         testSteps(t, tt.customSteps),
+				PreSteps:      testSteps(t, tt.preSteps),
+				PreAgentSteps: testSteps(t, tt.preAgentSteps),
+				PostSteps:     testSteps(t, tt.postSteps),
 			}
 
 			ids, err := extractAgentJobStepIDs(workflowData)
