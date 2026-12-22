@@ -15,7 +15,9 @@ but generate their per-target tools separately.
 
 ## Register the built-in
 
-1. Add the typed settings and field on `SafeOutputsConfig` in
+1. Declare the workflow key and supported settings under `safe-outputs` in
+   `pkg/parser/schemas/main_workflow_schema.json`. Unknown keys fail before
+   decoding. Add the typed settings and field on `SafeOutputsConfig` in
    `pkg/workflow/model`. Follow `LinkSubIssueConfig` in `safe_outputs.go`.
 2. In `pkg/workflow/safeoutputs`, implement the decoder and bind it to a
    typed descriptor like `linkSubIssueHandler` in
@@ -42,7 +44,9 @@ but generate their per-target tools separately.
    allowed types. Prefer the default JSONL writer in
    `safe_outputs_mcp_server.cjs`; add custom handling only for operations
    such as file preparation that the default writer cannot perform.
-4. Check collection through `collect_ndjson_output.cjs` and
+4. Declare accepted message fields and their rules in `ValidationConfig`
+   in `pkg/workflow/safeoutputs/validation.go`. Check collection through
+   `collect_ndjson_output.cjs` and
    `safe_output_type_validator.cjs`. Validate required fields, types and
    bounds, sanitize text and report invalid items without executing them.
 
@@ -65,7 +69,8 @@ on failure. For cross-message references, follow the
   against authored fields and embedded tool schemas.
 - Add Vitest cases beside the handler and in `collect_ndjson_output.test.cjs`
   for empty, malformed and valid input, staged and live paths with mocked
-  writes, and errors. Run `npm --prefix actions/setup/js test` and
+  writes, and errors. Assert that required fields survive ingestion.
+  Run `npm --prefix actions/setup/js test` and
   `make fmt-cjs lint-cjs`.
 - Run `make build` to refresh embedded assets, then `make test-unit` and
   `make recompile`. Compile representative Claude, Codex and Copilot test

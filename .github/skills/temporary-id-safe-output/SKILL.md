@@ -18,7 +18,9 @@ See [Where compiler behavior belongs](../../../DEVGUIDE.md#1-where-compiler-beha
    `pkg/workflow/safeoutputs`. A message reference alone does not require
    a new workflow setting.
 2. Update the message schema, tool input, TypeScript type and collection
-   validation for the specific field. Preserve ordinary numeric targets.
+   validation for the specific field. For issue numbers, follow
+   `link_sub_issue` in `pkg/workflow/safeoutputs/validation.go`: set
+   `IssueNumberOrTemporaryID` to preserve ordinary numeric targets too.
    Use `isTemporaryId` from `actions/setup/js/temporary_id.cjs` rather
    than copying a regular expression.
 3. In `actions/setup/js/safe_output_handler_manager.cjs`, check how the
