@@ -484,6 +484,9 @@
             "image-name": {
               "type": "string"
             },
+            "if": {
+              "type": "string"
+            },
             "version": {
               "$comment": "https://docs.github.com/en/actions/how-tos/manage-runners/larger-runners/use-custom-images#specifying-a-version-in-your-workflow",
               "type": "string",
