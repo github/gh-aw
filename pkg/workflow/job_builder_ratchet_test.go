@@ -33,7 +33,7 @@ func TestJobBuildersIndependentOfCompiler(t *testing.T) {
 		require.NoError(t, err)
 		for _, decl := range src.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || !(takesCompiler(fn.Recv) || takesCompiler(fn.Type.Params)) {
+			if !ok || fn.Body == nil || (!takesCompiler(fn.Recv) && !takesCompiler(fn.Type.Params)) {
 				continue
 			}
 			if createsJob(fn.Body) {
