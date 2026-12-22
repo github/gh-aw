@@ -177,9 +177,9 @@ func TestAuxiliaryWorkflowPermissionComments(t *testing.T) {
 		"issue_comment": {}, "pull_request": {}, "discussion": {},
 	}, "ubuntu-latest", "./actions/setup", getActionPin("actions/checkout"), getActionPin("actions/github-script"), nil, true, false)
 	require.NoError(t, err)
-	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", getActionPin("actions/github-script"), false, "")
+	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", getActionPin("actions/github-script"), false, "", nil)
 	require.NoError(t, err)
-	update, err := buildAutoUpdateWorkflowYAML("37 0 * * *", "./actions/setup", getActionPin("actions/github-script"), "", "gh aw", true, nil, false)
+	update, err := buildAutoUpdateWorkflowYAML("37 0 * * *", "./actions/setup", getActionPin("actions/github-script"), getActionPin("actions/checkout"), "", "gh aw", true, nil, false)
 	require.NoError(t, err)
 	for name, content := range map[string]string{"maintenance": maintenance, "side-repo": sideRepo, "commands": commands, "queue": queue, "update": update} {
 		t.Run(name, func(t *testing.T) {

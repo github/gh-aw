@@ -237,6 +237,49 @@ exit 1
 	assert.Equal(t, run(1), run(4))
 }
 
+func TestCompilePinsThroughMaintenance(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		workers int
+		files   []string
+	}{
+		{"single", 1, []string{"first"}},
+		{"serial", 1, []string{"first", "second"}},
+		{"parallel", 2, []string{"first", "second"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := directoryCompileFixture(t, tc.files...)
+			config := CompileConfig{Workers: tc.workers, JSONOutput: true}
+			var results []ValidationResult
+			c := createAndConfigureCompiler(config, len(files))
+			stage := compilePipelineStage{compiler: c, config: config, stats: &CompilationStats{}, results: &results}
+			cache := c.GetSharedActionCache()
+			old, next := strings.Repeat("a", 40), strings.Repeat("b", 40)
+			cache.Set("actions/checkout", "v900.0.0", old)
+			require.NoError(t, stage.compile(t.Context(), files, false))
+			defer c.FinishWorkerBatch()
+			require.Equal(t, len(files), stage.successes, "%+v", results)
+			cache.Set("actions/checkout", "v900.0.0", next)
+			cache.Set("actions/checkout", "v901.0.0", next)
+			dir := t.TempDir()
+			check := func(ref string) {
+				t.Helper()
+				require.NoError(t, workflow.GenerateAutoUpdateWorkflow(workflow.GenerateAutoUpdateWorkflowOptions{
+					WorkflowDir: dir, ActionMode: workflow.ActionModeDev, Resolver: c.GetSharedActionResolver(),
+					RepoSlug: "example/repo", Version: "dev", Enabled: true,
+				}))
+				data, err := os.ReadFile(filepath.Join(dir, workflow.AutoUpdateWorkflowFileName))
+				require.NoError(t, err)
+				require.Contains(t, string(data), "actions/checkout@"+ref)
+			}
+			check(old + " # v900.0.0")
+			c.FinishWorkerBatch()
+			c.PrepareWorkerBatch()
+			check(next + " # v901.0.0")
+		})
+	}
+}
+
 func TestCompileParallelActionCacheValidation(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fake gh is not supported on Windows")

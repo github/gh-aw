@@ -124,7 +124,12 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		}
 		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners || (opts.RepoConfig != nil && opts.RepoConfig.RequireSelfHostedRunners)
 		resolver := opts.Resolver
+		pins := &maintenanceActionPinValidator{resolver: resolver}
+		if resolver != nil {
+			resolver = pins
+		}
 		build := workQueueDispatcherWorkflowBuild{
+			resolver:       resolver,
 			actionMode:     opts.ActionMode,
 			version:        opts.Version,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
@@ -146,6 +151,9 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 				return fmt.Errorf("%w: work_queue.pools.%s.frequency %q: %w", ErrWorkQueueDispatcherWorkflow, dispatcher.pool, dispatcher.frequency, err)
 			}
 			content, err := buildWorkQueueDispatcherWorkflowYAML(build, dispatcher)
+			if pins.err != nil {
+				return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, pins.err)
+			}
 			if err != nil {
 				return fmt.Errorf("%w: %s: %w", ErrWorkQueueDispatcherWorkflow, file, err)
 			}
@@ -256,6 +264,7 @@ func isGeneratedWorkQueueDispatcherWorkflow(path string) (bool, error) {
 
 // workQueueDispatcherWorkflowBuild holds the inputs every dispatcher workflow shares.
 type workQueueDispatcherWorkflowBuild struct {
+	resolver       SHAResolver
 	actionMode     ActionMode
 	version        string
 	setupActionRef string
@@ -353,7 +362,7 @@ concurrency:
       pull-requests: read
     steps:
 `)
-	writeConditionalActionsCheckoutStep(&b, build.actionMode, []string{"actions"})
+	writeConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
 	env := []string{
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",

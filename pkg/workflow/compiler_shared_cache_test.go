@@ -181,6 +181,53 @@ Update the report.
 	}
 }
 
+func TestMaintenanceCacheMissUsesBundledCommit(t *testing.T) {
+	dir := t.TempDir()
+	cache := actioncache.NewActionCache(dir)
+	cache.FreezePinView()
+	defer cache.UnfreezePinView()
+	// An authored step added the bundled version after compilation started.
+	cache.Set("actions/checkout", latestActionVersionForRepo(t, "actions/checkout"), strings.Repeat("b", 40))
+	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+		WorkflowDir: dir, Enabled: true, ActionMode: ActionModeDev,
+		Resolver: actioncache.NewOfflineActionResolver(cache),
+	}))
+	content, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
+	require.NoError(t, err)
+	require.Contains(t, string(content), getActionPin("actions/checkout"))
+}
+
+func TestMaintenanceGeneratedActionVersions(t *testing.T) {
+	dir := t.TempDir()
+	cache := actioncache.NewActionCache(dir)
+	sha := strings.Repeat("a", 40)
+	for _, repo := range []string{"actions/checkout", "actions/github-script", "actions/setup-go", "actions/upload-artifact", appTokenAction} {
+		cache.Set(repo, "v999.0.0", sha)
+	}
+	enabled := true
+	opts := GenerateMaintenanceWorkflowOptions{
+		WorkflowDataList: []*WorkflowData{{SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}}}},
+		WorkflowDir:      dir, Version: "dev", ActionMode: ActionModeDev, Resolver: actioncache.NewOfflineActionResolver(cache),
+		RepoConfig: &RepoConfig{AutoUpgrade: &enabled}, GHESCompat: true,
+	}
+	require.NoError(t, GenerateMaintenanceWorkflow(t.Context(), opts))
+	for _, name := range []string{"agentics-maintenance.yml", AutoUpdateWorkflowFileName} {
+		content, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		for _, repo := range []string{"actions/checkout", "actions/github-script", "actions/setup-go"} {
+			require.Contains(t, string(content), repo+"@"+sha+" # v999.0.0")
+			require.NotContains(t, string(content), getActionPin(repo))
+		}
+		if name == "agentics-maintenance.yml" {
+			require.Contains(t, string(content), "actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf # v3.2.2")
+		}
+	}
+	app := &GitHubAppConfig{AppID: "app-id", WorkloadFederation: true}
+	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), appTokenAction+"@"+sha+" # v999.0.0")
+	app.WorkloadFederation = false
+	require.Contains(t, sideRepoAppTokenMintStepYAML(app, "org/repo", opts.Resolver), privateKeyAppTokenPin)
+}
+
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {
 	// Create a temporary directory for test
 	tmpDir := testutil.TempDir(t, "test-*")

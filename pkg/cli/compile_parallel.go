@@ -27,8 +27,6 @@ func (stage *compilePipelineStage) compileParallel(ctx context.Context, files []
 	}
 	close(pending)
 
-	stage.compiler.PrepareWorkerBatch()
-	defer stage.compiler.FinishWorkerBatch()
 	start := time.Now()
 	var workers sync.WaitGroup
 	count := stage.config.directoryWorkers(len(pending))
