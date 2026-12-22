@@ -160,6 +160,7 @@ func buildPushRepoMemoryDownloadSteps(refs actionrefs.References, stores []RepoM
 		} else {
 			fmt.Fprintf(&step, "      - name: Download repo-memory artifact (%s)\n", memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
+		fmt.Fprintf(&step, "        if: %s\n", repoMemoryUploadNotEmpty(memory.ID))           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/download-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		step.WriteString("        continue-on-error: true\n")
 		step.WriteString("        with:\n")
@@ -168,6 +169,10 @@ func buildPushRepoMemoryDownloadSteps(refs actionrefs.References, stores []RepoM
 		steps = append(steps, step.String())
 	}
 	return steps
+}
+
+func repoMemoryUploadNotEmpty(memoryID string) string {
+	return fmt.Sprintf("needs.%s.outputs.%s != 'true'", constants.AgentJobName, repoMemoryEmptyUploadOutput(memoryID))
 }
 
 // buildSinglePushRepoMemoryStep builds a single push-repo-memory step for one memory entry.
@@ -188,6 +193,10 @@ func buildSinglePushRepoMemoryStep(refs actionrefs.References, memory RepoMemory
 	condition := "always()"
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionWrite); targetCondition != "" {
 		condition = combineGitHubIfExpressions(condition, targetCondition)
+	}
+	// The trusted daily AIC ledger can add files downstream of the agent upload.
+	if memory.ID != writer {
+		condition = combineGitHubIfExpressions(condition, repoMemoryUploadNotEmpty(memory.ID))
 	}
 	fmt.Fprintf(&step, "        if: %s\n", condition)                           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&step, "        uses: %s\n", refs.Pin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
