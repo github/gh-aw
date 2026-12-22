@@ -74,6 +74,8 @@ type Job struct {
 	ContinueOnError            *bool             // continue-on-error flag for the job (nil means unset)
 	Steps                      []string
 	setup                      setupRequirements
+	storage                    storageRequirements
+	hasSecretMaskingSteps      bool
 	Needs                      []string          // Job dependencies (needs clause)
 	Outputs                    map[string]string // YAML-ready scalar snippets, emitted verbatim by WriteJobsYAML
 	actionsCondition           bool

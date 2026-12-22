@@ -118,6 +118,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Env:                      env,
 		Steps:                    steps,
 		setup:                    setup.requirements,
+		storage:                  result.storage,
+		hasSecretMaskingSteps:    hasSecretMaskingSteps(data),
 		stepSlots:                append(setup.preStepSlots(), slots...),
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,

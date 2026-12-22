@@ -74,7 +74,8 @@ func (c *compilation) buildPreambleTokenSteps(data *WorkflowData, outputs map[st
 
 // appendFinalSafeOutputSteps appends the manifest upload, dev-mode restore, and script-mode
 // cleanup steps that must come after all safe-output handler steps.
-func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, steps []string, agentArtifactPrefix string) []string {
+func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *WorkflowData, steps []string, agentArtifactPrefix string) ([]string, bool) {
+	hasMasks := false
 	isStaged := c.trialMode || safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged)
 	hasMergeDecisions := data.SafeOutputs.MergePullRequest != nil
 	if !isStaged || hasMergeDecisions {
@@ -83,6 +84,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 			var redaction strings.Builder
 			c.generateTrackedSecretRedactionStep(order, &redaction, strings.Join(steps, ""), data, nil)
 			steps = append(steps, redaction.String())
+			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
 	}
@@ -98,5 +100,5 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	return steps
+	return steps, hasMasks
 }
