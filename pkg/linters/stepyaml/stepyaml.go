@@ -29,9 +29,10 @@ var steps string
 var jobs string
 
 var (
-	stepLine  = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
-	jobLine   = regexp.MustCompile(`^(?:name|if|env|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
-	fieldLine = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
+	stepLine    = regexp.MustCompile(`^(?:- +(?:name|id|if|uses|with|run|env|shell|working-directory|continue-on-error|timeout-minutes)|uses|run|shell|working-directory):(?:\s|$)`)
+	jobLine     = regexp.MustCompile(`^(?:name|if|env|runs-on|needs|steps|strategy|services|container|environment|permissions|concurrency|outputs|defaults|timeout-minutes|continue-on-error):(?:\s|$)`)
+	fieldLine   = regexp.MustCompile(`^(?:name|id|if|with|env|timeout-minutes|continue-on-error):(?:\s|$)`)
+	jobFragment = regexp.MustCompile(`^(?:runs-on|needs|strategy|services|container|environment|concurrency|timeout-minutes|continue-on-error):(?:\s|$)`)
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -82,6 +83,18 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Pos, string, string)) {
 	ast.Inspect(decl, func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.KeyValueExpr:
+			if key, ok := x.Key.(*ast.Ident); ok && key.Name == "Run" {
+				if field, ok := info.Uses[key].(*types.Var); ok && field.IsField() && field.Pkg() != nil && field.Pkg().Path() == workflow+"/actions" {
+					return false
+				}
+			}
+		case *ast.AssignStmt:
+			for _, lhs := range x.Lhs {
+				if field, ok := lhs.(*ast.SelectorExpr); ok && field.Sel.Name == "Fields" && stepType(info.TypeOf(field.X)) == "RawStep" {
+					report(field.Pos(), "RawStep", field.Sel.Name)
+				}
+			}
 		case *ast.BinaryExpr:
 			if x.Op == token.EQL || x.Op == token.NEQ {
 				return false
@@ -119,6 +132,8 @@ func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Po
 				break
 			}
 			switch obj.FullName() {
+			case workflow + ".ConvertStepToYAML", workflow + ".convertStepToYAML":
+				report(x.Pos(), "map-to-step", x.Name)
 			case "(*" + workflow + ".compilation).renderStepFromMap":
 				if owner != "redact_secrets.go:generateCustomSecretMaskingStep" {
 					report(x.Pos(), "renderStepFromMap", x.Name)
@@ -151,6 +166,9 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 }
 
 func stepType(t types.Type) string {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
 	named, ok := types.Unalias(t).(*types.Named)
 	if !ok || named.Obj().Pkg() == nil {
 		return ""
@@ -174,7 +192,7 @@ func yamlKind(line string) string {
 	if indent == 4 && jobLine.MatchString(text) {
 		return "job"
 	}
-	if indent == 0 && (strings.HasPrefix(text, "runs-on: ") || strings.HasPrefix(text, "environment: ") || strings.HasPrefix(text, "concurrency: ") || strings.HasPrefix(text, "timeout-minutes: ")) {
+	if indent == 0 && jobFragment.MatchString(text) {
 		return "job"
 	}
 	return ""

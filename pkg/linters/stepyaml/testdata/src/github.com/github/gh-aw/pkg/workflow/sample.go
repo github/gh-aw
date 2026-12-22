@@ -14,6 +14,22 @@ func (*compilation) renderStepFromMap(map[string]any) {}
 
 func emit(string) {}
 
+func ConvertStepToYAML(map[string]any)           {}
+func convertStepToYAML(map[string]any, []string) {}
+
+func fragments(indent string, fields map[string]any) {
+	emit(indent + "needs: build\n") // want "instead of YAML: job"
+	emit(indent + "services:\n")    // want "instead of YAML: job"
+	ConvertStepToYAML(fields)       // want "instead of YAML: map-to-step"
+	convert := convertStepToYAML    // want "instead of YAML: map-to-step"
+	convert(fields, nil)
+	var step raw
+	step.Fields = fields // want "instead of YAML: RawStep"
+	ptr := new(actions.RawStep)
+	ptr.Fields = fields // want "instead of YAML: RawStep"
+	_ = actions.RunStep{Run: "cat <<EOF\n- name: example\nEOF"}
+}
+
 func duplicate() {
 	emit("- name: Upload logs")
 	emit("- name: Upload logs") // want "instead of YAML: step"

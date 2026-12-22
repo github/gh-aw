@@ -1350,8 +1350,12 @@ shellcheck-setup-sh:
 	fi
 
 # Validate all project files
+.PHONY: lint-stepyaml
+lint-stepyaml:
+	@$(MAKE) golint-custom LINTER_FLAGS="-stepyaml -test=false" LINTER_PACKAGES=./pkg/workflow
+
 .PHONY: lint
-lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
+lint: check-stale-lock-files check-skill-file-paths check-instruction-prefixes fmt-check fmt-check-json lint-cjs golint lint-stepyaml validate-model-alias-chains lint-action-sh shellcheck-setup-sh check-stale-schema-binary check-otel-attributes
 	@echo "✓ All validations passed"
 
 # Install the binary locally
