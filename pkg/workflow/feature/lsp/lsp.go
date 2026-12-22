@@ -79,19 +79,14 @@ type ToolConfig struct {
 }
 
 // ValidationError is a structured validation error produced by the LSP slice.
-// It embeds validationerror.Payload so callers can detect it via
+// It embeds validationerror.FieldError so callers can detect it via
 // errors.As(err, &validationerror.ValidationError).
 type ValidationError struct {
-	validationerror.Payload
-}
-
-// Error implements the error interface.
-func (e *ValidationError) Error() string {
-	return validationerror.FormatFieldError(e.Payload, true)
+	validationerror.FieldError
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
+	return &ValidationError{FieldError: validationerror.NewFieldError(field, value, reason, suggestion)}
 }
 
 // BuiltInCapabilities reports which LSP consumers support a built-in server.
