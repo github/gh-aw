@@ -25,7 +25,10 @@ func TestTypedFederatedMintWithPinComment(t *testing.T) {
 		With:        map[string]actions.Expression{"client-id": actions.Literal("app"), "skip-token-revoke": actions.Literal("true")},
 	}
 	var list List
-	require.NoError(t, list.Lower("build", []actions.Step{mint}, nil, nil))
+	job := &actions.Job{ID: "build", Steps: []actions.Step{mint}}
+	resolved, err := actions.Resolve(&actions.Workflow{Jobs: []*actions.Job{job}})
+	require.NoError(t, err)
+	require.NoError(t, list.Lower("build", job.Steps, resolved, nil))
 	require.True(t, list.HasFederatedMint([]string{ref}))
 }
 
