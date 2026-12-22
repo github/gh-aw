@@ -124,7 +124,7 @@ func buildUnlockJob(refs actionrefs.References, in unlockJobInputs) *Job {
 		If:             RenderCondition(jobCondition),
 		RunsOn:         in.runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.New(steps, setup.preStepSlots()...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:          setup.requirements,
 		TimeoutMinutes: 5, // Short timeout - unlock is a quick operation
 	}

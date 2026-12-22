@@ -53,7 +53,6 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
 	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
 	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
-	require.NoError(t, first["safe_outputs"].steps.IndexCheckoutOrigins("safe_outputs"))
 	require.NotEmpty(t, first["safe_outputs"].steps.CheckoutOrigins())
 
 	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
@@ -2782,7 +2781,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			}
 			order := NewStepOrderTracker()
 			order.MarkAgentExecutionComplete()
-			job := &Job{steps: jobsteps.New(before)}
+			job := &Job{steps: jobsteps.LegacyText(before, nil)}
 			compiler.appendFinalSafeOutputSteps(order, data, job, "")
 			steps := job.stepFragments()
 			content := strings.Join(steps, "")

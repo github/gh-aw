@@ -57,7 +57,7 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 		Environment:    placement.environment,
 		Permissions:    config.Permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps, setup.preStepSlots()...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:          setup.requirements,
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,

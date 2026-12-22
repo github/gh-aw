@@ -309,8 +309,8 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"        run: echo setup",
 	}
 
-	job := Job{steps: jobsteps.New(steps)}
-	if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
+	job := Job{steps: jobsteps.LegacyText(steps, nil)}
+	if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText(setupSteps, nil)); err != nil {
 		t.Fatal(err)
 	}
 	got := job.stepFragments()

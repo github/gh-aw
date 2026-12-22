@@ -91,6 +91,14 @@ type RawStep struct {
 	Fields map[string]any
 }
 
+// IndexedStep contributes only an ID to the compiler's reference graph.
+// It is not an executable step.
+type IndexedStep struct{ ID any }
+
+func (IndexedStep) actionsStep() {}
+
+func AuthoredStep(fields map[string]any) RawStep { return RawStep{Fields: fields} }
+
 func (RunStep) actionsStep()    {}
 func (ActionStep) actionsStep() {}
 func (RawStep) actionsStep()    {}
@@ -102,19 +110,26 @@ func options(step Step) (StepOptions, error) {
 	case ActionStep:
 		return value.StepOptions, nil
 	case RawStep:
-		var result StepOptions
-		if raw, exists := value.Fields["id"]; exists {
-			id, ok := raw.(string)
-			if !ok {
-				return StepOptions{}, errors.New("raw workflow step id must be a string")
-			}
-			if err := validateIdentifier("step id", id); err != nil {
-				return StepOptions{}, err
-			}
-			result.ID = StepID(id)
-		}
-		return result, nil
+		raw, exists := value.Fields["id"]
+		return indexedOptions(raw, exists)
+	case IndexedStep:
+		return indexedOptions(value.ID, value.ID != nil)
 	default:
 		return StepOptions{}, errInvalidStep
 	}
+}
+
+func indexedOptions(raw any, exists bool) (StepOptions, error) {
+	var result StepOptions
+	if exists {
+		id, ok := raw.(string)
+		if !ok {
+			return StepOptions{}, errors.New("raw workflow step id must be a string")
+		}
+		if err := validateIdentifier("step id", id); err != nil {
+			return StepOptions{}, err
+		}
+		result.ID = StepID(id)
+	}
+	return result, nil
 }

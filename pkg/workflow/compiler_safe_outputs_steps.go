@@ -53,7 +53,7 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 			rootRepo = fmt.Sprintf("%q", c.trialLogicalRepoSlug)
 		}
 	}
-	job.steps.Append(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo)...)
+	job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo), nil))
 	consolidatedSafeOutputsStepsLog.Printf("Built shared PR checkout steps with condition: %s", condition.Render())
 }
 
@@ -116,10 +116,10 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		job.steps.Append(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs")...)
+		job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), nil))
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		job.steps.Append(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
+		job.steps.Append(jobsteps.LegacyText(checkoutMgr.generateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)), nil))
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -127,15 +127,15 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.steps.AppendCheckout(checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin))
+		job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
 	}
 
 	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
-	job.steps.AppendCheckout(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin))
+	job.steps.Append(jobsteps.LegacyText(checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), &jobsteps.Legacy{CheckoutFragments: true}))
 	var fields tokenFields
 	manifest := checkoutMgr.checkoutManifestStep(c.getActionPin, &fields, jobsteps.TokenPosition{})
 	for _, step := range manifest {
-		job.steps.AppendWithTokens(step, fields)
+		job.steps.Append(jobsteps.LegacyText([]string{step}, &jobsteps.Legacy{Tokens: fields}))
 	}
 }
 

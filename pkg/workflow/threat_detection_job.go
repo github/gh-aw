@@ -293,7 +293,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		RunsOn:      c.indentYAMLLines(runsOn, "    "),
 		Environment: c.indentYAMLLines(environment, "    "),
 		Permissions: perms,
-		steps:       jobsteps.New(steps, setup.preStepSlots()...),
+		steps:       jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: setup.preStepSlots()}),
 		setup:       setup.requirements,
 
 		Outputs:                  outputs,

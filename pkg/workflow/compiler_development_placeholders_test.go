@@ -32,7 +32,7 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			consumer := &Job{
 				Name: "consumer", RunsOn: "runs-on: ubuntu-latest", Needs: []string{"prepare"},
 				If:    "needs.prepare.outputs.ready == 'true'",
-				steps: jobsteps.New([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}),
+				steps: jobsteps.LegacyText([]string{"      - run: echo '${{ needs.prepare.outputs.value }}'\n"}, nil),
 				Env: map[string]string{
 					"BRACKET_OUTPUT": "${{ needs['prepare']['outputs']['bracket-value'] }}",
 				},

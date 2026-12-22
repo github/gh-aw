@@ -4,149 +4,86 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/goccy/go-yaml/ast"
 )
 
-type TokenPosition struct {
-	Fragment, Offset int
-}
-
-type tokenMint struct {
-	TokenPosition
-	reserved     bool
-	federatedRef string
-}
+type TokenPosition struct{ Fragment, Offset int }
 
 type TokenField struct {
 	TokenPosition
 	Fallback, Minted string
+	SecretName       string
 }
 
-// Legacy producers supply both multi-step blocks and individual lines. Inspect
-// only candidate action steps as they enter the job, never the assembled job.
-func acceptedTokenMints(steps []string, at int) ([]tokenMint, error) {
-	if !slices.ContainsFunc(steps, func(s string) bool {
-		return strings.Contains(s, "actions/create-github-app-token@")
-	}) {
-		return nil, nil
+func (job *List) attachToken(token TokenField, offsets, starts []int) error {
+	if token.Fragment < 0 || token.Fragment >= len(offsets)-1 {
+		return fmt.Errorf("missing token fragment %d", token.Fragment)
 	}
-	var mints []tokenMint
-	var step strings.Builder
-	var start TokenPosition
-	accept := func() error {
-		if !strings.Contains(step.String(), "actions/create-github-app-token@") {
-			return nil
+	at := offsets[token.Fragment] + token.Offset
+	i, _ := slices.BinarySearch(starts, at+1)
+	if i > 0 && i <= job.Len() {
+		pos := starts[i-1]
+		if i == 1 {
+			pos = 0
 		}
-		// Inspect syntax only: aliases may refer to earlier steps outside this block.
-		sequence, err := parseLegacyStepSequence([]string{step.String()})
-		if err != nil || sequence == nil {
-			return err
-		}
-		for _, node := range sequence.Values {
-			uses, ok := mintField(node, "uses").(*ast.StringNode)
-			if !ok || !strings.HasPrefix(uses.Value, "actions/create-github-app-token@") {
-				continue
+		for j := range job.steps[i-1].legacy.fields {
+			f := &job.steps[i-1].legacy.fields[j]
+			pos += len(f.prefix)
+			if f.env && pos == at && f.value == token.Fallback {
+				f.token = &token
+				return nil
 			}
-			id, _ := mintField(node, "id").(*ast.StringNode)
-			mint := tokenMint{TokenPosition: start, reserved: id != nil && id.Value == "create-token"}
-			with := mintField(node, "with")
-			if mintField(with, "client-id") != nil && mintField(with, "private-key") == nil && mintField(with, "skip-token-revoke") != nil {
-				mint.federatedRef = uses.Value
-			}
-			if mint.reserved || mint.federatedRef != "" {
-				mints = append(mints, mint)
-			}
-		}
-		return nil
-	}
-	for i, fragment := range steps {
-		offset := 0
-		for line := range strings.SplitAfterSeq(fragment, "\n") {
-			if strings.HasPrefix(line, "      - ") {
-				if err := accept(); err != nil {
-					return nil, err
-				}
-				step.Reset()
-				start = TokenPosition{at + i, offset}
-			}
-			step.WriteString(line)
-			offset += len(line)
+			pos += len(f.value) + len(f.suffix)
 		}
 	}
-	err := accept()
-	return mints, err
+	return fmt.Errorf("expected default token field %q in fragment %d at offset %d", token.Fallback, token.Fragment, token.Offset)
 }
 
-func (p TokenPosition) before(other TokenPosition) bool {
-	return p.Fragment < other.Fragment || p.Fragment == other.Fragment && p.Offset < other.Offset
-}
-
-func mintField(node ast.Node, key string) ast.Node {
-	if anchor, ok := node.(*ast.AnchorNode); ok {
-		node = anchor.Value
+func (s step) mint() string {
+	uses, _ := s.fields["uses"].(string)
+	if strings.HasPrefix(uses, "actions/create-github-app-token@") {
+		return uses
 	}
-	if mapping, ok := node.(*ast.MappingNode); ok {
-		for _, field := range mapping.Values {
-			if field.Key.GetToken().Value == key {
-				if anchor, ok := field.Value.(*ast.AnchorNode); ok {
-					return anchor.Value
-				}
-				return field.Value
-			}
-		}
-	}
-	return nil
-}
-
-func (job *List) IndexMints() error {
-	mints, err := acceptedTokenMints(job.fragments, 0)
-	if err != nil {
-		return err
-	}
-	job.tokenMints = mints
-	return nil
-}
-
-// AppendWithTokens binds fields only to the producer's new fragment.
-func (job *List) AppendWithTokens(fragment string, fields []TokenField) {
-	for _, field := range fields {
-		field.Fragment = len(job.fragments)
-		job.tokenFields = append(job.tokenFields, field)
-	}
-	job.Append(fragment)
+	return ""
 }
 
 func (job *List) HasFederatedMint(refs []string) bool {
-	return slices.ContainsFunc(job.tokenMints, func(mint tokenMint) bool {
-		return mint.federatedRef != "" && slices.Contains(refs, mint.federatedRef)
-	})
-}
-
-func (job *List) BindTokens(name string) (bool, error) {
-	first := TokenPosition{Fragment: len(job.fragments)}
-	for _, mint := range job.tokenMints {
-		if mint.reserved && mint.before(first) {
-			first = mint.TokenPosition
-		}
-	}
-	if first.Fragment == len(job.fragments) {
-		return false, nil
-	}
-	// Fill from the end so earlier offsets remain valid.
-	for _, field := range slices.Backward(job.tokenFields) {
-		if !first.before(field.TokenPosition) {
+	for _, s := range job.steps {
+		if ref := s.mint(); ref == "" || !slices.Contains(refs, ref) {
 			continue
 		}
-		if field.Fragment < 0 || field.Fragment >= len(job.fragments) {
-			return false, fmt.Errorf("compiler bug: job %q has %d fragments, missing token fragment %d at offset %d; please report this issue", name, len(job.fragments), field.Fragment, field.Offset)
+		with, _ := s.fields["with"].(map[string]any)
+		_, client := with["client-id"]
+		_, private := with["private-key"]
+		_, skip := with["skip-token-revoke"]
+		if client && !private && skip {
+			return true
 		}
-		block := job.fragments[field.Fragment]
-		if field.Offset < 0 || field.Offset > len(block) || !strings.HasPrefix(block[field.Offset:], field.Fallback) {
-			return false, fmt.Errorf("compiler bug: job %q expected default token field %q in fragment %d at offset %d; please report this issue", name, field.Fallback, field.Fragment, field.Offset)
-		}
-		job.fragments[field.Fragment] = block[:field.Offset] + field.Minted + block[field.Offset+len(field.Fallback):]
 	}
-	job.tokenFields = nil
-	return true, nil
+	return false
+}
+
+func (job *List) BindTokens() bool {
+	minted := false
+	for _, s := range job.steps {
+		if s.fields["id"] == "create-token" && s.mint() != "" {
+			minted = true
+			continue
+		}
+		if !minted || s.legacy == nil {
+			continue
+		}
+		for i, f := range slices.Backward(s.legacy.fields) {
+			if f.token == nil {
+				continue
+			}
+			f.value = f.token.Minted
+			if name := f.token.SecretName; name != "" {
+				s.legacy.fields = slices.Insert(s.legacy.fields, i+1, envField("SECRET_"+name, f.token.Minted))
+				f.value = strings.TrimSuffix(f.token.Fallback, "'") + "," + name + "'"
+			}
+			f.token = nil
+			s.legacy.fields[i] = f
+		}
+	}
+	return minted
 }

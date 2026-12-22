@@ -43,26 +43,26 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 				job.RunsOn = "runs-on: windows-latest"
 			}
 			if tc.sameFragment {
-				job.steps.AppendCheckout([]string{block + block})
+				job.steps.Append(jobsteps.LegacyText([]string{block + block}, &jobsteps.Legacy{CheckoutFragments: true}))
 			} else {
 				if tc.provenance {
 					compiler.appendSharedPRCheckoutSteps(job, data)
 				} else {
-					job.steps.Append(block)
+					job.steps.Append(jobsteps.LegacyText([]string{block}, nil))
 				}
 				if tc.duplicate {
-					job.steps.Append(block)
+					job.steps.Append(jobsteps.LegacyText([]string{block}, nil))
 				}
 			}
 			if tc.before != "" {
-				require.NoError(t, job.steps.Insert(job.Name, 0, []string{tc.before}))
+				require.NoError(t, job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{tc.before}, nil)))
 			}
 			if tc.windows {
 				require.NoError(t, job.steps.LowerSlot(job.Name, jobsteps.Slot{
 					Name: "before-checkout", Steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
 				}, nil, convertStepToYAML))
 			}
-			job.steps.Append(tc.after)
+			job.steps.Append(jobsteps.LegacyText([]string{tc.after}, nil))
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
 				doc := yamlFinalization{data: data, content: source, header: compiler.headerInputs(data), pins: compiler.finalPinContext()}

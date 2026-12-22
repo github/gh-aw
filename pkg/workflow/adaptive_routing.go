@@ -369,11 +369,10 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.Engine.ModelRouting.Goal)
 }
 
-func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) int {
+func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
 	if !c.adaptiveRoutingActive(data) {
-		return 0
+		return
 	}
-	start := yaml.Len()
 	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
 	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
@@ -389,7 +388,6 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.Engine.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", adaptiveRoutingConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	envStart := yaml.Len() - start
 	yaml.WriteString("          GH_AW_ROUTING_SUMMARY_FILE: ${{ runner.temp }}/awf-adaptive-routing-summary.json\n")
 	if isModelRoutingRuntimeGuarded(data) {
 		yaml.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
@@ -402,7 +400,6 @@ func (c *compilation) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, 
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require(path.join(actionsDir, 'prepare_routing_history.cjs'));\n")
 	yaml.WriteString("            await main({ mode: \"live\" });\n")
-	return envStart
 }
 
 func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, data *WorkflowData) error {
@@ -413,7 +410,7 @@ func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, dat
 	if !exists || agentJob == nil {
 		return errors.New("agent job missing: cannot set adaptive routing time limit")
 	}
-	env := fmt.Sprintf("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"%d\"\n", adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
+	env := jobsteps.EnvEntry{Key: "GH_AW_ROUTING_MAX_RUN_TIME_MINUTES", Value: fmt.Sprintf(`"%d"`, adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs())), Before: "GH_AW_ROUTING_SUMMARY_FILE"}
 	return agentJob.steps.FillEnv(prepareRoutingHistoryStepID, env, errors.New("adaptive routing prepare step missing"), errors.New("adaptive routing prepare environment missing"))
 }
 
@@ -476,7 +473,7 @@ func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup,
 		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(buildPushRoutingHistorySteps(refs, setup, cleanup, history)),
+		steps:          jobsteps.LegacyText(buildPushRoutingHistorySteps(refs, setup, cleanup, history), nil),
 		setup:          setup.requirements,
 	}
 }

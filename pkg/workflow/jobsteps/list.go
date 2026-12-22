@@ -1,40 +1,68 @@
-// Package jobsteps owns the ordered fragments and insertion points of a generated job.
+// Package jobsteps owns the ordered steps and insertion points of a generated job.
 package jobsteps
 
 import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
-// List owns the ordered YAML fragments and every position that moves on insertion.
 type List struct {
-	fragments          []string
-	slots              []Slot
-	checkoutStepStarts []CheckoutStart
-	checkoutOrigins    []int
-	tokenFields        []TokenField
-	tokenMints         []tokenMint
+	steps []step
+	slots []Slot
+	err   error
 }
 
-func New(fragments []string, slots ...Slot) List {
-	return NewWithTokens(fragments, nil, slots...)
+type step struct {
+	legacy   *legacyStep
+	fields   map[string]any
+	order    []string
+	render   Renderer
+	checkout bool
 }
 
-func NewWithTokens(fragments []string, fields []TokenField, slots ...Slot) List {
-	return List{fragments: slices.Clone(fragments), tokenFields: slices.Clone(fields), slots: slices.Clone(slots)}
+type Slot struct {
+	Name       string
+	Before     int
+	Steps      []actions.Step
+	FieldOrder []string
+	err        error
 }
 
-// Append builds the initial job. After IndexMints, use Insert or Fill.
-func (job *List) Append(steps ...string) { job.fragments = append(job.fragments, steps...) }
-func (job *List) Len() int               { return len(job.fragments) }
-func (job *List) Reserve(slots ...Slot)  { job.slots = append(job.slots, slots...) }
+func (job *List) Len() int              { return len(job.steps) }
+func (job *List) Err() error            { return job.err }
+func (job *List) Reserve(slots ...Slot) { job.slots = append(job.slots, slots...) }
+
+func (job *List) Append(other List) {
+	if job.err != nil {
+		return
+	}
+	job.err = other.err
+	for _, slot := range other.slots {
+		slot.Before += job.Len()
+		job.Reserve(slot)
+	}
+	job.steps = append(job.steps, other.steps...)
+}
+
 func (job *List) WriteYAML(out io.StringWriter) error {
-	for _, fragment := range job.fragments {
-		if _, err := out.WriteString(fragment); err != nil {
+	if job.err != nil {
+		return job.err
+	}
+	for _, s := range job.steps {
+		var text string
+		if s.legacy != nil {
+			text = s.legacy.yaml()
+		} else {
+			var err error
+			text, err = s.render(s.fields, s.order)
+			if err != nil {
+				return err
+			}
+		}
+		if _, err := out.WriteString(text); err != nil {
 			return err
 		}
 	}
@@ -50,110 +78,40 @@ func (job *List) Position(name string) int {
 	return -1
 }
 
-func (job *List) FillEnv(slotName, env string, missingStep, missingEnv error) error {
+func (job *List) Fill(name, slotName string, steps List) error {
+	at := -1
 	for _, slot := range job.slots {
 		if slot.Name != slotName {
 			continue
 		}
-		if slot.Before < 0 || slot.Before >= len(job.fragments) {
-			return missingStep
+		if slot.err != nil {
+			return fmt.Errorf("job %q step slot %q: %w", name, slotName, slot.err)
 		}
-		step := job.fragments[slot.Before]
-		if slot.EnvStart <= 0 || slot.EnvStart > len(step) {
-			return missingEnv
-		}
-		job.fragments[slot.Before] = step[:slot.EnvStart] + env + step[slot.EnvStart:]
-		return nil
-	}
-	return missingStep
-}
-
-// Slots are declared in emission order at boundaries in the list, which can
-// contain several fragments per step. Unplaced Actions.Steps still come last.
-type Slot struct {
-	Name       string
-	Before     int
-	EnvStart   int // Byte offset within the following step for late env entries.
-	Steps      []actions.Step
-	FieldOrder []string
-}
-
-func (job *List) Fill(name, slotName string, steps []string) error {
-	var target *Slot
-	for i := range job.slots {
-		if job.slots[i].Name != slotName {
-			continue
-		}
-		if target != nil {
+		if at >= 0 {
 			return fmt.Errorf("job %q has duplicate step slot %q", name, slotName)
 		}
-		target = &job.slots[i]
+		at = slot.Before
 	}
-	if target == nil {
+	if at < 0 {
 		return fmt.Errorf("job %q is missing step slot %q", name, slotName)
-	}
-	at := target.Before
-	if at < 0 || at > len(job.fragments) {
-		return fmt.Errorf("job %q has invalid step slot %q at fragment %d", name, slotName, at)
-	}
-	prefix := strings.Join(job.fragments[:at], "")
-	if prefix != "" && !strings.HasSuffix(prefix, "\n") {
-		return fmt.Errorf("job %q step slot %q is not at a line boundary", name, slotName)
-	}
-	if at > 0 && at < len(job.fragments) {
-		// Parse together so aliases can refer to anchors across the boundary.
-		sequence, err := parseLegacyStepSequence(job.fragments)
-		if err != nil {
-			return fmt.Errorf("checking job %q step slot %q: %w", name, slotName, err)
-		}
-		line := LineBreaks(prefix) + 1
-		valid := false
-		if sequence != nil {
-			for _, entry := range sequence.Entries {
-				if entry.GetToken().Position.Line == line {
-					valid = true
-					break
-				}
-			}
-		}
-		if !valid {
-			return fmt.Errorf("job %q step slot %q is not between complete steps", name, slotName)
-		}
 	}
 	return job.Insert(name, at, steps)
 }
 
-func (job *List) Insert(name string, at int, steps []string) error {
-	if at < 0 || at > len(job.fragments) {
+func (job *List) Insert(name string, at int, steps List) error {
+	if steps.err != nil {
+		return fmt.Errorf("cannot wire create-token in job %q: %w", name, steps.err)
+	}
+	if at < 0 || at > job.Len() {
 		return fmt.Errorf("job %q has invalid insertion position %d", name, at)
 	}
-	if len(steps) == 0 {
-		return nil
+	if len(steps.slots) != 0 {
+		return fmt.Errorf("job %q cannot insert unresolved step slots", name)
 	}
-	mints, err := acceptedTokenMints(steps, at)
-	if err != nil {
-		return fmt.Errorf("cannot wire create-token in job %q: %w", name, err)
-	}
-	for i, mint := range job.tokenMints {
-		if at <= mint.Fragment {
-			job.tokenMints[i].Fragment += len(steps)
-		}
-	}
-	job.tokenMints = append(job.tokenMints, mints...)
-	for i, field := range job.tokenFields {
-		if at <= field.Fragment {
-			job.tokenFields[i].Fragment += len(steps)
-		}
-	}
-	job.fragments = slices.Insert(job.fragments, at, steps...)
+	job.steps = slices.Insert(job.steps, at, steps.steps...)
 	for i := range job.slots {
 		if job.slots[i].Before >= at {
-			job.slots[i].Before += len(steps)
-		}
-	}
-	for i, start := range job.checkoutStepStarts {
-		if at <= start.Fragment {
-			job.checkoutStepStarts[i].Fragment += len(steps)
+			job.slots[i].Before += steps.Len()
 		}
 	}
 	return nil

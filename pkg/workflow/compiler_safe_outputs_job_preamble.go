@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -84,7 +85,7 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 		if claimArtifacts || hasMergeDecisions {
 			var redaction strings.Builder
 			fields := c.writeTrackedSecretRedactionStep(order, &redaction, job.steps.Secrets(), data, nil)
-			job.steps.AppendWithTokens(redaction.String(), fields)
+			job.steps.Append(jobsteps.LegacyText([]string{redaction.String()}, &jobsteps.Legacy{Tokens: fields}))
 			hasMasks = hasSecretMaskingSteps(data)
 		}
 		steps = append(steps, buildSafeOutputManifestUploadStep(agentArtifactPrefix, c.getActionPin, claimArtifacts, data, !isStaged)...)
@@ -101,6 +102,6 @@ func (c *compilation) appendFinalSafeOutputSteps(order *StepOrderTracker, data *
 	if c.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	job.steps.Append(steps...)
+	job.steps.Append(jobsteps.LegacyText(steps, nil))
 	job.hasSecretMaskingSteps = hasMasks
 }

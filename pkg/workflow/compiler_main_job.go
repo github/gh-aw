@@ -66,22 +66,19 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	fields := c.compileState.agentTokenFields
 	for i := range fields {
 		fields[i].Fragment = len(steps)
-		if result.routingEnvStart > 0 && fields[i].Offset >= result.routingEnd {
-			fields[i].Fragment += 2
-			fields[i].Offset -= result.routingEnd
+		if result.routingEnd > result.routingStart && fields[i].Offset >= result.routingStart {
+			fields[i].Fragment++
+			fields[i].Offset -= result.routingStart
 		}
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].Fragment = len(steps)
 		}
-		// Checkouts precede routing. Isolate the prepare step so earlier token
-		// wiring cannot shift its late environment entry.
-		if result.routingEnvStart > 0 {
+		if result.routingEnd > result.routingStart {
 			steps = append(steps, stepsContent[:result.routingStart])
-			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps), EnvStart: result.routingEnvStart})
-			steps = append(steps, stepsContent[result.routingStart:result.routingEnd])
-			stepsContent = stepsContent[result.routingEnd:]
+			slots = append(slots, jobsteps.Slot{Name: prepareRoutingHistoryStepID, Before: len(steps)})
+			stepsContent = stepsContent[result.routingStart:]
 		}
 		steps = append(steps, stepsContent)
 	}
@@ -114,8 +111,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	}
 
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
-	list := jobsteps.NewWithTokens(steps, fields, append(setup.preStepSlots(), slots...)...)
-	list.MarkCheckouts(checkoutStarts)
+	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...), Checkouts: checkoutStarts})
 	return &Job{
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,

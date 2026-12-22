@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestJobManagerCacheMode(t *testing.T) {
 					job.Uses = "./.github/workflows/worker.yml"
 				} else {
 					job.RunsOn = "runs-on: ubuntu-latest"
-					job.steps.Append("      - run: echo data\n")
+					job.steps.Append(jobsteps.LegacyText([]string{"      - run: echo data\n"}, nil))
 				}
 				require.NoError(t, jm.AddJob(job))
 				require.NoError(t, jm.resolveActions())

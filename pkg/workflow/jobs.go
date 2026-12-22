@@ -137,8 +137,8 @@ func (jm *JobManager) AddJob(job *Job) error {
 		return fmt.Errorf("job '%s' already exists", job.Name)
 	}
 
-	if err := job.steps.IndexMints(); err != nil {
-		return fmt.Errorf("cannot wire create-token in job %q: %w", job.Name, err)
+	if err := job.steps.Err(); err != nil {
+		return fmt.Errorf("indexing legacy steps in job %q: %w", job.Name, err)
 	}
 	jobLog.Printf("Adding job: %s", job.Name)
 	jm.jobs[job.Name] = job
@@ -246,7 +246,7 @@ func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
 		} else {
 			jm.renderJobTo(b, job)
 		}
-		if job.steps.HasCheckouts() {
+		if origins != nil {
 			if positions == nil {
 				positions = make(checkoutPositions)
 			}

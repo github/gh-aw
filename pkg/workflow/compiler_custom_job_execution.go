@@ -3,6 +3,7 @@ package workflow
 
 import (
 	"fmt"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"maps"
 	"slices"
 	"strings"
@@ -82,7 +83,7 @@ func finishCustomJob(job *Job, runsOn string, prepared customJobSteps) {
 
 	job.setup = prepared.setup
 	job.storage = prepared.storage
-	job.steps.Append(prepared.steps...)
+	job.steps.Append(jobsteps.LegacyText(prepared.steps, nil))
 }
 
 func (c *compilation) prepareCustomJobSteps(jobName string, configMap map[string]any, data *WorkflowData, container, defaults bool) (customJobSteps, error) {

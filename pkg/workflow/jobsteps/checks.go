@@ -9,11 +9,26 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-// InterpolationReferences preserves the per-fragment scope of dry-run checks.
+func visitStrings(value any, visit func(string)) {
+	switch v := value.(type) {
+	case string:
+		visit(v)
+	case []any:
+		for _, item := range v {
+			visitStrings(item, visit)
+		}
+	case map[string]any:
+		for key, item := range v {
+			visit(key)
+			visitStrings(item, visit)
+		}
+	}
+}
+
 func (job *List) InterpolationReferences() [][]string {
 	var paths [][]string
-	for _, fragment := range job.fragments {
-		paths = append(paths, conditions.InterpolationReferences(fragment)...)
+	for _, step := range job.steps {
+		visitStrings(step.fields, func(text string) { paths = append(paths, conditions.InterpolationReferences(text)...) })
 	}
 	return paths
 }
@@ -45,18 +60,8 @@ func (job *List) DuplicateName() (string, int, int) {
 	// Track seen steps to detect duplicates
 	seen := make(map[string]int)
 
-	for i, step := range job.fragments {
-		// job.fragments entries may be either complete step blocks (multi-line) or
-		// individual YAML line fragments. Only elements that begin with the step
-		// leader "- " represent a new step definition; property lines (e.g.,
-		// "continue-on-error:", "name:" inside a "with:" block) start with
-		// plain indentation and should not be treated as step definitions.
-		if !strings.HasPrefix(strings.TrimSpace(step), "-") {
-			continue
-		}
-
-		// Extract step name from YAML for comparison
-		stepName := ExtractStepName(step)
+	for i, step := range job.steps {
+		stepName, _ := step.fields["name"].(string)
 		if stepName == "" {
 			// Steps without names can't be checked for duplicates
 			continue
@@ -117,13 +122,26 @@ type TokenUse struct {
 
 func (job *List) TokenUses(ids []string) iter.Seq[TokenUse] {
 	return func(yield func(TokenUse) bool) {
-		text := strings.Join(job.fragments, "")
 		for _, id := range ids {
-			use := ConsumptionIndex(text, id)
+			declared, use := -1, -1
+			for i, step := range job.steps {
+				if declared < 0 && step.fields["id"] == id {
+					declared = i
+				}
+				for key, value := range step.fields {
+					if key == "run" || use >= 0 {
+						continue
+					}
+					visitStrings(value, func(text string) {
+						if strings.Contains(text, "${{") && ConsumptionIndex("value: "+text, id) >= 0 {
+							use = i
+						}
+					})
+				}
+			}
 			if use < 0 {
 				continue
 			}
-			declared := DeclarationIndex(text, id)
 			if !yield(TokenUse{ID: id, Declared: declared >= 0, DeclaredBeforeUse: declared >= 0 && declared < use}) {
 				return
 			}

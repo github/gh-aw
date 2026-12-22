@@ -161,7 +161,7 @@ func newWorkQueuePreparedAdapterJob(name string, threatDetectionEnabled bool, ac
 		If:          "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
 		Permissions: access.permissions, permissionLayout: contentsFirstPermissions,
 		TimeoutMinutes: 10, Env: access.env,
-		setup: prepared.setup, steps: jobsteps.New(prepared.steps, prepared.stepSlots...),
+		setup: prepared.setup, steps: jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		hasSecretMaskingSteps: masking,
 	}
 	if threatDetectionEnabled {

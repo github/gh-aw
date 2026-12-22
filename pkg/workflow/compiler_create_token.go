@@ -42,11 +42,7 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 			}
 			job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 		}
-		hasMint, err := job.steps.BindTokens(job.Name)
-		if err != nil {
-			return err
-		}
-		if hasMint && shouldGrantCreateTokenOIDC(job, data) {
+		if job.steps.BindTokens() && shouldGrantCreateTokenOIDC(job, data) {
 			if level, exists := job.Permissions.Get(PermissionIdToken); !exists || level != PermissionWrite {
 				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 			}

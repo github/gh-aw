@@ -196,7 +196,7 @@ func buildStructuralDiffJob(refs actionrefs.References, setup setupResult, data 
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,
 		ContinueOnError: new(true),
-		steps:           jobsteps.New(steps),
+		steps:           jobsteps.LegacyText(steps, nil),
 		setup:           setup.requirements,
 	}
 }

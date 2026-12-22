@@ -70,7 +70,7 @@ func buildGatewayAdmissionJob(runsOn string, prepared preparedJobSteps) *Job {
 		Needs:          []string{gatewayProvenanceJobName},
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
-		steps:          jobsteps.New(prepared.steps),
+		steps:          jobsteps.LegacyText(prepared.steps, nil),
 		setup:          prepared.setup,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{

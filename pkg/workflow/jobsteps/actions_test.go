@@ -1,6 +1,7 @@
 package jobsteps
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -9,14 +10,27 @@ import (
 
 func TestIndexKeepsOnlyRawIDsAcrossSlots(t *testing.T) {
 	source := []string{"- run: &script echo original\n", "- id: 42\n  run: *script\n"}
-	list := New(source, Slot{Before: 1, Steps: []actions.Step{actions.RunStep{Run: "middle"}}})
+	list := LegacyText(source, &Legacy{Slots: []Slot{{Before: 1, Steps: []actions.Step{actions.RunStep{Run: "middle"}}}}})
 	source[0] = "- run: changed\n"
 	job := &actions.Job{ID: "build"}
 	require.NoError(t, list.Index(job))
 	require.Len(t, job.Steps, 3)
-	require.Equal(t, actions.RawStep{}, job.Steps[0])
+	require.Equal(t, actions.IndexedStep{}, job.Steps[0])
 	require.Equal(t, actions.RunStep{Run: "middle"}, job.Steps[1])
-	require.Len(t, job.Steps[2].(actions.RawStep).Fields, 1)
+	require.Equal(t, 42, job.Steps[2].(actions.IndexedStep).ID)
 	_, err := actions.Resolve(&actions.Workflow{Jobs: []*actions.Job{job}})
 	require.ErrorContains(t, err, "raw workflow step id must be a string")
+}
+
+func TestLegacyScriptKeepsExistingValidation(t *testing.T) {
+	const script = `echo "${{ github.workspace }}"`
+	const source = "      - run: |\n          " + script + "\n"
+	list := LegacyText([]string{source}, nil)
+	var out strings.Builder
+	require.NoError(t, list.WriteYAML(&out))
+	require.Equal(t, source, out.String())
+	err := list.Lower("build", []actions.Step{actions.RunStep{Run: script}}, nil, nil)
+	require.ErrorContains(t, err, "through env")
+	err = list.Lower("build", []actions.Step{actions.AuthoredStep(map[string]any{"run": script})}, nil, nil)
+	require.ErrorContains(t, err, "authored mapping")
 }
