@@ -373,7 +373,11 @@ func TestImportedBuiltinJobSetupStepsMergeBeforeTokenMinting(t *testing.T) {
 
 	sharedWorkflowContent := `---
 jobs:
-  safe-outputs:
+  pre-activation:
+    pre-steps:
+      - name: Imported check
+        run: echo imported
+  safe_outputs:
     setup-steps:
       - name: Imported safe outputs setup-step
         run: echo "imported-safe-outputs-setup"
@@ -408,6 +412,10 @@ safe-outputs:
     private-key: "${{ secrets.ACTIONS_PRIVATE_KEY }}"
   add-comment:
 jobs:
+  pre_activation:
+    pre-steps:
+      - name: Main check
+        run: echo main
   safe_outputs:
     setup-steps:
       - name: Main safe outputs setup-step
@@ -440,6 +448,8 @@ jobs:
 	if safeOutputsSection == "" {
 		t.Fatal("Expected safe_outputs job section")
 	}
+	assertStepOrderInSection(t, extractJobSection(lockYAML, "pre_activation"),
+		"id: setup", "name: Imported check", "name: Main check", "name: Check team membership")
 	assertStepOrderInSection(t, safeOutputsSection,
 		"- name: Imported safe outputs setup-step",
 		"- name: Main safe outputs setup-step",
