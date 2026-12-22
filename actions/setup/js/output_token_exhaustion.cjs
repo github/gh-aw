@@ -70,7 +70,7 @@ function callIds(record) {
  * Reads normalized unified-session events: `context.inference` (or native
  * `assistant.usage`) for usage, `assistant.message` for the response text, and
  * top-level `tool.execution_start` to prove the call dispatched a tool.
- * @param {any[]} events
+ * @param {Iterable<any>} events
  * @returns {{ outputTokens?: number, finishReason?: string, model?: string } | null}
  */
 function detectOutputTokenExhaustion(events) {
@@ -113,7 +113,7 @@ function detectOutputTokenExhaustion(events) {
     evidenceCallId = next.callId;
     return next;
   };
-  for (const event of Array.isArray(events) ? events : []) {
+  for (const event of events ?? []) {
     if (!event || typeof event.type !== "string" || !event.data || typeof event.data !== "object") continue;
     if (event.provenance && event.provenance.component !== "agent") continue;
     const data = event.data;
@@ -147,7 +147,7 @@ function detectOutputTokenExhaustion(events) {
         turnAwaitingUsage = true;
       }
       if (callId && !claimed) evidenceCallId ??= callId;
-      if (typeof data.content === "string") content += data.content;
+      if (!content && typeof data.content === "string" && data.content.trim()) content = data.content;
       if (Array.isArray(data.toolRequests) && data.toolRequests.length) toolStarted = true;
     } else if (event.type === "tool.execution_start" && isTopLevel(event)) {
       toolStarted = true;

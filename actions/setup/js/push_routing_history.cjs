@@ -900,7 +900,7 @@ function formatRunSummary({ runId, branch, own, evidence, config, anomalies }) {
     const qualityNote = own.counted && own.outcome === "success" && own.quality === "NO" ? " (counted as a failure)" : "";
     lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
   }
-  if (own?.environment) lines.push("", `Routing judge: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
+  if (own?.environment) lines.push("", `Routing grade: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
   if (own?.observations) {
     const answers = Object.entries(own.observations).map(([name, answer]) => `${name}: ${answer}`);
     lines.push("", `Observations (not graded): ${answers.join(", ")}.`);

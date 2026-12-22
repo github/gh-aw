@@ -31,7 +31,7 @@ const DECAY = 0.98;
 const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200, unexplained_window: UNEXPLAINED_WINDOW });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "no_verdict", "untried_promotion"]);
 const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
 const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
 
@@ -636,9 +636,10 @@ function applyRun(input, runs, run, options = {}) {
 
   const { observation } = run;
   const cost = run.cost || {};
-  if (environmentFailure && (unpairedEnvironmentFailure || bound)) {
+  const noVerdict = observation.outcome === "failure" && !run.threat_detected && run.environment !== "NO" && !environmentFailure;
+  if (unpairedEnvironmentFailure || (bound && (environmentFailure || noVerdict))) {
     applyReceiptPromotion();
-    return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
+    return finishOwn(noVerdict ? "no_verdict" : "environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
   }
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation.outcome === "skip" || pairName === null) {
