@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.44.3<br>
+**Version**: 1.45.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-21<br>
+**Publication Date**: 2026-12-22<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -9032,6 +9032,14 @@ safe-outputs:
 ---
 
 ## Appendix F: Document History
+
+**Version 1.45.0** (2026-12-22):
+
+- **Added**: Section 7 `report_incomplete` support for
+  `safe-outputs.failure-issue-omit-incomplete-reason`. When enabled, automatic
+  failure issues and their follow-up comments omit the agent-declared reason
+  while preserving the failure signal and runtime evidence. Completion status
+  comments, run summaries, logs, and artifacts are not redacted.
 
 **Version 1.44.3** (2026-12-21):
 
