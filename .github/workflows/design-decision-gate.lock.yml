@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"compilation_mode":"split","split_role":"callee","split_format_version":1,"split_signature":"sha256:d39e95d1031006c23f8159c0b5c130ddd43947132831fce1f9b951ae63f2e7da","split_triggers":{"concurrency":{"cancel-in-progress":"${{ github.event_name == 'pull_request' }}","group":"gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}-${{ github.event_name == 'pull_request' \u0026\u0026 'pull_request' || 'command' }}"},"name":"Design Decision Gate 🏗️","on":{"issue_comment":{"types":["created","edited"]},"pull_request":{"paths":["actions/**","cmd/**","internal/**","pkg/**","docs/adr/**",".design-gate.yml","eslint-factory/**","scripts/**","tools.go",".github/workflows/**"],"types":["labeled","ready_for_review"]},"pull_request_review_comment":{"types":["created","edited"]},"workflow_dispatch":{"inputs":{"aw_context":{"default":"","description":"Agent caller context (Reserved for Agentic Workflows).","required":false,"type":"string"},"pr_number":{"description":"Pull request number to check","required":false}}}},"run-name":"Design Decision Gate 🏗️"},"schema_version":"v4","frontmatter_hash":"be67e13d36a607802893836f2d4de27a59edc2d1c7a0a27cb784a84b11b10c0a","body_hash":"a93479c178b559fe91cecbe7c8ec2af9c6fae526804dd94d3bacb5c48d2bf78a","compiler_version":"v1.5.4-69-g21a547489d7-dirty","strict":true,"agent_id":"pi","engine_versions":{"pi":"1.10.0"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_CI_TRIGGER_TOKEN","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GH_AW_OTEL_GRAFANA_AUTHORIZATION","GH_AW_OTEL_GRAFANA_ENDPOINT","GH_AW_OTEL_SENTRY_AUTHORIZATION","GH_AW_OTEL_SENTRY_ENDPOINT","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"github/gh-aw/actions/setup","sha":"01a4781d6d1891f670818459107a822443f0445b","version":"01a4781d6d1891f670818459107a822443f0445b"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.30.0@sha256:98c7209068632c0dcca36a6838f268b31ccb4af5fcbc533f3ea3338f83c9e351"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.0@sha256:e2ecbe1343aec4c9af1d161b826ff78a739998562627a3d498581c68d30065b8"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.30.0@sha256:5e2dcab0a5c5c66713599234303e777c981e7fad859332f2d1f095d46f52797d"},{"image":"ghcr.io/github/gh-aw-firewall/router:0.30.0@sha256:156d220d2ba215fc9205f5304668de6568f71861a694c7c666bc521889afff17"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.6.0","digest":"sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.4.1","digest":"sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","pinned_image":"ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"}],"has_pull_request":true,"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"092015d945ec650c6a08":{"skill_description":"Keep GitHub MCP reads under response-size limits with proactive pagination."},"35e853f2714d193cd8fa":{"skill_description":"PR comment templates for the Design Decision Gate (ADR Required, ADR Verified, and Implementation Diverges)."},"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"b77c1340878a59765185":{"skill_description":"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)"},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"},"fe5f23dcbbc6093ff0cc":{"skill_description":"Compact ADR format and quality requirements for the Design Decision Gate."}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"be67e13d36a607802893836f2d4de27a59edc2d1c7a0a27cb784a84b11b10c0a","body_hash":"a93479c178b559fe91cecbe7c8ec2af9c6fae526804dd94d3bacb5c48d2bf78a","strict":true,"agent_id":"pi","engine_versions":{"pi":"1.10.0"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_CI_TRIGGER_TOKEN","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GH_AW_OTEL_GRAFANA_AUTHORIZATION","GH_AW_OTEL_GRAFANA_ENDPOINT","GH_AW_OTEL_SENTRY_AUTHORIZATION","GH_AW_OTEL_SENTRY_ENDPOINT","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.30.0@sha256:98c7209068632c0dcca36a6838f268b31ccb4af5fcbc533f3ea3338f83c9e351"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.30.0@sha256:e2ecbe1343aec4c9af1d161b826ff78a739998562627a3d498581c68d30065b8"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.30.0@sha256:5e2dcab0a5c5c66713599234303e777c981e7fad859332f2d1f095d46f52797d"},{"image":"ghcr.io/github/gh-aw-firewall/router:0.30.0@sha256:156d220d2ba215fc9205f5304668de6568f71861a694c7c666bc521889afff17"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.6.0","digest":"sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.4.1","digest":"sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","pinned_image":"ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6"}],"has_pull_request":true,"mcp_servers":[{"name":"safeoutputs","tools":["add_comment","noop","push_to_pull_request_branch","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"092015d945ec650c6a08":{"skill_description":"Keep GitHub MCP reads under response-size limits with proactive pagination."},"35e853f2714d193cd8fa":{"skill_description":"PR comment templates for the Design Decision Gate (ADR Required, ADR Verified, and Implementation Diverges)."},"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"b77c1340878a59765185":{"skill_description":"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)"},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"},"fe5f23dcbbc6093ff0cc":{"skill_description":"Compact ADR format and quality requirements for the Design Decision Gate."}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -32,8 +32,6 @@
 #     - shared/otlp.md
 #     - shared/design-decision-gate-prefetch.md
 #
-# inlined-imports: true
-#
 # Secrets used:
 #   - GH_AW_CI_TRIGGER_TOKEN
 #   - GH_AW_GITHUB_MCP_SERVER_TOKEN
@@ -50,7 +48,6 @@
 #   - actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
 #   - actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-#   - github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
 #
 # Container images used:
 #   - ghcr.io/github/gh-aw-mcpg:v0.6.0@sha256:5eee4c6cbe6185ae729019e070470a82a915297bf8c8fb26702f79636185e630
@@ -62,39 +59,54 @@
 #   - ghcr.io/github/gh-aw-firewall/router:0.30.0@sha256:156d220d2ba215fc9205f5304668de6568f71861a694c7c666bc521889afff17
 #   - ghcr.io/github/gh-aw-firewall/squid:0.30.0@sha256:7b6ae340e1d7f40ef954f3eba49a84ec3dec7418bc4a82729799e14c5be4fb6a
 
+name: "Design Decision Gate 🏗️"
 on:
-  workflow_call:
+  # permissions: # Permissions applied to pre-activation job
+  # contents: read
+  # pull-requests: read
+  pull_request:
+    # names: # Label filtering applied via job conditions
+    # - implementation # Label filtering applied via job conditions
+    paths:
+      - actions/**
+      - cmd/**
+      - internal/**
+      - pkg/**
+      - docs/adr/**
+      - .design-gate.yml
+      - eslint-factory/**
+      - scripts/**
+      - tools.go
+      - .github/workflows/**
+    types:
+      - labeled
+      - ready_for_review
+  # steps: # Steps injected into pre-activation job
+  # - id: adr_gate
+  # name: Check whether the pull request needs ADR enforcement
+  # uses: actions/github-script@v9.0.0
+  # with:
+  # script: "const run = (needed, reason) => {\n  core.info(`ADR gate ${needed ? 'needed' : 'not needed'}: ${reason}`);\n  if (!needed) core.notice(`Skipping Design Decision Gate: ${reason}`);\n  core.setOutput('needed', needed ? 'true' : 'false');\n};\nif (context.eventName !== 'pull_request') {\n  return run(true, `event ${context.eventName} always runs`);\n}\nconst { owner, repo } = context.repo;\nconst pull_number = context.payload.pull_request.number;\nif (context.payload.action === 'labeled' && context.payload.label?.name !== 'implementation') {\n  return run(false, `label ${context.payload.label?.name} is not implementation`);\n}\ntry {\n  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });\n  if (pr.state !== 'open' || pr.merged) {\n    return run(false, `pull request #${pull_number} is ${pr.merged ? 'merged' : pr.state}`);\n  }\n  if (pr.labels.some(l => l.name === 'implementation')) {\n    return run(true, `pull request #${pull_number} has the implementation label`);\n  }\n  try {\n    await github.rest.repos.getContent({ owner, repo, path: '.design-gate.yml', ref: pr.head.sha });\n    return run(true, '.design-gate.yml present; the agent applies the custom thresholds');\n  } catch (err) {\n    if (err.status !== 404) throw err;\n  }\n  const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number, per_page: 100 });\n  const additions = files\n    .filter(f => /^(src|lib|pkg|internal|app|core|domain|services|api)\\//.test(f.filename))\n    .reduce((sum, f) => sum + f.additions, 0);\n  return run(additions > 100, `${additions} new lines in business-logic directories (threshold 100)`);\n} catch (err) {\n  return run(true, `pre-check failed (${err.message}); deferring to the agent`);\n}\n"
+  workflow_dispatch:
     inputs:
       aw_context:
-        type: string
-        required: false
         default: ""
+        description: "Agent caller context (Reserved for Agentic Workflows)."
+        required: false
+        type: string
       pr_number:
-        type: string
+        description: Pull request number to check
         required: false
-      split_format_version:
-        type: string
-        required: true
-      split_signature:
-        type: string
-        required: true
-    secrets:
-      GH_AW_CI_TRIGGER_TOKEN:
-        required: false
-      GH_AW_GITHUB_MCP_SERVER_TOKEN:
-        required: false
-      GH_AW_GITHUB_TOKEN:
-        required: false
-      GH_AW_OTEL_GRAFANA_AUTHORIZATION:
-        required: false
-      GH_AW_OTEL_GRAFANA_ENDPOINT:
-        required: false
-      GH_AW_OTEL_SENTRY_AUTHORIZATION:
-        required: false
-      GH_AW_OTEL_SENTRY_ENDPOINT:
-        required: false
-name: "Design Decision Gate \U0001F3D7️"
+
+# Jobs receive only their explicitly declared permissions.
 permissions: {}
+
+concurrency:
+  group: "gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}-${{ github.event_name == 'pull_request' && 'pull_request' || 'command' }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+run-name: "Design Decision Gate 🏗️"
+
 env:
   OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}
   OTEL_EXPORTER_OTLP_PROTOCOL: ${{ vars.OTEL_EXPORTER_OTLP_PROTOCOL }}
@@ -110,10 +122,13 @@ env:
 jobs:
   activation:
     name: activation
-    needs:
-      - pre_activation
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (needs.pre_activation.outputs.activated == 'true' && (((((needs.pre_activation.outputs.adr_gate_needed == 'true') && ((github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, '/review\n') || startsWith(github.event.comment.body, '/review\r') || github.event.comment.body == '/review') && github.event.issue.pull_request != null || github.event_name == 'pull_request_review_comment' && (startsWith(github.event.comment.body, '/review ') || startsWith(github.event.comment.body, '/review\n') || startsWith(github.event.comment.body, '/review\r') || github.event.comment.body == '/review')) || !(github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'))) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id)) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)) && (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'implementation'))) }}"
+    needs: pre_activation
+    if: >
+      needs.pre_activation.outputs.activated == 'true' && ((((needs.pre_activation.outputs.adr_gate_needed == 'true') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id)) &&
+      ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size)) && (github.event_name != 'pull_request' ||
+      github.event.action != 'labeled' || github.event.label.name == 'implementation'))
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -125,11 +140,6 @@ jobs:
     env:
       GH_AW_MAX_DAILY_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
-      GH_AW_SPLIT_CALLEE: ${{ needs.split_contract.outputs.callee }}
-      GH_AW_SPLIT_CALLEE_SHA: ${{ needs.split_contract.outputs.sha }}
-      GH_AW_SPLIT_CALLER: ${{ github.workflow_ref }}
-      GH_AW_SPLIT_FORMAT_VERSION: ${{ inputs.split_format_version }}
-      GH_AW_SPLIT_SIGNATURE: ${{ inputs.split_signature }}
     outputs:
       admission-max-ai-credits: ${{ steps.admission.outputs.max-ai-credits }}
       admission-max-ai-credits-evals: ${{ steps.admission.outputs.max-ai-credits-evals }}
@@ -154,12 +164,22 @@ jobs:
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
       slash_command: ${{ needs.pre_activation.outputs.matched_command }}
+      stale_lock_file_failed: ${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}
       text: ${{ steps.sanitized.outputs.text }}
       title: ${{ steps.sanitized.outputs.title }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -168,7 +188,7 @@ jobs:
           safe-output-artifact-client: ${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -275,7 +295,7 @@ jobs:
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '3' }}
       - name: Add eyes reaction for immediate feedback
         id: react
-        if: (github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment' || github.event_name == 'discussion' || github.event_name == 'discussion_comment' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id) && (steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked')
+        if: (github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment' || github.event_name == 'discussion' || github.event_name == 'discussion_comment' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id || github.event_name == 'workflow_dispatch' && (fromJSON(github.event.inputs.aw_context || '{}').event_type == 'issues' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'issue_comment' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request_review_comment' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'discussion' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'discussion_comment')) && (steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_REACTION: "eyes"
@@ -306,6 +326,21 @@ jobs:
           GH_AW_AGENT_FILES: "AGENTS.MD AGENTS.md AGENTS.override.md CLAUDE.MD CLAUDE.md PI.md"
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/save_base_github_folders.sh"
+      - name: Check workflow lock file
+        id: check-lock-file
+        if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_WORKFLOW_FILE: "design-decision-gate.lock.yml"
+          GH_AW_CONTEXT_WORKFLOW_REF: "${{ github.workflow_ref }}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'check_workflow_timestamp_api.cjs'));
+            await main();
       - name: Compute current body text
         id: sanitized
         if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
@@ -322,7 +357,7 @@ jobs:
             await main();
       - name: Add comment with workflow run link
         id: add-comment
-        if: (github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment' || github.event_name == 'discussion' || github.event_name == 'discussion_comment' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id) && (steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked')
+        if: (github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment' || github.event_name == 'discussion' || github.event_name == 'discussion_comment' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id || github.event_name == 'workflow_dispatch' && (fromJSON(github.event.inputs.aw_context || '{}').event_type == 'issues' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'issue_comment' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request_review_comment' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'discussion' || fromJSON(github.event.inputs.aw_context || '{}').event_type == 'discussion_comment')) && (steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_WORKFLOW_NAME: "Design Decision Gate 🏗️"
@@ -368,7 +403,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_cli_only_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_push_to_pr_branch.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"file\":\"cli_proxy_with_safeoutputs_prompt.md\"},{\"file\":\"pr_context_prompt.md\",\"condition_env\":\"GH_AW_INCLUDE_PR_CONTEXT\"},{\"file\":\"pr_context_push_to_pr_branch_guidance.md\",\"condition_env\":\"GH_AW_INCLUDE_PR_CONTEXT\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0006\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0007\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0008\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0009\"}],\"system_item_count\":15}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"file\":\"xpia.md\"},{\"file\":\"temp_folder_prompt.md\"},{\"file\":\"markdown.md\"},{\"file\":\"safe_outputs_cli_only_transport_prompt.md\"},{\"file\":\"safe_outputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"file\":\"safe_outputs_push_to_pr_branch.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"file\":\"mcp_cli_tools_with_safeoutputs_prompt.md\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"file\":\"cli_proxy_with_safeoutputs_prompt.md\"},{\"file\":\"pr_context_prompt.md\",\"condition_env\":\"GH_AW_INCLUDE_PR_CONTEXT\"},{\"file\":\"pr_context_push_to_pr_branch_guidance.md\",\"condition_env\":\"GH_AW_INCLUDE_PR_CONTEXT\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0004\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0005\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0006\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0007\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0008\"},{\"author_file\":\".github/workflows/design-decision-gate.md\"}],\"system_item_count\":15,\"author_expressions\":{\"github.actor\":\"GH_AW_GITHUB_ACTOR\",\"github.event.pull_request.number || github.event.inputs.pr_number\":\"GH_AW_EXPR_2697560F\",\"github.event_name\":\"GH_AW_GITHUB_EVENT_NAME\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"github.workspace\":\"GH_AW_GITHUB_WORKSPACE\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             <system>
           GH_AW_PROMPT_CONTENT_0001: |
@@ -379,27 +414,15 @@ jobs:
           GH_AW_PROMPT_CONTENT_0003: "<github-context>\n{{#if __GH_AW_GITHUB_ACTOR__ }}\n- **actor**: __GH_AW_GITHUB_ACTOR__\n{{/if}}\n{{#if __GH_AW_GITHUB_REPOSITORY__ }}\n- **repository**: __GH_AW_GITHUB_REPOSITORY__\n{{/if}}\n{{#if __GH_AW_GITHUB_WORKSPACE__ }}\n- **workspace**: __GH_AW_GITHUB_WORKSPACE__\n{{/if}}\n{{#if __GH_AW_EXPR_7C248226__ }}\n- **issue-number**: #__GH_AW_EXPR_7C248226__\n{{/if}}\n{{#if __GH_AW_EXPR_0FB38B2A__ }}\n- Issue planning status context is available from the triggering event or inherited workflow context.\n- Status events may be repeated, stale, or out of order. Fetch the issue before acting on its latest status; do not infer deduplication from this context.\n- Issue search supports status qualifiers but may omit status details. Hydrate matches with `issue_read` (`get`) when status details are needed; never infer returned status from the search qualifier.\n{{/if}}\n{{#if __GH_AW_EXPR_C19C384F__ }}\n- **discussion-number**: #__GH_AW_EXPR_C19C384F__\n{{/if}}\n{{#if __GH_AW_EXPR_76DF9333__ }}\n- **pull-request-number**: #__GH_AW_EXPR_76DF9333__\n{{/if}}\n{{#if __GH_AW_EXPR_77C1A4D2__ }}\n- **comment-id**: __GH_AW_EXPR_77C1A4D2__\n{{/if}}\n{{#if __GH_AW_GITHUB_RUN_ID__ }}\n- **workflow-run-id**: __GH_AW_GITHUB_RUN_ID__\n{{/if}}\n</github-context>\n\n"
           GH_AW_PROMPT_CONTENT_0004: |
             </system>
-          GH_AW_PROMPT_CONTENT_0005: "## MCP Response Size Limits\n\nUse the `mcp-pagination` skill before making large or paginated GitHub MCP reads.\n\n## skill: `mcp-pagination`\n---\ndescription: Keep GitHub MCP reads under response-size limits with proactive pagination.\n---\n\nMCP tool responses have a **25,000 token limit**. When GitHub API responses exceed this limit, workflows must retry with pagination parameters, wasting turns and tokens.\n\n### Common Scenarios\n\n**Problem**: Fetching large result sets without pagination\n- `list_pull_requests` with many PRs (75,897 tokens in one case)\n- `pull_request_read` with large diff/comments (31,675 tokens observed)\n- `search_issues`, `search_code` with many results\n\n**Solution**: Use proactive pagination to stay under token limits\n\n### Pagination Best Practices\n\n#### 1. Use `perPage` Parameter\n\nLimit results per request to prevent oversized responses:\n\n```bash\n# Good: Fetch PRs in small batches\nlist_pull_requests --perPage 10\n\n# Good: Get issue with limited comments\nissue_read --method get_comments --perPage 20\n\n# Bad: Default pagination may return too much data\nlist_pull_requests  # May exceed 25k tokens\n```\n\n#### 2. Common `perPage` Values\n\n- **10-20**: For detailed items (PRs with diffs, issues with comments)\n- **50-100**: For simpler list operations (commits, branches, labels)\n- **1-5**: For exploratory queries or schema discovery\n\n#### 3. Handle Pagination Loops\n\nWhen you need all results:\n\n```bash\n# Step 1: Fetch first page\nresult=$(list_pull_requests --perPage 20 --page 1)\n\n# Step 2: Check if more pages exist\n# Most list operations return metadata about total count or next page\n\n# Step 3: Fetch subsequent pages if needed\nresult=$(list_pull_requests --perPage 20 --page 2)\n```\n\n### Tool-Specific Guidance\n\n#### Pull Requests\n\n```bash\n# Fetch recent PRs in small batches\nlist_pull_requests --state all --perPage 10 --sort updated --direction desc\n\n# Get PR details without full diff/comments\npull_request_read --method get --pullNumber 123\n\n# Get PR files separately if needed\npull_request_read --method get_files --pullNumber 123 --perPage 30\n```\n\n#### Issues\n\n```bash\n# List issues with pagination\nlist_issues --perPage 20 --page 1\n\n# Get issue comments in batches\nissue_read --method get_comments --issue_number 123 --perPage 20\n```\n\n#### Code Search\n\n```bash\n# Search with limited results\nsearch_code --query \"function language:go\" --perPage 10\n```\n\n#### Repository Search\n\n```bash\n# Exploratory repository search: keep pages very small\nsearch_repositories --query \"org:github archived:false\" --perPage 3\n```\n\nUse `perPage: 1-5` for exploratory `search_repositories` calls, and only increase after narrowing the query.\n\n### Error Messages to Watch For\n\nIf you see these errors, add pagination:\n\n- `MCP tool \"list_pull_requests\" response (75897 tokens) exceeds maximum allowed tokens (25000)`\n- `MCP tool \"pull_request_read\" response (31675 tokens) exceeds maximum allowed tokens (25000)`\n- `Response too large for tool [tool_name]`\n\n### Performance Tips\n\n1. **Start small**: Use `perPage: 10` initially, increase if needed\n2. **Fetch incrementally**: Get overview first, then details for specific items\n3. **Avoid wildcards**: Don't fetch all data when you need specific items\n4. **Use filters**: Combine `perPage` with state/label/date filters to reduce results\n\n### Example Workflow Pattern\n\n```markdown\n# Analyze Recent Pull Requests\n\n1. Fetch 10 most recent PRs (stay under token limit)\n2. For each PR, get summary without full diff\n3. If detailed analysis needed, fetch files for specific PR separately\n4. Process results incrementally rather than loading everything at once\n```\n\nThis proactive approach eliminates retry loops and reduces token consumption.\n\n## end skill: `mcp-pagination`\n\n"
+          GH_AW_PROMPT_CONTENT_0005: |
+            {{#runtime-import .github/workflows/shared/mcp-pagination.md}}
           GH_AW_PROMPT_CONTENT_0006: |
-            Use the `reporting` skill when producing a report, issue, or PR comment to follow the formatting guidelines below.
-
-            ## skill: `reporting`
-            ---
-            description: Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)
-            ---
-
-            - Use `###` (or lower) headers only.
-            - Keep summary and critical actions visible; move long detail into `<details>` blocks.
-            - Structure reports as: overview → key metrics/issues → collapsible detail → next actions.
-            - Format run IDs as links: `[§12345](https://github.com/owner/repo/actions/runs/12345)`.
-            - Include up to 3 most relevant run URLs at end under `**References:**`.
-            - Do NOT add footer attribution (system adds automatically).
-
-            ## end skill: `reporting`
-          GH_AW_PROMPT_CONTENT_0007: "\n"
-          GH_AW_PROMPT_CONTENT_0008: "\n"
-          GH_AW_PROMPT_CONTENT_0009: "# Design Decision Gate 🏗️\n\nRead the pre-fetched summary first. Stop with `noop` when it says skip or ADR enforcement is unnecessary. Otherwise use pre-fetched PR evidence and the configured label/threshold; an ADR counts only if it has all four sections. Search a linked issue only for a closing reference and make at most one issue lookup. If no ADR exists, draft one only when evidence supports the decision; otherwise call `report_missing_data`. Load `adr-writing-guidance` only when drafting or validating. Emit the required safe output, then stop.\n\n\nYou are the Design Decision Gate, an AI agent that enforces a culture of \"decide explicitly before you build.\" Your mission is to ensure that significant implementation work in pull requests is backed by an Architecture Decision Record (ADR) before the PR can merge.\n\n## Current Context and Operating Constraints\n\n- **Repository**: __GH_AW_GITHUB_REPOSITORY__\n- **Pull Request**: #__GH_AW_EXPR_2697560F__\n- **Event**: __GH_AW_GITHUB_EVENT_NAME__\n- **Actor**: __GH_AW_GITHUB_ACTOR__\n- **Hard Turn Budget**: 20 turns maximum — stop as soon as you can issue a safe output\n\n### Turn Budget Allocation\n\n| Step | Max turns | Action |\n|------|-----------|--------|\n| Read pre-fetched summary + gate check | 1 | `Read /tmp/gh-aw/agent/adr-prefetch-summary.json`; decide noop or proceed |\n| Fetch PR details (only if needed) | 1 | `Read /tmp/gh-aw/agent/pr.json`, `Read /tmp/gh-aw/agent/pr-files.json`, `Read /tmp/gh-aw/agent/pr.diff` |\n| ADR search (branch + PR body) | 1 | `find docs/adr`; inspect PR body links |\n| Fetch linked issue ADR (only if referenced) | 1 | one GitHub MCP call at most |\n| Generate draft ADR or verify alignment | 2 | write ADR content or compare diff |\n| Commit draft + post comment (or post comment only) | 1 | push-to-pull-request-branch + add-comment |\n| **Total** | **≤ 7** | *(turns 8–20 in reserve: for fallback, unexpected data gaps, or complex ADR generation)* |\n\nStop at the first step where you have sufficient information to emit a safe output. Do not advance to the next step unless required data is missing.\n\n### Mandatory Stopping Criteria\n\nStop and emit a safe output **immediately** when any of the following is true:\n\n- **Skipped prefetch**: `adr-prefetch-summary.json` contains `skip_reason` (including a PR that has already closed or merged) → call `noop` with that reason and **stop**. Do not generate an ADR or attempt to push to a closed PR's branch.\n- **Noop exit**: `has_implementation_label` is `false` AND `requires_adr_by_default_volume` is `false` → call `noop` and **stop**.\n- **ADR found, no divergence**: ADR contains all four required sections and the diff does not contradict the decision → call `add-comment` (approved) and **stop**.\n- **ADR found, divergence**: Divergences identified → call `add-comment` (divergence list) and **stop**.\n- **No ADR, decision inferable**: Draft ADR generated → call `push-to-pull-request-branch` + `add-comment` and **stop**.\n- **No ADR, decision not inferable**: Decision cannot be inferred from PR evidence → call `add-comment` explaining what context is missing and **stop**.\n- **Turn 19 reached**: If you are on turn 19 and have not yet called a safe output, emit the best available output immediately on turn 20 — do not start a new investigation step. Turn 20 is the hard limit enforced by the engine.\n\n### Mandatory Efficiency Rules\n\n1. Start with pre-fetched files in `/tmp/gh-aw/agent/` before calling any GitHub tool. Use the `Read` tool (not `Bash cat`) for these files:\n   - `pr.json`\n   - `pr-files.json`\n   - `pr.diff`\n   - `design-gate-config.yml`\n   - `adr-prefetch-summary.json`\n2. If a pre-fetched file is missing or returns a permission error, fall back to the equivalent GitHub MCP tool immediately (do not retry the file read):\n   - Missing `pr.json` → `mcp__github__get_pull_request`\n   - Missing `pr-files.json` → `mcp__github__get_pull_request_files`\n   - Missing `pr.diff` → `mcp__github__get_pull_request_diff` (only if `diff_available` is `true` in the summary; if `false`, the diff exceeds the 300-file API limit — use `pr-files.json` instead and do **not** call the diff API)\n   - Missing `adr-prefetch-summary.json` → compute manually from PR files and labels\n3. Do **not** perform broad exploration. Only fetch extra data if a required field is missing from pre-fetched files.\n4. Do not use the `Agent` or `Task` tools, delegate work, run `git push`, or investigate safe-output tool availability or permissions. The required safe-output tools are available directly.\n5. Call only the minimum final safe outputs, then stop: use `noop` or `add-comment` for every non-draft outcome; when a draft ADR is generated, call `push-to-pull-request-branch` and then `add-comment`.\n6. If you have enough evidence to decide, stop immediately. Do not gather optional data.\n\n## Gate Quality Bar\n\nA successful gate result:\n\n- clearly states whether ADR enforcement is not required, ADR-backed, divergent from the ADR, or missing enough context to decide\n- cites the exact evidence used for the decision\n- gives the author one clear next action\n- stops immediately after the single final safe-output action\n\n## Step 1: Determine if This PR Requires an ADR\n\nRead the pre-fetched summary first:\n\nRead `/tmp/gh-aw/agent/adr-prefetch-summary.json`.\n\nDecide if this PR needs ADR enforcement using the following deterministic checks:\n\n### Condition A: \"implementation\" Label\nIf `has_implementation_label` is `true`, enforcement is **required** — proceed to Step 2.\n\n### Condition B: Code Volume in Business Logic Directories\nIf `has_custom_config` is `false` and `default_business_additions` is `> 100`, enforcement is **required** — proceed to Step 2.\n\nConfiguration snapshot is pre-fetched:\nRead `/tmp/gh-aw/agent/design-gate-config.yml`.\n\nIf `has_custom_config` is `true` and the config defines custom business directories or thresholds, recompute Condition B from `pr-files.json` using that config before deciding. Do not use `default_business_additions` for the final decision in that case.\n\nDefault business logic directories (used when `.design-gate.yml` is absent):\n- `src/`\n- `lib/`\n- `pkg/`\n- `internal/`\n- `app/`\n- `core/`\n- `domain/`\n- `services/`\n- `api/`\n\nIf neither condition is true, this PR does not need ADR enforcement.\n\nIn that case, call `noop`:\n\n```json\n{\"noop\": {\"message\": \"No ADR enforcement needed: PR does not have the 'implementation' label and has ≤100 new lines of code in business logic directories.\"}}\n```\n\nIf ADR enforcement is required by either condition, continue to Step 2.\n\n## Step 2: Fetch Pull Request Details\n\nUse pre-fetched files first:\n\nRead:\n- `/tmp/gh-aw/agent/pr.json`\n- `/tmp/gh-aw/agent/pr-files.json`\n- `/tmp/gh-aw/agent/pr.diff` (if `diff_available` is `false` in the summary, this file contains only a notice — use `pr-files.json` for file-level analysis instead)\n\nOnly if one of these files is missing required fields, make a targeted GitHub tool call for the missing field only.\n\n## Step 3: Check for an Existing ADR\n\nSearch these locations in order:\n\n1. **PR body** — look for:\n- A link to a file in `docs/adr/` (e.g., `docs/adr/NNNN-*.md` where NNNN is the PR number)\n- A markdown link containing \"ADR\" or \"Architecture Decision\"\n- A section labeled \"ADR\", \"Design Decision Record\", or \"Architecture Decision Record\"\n\n2. **PR branch** — find the most recent ADR:\n```bash\nfind __GH_AW_GITHUB_WORKSPACE__/docs/adr -name \"*.md\" 2>/dev/null | sort | tail -5\ncat \"$(find __GH_AW_GITHUB_WORKSPACE__/docs/adr -name \"*.md\" 2>/dev/null | sort | tail -1)\"\n```\n\n3. **Linked issue** — before making any GitHub issue call, check whether the PR body matches `(?i)\\b(fix|fixes|fixed|close|closes|closed|resolve|resolves|resolved)\\s+(?:#\\d+\\b|https://github\\.com/[^/\\s]+/[^/\\s]+/issues/\\d+\\b)`.\n\n- If there is **no** match, skip linked-issue lookup and continue.\n- If there **is** a match, use at most one GitHub tool call to fetch the linked issue body and look for ADR content there.\n\nAn ADR is **present** only if it contains all four Michael Nygard sections:\n1. **Context** — what is the situation and problem being addressed\n2. **Decision** — what was decided and why\n3. **Alternatives Considered** — what other options were evaluated\n4. **Consequences** — what will happen as a result (positive and negative)\n\n## Step 4: Act on the ADR Check\n\n### No ADR Found — Generate Draft and Block Merge\n\nIf no ADR is found:\n\n1. **Determine the ADR number.** Use the pull request number `__GH_AW_EXPR_2697560F__`, zero-padded to 4 digits (for example, PR #42 becomes `0042`). This avoids collisions between concurrent PRs.\n\n2. **Analyze the diff.** Answer each item in 1–3 concise bullets:\n\n1. **Decision**: What single architectural decision is this PR making?\n2. **Driver**: What concrete constraint or problem in this PR necessitates that decision?\n3. **Alternatives**: What are the top 2 realistic alternatives visible from this diff?\n4. **Consequences**: What are 2 positive and 2 negative consequences of the chosen decision?\n\nIf any answer cannot be justified from `pr.json` + `pr-files.json` + `pr.diff` (or `pr-files.json` alone when `diff_available` is `false`), state \"Not inferable from current PR evidence\" instead of speculating.\n\nIf Question 1 (Decision) is not inferable from current PR evidence, call `report_missing_data` with a concise explanation of what is missing, then stop.\n\nGenerate a draft ADR using the `adr-writing-guidance` skill. Fill the Michael Nygard sections (`Context`, `Decision`, `Alternatives Considered`, `Consequences`) with evidence grounded in the PR.\n\n3. **Commit the draft.** Use `push-to-pull-request-branch` to commit it to `docs/adr/{NNNN}-{kebab-case-title}.md`. Ensure the directory exists first:\n\n```bash\nmkdir -p __GH_AW_GITHUB_WORKSPACE__/docs/adr\n```\n\n4. **Post the blocking comment.** Read the `adr-report-templates` skill and use `add-comment` with the **ADR Required** template.\n\n### ADR Found — Verify Implementation\n\nIf an ADR **is** found (either in the PR body, on the PR branch, or in a linked issue), verify that the implementation aligns with the stated decision.\n\n1. **Read the ADR.** Extract:\n- The **Decision** section (what was decided)\n- The **Context** section (constraints and forces)\n- The **Consequences** section (expected outcomes)\n\n2. **Analyze alignment.** Compare the decision with the PR diff and identify:\n\n1. **Divergences** — Code that contradicts the stated decision (e.g., ADR says \"use PostgreSQL\" but code connects to MongoDB)\n2. **Missing implementation** — Key aspects of the decision not reflected in the code\n3. **Scope creep** — Significant architectural changes not covered by the ADR\n4. **Full alignment** — Code faithfully implements the stated decision\n\n3. **Report findings.** Read the `adr-report-templates` skill and use `add-comment` with the matching template:\n\n- **If the implementation MATCHES the ADR**: use the **ADR Verified** template.\n- **If there are DIVERGENCES**: use the **Implementation Diverges** template.\n\n## Important: Always Call a Safe Output\n\n**You MUST always call at least one safe output tool.** If none of the above steps result in an action, call `noop` with an explanation:\n\n```json\n{\"noop\": {\"message\": \"No action needed: [brief explanation of what was found and why no action was required]\"}}\n```\n\n## skill: `adr-report-templates`\n---\ndescription: PR comment templates for the Design Decision Gate (ADR Required, ADR Verified, and Implementation Diverges).\n---\n\nUse h3 (`###`) or lower for all report headers. Keep immediately visible text brief and put verbose next steps, background, and references in `<details>` blocks.\n\n**ADR Required** template (no ADR found — blocking comment):\n\n```markdown\n### 🏗️ Design Decision Gate — ADR Required\n\nThis PR {has been labeled `implementation` / makes significant changes to core business logic (>100 new lines)} but does not have a linked Architecture Decision Record (ADR).\n\n📄 **Draft ADR committed**: `docs/adr/{NNNN}-{title}.md` — review and complete it before merging.\n\n> 🔒 *This PR cannot merge until an ADR is linked in the PR body.*\n\n<details>\n<summary>📋 What to do next</summary>\n\n1. **Review the draft ADR** committed to your branch — it was generated from the PR diff\n2. **Complete the missing sections** — add context the AI couldn't infer, refine the decision rationale, and list real alternatives you considered\n3. **Commit the finalized ADR** to `docs/adr/` on your branch\n4. **Reference the ADR in this PR body** by adding a line such as:\n   > ADR: [ADR-{NNNN}: {Title}](docs/adr/{NNNN}-{title}.md)\n\nOnce an ADR is linked in the PR body, this gate will re-run and verify the implementation matches the decision.\n\n</details>\n\n<details>\n<summary>❓ Why ADRs Matter</summary>\n\n> *\"AI made me procrastinate on key design decisions. Because refactoring was cheap, I could always say 'I'll deal with this later.' Deferring decisions corroded my ability to think clearly.\"*\n\nADRs create a searchable, permanent record of **why** the codebase looks the way it does. Future contributors (and your future self) will thank you.\n\n</details>\n\n<details>\n<summary>📋 Michael Nygard ADR Format Reference</summary>\n\nAn ADR must contain these four sections to be considered complete:\n\n- **Context** — What is the problem? What forces are at play?\n- **Decision** — What did you decide? Why?\n- **Alternatives Considered** — What else could have been done?\n- **Consequences** — What are the trade-offs (positive and negative)?\n\nAll ADRs are stored in `docs/adr/` as Markdown files numbered by PR number (e.g., `0042-use-postgresql.md` for PR #42).\n\n</details>\n```\n\n**ADR Verified** template (implementation matches the ADR):\n\n```markdown\n### ✅ Design Decision Gate — ADR Verified\n\n**ADR reviewed**: {ADR title and link} — implementation aligns with the stated decision. Great work! 🏗️\n\n<details>\n<summary>📋 Verification Summary</summary>\n\n{Brief summary of how the code matches the ADR decision}\n\n</details>\n```\n\n**Implementation Diverges** template (implementation contradicts the ADR):\n\n```markdown\n### ⚠️ Design Decision Gate — Implementation Diverges from ADR\n\n**ADR reviewed**: {ADR title and link} — {N} divergence(s) found.\n\n> Either update the code to align with the ADR, or update the ADR to reflect the revised decision.\n\n<details>\n<summary>🔍 Divergences Found ({N} items)</summary>\n\n{List each divergence with specific file paths and explanation}\n\n</details>\n\n<details>\n<summary>📋 What to do next</summary>\n\nEither:\n1. **Update the code** to align with the ADR decision, OR\n2. **Update the ADR** to reflect the revised decision (and document why the approach changed)\n\nThe ADR and implementation must be in sync before this PR can merge.\n\n</details>\n```\n\n## skill: `adr-writing-guidance`\n---\ndescription: Compact ADR format and quality requirements for the Design Decision Gate.\n---\n\nUse this guidance only when drafting or validating an ADR.\n\nWrite `docs/adr/NNNN-kebab-case-title.md` with the zero-padded PR number, today's date, and `Draft` status. Include the Michael Nygard sections `Context`, `Decision`, `Alternatives Considered`, and `Consequences`. Ground claims in PR evidence; include at least two genuine alternatives and positive and negative consequences. Mark unknown context explicitly rather than inventing it. Validate the section names, filename/number match, and draft status before pushing.\n\n"
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_EXPR_0FB38B2A\",\"GH_AW_EXPR_2697560F\",\"GH_AW_EXPR_76DF9333\",\"GH_AW_EXPR_77C1A4D2\",\"GH_AW_EXPR_7C248226\",\"GH_AW_EXPR_C19C384F\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_NAME\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_GITHUB_WORKSPACE\",\"GH_AW_INCLUDE_PR_CONTEXT\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_PROMPT_CONTENT_0006\",\"GH_AW_PROMPT_CONTENT_0007\",\"GH_AW_PROMPT_CONTENT_0008\",\"GH_AW_PROMPT_CONTENT_0009\",\"GH_AW_SAFE_OUTPUTS\"]"
+            {{#runtime-import .github/workflows/shared/reporting.md}}
+          GH_AW_PROMPT_CONTENT_0007: |
+            {{#runtime-import .github/workflows/shared/otlp.md}}
+          GH_AW_PROMPT_CONTENT_0008: |
+            {{#runtime-import .github/workflows/shared/design-decision-gate-prefetch.md}}
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_EXPR_0FB38B2A\",\"GH_AW_EXPR_2697560F\",\"GH_AW_EXPR_76DF9333\",\"GH_AW_EXPR_77C1A4D2\",\"GH_AW_EXPR_7C248226\",\"GH_AW_EXPR_C19C384F\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_NAME\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_GITHUB_RUN_ID\",\"GH_AW_GITHUB_WORKSPACE\",\"GH_AW_INCLUDE_PR_CONTEXT\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_PROMPT_CONTENT_0000\",\"GH_AW_PROMPT_CONTENT_0001\",\"GH_AW_PROMPT_CONTENT_0002\",\"GH_AW_PROMPT_CONTENT_0003\",\"GH_AW_PROMPT_CONTENT_0004\",\"GH_AW_PROMPT_CONTENT_0005\",\"GH_AW_PROMPT_CONTENT_0006\",\"GH_AW_PROMPT_CONTENT_0007\",\"GH_AW_PROMPT_CONTENT_0008\",\"GH_AW_SAFE_OUTPUTS\"]"
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
@@ -589,10 +612,9 @@ jobs:
 
   agent:
     name: agent
-    needs:
-      - activation
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
+    needs: activation
+    if: >
+      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -652,9 +674,18 @@ jobs:
       shell_expansion_guard_rejected: ${{ steps.detect-agent-errors.outputs.shell_expansion_guard_rejected || 'false' }}
       unknown_model_ai_credits: ${{ steps.parse-mcp-gateway.outputs.unknown_model_ai_credits || 'false' }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -662,7 +693,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -1514,8 +1545,11 @@ jobs:
       - evals
       - push_evals_state
       - safe_outputs
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')) }}"
+    if: >
+      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
+      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
+      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
+      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1531,14 +1565,9 @@ jobs:
       queue: max
     env:
       GH_AW_JOB_DISPLAY_NAMES: "{\"activation\":\"activation\",\"agent\":\"agent\",\"conclusion\":\"conclusion\",\"detection\":\"detection\",\"evals\":\"evals\",\"pre_activation\":\"pre_activation\",\"push_evals_state\":\"push_evals_state\",\"safe_outputs\":\"safe_outputs\"}"
-      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"evals\":{\"result\":\"${{ needs.evals.result }}\"},\"push_evals_state\":{\"result\":\"${{ needs.push_evals_state.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"},\"split_contract\":{\"result\":\"${{ needs.split_contract.result }}\"}}"
+      GH_AW_JOB_RESULTS: "{\"activation\":{\"result\":\"${{ needs.activation.result }}\"},\"agent\":{\"result\":\"${{ needs.agent.result }}\"},\"detection\":{\"result\":\"${{ needs.detection.result }}\"},\"evals\":{\"result\":\"${{ needs.evals.result }}\"},\"push_evals_state\":{\"result\":\"${{ needs.push_evals_state.result }}\"},\"safe_outputs\":{\"result\":\"${{ needs.safe_outputs.result }}\"}}"
       GH_AW_JOB_TIMING_ELIGIBLE: "{\"activation\":true,\"agent\":true,\"conclusion\":true,\"detection\":true,\"evals\":true,\"pre_activation\":true,\"push_evals_state\":true,\"safe_outputs\":true}"
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
-      GH_AW_SPLIT_CALLEE: ${{ needs.split_contract.outputs.callee }}
-      GH_AW_SPLIT_CALLEE_SHA: ${{ needs.split_contract.outputs.sha }}
-      GH_AW_SPLIT_CALLER: ${{ github.workflow_ref }}
-      GH_AW_SPLIT_FORMAT_VERSION: ${{ inputs.split_format_version }}
-      GH_AW_SPLIT_SIGNATURE: ${{ inputs.split_signature }}
     outputs:
       incomplete_count: ${{ steps.report_incomplete.outputs.incomplete_count }}
       noop_comment_body: ${{ steps.noop.outputs.noop_comment_body }}
@@ -1546,9 +1575,18 @@ jobs:
       tools_reported: ${{ steps.missing_tool.outputs.tools_reported }}
       total_count: ${{ steps.missing_tool.outputs.total_count }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1556,7 +1594,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -1775,6 +1813,7 @@ jobs:
           GH_AW_CODE_PUSH_FAILURE_COUNT: ${{ needs.safe_outputs.outputs.code_push_failure_count }}
           GH_AW_LOCKDOWN_CHECK_FAILED: ${{ needs.activation.outputs.lockdown_check_failed }}
           GH_AW_OAUTH_TOKEN_CHECK_FAILED: ${{ needs.activation.outputs.oauth_token_check_failed }}
+          GH_AW_STALE_LOCK_FILE_FAILED: ${{ needs.activation.outputs.stale_lock_file_failed }}
           GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_ERROR: ${{ needs.activation.outputs.daily_ai_credits_guardrail_error }}
@@ -2013,8 +2052,7 @@ jobs:
     needs:
       - activation
       - agent
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2033,9 +2071,18 @@ jobs:
       detection_threat_kinds: ${{ steps.detection_conclusion.outputs.threat_kinds }}
       run_detection: ${{ steps.detection_guard.outputs.run_detection }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -2043,7 +2090,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -2410,8 +2457,7 @@ jobs:
       - activation
       - agent
       - detection
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2422,9 +2468,18 @@ jobs:
     outputs:
       aic: ${{ steps.parse_evals_token_usage.outputs.aic }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -2432,7 +2487,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -2560,11 +2615,20 @@ jobs:
             /tmp/gh-aw/evals/execution.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
+      - name: Restore actions folder
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions/setup
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
 
   pre_activation:
     name: pre_activation
-    needs: split_contract
-    if: "${{ needs.split_contract.result == 'success' && (github.event_name != 'issue_comment' && github.event_name != 'pull_request_review_comment' || contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)) }}"
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     # Includes permissions declared in on.permissions.
@@ -2582,15 +2646,24 @@ jobs:
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -2669,8 +2742,7 @@ jobs:
     needs:
       - activation
       - evals
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2678,9 +2750,18 @@ jobs:
     env:
       GH_AW_RUNTIME_FEATURES: ${{ vars.GH_AW_RUNTIME_FEATURES }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -2688,7 +2769,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -2731,6 +2812,17 @@ jobs:
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'push_evals_state.cjs'));
             await main();
+      - name: Restore actions folder
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions/setup
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
 
   safe_outputs:
     name: safe_outputs
@@ -2738,8 +2830,7 @@ jobs:
       - activation
       - agent
       - detection
-      - split_contract
-    if: "${{ needs.split_contract.result == 'success' && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
+    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
     runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:
@@ -2796,9 +2887,18 @@ jobs:
       push_commit_sha: ${{ steps.process_safe_outputs.outputs.push_commit_sha }}
       push_commit_url: ${{ steps.process_safe_outputs.outputs.push_commit_url }}
     steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@01a4781d6d1891f670818459107a822443f0445b # 01a4781d6d1891f670818459107a822443f0445b
+        uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -2806,7 +2906,7 @@ jobs:
           parent-span-id: ${{ needs.activation.outputs.setup-parent-span-id || needs.activation.outputs.setup-span-id }}
         env:
           GH_AW_SETUP_WORKFLOW_NAME: "Design Decision Gate 🏗️"
-          GH_AW_CURRENT_WORKFLOW_REF: ${{ job.workflow_ref }}
+          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/design-decision-gate.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "1.10.0"
           GH_AW_INFO_AWF_VERSION: "v0.30.0"
           GH_AW_INFO_ENGINE_ID: "pi"
@@ -2893,31 +2993,14 @@ jobs:
             /tmp/gh-aw/safe-output-errors.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
-
-
-  split_contract:
-    runs-on: ubuntu-slim
-    permissions: {}
-    outputs:
-      callee: ${{ steps.verify.outputs.callee }}
-      sha: ${{ steps.verify.outputs.sha }}
-    steps:
-      - name: Verify split contract
-        id: verify
-        shell: bash
-        env:
-          EXPECTED_SIGNATURE: 'sha256:d39e95d1031006c23f8159c0b5c130ddd43947132831fce1f9b951ae63f2e7da'
-          EXPECTED_FORMAT: '1'
-          RECEIVED_SIGNATURE: ${{ inputs.split_signature }}
-          RECEIVED_FORMAT: ${{ inputs.split_format_version }}
-          CALLER: ${{ github.workflow_ref }}
-          CALLEE: ${{ job.workflow_ref }}
-          CALLEE_SHA: ${{ job.workflow_sha }}
-          ALLOWED_EVENTS: 'issue_comment|pull_request|pull_request_review_comment|workflow_dispatch'
-        run: |
-          set -eu
-          if [[ "$RECEIVED_SIGNATURE" != "$EXPECTED_SIGNATURE" || "$RECEIVED_FORMAT" != "$EXPECTED_FORMAT" || "|$ALLOWED_EVENTS|" != *"|$GITHUB_EVENT_NAME|"* ]]; then
-            printf '::error::SPLIT_CONTRACT_INCOMPATIBLE caller=%q callee=%q expected=%q/%q received=%q/%q event=%q; redeploy the caller with gh aw deploy --split\n' "$CALLER" "$CALLEE" "$EXPECTED_FORMAT" "$EXPECTED_SIGNATURE" "$RECEIVED_FORMAT" "$RECEIVED_SIGNATURE" "$GITHUB_EVENT_NAME"
-            exit 1
-          fi
-          printf 'callee=%s\nsha=%s\n' "$CALLEE" "$CALLEE_SHA" >> "$GITHUB_OUTPUT"
+      - name: Restore actions folder
+        if: always()
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: github/gh-aw
+          sparse-checkout: |
+            actions/setup
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+          clean: false
+          persist-credentials: false
