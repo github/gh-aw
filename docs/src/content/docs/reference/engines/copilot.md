@@ -131,7 +131,7 @@ Use the resource's `/openai/v1` endpoint with API-key or GitHub OIDC authenticat
 
 Set `engine.copilot-sdk: true` to run a local Copilot sidecar and SDK driver instead of the default CLI-only flow.
 
-With unrestricted shell access, sandboxed SDK workflows that only post reviews or comments omit [edit tools](/gh-aw/reference/tools/#edit-tool-edit) and their write permission by default. Workflows that create pull requests, push changes, upload files, use persistent memory, or run `post-steps` keep the usual default. An explicit `tools.edit` setting in the workflow or an import takes precedence. CLI-only mode is unchanged.
+With unrestricted shell access, sandboxed SDK workflows that only post reviews or comments omit [edit tools](/gh-aw/reference/tools/#edit-tool-edit) and their write permission by default. Workflows that create pull requests, push changes, upload files, use `cache` or persistent memory, or run `post-steps` keep the usual default. An explicit `tools.edit` setting in the workflow or an import takes precedence. CLI-only mode is unchanged.
 
 For Node.js and TypeScript drivers, use the object form to pin a specific SDK version independently of `engine.version`, which still controls the CLI:
 

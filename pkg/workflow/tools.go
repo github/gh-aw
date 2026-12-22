@@ -418,7 +418,10 @@ func canOmitCopilotSDKEdit(data *WorkflowData) bool {
 	}
 	// A restricted shell may not be able to write scratch files.
 	tools := data.Tools
-	if tools.BashRefused() || tools.Bash.Restricted() || tools.Memory != (memory.Config{}) || len(data.PostSteps) > 0 || isWorkQueueParticipant(data) {
+	if tools.BashRefused() || tools.Bash.Restricted() {
+		return false
+	}
+	if data.Cache != "" || tools.Memory != (memory.Config{}) || len(data.PostSteps) > 0 || isWorkQueueParticipant(data) {
 		return false
 	}
 	// Git outputs independently require edit, even outside the sandbox.
