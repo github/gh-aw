@@ -72,7 +72,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 	)
 	stepLines := installHeader(stepName, condition)
 	stepLines = FormatStepWithCommandAndEnv(stepLines, command, nil)
-	return GitHubActionStep(stepLines)
+	return stepLines
 }
 
 // buildHarnessWriteStep generates a GitHub Actions step that writes the behavior-defined
