@@ -219,14 +219,14 @@ func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 
 func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 	c, _ := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":0}}`)
-	stderr := testutil.CaptureStderr(t, func() {
-		for range 2 {
-			_, err := c.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), "dispatcher.md")
-			require.Error(t, err)
-		}
-	})
-	require.Equal(t, 1, strings.Count(stderr, "invalid global work_queue configuration"))
+	prepare := func() {
+		_, err := c.PrepareWorkQueuePolicy(awQueueDispatcherFixture(), "dispatcher.md")
+		require.Error(t, err)
+	}
+	stderr := testutil.CaptureStderr(t, prepare)
+	require.Contains(t, stderr, "invalid global work_queue configuration")
 	require.NotContains(t, stderr, "continue with defaults")
+	require.Empty(t, testutil.CaptureStderr(t, prepare), "cached errors must not repeat the diagnostic")
 }
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
