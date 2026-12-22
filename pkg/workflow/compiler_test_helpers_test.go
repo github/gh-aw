@@ -56,11 +56,11 @@ func withTestJobs(c *Compiler) *jobBuilder {
 
 // Standalone output fixtures supply the graph and adapters they configured.
 func (c *jobBuilder) outputInputs(path string) outputJobInputs {
-	return outputJobInputs{jobs: c.jobManager, order: c.stepOrderTracker, engines: c.engineBinding, markdownPath: path}
+	return outputJobInputs{jobs: c.jobManager, order: c.stepOrderTracker, engines: c.engines, markdownPath: path}
 }
 
 func (c *jobBuilder) buildCustomJobs(data *WorkflowData, hasActivation bool) error {
-	return c.assembleCustomJobs(c.outputInputs(c.markdownPath), data, hasActivation)
+	return c.assembleCustomJobs(c.outputInputs(c.settings.markdownPath), data, hasActivation)
 }
 
 func (c *jobBuilder) buildPushRepoMemoryJob(data *WorkflowData, detection bool) (*Job, error) {
@@ -76,19 +76,19 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
-	return c.buildBoundHandlerManagerStep(c.engineBinding, data)
+	return c.buildBoundHandlerManagerStep(c.engines, data)
 }
 
-func (c *compilerInputs) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
-	c.addBoundHandlerManagerConfigEnvVar(c.engineBinding, steps, data)
+func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {
+	c.addBoundHandlerManagerConfigEnvVar(c.engines, steps, data)
 }
 
 func (c *jobBuilder) buildWorkQueuePreparedAdapterJob(data *WorkflowData, name string, config []byte, detection bool) (*Job, error) {
-	return c.assembleWorkQueuePreparedAdapterJob(c.outputInputs(c.markdownPath), data, name, config, detection)
+	return c.assembleWorkQueuePreparedAdapterJob(c.outputInputs(c.settings.markdownPath), data, name, config, detection)
 }
 
 func (c *jobBuilder) buildConclusionJob(data *WorkflowData, name string, outputs []string) (*Job, error) {
-	return c.assembleConclusionJob(c.outputInputs(c.markdownPath), data, name, outputs)
+	return c.assembleConclusionJob(c.outputInputs(c.settings.markdownPath), data, name, outputs)
 }
 
 func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationResult) (*Job, error) {
@@ -100,23 +100,23 @@ func (c *compilation) buildDetectionJob(data *WorkflowData, prompt activationRes
 			return nil, err
 		}
 	}
-	return c.assembleDetectionJob(c.engineBinding, data, prompt, selected)
+	return c.assembleDetectionJob(c.engines, data, prompt, selected)
 }
 
 func (c *compilation) buildDetectionJobSteps(data *WorkflowData, prompt activationResult, preceding ...string) []string {
-	return c.assembleDetectionSteps(c.engineBinding, data, prompt, false, preceding...)
+	return c.assembleDetectionSteps(c.engines, data, prompt, false, preceding...)
 }
 
 func (c *compilation) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
-	return c.installDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+	return c.installDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
 func (c *compilation) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
-	return c.executeDetectorEngine(c.engineBinding, data, c.getThreatDetectionEngineID(data))
+	return c.executeDetectorEngine(c.engines, data, c.engines.getThreatDetectionEngineID(data))
 }
 
-func (c *compilerInputs) builderInputs() jobInputs {
-	return jobInputs{c.engineBinding, c.markdownPath}
+func (c *compilation) builderInputs() jobInputs {
+	return jobInputs{c.engines, c.settings.markdownPath}
 }
 
 func (c *compilation) buildActivationJob(data *WorkflowData, preActivation bool, safety, lock string) (*Job, []*ExpressionMapping, error) {
@@ -131,8 +131,8 @@ func (c *jobBuilder) buildMainJob(data *WorkflowData, activation activationResul
 	return job, result.data, nil
 }
 
-func (c *compilerInputs) collectPromptSections(data *WorkflowData) []PromptSection {
-	return c.collectBoundPromptSections(c.engineCatalog, data)
+func (c *compilation) collectPromptSections(data *WorkflowData) []PromptSection {
+	return c.collectBoundPromptSections(c.engines.engineCatalog, data)
 }
 
 func (c *Compiler) testBuild(t *testing.T, data *WorkflowData, file fileInputs) *compilation {
@@ -144,19 +144,19 @@ func (c *Compiler) testBuild(t *testing.T, data *WorkflowData, file fileInputs) 
 
 // Direct lint fixtures have no rendered safe outputs.
 func (c *compilation) lintCompiledWorkflow(data *WorkflowData, content, sourcePath string) error {
-	if !c.lint {
+	if !c.settings.lint {
 		return nil
 	}
 	return c.lintFinalWorkflow(data, content, sourcePath, lintOrigins{actions: c.compilerGeneratedActionRefs(data, nil)})
 }
 
 // Standalone header fixtures bypass document preparation.
-func (c *compilerInputs) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
+func (c *compilation) generateWorkflowHeader(yaml *strings.Builder, data *WorkflowData, frontmatterHash, bodyHash string, inventory headerInventory, repoConfig *RepoConfig) error {
 	return c.headerInputs(data).generateWorkflowHeader(yaml, data, frontmatterHash, bodyHash, inventory, repoConfig)
 }
 
-func (c *compilerInputs) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
-	return generateManifestHeader(yaml, data, inventory, c.effectiveUseSamples(data))
+func (c *compilation) generateManifestHeader(yaml *strings.Builder, data *WorkflowData, inventory headerInventory) error {
+	return generateManifestHeader(yaml, data, inventory, c.settings.effectiveUseSamples(data))
 }
 
 // Generation-only fixtures can omit host validation, unlike production callers.
@@ -165,8 +165,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, err
 	}
-	defer c.acceptCompilation(build)
-	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engineBinding, markdownPath})
+	defer c.finishOperation(&build.settings)
+	doc, err := build.prepareWorkflowYAML(data, jobInputs{build.engines, markdownPath})
 	if err != nil {
 		return "", nil, nil, err
 	}

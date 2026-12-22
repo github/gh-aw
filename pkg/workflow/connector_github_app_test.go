@@ -82,7 +82,7 @@ func TestConnectorGitHubAppPhaseTokens(t *testing.T) {
 				assert.Contains(t, output, "actions/create-github-app-token@")
 			}
 			if test.name == "dynamic-staging" || test.name == "secret-staging" {
-				assert.Contains(t, output, "if: ${{ env.GH_AW_CONNECTOR_STAGED != 'true' }}")
+				assert.Contains(t, output, "if: env.GH_AW_CONNECTOR_STAGED != 'true'")
 			}
 			if test.read {
 				encoded, err := data.Connectors.Resolved["tracker"].Agent.Encode()

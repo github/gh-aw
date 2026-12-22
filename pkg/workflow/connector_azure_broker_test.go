@@ -441,7 +441,7 @@ func TestConnectorAzureReaderMultiplePrivateSockets(t *testing.T) {
 	output, err := c.CompileToYAML(data, root+"/proof.md")
 	require.NoError(t, err)
 	for i, alias := range []string{"other", "tracker"} {
-		require.Contains(t, output, strings.TrimSpace(formatYAMLEnv("", connectorAzurePrivateDirEnv(i), "${{ "+connectorAzureDirectory(connectorAppSecret(alias, "reader"))+" }}")))
+		require.Contains(t, output, connectorAzurePrivateDirEnv(i)+": ${{ "+connectorAzureDirectory(connectorAppSecret(alias, "reader"))+" }}")
 		require.Contains(t, output, "--exclude-env "+connectorAzurePrivateDirEnv(i))
 	}
 	var workflow struct {

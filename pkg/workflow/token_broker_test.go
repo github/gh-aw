@@ -34,7 +34,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					enabled := tc.request || tc.task
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
+					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
 						TokenBroker: tokenbroker.Resolved{
 							CopilotRequest: tc.request,
 							CopilotTask:    tc.task,
@@ -386,9 +386,9 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 		}},
 		Engine: &EngineConfig{ID: "copilot"},
 	}
-	require.ErrorIs(t, compiler.validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
+	require.ErrorIs(t, compiler.standaloneSteps().validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
 	data.TokenBroker.CopilotRequest = false
-	require.NoError(t, compiler.validateTokenBrokerInference(data))
+	require.NoError(t, compiler.standaloneSteps().validateTokenBrokerInference(data))
 }
 
 func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
@@ -411,7 +411,7 @@ func TestTokenBrokerRejectsLegacyInferenceFallback(t *testing.T) {
 			tokenBrokerURLEnv:      "https://not-runtime.invalid",
 		}},
 	}
-	require.ErrorContains(t, NewCompiler().validateTokenBrokerInference(data), "renewable credential provider")
+	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "renewable credential provider")
 }
 
 func TestTokenBrokerWithoutTaskConsumer(t *testing.T) {
@@ -533,7 +533,7 @@ func TestTokenBrokerRejectsCopilotFallback(t *testing.T) {
 			ID: "claude", FallbackModels: []string{"copilot/claude-sonnet-4.5"},
 		},
 	}
-	require.ErrorContains(t, NewCompiler().validateTokenBrokerInference(data), "main agent job")
+	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "main agent job")
 }
 
 func TestTokenBrokerDoesNotReplaceNonGitHubCopilotProvider(t *testing.T) {

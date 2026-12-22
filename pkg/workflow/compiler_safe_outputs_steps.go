@@ -47,10 +47,10 @@ func (c *compilation) appendSharedPRCheckoutSteps(job *Job, data *WorkflowData) 
 	c.appendSharedPRCheckoutLayout(job, data, checkoutMgr)
 	workspace := checkoutMgr.merged.Workspace()
 	rootRepo := workspace.RootRepository
-	if c.trialMode && !workspace.HasExternalRoot {
+	if c.settings.trialMode && !workspace.HasExternalRoot {
 		rootRepo = "${{ github.repository }}"
-		if c.trialLogicalRepoSlug != "" {
-			rootRepo = fmt.Sprintf("%q", c.trialLogicalRepoSlug)
+		if c.settings.trialLogicalRepoSlug != "" {
+			rootRepo = fmt.Sprintf("%q", c.settings.trialLogicalRepoSlug)
 		}
 	}
 	job.steps.Append(checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo)...)
@@ -127,7 +127,7 @@ func (c *compilation) appendSharedPRCheckoutLayout(job *Job, data *WorkflowData,
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
 	if !data.Checkout.SkipDefault {
-		job.steps.AppendCheckout(checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin))
+		job.steps.AppendCheckout(checkoutMgr.GenerateDefaultCheckoutStep(c.settings.trialMode, c.settings.trialLogicalRepoSlug, c.getActionPin))
 	}
 
 	// Additional (cross-repo / subdirectory) checkouts (identical to the agent job).
@@ -524,7 +524,7 @@ func (c *compilation) addSafeOutputDomainEnvVars(steps *[]string, data *Workflow
 	return nil
 }
 
-func (c *compilerInputs) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addSafeOutputRegistrationEnvVars(steps *[]string, data *WorkflowData) {
 	// Note: The project handler manager has been removed.
 	// All project-related operations are now handled by the unified handler.
 
@@ -628,7 +628,7 @@ func isCITriggerTokenDisabled(safeOutputs *SafeOutputsConfig) bool {
 // addSafeOutputTokenEnvVars appends token-related environment variables required by the
 // handler manager step: the CI-trigger token, project URL/token, assign-to-agent token,
 // agent-session token, and the optional GITHUB_TOKEN override for cross-repo PR operations.
-func (c *compilerInputs) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addSafeOutputTokenEnvVars(steps *[]string, data *WorkflowData) {
 	addCITriggerTokenEnvVar(steps, data)
 
 	// Add GH_AW_PROJECT_URL and GH_AW_PROJECT_GITHUB_TOKEN environment variables for project operations.
@@ -652,7 +652,7 @@ func (c *compilerInputs) addSafeOutputTokenEnvVars(steps *[]string, data *Workfl
 	c.addSafeOutputCheckoutTokenEnvVars(steps, data)
 }
 
-func (c *compilerInputs) addSafeOutputAgentTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addSafeOutputAgentTokenEnvVars(steps *[]string, data *WorkflowData) {
 	if usesTokenBrokerTasks(data) {
 		*steps = append(*steps, "          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n")
 		return
@@ -693,7 +693,7 @@ func (c *compilerInputs) addSafeOutputAgentTokenEnvVars(steps *[]string, data *W
 	}
 }
 
-func (c *compilerInputs) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *WorkflowData) {
 	// When create-pull-request or push-to-pull-request-branch is configured with a custom token
 	// (including GitHub App), expose that token as GITHUB_TOKEN so that git CLI operations in
 	// the JavaScript handlers can authenticate. The create_pull_request.cjs handler reads

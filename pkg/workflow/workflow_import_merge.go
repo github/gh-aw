@@ -89,7 +89,7 @@ func collectImportedServices(importsResult *parser.ImportsResult) map[string]any
 }
 
 // processAndMergeServices handles the merging of imported services with main workflow services
-func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) {
+func (c *resolver) processAndMergeServices(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) {
 	workflowImportMergeLog.Print("Processing and merging services")
 
 	workflowData.Services = c.extractTopLevelYAMLSection(frontmatter, "services")
@@ -132,7 +132,7 @@ func (c *Compiler) processAndMergeServices(frontmatter map[string]any, workflowD
 
 // mergeJobsFromImports merges jobs from Markdown and YAML workflow imports with main workflow jobs.
 // Main workflow jobs take precedence, with outputs and injected steps merged in shared encounter order.
-func (c *Compiler) mergeJobsFromImports(mainJobs map[string]any, importsResult *parser.ImportsResult) (map[string]any, error) {
+func (c *resolver) mergeJobsFromImports(mainJobs map[string]any, importsResult *parser.ImportsResult) (map[string]any, error) {
 	// Accumulate imported jobs separately, in shared breadth-first encounter
 	// order across Markdown and YAML workflow imports, before merging with the
 	// main workflow. This ensures that when multiple imports define the same

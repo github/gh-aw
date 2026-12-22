@@ -62,10 +62,7 @@ func (cm *CheckoutManager) GenerateSafeOutputCheckoutAppTokenSteps(c *Compiler, 
 func (c *Compiler) standaloneSteps() *compilation {
 	// Standalone callers can supply different workflows, so don't cache
 	// workflow-specific answers across calls.
-	c.reporting()
-	return &compilation{compilerInputs: c.compilerInputs, compileState: compileState{
-		pins: &pinEvidence{},
-	}}
+	return c.newBuild(c.currentInputs(), c.buildSettings, c.engineBinding)
 }
 
 func (cm *CheckoutManager) generateSafeOutputCheckoutAppTokenSteps(c *compilation, permissions *Permissions) []string {
@@ -544,7 +541,7 @@ type checkoutActionOptions struct {
 
 func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, getActionPin func(string) string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "      - name: %s\n", opts.name)
+	fmt.Fprintf(&sb, "      - name: %s\n", authorYAMLString(opts.name))
 	sb.WriteString(opts.replay.fields(opts.prGate))
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
 	sb.WriteString("        with:\n")
@@ -558,7 +555,7 @@ func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, g
 		writeCheckoutRef(&sb, entry.Ref)
 	}
 	if entry.Path != "" {
-		fmt.Fprintf(&sb, "          path: %s\n", entry.Path)
+		fmt.Fprintf(&sb, "          path: %s\n", authorYAMLString(entry.Path))
 	}
 	if opts.token != "" {
 		fmt.Fprintf(&sb, "          token: %s\n", opts.token)

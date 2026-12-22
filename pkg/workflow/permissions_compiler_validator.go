@@ -99,7 +99,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(c.diagnosticSink, workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(c.settings.sink(), workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")
@@ -135,11 +135,11 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
-				message := FormatValidationMessage(validationResult, c.effectiveStrictMode())
+				message := FormatValidationMessage(validationResult, c.settings.effectiveStrictMode())
 
 				if len(validationResult.MissingPermissions) > 0 {
-					downgradeToWarning := c.effectiveStrictMode() && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
-					if c.effectiveStrictMode() && !downgradeToWarning {
+					downgradeToWarning := c.settings.effectiveStrictMode() && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
+					if c.settings.effectiveStrictMode() && !downgradeToWarning {
 						// In strict mode, missing permissions are errors
 						return nil, formatCompilerError(markdownPath, "error", message, nil)
 					}
@@ -149,7 +149,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 					}
 
 					c.emitPermissionWarning(markdownPath, workflowData.Document.FrontmatterHash, message)
-					c.IncrementWarningCount()
+					c.settings.IncrementWarningCount()
 				}
 			}
 		}
@@ -187,19 +187,19 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 		infoMsg := `This workflow grants id-token: write permission
 OIDC tokens can authenticate to cloud providers (AWS, Azure, GCP).
 Ensure proper audience validation and trust policies are configured.`
-		c.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
+		c.settings.emitDiagnostic(formatCompilerMessage(markdownPath, "info", infoMsg))
 	}
-	if (!c.quiet || c.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
-		if c.batchMode {
-			c.copilotTipNeeded = true
+	if (!c.settings.quiet || c.settings.batchMode) && shouldEmitCopilotRequestsEnableTip(workflowData, workflowPermissions) && !c.repositoryOwnerIsIndividualUser() {
+		if c.settings.batchMode {
+			c.settings.report.CopilotTipNeeded = true
 		} else {
 			tipMsg := `Tip: set permissions.copilot-requests: write to use GitHub Actions token-based inference with the Copilot engine instead of a personal access token (COPILOT_GITHUB_TOKEN). This option requires that your organization has centralized Copilot billing enabled and may not be available in all organizations. To suppress this tip when using a PAT, set permissions.copilot-requests: none — see https://github.github.com/gh-aw/reference/billing/ for details.`
-			c.emitTipOnce(markdownPath, tipMsg)
+			c.settings.emitTipOnce(markdownPath, tipMsg)
 		}
 	}
 	if shouldWarnClaudeCopilotRequestsPermission(workflowData, workflowPermissions) {
 		warnMsg := `Claude engine with model-provider: github uses the COPILOT_GITHUB_TOKEN secret because this workflow does not grant permissions: { copilot-requests: write }. Personal access tokens may be rejected by the Copilot model catalog (401 from /models), which leaves Claude-on-Copilot without models. Set permissions: { copilot-requests: write } to use ${{ github.token }} instead — see https://github.github.com/gh-aw/reference/billing/ for details. To keep using COPILOT_GITHUB_TOKEN and silence this warning, set permissions.copilot-requests: none.`
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warnMsg))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", warnMsg))
 	}
 
 	return workflowPermissions, nil
@@ -211,21 +211,21 @@ type ownerTypeCache struct {
 }
 
 // Count every occurrence, but only publish a changed fingerprint for each path.
-func (c *compilerInputs) emitPermissionWarning(path, fingerprint, message string) {
+func (c *compilation) emitPermissionWarning(path, fingerprint, message string) {
 	if fingerprint == "" {
 		fingerprint = message
 	}
-	if c.permissionWarningShown[path] == fingerprint {
+	if c.settings.report.PermissionWarningShown[path] == fingerprint {
 		return
 	}
-	c.permissionWarningShown[path] = fingerprint
+	c.settings.report.PermissionWarningShown[path] = fingerprint
 	if c.worker != nil {
 		c.worker.enqueue(func(parent *Compiler) {
-			parent.emitPermissionWarning(path, fingerprint, message)
+			parent.standaloneSteps().emitPermissionWarning(path, fingerprint, message)
 		})
 		return
 	}
-	c.emitDiagnostic(formatCompilerMessage(path, "warning", message))
+	c.settings.emitDiagnostic(formatCompilerMessage(path, "warning", message))
 }
 
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed
@@ -236,8 +236,8 @@ func (c *compilerInputs) emitPermissionWarning(path, fingerprint, message string
 // when the API call fails (e.g. no authentication, network error). This fail-safe
 // default ensures the copilot-requests tip continues to be shown whenever the owner
 // type cannot be determined, preserving prior behavior.
-func (c *compilerInputs) repositoryOwnerIsIndividualUser() bool {
-	slug := c.currentInputs().repositorySlug
+func (c *compilation) repositoryOwnerIsIndividualUser() bool {
+	slug := c.settings.currentInputs().repositorySlug
 	owner, repo, ok := strings.Cut(slug, "/")
 	if !ok || owner == "" || repo == "" {
 		workflowLog.Printf("Skipping owner-type check: slug %q is not in owner/repo format", slug)
@@ -246,7 +246,7 @@ func (c *compilerInputs) repositoryOwnerIsIndividualUser() bool {
 
 	// A batch normally has one owner. Keep the lock through the API call so
 	// concurrent misses share even a failed lookup.
-	cache := c.ownerTypeCache
+	cache := c.settings.ownerTypeCache
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if ownerType, cached := cache.entries[owner]; cached {

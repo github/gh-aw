@@ -76,13 +76,13 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
 	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
-		return nil, false, "", err
+		return nil, false, driveAccess, err
 	}
 
 	// Add cache steps if cache configuration is present. Keep workspace caches after user
 	// steps so a user-provided checkout step cannot wipe restored repository paths.
 	compilerYamlLog.Printf("Generating cache steps for workflow")
-	c.generateCacheSteps(c.diagnosticSink, yaml, data, c.verbose, c.dryRunEffects().ReadOnlyCacheMode)
+	c.generateCacheSteps(c.settings.sink(), yaml, data, c.settings.verbose, c.settings.dryRunEffects().ReadOnlyCacheMode)
 
 	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data)
 }
@@ -110,8 +110,8 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	}
 	for i := range runtimeRequirements {
 		req := &runtimeRequirements[i]
-		if req.Runtime.ID == "go" && req.Version == "" && req.GoModFile == "" && c.gitRoot != "" && checkouts.rootHasGoMod {
-			if info, err := os.Stat(filepath.Join(c.gitRoot, "go.mod")); err == nil && info.Mode().IsRegular() {
+		if req.Runtime.ID == "go" && req.Version == "" && req.GoModFile == "" && c.settings.gitRoot != "" && checkouts.rootHasGoMod {
+			if info, err := os.Stat(filepath.Join(c.settings.gitRoot, "go.mod")); err == nil && info.Mode().IsRegular() {
 				req.GoModFile = "go.mod"
 			}
 		}
@@ -129,23 +129,23 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	return layout, customSteps, customStepsContainCheckout, nil
 }
 
-func (c *compilerInputs) validateCustomSetupUVCache(customSteps stepList) error {
+func (c *compilation) validateCustomSetupUVCache(customSteps stepList) error {
 	warnings := customSetupUVCacheWarnings(customSteps)
 	if len(warnings) == 0 {
 		return nil
 	}
 
-	if c.effectiveStrictMode() {
+	if c.settings.effectiveStrictMode() {
 		return errors.New("strict mode: " + strings.Join(warnings, "; "))
 	}
 
 	for _, warning := range warnings {
-		c.emitCountedWarning(console.FormatWarningMessage(warning))
+		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	return nil
 }
 
-func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
+func (c *compilation) emitRuntimeSetupPrelude(yaml *strings.Builder, data *WorkflowData, needsCheckout bool, customStepsContainCheckout bool, runtimeSetupSteps installation) {
 	// Redirect tool cache for ARC/DinD runners BEFORE runtime setup steps.
 	// On ARC, the standard RUNNER_TOOL_CACHE=/opt/hostedtoolcache is invisible to the DinD
 	// daemon's filesystem. Redirecting to ${RUNNER_TEMP}/gh-aw/tool-cache ensures the cache
@@ -166,7 +166,7 @@ func (c *compilerInputs) emitRuntimeSetupPrelude(yaml *strings.Builder, data *Wo
 	}
 }
 
-func (c *compilerInputs) generateArcDindToolCacheRedirectStep(yaml *strings.Builder, condition string) {
+func (c *compilation) generateArcDindToolCacheRedirectStep(yaml *strings.Builder, condition string) {
 	yaml.WriteString("      - name: Redirect tool cache and install paths for ARC/DinD\n")
 	if condition != "" {
 		yaml.WriteString("        if: " + condition + "\n")
@@ -178,7 +178,7 @@ func (c *compilerInputs) generateArcDindToolCacheRedirectStep(yaml *strings.Buil
 	yaml.WriteString("          echo \"GOPATH=${RUNNER_TEMP}/gh-aw/tool-cache/go\" >> \"$GITHUB_ENV\"\n")
 }
 
-func (c *compilerInputs) generateArcDindNodePathStep(yaml *strings.Builder, ifCondition string) {
+func (c *compilation) generateArcDindNodePathStep(yaml *strings.Builder, ifCondition string) {
 	yaml.WriteString("      - name: Ensure Node.js is at daemon-visible path\n")
 	if ifCondition != "" {
 		fmt.Fprintf(yaml, "        if: %s\n", ifCondition) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -196,7 +196,7 @@ func (c *compilerInputs) generateArcDindNodePathStep(yaml *strings.Builder, ifCo
 	yaml.WriteString("          fi\n")
 }
 
-func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
+func (c *compilation) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSetupSteps installation, ensureArcDindNodePath bool) {
 	nodePathStepEmitted := false
 	for _, step := range runtimeSetupSteps {
 		for _, line := range step.lines {
@@ -210,9 +210,12 @@ func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSet
 	}
 }
 
-func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
+func (c *compilation) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
 	if len(customSteps) == 0 {
 		return nil
+	}
+	if hasDIFCGuardsConfigured(layout.data) && hasOpaqueStepEnvironment(customSteps) {
+		return errors.New("whole-expression step env is not supported with integrity guards; use an environment mapping so GH_TOKEN can be routed through the integrity proxy")
 	}
 	if !customStepsContainCheckout {
 		layout.runtimeSteps = nil
@@ -220,6 +223,16 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, customSteps step
 		layout.postLast = append(layout.postLast, restore)
 	}
 	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
+	if layout.proxy {
+		for i, step := range customSteps {
+			if err := validateSequentialStep(step); err != nil {
+				return fmt.Errorf("steps[%d] with integrity proxy routing: %w", i, err)
+			}
+		}
+		if hasOpaqueStepEnvironment(customSteps) {
+			return errors.New("step env must be a mapping to receive integrity proxy routing variables")
+		}
+	}
 	return c.writeCustomSteps(yaml, customSteps, layout)
 }
 
@@ -372,10 +385,10 @@ type customStepLayout struct {
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
 // be mistaken for a step. Only the final chunk carries the trailing blank line.
-func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
+func (c *compilation) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
-		c.emitCountedWarning(console.FormatWarningMessage(warning))
+		c.settings.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	if layout.data != nil {
 		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0

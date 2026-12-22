@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 )
 
-func (c *Compiler) resolveCommands(
+func (c *resolver) resolveCommands(
 	onMap map[string]any,
 	otherEvents map[string]any,
 	workflowData *WorkflowData,

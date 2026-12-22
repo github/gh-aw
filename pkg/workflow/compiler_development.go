@@ -9,8 +9,8 @@ import (
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
 
-func (c *compilerInputs) disableDryRunPushJobs(jobs *JobManager) {
-	if !c.dryRunEffects().DisablePushJobs {
+func (c *compilation) disableDryRunPushJobs(jobs *JobManager) {
+	if !c.settings.dryRunEffects().DisablePushJobs {
 		return
 	}
 	for name, job := range jobs.ordered {
@@ -23,8 +23,8 @@ func (c *compilerInputs) disableDryRunPushJobs(jobs *JobManager) {
 	}
 }
 
-func (c *compilerInputs) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
-	if !c.dryRun {
+func (c *compilation) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
+	if !c.settings.dryRun {
 		return data
 	}
 	result := applyDryRunSemanticNarrowing(data)

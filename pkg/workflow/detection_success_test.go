@@ -101,10 +101,10 @@ Create an issue.
 	if !strings.Contains(detectionSection, "id: parse_detection_token_usage") {
 		t.Error("Detection job missing parse_detection_token_usage step")
 	}
-	if !strings.Contains(detectionSection, "GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage") {
+	if !strings.Contains(detectionSection, `GH_AW_TOKEN_USAGE_SUMMARY_TITLE: "Threat Detection Token Usage"`) {
 		t.Error("Detection token usage step missing threat detection summary title")
 	}
-	if !strings.Contains(detectionSection, "GH_AW_PHASE: detection") {
+	if !strings.Contains(detectionSection, `GH_AW_PHASE: "detection"`) {
 		t.Error("Detection token usage step must mark usage evidence as Detection-phase")
 	}
 	if !strings.Contains(detectionSection, "require(path.join(actionsDir, 'parse_token_usage.cjs'))") {

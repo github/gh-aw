@@ -79,7 +79,7 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	renderer := buildMCPRendererFactory(data, "toml", false, false, mcpRenderInputs{safeOutputInputs: agent.safeOutputInputs})(true)
 	renderer.RenderSafeOutputsMCP(&toml, data)
 	require.Contains(t, toml.String(), `"GH_AW_INPUT_OWNER", "GH_AW_INPUT_REPO"]`)
-	require.Empty(t, c.newDetectionEngineRun(data, agent.engine, c.pinServices()).SafeOutputEnv())
+	require.Empty(t, c.engines.newDetectionEngineRun(data, agent.engine, c.pinServices()).SafeOutputEnv())
 
 	// A second setup must neither inherit the first selection nor replace it.
 	durable := &WorkflowData{
@@ -91,9 +91,9 @@ func TestPreparedAgentSafeOutputInputs(t *testing.T) {
 	require.NotNil(t, other.durablePlan)
 	require.NotContains(t, strings.Join(flattenSteps(other.durablePlan.ExecutionSteps), "\n"), "GH_AW_INPUT_")
 	for _, samples := range []bool{false, true} {
-		c.useSamples = samples
+		c.settings.useSamples = samples
 		var execution strings.Builder
-		c.generateEngineExecutionSteps(c.engineBinding, &execution, agent, "test.log")
+		c.generateEngineExecutionSteps(c.engines, &execution, agent, "test.log")
 		step := execution.String()
 		require.Equal(t, samples, strings.Contains(step, "Replay safe-outputs samples (deterministic)"))
 		require.Contains(t, step, "GH_AW_INPUT_OWNER: ${{ inputs.owner }}")

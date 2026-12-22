@@ -27,7 +27,7 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	var setup setupResult
 	// Add setup step to copy scripts
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
+	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
 		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Publish assets job doesn't need project support
@@ -38,8 +38,8 @@ func (c *compilation) assembleUploadAssetsJob(in outputJobInputs, data *Workflow
 	}
 
 	refs := c.jobRefs()
-	trial := c.effectiveTrial()
-	mode := c.GetActionMode()
+	trial := c.settings.effectiveTrial()
+	mode := c.settings.GetActionMode()
 	pre, env, err := prepareAssetSteps(refs, trial, in.markdownPath, data)
 	if err != nil {
 		return nil, err

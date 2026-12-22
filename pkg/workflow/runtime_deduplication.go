@@ -30,6 +30,11 @@ func deduplicateRuntimeSteps(steps stepList, runtimeRequirements []RuntimeRequir
 	// Track which runtimes to filter from requirements (user has custom setup)
 	filteredRuntimeIDs := make(map[string]struct {
 	})
+	rawSteps := make([]any, len(steps))
+	for i, step := range steps {
+		rawSteps[i] = step
+	}
+	waitedStepIDs := collectWaitedStepIDs(rawSteps)
 
 	// Filter out steps that use runtime setup actions
 	// BUT: Preserve steps that have user-specified customizations
@@ -55,6 +60,15 @@ func deduplicateRuntimeSteps(steps stepList, runtimeRequirements []RuntimeRequir
 		shouldPreserve := false
 		for actionRepo, req := range actionRepoToReq {
 			if strings.Contains(usesStr, actionRepo) {
+				id, _ := step["id"].(string)
+				_, explicitlyWaited := waitedStepIDs[id]
+				if step["background"] == true || (id != "" && explicitlyWaited) {
+					shouldPreserve = true
+					filteredRuntimeIDs[req.Runtime.ID] = struct{}{}
+					runtimeDeduplicationLog.Printf("  Preserving asynchronous or wait-targeted runtime setup step: %s", usesStr)
+					preservedCount++
+					break
+				}
 				// Check if the step has custom "with" fields that differ from defaults
 				withVal, hasWith := step["with"]
 				if hasWith {
@@ -72,6 +86,7 @@ func deduplicateRuntimeSteps(steps stepList, runtimeRequirements []RuntimeRequir
 									hasCustomization = true
 									break
 								}
+
 							}
 							// Also check if go-version-file is NOT go.mod (custom path)
 							if !hasCustomization {
@@ -173,4 +188,32 @@ func deduplicateRuntimeSteps(steps stepList, runtimeRequirements []RuntimeRequir
 	}
 
 	return filteredSteps, filteredRequirements
+}
+
+func collectWaitedStepIDs(steps []any) map[string]struct{} {
+	waited := make(map[string]struct{})
+	for _, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch targets := step["wait"].(type) {
+		case string:
+			if strings.TrimSpace(targets) != "" {
+				waited[targets] = struct{}{}
+			}
+		case []any:
+			for _, target := range targets {
+				if id, ok := target.(string); ok && strings.TrimSpace(id) != "" {
+					waited[id] = struct{}{}
+				}
+			}
+		}
+		if children, ok := step["parallel"].([]any); ok {
+			for id := range collectWaitedStepIDs(children) {
+				waited[id] = struct{}{}
+			}
+		}
+	}
+	return waited
 }

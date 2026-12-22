@@ -182,7 +182,7 @@ timeout-minutes: 60
 		assert.Equal(t, uint64(62), step["timeout-minutes"])
 		env, ok := step["env"].(map[string]any)
 		require.True(t, ok)
-		assert.Equal(t, uint64(60), env["GH_AW_TIMEOUT_MINUTES"])
+		assert.Equal(t, "60", env["GH_AW_TIMEOUT_MINUTES"])
 		return
 	}
 	t.Fatal("agentic_execution step not found")
@@ -361,7 +361,7 @@ func TestCompilePreservesZeroTimeoutMinutes(t *testing.T) {
 
 	zeroYAML := compile(t, "timeout-minutes: 0\n")
 	assert.Contains(t, zeroYAML, "timeout-minutes: 0\n")
-	assert.Contains(t, zeroYAML, "GH_AW_TIMEOUT_MINUTES: 0\n")
+	assert.Contains(t, zeroYAML, "GH_AW_TIMEOUT_MINUTES: \"0\"\n")
 
 	omittedYAML := compile(t, "")
 	assert.Contains(t, omittedYAML, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}")

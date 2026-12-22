@@ -202,7 +202,7 @@ Verify imported OTLP GitHub App credential minting and dry-run suppression.
 		assert.NotContains(t, dry, "OTEL_CUSTOM")
 		assert.NotContains(t, dry, "TRACEPARENT")
 		assert.Contains(t, dry, "KEEP: preserved")
-		assert.Contains(t, dry, "ENGINE_KEEP: preserved")
+		assert.Contains(t, dry, "ENGINE_KEEP: \"preserved\"")
 		assert.Contains(t, dry, "OTEL_SDK_DISABLED:")
 	})
 

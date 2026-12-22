@@ -259,7 +259,7 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := (&compilerInputs{}).validateGitHubActionsSchema(string(body)); err != nil {
+	if err := (&compilation{}).validateGitHubActionsSchema(string(body)); err != nil {
 		return nil, fmt.Errorf("invalid split caller: %w", err)
 	}
 	return append([]byte("# gh-aw-metadata: "+p.header+"\n"), body...), nil

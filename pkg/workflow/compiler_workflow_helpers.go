@@ -64,21 +64,29 @@ func checkoutCanSupplyGoMod(repository, ref string) bool {
 
 // customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
 func customCheckoutHasRootGoMod(steps stepList) bool {
-	i, ok := findFirstCheckoutStepIndex(steps)
-	if !ok {
-		return false
-	}
-	step := steps[i]
-	with, _ := step["with"].(map[string]any)
-	input := func(key string) string {
-		if with[key] == nil {
-			return ""
+	for i, step := range steps {
+		if !stepContainsCheckout(step) {
+			continue
 		}
-		return fmt.Sprint(with[key])
+		if _, parallel := step["parallel"]; parallel {
+			return false
+		}
+		boundary := checkoutCompletionBoundary(steps, i)
+		if boundary > i && slices.ContainsFunc(steps[i+1:boundary+1], stepContainsCheckout) {
+			return false
+		}
+		with, _ := step["with"].(map[string]any)
+		input := func(key string) string {
+			if with[key] == nil {
+				return ""
+			}
+			return fmt.Sprint(with[key])
+		}
+		return filepath.Clean(input("path")) == "." && step["if"] == nil &&
+			checkoutCanSupplyGoMod(input("repository"), input("ref")) &&
+			sparseCheckoutIncludesRootGoMod(input("sparse-checkout"), input("sparse-checkout-cone-mode"))
 	}
-	return filepath.Clean(input("path")) == "." && step["if"] == nil &&
-		checkoutCanSupplyGoMod(input("repository"), input("ref")) &&
-		sparseCheckoutIncludesRootGoMod(input("sparse-checkout"), input("sparse-checkout-cone-mode"))
+	return false
 }
 
 func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
@@ -124,28 +132,145 @@ func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
 	return included
 }
 
+func stepContainsCheckout(step map[string]any) bool {
+	if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
+		return true
+	}
+	children, _ := step["parallel"].([]any)
+	for _, raw := range children {
+		if child, ok := raw.(map[string]any); ok && stepContainsCheckout(child) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasOpaqueStepEnvironment(steps stepList) bool {
+	var hasOpaque func(map[string]any) bool
+	hasOpaque = func(step map[string]any) bool {
+		if _, ok := step["env"].(string); ok {
+			return true
+		}
+		children, _ := step["parallel"].([]any)
+		for _, raw := range children {
+			if child, ok := raw.(map[string]any); ok && hasOpaque(child) {
+				return true
+			}
+		}
+		return false
+	}
+	return slices.ContainsFunc(steps, hasOpaque)
+}
+
+func checkoutCompletionBoundary(steps stepList, index int) int {
+	step := steps[index]
+	if _, isGroup := step["parallel"]; isGroup {
+		return index
+	}
+	if step["background"] != true {
+		return index
+	}
+	id, _ := step["id"].(string)
+	for i := index + 1; i < len(steps); i++ {
+		wait := steps[i]
+		if waitTargetsID(wait["wait"], id) {
+			return i
+		}
+		if _, exists := wait["wait-all"]; exists && wait["wait-all"] != false {
+			return i
+		}
+	}
+	return index
+}
+
 func findFirstCheckoutStepIndex(steps stepList) (int, bool) {
 	for i, step := range steps {
-		if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
-			return i, true
+		if stepContainsCheckout(step) {
+			return checkoutCompletionBoundary(steps, i), true
 		}
 	}
 	return 0, false
 }
 
 func findLastCheckoutStepIndex(steps stepList) (int, bool) {
-	for i, step := range slices.Backward(steps) {
-		if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
-			return i, true
+	last := -1
+	for i, step := range steps {
+		if stepContainsCheckout(step) {
+			last = max(last, checkoutCompletionBoundary(steps, i))
 		}
 	}
-	return 0, false
+	return last, last >= 0
 }
 
 func isCheckoutActionReference(uses string) bool {
 	trimmed := strings.TrimSpace(strings.Trim(uses, `"'`))
 	return strings.EqualFold(trimmed, "actions/checkout") ||
 		strings.HasPrefix(strings.ToLower(trimmed), "actions/checkout@")
+}
+
+func validateAgentCheckoutCompletion(steps []any) error {
+	for i, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if children, ok := step["parallel"].([]any); ok {
+			for j, childRaw := range children {
+				child, ok := childRaw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if uses, _ := child["uses"].(string); isCheckoutActionReference(uses) && child["background"] == true {
+					return fmt.Errorf("steps[%d].parallel[%d]: actions/checkout cannot run in the background inside a parallel group", i, j)
+				}
+				if err := validateAgentCheckoutCompletion([]any{child}); err != nil {
+					return fmt.Errorf("steps[%d].parallel[%d]: %w", i, j, err)
+				}
+			}
+			continue
+		}
+		uses, _ := step["uses"].(string)
+		if !isCheckoutActionReference(uses) || step["background"] != true {
+			continue
+		}
+		id, _ := step["id"].(string)
+		if id == "" {
+			return fmt.Errorf("steps[%d]: background actions/checkout requires an id and a later wait or wait-all before runtime setup", i)
+		}
+		completed := false
+		for _, rawWait := range steps[i+1:] {
+			wait, ok := rawWait.(map[string]any)
+			if !ok {
+				continue
+			}
+			if waitTargetsID(wait["wait"], id) || wait["wait-all"] == nil || wait["wait-all"] == true {
+				if _, exists := wait["wait-all"]; exists || waitTargetsID(wait["wait"], id) {
+					completed = true
+					break
+				}
+			}
+		}
+		if !completed {
+			return fmt.Errorf("steps[%d]: background actions/checkout %q must be followed by wait: %s or wait-all before runtime setup", i, id, id)
+		}
+	}
+	return nil
+}
+
+func waitTargetsID(value any, id string) bool {
+	if target, ok := value.(string); ok {
+		return target == id
+	}
+	targets, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	for _, target := range targets {
+		if target == id {
+			return true
+		}
+	}
+	return false
 }
 
 // GetWorkflowIDFromPath extracts the workflow ID from a markdown file path.

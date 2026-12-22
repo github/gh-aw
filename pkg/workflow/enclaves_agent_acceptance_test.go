@@ -258,7 +258,7 @@ Run one enclave agent invocation.
 		`\"topologyAttach\":[\"awmg-mcpg\"]`,
 		`--exclude-env AWF_ENCLAVE_MCP_CAPABILITY`,
 		`--exclude-env AWF_CLOUD_HYPERVISOR_ENCLAVE_AGENT_ROOTFS`,
-		`GH_AW_AWF_VERSION: v0.28.62`,
+		`GH_AW_AWF_VERSION: "v0.28.62"`,
 		`GH_AW_AWF_VERSION: ${{ steps.cloud-hypervisor-bundle.outputs.release_tag }}`,
 		"gh-aw-actions/setup@" + cloudHypervisorAgentAcceptanceSetupActionSHA,
 		`1.0.96`, `v0.4.33`,

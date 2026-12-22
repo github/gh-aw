@@ -19,7 +19,7 @@ func TestSafeOutputAuthorizationSerializationFailsClosed(t *testing.T) {
 	config := authorizationTestConfig(t, map[string]any{
 		"create-issue": map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")},
 	})
-	_, err := NewCompiler().buildAuthorizationGateStep(&WorkflowData{SafeOutputs: config}, "create_issue", "job",
+	_, err := NewCompiler().standaloneSteps().buildAuthorizationGateStep(&WorkflowData{SafeOutputs: config}, "create_issue", "job",
 		map[string]any{"unsupported": make(chan int)}, nil, authorizationGateOptions{})
 	require.ErrorContains(t, err, "cannot serialize")
 	local := safeoutputs.ParseLocalAuthorization(map[string]any{"endpoint": "http://insecure.example"})
@@ -243,7 +243,7 @@ func TestSafeOutputAuthorizationSharedWorkflowImports(t *testing.T) {
 			require.Equal(t, test.source, data.SafeOutputs.AuthorizationRequirements[tool].Source)
 			if test.name == "custom-job" {
 				compiler := newJobBuilderCompiler()
-				_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), data, false)
+				_, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.settings.markdownPath), data, false)
 				require.NoError(t, err)
 				job, exists := compiler.jobManager.GetJob(tool)
 				require.True(t, exists)
@@ -298,7 +298,7 @@ func TestSafeOutputAuthorizationCustomActionGate(t *testing.T) {
 			"authorization": authorizationTestAuthority("https://authority.example/a"),
 		}},
 	})
-	actionSteps, err := NewCompiler().buildActionSteps(&WorkflowData{SafeOutputs: config})
+	actionSteps, err := NewCompiler().standaloneSteps().buildActionSteps(&WorkflowData{SafeOutputs: config})
 	require.NoError(t, err)
 	steps := strings.Join(actionSteps, "")
 	require.Contains(t, steps, "GH_AW_AUTHORIZATION_PAYLOAD: ${{ steps.process_safe_outputs.outputs.action_notify_payload }}")
@@ -415,7 +415,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 				"github-app": map[string]any{"client-id": "Iv1.notify", "workload-federation": true},
 			}},
 		})
-		_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: config, Observability: setupTestOIDC()}, false)
+		_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{SafeOutputs: config, Observability: setupTestOIDC()}, false)
 		require.NoError(t, err)
 		job, exists := c.jobManager.GetJob("notify")
 		require.True(t, exists)
@@ -442,7 +442,7 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 			"steps":         []any{map[string]any{"run": "echo reviewed"}},
 		}},
 	})
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), &WorkflowData{SafeOutputs: config}, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), &WorkflowData{SafeOutputs: config}, false)
 	require.ErrorContains(t, err, "requires id-token: write")
 }
 

@@ -6,7 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 )
 
-func (c *Compiler) mergeImportedCaches(frontmatter map[string]any, workflowData *WorkflowData, frontmatters []parser.ImportedFrontmatter) error {
+func (c *resolver) mergeImportedCaches(frontmatter map[string]any, workflowData *WorkflowData, frontmatters []parser.ImportedFrontmatter) error {
 	var caches []any
 	hasImportedCache := false
 	for _, imported := range frontmatters {

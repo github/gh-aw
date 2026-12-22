@@ -69,7 +69,7 @@ func TestValidateContainerImages_NoWarningWithoutDocker(t *testing.T) {
 	}
 
 	compiler := NewCompiler()
-	err := compiler.validateContainerImages(workflowData)
+	err := compiler.standaloneSteps().validateContainerImages(workflowData)
 	assert.NoError(t, err, "container image validation should silently pass when Docker is unavailable")
 }
 
@@ -117,7 +117,7 @@ func TestValidateContainerImages_RequireDockerFailsWhenUnavailable(t *testing.T)
 	}
 
 	compiler := NewFileCompiler(CompilerOptions{RequireDocker: true})
-	err := compiler.validateContainerImages(workflowData)
+	err := compiler.standaloneSteps().validateContainerImages(workflowData)
 	require.Error(t, err, "container image validation should fail when Docker is unavailable and requireDocker is true")
 }
 

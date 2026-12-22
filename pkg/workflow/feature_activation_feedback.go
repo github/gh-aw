@@ -8,7 +8,7 @@ import (
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *Compiler) resolveActivationFeedback(
+func (c *resolver) resolveActivationFeedback(
 	workflowData *WorkflowData,
 	onMap map[string]any,
 	hasCommandTrigger bool,

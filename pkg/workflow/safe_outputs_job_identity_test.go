@@ -105,7 +105,7 @@ func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 			},
 		},
 	}
-	names, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), data, false)
+	names, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.settings.markdownPath), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job, ok := compiler.jobManager.GetJob(names[0])

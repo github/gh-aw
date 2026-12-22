@@ -41,7 +41,7 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 			},
 		},
 	}
-	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.engines, markdownPath: "example.md"}
 	require.NoError(t, in.jobs.AddJob(&Job{Name: "pre_activation"}))
 	require.NoError(t, in.jobs.AddJob(&Job{Name: "activation"}))
 	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent", Needs: []string{"activation", "prepare"}}))
@@ -74,8 +74,8 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 
 func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 	c := newJobBuilderCompiler()
-	c.markdownPath = ".github/workflows/other.md"
-	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: ".github/workflows/example.md"}
+	c.settings.markdownPath = ".github/workflows/other.md"
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.engines, markdownPath: ".github/workflows/example.md"}
 	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
 		Manifest:     &EngineManifestDefinition{Files: []string{"PROJECT_RULES.md"}, PathPrefixes: []string{"instructions/"}},
 		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
@@ -103,18 +103,18 @@ func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 	require.Contains(t, steps, `GH_AW_INFO_VERSION: "3.2.1"`)
 	conclusion := strings.Join(jobs["conclusion"].stepFragments(), "")
 	require.Contains(t, conclusion, in.markdownPath)
-	require.NotContains(t, conclusion, c.markdownPath)
+	require.NotContains(t, conclusion, c.settings.markdownPath)
 }
 
 func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
 	c := newJobBuilderCompiler()
-	in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding()}
+	in := outputJobInputs{jobs: NewJobManager(), engines: c.engines}
 	def := &EngineDefinition{ID: "project-engine", Behaviors: &EngineBehaviorDefinition{
 		Installation: &EngineInstallationDefinition{Version: "3.2.1"},
 	}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	require.NoError(t, c.engineRegistry.Register(engine))
+	require.NoError(t, c.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: def.ID},
 		SafeOutputs: &SafeOutputsConfig{
@@ -224,7 +224,7 @@ func TestSafeOutputsHandlerActionResolutionError(t *testing.T) {
 		}},
 	}
 	compiler := newJobBuilderCompiler()
-	compiler.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
+	compiler.settings.repositoryPins.actions = map[string]string{"actions/source@v1": "./invalid-mapped-action"}
 	steps, outputs, names, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("workflow.md"), data, "")
 	require.ErrorContains(t, err, "invalid action pin mapping")
 	require.Nil(t, steps)
@@ -1402,7 +1402,7 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 				compiler.trialLogicalRepoSlug = tt.trialRepo
 			}
 
-			envVars := compiler.buildJobLevelSafeOutputEnvVars(tt.workflowData, tt.workflowID)
+			envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(tt.workflowData, tt.workflowID)
 
 			require.NotNil(t, envVars)
 
@@ -1428,7 +1428,7 @@ func TestBuildJobLevelSafeOutputEnvVarsIncludesCompiledProjectUTC(t *testing.T) 
 		DisplayName: "Test Workflow",
 		SafeOutputs: &SafeOutputsConfig{},
 	}
-	envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
+	envVars := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 
 	require.NotNil(t, envVars)
 	assert.Equal(t, `"-07:00"`, envVars["GH_AW_PROJECT_UTC"])
@@ -1438,8 +1438,8 @@ func TestCompiledIssueLabelEnvironments(t *testing.T) {
 	for _, label := range []string{"", "area:agentic-workflows", `area: team's "workflows"`} {
 		t.Run(label, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			compiler.repoConfigLoaded = true
-			compiler.repoConfig = &RepoConfig{IssueLabel: label}
+			compiler.settings.repoConfigLoaded = true
+			compiler.settings.repoConfig = &RepoConfig{IssueLabel: label}
 			data := &WorkflowData{DisplayName: "Test", SafeOutputs: &SafeOutputsConfig{}}
 			safeOutputsEnv := compiler.buildJobLevelSafeOutputEnvVars(data, "test")
 			conclusion, err := compiler.buildConclusionJob(data, "agent", nil)
@@ -1917,7 +1917,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 	}
 
 	workflowData.SafeOutputs.UploadAssets = &UploadAssetsConfig{}
-	job, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.markdownPath), workflowData, string(constants.AgentJobName), false)
+	job, err := compiler.assembleUploadAssetsJob(compiler.outputInputs(compiler.settings.markdownPath), workflowData, string(constants.AgentJobName), false)
 	require.NoError(t, err, "Should successfully build safe output job")
 	require.NotNil(t, job, "Job should not be nil")
 
@@ -2213,7 +2213,7 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	workflowData := &WorkflowData{
 		DisplayName: "Test Workflow",
@@ -2684,7 +2684,7 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 		for _, mode := range []string{"applied", "handler-staged", "global-staged", "trial"} {
 			t.Run(mode+map[bool]string{false: "-ordinary", true: "-worker"}[worker], func(t *testing.T) {
 				compiler := newJobBuilderCompiler()
-				compiler.trialMode = mode == "trial"
+				compiler.settings.trialMode = mode == "trial"
 				data := &WorkflowData{
 					DisplayName: "Merge audit",
 					SafeOutputs: &SafeOutputsConfig{
@@ -2765,7 +2765,7 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			compiler.trialMode = test.staged
+			compiler.settings.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: NewTools(map[string]any{})}
 			if test.queue != nil {
 				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
@@ -2890,7 +2890,7 @@ func TestSafeOutputsTokenOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
-			compiler.actionMode = tc.mode
+			compiler.settings.actionMode = tc.mode
 			outputs := &SafeOutputsConfig{TokenBroker: tc.broker}
 			data := &WorkflowData{DisplayName: "Test Workflow", SafeOutputs: outputs}
 			if !tc.broker {

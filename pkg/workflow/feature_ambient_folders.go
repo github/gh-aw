@@ -12,7 +12,7 @@ import (
 
 var ambientFoldersLog = logger.New("workflow:ambient_folders")
 
-func (c *Compiler) resolveAmbientFolders(
+func (c *resolver) resolveAmbientFolders(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

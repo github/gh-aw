@@ -120,7 +120,7 @@ func TestPRCodeQualityReviewerWorkflowSafeOutputConsistency(t *testing.T) {
 	require.NoError(t, err)
 
 	var promptTools []string
-	if strings.Contains(string(lock), "GH_AW_SYSTEM_PROMPT_MODE: lazy") {
+	if strings.Contains(string(lock), `GH_AW_SYSTEM_PROMPT_MODE: "lazy"`) {
 		featureLine := regexp.MustCompile(`(?m)^\s*GH_AW_SYSTEM_PROMPT_FEATURES:\s+("(\\.|[^"\\])*")\s*$`).FindStringSubmatch(string(lock))
 		require.Len(t, featureLine, 3)
 		featureJSON, err := strconv.Unquote(featureLine[1])

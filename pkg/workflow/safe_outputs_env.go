@@ -233,7 +233,7 @@ func buildModelRoutingOutputEnvVars(engineConfig *EngineConfig, mainJobName stri
 // ========================================
 
 // addCustomSafeOutputEnvVars adds custom environment variables to safe output job steps
-func (c *compilerInputs) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addCustomSafeOutputEnvVars(steps *[]string, data *WorkflowData) {
 	addSafeOutputEnvVars(steps, data, true)
 }
 
@@ -298,7 +298,7 @@ func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken strin
 	return resolver(resolvedCustomToken)
 }
 
-func (c *compilerInputs) safeOutputGitHubTokenSource(data *WorkflowData) string {
+func (c *compilation) safeOutputGitHubTokenSource(data *WorkflowData) string {
 	if data.SafeOutputs == nil {
 		return `"github_actions"`
 	}
@@ -372,7 +372,7 @@ func addSafeOutputAgentGitHubTokenForConfig(steps *[]string, data *WorkflowData,
 	addResolvedSafeOutputGitHubTokenForConfig(steps, data, configToken, getEffectiveCopilotCodingAgentGitHubToken, false)
 }
 
-func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *WorkflowData) {
+func (c *compilation) addAllSafeOutputConfigEnvVars(steps *[]string, data *WorkflowData) {
 	safeOutputsEnvLog.Print("Adding safe output config environment variables")
 	if data.SafeOutputs == nil {
 		safeOutputsEnvLog.Print("No safe outputs configured, skipping env var addition")
@@ -383,7 +383,7 @@ func (c *compilerInputs) addAllSafeOutputConfigEnvVars(steps *[]string, data *Wo
 	// staged mode should be enabled (including trial mode), and at least one handler is
 	// configured. Staged mode is independent of target-repo.
 	if safeoutputs.HasAnySafeOutputEnabled(data.SafeOutputs) {
-		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+		if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 			*steps = append(*steps, buildTemplatableBoolEnvVar("GH_AW_SAFE_OUTPUTS_STAGED", value)...)
 			safeOutputsEnvLog.Print("Added staged flag")
 		} else {

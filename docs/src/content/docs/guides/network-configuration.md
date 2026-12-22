@@ -95,7 +95,7 @@ See [Network Permissions - Protocol-Specific Filtering](/gh-aw/reference/network
 
 ## Strict Mode and Ecosystem Identifiers
 
-Workflows use [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) by default. Listing an individual domain that belongs to a known ecosystem (such as `pypi.org`) produces an informational recommendation to use its ecosystem identifier (such as `python`); it does not reject the domain. Custom hostnames are also allowed while strict mode is enabled. Only the catch-all wildcard `*` is rejected; supported wildcard domain patterns are described in [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns).
+Workflows use [strict mode](/gh-aw/reference/frontmatter/#strict-mode-strict) by default. Individual domains, including ecosystem member domains such as `pypi.org`, and custom hostnames are allowed. An ecosystem identifier such as `python` may grant access to additional hosts. Only the catch-all wildcard `*` is rejected; supported wildcard domain patterns are described in [Wildcard Domain Patterns](/gh-aw/reference/network/#wildcard-domain-patterns).
 
 See [Strict Mode Validation](/gh-aw/reference/network/#strict-mode-validation) for details.
 
@@ -112,10 +112,10 @@ network:
 
 ## Security Best Practices
 
-1. **Start minimal** - Only add ecosystems you actually use
-2. **Use ecosystem identifiers** - Don't list individual domains (use `python` instead of `pypi.org`, `files.pythonhosted.org`, etc.)
+1. **Start minimal** - Only add domains or ecosystems you actually use
+2. **Review ecosystem identifiers** - They can allow more hosts than individual domains
 3. **Keep strict mode enabled** - Provides enhanced security validation (enabled by default)
-4. **Add incrementally** - Start with `defaults`, add ecosystems as needed based on firewall denials
+4. **Add incrementally** - Start with `defaults`, add domains or ecosystems as needed based on firewall denials
 
 ## Troubleshooting Firewall Blocking
 
@@ -124,8 +124,8 @@ View firewall activity with `gh aw logs --run-id <run-id>` to identify blocked d
 ```text
 🔥 Firewall Log Analysis
 Blocked Domains:
-  ✗ registry.npmjs.org:443 (3 requests) → Add `node` ecosystem
-  ✗ pypi.org:443 (2 requests) → Add `python` ecosystem
+  ✗ registry.npmjs.org:443 (3 requests)
+  ✗ pypi.org:443 (2 requests)
 ```
 
 Common mappings: npm/Node.js → `node`, PyPI/Python → `python`, Docker → `containers`, Go modules → `go`.

@@ -622,6 +622,17 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	}
 }
 
+func TestApplyActionPinToTypedStep_ParallelPinErrorIncludesChildIndex(t *testing.T) {
+	step := &WorkflowStep{
+		Parallel: []*WorkflowStep{
+			{Uses: "gh-aw-test/unversioned-action"},
+		},
+	}
+
+	_, err := applyActionPinToTypedStep(step, &WorkflowData{})
+	require.EqualError(t, err, `parallel[0]: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`)
+}
+
 // TestGetActionPinWithData_SemverPreference tests that getActionPinWithData
 // resolves actions using the exact version tag specified, and only falls back
 // to compatible versions when the exact tag doesn't exist in hardcoded pins
@@ -1179,7 +1190,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Verify the cache was populated
 			cacheKey := tt.repo + "@" + tt.version
-			if !c.GetSharedActionPinWarnings()[cacheKey] {
+			if !c.settings.GetSharedActionPinWarnings()[cacheKey] {
 				t.Errorf("Expected cache to be populated for %s, but it wasn't", cacheKey)
 			}
 		})
@@ -1221,10 +1232,10 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	}
 
 	// Verify both cache keys are populated
-	if !c.GetSharedActionPinWarnings()["unknown/action@v1.0.0"] {
+	if !c.settings.GetSharedActionPinWarnings()["unknown/action@v1.0.0"] {
 		t.Errorf("Cache should contain key for v1.0.0")
 	}
-	if !c.GetSharedActionPinWarnings()["unknown/action@v2.0.0"] {
+	if !c.settings.GetSharedActionPinWarnings()["unknown/action@v2.0.0"] {
 		t.Errorf("Cache should contain key for v2.0.0")
 	}
 }

@@ -17,7 +17,7 @@ import (
 
 var runGatingLog = logger.New("workflow:run_gating")
 
-func (c *Compiler) resolveRunGating(
+func (c *resolver) resolveRunGating(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	markdownPath string,
@@ -46,7 +46,7 @@ func (c *Compiler) resolveRunGating(
 	return nil
 }
 
-func (c *compilerInputs) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
+func (c *operation) bindRunGating(cfg rungating.Resolved, markdownPath string) (rungating.Bound, string, error) {
 	inputs := rungating.BindInputs{Now: time.Now().UTC(), RefreshStopTime: c.refreshStopTime}
 	if cfg.NeedsLockStopTime() && !c.refreshStopTime {
 		lockFile := stringutil.MarkdownToLockFile(markdownPath)

@@ -904,7 +904,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
-During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
+During resolution, validation and compilation, pass the current `*diagnostics.Reporter` to helpers that only report messages. `Warning` counts each occurrence once even if writing the message fails. Use `Notice` for uncounted notices and return the error from `CheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
 
 ## Thread Safety
 
@@ -913,6 +913,8 @@ During resolution, validation and compilation, use `emitCountedWarning` for ordi
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
 
 Put job settings in `buildSettings`, not in caches or per-file results. `NewFileCompiler` sets host defaults. `beginCompilation` calls `bindBuildSettings` once to apply workflow and file choices before building jobs. Pass a job only the values it needs, such as `effectiveTrial()` or `dryRunEffects()`. Source checks run before binding and use `forValidation` for their own strictness.
+
+Put new fixed choices in `fixedOptions` and initialize them in `NewFileCompiler`. Choices that a workflow can override belong directly in `buildSettings`. Keep both value-only: each build binds a private copy. Put synchronized lookups and read-only repository snapshots in `compilerServices`. Workers copy both groups as a whole, never individual options or clients.
 
 When adding a `Compiler` field, classify it in both `TestCompilerResolverFieldOwnership` and `TestCompilerWorkerFieldOwnership` and exercise it with a non-default value. Resolution and compilation snapshot `compilerInputs` by value, replace file identity and direct reads, and keep the caller's import handle. File and string parses bind the request until exit, retain worker output, share tip suppression and merge their own counts and diagnostics even on failure. Nested inspections use the already-bound request and diagnostic destination without deferring worker effects. Engine inspection shares only feature counts; continuation inspection shares the enclosing report.
 

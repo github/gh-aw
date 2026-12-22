@@ -53,7 +53,7 @@ func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase s
 	}
 	for _, route := range brokers {
 		alias, name, secret := route.alias, route.name, route.secret
-		timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
+		timeout := resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
 		if phase == "safe-output" {
 			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
@@ -137,7 +137,7 @@ func (c *compilation) connectorAzureBrokerCleanupSteps(data *WorkflowData, phase
 	return slices.Concat(publish, stops, upload)
 }
 
-func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
+func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
 	var hasReader bool
 	if data.Engine != nil && data.Engine.Auth != nil {

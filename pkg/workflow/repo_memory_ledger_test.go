@@ -38,7 +38,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	}}}}
 	var yaml strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.builderInputs(), &yaml, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &yaml, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
@@ -125,7 +125,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 
 	var setup strings.Builder
 	builder := NewCompiler()
-	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.builderInputs(), &setup, NewClaudeEngine(), data, nil)
+	_, setupErr := builder.standaloneSteps().generateMCPSetup(builder.standaloneSteps().builderInputs(), &setup, NewClaudeEngine(), data, nil)
 	require.NoError(t, setupErr)
 	assert.NotContains(t, setup.String(), "npm ci")
 
@@ -152,7 +152,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.Contains(t, rendered.String(), constants.DefaultGhAwMount)
 	assert.Contains(t, rendered.String(), constants.DefaultTmpGhAwMount)
 
-	sections := NewCompiler().collectPromptSections(data)
+	sections := NewCompiler().standaloneSteps().collectPromptSections(data)
 	assert.Contains(t, sections, PromptSection{Content: "Use `ledger_append`, `ledger_query`, `ledger_get`, and `ledger_status` to record and inspect structured events. Do not edit ledger storage directly."})
 }
 

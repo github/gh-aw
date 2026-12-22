@@ -103,8 +103,8 @@ func workQueuePreparedAuthorizationConfig(data *WorkflowData, name string) (any,
 	return nil, nil, fmt.Errorf("safe-output %q has no configured Claim adapter executor", name)
 }
 
-func (c *compilerInputs) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) ([]string, error) {
-	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+func (c *compilation) buildWorkQueuePreparedAuthorization(data *WorkflowData, name string, access *adapterAccess, implementation map[string]any) ([]string, error) {
+	if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 		access.env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
 	}
 	configuration, staged, err := workQueuePreparedAuthorizationConfig(data, name)
@@ -246,7 +246,7 @@ func workQueuePreparedCustomActionSteps(data *WorkflowData, name string) []any {
 	return customSteps
 }
 
-func (c *compilerInputs) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
+func (c *compilation) buildWorkQueuePreparedCustomScriptSteps(data *WorkflowData, name string) ([]any, []string, error) {
 	var customSteps []any
 	var steps []string
 	for rawName, config := range data.SafeOutputs.Scripts {
@@ -274,6 +274,9 @@ func (c *compilation) renderWorkQueuePreparedCustomSteps(data *WorkflowData, nam
 		step, ok := value.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("work-queue: prepared adapter %q contains a non-object step", name)
+		}
+		if err := validateSequentialStep(step); err != nil {
+			return nil, fmt.Errorf("work-queue: prepared adapter %q: %w", name, err)
 		}
 		step = shallowCopyMap(step)
 		condition := "steps.claim_adapter_context.outputs.active == 'true'"

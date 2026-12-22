@@ -61,7 +61,7 @@ func (c *compilation) assembleCustomJobs(in outputJobInputs, data *WorkflowData,
 	return nil
 }
 
-func (c *compilerInputs) getCustomJobDependencySets(in outputJobInputs, data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
+func (c *compilation) getCustomJobDependencySets(in outputJobInputs, data *WorkflowData) (map[string]struct{}, map[string]struct{}) {
 	// Pre-compute jobs referenced in the markdown body with no explicit needs.
 	// These run before activation (not after), so we must not auto-add activation to them.
 	promptReferencedJobsSlice := c.getCustomJobsReferencedInPromptWithNoActivationDep(in.markdownPath, data)

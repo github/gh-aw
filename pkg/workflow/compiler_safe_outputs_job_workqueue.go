@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
 
-func (c *compilerInputs) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
+func (c *compilation) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
 	var steps []string
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName: artifactPrefixExprForActivationJob(data) + constants.ActivationArtifactName.String(),
@@ -40,7 +40,7 @@ func (c *compilerInputs) buildWorkQueueSafeOutputDownloadSteps(data *WorkflowDat
 	return steps
 }
 
-func (c *compilerInputs) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []string {
+func (c *compilation) buildWorkQueuePreparedAdapterDownloadSteps(data *WorkflowData) []string {
 	var steps []string
 	for _, name := range workQueuePreparedAdapterNames(data) {
 		artifactID := fmt.Sprintf("needs.%s.outputs.artifact_id", workQueuePreparedJobName(name))
@@ -72,7 +72,7 @@ func (c *compilation) buildWorkQueueFinishStep(engines engineBinding, data *Work
 		"          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n",
 		"          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n",
 	)
-	env = append(env, workQueueStagedEnv(c.trialMode, data)...)
+	env = append(env, workQueueStagedEnv(c.settings.trialMode, data)...)
 	if isQueueRoutedRequestContinuation(data.SafeOutputs) {
 		env = append(env, c.workQueueContinuationFinishEnv(engines, data)...)
 	}
@@ -111,7 +111,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 		env = append(env, workQueueProjectorEnv(c.workQueueProjectorToken(data, "safe_outputs"), workQueueProjectorTokenRequired(data))...)
 	}
 	env = append(env, "          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n")
-	env = append(env, workQueueStagedEnv(c.trialMode, data)...)
+	env = append(env, workQueueStagedEnv(c.settings.trialMode, data)...)
 	env = append(env, fmt.Sprintf("          GH_AW_GITHUB_TOKEN_SOURCE: %s\n", c.safeOutputGitHubTokenSource(data)))
 	if dispatchToken != "" {
 		env = append(env, "          GH_AW_WORK_QUEUE_DISPATCH_TOKEN: "+dispatchToken+"\n")
@@ -134,7 +134,7 @@ func (c *compilation) buildWorkQueueControlProcessingStep(data *WorkflowData) ([
 
 func (c *compilation) workQueueProjectsIssues(data *WorkflowData) bool {
 	return isWorkQueueParticipant(data) && workQueueIssuesConfig(data) != nil &&
-		!c.trialMode && (data.SafeOutputs == nil || !safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
+		!c.settings.trialMode && (data.SafeOutputs == nil || !safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged))
 }
 
 func workQueueControlWorkflows(data *WorkflowData) []string {

@@ -93,7 +93,7 @@ Test memory slice resolution.
 
 	// Dry-run updates the slice without mutating the original.
 	compiler.dryRun = true
-	dry := compiler.dryRunWorkflowData(data)
+	dry := compiler.standaloneSteps().dryRunWorkflowData(data)
 	assert.True(t, dry.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, dry.EffectiveTools().Memory.Drive.Drives[0].RestoreOnly)
 	assert.False(t, data.EffectiveTools().Memory.Cache.Caches[0].RestoreOnly)

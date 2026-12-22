@@ -995,8 +995,8 @@ Do a basic task.
 	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
 
 	var directHeader, freshHeader strings.Builder
-	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, headerInventory{}))
-	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
+	require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&directHeader, simpleData, headerInventory{}))
+	require.NoError(t, freshCompiler.standaloneSteps().generateManifestHeader(&freshHeader, simpleData, headerInventory{}))
 	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
 	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
 

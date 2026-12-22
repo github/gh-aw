@@ -70,7 +70,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	// Inject the setup step before any memory steps so those scripts are available.
 	if cfg.DriveMemory || cfg.RepoMemory || cfg.CommentMemory {
 		setupActionRef := c.resolveActionReference("./actions/setup", data)
-		if setupActionRef == "" && !c.GetActionMode().IsScript() {
+		if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
 			return setupResult{}, nil, fmt.Errorf("jobs.%s.restore-memory: drive-memory/repo-memory/comment-memory require the setup action but no action ref was found", jobName)
 		}
 		checkout := c.generateCheckoutActionsFolder(data)
@@ -98,7 +98,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	return setup, memoryLines, nil
 }
 
-func (c *compilerInputs) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
+func (c *compilation) generateDriveMemoryRestoreLines(data *WorkflowData) []string {
 	if data.EffectiveTools().Memory.Drive == nil {
 		return nil
 	}
@@ -129,7 +129,7 @@ func splitGeneratedStepLines(raw string) []string {
 //   - always use actions/cache/restore (never actions/cache, so no auto-save)
 //   - create the cache directory inline with mkdir -p (no script needed)
 //   - omit the git integrity setup step (only relevant for the write path)
-func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []string {
+func (c *compilation) generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil
 	}
@@ -159,18 +159,10 @@ func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []s
 		lines = append(lines, fmt.Sprintf("        id: %s\n", restoreStepID))
 		lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")))
 		lines = append(lines, "        with:\n")
-		lines = append(lines, fmt.Sprintf("          key: %s\n", cacheKey))
+		lines = append(lines, fmt.Sprintf("          key: %s\n", authorYAMLString(cacheKey)))
 		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))
 
-		// Build restore keys using the shared helper (same semantics as the agent job).
-		// Only emit the restore-keys block when there is at least one key; an empty
-		// literal block scalar (restore-keys: | with no lines) is invalid YAML.
-		if restoreKeys := buildCacheRestoreKeys(cacheKey, cache.Scope); len(restoreKeys) > 0 {
-			lines = append(lines, "          restore-keys: |\n")
-			for _, key := range restoreKeys {
-				lines = append(lines, fmt.Sprintf("            %s\n", key))
-			}
-		}
+		lines = append(lines, splitGeneratedStepLines(cacheMemoryRestoreYAML(buildCacheRestoreKeys(cacheKey, cache.Scope)))...)
 	}
 
 	return lines
