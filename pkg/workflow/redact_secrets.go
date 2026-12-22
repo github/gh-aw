@@ -200,7 +200,7 @@ func actionReferenceFromLine(line string) (string, bool) {
 	return ref, true
 }
 
-func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
+func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) tokenFields {
 	// Extract secret references from the generated YAML
 	secretReferences := CollectSecretReferences(yamlContent)
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
@@ -230,11 +230,7 @@ func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml 
 	if durableCopilot {
 		generateCopilotCheckpointRedactionEnv(yaml, stagedPlan)
 	}
-	if len(secretReferences) > 0 {
-		writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
-	} else if len(dynamicSecretReferences) > 0 {
-		writeSecretRedactionEnvironment(yaml, nil, dynamicSecretReferences)
-	}
+	fields := writeSecretRedactionEnvironment(yaml, secretReferences, dynamicSecretReferences)
 
 	// Inject custom secret masking steps if configured
 	if steps := secretMaskingSteps(data); len(steps) > 0 {
@@ -247,6 +243,7 @@ func (c *compilation) generateSecretRedactionStep(order *StepOrderTracker, yaml 
 			}
 		}
 	}
+	return fields
 }
 
 func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durableCopilot bool) {
@@ -268,13 +265,21 @@ func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durab
 	yaml.WriteString("            await main();\n")
 }
 
-func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dynamicSecretReferences []string) {
+func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dynamicSecretReferences []string) tokenFields {
+	var fields tokenFields
 	escapedRefs := make([]string, 0, len(secretReferences))
 	for _, ref := range secretReferences {
 		escapedRefs = append(escapedRefs, escapeSingleQuoteBackslash(ref))
 	}
 	if len(escapedRefs) > 0 {
-		yaml.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(escapedRefs, ",") + "'\n")
+		const base = "GH_AW_GITHUB_TOKEN_MINTED"
+		name := base
+		for suffix := 1; slices.Contains(secretReferences, name); suffix++ {
+			name = fmt.Sprintf("%s_%d", base, suffix)
+		}
+		yaml.WriteString("          GH_AW_SECRET_NAMES: '" + strings.Join(escapedRefs, ","))
+		fields.add(yaml.Len(), "'\n", ","+name+"'\n          SECRET_"+name+": "+mintedToken+"\n")
+		yaml.WriteString("'\n")
 	}
 
 	for _, secretName := range secretReferences {
@@ -284,6 +289,7 @@ func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dy
 	for index, reference := range dynamicSecretReferences {
 		fmt.Fprintf(yaml, "          GH_AW_DYNAMIC_SECRET_VALUE_%d: %q\n", index, reference) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
+	return fields
 }
 
 // customSecretMaskingStepIDs preserves explicit IDs and assigns stable, non-conflicting

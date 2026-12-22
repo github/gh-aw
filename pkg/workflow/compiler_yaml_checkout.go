@@ -70,7 +70,7 @@ func (c *compilation) generateInitialAndCheckoutSteps(yaml *strings.Builder, dat
 	// Emit a manifest step that records the path and resolved default branch for each
 	// non-default cross-repo checkout. The safe-outputs MCP server reads this file to
 	// resolve base branches without making any credentialed network calls.
-	for _, line := range checkoutMgr.GenerateCheckoutManifestStep(c.getActionPin) {
+	for _, line := range checkoutMgr.checkoutManifestStep(c.getActionPin, &c.compileState.agentTokenFields, tokenPosition{offset: yaml.Len()}) {
 		yaml.WriteString(line)
 	}
 
