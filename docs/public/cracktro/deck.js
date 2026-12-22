@@ -5190,7 +5190,7 @@
         ),
       };
     };
-    const k = n => `${Math.round(n).toLocaleString("en-US")}k`;
+    const k = n => `${window.CracktroMeasurements.format({ value: Math.round(n) })}k`;
     // Draws grid and axes for turns 1..n against 0..max and returns the scales.
     const plot = (g, n, top, yTitle) => {
       const unit = 10 ** Math.floor(Math.log10(top)) / 5;
@@ -5198,7 +5198,8 @@
       const x = t => 70 + (600 * (t - 0.5)) / n;
       const y = v => 236 - (196 * v) / max;
       g.replaceChildren();
-      for (const f of [0, 0.5, 1]) g.append(svgElement("line", { x1: 70, x2: 670, y1: y(max * f), y2: y(max * f) }), svgElement("text", { x: 60, y: y(max * f) + 6, "text-anchor": "end" }, Math.round(max * f).toLocaleString("en-US")));
+      for (const f of [0, 0.5, 1])
+        g.append(svgElement("line", { x1: 70, x2: 670, y1: y(max * f), y2: y(max * f) }), svgElement("text", { x: 60, y: y(max * f) + 6, "text-anchor": "end" }, window.CracktroMeasurements.format({ value: Math.round(max * f) })));
       for (const t of [1, Math.round(n / 2), n]) g.append(svgElement("text", { x: x(t), y: 260, "text-anchor": "middle" }, t));
       g.append(svgElement("text", { x: 0, y: 20 }, yTitle), svgElement("text", { x: 370, y: 292, "text-anchor": "middle" }, "Turn"));
       return { x, y, w: 600 / n, max };
@@ -5213,7 +5214,7 @@
         g.append(
           svgElement("text", { x: 0, y: y + 26 }, row.label),
           svgElement("rect", { class: row.cls, x: 200, y, width: Math.max(2, w), height: 40, rx: 4 }),
-          svgElement("text", { class: "v", x: 210 + w, y: y + 28 }, row.text ?? Math.round(row.value).toLocaleString("en-US"))
+          svgElement("text", { class: "v", x: 210 + w, y: y + 28 }, row.text ?? window.CracktroMeasurements.format({ value: Math.round(row.value) }))
         );
       });
     };
@@ -5584,7 +5585,7 @@
     svg.style.setProperty("--c", "#79c0ff");
     svg.replaceChildren(...deckChildren(g));
     const $ = id => svg.querySelector("#" + P + id);
-    const fmt = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmt = (v, d) => window.CracktroMeasurements.format({ value: v, digits: d });
     const nums = cfg.stats.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
     const stats = h("div", { class: "ct-stats" }, ...cfg.stats.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
     const count = f => nums.forEach((n, i) => (n.textContent = fmt(cfg.stats[i][0] * f, cfg.stats[i][3] || 0) + cfg.stats[i][1]));

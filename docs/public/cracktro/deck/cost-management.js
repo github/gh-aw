@@ -154,7 +154,7 @@ window.CracktroDeck.slide({
       ["Optimize", "#d29922"],
     ].map(([x, c]) => h("span", { "--c": c }, x));
     const BARS = [{ bar: "daily", c: "#8b949e", aic: BASE }, ...STEPS];
-    const bars = BARS.map(b => h("div", { class: "cm-bar", "--c": b.c }, h("span", {}, b.aic.toLocaleString("en-US")), h("div", {}), h("small", {}, b.bar)));
+    const bars = BARS.map(b => h("div", { class: "cm-bar", "--c": b.c }, h("span", {}, window.CracktroMeasurements.format({ value: b.aic })), h("div", {}), h("small", {}, b.bar)));
     const guard = h("div", { class: "cm-guard" }, "🛡", h("span", {}, "Hard caps: 500 AIC / run · 1,000 AIC / day"));
     const meter = h(
       "div",
@@ -363,7 +363,7 @@ window.CracktroDeck.slide({
         }
         const target = step ? STEPS[step - 1].aic : BASE;
         shown += (target - shown) * Math.min(1, dt / 220);
-        num.textContent = Math.round(shown).toLocaleString("en-US");
+        num.textContent = window.CracktroMeasurements.format({ value: Math.round(shown) });
         num.style.color = step >= STEPS.length ? "#3fb950" : "";
         drawRoute(t, dt);
       },

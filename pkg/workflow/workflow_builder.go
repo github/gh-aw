@@ -26,10 +26,6 @@ func (c *Compiler) buildInitialWorkflowData(
 	prompt PromptConfig,
 ) (*WorkflowData, error) {
 	workflowBuilderLog.Print("Building initial workflow data")
-	_, subAgents, err := parser.ExtractInlineSubAgents(result.Markdown)
-	if err != nil {
-		return nil, err
-	}
 
 	runnerCfg, err := decodeSection(result.Frontmatter, runner.FieldName, runner.Decode)
 	if err != nil {
@@ -94,8 +90,8 @@ func (c *Compiler) buildInitialWorkflowData(
 		Prompt:                      prompt,
 		Tools:                       tools,
 		EnginePrerequisites:         toolsResult.enginePrerequisites,
-		SubAgentModels:              append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
-		SubAgents:                   append(subAgents, importsResult.SubAgents...),
+		SubAgentModels:              append(parser.InlineSubAgentModels(toolsResult.subAgents), importsResult.SubAgentModels...),
+		SubAgents:                   append(toolsResult.subAgents, importsResult.SubAgents...),
 		Model:                       engineSetup.model,
 		Engine:                      engineSetup.engineConfig,
 		AgentFile:                   agentFile,

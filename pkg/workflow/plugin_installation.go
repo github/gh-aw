@@ -211,7 +211,7 @@ func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInst
 
 	refs := workflowData.Plugins.References
 	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(refs)))
-	checkoutAction := getActionPinForDataWithPins("actions/checkout", workflowData, activePins)
+	checkoutAction := getCachedActionPinWithPins("actions/checkout", workflowData, activePins)
 	for i, ref := range refs {
 		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {

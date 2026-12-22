@@ -42,8 +42,7 @@ var ghCLIPattern = regexp.MustCompile(`(?m)(?:^|&&|\|\||;|\|)\s*gh(?:\s|$)`)
 
 var runnerToolCacheInRunPattern = conditions.ExpressionReferenceAccessPattern([]string{"runner", "tool_cache"})
 
-// validateStepShellScripts checks the "pre-steps", "steps", "pre-agent-steps",
-// and "post-steps" frontmatter sections for common shell script mistakes.
+// validateStepShellScriptsSection checks authored agent steps for common shell script mistakes.
 //
 // Current rules:
 //   - gh-cli-missing-token: any step whose run: script invokes the gh CLI
@@ -58,34 +57,7 @@ var runnerToolCacheInRunPattern = conditions.ExpressionReferenceAccessPattern([]
 // detected.
 //
 // In strict mode violations are errors; in non-strict mode they are warnings.
-func (c *Compiler) validateStepShellScripts(frontmatter map[string]any) error {
-	stepShellValidatorLog.Printf("Validating step shell scripts: strictMode=%t", c.effectiveStrictMode())
-	for _, sectionName := range []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"} {
-		if err := c.validateStepShellScriptsSection(frontmatter, sectionName); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// validateStepShellScriptsSection inspects a single steps section for shell
-// script heuristic violations and returns an error (strict mode) or emits a
-// warning (non-strict mode) for each violation found.
-func (c *Compiler) validateStepShellScriptsSection(frontmatter map[string]any, sectionName string) error {
-	rawValue, exists := frontmatter[sectionName]
-	if !exists {
-		stepShellValidatorLog.Printf("No %s section found, skipping shell validation", sectionName)
-		return nil
-	}
-
-	steps, ok := rawValue.([]any)
-	if !ok {
-		stepShellValidatorLog.Printf("%s section is not a list, skipping shell validation", sectionName)
-		return nil
-	}
-
-	workflowHasGHToken := workflowEnvHasGHToken(frontmatter)
-
+func (c *Compiler) validateStepShellScriptsSection(steps []any, sectionName string, workflowHasGHToken bool) error {
 	var violations []string
 	for _, step := range steps {
 		if v := checkStepGHToken(step, workflowHasGHToken); v != "" {

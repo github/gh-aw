@@ -145,7 +145,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, concl
 	if value, exists := frontmatter["if"]; exists {
 		if strValue, ok := value.(string); ok {
 			// Strip "if: " prefix and ${{ }} wrapper to get a bare expression for safe merging
-			ifExpr = conditions.StripExpressionWrapper(c.extractExpressionFromIfString(strValue))
+			ifExpr = conditions.StripExpressionWrapper(extractExpressionFromIfString(strValue))
 			frontmatterLog.Printf("Extracted if condition from frontmatter: %s", ifExpr)
 		}
 	}
@@ -183,7 +183,7 @@ func (c *Compiler) extractIfCondition(frontmatter map[string]any) (ifExpr, concl
 
 // extractExpressionFromIfString extracts the expression part from a string that might
 // contain "if: expression" or just "expression", returning just the expression
-func (c *compilerInputs) extractExpressionFromIfString(ifString string) string {
+func extractExpressionFromIfString(ifString string) string {
 	if ifString == "" {
 		return ""
 	}

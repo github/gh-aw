@@ -41,7 +41,7 @@ func (c *compilerInputs) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []s
 	} else {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	}
-	steps = appendAppTokenInputs(steps, app, app.Owner, "")
+	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
 	// Build permission fields: baseline is actions: read (required for guardrail script to read
 	// workflow run data). Merge any user-configured app.Permissions on top so callers can extend
 	// or override the scope without changing the compiler. Sort keys for deterministic output.
@@ -103,7 +103,7 @@ func (c *compilation) buildActivationDailyAICGuardrailStep(data *WorkflowData) [
 	steps = append(steps, "        id: daily-ai-credits-workflow-guardrail\n")
 	steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	steps = appendDailyAICContinueOnError(steps, data)
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))
@@ -134,7 +134,7 @@ func (c *compilation) buildActivationDailyAICGuardrailStep(data *WorkflowData) [
 		steps = append(steps, "      - name: Publish daily AIC scan observations\n")
 		steps = append(steps, "        if: always() && github.event_name != 'pull_request' && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n")
 		steps = append(steps, "        continue-on-error: true\n")
-		steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/upload-artifact", data)))
+		steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/upload-artifact")))
 		steps = append(steps, "        with:\n")
 		steps = append(steps, "          name: aic-usage-scan-v2\n")
 		steps = append(steps, "          path: /tmp/gh-aw/agentic-workflow-usage-scan-v2.jsonl\n")
@@ -150,7 +150,7 @@ func (c *compilation) buildDailyAICScanObservationRestoreStep(data *WorkflowData
 		"      - name: Restore daily AIC scan observations\n",
 		"        id: restore-daily-aic-cache-fallback\n",
 		fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Slash.Enabled())),
 		fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(data.Triggers.Commands.Label.Enabled())),

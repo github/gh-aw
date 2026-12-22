@@ -341,6 +341,19 @@ fail the dispatcher budget. Replay is **not** dry-run: keep `staged: true` for p
 
 ### Credential routes
 
+The agent job selects credentials for the reads you enable. Staging a write
+does not disable those reads. If all writes using a credential are staged,
+the safe-output job skips that credential's token or broker setup. If staging
+depends on an input, the job keeps the permissions needed for live delivery
+but runs setup only when at least one write using that credential is live.
+
+For each job with selected Azure brokers, the job publishes sanitized evidence
+before stopping the brokers, even after a failure. It uploads the artifact only
+if publication succeeds with a path, at least one broker started successfully,
+and every broker that was not skipped started and stopped successfully.
+Conclusion requests evidence only for roles with selected brokers. A skipped
+conditional writer can leave no artifact to download.
+
 Store secrets in **Settings > Secrets and variables > Actions**, or run `gh secret set NAME`
 to keep values out of shell history. Names below are declaration defaults, and only selected
 operations need them. Raw and bearer schemes store the bare token without an `Authorization`
@@ -795,12 +808,27 @@ targets are typed UUID arguments constrained by the resource arrays, never arbit
 `gh aw fix --write` adds connector imports for legacy Linear, Jira, and supported `ado-*` safe outputs.
 It renames supported `ado-*` selections to `azure-devops-*` and converts a single
 `linear-token: ${{ secrets.NAME }}` reference to the Linear import's `writer-secret: NAME`.
-Existing imports are reused; new ADO imports leave organization and project inputs empty for review
-instead of adopting specimen defaults. Missing Jira site and creation issue-type inputs, and missing
-ADO organization, project, project-name, and work-item targets, also remain empty for review; existing
-non-null bindings are preserved. The codemod does not install declarations, invent resource grants,
-or remove unsupported legacy options. Review each import's `with` or `inputs` bindings and credential
-names before compiling; missing grants remain fail-closed.
+Existing imports are reused; new ADO imports leave organization, project, project-name, and work-item
+inputs empty for review instead of adopting specimen defaults.
+
+Jira and Linear destinations are bound only from exact authored literals or reviewed import inputs:
+
+- **Jira**: `site` comes from an exact HTTPS-origin `JIRA_BASE_URL` literal. `projects`,
+  `issue-types`, and `issues` must already be granted on the import when needed.
+  `rest-writer-secret` must explicitly name one secret containing `base64(email:api-token)`,
+  including when the legacy credentials were implicit.
+- **Linear**: lowercase UUID literals in `team-id`, `project-id`, or `target` become `teams`,
+  `projects`, or `issues` grants. Creation without a project becomes `linear-create-issue-in-team`,
+  and a single `title` or `body` update flag selects the matching sparse updater. Without
+  `linear-token`, the legacy `LINEAR_API_KEY` secret is bound to `writer-secret`.
+
+Otherwise, `gh aw fix` writes nothing and reports a guided error. The error lists each grant to review
+and includes an example import. This also applies to placeholders written by earlier releases. The
+codemod never reads `vars.*` or secrets, never substitutes connector specimen defaults, and never
+drops a legacy destination option. Do not copy `vars.LINEAR_TEAM_ID` into `create-team-secret`;
+that input names a secret for project-scoped trusted creation. `max` and `staged` are preserved.
+Linear samples with legacy fixed destinations require manual review of the connector arguments.
+Workflows that already import a connector without legacy options are left unchanged.
 
 The create operation requires team, project, title, and body. The team-only creator omits the project.
 Updates replace both title and body, while sparse selectors replace one field. Explicit clearing uses

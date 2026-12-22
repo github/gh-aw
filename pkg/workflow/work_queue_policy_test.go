@@ -158,7 +158,7 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	require.Equal(t, `"worker"`, compiler.buildJobLevelSafeOutputEnvVars(worker, "worker")["GH_AW_WORK_QUEUE_ROLE"])
 	require.NotContains(t, compiler.buildMainJobOutputs(compiler.engineBinding, worker), "work_queue_origin")
 	for _, role := range []*WorkflowData{observer, worker} {
-		permissions, err := compiler.buildMainJobPermissions(role)
+		permissions, err := compiler.buildMainJobPermissions(role, false)
 		require.NoError(t, err)
 		if role == worker {
 			require.Contains(t, permissions.RenderToYAML(), "actions: read")
@@ -233,7 +233,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 
 	setup := &Job{}
 	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engineBinding, setup, data, ""))
-	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
+	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
 	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")

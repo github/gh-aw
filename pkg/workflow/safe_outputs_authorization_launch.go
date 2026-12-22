@@ -3,6 +3,7 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 )
@@ -19,7 +20,8 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	if !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), cfg.Staged) {
 		permissions.Set(PermissionScope("id-token"), PermissionWrite)
 	}
-	steps := c.buildSafeOutputsSetupSteps(in.engines, data)
+	setup := c.buildSafeOutputsSetupSteps(in.engines, data)
+	steps := appendSafeOutputsMasks(setup.steps, data)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	implementation := map[string]any{
 		"workflow": workflowName, "path": callJob.Uses, "with": callJob.With,
@@ -35,12 +37,19 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	}
 	steps = append(steps, gate...)
 	steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)...)
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	return newCallWorkflowAuthorization(callJob, c.formatFrameworkJobRunsOn(data), permissions, c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath), prepared), nil
+}
+
+func newCallWorkflowAuthorization(callJob *Job, runsOn string, permissions *Permissions, env map[string]string, prepared preparedJobSteps) *Job {
 	job := &Job{
-		Name: "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
+		setup: prepared.setup,
+
+		Name: "authorize-" + callJob.Name, RunsOn: runsOn,
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
-		Env:     c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),
-		Steps:   steps,
+		Env:     env,
+		steps:   jobsteps.New(prepared.steps, prepared.stepSlots...),
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},
 	}
 	job.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"] = `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`
@@ -49,5 +58,5 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 		Left: callJob.Actions.If, Operator: "&&",
 		Right: actions.Binary{Left: actions.OutputRef{Job: actions.JobID(job.Name), Name: "authorized"}, Operator: "==", Right: actions.Literal("true")},
 	}
-	return job, nil
+	return job
 }

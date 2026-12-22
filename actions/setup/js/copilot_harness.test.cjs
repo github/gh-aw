@@ -153,6 +153,60 @@ const harnessChildEnv = {
   GH_AW_SKIP_REFLECT: "true",
 };
 
+describe("Copilot command pre-flight", () => {
+  function launch(command) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-command-"));
+    try {
+      const cwd = path.join(directory, "workspace");
+      const bin = path.join(directory, "bin");
+      fs.mkdirSync(cwd);
+      fs.mkdirSync(bin);
+      fs.writeFileSync(path.join(bin, "copilot"), "#!/bin/sh\nprintf 'stub copilot launched\\n'\n", { mode: 0o755 });
+      fs.writeFileSync(path.join(cwd, "copilot"), "", { mode: 0o644 });
+      fs.writeFileSync(path.join(cwd, "blocked-copilot"), "", { mode: 0o644 });
+      return spawnProcessSync(process.execPath, [require.resolve("./copilot_harness.cjs"), command, "--prompt", "test"], {
+        cwd: directory,
+        env: { ...harnessChildEnv, PATH: [".", "../bin"].join(path.delimiter), GITHUB_WORKSPACE: cwd, GH_AW_ENGINE_CWD: cwd, GH_AW_TMP_DIR: directory, GH_AW_PHASE: "detection" },
+        encoding: "utf8",
+        timeout: 10000,
+      });
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
+  it("launches a later executable on PATH after a non-executable candidate", ({ skip }) => {
+    if (process.platform === "win32") skip();
+    const result = launch("copilot");
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("pre-flight: command is accessible and executable: copilot");
+    expect(result.stdout).toContain("stub copilot launched");
+    expect(result.stderr).not.toContain("pre-flight: command not found");
+    expect(result.stderr).not.toContain("pre-flight: command exists but is not executable");
+  });
+
+  it("reports a missing command on PATH", ({ skip }) => {
+    if (process.platform === "win32") skip();
+    const result = launch("absent-copilot");
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("pre-flight: command not found: absent-copilot (on PATH)");
+  });
+
+  it("reports a missing relative command", ({ skip }) => {
+    if (process.platform === "win32") skip();
+    const result = launch("./missing-copilot");
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("pre-flight: command not found: ./missing-copilot (at this path)");
+  });
+
+  it("reports a non-executable relative command", ({ skip }) => {
+    if (process.platform === "win32") skip();
+    const result = launch("./blocked-copilot");
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain("pre-flight: command exists but is not executable: ./blocked-copilot (at this path)");
+  });
+});
+
 describe("native Copilot model effort suffix", () => {
   it.each([
     ["gpt-6-luna?effort=high", ["--prompt", "test"], "gpt-6-luna", ["--prompt", "test", "--reasoning-effort", "high"]],

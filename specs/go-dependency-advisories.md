@@ -5,8 +5,10 @@ have no verified, eligible fix. It is maintained by the daily Go dependency
 security scan. An OSV match does not by itself show that vulnerable code is
 reachable or exploitable.
 
-**Checked 2026-12-12**: All four open monitor entries state removal conditions;
-the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
+**Checked 2026-12-22** (cooldown cutoff 2026-12-19T06:49:49Z): All four open
+monitor entries state removal conditions; the root `go.mod` specifies Go 1.27.5
+and `gonum.org/v1/gonum` v0.17.0. `go mod why -m` reports that the main module
+does not need any of the four affected modules.
 
 ## `rsc.io/pdf` v0.1.1
 
@@ -31,7 +33,7 @@ the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
 | Affected range | `introduced: 0`, `fixed: 1.7.8` |
 | Dependency chain | `github.com/anthropics/anthropic-sdk-go@v1.66.0` → `eventstream@v1.6.3` (module graph only; `anthropic-sdk-go` is an indirect requirement of `gosec`) |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries (`gosec`, `govulncheck`) lists no package from this module. |
-| Available fix | `eventstream` v1.7.8 or later exists, but no parent release brings it in: every `anthropic-sdk-go` release up to the latest checked (v1.84.0) still requires `eventstream v1.6.3`, and `gosec` v2.30.0 and `openai-go/v3` v3.111.0 do not require it. |
+| Available fix | `eventstream` v1.7.8 or later exists, but no parent release brings it in: every `anthropic-sdk-go` release up to the latest checked (v1.84.0) and `anthropic-sdk-go/v2` v2.25.0 (required by `gosec` v2.31.0) still require `eventstream v1.6.3`, and `gosec` v2.30.0 and `openai-go/v3` v3.111.0 do not require it. |
 | Blocker | No parent upgrade supplies a fixed version. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a parent release requiring `eventstream` >= v1.7.8 is published and passes the 72-hour cooldown. |
 
@@ -44,7 +46,7 @@ the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
 | Affected range | `introduced: 0`; the highest fixed version is 4.1.6 |
 | Dependency chain | `google.golang.org/grpc@v1.83.2` → `go-jose/v4@v4.1.4` (module graph only) |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries lists no package from this module. |
-| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.85.0 and v1.85.1 require v4.1.4. `grpc` v1.86.0 (Go proxy time 2026-12-11T09:00:37Z, inside the 72-hour cooldown for the 2026-12-12T06:57Z run) requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q (fixed 4.1.6). |
+| Available fix | `go-jose/v4` v4.1.6 and later exist. No eligible parent release requires them: `grpc` v1.85.0 and v1.85.1 require v4.1.4. `grpc` v1.86.0 (Go proxy time 2026-12-11T09:00:37Z, now past the cooldown) requires v4.1.5, which is still affected by GHSA-mgcc-cww5-fp2q (fixed 4.1.6). `grpc` v1.87.0-dev is a pre-release and is not eligible. |
 | Blocker | No stable parent release brings in v4.1.6 or later. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a stable `grpc` (or other parent) release requiring `go-jose/v4` >= v4.1.6 is published and passes the 72-hour cooldown. |
 
@@ -57,8 +59,8 @@ the root `go.mod` specifies Go 1.27.5 and `gonum.org/v1/gonum` v0.17.0.
 | Affected range | `introduced: 0`; the highest fixed version is 0.45.0 |
 | Dependency chain | `gonum.org/v1/gonum@v0.17.0` → `golang.org/x/image@v0.25.0`; `gonum` is a direct requirement of the root module |
 | Reachability | Not reachable. `go list -deps` for `./...` (with tests) and for the `tool` entries lists no package from this module. |
-| Available fix | `x/image` v0.45.0 and later exist. The latest `gonum` release, v0.17.0 (already in use), still requires v0.25.0. |
-| Blocker | No `gonum` release brings in a fixed `x/image`. Directly pinning the transitive module is not permitted. |
+| Available fix | `x/image` v0.45.0 and later exist. The latest `gonum` release, v0.18.0 (Go proxy time 2026-11-17T04:05:43Z, past the cooldown), requires `x/image` v0.39.0, which is still affected by the advisories fixed in 0.41.0 through 0.45.0. The version in use, v0.17.0, requires v0.25.0. |
+| Blocker | No `gonum` release brings in a fully fixed `x/image`; upgrading to v0.18.0 would only partly reduce the advisory set. Directly pinning the transitive module is not permitted. |
 | Status | Open, monitor. Remove this entry when a `gonum` release requiring `x/image` >= v0.45.0 is published and passes the 72-hour cooldown. |
 
 ## Cross-path replacement

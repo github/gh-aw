@@ -121,25 +121,24 @@ func (c engineResolution) validateEngineEnvSecrets(mainEngine engineconfig.Decla
 }
 
 func (c engineResolution) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) error {
-	return c.withStrictMode(c.workflowStrict(ctx.workflowData), func() error {
-		cfg := ctx.workflowData.Engine
-		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
-			// Top-level env was already checked before imports were merged.
-			if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
-				return err
-			}
+	c.Compiler = c.forValidation(c.workflowStrict(ctx.workflowData))
+	cfg := ctx.workflowData.Engine
+	if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
+		// Top-level env was already checked before imports were merged.
+		if err := c.validateEngineEnvSecrets(ctx.engineSetup.mainEngine, ctx.workflowData.ModelPolicy.Aliases); err != nil {
+			return err
 		}
-		if cfg != nil {
-			credentialRefs, err := credentialExpressionsFromMap(cfg.Env)
-			if err != nil {
-				return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
-			}
-			if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
-				return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
-			}
+	}
+	if cfg != nil {
+		credentialRefs, err := credentialExpressionsFromMap(cfg.Env)
+		if err != nil {
+			return fmt.Errorf("invalid expression in 'engine.env' section: %w", err)
 		}
-		return nil
-	})
+		if c.effectiveStrictMode() && len(credentialRefs) > 0 && !awfSupportsExcludeEnv(getFirewallConfig(ctx.workflowData)) {
+			return fmt.Errorf("strict mode: secret configuration in 'engine.env' requires AWF %s or newer to keep secrets out of the agent container. Set sandbox.agent.version to %s or newer", constants.AWFExcludeEnvMinVersion, constants.AWFExcludeEnvMinVersion)
+		}
+	}
+	return nil
 }
 
 // getEngineBaseEnvVarKeys returns the set of env var key names that the named engine

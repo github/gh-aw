@@ -246,6 +246,7 @@ func TestFetchAndCacheWorkflowRunMetadata(t *testing.T) {
 	argsLogPath := filepath.Join(fakeBinDir, "gh-args.log")
 	fakeGHScript := "#!/bin/sh\n" +
 		"printf '%s\\n' \"$*\" >> \"" + argsLogPath + "\"\n" +
+		"echo 'warning: this flag is deprecated' >&2\n" +
 		"cat <<'EOF'\n" +
 		`{"id":42,"run_number":7,"run_attempt":3,"html_url":"https://github.com/octo/repo/actions/runs/42","status":"completed","conclusion":"success","name":"Daily report","path":".github/workflows/daily-report.lock.yml","created_at":"2026-09-01T10:00:00Z","run_started_at":"2026-09-01T10:00:01Z","updated_at":"2026-09-01T10:02:00Z","event":"schedule","head_branch":"main","head_sha":"abc123","display_title":"Daily report","actor":{"login":"octocat"},"repository":{"full_name":"octo/repo"}}` + "\n" +
 		"EOF\n"
@@ -265,6 +266,7 @@ func TestFetchAndCacheWorkflowRunMetadata(t *testing.T) {
 	cached, err := os.ReadFile(cachePath)
 	require.NoError(t, err)
 	assert.Contains(t, string(cached), `"run_attempt":3`)
+	assert.NotContains(t, string(cached), "warning: this flag is deprecated")
 
 	require.NoError(t, os.Remove(fakeGH))
 	cachedRun, err := fetchAndCacheWorkflowRunMetadata(context.Background(), currentRun, outputDir, "octo", "repo", "", false)

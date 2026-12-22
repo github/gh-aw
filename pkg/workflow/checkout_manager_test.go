@@ -889,7 +889,7 @@ func TestFetchRefToRefspec(t *testing.T) {
 func TestGenerateFetchStep(t *testing.T) {
 	t.Run("no fetch refs returns empty string", func(t *testing.T) {
 		entry := &resolvedCheckout{}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Empty(t, got, "empty fetchRefs should produce no step")
 	})
 
@@ -897,7 +897,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"*"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs", "should include step name")
 		assert.Contains(t, got, "+refs/heads/*:refs/remotes/origin/*", "should include correct refspec")
 		assert.Contains(t, got, "GH_AW_FETCH_TOKEN", "should set fetch token env var")
@@ -912,7 +912,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"refs/pulls/open/*"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "+refs/pull/*/head:refs/remotes/origin/pull/*/head", "should include PR refspec")
 	})
 
@@ -921,7 +921,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs: []string{"main"},
 			Token:     "${{ secrets.MY_PAT }}",
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "${{ secrets.MY_PAT }}", "should use custom token from checkout config")
 		assert.NotContains(t, got, "github.token", "should not fall back to github.token when custom token set")
 	})
@@ -931,7 +931,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			Target:    checkoutKey{Repository: "owner/side-repo"},
 			FetchRefs: []string{"main"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "Fetch additional refs for owner/side-repo", "should include repo in step name")
 	})
 
@@ -940,7 +940,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			Target:    checkoutKey{Path: "libs/other"},
 			FetchRefs: []string{"main"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, `-C "${{ github.workspace }}/libs/other"`, "should use -C flag for non-root path")
 	})
 
@@ -948,7 +948,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"main"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.NotContains(t, got, "-C ", "root checkout should not use -C flag")
 	})
 
@@ -956,7 +956,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"*", "refs/pulls/open/*"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "+refs/heads/*:refs/remotes/origin/*", "should include branches refspec")
 		assert.Contains(t, got, "+refs/pull/*/head:refs/remotes/origin/pull/*/head", "should include PR refspec")
 		assert.Contains(t, got, `for refspec in "${refspecs[@]}"; do`)
@@ -967,7 +967,7 @@ func TestGenerateFetchStep(t *testing.T) {
 	})
 
 	t.Run("expression refspecs are passed as environment data", func(t *testing.T) {
-		got := generateFetchStepLines(&resolvedCheckout{
+		got := new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{
 			FetchRefs: []string{"main", "${{ github.head_ref }}"},
 		}, 0)
 		assert.Contains(t, got, `GH_AW_FETCH_REFSPEC_1: "+refs/heads/${{ github.head_ref }}:refs/remotes/origin/${{ github.head_ref }}"`)
@@ -982,7 +982,7 @@ func TestGenerateFetchStep(t *testing.T) {
 		entry := &resolvedCheckout{
 			FetchRefs: []string{"main"},
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=1", "default shallow checkout should pass --depth=1 to git fetch")
 	})
 
@@ -992,7 +992,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=1", "explicit fetch-depth: 1 should pass --depth=1 to git fetch")
 	})
 
@@ -1002,7 +1002,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.NotContains(t, got, "--depth", "fetch-depth: 0 (full history) should not add --depth flag to git fetch")
 	})
 
@@ -1012,7 +1012,7 @@ func TestGenerateFetchStep(t *testing.T) {
 			FetchRefs:  []string{"main"},
 			FetchDepth: &depth,
 		}
-		got := generateFetchStepLines(entry, 0)
+		got := new(CheckoutManager).generateFetchStepLines(entry, 0)
 		assert.Contains(t, got, "--depth=10", "fetch-depth: 10 should pass --depth=10 to git fetch")
 	})
 }
@@ -1031,7 +1031,7 @@ func TestGenerateFetchStepSyntax(t *testing.T) {
 			var steps []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			for _, check := range []struct {
 				name string
@@ -1106,7 +1106,7 @@ func TestGenerateFetchStepExecution(t *testing.T) {
 				Run string            `yaml:"run"`
 				Env map[string]string `yaml:"env"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
+			require.NoError(t, yaml.Unmarshal([]byte(new(CheckoutManager).generateFetchStepLines(&resolvedCheckout{FetchRefs: tc.refs}, 0)), &steps))
 			require.Len(t, steps, 1)
 			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", steps[0].Run)
 			cmd.Dir = dir

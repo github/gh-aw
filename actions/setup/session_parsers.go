@@ -31,7 +31,7 @@ import (
 //go:embed js/parse_claude_log.cjs js/parse_codex_log.cjs js/parse_copilot_log.cjs js/parse_gemini_log.cjs
 //go:embed js/parse_custom_log.cjs js/parse_pi_log.cjs js/parse_opencode_log.cjs js/parse_goose_log.cjs
 //go:embed js/parse_agy_log.cjs
-//go:embed js/agent_session.cjs js/agent_session_render.cjs js/claude_session.cjs
+//go:embed js/agent_session.cjs js/agent_session_render.cjs js/claude_session.cjs js/tool_exit_code.cjs
 //go:embed js/provider_refusal.cjs
 //go:embed js/codex_session.cjs js/codex_log_framing.cjs js/copilot_session.cjs
 //go:embed js/copilot_workflow_events.cjs js/dynamic_workflow_session.cjs
@@ -85,6 +85,7 @@ import (
 //go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs js/awf_wire_model.cjs
 //go:embed js/awf_model_routing.cjs js/model_routing_engines.json js/awf_reflect.cjs js/awf_reflect_paths.cjs js/copilot_sdk_multi_provider.cjs js/model_fallback.cjs
 //go:embed js/routing_firewall_paths.cjs
+//go:embed js/routing_judge_observations.cjs js/evals_constants.cjs
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
 //go:embed js/parse_pydantic_log.cjs

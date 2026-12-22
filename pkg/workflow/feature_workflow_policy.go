@@ -47,5 +47,8 @@ func (c *Compiler) resolveMainStrictMode(frontmatter map[string]any) bool {
 }
 
 func (c *compilerInputs) workflowStrict(data *WorkflowData) bool {
+	if c != nil && c.bound {
+		return c.workflowStrictMode
+	}
 	return c != nil && c.bindStrictMode(data == nil || data.WorkflowPolicy.Strict())
 }

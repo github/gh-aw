@@ -65,7 +65,8 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
 		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
-		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
+		setup, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
+		steps := setup.steps
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -133,7 +134,8 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 			},
 		}
 
-		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
+		setup, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
+		steps := setup.steps
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)

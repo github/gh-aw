@@ -208,14 +208,14 @@ window.CracktroDeck.slide({
       rstate = "run";
     };
     const draw = () => {
-      num.textContent = Math.round(shown).toLocaleString("en-US");
+      num.textContent = window.CracktroMeasurements.format({ value: Math.round(shown) });
       num.classList.toggle("stop", rstate === "stop");
       fill.style.width = `${kx(Math.min(shown, RUNMAX))}px`;
       if (cur in spent) spent[cur] = shown;
       const total = EARLIER + spent.A + spent.D;
       segA.style.width = `${kd(spent.A)}px`;
       segD.style.width = `${kd(spent.D)}px`;
-      dayV.textContent = `${Math.round(total).toLocaleString("en-US")} / 1,000 AIC`;
+      dayV.textContent = `${window.CracktroMeasurements.format({ value: Math.round(total) })} / 1,000 AIC`;
       dayV.classList.toggle("over", total > DAYCAP);
       dcap.classList.toggle("over", total > DAYCAP);
       const f =

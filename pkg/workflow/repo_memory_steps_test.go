@@ -211,7 +211,7 @@ func TestRepoMemoryFilterStepEmptyBothFieldsSkipsFilter(t *testing.T) {
 		ID:                "default",
 		AllowedExtensions: []string{},
 		FileGlob:          []string{},
-	}, "/tmp/gh-aw/repo-memory/default", "repo-memory", "")
+	}, "/tmp/gh-aw/repo-memory/default", "repo-memory", "", getActionPin)
 
 	assert.Empty(t, stepID, "No filter step id should be returned when both fields are empty slices")
 	assert.Empty(t, builder.String(), "No filter step should be emitted when both fields are empty slices")
@@ -442,7 +442,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	var restore strings.Builder
 	newJobBuilderCompiler().generateRepoMemorySteps(&restore, data, "agent")
 	assert.NotContains(t, restore.String(), "Validate repo-memory baseline (default)")
-	generateRepoMemoryBaselineValidationSteps(&restore, data)
+	newJobBuilderCompiler().generateRepoMemoryBaselineValidationSteps(&restore, data)
 	restoreYAML := restore.String()
 	assert.Less(t, strings.Index(restoreYAML, "Clone repo-memory branch (default)"), strings.Index(restoreYAML, "Validate repo-memory baseline (default)"))
 	assert.Contains(t, restoreYAML, "validateRepoMemoryBaseline(core)")
@@ -464,7 +464,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	pushJob, err := compiler.buildPushRepoMemoryJob(data, false)
 	require.NoError(t, err)
 	require.NotNil(t, pushJob)
-	pushYAML := strings.Join(pushJob.Steps, "\n")
+	pushYAML := strings.Join(pushJob.stepFragments(), "\n")
 	assert.Contains(t, pushYAML, "VALIDATION_SCRIPT_B64:")
 	assert.Contains(t, pushYAML, "GH_AW_MEMORY_SOURCE_JOB_RESULT: ${{ needs.agent.result }}")
 	assert.Contains(t, pushYAML, "MEMORY_JSON_SCHEMAS_REQUIRED: 'true'")

@@ -62,17 +62,39 @@ func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
 	return "github"
 }
 
-func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
-	c.generatePreStepsSection(yaml, data.PreSteps, data)
+func renderStepSection(name string, steps stepList) (string, error) {
+	if len(steps) == 0 {
+		return "", nil
+	}
+	out, err := yaml.Marshal(map[string]any{name: steps})
+	if err != nil {
+		return "", fmt.Errorf("writing %s: %w", name, err)
+	}
+	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (c *compilerInputs) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
-	writeStepsSection(yaml, preSteps)
-	writeStepsSection(yaml, generatedPreSteps(data))
+func withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string, steps stepList, rewritten bool) stepList {
+	if data.SandboxedInstallSection != name {
+		return steps
+	}
+	if rewritten || sectionStepsChanged(data, name, steps) {
+		return append(stepList{agentStepFields(sandboxedRunInstaller(data))}, steps...)
+	}
+	agentSteps{sandboxedRunAWFInstallStep(data)}.writeTo(out)
+	return steps
 }
 
-func (c *compilerInputs) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PostSteps)
+func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+	steps = withSandboxedInstall(out, data, name, steps, false)
+	text, err := renderStepSection(name, steps)
+	if err != nil {
+		return err
+	}
+	writeStepsSection(out, text)
+	if name == "pre-steps" {
+		writeStepsSection(out, generatedPreSteps(data))
+	}
+	return nil
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,
@@ -329,7 +351,7 @@ func (c *compilation) generateCreateAwInfo(registry *EngineRegistry, yaml *strin
 		}
 	}
 	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
@@ -356,7 +378,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 			provider = string(resolved)
 		}
 	}
-	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
+	routedRoles := bindInlineRouting(engineSettings(data), "", cache).Roles
 	variants := data.Experiments.Variants()
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)
@@ -447,7 +469,7 @@ func (c *compilation) generateOutputCollectionStep(yaml *strings.Builder, data *
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
 	yaml.WriteString("        if: " + condition + "\n")
-	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script"))
 
 	// Add environment variables for JSONL validation
 	yaml.WriteString("        env:\n")

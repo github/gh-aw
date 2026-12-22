@@ -234,8 +234,8 @@ Create multiple instances of the new output type to verify rate limiting and tar
 
 ## Related Documentation
 
-- [Dev Workflow](.github/workflows/dev.md) - The test harness workflow
-- [Dev Hawk Workflow](.github/workflows/dev-hawk.md) - The monitoring agent
+- [Dev Workflow](../.github/workflows/dev.md) - The test harness workflow
+- [Dev Hawk Workflow](../.github/workflows/dev-hawk.md) - The monitoring agent
 - [Testing Specification](./testing.md) - Overall testing framework
 - [Contributing Guide](../CONTRIBUTING.md) - How to contribute to gh-aw
 

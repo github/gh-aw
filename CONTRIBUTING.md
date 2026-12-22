@@ -265,6 +265,12 @@ records to `Manifest.Header` instead of attaching the catalog to the manifest.
 
 #### Action pinning and lint
 
+For a generated step, use `c.getCachedActionPin("actions/checkout")` with
+the action's repository name. It uses the current build's cache and policy
+without a workflow or engine run. Pass the lookup to helpers that only need
+a reference. Leave repository redirects to final rendering and explicit
+author versions and SHA comments to source pinning.
+
 Use the parsed source and the current build's pin evidence for lint. The lock
 manifest records each distinct failure once, so it cannot tell whether an author
 and the compiler both chose the same unresolved reference. Lint must still check
@@ -803,7 +809,7 @@ The A and N-R shards' longest package durations were 153.56 and 166.35 seconds.
 
 `.github/ci/go-unit-slow-tests.json` records the 20 tests taking at least
 10 seconds in either run, their packages, maxima, and four slow shards.
-The `test` job retains 12 alphabetical fast shards and excludes exactly those
+The `test` job uses 13 alphabetical fast shards and excludes exactly those
 top-level names with `-skip`. `test-slow` runs those names with anchored `-run`
 patterns and five-minute package timeouts. Shared steps preserve coverage and
 failure artifacts under unique shard names. New tests default to fast; refresh
@@ -935,6 +941,8 @@ The PR must document:
    Go to [Actions → Release](https://github.com/github/gh-aw/actions/workflows/release.lock.yml) and click **Run workflow**. Select the release type (`patch`, `minor`, or `major`) and start the run.
 
    The workflow will build the release binaries, push a new git tag, and then pause — waiting for a required manual step before publishing.
+
+   Do not use **Re-run jobs** to retry a release. The workflow rejects reruns to avoid creating another tag or repeating publication. Before starting a new release run, check whether the previous run already pushed a tag or published a prerelease.
 
 2. **Complete the sync in `github/gh-aw-actions`**
 

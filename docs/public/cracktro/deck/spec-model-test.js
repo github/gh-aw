@@ -405,11 +405,11 @@ window.CracktroDeck.slide({
         // counters: measured TLC distinct-state counts (FairDAGGitHub, BrokenCAS, WeakOrderingWitness)
         if (ph === 1) {
           const f = Math.min(1, d1 / EXPLORE);
-          lastCount = setText(count, `${Math.round(1055182 * f * f).toLocaleString("en-US")} distinct states · depth ${Math.min(20, 1 + Math.floor(f * 20))}`, "", lastCount);
+          lastCount = setText(count, `${window.CracktroMeasurements.format({ value: Math.round(1055182 * f * f) })} distinct states · depth ${Math.min(20, 1 + Math.floor(f * 20))}`, "", lastCount);
           lastStat = setText(stat, passed ? "✓ Safety holds · exhausted" : "exploring every state…", passed ? "ok" : "", lastStat);
         } else if (ph === 2) {
           const f = Math.min(1, d2 / FOUND);
-          lastCount = setText(count, `${Math.round(735 * f).toLocaleString("en-US")} distinct states`, "", lastCount);
+          lastCount = setText(count, `${window.CracktroMeasurements.format({ value: Math.round(735 * f) })} distinct states`, "", lastCount);
           lastStat = setText(stat, found ? "✗ TerminalPersistence violated" : "re-checking BrokenCAS…", found ? "bad" : "", lastStat);
         } else if (ph === 3) {
           lastCount = setText(count, d3 < SEEK ? "negating FIFO…" : "756 distinct states · 1 trace", "", lastCount);

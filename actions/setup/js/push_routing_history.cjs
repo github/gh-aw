@@ -545,16 +545,17 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
  * @param {{
  *   lines: import("./routing_history.cjs").RunLine[],
  *   runEvidence: import("./routing_history.cjs").RunEvidence,
+ *   observations?: Record<string, string>,
  *   errors?: string[],
  * }} options
  * @returns {import("./routing_history.cjs").RunLine[]}
  */
-function annotateRecordedLines({ lines, runEvidence, errors }) {
+function annotateRecordedLines({ lines, runEvidence, observations, errors }) {
   const runId = runEvidence.run.id;
   const receipt = runEvidence.receipt ?? null;
   let annotatedOwn = false;
   return lines.map(entry => {
-    if (annotatedOwn || entry.run !== runId) return entry;
+    if (annotatedOwn || entry.run !== runId || entry.attempt !== runEvidence.run.attempt) return entry;
     annotatedOwn = true;
     if (entry.note === "before_reset" || entry.note === "older_definition") return entry;
     /** @type {Partial<import("./routing_history.cjs").RunLine>} */
@@ -569,6 +570,7 @@ function annotateRecordedLines({ lines, runEvidence, errors }) {
       if (runEvidence.environment) extra.environment = runEvidence.environment;
       if (errors) extra.errors = errors;
     }
+    if ((extra.quality || extra.environment) && observations) extra.observations = observations;
     return Object.keys(extra).length > 0 ? { ...entry, ...extra } : entry;
   });
 }
@@ -740,7 +742,8 @@ async function main(options = {}) {
     }
   }
 
-  const evidence = sessionEvidence(readSession(config.sessionFile), config.subAgentModels, message => core.warning(message));
+  const run = { id: runId, number: Number(ctx.runNumber), attempt };
+  const evidence = sessionEvidence(readSession(config.sessionFile), { run, subAgentModels: config.subAgentModels, warn: message => core.warning(message) });
   const token = env.GH_TOKEN || "";
   const serverHost = hostOf(env.GITHUB_SERVER_URL || "https://github.com");
   const workspaceDir = options.workspaceDir || makeWorkspace(env.RUNNER_TEMP || os.tmpdir());
@@ -776,7 +779,6 @@ async function main(options = {}) {
   const initial = readHistory(workspaceDir, config.workflow);
   const workflowSpec = workflowRef.slice(0, workflowRef.lastIndexOf("@"));
   const workflowFile = path.posix.basename(workflowSpec);
-  const run = { id: runId, number: Number(ctx.runNumber), attempt };
   const listBudget = { remaining: MAX_LIST_CALLS };
   /** @type {any[]} */
   let recorded = [];
@@ -830,7 +832,7 @@ async function main(options = {}) {
       reconciliation,
     };
     const result = applyRun(history.state, history.runs, runEvidence);
-    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, errors: evidence.errors });
+    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, observations: evidence.observations, errors: evidence.errors });
     const anomalies = collectTransitionAnomalies({ prevState: history.state, nextState: result.state, lines: annotatedLines, reconciliation, scope: config.scope });
     recorded = annotatedLines;
     if (annotatedLines.length > 0) {
@@ -899,6 +901,10 @@ function formatRunSummary({ runId, branch, own, evidence, config, anomalies }) {
     lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
   }
   if (own?.environment) lines.push("", `Routing judge: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
+  if (own?.observations) {
+    const answers = Object.entries(own.observations).map(([name, answer]) => `${name}: ${answer}`);
+    lines.push("", `Observations (not graded): ${answers.join(", ")}.`);
+  }
   const receipt = evidence.receipt;
   const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;
   if (isRecord(receipt)) {

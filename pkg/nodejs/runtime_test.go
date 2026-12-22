@@ -484,6 +484,47 @@ func TestRelativeTempDir(t *testing.T) {
 	}
 }
 
+func TestHostLaunchKeepsTempPathInArguments(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("test executable uses a POSIX shell")
+	}
+	nodePath, err := nodejs.Executable()
+	if err != nil {
+		t.Skipf("node unavailable: %v", err)
+	}
+	root := t.TempDir()
+	tempDir := filepath.Join(root, "--temp;touch unexpected")
+	if err := os.Mkdir(tempDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	argsFile := filepath.Join(root, "args")
+	wrapper := filepath.Join(root, "node wrapper")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$NODE_TEST_ARGS\"\nexec \"$NODE_TEST_EXEC\" \"$@\"\n"
+	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tempDir)
+	t.Setenv("NODE_TEST_ARGS", argsFile)
+	t.Setenv("NODE_TEST_EXEC", nodePath)
+
+	rt := newTestRuntime(t, nodejs.Options{Executable: wrapper})
+	reply, err := nodejs.Call(t.Context(), rt, pidFn, struct{}{})
+	if err != nil {
+		t.Fatalf("call with metacharacters in temp path: %v", err)
+	}
+	args, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(reply.CWD, "host.cjs") + "\n" + reply.CWD + "\n"
+	if string(args) != want {
+		t.Fatalf("host arguments = %q, want %q", args, want)
+	}
+	if _, err := os.Stat(filepath.Join(reply.CWD, "unexpected")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected shell side effect: %v", err)
+	}
+}
+
 func TestSymlinkSensitiveLaunchPaths(t *testing.T) {
 	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
 		t.Skip("symlink-sensitive TMPDIR test requires Unix")

@@ -70,7 +70,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.Contains(t, job.If, "|| always() && needs.activation.outputs.reaction_id != ''")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	assert.NotContains(t, job.Permissions.RenderToYAML(), "discussions: write")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "github-token: ${{ secrets.GITHUB_TOKEN }}")
 	assert.NotContains(t, steps, "Update reaction comment")
 
@@ -120,7 +120,7 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 			}
 			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
-			allSteps := strings.Join(job.Steps, "")
+			allSteps := strings.Join(job.stepFragments(), "")
 			cleanupIndex := strings.Index(allSteps, "Remove trigger reaction on completion")
 			require.NotEqual(t, -1, cleanupIndex)
 			assert.Greater(t, cleanupIndex, strings.Index(allSteps, "Retry upload usage artifact"))
@@ -186,7 +186,7 @@ func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	}
 	c := newJobBuilderCompiler()
 	assert.Contains(t, computeConclusionJobPermissions(data).RenderToYAML(), "discussions: write")
-	setup := strings.Join(c.buildConclusionSetupSteps(c.engineBinding, data), "")
+	setup := strings.Join(c.buildConclusionSetupSteps(c.engineBinding, data).steps, "")
 	assert.NotContains(t, setup, "permission-discussions:")
 	cleanup := strings.Join(c.buildReactionCleanupSteps(data), "")
 	assert.Contains(t, cleanup, "github-token: ${{ secrets.GITHUB_TOKEN }}")

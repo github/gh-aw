@@ -73,6 +73,21 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 			c, root := awConnectorCompiler(t)
 			data, err := c.ParseWorkflowString(awConnectorHeader+connectorAzureSource(t)+tc.selection+"---\nReview.\n", root+"/proof.md")
 			require.NoError(t, err)
+			build := c.standaloneSteps()
+			readers := build.selectConnectorRoutes(data, "agent").brokers
+			writers := build.selectConnectorRoutes(data, "safe-output").brokers
+			require.Equal(t, tc.reader, len(readers) > 0)
+			require.Equal(t, tc.writer, len(writers) > 0)
+			if tc.reader {
+				require.Len(t, readers, 1)
+				require.Equal(t, "reader", readers[0].name)
+				require.Empty(t, readers[0].condition)
+			}
+			if tc.writer {
+				require.Len(t, writers, 1)
+				require.Equal(t, "writer", writers[0].name)
+				require.Equal(t, tc.name == "conditional", writers[0].condition != "")
+			}
 			output, err := c.CompileToYAML(data, root+"/proof.md")
 			require.NoError(t, err)
 			var workflow struct {
@@ -130,6 +145,23 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 			require.Equal(t, tc.reader, strings.Contains(string(agent), "privateHostSocketDirs"))
 		})
 	}
+}
+
+func TestConnectorAzureBrokerCleanupUsesSelectedBrokers(t *testing.T) {
+	c, _ := awConnectorCompiler(t)
+	build := c.standaloneSteps()
+	brokers := []connectorRoute{
+		{alias: "tracker", name: "second", secret: connectorAppSecret("tracker", "second")},
+		{alias: "tracker", name: "first", secret: connectorAppSecret("tracker", "first")},
+	}
+	output := strings.Join(build.connectorAzureBrokerCleanupSteps(&WorkflowData{}, "agent", brokers), "")
+	require.Less(t, strings.Index(output, "broker tracker/second"), strings.Index(output, "broker tracker/first"))
+	require.Contains(t, output, "Stop connector Azure OIDC broker tracker/second")
+	a := "steps." + connectorAppStepID(brokers[0].secret)
+	b := "steps." + connectorAppStepID(brokers[1].secret)
+	require.Contains(t, output, "("+a+".outcome == 'success' || "+b+".outcome == 'success')")
+	require.Contains(t, output, a+"_stop.outcome == 'success')) && ("+b+".outcome == 'skipped'")
+	require.Contains(t, output, b+"_stop.outcome == 'success'")
 }
 
 func TestConnectorAzureBrokerEvidenceArtifacts(t *testing.T) {
@@ -331,6 +363,8 @@ func TestConnectorAzureReaderPrivateSocketConfig(t *testing.T) {
 				if step.ID == "agentic_execution" {
 					run = step.Run
 					require.Equal(t, "${{ "+connectorAzureDirectory(connectorAppSecret("tracker", "reader"))+" }}", step.Env[connectorAzurePrivateDirEnv(0)])
+				} else {
+					require.NotContains(t, step.Env, connectorAzurePrivateDirEnv(0))
 				}
 			}
 			require.Contains(t, run, "privateHostSocketDirs")

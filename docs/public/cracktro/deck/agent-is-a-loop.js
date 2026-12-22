@@ -37,7 +37,7 @@ window.CracktroDeck.slide({
         o = got ? tokOf(OUT_ROW[r]) : 0;
       return { c, u, o, cost: (c * RATE.c + u * RATE.u + o * RATE.o) / 1e6, cold: ((c + u) * RATE.u + o * RATE.o) / 1e6 };
     };
-    const n = v => v.toLocaleString("en-US");
+    const n = v => window.CracktroMeasurements.format({ value: v });
     const usd = v => "$" + v.toFixed(4);
 
     const CODE = ["msgs = [system, user]", "loop:", "  reply = llm(msgs, tools=[bash])", "  msgs.append(reply)", "  if no tool call: break", "  out = bash(reply.command)", "  msgs.append(tool_result(out))"];

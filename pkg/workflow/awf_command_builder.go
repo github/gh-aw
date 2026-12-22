@@ -158,6 +158,7 @@ fi
 }
 
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
+	config.actionPins.inlineRouting = config.routingDecision()
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
 		if config.Run != nil && config.Run.ModelPolicy().AdaptiveSetting.Enabled {
@@ -368,6 +369,7 @@ func buildAWFConfigFileSetup(config AWFCommandConfig, awfConfigJSON string) stri
 func buildGuardedAWFConfigFileSetup(config AWFCommandConfig, routedJSON string) string {
 	plainConfig := config
 	plainConfig.Run = config.Run.WithoutRouting()
+	plainConfig.actionPins.inlineRouting = nil
 	plainJSON, err := BuildAWFConfigJSON(plainConfig)
 	if err != nil {
 		awfHelpersLog.Printf("Warning: failed to build non-routed AWF config JSON: %v", err)
@@ -394,7 +396,7 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if maxAICreditsExportLine != "" {
 		configFileSetup = maxAICreditsExportLine + "\n" + configFileSetup
 	}
-	if !hasExplicitRoutedInlineSubAgents(config.Run) && len(implicitRoutedInlineSubAgentsWithCache(config.Run, config.actionPins.effectiveCache())) > 0 {
+	if routing := config.routingDecision(); !routing.Explicit && routing.Staged() {
 		configFileSetup += "\n" + fmt.Sprintf(`if [ ! -f "%s" ]; then
   ( %s "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto "%s" ) || exit $?
 fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfigRuntimePathExpr)

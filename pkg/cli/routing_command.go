@@ -32,6 +32,9 @@ import (
 
 var routingLog = logger.New("cli:routing_command")
 
+var routingObservationNames = []string{"access", "prereq", "policy", "delivery", "recovered", "gap", "progress", "limit", "noop"}
+var routingObservationAnswers = []string{"YES", "NO", "UNKNOWN", "UNAVAILABLE"}
+
 const (
 	routingStateVersion          = 3
 	routingRecentRuns            = 20
@@ -103,25 +106,26 @@ type routingSummary struct {
 
 // RoutingRunLine is one runs.jsonl line.
 type RoutingRunLine struct {
-	Run         string   `json:"run"`
-	Number      int64    `json:"number"`
-	Attempt     *int64   `json:"attempt,omitempty"`
-	At          string   `json:"at"`
-	Generation  *string  `json:"generation,omitempty"`
-	Scope       *string  `json:"scope"`
-	Mode        *string  `json:"mode"`
-	Role        *string  `json:"role"`
-	Pair        *string  `json:"pair"`
-	Outcome     *string  `json:"outcome"`
-	Credits     *float64 `json:"credits"`
-	Counted     bool     `json:"counted"`
-	Unexplained *bool    `json:"unexplained,omitempty"`
-	Note        *string  `json:"note"`
-	Reason      *string  `json:"reason,omitempty"`
-	Capacity    *int64   `json:"capacity,omitempty"`
-	Quality     *string  `json:"quality,omitempty"`
-	Environment *string  `json:"environment,omitempty"`
-	Errors      []string `json:"errors,omitempty"`
+	Run          string            `json:"run"`
+	Number       int64             `json:"number"`
+	Attempt      *int64            `json:"attempt,omitempty"`
+	At           string            `json:"at"`
+	Generation   *string           `json:"generation,omitempty"`
+	Scope        *string           `json:"scope"`
+	Mode         *string           `json:"mode"`
+	Role         *string           `json:"role"`
+	Pair         *string           `json:"pair"`
+	Outcome      *string           `json:"outcome"`
+	Credits      *float64          `json:"credits"`
+	Counted      bool              `json:"counted"`
+	Unexplained  *bool             `json:"unexplained,omitempty"`
+	Note         *string           `json:"note"`
+	Reason       *string           `json:"reason,omitempty"`
+	Capacity     *int64            `json:"capacity,omitempty"`
+	Quality      *string           `json:"quality,omitempty"`
+	Environment  *string           `json:"environment,omitempty"`
+	Errors       []string          `json:"errors,omitempty"`
+	Observations map[string]string `json:"observations,omitempty"`
 }
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
@@ -467,6 +471,9 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]Routin
 		if err := json.Unmarshal(raw, &line); err != nil {
 			return nil, fmt.Errorf("runs.jsonl has an invalid line: %w", err)
 		}
+		maps.DeleteFunc(line.Observations, func(name, answer string) bool {
+			return !slices.Contains(routingObservationNames, name) || !slices.Contains(routingObservationAnswers, answer)
+		})
 		lines = append(lines, line)
 	}
 	return lines, nil
@@ -964,6 +971,27 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 	}
 	if len(judged) > 0 {
 		summary += "; judge: " + strings.Join(judged, "; ")
+	}
+	var observations []string
+	for _, name := range routingObservationNames {
+		counts := map[string]int{}
+		for _, line := range recent.Lines {
+			if answer, ok := line.Observations[name]; ok {
+				counts[answer]++
+			}
+		}
+		var answers []string
+		for _, answer := range routingObservationAnswers {
+			if count := counts[answer]; count > 0 {
+				answers = append(answers, fmt.Sprintf("%s %d", answer, count))
+			}
+		}
+		if len(answers) > 0 {
+			observations = append(observations, name+" "+strings.Join(answers, ", "))
+		}
+	}
+	if len(observations) > 0 {
+		summary += "\nObservations (not graded): " + strings.Join(observations, "; ")
 	}
 	return summary
 }

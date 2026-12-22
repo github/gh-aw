@@ -50,6 +50,7 @@ type Compiler struct {
 // Operations snapshot settings by value. Lookup services and the reporting
 // destination stay shared, but no operation points back to the host.
 type compilerInputs struct {
+	buildSettings
 	diagnosticSink
 	repositoryPins repositoryPins
 	*batchState
@@ -57,6 +58,7 @@ type compilerInputs struct {
 	engineBinding // Base registrations on the host; private indexes on a build.
 	compilerBuild
 	defaultGHHost          string
+	federatedMintPin       string          // App token pin used by every federated mint in one build
 	ctx                    context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                bool
 	quiet                  bool // If true, suppress success messages (for interactive mode)
@@ -68,16 +70,9 @@ type compilerInputs struct {
 	noEmit                 bool                               // If true, validate without generating lock files
 	readOnly               bool                               // If true, prevent compilation from populating caches or pulling images
 	verifyAuthorization    bool                               // Requires offline, reproducible compiler inputs
-	strictMode             bool                               // If true, enforce strict validation requirements
 	allowActionRefs        bool                               // If true, unresolved action refs are warnings instead of errors
 	actionAdvisories       *actioncache.ActionAdvisoryChecker // Optional GitHub Security Advisory lookup for known-vulnerable-actions
 	approve                bool                               // If true, approve safe update changes (skip safe update enforcement)
-	forceStaged            bool                               // If true, force all safe-outputs into staged mode
-	dryRun                 bool                               // If true, disable push jobs and conclusion issue/comment writes
-	environmentOverride    string                             // If set, override the environment on every generated job
-	trialMode              bool                               // If true, suppress safe outputs for trial mode execution
-	trialLogicalRepoSlug   string                             // If set in trial mode, the logical repository to checkout
-	useSamples             bool                               // If true, replace the agentic step with a deterministic samples replay driver (hidden feature)
 	refreshStopTime        bool                               // If true, regenerate stop-after times instead of preserving existing ones
 	forceRefreshActionPins bool                               // If true, clear action cache and resolve all actions from GitHub API
 	failFast               bool                               // If true, stop at first validation error instead of collecting all errors
@@ -99,14 +94,12 @@ type compilerInputs struct {
 	repoConfigLoaded       bool                               // True once repo config has been loaded (success or failure)
 	skipHeader             bool                               // If true, skip ASCII art header in generated YAML (for Wasm/editor mode)
 	noLogo                 bool                               // If true, omit only the ASCII logo from generated headers
-	split                  bool                               // Emit the central reusable workflow and caller contract
 	splitSet               bool                               // Explicit mode overrides the existing lock
 	inlinePrompt           bool                               // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)
 	priorManifests         map[string]*lockmanifest.Manifest  // Pre-cached manifests keyed by lock file path; takes precedence over git HEAD / filesystem reads
 	requireDocker          bool                               // If true, fail validation when Docker is not available instead of silently skipping
 	requireSelfHosted      bool                               // If true, validate that every generated job selects a self-hosted runner
 	ghesCompatFromCLI      bool                               // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
-	ghesArtifactCompat     bool                               // If true, emit GHES-compatible v3 pins for artifact actions
 	ghesCompatConfigured   bool                               // True once GHES compatibility has been resolved from CLI/config
 	ownerTypeCache         *ownerTypeCache                    // Shared across compilers in a batch
 	permissionWarningShown map[string]string                  // Tracks markdown paths and last warning fingerprint (frontmatter hash when available, otherwise formatted warning text)
@@ -146,6 +139,7 @@ type engineBinding struct {
 type compilation struct {
 	compilerInputs
 	compileState compileState
+	refs         actionReferences
 }
 
 // Each source and each build gets independent indexes over the host's adapters.
@@ -173,12 +167,13 @@ type CompileResult struct {
 type compileState struct {
 	sandboxedSteps          sandboxedStepExpansion
 	features                featureBindings
-	policy                  compilePolicy // effective host compilation policy bound for this compile run
 	jobEnv                  *workflowEnvView
+	connectorRoutes         map[string]connectorJobRoutes
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
 	wildcardAppTokenSteps   appTokenOrigins
+	agentTokenFields        tokenFields
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates
 	cache                   *buildCache

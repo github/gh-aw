@@ -40,7 +40,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 	}
 
 	var stepsStrSb strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStrSb.WriteString(step)
 	}
 	stepsStr := stepsStrSb.String()
@@ -132,13 +132,13 @@ func TestBuildUploadCodeCoverageJobRespectsZeroWaitTimeout(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	if !strings.Contains(stepsStr.String(), "wait-for-processing-timeout: 0") {
@@ -159,13 +159,13 @@ func TestBuildUploadCodeCoverageJobUsesSafeOutputsGitHubTokenFallback(t *testing
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	if !strings.Contains(stepsStr.String(), "token: ${{ secrets.SAFE_OUTPUTS_TOKEN }}") {
@@ -183,24 +183,28 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 				WaitForProcessingTimeout: 160,
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
 					GitHubApp: &GitHubAppConfig{
-						AppID:      "${{ vars.APP_ID }}",
-						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+						AppID:        "${{ vars.APP_ID }}",
+						PrivateKey:   "${{ secrets.APP_PRIVATE_KEY }}",
+						Repositories: []string{"safe-outputs-app-token-owner"},
 					},
 				},
 			},
 		},
 	}
 
-	job, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	job, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err != nil {
 		t.Fatalf("Failed to build upload_code_coverage job: %v", err)
 	}
 
 	var stepsStr strings.Builder
-	for _, step := range job.Steps {
+	for _, step := range job.stepFragments() {
 		stepsStr.WriteString(step)
 	}
 	out := stepsStr.String()
+	if !strings.Contains(out, "repositories: safe-outputs-app-token-owner\n") {
+		t.Error("coverage step identity must not rename the configured repository")
+	}
 	if !strings.Contains(out, "id: upload-code-coverage-app-token") {
 		t.Error("Expected upload-code-coverage app token mint step ID")
 	}
@@ -219,7 +223,7 @@ func TestBuildUploadCodeCoverageJobMissingConfig(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	_, err := c.buildUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
+	_, err := c.assembleUploadCodeCoverageJob(c.outputInputs(c.markdownPath), data, "agent")
 	if err == nil {
 		t.Fatal("Expected error when upload-code-coverage configuration is missing")
 	}

@@ -13,6 +13,53 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestInlineSubAgentDeclarations(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "review.md")
+	shared := "# Shared\n\n## agent: `helper`\nHelp.\n\n## agent: `broken`\n---\nmodel: [\n---\nBad.\n"
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "shared.md"), []byte(shared), 0600))
+	source := "---\non: issues\nstrict: false\nimports: [shared.md]\nengine: copilot\n---\n# Review\n\n" +
+		"## agent: `review`\n---\nname: reviewer\nmodel: gpt-5.6-luna\ndescription: Check\n---\nReview.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+	var baseline string
+	for _, fromFile := range []bool{true, false} {
+		c := NewCompiler()
+		// Match the string API's prompt transport before comparing lock bytes.
+		c.inlinePrompt = true
+		var data *WorkflowData
+		var err error
+		warnings := testutil.CaptureStderr(t, func() {
+			if fromFile {
+				data, err = c.ParseWorkflowFile(path)
+			} else {
+				data, err = c.ParseWorkflowString(source, path)
+			}
+		})
+		require.NoError(t, err)
+		require.Contains(t, warnings, `sub-agent "broken": could not parse frontmatter`)
+		require.Len(t, data.SubAgents, 3)
+		require.Equal(t, []parser.SubAgentModel{{Name: "review", Model: "gpt-5.6-luna"}}, data.SubAgentModels)
+		require.Equal(t, []inlineSubAgentRoutingInfo{
+			{name: "review", role: "reviewer", model: "gpt-5.6-luna", description: "Check", body: "Review."},
+			{name: "helper", role: "helper", body: "Help."},
+		}, inlineSubAgentRoutingMetadata(data))
+		yaml, err := c.CompileToYAML(data, path)
+		require.NoError(t, err)
+		if fromFile {
+			baseline = yaml
+		} else {
+			require.Equal(t, baseline, yaml) //nolint:testifylint // Lock bytes, including key order, must match.
+		}
+		data.Engine.ID = "codex"
+		require.Equal(t, "review", inlineSubAgentRoutingMetadata(data)[0].role)
+		data.SubAgents[0].Content = "---\nmodel: auto\n---\nChanged."
+		data.SubAgents[1] = parser.InlineSubAgent{Name: "direct", Content: "Direct."}
+		require.Equal(t, []inlineSubAgentRoutingInfo{
+			{name: "review", role: "review", model: "auto", body: "Changed."},
+			{name: "direct", role: "direct", body: "Direct."},
+		}, inlineSubAgentRoutingMetadata(data))
+	}
+}
+
 func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	data := &WorkflowData{
 		Engine: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{
@@ -50,10 +97,11 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["routing"].(map[string]any)["candidateModels"])
 	require.NotContains(t, proxy, "allowedModels", "candidates and sub-agent models must not become a request allow list")
 	require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
-	warnings := subAgentModelPolicyWarnings(data, nil, data.ModelPolicy.Blocked)
+	routing := bindInlineRouting(engineSettings(data), "", nil)
+	warnings := routing.subAgentModelPolicyWarnings(data, nil, data.ModelPolicy.Blocked)
 	require.Equal(t, []string{`sub-agent "blocked" model "gpt-5.4-mini" is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests`}, warnings)
 
-	warnings = subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicy.Blocked)
+	warnings = routing.subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicy.Blocked)
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0], `sub-agent "blocked"`)
 

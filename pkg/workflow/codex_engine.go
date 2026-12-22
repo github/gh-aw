@@ -175,10 +175,10 @@ func codexOIDCAuthMode(input engineInput) string {
 }
 
 func (e *CodexEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
@@ -187,7 +187,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
-	steps := buildStandardNpmEngineInstallSteps(
+	npmSteps := buildStandardNpmEngineInstallSteps(
 		codexNpmPackageName,
 		string(constants.DefaultCodexVersion),
 		"Install Codex CLI",
@@ -197,25 +197,11 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		pins,
 	)
 	if isCloudHypervisorRuntime(workflowData) {
-		steps = append(steps, generateCodexMicroVMCLIInstallStep(workflowData))
+		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
-	// Add AWF installation step if firewall is enabled
-	if runFirewallEnabled(workflowData) {
-		firewallConfig := getFirewallConfig(workflowData)
-		var awfVersion string
-		if firewallConfig != nil {
-			awfVersion = firewallConfig.Version
-		}
-
-		steps = appendCloudHypervisorSetupSteps(steps, workflowData)
-
-		// Install AWF binary (or skip if custom command is specified)
-		awfInstall := generateAWFInstallationStepForWorkflow(awfVersion, workflowData)
-		if len(awfInstall) > 0 {
-			steps = append(steps, awfInstall)
-		}
-	}
+	steps := npmInstallation(npmSteps, true)
+	steps = appendAWFInstallationSteps(steps, workflowData, false)
 
 	return steps
 }
@@ -318,10 +304,10 @@ func (e *CodexEngine) GetHarnessScriptName() string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Codex
 func (e *CodexEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *CodexEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
 	modelConfigured := workflowData.Model() != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := runFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -332,9 +318,11 @@ func (e *CodexEngine) getExecutionSteps(workflowData *EngineRun, logFile string,
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar)
 	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, firewallEnabled, pins)
-	env := e.buildCodexExecutionEnv(workflowData, firewallEnabled, modelConfigured, modelEnvVar)
-	step := e.buildCodexExecutionStep(workflowData, command, env)
-	return []GitHubActionStep{step}
+	return engineExecution{
+		header:  executionHeader(workflowData, "Execute Codex CLI", ""),
+		command: wrapAgentExecutionCommand(command),
+		env:     e.executionBindings(workflowData, pins),
+	}
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *EngineRun) string {
@@ -561,16 +549,10 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 	guardImplicitRoutingModelEnv(env, workflowData, constants.EnvVarModelAgentCodex)
 }
 
-func (e *CodexEngine) buildCodexExecutionStep(workflowData *EngineRun, command string, env map[string]string) GitHubActionStep {
-	stepLines := []string{
-		"      - name: Execute Codex CLI",
-		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
-	}
-	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
+func (e *CodexEngine) executionBindings(data *EngineRun, _ actionPinServices) map[string]string {
+	modelConfigured := data.Model() != "" && !isModelRoutingUnconditional(data)
+	env := e.buildCodexExecutionEnv(data, runFirewallEnabled(data), modelConfigured, e.codexModelEnvVar(data))
+	return filteredExecutionEnv(data, env, e.GetRequiredSecretNames(data))
 }
 
 // GetSquidLogsSteps returns the steps for uploading and parsing Squid logs (after secret redaction)

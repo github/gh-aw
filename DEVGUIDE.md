@@ -1013,21 +1013,26 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 ### Core Design Patterns
 
-#### 1. Create Functions Pattern
+#### 1. Where compiler behavior belongs
 
-The codebase uses a consistent pattern for GitHub API operations:
+Before adding a compiler method, ask:
 
-- **One file per entity type**: `create_issue.go`, `create_pull_request.go`, `create_discussion.go`
-- **Consistent structure**: Configuration parsing, validation, job generation
-- **Parallel development**: Each creation type is independent
+1. **Who owns the rule?** Put it with the feature that can explain and test it.
+2. **Which facts does it need?** Pass those values or the feature's typed
+   settings, not the whole `WorkflowData` or compiler.
+3. **Who decides the order?** Let the job builder place steps. A compiler
+   method is appropriate for work across features, such as combining jobs
+   or reporting diagnostics.
 
-**Example Structure**:
-```go
-// In create_issue.go
-type CreateIssuesConfig struct { ... }
-func (c *Compiler) parseCreateIssuesConfig(...) *CreateIssuesConfig
-func (c *Compiler) generateCreateIssuesJob(...) map[string]any
-```
+**Before:** To support `link-sub-issue`, a contributor following the old recipe
+would write a compiler method to read the workflow, grant issue permissions
+and append a dedicated step.
+
+**After:** [The handler descriptor](pkg/workflow/safeoutputs/safe_outputs_handler_registry_issues.go)
+binds `LinkSubIssueConfig` to its decoder, issue-write permission and runtime
+settings. The [catalog](pkg/workflow/safeoutputs/safe_output_handlers.go)
+registers it once. The [job builder](pkg/workflow/compiler_safe_outputs_job_handlers.go)
+places the shared handler manager, which dispatches `link_sub_issue` at runtime.
 
 #### 2. Engine Architecture
 
@@ -1037,6 +1042,34 @@ Each AI engine follows a consistent pattern:
 - **Shared utilities**: `engine_helpers.go` contains common functionality
 - **Clear interfaces**: All engines implement common methods
 
+Built-in engines supply filtered execution bindings directly from the run
+for each role. Imported harnesses use their declared execution environment.
+Only legacy step-only adapters need the rendered launch step. A detector
+override uses its own provider settings and tool grants, not the main
+agent's, because it inspects output rather than continuing the agent's work.
+
+The bundled detector supplies its own model, authentication, and generated
+`GH_AW_GEMINI_BASE_CONFIG` through its run. Use the same filtering and
+override rules as the main launch. The main settings step writes
+`.gemini/settings.json` separately; never copy its environment into detection.
+
+For main execution, return an `engineExecution` from `prepareExecution`.
+Put Gemini's settings step in `setup` and keep the launch header, command
+and filtered environment separate. The main job adds start evidence and
+launch-only bindings before rendering that command. Append cleanup steps
+such as durable Copilot session capture afterwards. A failed settings step
+must leave the agent marked as not started, even if its script mentions
+`id: agentic_execution`. Public `GetExecutionSteps` uses `steps(nil)` to
+render without main-job additions.
+
+Use `executionHeader` for the launch name, tool comment and step timeout.
+For example, a 20-minute AWF budget can give the step 22 minutes for
+cleanup. Test that shared rule in `TestAWFStepAndJobTimeoutHeadroom`.
+Pass the engine's bindings and approved names to `filteredExecutionEnv`
+so gateway and CLI proxy bindings are added only after filtering.
+Provider arguments stay in the engine: test Claude's extra CLI arguments
+in `TestClaudeEngineArgsInjection`.
+
 **Key Files**:
 - `agentic_engine.go` - Base engine interface
 - `<engine>_engine.go` - Engine-specific implementation
@@ -1045,8 +1078,99 @@ Each AI engine follows a consistent pattern:
 
 #### 3. Compiler Architecture
 
+Keep job eligibility separate from step conditions in `evals`. Workflow
+questions alone require agent success. A routing judge alone can also run
+after failure, with pull request eligibility checked on the job. In a shared
+job, pass the success condition to preparation, Decisions and parsing (which
+keeps `always()`), and the pull request condition to the judge. This lets
+eligible failures reach the judge without asking workflow questions. Render
+these conditions with the steps instead of editing finished YAML.
+
+For a value known only after jobs are built, give the generated step its own
+fragment and record a named slot with the environment insertion point.
+Adaptive routing fills that slot after runner timeouts and dependencies are
+final. Never replace a placeholder across the job: authored scripts can
+contain the same text.
+
+For the default GitHub token, record the exact field position and both
+values in `tokenFields` while emitting the generated step. For example,
+the checkout manifest requests a fallback for `GH_TOKEN`, not for the
+author's per-repository credentials. Never infer a recipient from a step
+name or ID. Job insertion moves these positions with the accepted mints.
+After dry-run replacement and hook placement, only a preceding official
+`create-token` in that job selects the minted value. Workload federation
+has separate pin, sandbox and permission checks.
+
+Pass GitHub App step options to the token generator instead of editing rendered
+YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
+coverage can choose its own ID without renaming a repository in the inputs.
+Review authentication tolerates failure of both owner resolution and issuance.
+Queue projection uses a fixed owner and tolerates issuance failure only.
+The conclusion job's `always()` and missing-key checks gate issuance, not
+owner resolution. Keep the warning conditional on a failed mint, not a skip.
+
+When steps arrive late, reserve a named `jobsteps.Slot` between complete steps
+in the builder. Use `job.steps.Fill` to check that the target is unique
+and valid and shift later slots and checkout origins together. For example,
+activation marks the gap before ambient staging or, without ambient folders,
+just before upload. Changing a display name no longer moves author steps.
+
+For built-in jobs with setup, mark the pre-step slot after framework setup
+and any activation admission check, before masks or downloads. Keep new
+setup work in that group so combining YAML fragments cannot move hooks.
+
+Safe outputs reserve the token slot after downloads and issue projection
+preparation, before queue controls and checkout. Fill it once handlers are
+known. Test the parsed step order with and without artifact staging. Adding
+a setup step should never require rebuilding setup to count YAML fragments.
+
+Use `Append` while building the initial list. After job registration, use
+`Fill` or `Insert` so new token mints are indexed. When adding a telemetry sign-in
+step that exchanges a GitHub OIDC token, set `telemetryOIDC` in the same
+setup result. The job then gets `id-token: write` even if the step is renamed.
+Do not search the rendered job to decide which permissions to grant.
+
+Carry the actions-folder checkout and telemetry identity requirement with
+the generated setup steps. Use `job.addSetup` when the job already exists.
+For a job built in parts, return `preparedJobSteps` and install both fields
+on the candidate job. Keep masks and downloads outside setup. For example,
+a remote action tag removes the folder checkout, so the agent can use
+`actionsCheckout` instead of generating a second checkout to decide access.
+Set `telemetryOIDC` only for direct GitHub OIDC token mints and workload
+identity exchanges for OTLP. Job completion grants `id-token: write` after
+overrides and before annotation, without matching step IDs. Private-key
+App tokens don't need OIDC. Federated App tokens have a separate grant.
+
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
+
+Ordinary checkout and static threat detection share `renderCheckoutAction`,
+not a list of rendered steps. Add ordinary operations such as extra fetches
+in `generateCheckoutStepLines`. Detection uses the validated repository, path
+and recorded commit, then restores recorded refs and clears sparse markers
+in `restoreRefs`. It verifies credentials even after failure. Choose labels
+at the call site; never filter generated YAML by step name. Pass the replay
+gate to each producer before rendering. For example, runtime checkout and
+finalization also require successful preparation. Do not splice conditions
+or failure handling into printed steps.
+
+The safe-output job sets one pull request condition on its checkout manager.
+Use it when generating each workspace operation, including runtime checkout
+and the manifest. For example, owner resolution needs only the pull request
+condition, while an optional App token also checks for its credentials.
+Keep push access scoped to the selected destination.
+
+For inline sub-agents the compiler supplies effective roles, provider and
+alias matches, runtime capabilities and image availability for each run.
+`pkg/workflow/subagentrouting` reserves explicit slots first, then admits
+automatic prompts before size aliases in filename order. With 17 eligible
+`auto` reviewers, one router starts, 16 prompts are staged, and all 17
+roles can use the router and be reported by name. Use the sidecar decision
+for images, the staged list for restore and launch, and the role map for
+declarations and warnings. Bind again for a fallback run or a different
+compiler: only that host may have the required image pins. Only the host stager sees
+expanded prompts, so it rechecks names, content and payload limits and
+handles empty automatic staging. AWF selects the models.
 
 ```mermaid
 graph LR
@@ -1066,11 +1190,23 @@ graph LR
   Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
-  Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
-  optional features. A builder should read `WorkflowData.Checkout`, not look up
+  Use `WorkflowData.Triggers` for event facts and read resolved settings at
+  their authored paths. A builder should read `WorkflowData.Checkout`, not look up
   `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
   settings. Engine, gateway, and inspection views are derived from those
   settings and the relevant feature slices.
+- **Checkout capture:** Extend the agent's workspace selection rather than
+  rebuilding it in detection. Compilation assigns keys in execution order
+  to top-level `pre-steps`, the emitted default, additional merged checkouts,
+  `steps` and `pre-agent-steps`. Keep repeated paths: a later checkout can
+  be skipped. Runtime capture uses outcomes to record actual occupants,
+  repositories and commits. Detection validates its own credentials and
+  replays those commits, not setup commands or agent credentials.
+  Report direct detection dependencies from the inputs replay evaluates, not
+  from generated YAML. Detection reads the checkout target from the recorded
+  state, so it does not need the job that chose that target solely for that
+  choice. It still needs jobs that supply replay credentials, App repository
+  scope or the runtime repository allowlist.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
@@ -1094,7 +1230,7 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 | `importAccumulator` | 69 | 15 / 15 |
 
 `WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
-Classify each field (including individual `Slices` members) as an authored
+Classify each field as an authored
 setting, provenance, or a derived value. For each execution key, record whether
 detection inherits, overrides, or excludes it in `TestDetectionExecutionDecisionCoverage`.
 When adding an authored key to an existing group, update the group's manifest
@@ -1130,6 +1266,13 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 
 #### 5. Feature Slices
 
+Name the rule, when its inputs become valid, which callers can stop deciding
+it and which old path goes away. Pass a neighboring feature's facts without
+importing it. For a rule in the compiler root, explain which host service or
+job ordering constraint requires it. For example, the parser knows both an
+inline agent's filename and declared name; only the engine binding tells
+routing which name to use. Staging should not parse that Markdown again.
+
 Optional compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
 - **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, perform file or network I/O, or read another feature's settings. Pass only the feature's section to `Decode` and supply external facts through the adapter.
@@ -1159,6 +1302,43 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
 - **Keep compiler state out of the model**: Do not flatten nested settings or add compile-time scratch fields to `WorkflowData`. Do not add per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
+### Compiler import boundaries
+
+For a small job, follow [buildUnlockJob](pkg/workflow/compiler_unlock_job.go).
+Prepare setup and runner settings at the compiler boundary. Pass the builder
+only those results and the build's [action references](pkg/workflow/actionrefs)
+for generated steps. Keep engine runs and features out of `actionrefs`.
+
+For a job that saves state, see [buildPushRepoMemoryJob](pkg/workflow/repo_memory_push_job.go).
+The caller resolves dependencies and prepares the daily usage ledger separately.
+The builder inserts the ledger steps between downloads and pushes, then returns
+the job and its generated App token origins for validation.
+
+[Maintenance](pkg/workflow/maintenance) owns the maintenance, side-repository,
+activity report and auto-update generators. Pass it workflow summaries and
+repository settings. Neither the package nor its tests import the compiler
+or the assembled workflow model directly. Keep lock-file edits in the compiler.
+
+[Workflow YAML](pkg/workflow/workflowyaml) renders shared fragments and edits
+generated YAML. Keep settings parsing in `repoconfig`, action versions in
+`actionrefs` and job selection in the caller. The [app token package](pkg/workflow/apptoken)
+renders GitHub App token steps from supplied permissions and credentials.
+The caller decides when a token is needed and which permissions to grant.
+
+Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
+Subpackages, including their tests, must not import `pkg/workflow` itself.
+Put compiler compatibility tests in `pkg/workflow` instead. Features and their
+tests must not import `pkg/parser` or other features. The compiler passes in
+parsed values and coordinates features. When adding a feature's first external
+test, follow the `linters.exclusions.rules` examples: match only that feature's
+test files and its own exact import, never all tests.
+
+For an additional boundary, add a rule under `linters.settings.depguard.rules`
+with a `files` glob, a denied import (`$` for an exact match), and a `desc`
+explaining the alternative. Check a temporary forbidden import with
+`golangci-lint run --enable-only=depguard ./pkg/workflow/feature/network`,
+then remove it and verify the package passes.
+
 ### File Organization Best Practices
 
 #### ✅ Good Patterns
@@ -1166,7 +1346,7 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 1. **Focused files**: Each file has a clear, single responsibility
 2. **Descriptive names**: File names clearly indicate their purpose
 3. **Collocated tests**: Tests live next to implementation
-4. **Reasonable size**: Most files under 500 lines
+4. **Readability**: File length can flag code worth reviewing. Splitting a file alone does not separate responsibilities.
 
 #### ❌ Anti-Patterns to Avoid
 
@@ -1179,24 +1359,15 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 
 Use this decision tree:
 
-1. **New safe output type?** → `create_<entity>.go`
+1. **New built-in safe output?** → Follow [the handler example](#1-where-compiler-behavior-belongs)
 2. **New AI engine?** → `<engine>_engine.go`
 3. **New optional compiler feature?** → `pkg/workflow/feature/<name>/`
-4. **File over 800 lines?** → Consider splitting
-5. **Independent functionality?** → Create new file
+4. **Independent functionality?** → Create new file
 
 ### Code Organization Guidelines
 
-#### File Size Targets
-
-- **Small** (50-200 lines): Simple utilities, helpers
-- **Medium** (200-500 lines): Feature implementations
-- **Large** (500-800 lines): Complex features
-- **Very Large** (800+ lines): Core infrastructure only
-
 #### Naming Conventions
 
-- **Create operations**: `create_<entity>.go`
 - **Engines**: `<engine>_engine.go`
 - **Features**: `<feature>.go`
 - **Helpers**: `<subsystem>_helpers.go`

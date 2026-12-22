@@ -31,6 +31,13 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				lock, err := os.ReadFile(filepath.Join(dir, "continuable.lock.yml"))
 				require.NoError(t, err)
 				text := string(lock)
+				agent := extractJobSection(text, "agent")
+				const marker = `export GH_AW_AWF_EXECUTION_COMPONENT="agent"`
+				require.Equal(t, 1, strings.Count(agent, marker))
+				assertStepOrderInSection(t, agent, "id: agentic_execution", marker, "id: stage_durable_files")
+				if strings.Contains(agent, "GH_AW_AWF_ENGINE_NAME=") {
+					assertStepOrderInSection(t, agent, marker, "GH_AW_AWF_ENGINE_NAME=")
+				}
 				assertStepOrderInSection(t, extractJobSection(text, "agent"),
 					"id: durable_checkpoint", "id: agentic_execution", "id: stage_durable_files",
 					"id: redact_secrets", "id: validate_durable_checkpoint", "id: upload_durable_checkpoint")
@@ -50,7 +57,7 @@ func TestCompileDurableBuiltinEngines(t *testing.T) {
 				require.NotContains(t, text, "Install Pi durable")
 				require.NotContains(t, text, "pi_durable_")
 				if engine == "copilot" {
-					require.Contains(t, text, "Collect Copilot durable session files")
+					assertStepOrderInSection(t, agent, marker, "Collect Copilot durable session files")
 					require.Contains(t, text, "steps.capture_durable_sessions.outcome == 'success'")
 					require.Contains(t, text, "Scope Copilot session logs to current run")
 				} else {
@@ -81,7 +88,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 	require.NoError(t, c.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID(), Durable: &DurableConfig{RetentionDays: 7}}}
 	prepare := func() (*preparedAgent, error) {
-		return c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, "", "", false, nil)
+		return c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, data, nil, nil, false, nil)
 	}
 	_, err := prepare()
 	require.ErrorContains(t, err, "incomplete durable execution plan")
@@ -97,7 +104,7 @@ func TestDurableAgentPreparation(t *testing.T) {
 
 	// Preparing a different job must not clear the first agent's execution steps.
 	ordinary := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
-	other, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, ordinary, "", "", false, nil)
+	other, err := c.generateEngineInstallAndPreAgentSteps(c.builderInputs(), &strings.Builder{}, ordinary, nil, nil, false, nil)
 	require.NoError(t, err)
 	require.Nil(t, other.durablePlan)
 	var execution strings.Builder
@@ -119,6 +126,9 @@ func TestDurableBuiltinSessionDeclarations(t *testing.T) {
 			require.NotEmpty(t, plan.Files)
 			require.Empty(t, plan.InstallationSteps)
 			require.NotEmpty(t, plan.ExecutionSteps)
+			for _, step := range plan.ExecutionSteps {
+				require.NotContains(t, strings.Join(step, "\n"), agentExecutionEvidencePath)
+			}
 			require.NotContains(t, plan.Files, durableSessionDirectory(id)+"/capture-offset.json")
 			for _, file := range plan.Files {
 				require.True(t, strings.HasPrefix(file, durableSessionDirectory(id)+"/"))

@@ -13,7 +13,6 @@ Use this reference for gh-aw code organization patterns, file structure guidelin
 - [File Organization Principles](#file-organization-principles)
 - [Excellent Patterns to Follow](#excellent-patterns-to-follow)
 - [File Size Guidelines](#file-size-guidelines)
-- [Decision Trees](#decision-tree-creating-new-files)
 - [Case Study: Refactoring Large Files](#case-study-refactoring-large-files)
 - [Anti-Patterns to Avoid](#anti-patterns-to-avoid)
 - [Helper File Conventions](#helper-file-conventions)
@@ -22,7 +21,7 @@ Use this reference for gh-aw code organization patterns, file structure guidelin
 
 ### File Organization Principles
 
-The codebase follows clear patterns for organizing code by functionality rather than type. This section provides guidance on maintaining code quality and structure.
+For compiler changes, start with [Where compiler behavior belongs](../../../DEVGUIDE.md#1-where-compiler-behavior-belongs). File length is a readability hint, not a reason to move a rule away from its owner.
 
 Use `pkg/workflow/permissions` for GitHub token permission parsing, constructors and activation overrides. Share values, scope membership and set operations through `pkg/workflow/model/permission`. Test authored permissions with the parser and test set operations and rendering in the value package using value fixtures, not parser factories. Neither package nor its tests should import the aggregate model or compiler. Keep validation, engine checks, job construction, toolset data and generated permission comments in the compiler.
 
@@ -36,25 +35,12 @@ For shared utilities, follow [Helper File Conventions](#helper-file-conventions)
 
 <!-- instruction-prefix-end -->
 
-#### Prefer Many Small Files Over Large Ones
-
-Organize code into focused files of 100-500 lines rather than creating large monolithic files.
-
-**Example:**
-```
-create_issue.go (160 lines)
-create_pull_request.go (238 lines)
-create_discussion.go (118 lines)
-```
-
 #### Group by Functionality, Not by Type
 
 **Recommended approach:**
 ```
-create_issue.go            # Issue creation logic
-create_issue_test.go       # Issue creation tests
-add_comment.go             # Comment addition logic
-add_comment_test.go        # Comment tests
+safeoutputs/link_sub_issue.go                       # Decode link settings
+safeoutputs/safe_outputs_handler_registry_issues.go  # Describe issue handlers
 ```
 
 **Avoid:**
@@ -65,20 +51,6 @@ tests.go                   # All tests
 ```
 
 ### Excellent Patterns to Follow
-
-#### Create Functions Pattern
-
-One file per GitHub entity creation operation:
-- `create_issue.go` - GitHub issue creation logic
-- `create_pull_request.go` - Pull request creation logic
-- `create_discussion.go` - Discussion creation logic
-- `create_code_scanning_alert.go` - Code scanning alert creation
-
-Benefits:
-- Clear separation of concerns
-- Easy to locate specific functionality
-- Prevents files from becoming too large
-- Facilitates parallel development
 
 #### Engine Separation Pattern
 
@@ -98,42 +70,8 @@ Tests live alongside implementation files:
 
 ### File Size Guidelines
 
-| Category | Lines | Use Case | Example |
-|----------|-------|----------|---------|
-| Small files | 50-200 | Utilities, simple features | `args.go` (65 lines) |
-| Medium files | 200-500 | Most feature implementations | `create_issue.go` (160 lines) |
-| Large files | 500-800 | Complex features | `model/permission/permissions.go` |
-| Very large files | 800+ | Core infrastructure only | `compiler.go` (1596 lines) |
-
-### Decision Tree: Creating New Files
-
-```mermaid
-graph TD
-    A[Need to add code] --> B{New safe output type?}
-    B -->|Yes| C[Create create_entity.go]
-    B -->|No| D{New AI engine?}
-    D -->|Yes| E[Create engine_name_engine.go]
-    D -->|No| F{Current file > 800 lines?}
-    F -->|Yes| G[Consider splitting by boundaries]
-    F -->|No| H{Functionality independent?}
-    H -->|Yes| I[Create new file]
-    H -->|No| J[Add to existing file]
-```
-
-### Decision Tree: Splitting Files
-
-```mermaid
-graph TD
-    A[Evaluating file split] --> B{File > 1000 lines?}
-    B -->|Yes| C[SHOULD split]
-    B -->|No| D{File > 800 lines?}
-    D -->|Yes| E[CONSIDER splitting]
-    D -->|No| F{Multiple responsibilities?}
-    F -->|Yes| E
-    F -->|No| G{Frequent merge conflicts?}
-    G -->|Yes| E
-    G -->|No| H[Keep as is]
-```
+Split along responsibilities that change independently. Moving a method to
+another file does not change which settings it reads or who controls step order.
 
 ### Case Study: Refactoring Large Files
 

@@ -133,12 +133,7 @@ func isKnownAWFImageRole(role string) bool {
 // requiredAWFImageRoles returns the image roles that must be present in the
 // manifest for the workflow's enabled feature set.
 func requiredAWFImageRoles(workflowData *EngineRun) []string {
-	return requiredAWFImageRolesWithCache(workflowData, nil)
-}
-
-func requiredAWFImageRolesWithCache(input engineInput, cache *actioncache.ActionCache) []string {
-	workflowData := engineSettings(input)
-	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache))
+	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecar(workflowData))
 }
 
 func requiredAWFImageRolesForSidecar(workflowData *EngineRun, routerSidecar bool) []string {

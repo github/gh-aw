@@ -255,7 +255,7 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 			targets[name] = filepath.Join("graders", "grader_results.json")
 		}
 	}
-	seen := make(map[string]bool, len(targets))
+	seen := make(map[string]struct{}, len(targets))
 	for _, file := range reader.File {
 		name := path.Clean(file.Name)
 		if stripped, ok := strings.CutPrefix(name, "usage/"); ok {
@@ -265,10 +265,10 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 		if !wanted {
 			continue
 		}
-		if seen[destination] {
+		if _, duplicate := seen[destination]; duplicate {
 			return fmt.Errorf("detector artifact contains duplicate result file %q", path.Base(destination))
 		}
-		seen[destination] = true
+		seen[destination] = struct{}{}
 		totalLimit := min(maxDetectorExtractedBytes, extractionLimit)
 		if *totalExtracted > totalLimit {
 			return errors.New("detector artifact exceeds its cumulative extracted-byte limit")

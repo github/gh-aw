@@ -2,9 +2,8 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
-
-	yaml "github.com/goccy/go-yaml"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
@@ -19,15 +18,11 @@ type detectionCheckout struct {
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
 // replayed as checkouts, without copying arbitrary setup commands into detection.
-func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
-	sections, err := prepareDetectionCheckoutStepSections(data)
-	if err != nil {
-		return nil, err
-	}
-	merged := data.Checkout.Merge()
+func (selected agentCheckouts) workspaceCheckouts(sections detectionCheckoutStepSections) ([]detectionCheckout, error) {
+	merged := selected.merged
 	var entries []detectionCheckout
 	nextIndex := len(merged.Ordered)
-	addAuthored := func(section string) error {
+	addAuthored := func(section stepList) error {
 		authored, err := detectionAuthoredCheckouts(section, nextIndex)
 		entries = append(entries, authored...)
 		nextIndex += len(authored)
@@ -36,7 +31,7 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 	if err := addAuthored(sections.preSteps); err != nil {
 		return nil, err
 	}
-	if c.shouldAddCheckoutStep(data) {
+	if selected.defaultEmitted {
 		entry := merged.Default()
 		index := nextIndex
 		if entry == nil {
@@ -45,6 +40,9 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 		} else {
 			index = merged.DefaultIndex
 		}
+		if selected.trialDefault != nil {
+			entry = selected.trialDefault
+		}
 		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
 	for index, entry := range merged.Ordered {
@@ -52,12 +50,16 @@ func (c *compilerInputs) detectionCheckouts(data *WorkflowData) ([]detectionChec
 			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", index), index: index, entry: entry})
 		}
 	}
-	for _, section := range []string{sections.customSteps, sections.preAgentSteps} {
+	for _, section := range []stepList{sections.customSteps, sections.preAgentSteps} {
 		if err := addAuthored(section); err != nil {
 			return nil, err
 		}
 	}
-	workflowEnv := readWorkflowEnv(data.Env)
+	return entries, nil
+}
+
+func replayCheckouts(selected []detectionCheckout, workflowEnv *workflowEnvView) ([]detectionCheckout, error) {
+	entries := slices.Clone(selected)
 	for index := range entries {
 		checkout := &entries[index]
 		// Work on a copy: detection overrides must never affect capture, agent
@@ -118,31 +120,22 @@ func detectionCheckoutUnavailableContext(value string, workflowEnv *workflowEnvV
 
 // Only checkout inputs are copied; setup commands and credentials produced in
 // the agent job cannot be replayed implicitly in a separate job.
-func detectionAuthoredCheckouts(section string, nextIndex int) ([]detectionCheckout, error) {
+func detectionAuthoredCheckouts(section stepList, nextIndex int) ([]detectionCheckout, error) {
 	var entries []detectionCheckout
-	if section == "" {
-		return entries, nil
-	}
-	var document map[string][]map[string]any
-	if err := yaml.Unmarshal([]byte(section), &document); err != nil {
-		return nil, fmt.Errorf("reading authored checkouts for detection: %w", err)
-	}
-	for _, steps := range document {
-		for _, step := range steps {
-			if !isAuthoredCheckout(step) {
-				continue
-			}
-			inputs, _ := step["with"].(map[string]any)
-			replay, err := parseDetectionAuthoredCheckout(inputs)
-			if err != nil {
-				return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection: %w", err)
-			}
-			replay.stepID, _ = step["id"].(string)
-			replay.key = fmt.Sprintf("checkout_%d", nextIndex)
-			replay.index = nextIndex
-			entries = append(entries, *replay)
-			nextIndex++
+	for _, step := range section {
+		if !isAuthoredCheckout(step) {
+			continue
 		}
+		inputs, _ := step["with"].(map[string]any)
+		replay, err := parseDetectionAuthoredCheckout(inputs)
+		if err != nil {
+			return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection: %w", err)
+		}
+		replay.stepID, _ = step["id"].(string)
+		replay.key = fmt.Sprintf("checkout_%d", nextIndex)
+		replay.index = nextIndex
+		entries = append(entries, *replay)
+		nextIndex++
 	}
 	return entries, nil
 }
