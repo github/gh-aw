@@ -14,16 +14,11 @@ import (
 
 // ValidationError is a structured validation error produced by the network slice.
 type ValidationError struct {
-	validationerror.Payload
-}
-
-// Error renders the structured validation message.
-func (e *ValidationError) Error() string {
-	return validationerror.FormatFieldError(e.Payload, true)
+	validationerror.FieldError
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
+	return &ValidationError{FieldError: validationerror.NewFieldError(field, value, reason, suggestion)}
 }
 
 // ValidateStrict rejects standalone wildcard "*" in allowed domains when strict
