@@ -113,7 +113,7 @@ func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) preparedJo
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: c.resolveActionReference("./actions/setup", data), destination: SetupActionDestination,
-		env:     c.engineBinding.setupJobEnv(&WorkflowData{DisplayName: data.DisplayName}, c.split),
+		env:     c.setupJobEnv(&WorkflowData{DisplayName: data.DisplayName}, c.split),
 		stepEnv: env,
 	})...)
 	steps = append(steps, initializeBrokerExperimentStateStep(env),
