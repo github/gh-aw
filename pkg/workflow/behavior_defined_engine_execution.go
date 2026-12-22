@@ -42,7 +42,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedSetupSteps() []GitHubActionS
 	if configStep := e.buildConfigFileStep(); len(configStep) > 0 {
 		steps = append(steps, configStep)
 	}
-	if harnessStep := e.buildHarnessWriteStep(); len(harnessStep) > 0 {
+	if harnessStep := e.buildHarnessWriteStep(""); len(harnessStep) > 0 {
 		steps = append(steps, harnessStep)
 	}
 	if logParserStep := e.buildLogParserWriteStep(); len(logParserStep) > 0 {

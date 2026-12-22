@@ -49,7 +49,7 @@ func (e *BehaviorDefinedEngine) mcpConfigAdapterFilename() string {
 // ${RUNNER_TEMP}/gh-aw/actions/<filename> via a bash heredoc using delimiter. Returns
 // nil and logs a warning if script contains the delimiter, which would break the
 // generated shell command.
-func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script, delimiter string) GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script, delimiter, condition string) GitHubActionStep {
 	if script == "" {
 		return nil
 	}
@@ -70,7 +70,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 		script,
 		delimiter,
 	)
-	stepLines := []string{"      - name: " + stepName}
+	stepLines := installHeader(stepName, condition)
 	stepLines = FormatStepWithCommandAndEnv(stepLines, command, nil)
 	return GitHubActionStep(stepLines)
 }
@@ -80,7 +80,7 @@ func (e *BehaviorDefinedEngine) buildScriptWriteStep(stepName, filename, script,
 // so it can be executed as a Node.js harness during the engine execution step.
 // Returns nil and logs a warning if the harness script contains the heredoc delimiter,
 // which would break the generated shell command.
-func (e *BehaviorDefinedEngine) buildHarnessWriteStep() GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildHarnessWriteStep(condition string) GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil || behavior.HarnessScript == "" {
 		return nil
@@ -90,6 +90,7 @@ func (e *BehaviorDefinedEngine) buildHarnessWriteStep() GitHubActionStep {
 		e.harnessScriptFilename(),
 		behavior.HarnessScript,
 		harnessScriptHeredocDelimiter,
+		condition,
 	)
 }
 
@@ -109,6 +110,7 @@ func (e *BehaviorDefinedEngine) GetMCPConfigAdapterWriteStep() GitHubActionStep 
 		e.mcpConfigAdapterFilename(),
 		behavior.MCP.ConfigAdapter,
 		mcpConfigAdapterHeredocDelimiter,
+		"",
 	)
 }
 

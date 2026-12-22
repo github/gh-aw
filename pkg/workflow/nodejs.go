@@ -127,38 +127,6 @@ func quoteYAMLSingleQuotedString(value string) (string, bool) {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'", true
 }
 
-// applyNodeSetupOverridesWithPins rewrites the action and version of any "Setup Node.js"
-// step to honor runtimes.node overrides.
-func applyNodeSetupOverridesWithPins(steps []GitHubActionStep, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
-	actionRef := resolveNodeSetupActionRefWithPins(data, pins)
-	version := resolveNodeSetupVersion(data)
-	if actionRef == "" && version == "" {
-		return steps
-	}
-	nodejsLog.Printf("Applying runtimes.node overrides to Setup Node.js step: action=%s version=%q", actionRef, version)
-	result := make([]GitHubActionStep, 0, len(steps))
-	for _, step := range steps {
-		if extractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
-			step = rewriteNodeSetupStep(step, actionRef, version)
-		}
-		result = append(result, step)
-	}
-	return result
-}
-
-// installStepsContainNodeSetup reports whether any of the provided steps is already
-// a "Setup Node.js" step. Uses the same extractStepName matcher as
-// JobManager.ValidateDuplicateSteps so the guard cannot drift from what the
-// validator would flag as a duplicate.
-func installStepsContainNodeSetup(steps []GitHubActionStep) bool {
-	for _, step := range steps {
-		if extractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
-			return true
-		}
-	}
-	return false
-}
-
 // By default, npm install scripts are disabled to prevent pre/post install
 // scripts from executing (supply chain security). Pass runInstallScripts=true to allow scripts.
 // By default, a 3-day npm dependency cooldown is enabled via NPM_CONFIG_MIN_RELEASE_AGE.
@@ -253,26 +221,30 @@ func buildStandardNpmEngineInstallSteps(
 // Returns:
 //   - []GitHubActionStep: First npm step, AWF (if enabled), remaining npm steps
 func BuildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false)
+	return buildNpmEngineInstallStepsWithAWF(acceptInstallation(npmSteps), workflowData, false, actionPinServices{}).actions()
 }
 
-func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engineInput, stageCopilotCLI bool, pins ...actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-	var activePins actionPinServices
-	if len(pins) > 0 {
-		activePins = pins[0]
+func npmInstallation(actions []GitHubActionStep, includesNode bool) installation {
+	steps := installation{}.appendActions(actions...)
+	if includesNode {
+		steps[0].kind = installNode
 	}
-	var steps []GitHubActionStep
+	return steps
+}
+
+func buildNpmEngineInstallStepsWithAWF(npmSteps installation, input engineInput, stageCopilotCLI bool, pins actionPinServices) installation {
+	workflowData := engineSettings(input)
+	var steps installation
 
 	if len(npmSteps) > 0 {
 		firstStep := npmSteps[0]
-		if extractStepName(strings.Join(firstStep, "\n")) == "Setup Node.js" {
-			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRefWithPins(input, activePins), resolveNodeSetupVersion(workflowData))
+		if firstStep.kind == installNode {
+			firstStep.lines = rewriteNodeSetupStep(firstStep.lines, resolveNodeSetupActionRefWithPins(input, pins), resolveNodeSetupVersion(workflowData))
 		}
 		steps = append(steps, firstStep)
 	}
 
-	steps = appendAWFInstallationSteps(steps, workflowData)
+	steps = appendAWFInstallationSteps(steps, workflowData, true)
 
 	if len(npmSteps) > 1 {
 		steps = append(steps, npmSteps[1:]...) // CLI installation and subsequent steps
@@ -293,13 +265,13 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engine
 			`          [[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"`,
 			`          chmod +x "$COPILOT_DST"`,
 		})
-		steps = append(steps, copyStep)
+		steps = steps.appendActions(copyStep)
 	}
 
 	return steps
 }
 
-func appendAWFInstallationSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
+func appendAWFInstallationSteps(steps installation, workflowData *EngineRun, includeCompose bool) installation {
 	if !runFirewallEnabled(workflowData) {
 		return steps
 	}
@@ -310,15 +282,15 @@ func appendAWFInstallationSteps(steps []GitHubActionStep, workflowData *EngineRu
 		awfVersion = firewallConfig.Version
 	}
 
-	steps = appendCloudHypervisorSetupSteps(steps, workflowData)
+	steps = steps.appendActions(appendCloudHypervisorSetupSteps(nil, workflowData)...)
 
 	if awfInstall := generateAWFInstallationStepForWorkflow(awfVersion, workflowData); len(awfInstall) > 0 {
-		steps = append(steps, awfInstall)
+		steps = append(steps, installStep{kind: installAWF, lines: awfInstall})
 	}
 
 	// Install Docker Compose plugin for ARC/DinD runners where it may not be pre-installed.
-	if isArcDindTopology(workflowData) {
-		steps = append(steps, generateDockerComposeInstallStep())
+	if includeCompose && isArcDindTopology(workflowData) {
+		steps = steps.appendActions(generateDockerComposeInstallStep())
 	}
 	return steps
 }

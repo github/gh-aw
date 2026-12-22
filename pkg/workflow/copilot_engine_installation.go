@@ -110,10 +110,10 @@ func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) stri
 // standard Copilot CLI installation. When firewall is enabled, it still returns AWF
 // runtime installation steps required for harness execution.
 func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name())
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
@@ -155,16 +155,16 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	if len(sdkInstallStep) > 0 {
 		npmSteps = append(npmSteps, sdkInstallStep)
 	}
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true, pins)
+	return buildNpmEngineInstallStepsWithAWF(installation{}.appendActions(npmSteps...), workflowData, true, pins)
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
-	var steps []GitHubActionStep
+func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) installation {
+	var steps installation
 	if len(inlineDriverWriteStep) > 0 {
-		steps = append(steps, inlineDriverWriteStep)
+		steps = steps.appendActions(inlineDriverWriteStep)
 	}
 	if len(sdkInstallStep) > 0 {
-		steps = append(steps, sdkInstallStep)
+		steps = steps.appendActions(sdkInstallStep)
 	}
 
 	if runFirewallEnabled(workflowData) {
