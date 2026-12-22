@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-11-06",
-    "workflow_name": "Design Decision Gate 🏗️",
-    "workflow_file": "design-decision-gate",
-    "total_aic_analyzed": 45.96,
-    "runs_audited": 6,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 6
-  },
-  {
     "date": "2026-11-09",
     "workflow_name": "Dead Code Removal Agent",
     "workflow_file": "dead-code-remover",
@@ -311,5 +301,16 @@
     "recommendations_count": 3,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 6
+  },
+  {
+    "date": "2026-12-22",
+    "workflow_name": "Daily A/B Testing Advisor",
+    "workflow_file": "ab-testing-advisor",
+    "total_ai_credits_analyzed": 390.646,
+    "total_tokens_analyzed": 21277554,
+    "runs_audited": 4,
+    "recommendations_count": 5,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 20
   }
 ]
