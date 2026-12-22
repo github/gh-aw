@@ -2048,9 +2048,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].repository }}
-          ref: "${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha }}"
-          path: ${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].path }}
       - name: Restore recorded checkout refs (0)
         continue-on-error: true
         if: always() && needs.agent.outputs.has_patch == 'true' && (fromJSON(steps.detection_checkout_state.outputs.state || '{}').root[0].sha != '')
@@ -2065,7 +2062,7 @@ jobs:
             const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
             const { validate, restoreRefs } = require(path.join(actionsDir, 'checkout_state.cjs'));
             const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;
-            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));
+            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH), process.env.GITHUB_REPOSITORY || '');
       - name: Verify detection checkout credentials
         id: detection_checkout_credentials
         if: always()
