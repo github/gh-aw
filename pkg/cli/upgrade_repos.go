@@ -142,16 +142,13 @@ func runUpgradeForRepos(ctx context.Context, targets []string, opts upgradeOptio
 		}
 		result := orgRolloutResult{Repo: repo, Status: "success"}
 		opts.batchResult = &result
-		previousHost := ghcli.DefaultHost()
 		repoHost := defaultUpgradeRepoHost()
 		if _, host := repoutil.NormalizeRepoForAPI(repo); host != "" {
 			repoHost = host
 		}
-		ghcli.SetDefaultGHHost(repoHost)
-		upgradeErr := func() error {
-			defer ghcli.SetDefaultGHHost(previousHost)
+		upgradeErr := runUpgradeForRepoWithHost(repoHost, func() error {
 			return upgrade(ctx, repo, opts, createPR, opts.verbose)
-		}()
+		})
 		if upgradeErr != nil {
 			result.Status, result.Error = "failed", upgradeErr.Error()
 			failures = append(failures, fmt.Errorf("%s: %w", repo, upgradeErr))
@@ -165,6 +162,28 @@ func runUpgradeForRepos(ctx context.Context, targets []string, opts upgradeOptio
 		}
 	}
 	return errors.Join(append(failures, ctx.Err())...)
+}
+
+func runUpgradeForRepoWithHost(host string, upgrade func() error) (err error) {
+	previousEnvHost, hadEnvHost := os.LookupEnv("GH_HOST")
+	if err := os.Setenv("GH_HOST", host); err != nil {
+		return fmt.Errorf("setting GH_HOST to %s: %w", host, err)
+	}
+	previousDefaultHost := ghcli.DefaultHost()
+	ghcli.SetDefaultGHHost(host)
+	defer func() {
+		ghcli.SetDefaultGHHost(previousDefaultHost)
+		var restoreErr error
+		if hadEnvHost {
+			restoreErr = os.Setenv("GH_HOST", previousEnvHost)
+		} else {
+			restoreErr = os.Unsetenv("GH_HOST")
+		}
+		if restoreErr != nil {
+			err = errors.Join(err, fmt.Errorf("restoring GH_HOST: %w", restoreErr))
+		}
+	}()
+	return upgrade()
 }
 
 func hasUpgradeWorkflowSources(checkoutDir string) (bool, error) {

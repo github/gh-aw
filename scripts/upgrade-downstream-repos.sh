@@ -107,7 +107,7 @@ git init -q "$work_dir/rollout"
   cd "$work_dir/rollout"
   # Older prereleases silently keep only the last --repo, so check before dispatch.
   upgrade_help=$("$binary" upgrade --help 2>&1)
-  batch_repo_flag='--repo[[:blank:]]+strings([[:blank:]]|$)'
+  batch_repo_flag='--repo[[:blank:]]+(strings|stringArray)([[:blank:]]|$)'
   if [[ "$upgrade_help" =~ $batch_repo_flag ]]; then
     args=(upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge --jsonl)
     for repo in "${repos[@]}"; do args+=(--repo "$repo"); done

@@ -32,7 +32,7 @@ esac
 [[ "$(git config --get user.name)" == 'Operator Fixture' ]]
 if [[ "$*" == 'upgrade --help' ]]; then
   if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
-    echo '  -r, --repo strings        Target repository; repeatable' >&2
+    echo "  -r, --repo ${NATIVE_BATCH_TYPE:-strings}        Target repository; repeatable" >&2
   else
     echo '  -r, --repo string         Target repository' >&2
   fi
@@ -193,6 +193,11 @@ grep -q '^Upgrade failed for: githubnext/gh-aw-test githubnext/gh-aw-wizard$' "$
 
 : >"$CALLS"
 NATIVE_BATCH=1 bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"
+[[ "$(grep -c '^native$' "$CALLS")" == 1 ]]
+[[ "$(grep -c '^githubnext/' "$CALLS")" == 7 ]]
+
+: >"$CALLS"
+NATIVE_BATCH=1 NATIVE_BATCH_TYPE=stringArray bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"
 [[ "$(grep -c '^native$' "$CALLS")" == 1 ]]
 [[ "$(grep -c '^githubnext/' "$CALLS")" == 7 ]]
 

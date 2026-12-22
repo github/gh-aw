@@ -82,27 +82,32 @@ func TestUpgradeRepoBatchContinuesAfterDiscoveryFailure(t *testing.T) {
 }
 
 func TestUpgradeRepoBatchRestoresDefaultHost(t *testing.T) {
-	t.Setenv("GH_HOST", "")
+	t.Setenv("GH_HOST", "caller.example.com")
 	previousHost := ghcli.DefaultHost()
 	ghcli.SetDefaultGHHost("original.example.com")
 	t.Cleanup(func() { ghcli.SetDefaultGHHost(previousHost) })
 
 	var hosts []string
+	var envHosts []string
 	err := runUpgradeForRepos(t.Context(),
-		[]string{"enterprise.example.com/acme/repo", "acme/public"},
+		[]string{"enterprise.example.com/acme/repo", "github.com/acme/public", "acme/default"},
 		upgradeOptions{}, false,
 		func(context.Context, string) ([]string, error) { return nil, nil },
 		func(_ context.Context, repo string, _ upgradeOptions, _, _ bool) error {
 			hosts = append(hosts, ghcli.DefaultHost())
+			envHosts = append(envHosts, os.Getenv("GH_HOST"))
 			ghcli.SetDefaultGHHost("compiler-mutated.example.com")
+			require.NoError(t, os.Setenv("GH_HOST", "compiler-mutated.example.com"))
 			if repo == "enterprise.example.com/acme/repo" {
 				return errors.New("upgrade failed")
 			}
 			return nil
 		})
 	require.ErrorContains(t, err, "enterprise.example.com/acme/repo: upgrade failed")
-	assert.Equal(t, []string{"enterprise.example.com", "github.com"}, hosts)
+	assert.Equal(t, []string{"enterprise.example.com", "github.com", "caller.example.com"}, hosts)
+	assert.Equal(t, hosts, envHosts)
 	assert.Equal(t, "original.example.com", ghcli.DefaultHost())
+	assert.Equal(t, "caller.example.com", os.Getenv("GH_HOST"))
 }
 
 func TestUpgradeBatchWorkflowDetection(t *testing.T) {
