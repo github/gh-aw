@@ -2838,6 +2838,7 @@ describe("routing history writer parity between full agent artifact and fallback
           { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: model, selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
           { type: "firewall.adaptive_routing", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
           { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
+          ...(outcome === "failure" ? [{ type: "eval.result", data: { id: "routing_environment", answer: "NO" }, provenance: { component: "eval", phase: "evals" } }] : []),
         ]
           .map(e => `${JSON.stringify(e)}\n`)
           .join("")

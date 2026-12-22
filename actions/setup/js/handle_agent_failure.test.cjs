@@ -2287,7 +2287,7 @@ describe("handle_agent_failure", () => {
         try {
           await main();
           const publish = reuse ? createComment : create;
-          expect(publish).toHaveBeenCalledOnce();
+          expect(publish, JSON.stringify(global.core.warning.mock.calls)).toHaveBeenCalledOnce();
           const { body } = publish.mock.calls[0][0];
           expect(body).not.toContain("gh aw routing status");
           expect(body).not.toContain("Adaptive routing is holding");
