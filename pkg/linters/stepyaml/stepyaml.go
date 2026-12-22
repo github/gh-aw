@@ -46,7 +46,7 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 	// Consume one matching entry per occurrence, including identical writes.
 	left := make(map[string]int)
 	for line := range strings.Lines(stepList + "\n" + jobList) {
-		if key := strings.TrimSpace(line); key != "" && !strings.HasPrefix(key, "#") {
+		if key := strings.TrimSpace(line); key != "" {
 			left[key]++
 		}
 	}
@@ -69,51 +69,7 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 				}
 				pass.Reportf(pos, "use actions.ActionStep, actions.RunStep or typed job fields instead of YAML: %s", key)
 			}
-			ast.Inspect(decl, func(n ast.Node) bool {
-				switch x := n.(type) {
-				case *ast.BasicLit, *ast.BinaryExpr:
-					expr, ok := n.(ast.Expr)
-					if !ok {
-						break
-					}
-					value := pass.TypesInfo.Types[expr].Value
-					if value != nil && value.Kind() == constant.String {
-						for line := range strings.SplitSeq(constant.StringVal(value), "\n") {
-							if kind := yamlKind(line); kind != "" {
-								report(n.Pos(), kind, line)
-							}
-						}
-						return false
-					}
-				case *ast.CompositeLit:
-					kind := stepType(pass.TypesInfo.TypeOf(x))
-					if kind == "RawStep" || (kind != "" && len(x.Elts) != 0) {
-						report(x.Pos(), kind, types.ExprString(x))
-					}
-				case *ast.CallExpr:
-					if pass.TypesInfo.Types[x.Fun].IsType() {
-						if kind := stepType(pass.TypesInfo.TypeOf(x)); kind != "" {
-							report(x.Pos(), kind, types.ExprString(x))
-						}
-					}
-				case *ast.Ident:
-					obj, ok := pass.TypesInfo.Uses[x].(*types.Func)
-					if !ok || obj.Pkg() == nil {
-						break
-					}
-					switch obj.FullName() {
-					case workflow + "/actions.AuthoredStep":
-						if name != "compiler_yaml_step_conversion.go" || fn != "renderStepFromMap" {
-							report(x.Pos(), "AuthoredStep", x.Name)
-						}
-					case workflow + "/jobsteps.LegacyText":
-						if name != "engine_execution.go" || fn != "legacySteps" {
-							report(x.Pos(), "LegacyText", x.Name)
-						}
-					}
-				}
-				return true
-			})
+			inspect(pass.TypesInfo, decl, name+":"+fn, report)
 		}
 	}
 	for key, count := range left {
@@ -121,6 +77,70 @@ func check(pass *analysis.Pass, stepList, jobList string) {
 			pass.Reportf(pass.Files[0].Pos(), "remove %d stale stepyaml exception(s): %s", count, key)
 		}
 	}
+}
+
+func inspect(info *types.Info, decl ast.Decl, owner string, report func(token.Pos, string, string)) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				return false
+			}
+			if x.Op == token.ADD {
+				return !checkText(info, x, report)
+			}
+		case *ast.BasicLit:
+			if x.Kind == token.STRING {
+				checkText(info, x, report)
+			}
+		case *ast.CompositeLit:
+			kind := stepType(info.TypeOf(x))
+			if kind == "RawStep" || (kind != "" && len(x.Elts) != 0) {
+				report(x.Pos(), kind, types.ExprString(x))
+			}
+		case *ast.CallExpr:
+			if info.Types[x.Fun].IsType() {
+				if kind := stepType(info.TypeOf(x)); kind != "" {
+					report(x.Pos(), kind, types.ExprString(x))
+				}
+			}
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				switch sel.Sel.Name {
+				case "HasPrefix", "TrimPrefix", "Contains", "Cut", "Errorf":
+					return false
+				}
+			}
+		case *ast.Ident:
+			obj, ok := info.Uses[x].(*types.Func)
+			if !ok || obj.Pkg() == nil {
+				break
+			}
+			switch obj.FullName() {
+			case workflow + "/actions.AuthoredStep":
+				if owner != "compiler_yaml_step_conversion.go:renderStepFromMap" {
+					report(x.Pos(), "AuthoredStep", x.Name)
+				}
+			case workflow + "/jobsteps.LegacyText":
+				if owner != "engine_execution.go:legacySteps" {
+					report(x.Pos(), "LegacyText", x.Name)
+				}
+			}
+		}
+		return true
+	})
+}
+
+func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, string)) bool {
+	value := info.Types[expr].Value
+	if value == nil || value.Kind() != constant.String {
+		return false
+	}
+	for line := range strings.SplitSeq(constant.StringVal(value), "\n") {
+		if kind := yamlKind(line); kind != "" {
+			report(expr.Pos(), kind, line)
+		}
+	}
+	return true
 }
 
 func stepType(t types.Type) string {
@@ -138,10 +158,16 @@ func stepType(t types.Type) string {
 func yamlKind(line string) string {
 	text := strings.TrimLeft(line, " ")
 	indent := len(line) - len(text)
-	if stepLine.MatchString(text) || (indent >= 8 && fieldLine.MatchString(text)) {
+	if indent > 8 {
+		return ""
+	}
+	if stepLine.MatchString(text) || (indent == 8 && fieldLine.MatchString(text)) {
 		return "step"
 	}
-	if (indent == 4 || indent == 0) && (jobLine.MatchString(text) || (indent == 4 && fieldLine.MatchString(text))) {
+	if indent == 4 && (jobLine.MatchString(text) || fieldLine.MatchString(text)) {
+		return "job"
+	}
+	if indent == 0 && (strings.HasPrefix(text, "runs-on: ") || strings.HasPrefix(text, "environment: ") || strings.HasPrefix(text, "concurrency: ")) {
 		return "job"
 	}
 	return ""
