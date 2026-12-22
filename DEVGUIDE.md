@@ -1015,14 +1015,23 @@ Understanding the architectural patterns used in this codebase will help you mak
 
 #### 1. Where compiler behavior belongs
 
-Before adding a compiler method, ask:
+Use these rules for new code in `pkg/workflow`. The migration is in progress:
+some jobs still store text and some checks still fill in defaults. Don't copy
+those patterns or assume the compiler enforces these boundaries yet.
 
-1. **Who owns the rule?** Put it with the feature that can explain and test it.
-2. **Which facts does it need?** Pass those values or the feature's typed
-   settings, not the whole `WorkflowData` or compiler.
-3. **Who decides the order?** Let the job builder place steps. A compiler
-   method is appropriate for work across features, such as combining jobs
-   or reporting diagnostics.
+| Rule | Before | After |
+|---|---|---|
+| Build steps as data | Join lines to write a metadata chunk step. | Set `Name` in `actions.StepOptions` and `Shell` and `Run` on `actions.RunStep`. Let the [job builder](pkg/workflow/compiler_yaml.go) place it in `jobsteps.Slot.Steps`. |
+| Finish the workflow before reading it | Each job decides whether to use samples. | Choose `useSamples` in [bindBuildSettings](pkg/workflow/compiler_policy.go) before building jobs. Read the bound value without changing the resolved workflow. |
+| Keep one type per lifetime | Save the last build's runtime requirements on the reusable compiler. | Keep shared options on `Compiler`, file resolution in [workflowBuildContext](pkg/workflow/compiler_orchestrator_workflow.go) and build state in [compilation](pkg/workflow/compiler_types.go). Return requirements in `CompileResult`. |
+| Pass only what is used | Give a step helper the workflow to get a script. | Pass the script string. Keep `EngineRun` at the [executor boundary](pkg/workflow/agentic_engine.go) when that's the required interface. |
+
+Resolve authored settings and imports in their owner before consumers read
+them. Keep build-specific choices out of the shared source. For an ordinary
+warning, use [emitCountedWarning](pkg/workflow/compiler_error_formatter.go)
+at the compiler boundary rather than printing or incrementing counts in a
+feature. Use `emitCheckedWarning` when delivery must succeed and propagate
+its error.
 
 **Before:** To support `link-sub-issue`, a contributor following the old recipe
 would write a compiler method to read the workflow, grant issue permissions
@@ -1181,7 +1190,8 @@ graph LR
     P --> O[Core and feature owners]
     I --> O
     O --> W[WorkflowData]
-    W --> B[Job and YAML builders]
+    W --> S[Bind build settings]
+    S --> B[Job and YAML builders]
     B --> L[Lock file]
 ```
 
@@ -1382,7 +1392,7 @@ pkg/workflow/
 ├── engine_helpers.go        # Shared engine utilities
 ├── compiler*.go             # Compilation logic
 ├── expressions.go           # Expression building
-├── validation.go            # Schema validation
+├── schema_validation.go     # Generated GitHub Actions YAML validation
 ├── strings.go               # String utilities
 └── *_test.go                # Tests alongside code
 ```
