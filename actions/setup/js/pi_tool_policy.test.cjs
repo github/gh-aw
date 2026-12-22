@@ -181,6 +181,42 @@ describe("Pi tool policy", () => {
     }
   });
 
+  it.each([
+    ['rg -n -i "bench|p50|p95|latency" file', "rg:*"],
+    [String.raw`grep -n "transact\|flush\|step(\|performance.now" file`, "grep:*"],
+    [String.raw`grep -rln "cpuprofile\|cpu-prof" scripts test`, "grep:*"],
+    [`rg 'a|b&c;d>e<<f' file`, "rg:*"],
+    [String.raw`rg "a\"|b&c;d>e<<f" file`, "rg:*"],
+  ])("authorizes quoted operators as arguments: %s", (command, pattern) => {
+    expect(isPiBashAllowed(command, [pattern])).toBe(true);
+    expect(isPiBashAllowed(`${command} | wc -l`, [pattern, "wc"])).toBe(true);
+    expect(isPiBashAllowed(`${command} | wc -l`, [pattern])).toBe(false);
+  });
+
+  it.each(["<<'NODE'", "<<NODE", "<<-'NODE'"])("reports unsupported Pi heredoc stdin (%s)", operator => {
+    const command = `node --input-type=module - ${operator}\n// an unmatched '\nNODE`;
+    const allowed = ["node --input-type=module:*"];
+    vi.stubEnv("GH_AW_PI_TOOL_POLICY", JSON.stringify({ bash: allowed }));
+    const handlers = {};
+    policyExtension({ on: (name, handler) => (handlers[name] = handler) });
+    expect(isPiBashAllowed(command, allowed)).toBe(false);
+    expect(isPiBashAllowed(command, [":*"])).toBe(true);
+    expect(handlers.tool_call({ toolName: "bash", input: { command } }, {})).toEqual({
+      block: true,
+      reason: "Here-documents are not supported by Pi's restricted tools.bash allowlist",
+    });
+  });
+
+  it.each(["cat <file", "cat <<<word"])("keeps other redirections denied: %s", command => {
+    vi.stubEnv("GH_AW_PI_TOOL_POLICY", '{"bash":["cat:*"]}');
+    const handlers = {};
+    policyExtension({ on: (name, handler) => (handlers[name] = handler) });
+    expect(handlers.tool_call({ toolName: "bash", input: { command } }, {})).toEqual({
+      block: true,
+      reason: "Command is outside the workflow tools.bash allowlist",
+    });
+  });
+
   it("reserves budgets synchronously for direct and nested dispatches", () => {
     vi.stubEnv("GH_AW_MAX_TOOL_CALLS", "2");
     vi.stubEnv("GH_AW_PI_TOOL_POLICY", "{}");
