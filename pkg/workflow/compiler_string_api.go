@@ -22,7 +22,8 @@ func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) 
 	if workflowData.EngineDefinitions.ByID == nil {
 		workflowData.EngineDefinitions.ByID = c.engines.engineCatalog.definitions
 	}
-	c.settings.skipHeader = true
+	// Split callers verify the contract in the callee's lock header.
+	c.settings.skipHeader = !c.settings.split
 	lock := stringutil.MarkdownToLockFile(c.settings.markdownPath)
 	content, _, _, err := c.renderWorkflow(workflowData, lock, &memoryWorkflowOutput{})
 	if err != nil {

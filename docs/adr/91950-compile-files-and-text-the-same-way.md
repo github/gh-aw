@@ -1,8 +1,8 @@
 # ADR-91950: Compile Files and Pasted Text the Same Way
 
 **Date**: 2026-12-22\
-**Status**: Draft\
-**Deciders**: Unknown; PR author rabeckett\
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)\
 **Related**: PR #91950, issue #91943
 
 ## Context
@@ -13,11 +13,11 @@ Split mode was decided by OR-ing the build setting with the split role read from
 
 ## Decision
 
-Route file and text input through one resolver. `parseFrontmatter(path, text)` reads the file when `text` is nil and parses the supplied content otherwise. Both inputs then run `resolveWorkflow` and the shared `renderWorkflow` path, which covers strict firewall checks, workflow data validation, hashes and YAML generation.
+Route file and text input through one resolver. `resolveWorkflow` calls `parseFrontmatter` to read the file or use the supplied text. Both inputs use `renderWorkflow` for strict firewall checks, workflow data validation, hashes and YAML generation.
 
 `NewStringCompiler` is read-only and uses an offline action resolver. Text compilation does not fetch imports or action pins. A missing import is an error, not a reason to skip validation.
 
-The split decision is made once, before imports and the prompt are read. It is stored in `fileInputs.split` and then in `WorkflowPolicy.Split`, so a later build does not re-read the lock. For file input, the value still comes from the prior lock metadata (`diskInputsFor`), as before. Text input does not read a lock.
+The split decision is made once, before imports and the prompt are read. An explicit setting takes precedence over prior lock metadata. Text input does not read a lock. The resolved workflow carries the decision to the build. In-memory output normally omits the header, but split workflows need it to verify the caller contract.
 
 ## Alternatives Considered
 
@@ -38,5 +38,6 @@ The split decision is made once, before imports and the prompt are read. It is s
 
 - A workflow with several errors may now report a different error first. No error is lost, but scripts that match the first message may change.
 - The browser editor now reports more errors, so contributors need the docs that list which checks it cannot run. The README addition covers this.
-- Internal helpers were renamed (`parseFrontmatterSection`, `readAndParseFrontmatter`, `parseStringFrontmatter` became `parseFrontmatter`). The public `ParseWorkflowString` signature is unchanged.
-- Not verified from the diff: whether any caller relied on the removed compiler-level `split` OR. The tests in this PR do not cover that case.
+- Changing split mode requires parsing the workflow again so that imports and the prompt match the requested output.
+
+Drafted by the Design Decision Gate and reviewed by the PR author.

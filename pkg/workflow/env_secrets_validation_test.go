@@ -160,7 +160,7 @@ Say hello.
 	})
 }
 
-func TestCompileEngineEmptyIDFallbackModelsDoesNotPanic(t *testing.T) {
+func TestCompileEngineEmptyIDFallbackModelsReturnsProviderError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "empty-id-fallback.md")
 	content := `---

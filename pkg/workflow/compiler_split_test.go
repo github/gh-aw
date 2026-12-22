@@ -47,11 +47,19 @@ func TestSplitDecisionSurvivesLockChange(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, data.Prompt.InlinedImportsForced)
 	require.NoError(t, os.Remove("doctor.lock.yml"))
+	rendered, err := c.CompileToYAML(data, "doctor.md")
+	require.NoError(t, err)
+	require.NoFileExists(t, "doctor.lock.yml")
+	header, err := ReadLockMetadataHeader(strings.NewReader(rendered))
+	require.NoError(t, err)
+	require.NotNil(t, header)
+	require.NotNil(t, header.SplitMetadata)
+	require.Equal(t, "callee", header.SplitRole)
 	require.NoError(t, c.CompileWorkflowData(data, "doctor.md"))
 	metadata, err := ReadLockMetadataFromHeader("doctor.lock.yml")
 	require.NoError(t, err)
-	require.NotNil(t, metadata.SplitMetadata)
-	require.Equal(t, "callee", metadata.SplitRole)
+	require.NotNil(t, metadata)
+	require.Equal(t, header.SplitMetadata, metadata.SplitMetadata)
 }
 
 func TestSplitFleet(t *testing.T) {

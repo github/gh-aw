@@ -551,36 +551,19 @@ func TestParseWorkflowString_EmptyContent(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestParseWorkflowString_FrontmatterOnly(t *testing.T) {
-	markdown := `---
-name: no-body
-on: push
-engine: copilot
----
-`
-
-	compiler := NewCompiler(
-		WithNoEmit(true),
-		WithSkipValidation(true),
-	)
-
-	_, err := compiler.ParseWorkflowString(markdown, "workflow.md")
-	require.ErrorContains(t, err, "no markdown content found")
-}
-
 func TestParseWorkflowStringMatchesFileErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "workflow.md")
-	for _, fields := range []string{
-		"triggers: push",
-		"on: workflow_dispatch\nruns-on: macos-latest",
-		"on: workflow_dispatch\nengine:\n  id: copilot\n  durable: {}\n  driver: custom.cjs",
+	for _, source := range []string{
+		"---\non: workflow_dispatch\n---\n",
+		"---\ntriggers: push\n---\nRun.\n",
+		"---\non: workflow_dispatch\nruns-on: macos-latest\n---\nRun.\n",
+		"---\non: workflow_dispatch\nengine:\n  id: copilot\n  durable: {}\n  driver: custom.cjs\n---\nRun.\n",
 	} {
-		source := "---\n" + fields + "\n---\nRun.\n"
 		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
 		_, fileErr := NewFileCompiler(CompilerOptions{}).ParseWorkflowFile(path)
-		require.Error(t, fileErr, fields)
+		require.Error(t, fileErr, source)
 		_, textErr := NewStringCompiler("").ParseWorkflowString(source, path)
-		require.EqualError(t, textErr, fileErr.Error(), fields)
+		require.EqualError(t, textErr, fileErr.Error(), source)
 	}
 }
 
