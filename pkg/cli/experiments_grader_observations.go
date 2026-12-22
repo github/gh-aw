@@ -325,7 +325,7 @@ func loadGraderRunData(ctx context.Context, runs []ExperimentRunRecord, experime
 	runIDs := make(map[string]struct{})
 	for _, run := range runs {
 		for experimentName := range experimentNames {
-			if _, assigned := run.Assignments[experimentName]; assigned {
+			if _, assigned := run.countedAssignments()[experimentName]; assigned {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -408,7 +408,7 @@ func appendGraderObservation(
 	state *graderObservationState,
 	runData map[string]graderRunData,
 ) {
-	variant, assigned := run.Assignments[experimentName]
+	variant, assigned := run.countedAssignments()[experimentName]
 	if !assigned {
 		return
 	}

@@ -235,7 +235,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Primary {
-			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
+			if _, assigned := run.countedAssignments()[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -244,7 +244,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Secondary {
-			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
+			if _, assigned := run.countedAssignments()[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -253,7 +253,7 @@ func loadNativeMetricRunData(
 			continue
 		}
 		for experimentName := range refs.Guardrails {
-			if _, assigned := run.Assignments[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
+			if _, assigned := run.countedAssignments()[experimentName]; assigned && experimentRunInDateWindow(run, configs[experimentName]) {
 				runIDs[run.RunID] = struct{}{}
 				break
 			}
@@ -341,7 +341,7 @@ func countNativeAssignmentsInDateWindows(
 			if config == nil || config.StartDate == "" && config.EndDate == "" || !experimentRunInDateWindow(run, config) {
 				continue
 			}
-			if variant, assigned := run.Assignments[experimentName]; assigned {
+			if variant, assigned := run.countedAssignments()[experimentName]; assigned {
 				if _, declared := counts[variant]; declared {
 					counts[variant]++
 				}
@@ -381,7 +381,7 @@ func recordNativeMetricObservation(
 	seen map[string]map[string]map[string]struct{},
 	recorded map[string]map[string]map[string]int,
 ) {
-	variant, assigned := run.Assignments[experimentName]
+	variant, assigned := run.countedAssignments()[experimentName]
 	if !assigned || !experimentRunInDateWindow(run, configs[experimentName]) {
 		return
 	}
