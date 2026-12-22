@@ -34,8 +34,7 @@ central manifest. It MUST consist of trigger configuration, scheduling, explicit
 grants and forwarding, metadata, and one call to the published lock.
 
 Version 1 requires portable jobs. Local actions, runtime source imports,
-repository-only imports, external agent or skill files, SDK staging, custom
-jobs, MCP scripts, local MCP commands or host mounts, nested workflow
+repository-only imports, external agent files, MCP scripts, local MCP commands or host mounts, nested workflow
 calls, work queues, separate command routers, adaptive routing,
 dispatch-based continuations, GitHub Enterprise Server compatibility mode,
 dynamic secret selection, dynamic network inputs, trial mode and full Markdown
@@ -44,6 +43,11 @@ scripts supplied by setup MUST come from the referenced runtime, not a local
 `./actions` path. Embedded scripts operate on consumer data. The signature gate
 replaces the absent consumer Markdown freshness check, not actor authorization,
 admission, version checks or fork protections.
+
+The compiler MUST retain skills, Copilot SDK execution and custom jobs in the
+callee. It MUST warn when local skills or SDK agent staging depend on the
+caller's checkout. Custom jobs MUST pass the same contract gate and permission
+checks as generated jobs.
 
 The compiler MUST retain supported custom steps in their central jobs,
 including activation steps, built-in job hooks and their outputs. It MUST

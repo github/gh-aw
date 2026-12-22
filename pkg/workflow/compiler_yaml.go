@@ -460,9 +460,7 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		if err != nil {
 			return nil, err
 		}
-		if paths := splitStepSections(renderData); len(paths) > 0 {
-			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
-		}
+		c.warnSplitPortability(renderData, markdownPath)
 	}
 	jobs := NewJobManager()
 	renderData, err = c.buildJobsAndValidate(jobs, renderData, in)

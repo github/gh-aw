@@ -98,7 +98,6 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 		{"model-routing.adaptive", "model-routing:\n  adaptive: true", ""},
 		{"model-routing.adaptive", "", `{"model_routing":{"adaptive":true}}`},
 		{"safe-outputs.request-continuation.route: dispatch", "safe-outputs:\n  request-continuation:\n    route: dispatch\n    workflow: follow-up", ""},
-		{"jobs", "jobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo prepare", ""},
 		{"tools.work-queue", "tools:\n  work-queue:\n    worker: true", ""},
 		{"GitHub Enterprise Server compatibility mode", "", `{"ghes":true}`},
 	} {
@@ -124,6 +123,20 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 	}
 }
 
+func TestSplitSkillsStayCentral(t *testing.T) {
+	const pinned = "example/skills/review@0123456789012345678901234567890123456789"
+	var callee []byte
+	stderr := testutil.CaptureStderr(t, func() {
+		callee = compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:", "skills:\n  - "+pinned+"\n  - skills/local\n", "Review.")
+	})
+	require.Contains(t, stderr, "local skills in the caller's checkout")
+	caller := fixtureCaller(t, callee, "v1")
+	for _, ref := range []string{pinned, "skills/local"} {
+		require.Contains(t, string(callee), ref)
+		require.NotContains(t, string(caller), ref)
+	}
+}
+
 func TestSplitStepsWarnAndStayCentral(t *testing.T) {
 	var callee []byte
 	stderr := testutil.CaptureStderr(t, func() {
@@ -139,14 +152,20 @@ pre-agent-steps:
 post-steps:
   - run: echo split-post
 jobs:
+  custom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo split-custom
   agent:
     pre-steps:
       - run: echo split-hook
 `, "Review.")
 	})
-	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, on.steps, post-steps, pre-agent-steps, pre-steps, steps)")
+	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, jobs.custom.steps, on.steps, post-steps, pre-agent-steps, pre-steps, steps)")
 	caller := fixtureCaller(t, callee, "v1")
-	for _, marker := range []string{"activation", "before", "setup", "prepare", "post", "hook"} {
+	for _, marker := range []string{"activation", "before", "setup", "prepare", "post", "hook", "custom"} {
 		require.Contains(t, string(callee), "echo split-"+marker)
 		require.NotContains(t, string(caller), "echo split-"+marker)
 	}

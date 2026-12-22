@@ -1541,7 +1541,7 @@ gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team 
 
 `gh aw compile --split` generates `on.workflow_call` automatically. Do not declare it in the source. For centralized slash commands, the caller listens for native comment events and the reusable workflow checks command names and access without a separate router.
 
-Split compilation keeps custom steps in the reusable workflow and warns because they can run outside the agent sandbox with the caller's job credentials. Check that they work with the caller's checkout and do not execute untrusted code. Built-in job step hooks and their outputs are supported, but separate custom jobs and local actions are not.
+Split compilation keeps skills, custom jobs and steps in the reusable workflow. Local skills and Copilot SDK agent files come from the caller's repository. Use pinned remote skills to share them across callers. The compiler warns about custom steps because they can run outside the agent sandbox with the caller's job credentials. Check that they work with the caller's checkout and do not execute untrusted code. Local actions and nested workflow calls remain unsupported.
 
 Recompiling a central workflow preserves split mode while its reusable lock exists. To restore ordinary triggers, run `gh aw compile --split=false triage`. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
 

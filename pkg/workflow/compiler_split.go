@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
 	"go.yaml.in/yaml/v3"
 )
@@ -55,10 +56,6 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "repository-only imports"
 	case data.AgentFile != "" || data.Document.AgentImportSpec != "":
 		return "external agent files"
-	case data.Skills.Enabled():
-		return "skills"
-	case data.Engine != nil && data.Engine.CopilotSDK:
-		return "engine.copilot-sdk"
 	case isWorkQueueEnabled(data):
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
@@ -66,20 +63,22 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 	case data.Triggers.ActivationChecks.StaleCheckFull():
 		return "on.stale-check: full"
 	}
-	for name, raw := range data.Jobs {
-		job, ok := raw.(map[string]any)
-		if !ok || !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
-			return "jobs"
-		}
-		for field := range job {
-			switch field {
-			case "setup-steps", "pre-steps", "steps", "outputs":
-			default:
-				return "jobs"
-			}
+	return ""
+}
+
+func (c *compilerInputs) warnSplitPortability(data *WorkflowData, markdownPath string) {
+	if paths := splitStepSections(data); len(paths) > 0 {
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
+	}
+	for _, ref := range data.Skills.References {
+		if !skills.ParseSpec(ref.Skill).IsRemote {
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
+			break
 		}
 	}
-	return ""
+	if data.Engine != nil && data.Engine.CopilotSDK {
+		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+	}
 }
 
 func splitStepSections(data *WorkflowData) []string {
