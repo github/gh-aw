@@ -659,6 +659,6 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		require.NoError(t, compiled.err)
 		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: ${{ runner.temp }}/awf-routing-subagents.json`)
 		require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
-		require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING_DISABLED: 1")
+		require.Contains(t, compiled.lock, `GH_AW_MODEL_ROUTING_DISABLED: "1"`)
 	})
 }
