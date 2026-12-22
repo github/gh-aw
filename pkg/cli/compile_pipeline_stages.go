@@ -25,6 +25,11 @@ type compilePipelineStage struct {
 }
 
 func (stage *compilePipelineStage) compile(ctx context.Context, files []string, resolve bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Keep the same implicit pins through generation of the auxiliary workflows.
+	stage.compiler.PrepareWorkerBatch()
 	validate := stage.config.Validate || stage.config.ForceRefreshActionPins
 	if stage.config.ForceRefreshActionPins && !stage.config.Validate {
 		compileOrchestrationLog.Print("Automatically enabling action SHA validation due to --force-refresh-action-pins")

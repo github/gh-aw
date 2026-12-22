@@ -81,16 +81,14 @@ func generateMaintenanceWorkflowWrapper(
 	policies workflow.WorkQueuePolicies,
 	workflowsDir string,
 	gitRoot string,
-	verbose bool,
-	strict bool,
-	noLogo bool,
+	config CompileConfig,
 ) error {
 	compilePostProcessingLog.Print("Generating maintenance workflow")
 
 	// Load repo-level configuration (optional file).
 	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
 	if err != nil {
-		if strict {
+		if config.Strict {
 			return fmt.Errorf("failed to load repo config: %w", err)
 		}
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Failed to load repo config: %v", err)))
@@ -98,6 +96,7 @@ func generateMaintenanceWorkflowWrapper(
 	}
 
 	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
+		GHESCompat:        config.GHESCompat,
 		WorkQueuePolicies: policies,
 		WorkflowDataList:  workflowDataList,
 		WorkflowDir:       workflowsDir,
@@ -108,9 +107,9 @@ func generateMaintenanceWorkflowWrapper(
 		RepoSlug:          compiler.GetRepositorySlug(),
 		Resolver:          compiler.GetSharedActionResolver(),
 		PinWarnings:       compiler.GetSharedActionPinWarnings(),
-		NoLogo:            noLogo,
+		NoLogo:            config.NoLogo,
 	}); err != nil {
-		if strict {
+		if config.Strict {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 		}
 		// Non-strict mode: just report as warning

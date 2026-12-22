@@ -10,15 +10,15 @@ import (
 )
 
 func writeMaintenanceConditionalActionsCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
-	writeConditionalActionsCheckoutStep(b, opts.actionMode, []string{"actions"})
+	writeConditionalActionsCheckoutStep(b, opts.actionMode, []string{"actions"}, opts.resolver)
 }
 
-func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, directories []string) {
+func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, directories []string, resolver SHAResolver) {
 	if actionMode != ActionModeDev && actionMode != ActionModeScript {
 		return
 	}
 	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
         with:
           sparse-checkout: |
 `)
@@ -31,9 +31,9 @@ func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMo
 `)
 }
 
-func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder) {
+func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
 	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + opts.actionPin("actions/checkout") + `
         with:
           sparse-checkout: |
             actions
@@ -43,9 +43,9 @@ func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder) {
 `)
 }
 
-func writeMaintenanceRepositoryCheckoutStep(b *strings.Builder) {
+func writeMaintenanceRepositoryCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
 	b.WriteString(`      - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + opts.actionPin("actions/checkout") + `
         with:
           persist-credentials: false
 
@@ -87,12 +87,18 @@ type maintenanceActionPinValidator struct {
 
 func (v *maintenanceActionPinValidator) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	sha, err := v.resolver.ResolveSHA(ctx, repo, version)
-	if err == nil && v.err == nil {
+	if err == nil {
+		v.validate(repo, sha)
+	}
+	return sha, err
+}
+
+func (v *maintenanceActionPinValidator) validate(repo, sha string) {
+	if v.err == nil {
 		if validationErr := validateYAMLActionPin(sha); validationErr != nil {
 			v.err = fmt.Errorf("maintenance action %s: %w", repo, validationErr)
 		}
 	}
-	return sha, err
 }
 
 func validateYAMLActionPin(actionPin string) error {
@@ -237,7 +243,7 @@ func buildMaintenanceRunOperationJob(ctx context.Context, opts buildMaintenanceW
       operation: ${{ steps.record.outputs.operation }}
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -328,7 +334,7 @@ func buildMaintenanceApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOption
       run_url: ${{ steps.record.outputs.run_url }}
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(`      - name: Apply Safe Outputs
@@ -371,7 +377,7 @@ func buildMaintenanceCreateLabelsJob(ctx context.Context, opts buildMaintenanceW
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -404,7 +410,7 @@ func writeMaintenanceIssueReportJobPrefix(b *strings.Builder, opts buildMaintena
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(b)
+	writeMaintenanceRepositoryCheckoutStep(b, opts)
 	writeMaintenanceSetupScriptsStep(b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(b, opts, "")
 }
@@ -425,7 +431,7 @@ func buildMaintenanceActivityReportJob(ctx context.Context, opts buildMaintenanc
 func buildMaintenanceActivityReportCacheAndDownloadSteps(opts buildMaintenanceWorkflowYAMLOptions) string {
 	return `      - name: Restore activity report logs cache
         id: activity_report_logs_cache
-        uses: ` + getActionPin("actions/cache/restore") + `
+        uses: ` + opts.actionPin("actions/cache/restore") + `
         with:
           path: ./.cache/gh-aw/activity-report-logs
           key: ${{ runner.os }}-activity-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
@@ -447,7 +453,7 @@ func buildMaintenanceActivityReportCacheAndDownloadSteps(opts buildMaintenanceWo
             --format markdown \
             --report-file ./.cache/gh-aw/activity-report-logs/report.md
 
-` + activityReportSaveCacheStep() + `
+` + activityReportSaveCacheStep(opts.resolver) + `
 `
 }
 
@@ -486,7 +492,7 @@ func buildMaintenanceForecastReportJob(ctx context.Context, opts buildMaintenanc
 func buildMaintenanceForecastRunSteps(opts buildMaintenanceWorkflowYAMLOptions) string {
 	return `      - name: Restore forecast report logs cache
         id: forecast_report_logs_cache
-        uses: ` + getActionPin("actions/cache/restore") + `
+        uses: ` + opts.actionPin("actions/cache/restore") + `
         with:
           path: ./.github/aw/logs
           key: ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
@@ -531,7 +537,7 @@ func buildMaintenanceForecastRunSteps(opts buildMaintenanceWorkflowYAMLOptions) 
 
       - name: Save forecast report logs cache
         if: ${{ always() }}
-        uses: ` + getActionPin("actions/cache/save") + `
+        uses: ` + opts.actionPin("actions/cache/save") + `
         with:
           path: ./.github/aw/logs
           key: ${{ runner.os }}-forecast-report-logs-${{ github.repository }}-${{ github.ref_name }}-${{ github.run_id }}
@@ -603,7 +609,7 @@ func buildMaintenanceValidateWorkflowsJob(ctx context.Context, opts buildMainten
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -640,7 +646,7 @@ func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, s
       issues: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Disable agentic workflow
@@ -677,7 +683,7 @@ func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLO
       pull-requests: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Apply safe outputs from referenced run
@@ -760,7 +766,7 @@ func buildMaintenanceCompileWorkflowsJob(ctx context.Context, opts buildMaintena
       issues: write
     steps:
       - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + opts.actionPin("actions/checkout") + `
         with:
           persist-credentials: false
 
@@ -800,7 +806,7 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
       contents: read
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
 	b.WriteString(`      - name: Setup Node.js
         uses: ` + getCachedActionPinFromResolver("actions/setup-node", opts.resolver) + `
         with:
@@ -831,7 +837,7 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
 
       - name: Upload secret validation report
         if: always()
-        uses: ` + getActionPin("actions/upload-artifact") + `
+        uses: ` + opts.actionPin("actions/upload-artifact") + `
         with:
           name: secret-validation-report
           path: secret-validation-report.md

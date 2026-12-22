@@ -36,10 +36,10 @@ const activityReportBodyScript = `            const body = [
 `
 
 // activityReportSaveCacheStep returns the step that saves the activity report logs cache.
-func activityReportSaveCacheStep() string {
+func activityReportSaveCacheStep(resolver SHAResolver) string {
 	return `      - name: Save activity report logs cache
         if: ${{ always() }}
-        uses: ` + getActionPin("actions/cache/save") + `
+        uses: ` + getCachedActionPinFromResolver("actions/cache/save", resolver) + `
         with:
           path: ./.cache/gh-aw/activity-report-logs
           key: ${{ steps.activity_report_logs_cache.outputs.cache-primary-key }}

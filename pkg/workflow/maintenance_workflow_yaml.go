@@ -6,13 +6,23 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
 var maintenanceWorkflowYAMLLog = logger.New("workflow:maintenance_workflow_yaml")
 
-// buildMaintenanceWorkflowYAMLOptions configures the maintenance workflow YAML builder.
+func (opts buildMaintenanceWorkflowYAMLOptions) actionPin(repo string) string {
+	if opts.ghes {
+		if ref, ok := actionpins.ResolveGHESActionPin(repo); ok {
+			return ref
+		}
+	}
+	return getCachedActionPinFromResolver(repo, opts.resolver)
+}
+
 type buildMaintenanceWorkflowYAMLOptions struct {
+	ghes                bool
 	cronSchedule        string
 	scheduleDesc        string
 	minExpiresDays      int

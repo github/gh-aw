@@ -20,7 +20,7 @@ func buildMaintenanceWorkQueueCompactionJobs(ctx context.Context, opts buildMain
       issues: write
     steps:
 `)
-	writeConditionalActionsCheckoutStep(&b, opts.actionMode, []string{"actions"})
+	writeConditionalActionsCheckoutStep(&b, opts.actionMode, []string{"actions"}, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	var env []string
 	if opts.workQueuePolicy != "" {

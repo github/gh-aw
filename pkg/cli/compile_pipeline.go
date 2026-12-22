@@ -55,6 +55,7 @@ func compileSpecificFiles(
 	}
 
 	stage := compilePipelineStage{compiler: compiler, config: config, stats: stats, results: validationResults}
+	defer compiler.FinishWorkerBatch()
 	if err := stage.compile(ctx, config.MarkdownFiles, true); err != nil {
 		return stage.workflows, err
 	}
@@ -140,6 +141,7 @@ func compileAllFilesInDirectory(
 	}
 
 	stage := compilePipelineStage{compiler: compiler, config: config, stats: stats, results: validationResults}
+	defer compiler.FinishWorkerBatch()
 	if err := stage.compile(ctx, mdFiles, false); err != nil {
 		return stage.workflows, err
 	}
