@@ -621,7 +621,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile: "/path/to/agent.md",
-			Steps:     "steps:\n  - uses: actions/checkout@v4\n",
+			Steps:     testSteps(t, "steps:\n  - uses: actions/checkout@v4\n"),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)

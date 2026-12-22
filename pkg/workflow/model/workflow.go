@@ -175,11 +175,11 @@ type Workflow struct {
 	Env                     WorkflowEnv
 	If                      string
 	TimeoutMinutes          string
-	Steps                   string
-	PreSteps                string                         // authored/imported steps to run at the very start of the agent job, before checkout
-	PreAgentSteps           string                         // steps to run immediately before the agent execution step
+	Steps                   StepList
+	PreSteps                StepList                       // authored/imported steps to run at the very start of the agent job, before checkout
+	PreAgentSteps           StepList                       // steps to run immediately before the agent execution step
 	EnginePrerequisites     map[string]EnginePrerequisites `json:"-" yaml:"-"` // definition-local runtimes and pinned pre-agent-steps
-	PostSteps               string                         // steps to run after AI execution
+	PostSteps               StepList                       // steps to run after AI execution
 	RunsOn                  string
 	AgentImageRunner        string                 // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
 	RunsOnSlim              string                 // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
@@ -191,6 +191,7 @@ type Workflow struct {
 	SubAgents               []parser.InlineSubAgent
 	Model                   string            // Top-level LLM model override (from frontmatter model: field or imports)
 	Engine                  *EngineConfig     // Extended engine configuration
+	SandboxedInstallSection string            `json:"-" yaml:"-"` // Emit the private AWF install before this section.
 	SandboxedAgentStepCount int               `json:"-" yaml:"-"` // Number of already numbered steps in the parsed agent sections.
 	EngineDefinitions       EngineDefinitions `json:"-" yaml:"-"`
 	WebFetchFallback        bool              `json:"-" yaml:"-"` // Resolved engine preference for MCP detection and manifest generation
@@ -245,11 +246,14 @@ func (d *Workflow) AgentJobSteps() ([]aw.ExecutionStep, error) {
 	return d.agentJobSteps(true)
 }
 
+// StepList is a read-only merged section. A nil slice means the section was absent.
+type StepList []map[string]any
+
 type AgentStepSection struct {
-	Path string
-	YAML string
-	key  string
-	raw  any
+	Path  string
+	Steps StepList
+	key   string
+	raw   any
 }
 
 // AgentStepSections preserves declared sections, including empty hooks. Use
@@ -262,12 +266,15 @@ func (d *Workflow) AgentStepSections() []AgentStepSection {
 			sections = append(sections, AgentStepSection{Path: "jobs.agent." + key, key: key, raw: list})
 		}
 	}
-	for _, section := range []struct{ key, text string }{
+	for _, section := range []struct {
+		key   string
+		steps StepList
+	}{
 		{"pre-steps", d.PreSteps}, {"steps", d.Steps}, {"pre-agent-steps", d.PreAgentSteps},
 		{"post-steps", d.PostSteps},
 	} {
-		if section.text != "" {
-			sections = append(sections, AgentStepSection{Path: section.key, key: section.key, YAML: section.text})
+		if section.steps != nil {
+			sections = append(sections, AgentStepSection{Path: section.key, key: section.key, Steps: section.steps})
 		}
 	}
 	return sections
@@ -285,13 +292,13 @@ func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
 			continue
 		}
 		list := section.raw
-		if section.YAML != "" {
-			if err := yaml.Unmarshal([]byte(section.YAML), &list); err != nil {
-				return nil, fmt.Errorf("reading %s: %w", section.key, err)
+		if section.Steps != nil {
+			for i, fields := range section.Steps {
+				if err := appendExecutionStep(&steps, section.Path, section.key, i, fields); err != nil {
+					return nil, err
+				}
 			}
-			if wrapped, ok := list.(map[string]any); ok {
-				list = wrapped[section.key]
-			}
+			continue
 		}
 		if err := appendExecutionSteps(&steps, section.Path, section.key, list); err != nil {
 			return nil, err
@@ -306,16 +313,23 @@ func appendExecutionSteps(steps *[]aw.ExecutionStep, path, section string, raw a
 		return fmt.Errorf("%s must be a step list, got %T", path, raw)
 	}
 	for i, item := range list {
-		stepPath := fmt.Sprintf("%s[%d]", path, i)
 		fields, ok := item.(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s must be a step mapping, got %T", stepPath, item)
+			return fmt.Errorf("%s must be a step mapping, got %T", fmt.Sprintf("%s[%d]", path, i), item)
 		}
-		*steps = append(*steps, aw.ExecutionStep{Path: stepPath, Section: section, Fields: fields, Post: section == "post-steps"})
-		if group, exists := fields["parallel"]; exists {
-			if err := appendExecutionSteps(steps, stepPath+".parallel", section, group); err != nil {
-				return err
-			}
+		if err := appendExecutionStep(steps, path, section, i, fields); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func appendExecutionStep(steps *[]aw.ExecutionStep, path, section string, i int, fields map[string]any) error {
+	stepPath := fmt.Sprintf("%s[%d]", path, i)
+	*steps = append(*steps, aw.ExecutionStep{Path: stepPath, Section: section, Fields: fields, Post: section == "post-steps"})
+	if group, exists := fields["parallel"]; exists {
+		if err := appendExecutionSteps(steps, stepPath+".parallel", section, group); err != nil {
+			return err
 		}
 	}
 	return nil

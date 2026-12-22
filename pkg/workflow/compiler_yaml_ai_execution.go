@@ -394,7 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps string, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -526,7 +526,9 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	// overwritten by the restore step above in PR context.
 	// Running before MCP setup ensures pre-agent-steps can install/configure MCP
 	// dependencies that the gateway may reference when it starts.
-	writeStepsSection(yaml, preAgentSteps)
+	if err := writeAgentSection(yaml, data, "pre-agent-steps", preAgentSteps); err != nil {
+		return nil, err
+	}
 
 	var nvx agentStepSlots
 	if isNVXRuntime(data) {

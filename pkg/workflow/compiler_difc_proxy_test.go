@@ -84,7 +84,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 				Tools: NewTools(map[string]any{
 					"github": map[string]any{"toolsets": []string{"default"}},
 				}),
-				Steps: "steps:\n  - name: Fetch data\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch data\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: false,
 			desc:     "no guard policy (auto-lockdown only) should not trigger proxy",
@@ -110,7 +110,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"integrity-proxy": false,
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: false,
 			desc:     "integrity-proxy: false → proxy not triggered even when guard policy and GH_TOKEN present",
@@ -123,7 +123,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"min-integrity": "approved",
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: true,
 			desc:     "guard policy + custom steps with GH_TOKEN should trigger proxy by default (no feature flag needed)",
@@ -137,7 +137,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"integrity-proxy": true,
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch issues\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			},
 			expected: true,
 			desc:     "integrity-proxy: true explicitly set should trigger proxy",
@@ -157,7 +157,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"allowed-repos": []string{"owner/repo"},
 					},
 				}),
-				Steps: "steps:\n  - name: Fetch PRs\n    env:\n      GH_TOKEN: ${{ secrets.MY_TOKEN }}\n    run: gh pr list",
+				Steps: testSteps(t, "steps:\n  - name: Fetch PRs\n    env:\n      GH_TOKEN: ${{ secrets.MY_TOKEN }}\n    run: gh pr list"),
 			},
 			expected: true,
 			desc:     "allowed-repos + min-integrity + GH_TOKEN custom steps should trigger proxy by default",
@@ -166,7 +166,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var customSteps string
+			var customSteps stepList
 			if tt.data != nil {
 				customSteps = tt.data.Steps
 			}
@@ -196,14 +196,14 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "custom steps without GH_TOKEN",
 			data: &WorkflowData{
-				Steps: "steps:\n  - name: Build\n    run: make build\n",
+				Steps: testSteps(t, "steps:\n  - name: Build\n    run: make build\n"),
 			},
 			expected: false,
 		},
 		{
 			name: "custom steps with GH_TOKEN",
 			data: &WorkflowData{
-				Steps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list\n",
+				Steps: testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list\n"),
 			},
 			expected: true,
 		},
@@ -231,7 +231,7 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var customSteps string
+			var customSteps stepList
 			if tt.data != nil {
 				customSteps = tt.data.Steps
 			}
@@ -410,7 +410,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data, data.Steps)
@@ -437,7 +437,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 					"min-integrity": "approved",
 				},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
 		ensureDefaultMCPGatewayConfig(data)
@@ -481,7 +481,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			}),
-			Steps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps:   testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 			Sandbox: SandboxConfig{},
 		}
 		c.generateStopDIFCProxyStep(&yaml, data, data.Steps)
@@ -510,7 +510,7 @@ func TestDIFCProxyLogPaths(t *testing.T) {
 			Tools: NewTools(map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			}),
-			Steps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Steps: testSteps(t, "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list"),
 		}
 		paths := difcProxyLogPaths(data)
 		require.Len(t, paths, 2, "should return include path and exclusion path")
@@ -939,7 +939,8 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := injectProxyEnvIntoCustomSteps(tt.customSteps)
+			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true)
+			require.NoError(t, err)
 
 			if tt.customSteps == "" {
 				assert.Empty(t, result, "empty input should produce empty output: %s", tt.desc)

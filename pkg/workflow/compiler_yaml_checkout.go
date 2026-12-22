@@ -33,7 +33,7 @@ func (c *compilerInputs) generateOTLPTelemetrySteps(yaml *strings.Builder, data 
 	}
 }
 
-func (c *compilation) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, preSteps string, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
+func (c *compilation) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, preSteps stepList, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
 	c.generateOTLPTelemetrySteps(yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
@@ -43,7 +43,9 @@ func (c *compilation) generateInitialAndCheckoutSteps(yaml *strings.Builder, dat
 	// Step outputs are available as ${{ steps.<id>.outputs.<name> }} and can be
 	// referenced directly in checkout.token. Some compiler-injected setup steps may
 	// still be emitted earlier than these pre-steps.
-	c.generatePreStepsSection(yaml, preSteps, data)
+	if err := writeAgentSection(yaml, data, "pre-steps", preSteps); err != nil {
+		return nil, false, err
+	}
 
 	// Determine if we need to add a checkout step
 	needsCheckout := c.shouldAddCheckoutStep(data)

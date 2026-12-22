@@ -329,7 +329,9 @@ func (c *compilation) generatePostAgentCollectionAndUpload(order *StepOrderTrack
 	generateSafeOutputsCodeCoverageStagingUpload(yaml, data, c.getActionPin)
 
 	// Add post-steps (if any) after AI execution
-	c.generatePostSteps(yaml, data)
+	if err := writeAgentSection(yaml, data, "post-steps", data.PostSteps); err != nil {
+		return false, err
+	}
 	c.generateSandboxedRunStepActivityCollector(yaml, data)
 
 	// Write the metrics mirror before ARC/DinD copies files out of /tmp/gh-aw/.

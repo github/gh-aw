@@ -428,7 +428,7 @@ func TestCanRestoreAgentConfigFolders(t *testing.T) {
 		{name: "different repository subdirectory", data: &WorkflowData{
 			Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "example/other", Path: "other"}}},
 		}, want: true},
-		{name: "custom checkout", data: &WorkflowData{Steps: "      - uses: actions/checkout@v4\n"}},
+		{name: "custom checkout", data: &WorkflowData{Steps: testSteps(t, "      - uses: actions/checkout@v4\n")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -461,7 +461,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 			{name: "dynamic workflows disabled", data: &WorkflowData{Engine: &EngineConfig{DynamicWorkflows: &disabled}}},
 			{name: "PR checkout still restores without dynamic workflows", data: &WorkflowData{Permissions: tokenperms.NewContentsRead(), Engine: &EngineConfig{DynamicWorkflows: &disabled}}, want: true, afterPRCheckout: true},
 			{name: "other repository at root", data: &WorkflowData{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "example/other"}}}}},
-			{name: "custom checkout", data: &WorkflowData{Steps: "      - uses: actions/checkout@v4\n"}},
+			{name: "custom checkout", data: &WorkflowData{Steps: testSteps(t, "      - uses: actions/checkout@v4\n")}},
 		} {
 			t.Run(engineID+"/"+tt.name, func(t *testing.T) {
 				if tt.data.Engine == nil {

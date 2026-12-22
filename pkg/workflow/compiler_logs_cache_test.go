@@ -12,7 +12,7 @@ import (
 func TestEmitCustomStepsDoesNotRestoreSharedLogsCache(t *testing.T) {
 	data := &WorkflowData{
 		Triggers: TriggerSummary{YAML: "schedule: daily"},
-		Steps:    "steps:\n  - name: Download logs\n    run: gh aw logs",
+		Steps:    testSteps(t, "steps:\n  - name: Download logs\n    run: gh aw logs"),
 	}
 	var yaml strings.Builder
 

@@ -243,34 +243,15 @@ func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t 
 	assert.Equal(t, map[string]bool{"post-steps": true}, state.sections)
 }
 
-func TestInjectSandboxedRunAWFInstallUsesGeneratedYAMLLines(t *testing.T) {
-	data := &WorkflowData{
-		Steps: "steps:\n- run: echo hi\n",
-	}
-	state := sandboxedStepExpansion{sections: map[string]bool{"steps": true}}
-
+func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
+	data := &WorkflowData{PreSteps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "pre-steps"}
+	var out strings.Builder
+	require.NoError(t, writeAgentSection(&out, data, "pre-steps", data.PreSteps))
 	install, err := sandboxedRunAWFInstallStep(data)
 	require.NoError(t, err)
-	installYAML := make([]string, len(install))
-	for i, line := range install {
-		installYAML[i] = strings.TrimPrefix(line, "      ")
-	}
-
-	require.NoError(t, state.injectSandboxedRunAWFInstall(data))
-
-	var want, got map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(installYAML, "\n")+"\n"), &want))
-	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &got))
-	require.Len(t, want["steps"], 1)
-	require.Len(t, got["steps"], 2)
-	assert.Equal(t, want["steps"][0], got["steps"][0])
-	assert.Equal(t, "echo hi", got["steps"][1]["run"])
-}
-
-func TestInjectSandboxedRunAWFInstallFailsForUnemittedPrerequisiteSteps(t *testing.T) {
-	state := sandboxedStepExpansion{sections: map[string]bool{"pre-agent-steps": true}}
-	err := state.injectSandboxedRunAWFInstall(&WorkflowData{})
-	require.ErrorContains(t, err, "cannot inject private AWF install step into pre-agent-steps")
+	require.True(t, strings.HasPrefix(out.String(), strings.Join(install, "\n")+"\n"))
+	require.Contains(t, out.String(), "echo hi")
+	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)
 }
 
 func TestExpandSandboxedRunStepsAllowsSequentialStepsBesideParallelGroups(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/shelltext"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -799,13 +800,13 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			step := map[string]any{"run": `bash -c "${{ vars.VALUE }}"`}
 			switch field {
 			case "custom":
-				data.Steps = steps
+				data.Steps = testSteps(t, steps)
 			case "pre":
-				data.PreSteps = "pre-" + steps
+				data.PreSteps = testSteps(t, steps)
 			case "pre-agent":
-				data.PreAgentSteps = "pre-agent-" + steps
+				data.PreAgentSteps = testSteps(t, steps)
 			case "post":
-				data.PostSteps = "post-" + steps
+				data.PostSteps = testSteps(t, steps)
 			case "safe-outputs":
 				data.SafeOutputs = &SafeOutputsConfig{Steps: []any{step}}
 			case "detection":
@@ -852,7 +853,25 @@ func TestSanitizeRunStepExpressionsAllowsDataAndScriptArguments(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Tests for sanitizeCustomStepsYAML
+// Keep the YAML corpus at the test boundary, including malformed fuzz inputs.
+func sanitizeCustomStepsYAML(input string) (string, []string, error) {
+	var doc struct {
+		Steps stepList `yaml:"steps"`
+	}
+	if err := yaml.Unmarshal([]byte(input), &doc); err != nil {
+		return input, nil, nil
+	}
+	steps, warnings := sanitizeCustomSteps(doc.Steps)
+	if len(warnings) == 0 {
+		return input, nil, nil
+	}
+	text, err := renderStepSection("steps", steps)
+	if err != nil {
+		return input, nil, err
+	}
+	return text, warnings, nil
+}
+
 // ---------------------------------------------------------------------------
 
 func TestSanitizeCustomStepsYAML(t *testing.T) {

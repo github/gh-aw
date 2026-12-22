@@ -83,7 +83,7 @@ func TestFirstParseSharesValidatorActionCache(t *testing.T) {
 	data, err := c.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 	require.Same(t, cache, c.GetSharedActionCache())
-	require.Contains(t, data.Steps, "example/check@"+sha)
+	require.Contains(t, testSection(t, "steps", data.Steps), "example/check@"+sha)
 }
 
 func TestCompilerSharedActionCache(t *testing.T) {

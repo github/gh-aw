@@ -1,21 +1,17 @@
 package workflow
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-var compilerWorkflowHelpersLog = logger.New("workflow:compiler_workflow_helpers")
-
 // ContainsCheckout returns true if the given custom steps contain an actions/checkout step
-func ContainsCheckout(customSteps string) bool {
+func ContainsCheckout(customSteps stepList) bool {
 	_, found := findFirstCheckoutStepIndex(customSteps)
 	return found
 }
@@ -66,34 +62,22 @@ func checkoutCanSupplyGoMod(repository, ref string) bool {
 }
 
 // customCheckoutHasRootGoMod checks the first checkout, where runtime setup is inserted.
-func customCheckoutHasRootGoMod(checkoutSteps string) bool {
-	var wrapper struct {
-		Steps []struct {
-			Uses string `yaml:"uses"`
-			If   any    `yaml:"if"`
-			With struct {
-				Path           string `yaml:"path"`
-				Repository     string `yaml:"repository"`
-				Ref            string `yaml:"ref"`
-				SparseCheckout string `yaml:"sparse-checkout"`
-				ConeMode       string `yaml:"sparse-checkout-cone-mode"`
-			} `yaml:"with"`
-		} `yaml:"steps"`
+func customCheckoutHasRootGoMod(steps stepList) bool {
+	i, ok := findFirstCheckoutStepIndex(steps)
+	if !ok {
+		return false
 	}
-	if err := yaml.Unmarshal([]byte(checkoutSteps), &wrapper); err != nil || len(wrapper.Steps) == 0 {
-		if err := yaml.Unmarshal([]byte(checkoutSteps), &wrapper.Steps); err != nil {
-			return false
+	step := steps[i]
+	with, _ := step["with"].(map[string]any)
+	input := func(key string) string {
+		if with[key] == nil {
+			return ""
 		}
+		return fmt.Sprint(with[key])
 	}
-	for _, step := range wrapper.Steps {
-		if !isCheckoutActionReference(step.Uses) {
-			continue
-		}
-		return filepath.Clean(step.With.Path) == "." && step.If == nil &&
-			checkoutCanSupplyGoMod(step.With.Repository, step.With.Ref) &&
-			sparseCheckoutIncludesRootGoMod(step.With.SparseCheckout, step.With.ConeMode)
-	}
-	return false
+	return filepath.Clean(input("path")) == "." && step["if"] == nil &&
+		checkoutCanSupplyGoMod(input("repository"), input("ref")) &&
+		sparseCheckoutIncludesRootGoMod(input("sparse-checkout"), input("sparse-checkout-cone-mode"))
 }
 
 func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
@@ -139,94 +123,21 @@ func sparseCheckoutIncludesRootGoMod(patterns, coneMode string) bool {
 	return included
 }
 
-// findLastCheckoutStepIndex returns the zero-based index of the last
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-// It uses the same parsing strategy as findFirstCheckoutStepIndex.
-func findLastCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
-	}
-	lastIndex := -1
-	found := false
-
-	// Try the wrapped form first: "steps:\n  - ...\n"
-	var wrapper struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(customSteps), &wrapper); err == nil {
-		if len(wrapper.Steps) > 0 {
-			for i, step := range wrapper.Steps {
-				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
-					lastIndex = i
-					found = true
-				}
-			}
-			return lastIndex, found
-		}
-	}
-
-	// Fall back to the bare sequence form: "- uses: ...\n"
-	var steps []map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &steps); err != nil {
-		// Malformed YAML: we cannot safely determine a checkout step index.
-		return 0, false
-	}
-
+func findFirstCheckoutStepIndex(steps stepList) (int, bool) {
 	for i, step := range steps {
-		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
-			lastIndex = i
-			found = true
-		}
-	}
-	return lastIndex, found
-}
-
-// findFirstCheckoutStepIndex returns the zero-based index of the first
-// actions/checkout step in customSteps and true, or (0, false) if none is found.
-//
-// It accepts both the wrapped form (with a "steps:" key) and the bare sequence
-// form (a YAML list) that older call sites may produce.  If the YAML cannot be
-// parsed in either form the function returns (0, false): the caller should not
-// attempt checkout-step insertion when the step list is unparseable.
-func findFirstCheckoutStepIndex(customSteps string) (int, bool) {
-	if customSteps == "" {
-		return 0, false
-	}
-
-	// Try the wrapped form first: "steps:\n  - ...\n"
-	var wrapper struct {
-		Steps []map[string]any `yaml:"steps"`
-	}
-	if err := yaml.Unmarshal([]byte(customSteps), &wrapper); err == nil {
-		if len(wrapper.Steps) > 0 {
-			for i, step := range wrapper.Steps {
-				uses, ok := step["uses"].(string)
-				if ok && isCheckoutActionReference(uses) {
-					compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
-					return i, true
-				}
-			}
-			return 0, false
-		}
-	}
-
-	// Fall back to the bare sequence form: "- uses: ...\n"
-	var steps []map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &steps); err != nil {
-		// Malformed YAML: we cannot safely determine a checkout step index.
-		return 0, false
-	}
-
-	for i, step := range steps {
-		uses, ok := step["uses"].(string)
-		if ok && isCheckoutActionReference(uses) {
-			compilerWorkflowHelpersLog.Print("Detected actions/checkout in custom steps")
+		if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
 			return i, true
 		}
 	}
+	return 0, false
+}
 
+func findLastCheckoutStepIndex(steps stepList) (int, bool) {
+	for i := len(steps) - 1; i >= 0; i-- {
+		if uses, _ := steps[i]["uses"].(string); isCheckoutActionReference(uses) {
+			return i, true
+		}
+	}
 	return 0, false
 }
 

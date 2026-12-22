@@ -379,7 +379,9 @@ func TestAddCustomStepsAsIs(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.addCustomStepsAsIs(&yaml, tt.customSteps)
+			if err := compiler.writeCustomSteps(&yaml, testSteps(t, tt.customSteps), nil, nil, false, false); err != nil {
+				t.Fatal(err)
+			}
 			result := yaml.String()
 
 			for _, expected := range tt.expectInOutput {
@@ -527,7 +529,9 @@ func TestAddCustomStepsWithRuntimeInsertion(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
 
-			compiler.addCustomStepsWithRuntimeInsertion(&yaml, tt.customSteps, acceptInstallation(tt.runtimeSetupSteps), nil, tt.tools, tt.ensureArcNodePath)
+			if err := compiler.writeCustomSteps(&yaml, testSteps(t, tt.customSteps), acceptInstallation(tt.runtimeSetupSteps), nil, tt.ensureArcNodePath, false); err != nil {
+				t.Fatal(err)
+			}
 			result := yaml.String()
 
 			for _, expected := range tt.expectInOutput {
@@ -617,9 +621,9 @@ func TestGenerateMainJobSteps(t *testing.T) {
 				return &WorkflowData{
 					DisplayName: "Test Workflow",
 					Prompt:      PromptConfig{MarkdownContent: "Test prompt"},
-					Steps: `steps:
+					Steps: testSteps(t, `steps:
   - name: Custom Build
-    run: make build`,
+    run: make build`),
 					Engine: &EngineConfig{
 						ID: "copilot",
 					},
@@ -796,7 +800,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 		},
 		Runner:   runner.Config{Topology: runner.TopologyArcDind},
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		Steps:    customStepsWithCheckout,
+		Steps:    testSteps(t, customStepsWithCheckout),
 		Tools:    NewTools(nil),
 	}
 
@@ -842,7 +846,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 		},
 		Runner:   runner.Config{Topology: runner.TopologyArcDind},
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
-		Steps:    customStepsWithCheckout,
+		Steps:    testSteps(t, customStepsWithCheckout),
 		Tools:    NewTools(nil),
 	}
 
@@ -885,7 +889,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 		},
 		Runner:   runner.Config{Topology: runner.TopologyArcDind},
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
-		Steps:    customStepsWithCheckoutAndOwnedSetupNode,
+		Steps:    testSteps(t, customStepsWithCheckoutAndOwnedSetupNode),
 		Tools:    NewTools(nil),
 	}
 
@@ -915,7 +919,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 		Engine: &EngineConfig{
 			ID: "copilot",
 		},
-		Steps:    customStepsWithCheckout,
+		Steps:    testSteps(t, customStepsWithCheckout),
 		Tools:    NewTools(nil),
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 	}
@@ -976,7 +980,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 		},
 		Runner:   runner.Config{Topology: runner.TopologyArcDind},
 		Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
-		Steps:    customStepsWithCheckout,
+		Steps:    testSteps(t, customStepsWithCheckout),
 		Tools:    NewTools(nil),
 	}
 
@@ -1405,9 +1409,9 @@ func TestShouldAddCheckoutStepEdgeCases(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					DisplayName: "Test",
-					Steps: `steps:
+					Steps: testSteps(t, `steps:
   - name: Checkout
-    uses: actions/checkout@v4`,
+    uses: actions/checkout@v4`),
 				}
 			},
 			expectCheckout: false,
@@ -1537,9 +1541,9 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 				},
 			}},
 		},
-		Steps: `steps:
+		Steps: testSteps(t, `steps:
   - name: My Custom Step
-    run: echo "hello"`,
+    run: echo "hello"`),
 	}
 
 	var buf strings.Builder

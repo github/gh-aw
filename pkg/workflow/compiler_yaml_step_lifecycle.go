@@ -62,17 +62,42 @@ func (c *compilerInputs) executingWorkflowContext(data *WorkflowData) string {
 	return "github"
 }
 
-func (c *Compiler) generatePreSteps(yaml *strings.Builder, data *WorkflowData) {
-	c.generatePreStepsSection(yaml, data.PreSteps, data)
+func renderStepSection(name string, steps stepList) (string, error) {
+	if len(steps) == 0 {
+		return "", nil
+	}
+	out, err := yaml.Marshal(map[string]any{name: steps})
+	if err != nil {
+		return "", fmt.Errorf("writing %s: %w", name, err)
+	}
+	return unquoteUsesWithComments(string(out)), nil
 }
 
-func (c *compilerInputs) generatePreStepsSection(yaml *strings.Builder, preSteps string, data *WorkflowData) {
-	writeStepsSection(yaml, preSteps)
-	writeStepsSection(yaml, generatedPreSteps(data))
+func writeSandboxedInstall(out *strings.Builder, data *WorkflowData, name string) error {
+	if data.SandboxedInstallSection != name {
+		return nil
+	}
+	install, err := sandboxedRunAWFInstallStep(data)
+	if err != nil {
+		return err
+	}
+	agentSteps{install}.writeTo(out)
+	return nil
 }
 
-func (c *compilerInputs) generatePostSteps(yaml *strings.Builder, data *WorkflowData) {
-	writeStepsSection(yaml, data.PostSteps)
+func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
+	if err := writeSandboxedInstall(out, data, name); err != nil {
+		return err
+	}
+	text, err := renderStepSection(name, steps)
+	if err != nil {
+		return err
+	}
+	writeStepsSection(out, text)
+	if name == "pre-steps" {
+		writeStepsSection(out, generatedPreSteps(data))
+	}
+	return nil
 }
 
 // writeStepsSection writes a steps section (pre-steps, pre-agent-steps, or post-steps) to the YAML builder,

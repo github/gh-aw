@@ -54,9 +54,7 @@ func detectRuntimeRequirements(workflowData *WorkflowData, version string) []Run
 	requirements := make(map[string]*RuntimeRequirement) // map of runtime ID -> requirement
 
 	// Detect from custom steps
-	if workflowData.Steps != "" {
-		detectFromCustomSteps(workflowData.Steps, requirements, version)
-	}
+	detectFromCustomSteps(workflowData.Steps, requirements, version)
 
 	// Detect from MCP server configurations
 	if workflowData.Tools != nil {
@@ -203,23 +201,6 @@ func detectFromInlineEngineDriver(workflowData *WorkflowData, requirements map[s
 	runtime := findRuntimeByID(workflowData.Engine.InlineDriver.Runtime)
 	if runtime != nil {
 		updateRequiredRuntime(runtime, "", requirements)
-	}
-}
-
-// detectFromCustomSteps scans custom steps YAML for runtime commands
-func detectFromCustomSteps(customSteps string, requirements map[string]*RuntimeRequirement, version string) {
-	workflowLog.Print("Scanning custom steps for runtime commands")
-	lines := strings.SplitSeq(customSteps, "\n")
-	for line := range lines {
-		// Look for run: commands
-		if strings.Contains(line, "run:") {
-			// Extract the command part
-			parts := strings.SplitN(line, "run:", 2)
-			if len(parts) == 2 {
-				cmdLine := strings.TrimSpace(parts[1])
-				detectRuntimeFromCommand(cmdLine, requirements, version)
-			}
-		}
 	}
 }
 
@@ -438,4 +419,13 @@ func isCustomImageRunner(runsOn string) bool {
 
 	// Multi-line value (array or object form) — always treat as custom image runner.
 	return true
+}
+
+func detectFromCustomSteps(steps stepList, requirements map[string]*RuntimeRequirement, version string) {
+	for _, step := range steps {
+		// Historically only inline run commands participate in runtime detection.
+		if run, ok := step["run"].(string); ok && !strings.Contains(run, "\n") {
+			detectRuntimeFromCommand(run, requirements, version)
+		}
+	}
 }

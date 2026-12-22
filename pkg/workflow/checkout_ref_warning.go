@@ -8,7 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/checkoutpolicy"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/goccy/go-yaml"
 )
 
 var checkoutRefWarningLog = logger.New("workflow:checkout_ref_warning")
@@ -48,29 +47,12 @@ func hasCheckoutRefWarningHostSteps(data *WorkflowData) bool {
 	// Earlier hooks precede checkout; post-steps run after the agent.
 	for _, section := range data.AgentStepSections() {
 		if section.Path == "steps" || section.Path == "pre-agent-steps" {
-			if hasCheckoutRefWarningSteps(section.YAML, section.Path) {
+			if len(section.Steps) > 0 {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func hasCheckoutRefWarningSteps(sectionYAML, sectionName string) bool {
-	if strings.TrimSpace(sectionYAML) == "" {
-		return false
-	}
-	var section map[string]any
-	if err := yaml.Unmarshal([]byte(sectionYAML), &section); err != nil {
-		checkoutRefWarningLog.Printf("Failed to parse %s YAML, treating as present: %v", sectionName, err)
-		return true
-	}
-	value, ok := section[sectionName]
-	if !ok || value == nil {
-		return false
-	}
-	steps, ok := value.([]any)
-	return !ok || len(steps) > 0
 }
 
 func checkoutRefMayBeUntrusted(repository, ref string) bool {
