@@ -566,7 +566,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	artifactPaths = append(artifactPaths, constants.AwPromptsFile)
 
 	logFileFull := constants.AgentStdioLogPath
-	c.generateDurableArtifactRestore(yaml, data, agent.durablePlan)
+	result.storage.durableRestore = c.generateDurableArtifactRestore(yaml, data, agent.durablePlan)
 
 	// Clean credentials before executing the agentic engine.
 	// This removes git credentials from .git/config and, when known credential-leaking

@@ -2795,7 +2795,8 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			}
 			order := NewStepOrderTracker()
 			order.MarkAgentExecutionComplete()
-			content := strings.Join(compiler.appendFinalSafeOutputSteps(order, data, before, ""), "")
+			steps, _ := compiler.appendFinalSafeOutputSteps(order, data, before, "")
+			content := strings.Join(steps, "")
 			require.Equal(t, test.worker, order.secretRedactionAdded)
 			require.Empty(t, compiler.stepOrderTracker.steps)
 			require.NotContains(t, content, "/tmp/gh-aw/claims/*/delivery-receipt.json")
