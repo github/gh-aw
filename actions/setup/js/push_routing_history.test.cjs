@@ -180,6 +180,7 @@ function sessionFile(name, outcome, { number, generation, engine = "copilot" }) 
     receipt,
   ];
   if (outcome) events.unshift({ type: "routing.observation", data: outcome === "skip" ? { outcome, reason: "infrastructure" } : { outcome }, provenance: { component: "collector", phase: "conclusion" } });
+  if (outcome === "failure") events.push({ type: "eval.result", data: { id: "routing_environment", answer: "NO" }, provenance: { component: "eval", phase: "evals" } });
   const file = path.join(root, `${name}.jsonl`);
   fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
   return file;
@@ -474,7 +475,7 @@ describe("push_routing_history configuration", () => {
 describe("push_routing_history saves", () => {
   it.each([
     ["success", { quality: "NO" }, "Routing judge: quality NO (counted as a failure)."],
-    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
+    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing grade: environment YES (invocation_cap_exceeded, transport_wedge)."],
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
     const remote = bareRemote();
@@ -2289,6 +2290,31 @@ describe("routing history writer parity between full agent artifact and fallback
 
   const mainRequest = [...readJsonlFile(path.join(fixtures.runDir(fixtures.RUNS.routed.id), PROXY_LOGS, "token-usage.jsonl"), { strict: true })].find(record => !record.purpose && record.model === "gpt-5.6-luna").request_id;
 
+  it.each(["complete", "malformed errors", "outage"])("grades an exit-1 cutoff from the full session unless an outage takes precedence (%s)", async scenario => {
+    const outage = scenario === "outage";
+    const pair = "github-copilot/gpt-5.6-luna@max";
+    const { fullDir, fullSessionPath, fallbackEvents } = buildParitySessions({
+      receipt: ordinaryReceipt(9001, { pair }),
+      agentExecution: { categories: [], errorTypes: [], errorCodes: [], exitCode: 1 },
+      agentOutput: { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "driver_crash", collectorDriverExitCode: 1 },
+      sessionEvents: [
+        { type: "context.inference", data: { callId: "b", agentId: "main", purpose: "task", usage: { outputTokens: 16000 } } },
+        { type: "assistant.message", data: { apiCallId: "b", content: "" } },
+      ],
+      upstreamError: outage ? { event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, status: 503 } : undefined,
+    });
+    if (!outage) expect(sessionEvidence(fallbackEvents).observation).toEqual({ outcome: "skip", reason: "unknown_evidence" });
+    if (scenario === "malformed errors") fs.appendFileSync(path.join(fullDir, "agent-errors.jsonl"), "{invalid\n");
+    fs.mkdirSync(path.join(fullDir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(fullDir, "evals/evals.jsonl"), JSON.stringify({ id: "routing_environment", answer: "NO", runid: "9001", run_attempt: 1 }) + "\n");
+    const jobResults = JSON.stringify({ agent: { result: "failure" } });
+    writeUnifiedSession({ rootDir: fullDir, outputPath: fullSessionPath, jobResults, executionIdentity: { runId: "9001", runAttempt: 1 }, routingObservation: true });
+    const remote = bareRemote();
+    await save(remote, 1, null, { session: fullSessionPath });
+    const expected = outage ? { outcome: "skip", counted: false, note: "infrastructure" } : { outcome: "failure", counted: true, note: null, environment: "NO" };
+    expect(remoteRuns(remote)).toMatchObject([{ pair, unexplained: false, ...expected }]);
+  });
+
   it.each([
     {
       name: "report_incomplete with AWF-only HTTP 429",
@@ -2312,7 +2338,7 @@ describe("routing history writer parity between full agent artifact and fallback
       agentOutput: { items: [], errors: [] },
       sessionEvents: [{ type: "assistant.refusal", data: { reason: "content_filter", content: "Refused" } }],
       expectedObservation: { outcome: "failure" },
-      expectedLine: { outcome: "failure", counted: true, note: null },
+      expectedLine: { outcome: "failure", counted: false, note: "no_verdict" },
     },
     {
       name: "failed agent with agentic_engine_timeout in agent-errors.jsonl",
@@ -2408,7 +2434,7 @@ describe("routing history writer parity between full agent artifact and fallback
         agentResult: "failure",
         agentOutput: { items: [], errors: [] },
         sessionEvents: [{ type: "assistant.refusal", data: { reason: "content_filter", content: "Refused" } }],
-        expectedLine: { mode: "live", role: "test", outcome: "failure", counted: true, note: null },
+        expectedLine: { mode: "live", role: "test", outcome: "failure", counted: false, note: "no_verdict" },
       },
     ];
 
@@ -2837,6 +2863,7 @@ describe("routing history writer parity between full agent artifact and fallback
           { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: model, selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
           { type: "firewall.adaptive_routing", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
           { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
+          ...(outcome === "failure" ? [{ type: "eval.result", data: { id: "routing_environment", answer: "NO" }, provenance: { component: "eval", phase: "evals" } }] : []),
         ]
           .map(e => `${JSON.stringify(e)}\n`)
           .join("")
