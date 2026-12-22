@@ -462,9 +462,7 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		// Add steps section (only for non-reusable workflow jobs)
 		if job.steps.Len() > 0 {
 			b.WriteString("    steps:\n")
-			if err := job.steps.WriteYAML(b); err != nil {
-				panic(err)
-			} // strings.Builder never returns an error.
+			_ = job.steps.WriteYAML(b) // strings.Builder writes cannot fail.
 		}
 	}
 

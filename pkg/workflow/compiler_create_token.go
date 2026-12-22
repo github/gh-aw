@@ -30,7 +30,7 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 		federatedRefs = append(federatedRefs, ref)
 	}
 	for _, job := range jm.ordered {
-		err := job.steps.BindTokens(job.Name, federatedRefs, func() error {
+		if job.steps.HasFederatedMint(federatedRefs) {
 			if err := validateFederatedAppTokenMint(job, data); err != nil {
 				return err
 			}
@@ -41,16 +41,15 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins 
 				job.Permissions = data.Permissions.Clone()
 			}
 			job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-			return nil
-		}, func() {
-			if shouldGrantCreateTokenOIDC(job, data) {
-				if level, exists := job.Permissions.Get(PermissionIdToken); !exists || level != PermissionWrite {
-					job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-				}
-			}
-		})
+		}
+		hasMint, err := job.steps.BindTokens(job.Name)
 		if err != nil {
 			return err
+		}
+		if hasMint && shouldGrantCreateTokenOIDC(job, data) {
+			if level, exists := job.Permissions.Get(PermissionIdToken); !exists || level != PermissionWrite {
+				job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
+			}
 		}
 	}
 	return nil

@@ -111,36 +111,37 @@ func (job *List) IndexMints() error {
 func (job *List) AddTokenFields(fields ...TokenField) {
 	job.tokenFields = append(job.tokenFields, fields...)
 }
-func (job *List) BindTokens(name string, federatedRefs []string, grantFederated func() error, grantDefault func()) error {
+
+func (job *List) HasFederatedMint(refs []string) bool {
+	return slices.ContainsFunc(job.tokenMints, func(mint tokenMint) bool {
+		return mint.federatedRef != "" && slices.Contains(refs, mint.federatedRef)
+	})
+}
+
+func (job *List) BindTokens(name string) (bool, error) {
 	first := TokenPosition{Fragment: len(job.fragments)}
 	for _, mint := range job.tokenMints {
-		if mint.federatedRef != "" && slices.Contains(federatedRefs, mint.federatedRef) {
-			if err := grantFederated(); err != nil {
-				return err
-			}
-		}
 		if mint.reserved && mint.before(first) {
 			first = mint.TokenPosition
 		}
 	}
 	if first.Fragment == len(job.fragments) {
-		return nil
+		return false, nil
 	}
-	grantDefault()
 	// Fill from the end so earlier offsets remain valid.
 	for _, field := range slices.Backward(job.tokenFields) {
 		if !first.before(field.TokenPosition) {
 			continue
 		}
 		if field.Fragment < 0 || field.Fragment >= len(job.fragments) {
-			return fmt.Errorf("compiler bug: job %q has %d fragments, missing token fragment %d at offset %d; please report this issue", name, len(job.fragments), field.Fragment, field.Offset)
+			return false, fmt.Errorf("compiler bug: job %q has %d fragments, missing token fragment %d at offset %d; please report this issue", name, len(job.fragments), field.Fragment, field.Offset)
 		}
 		block := job.fragments[field.Fragment]
 		if field.Offset < 0 || field.Offset > len(block) || !strings.HasPrefix(block[field.Offset:], field.Fallback) {
-			return fmt.Errorf("compiler bug: job %q expected default token field %q in fragment %d at offset %d; please report this issue", name, field.Fallback, field.Fragment, field.Offset)
+			return false, fmt.Errorf("compiler bug: job %q expected default token field %q in fragment %d at offset %d; please report this issue", name, field.Fallback, field.Fragment, field.Offset)
 		}
 		job.fragments[field.Fragment] = block[:field.Offset] + field.Minted + block[field.Offset+len(field.Fallback):]
 	}
 	job.tokenFields = nil
-	return nil
+	return true, nil
 }
