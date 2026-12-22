@@ -119,7 +119,7 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 	needsDiscussions := workflowData.SafeOutputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(diagnosticSink(c.report.Sink), repo.name, repo.host, c.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.sink(), repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
@@ -145,7 +145,7 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 
 	// Check if issues are enabled when create-issue is configured
 	if workflowData.SafeOutputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(diagnosticSink(c.report.Sink), repo.name, repo.host, c.verbose)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(c.sink(), repo.name, repo.host, c.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
@@ -307,7 +307,7 @@ func getRepositoryFeaturesOnHost(sink diagnosticSink, repo, host string, verbose
 func (sink diagnosticSink) reportRepositoryFeatures(key, repo string, features RepositoryFeatures, verbose bool) {
 	if out, ok := sink.Writer.(*deferredWorkflowOutput); ok {
 		out.enqueue(func(parent *Compiler) {
-			parent.reportRepositoryFeatures(key, repo, features, verbose)
+			parent.sink().reportRepositoryFeatures(key, repo, features, verbose)
 		})
 		return
 	}

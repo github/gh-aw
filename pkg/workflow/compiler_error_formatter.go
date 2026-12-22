@@ -60,6 +60,8 @@ func formatCompilerMessage(path, kind, message string) string {
 
 type diagnosticSink diagnostics.Sink
 
+func (c *compilerInputs) sink() diagnosticSink { return diagnosticSink(c.report.Sink) }
+
 func (s diagnosticSink) emitDiagnostic(line string)      { diagnostics.Sink(s).Notice(line) }
 func (c *compilerInputs) emitDiagnostic(line string)     { c.report.Notice(line) }
 func (c *compilerInputs) emitCountedWarning(line string) { c.report.Warning(line) }

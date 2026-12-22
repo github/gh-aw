@@ -99,7 +99,7 @@ func (c *compilation) validatePermissions(workflowData *WorkflowData, markdownPa
 	}
 
 	// Warn when github-app.permissions is set in contexts that don't support it
-	warnGitHubAppPermissionsUnsupportedContexts(diagnosticSink(c.report.Sink), workflowData)
+	warnGitHubAppPermissionsUnsupportedContexts(c.sink(), workflowData)
 
 	// Validate workflow_run triggers have branch restrictions
 	workflowLog.Printf("Validating workflow_run triggers for branch restrictions")

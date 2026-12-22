@@ -244,7 +244,7 @@ func (c *compilation) getActionPin(repo string) string {
 }
 
 func (c *compilerInputs) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
-	services := actionPinServices{diagnosticSink: diagnosticSink(c.report.Sink), actionReferences: refs, containers: c.repositoryPins.containers}
+	services := actionPinServices{diagnosticSink: c.sink(), actionReferences: refs, containers: c.repositoryPins.containers}
 	services.validateAWF = !c.skipValidation
 	services.useSamples = c.useSamples
 	services.trial = c.effectiveTrial()
@@ -269,11 +269,11 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 }
 
 func (c *compilerInputs) pinWarningServices() actionPinServices {
-	services := actionPinServices{diagnosticSink: diagnosticSink(c.report.Sink)}
+	services := actionPinServices{diagnosticSink: c.sink()}
 	if c.worker != nil {
 		services.warnings = c.report.ActionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
-	} else if sink := diagnosticSink(c.report.Sink); sink.Writer != nil {
+	} else if sink := c.sink(); sink.Writer != nil {
 		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services

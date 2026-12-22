@@ -194,6 +194,9 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			require.Same(t, worker.worker, worker.report.Destination())
 			require.NotNil(t, worker.report.Defer)
 			require.Equal(t, diagnostics.NewBatch(), worker.report.Batch)
+			require.NotEqual(t, reflect.ValueOf(parent.report.FeatureUsage).Pointer(), reflect.ValueOf(worker.report.FeatureUsage).Pointer())
+			require.NotNil(t, worker.report.ActionPinWarnings)
+			require.NotNil(t, worker.report.PermissionWarningShown)
 			require.NotEqual(t, reflect.ValueOf(parent.report.ActionPinWarnings).Pointer(), reflect.ValueOf(worker.report.ActionPinWarnings).Pointer())
 			require.NotEqual(t, reflect.ValueOf(parent.report.PermissionWarningShown).Pointer(), reflect.ValueOf(worker.report.PermissionWarningShown).Pointer())
 		case "ctx":
@@ -254,7 +257,7 @@ func TestCompilerRemoteImportCancellation(t *testing.T) {
 	c.SetContext(ctx)
 	cancel()
 	const spec = "owner/repo/shared.md@main"
-	err := scanImportedMarkdownFiles(diagnosticSink(c.report.Sink), []string{spec}, c.gitRoot, c.getSharedImportCache())
+	err := scanImportedMarkdownFiles(c.sink(), []string{spec}, c.gitRoot, c.getSharedImportCache())
 	require.ErrorIs(t, err, context.Canceled)
 
 	source := filepath.Join(c.gitRoot, "remote.md")

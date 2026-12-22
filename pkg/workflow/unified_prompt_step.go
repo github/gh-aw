@@ -81,7 +81,7 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 	cliProxy := isGitHubCLIModeEnabled(data)
 	safeOutputsEnabled := HasSafeOutputsEnabled(data.SafeOutputs)
 	if safeOutputsEnabled || data.EffectiveTools().Memory.Comment != nil || data.EffectiveTools().Memory.Ledger.Enabled() {
-		sections = append(sections, buildSafeOutputsPromptSections(diagnosticSink(c.report.Sink), data.SafeOutputs, safeOutputsPromptOptions{
+		sections = append(sections, buildSafeOutputsPromptSections(c.sink(), data.SafeOutputs, safeOutputsPromptOptions{
 			commentMemory: data.EffectiveTools().Memory.Comment,
 			ledger:        data.EffectiveTools().Memory.Ledger,
 			cliOnly: !engineSupportsMCPToolCalls(catalog, data) ||
@@ -99,7 +99,7 @@ func (c *compilerInputs) collectBoundPromptSections(catalog *EngineCatalog, data
 
 	githubEnabled := hasGitHubTool(data.Tools)
 	if githubEnabled {
-		if section := buildGitHubContextSection(diagnosticSink(c.report.Sink), data.Checkout.Entries, c.effectiveTrial()); section != nil {
+		if section := buildGitHubContextSection(c.sink(), data.Checkout.Entries, c.effectiveTrial()); section != nil {
 			unifiedPromptLog.Print("Adding GitHub context section")
 			sections = append(sections, *section)
 		}
