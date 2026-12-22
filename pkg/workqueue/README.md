@@ -12,7 +12,7 @@ For the full queue behavior and operator configuration, see the [work queue refe
 
 ## Layout and Commands
 
-The pure engine lives in the subpackage `protocol`; it imports nothing from this package and builds for WASM. `render.go` stays here and is also WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). Workflow runtime and client implementations live under `actions/setup/js/`.
+The pure engine lives in the subpackage `protocol`; it imports nothing from this package and builds for WASM. `render.go` stays here and is also WASM-visible; `branch.go`/`branch_git.go` hold the Git ledger store (CAS publish, checkpoint, claim-ref pruning). This package also contains Go runtime components, including the dispatcher and queue APIs. JavaScript runtime and client implementations live under `actions/setup/js/`.
 
 `OracleCommand` in `cli_oracle.go` provides the hidden `work-queue oracle` command for protocol comparison. It reads one JSON request from stdin and returns a JSON result or error.
 

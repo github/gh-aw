@@ -310,7 +310,10 @@ describe("git simulator memory isolation", () => {
     expect(source).toContain("overwrite: true");
     expect(source).toContain('memoryPhase === "push" && memorySourceJobResult !== "success"');
     const compiler = fs.readFileSync(path.join(process.cwd(), "../../../pkg/workflow/compiler_yaml_post_agent.go"), "utf8");
-    expect(compiler.indexOf("generateRepoMemoryArtifactUpload(yaml")).toBeLessThan(compiler.indexOf("c.generatePostSteps(yaml"));
+    const uploadIndex = compiler.indexOf("generateRepoMemoryArtifactUpload(yaml");
+    const postStepsIndex = compiler.indexOf('writeAgentSection(yaml, data, "post-steps"');
+    expect(uploadIndex).toBeGreaterThanOrEqual(0);
+    expect(postStepsIndex).toBeGreaterThan(uploadIndex);
   });
 
   it("restores a cold-start snapshot and prevents duplicate appends", () => {
