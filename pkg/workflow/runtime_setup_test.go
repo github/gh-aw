@@ -174,6 +174,15 @@ func TestDetectFromCustomSteps(t *testing.T) {
 			expected: []string{"node"},
 		},
 		{
+			name:        "quoted multiline command retains inline runtime inference",
+			customSteps: "steps:\n  - run: |\n      # setup\n      set -e; gh aw version\n",
+			expected:    []string{"gh-aw"},
+		},
+		{
+			name:        "literal block contents are not inline commands",
+			customSteps: "steps:\n  - run: |\n      echo setup\n      set -e; gh aw version\n",
+		},
+		{
 			name: "detects python from python command",
 			customSteps: `steps:
   - run: python test.py`,

@@ -77,15 +77,15 @@ func withSandboxedInstall(out *strings.Builder, data *WorkflowData, name string,
 	if data.SandboxedInstallSection != name {
 		return steps
 	}
-	if rewritten {
-		return append(stepList{sandboxedRunInstaller(data).ToMap()}, steps...)
+	if rewritten || sectionStepsChanged(data, name, steps) {
+		return append(stepList{agentStepFields(sandboxedRunInstaller(data))}, steps...)
 	}
 	agentSteps{sandboxedRunAWFInstallStep(data)}.writeTo(out)
 	return steps
 }
 
 func writeAgentSection(out *strings.Builder, data *WorkflowData, name string, steps stepList) error {
-	steps = withSandboxedInstall(out, data, name, steps, hasGeneratedCheckoutID(data, name, steps))
+	steps = withSandboxedInstall(out, data, name, steps, false)
 	text, err := renderStepSection(name, steps)
 	if err != nil {
 		return err

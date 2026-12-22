@@ -33,6 +33,17 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
 }
 
+func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {
+	const script = "echo one\necho two\n"
+	input := map[string]any{"run": script}
+	data := &WorkflowData{}
+	ctx := stepBuildContext(map[string]any{"steps": []any{input, input}}, data, &parser.ImportsResult{})
+	require.NoError(t, NewCompiler().processAndMergeSteps(ctx))
+	require.Equal(t, script, data.Steps[0]["run"])
+	require.Equal(t, "echo one\necho two", data.Steps[1]["run"])
+	require.Equal(t, script, input["run"])
+}
+
 func TestProcessAndMergeAgentSectionSource(t *testing.T) {
 	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
 		{Path: "empty.md", Frontmatter: map[string]any{"steps": []any{}}},

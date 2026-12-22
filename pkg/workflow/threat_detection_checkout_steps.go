@@ -12,10 +12,8 @@ func isAuthoredCheckout(step map[string]any) bool {
 	return strings.HasPrefix(strings.ToLower(uses), "actions/checkout@")
 }
 
-func hasGeneratedCheckoutID(data *WorkflowData, name string, steps stepList) bool {
-	if name != data.SandboxedInstallSection {
-		return false
-	}
+// Runtime deduplication and checkout ID assignment both used to reformat the installer.
+func sectionStepsChanged(data *WorkflowData, name string, steps stepList) bool {
 	for _, section := range data.AgentStepSections() {
 		if section.Path != name {
 			continue

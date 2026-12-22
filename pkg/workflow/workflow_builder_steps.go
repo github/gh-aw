@@ -50,15 +50,7 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	}
 	result := make(stepList, len(typed))
 	for i, step := range typed {
-		fields := step.ToMap()
-		if len(step.Env) > 0 {
-			env := make(map[string]any, len(step.Env))
-			for k, v := range step.Env {
-				env[k] = v
-			}
-			fields["env"] = env
-		}
-		result[i] = fields
+		result[i] = agentStepFields(step)
 	}
 	if name == "post-steps" {
 		rawSteps := make([]any, len(result))
@@ -70,6 +62,19 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 		}
 	}
 	return result, nil
+}
+
+// The readers and proxy share the decoded map shape, including nested env fields.
+func agentStepFields(step *WorkflowStep) map[string]any {
+	fields := step.ToMap()
+	if len(step.Env) > 0 {
+		env := make(map[string]any, len(step.Env))
+		for k, v := range step.Env {
+			env[k] = v
+		}
+		fields["env"] = env
+	}
+	return fields
 }
 
 // The main file's section used to lose its final line break before decoding.

@@ -253,6 +253,21 @@ func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)
 }
 
+func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
+	data := &WorkflowData{Steps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "steps"}
+	var out strings.Builder
+	require.NoError(t, NewCompiler().writeCustomSteps(&out, data.Steps, customStepLayout{data: data, proxy: true}))
+	var written stepList
+	require.NoError(t, yaml.Unmarshal([]byte(out.String()), &written))
+	require.Len(t, written, 2)
+	env := written[0]["env"].(map[string]any)
+	for _, key := range sandboxedRunStepHostStartupEnvVarNames {
+		require.Equal(t, "", env[key], key)
+	}
+	require.Contains(t, env, "GH_HOST")
+	require.Equal(t, stepList{{"run": "echo hi"}}, data.Steps)
+}
+
 func TestExpandSandboxedRunStepsAllowsSequentialStepsBesideParallelGroups(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- parallel:\n    - run: a\n    - run: b\n- run: c\n  background: false\n  network: {}\n"), &steps))

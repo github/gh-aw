@@ -373,7 +373,7 @@ func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, 
 		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	if layout.data != nil {
-		rewritten := layout.proxy || len(warnings) > 0 || hasGeneratedCheckoutID(layout.data, "steps", steps)
+		rewritten := layout.proxy || len(warnings) > 0
 		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
 	}
 	if layout.proxy {
