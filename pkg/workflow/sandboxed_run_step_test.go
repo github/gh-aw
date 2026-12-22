@@ -253,6 +253,24 @@ func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)
 }
 
+func TestSandboxedInstallerLayoutWithCustomizedRuntime(t *testing.T) {
+	data := &WorkflowData{SandboxedInstallSection: "steps", Steps: testSteps(t, `steps:
+  - uses: actions/setup-node@v4
+    with:
+      node-version: '16'
+  - run: node --version
+`)}
+	c := NewCompiler()
+	layout, steps, checkout, err := c.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(c.engineBinding, data, data.Steps, agentCheckouts{})
+	require.NoError(t, err)
+	require.Equal(t, data.Steps, steps)
+	var out, expected strings.Builder
+	require.NoError(t, c.emitCustomSteps(&out, steps, checkout, layout))
+	installed := append(stepList{agentStepFields(sandboxedRunInstaller(data))}, data.Steps...)
+	writeStepsSection(&expected, testSection(t, "steps", installed))
+	require.Equal(t, expected.String(), out.String())
+}
+
 func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	data := &WorkflowData{Steps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "steps"}
 	var out strings.Builder

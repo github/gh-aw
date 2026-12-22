@@ -25,13 +25,13 @@ import (
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
 func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBinding, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
-	runtimeSetupSteps, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
+	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(engines, data, customSteps, checkouts)
 	if err != nil {
 		return nil, false, "", err
 	}
 
 	compilerYamlLog.Printf("Custom steps contain checkout: %t (len(customSteps)=%d)", customStepsContainCheckout, len(effectiveCustomSteps))
-	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, runtimeSetupSteps)
+	c.emitRuntimeSetupPrelude(yaml, data, checkouts.defaultEmitted, customStepsContainCheckout, layout.runtimeSteps)
 
 	// Create /tmp/gh-aw/ base directory for all temporary files
 	// This must be created before custom steps so they can use the temp directory
@@ -75,7 +75,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
 	c.generateRepoMemoryStepsForAgent(yaml, data)
 
-	if err := c.emitCustomSteps(yaml, data, effectiveCustomSteps, customStepsContainCheckout, runtimeSetupSteps); err != nil {
+	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, "", err
 	}
 
@@ -87,7 +87,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(engines engineBindin
 	return effectiveCustomSteps, customStepsContainCheckout, driveAccess, c.generateAgentConnectorSteps(yaml, data)
 }
 
-func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (installation, stepList, bool, error) {
+func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, data *WorkflowData, customSteps stepList, checkouts agentCheckouts) (customStepLayout, stepList, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
 	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
@@ -96,10 +96,11 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	// This removes any runtime setup action steps (like actions/setup-go) from custom steps
 	// since we're adding them. It also preserves user-customized setup actions and
 	// filters those runtimes from requirements so we don't generate duplicates.
+	originalRequirements := len(runtimeRequirements)
 	customSteps, runtimeRequirements = deduplicateRuntimeSteps(customSteps, runtimeRequirements)
 
 	if err := c.validateCustomSetupUVCache(customSteps); err != nil {
-		return nil, nil, false, err
+		return customStepLayout{}, nil, false, err
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
@@ -120,7 +121,12 @@ func (c *compilation) prepareRuntimeSetupAndCheckoutInfo(engines engineBinding, 
 	runtimeSetupSteps := runtimeInstallation(runtimeRequirements, data, c.pinServicesFor(engines), "")
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
-	return runtimeSetupSteps, customSteps, customStepsContainCheckout, nil
+	layout := customStepLayout{
+		data: data, runtimeSteps: runtimeSetupSteps, arc: isArcDindTopology(data),
+		// Preserving a customized setup used to reserialize the installer even when no step was removed.
+		filteredRuntime: len(runtimeRequirements) != originalRequirements,
+	}
+	return layout, customSteps, customStepsContainCheckout, nil
 }
 
 func (c *compilerInputs) validateCustomSetupUVCache(customSteps stepList) error {
@@ -204,19 +210,17 @@ func (c *compilerInputs) emitRuntimeSetupSteps(yaml *strings.Builder, runtimeSet
 	}
 }
 
-func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowData, customSteps stepList, customStepsContainCheckout bool, runtimeSetupSteps installation) error {
+func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, customSteps stepList, customStepsContainCheckout bool, layout customStepLayout) error {
 	if len(customSteps) == 0 {
 		return nil
 	}
-	var postLast []GitHubActionStep
-	if restore := restoreAmbientFoldersSteps(data); len(restore) > 0 {
-		postLast = append(postLast, restore)
-	}
 	if !customStepsContainCheckout {
-		runtimeSetupSteps = nil
-		postLast = nil
+		layout.runtimeSteps = nil
+	} else if restore := restoreAmbientFoldersSteps(layout.data); len(restore) > 0 {
+		layout.postLast = append(layout.postLast, restore)
 	}
-	return c.writeCustomSteps(yaml, customSteps, customStepLayout{data: data, runtimeSteps: runtimeSetupSteps, postLast: postLast, arc: isArcDindTopology(data), proxy: hasDIFCProxyNeeded(data, customSteps)})
+	layout.proxy = hasDIFCProxyNeeded(layout.data, customSteps)
+	return c.writeCustomSteps(yaml, customSteps, layout)
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
@@ -359,10 +363,11 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 }
 
 type customStepLayout struct {
-	data         *WorkflowData
-	runtimeSteps installation
-	postLast     []GitHubActionStep
-	arc, proxy   bool
+	data            *WorkflowData
+	runtimeSteps    installation
+	postLast        []GitHubActionStep
+	arc, proxy      bool
+	filteredRuntime bool
 }
 
 // Split at checkout boundaries before encoding, so a multiline script cannot
@@ -373,7 +378,7 @@ func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, 
 		c.emitCountedWarning(console.FormatWarningMessage(warning))
 	}
 	if layout.data != nil {
-		rewritten := layout.proxy || len(warnings) > 0
+		rewritten := layout.filteredRuntime || layout.proxy || len(warnings) > 0
 		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
 	}
 	if layout.proxy {

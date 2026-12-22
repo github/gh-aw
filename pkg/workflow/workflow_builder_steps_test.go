@@ -44,6 +44,14 @@ func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {
 	require.Equal(t, script, input["run"])
 }
 
+func TestProcessAndMergeMainTerminalQuotedScript(t *testing.T) {
+	const script = "# setup\nnode --version\n"
+	data := &WorkflowData{}
+	ctx := stepBuildContext(map[string]any{"steps": []any{map[string]any{"run": script}}}, data, &parser.ImportsResult{})
+	require.NoError(t, NewCompiler().processAndMergeSteps(ctx))
+	require.Equal(t, script, data.Steps[0]["run"])
+}
+
 func TestProcessAndMergeAgentSectionSource(t *testing.T) {
 	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
 		{Path: "empty.md", Frontmatter: map[string]any{"steps": []any{}}},

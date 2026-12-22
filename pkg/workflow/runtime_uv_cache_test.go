@@ -132,9 +132,9 @@ func TestPrepareRuntimeSetupAndCheckoutInfo_UVCacheValidationWithoutUVCommand(t 
 	}
 	compiler := &Compiler{}
 
-	runtimeSteps, customSteps, _, err := compiler.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps, agentCheckouts{})
+	layout, customSteps, _, err := compiler.standaloneSteps().prepareRuntimeSetupAndCheckoutInfo(compiler.engineBinding, data, data.Steps, agentCheckouts{})
 	require.NoError(t, err)
-	assert.Empty(t, runtimeSteps)
+	assert.Empty(t, layout.runtimeSteps)
 	assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 	assert.Contains(t, testSection(t, "steps", customSteps), "0.8.0")
 }
