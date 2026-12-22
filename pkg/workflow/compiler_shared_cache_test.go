@@ -181,6 +181,22 @@ Update the report.
 	}
 }
 
+func TestMaintenanceCacheMissUsesBundledCommit(t *testing.T) {
+	dir := t.TempDir()
+	cache := actioncache.NewActionCache(dir)
+	cache.FreezePinView()
+	defer cache.UnfreezePinView()
+	// An authored step added the bundled version after compilation started.
+	cache.Set("actions/checkout", latestActionVersionForRepo(t, "actions/checkout"), strings.Repeat("b", 40))
+	require.NoError(t, GenerateAutoUpdateWorkflow(GenerateAutoUpdateWorkflowOptions{
+		WorkflowDir: dir, Enabled: true, ActionMode: ActionModeDev,
+		Resolver: actioncache.NewOfflineActionResolver(cache),
+	}))
+	content, err := os.ReadFile(filepath.Join(dir, AutoUpdateWorkflowFileName))
+	require.NoError(t, err)
+	require.Contains(t, string(content), getActionPin("actions/checkout"))
+}
+
 func TestMaintenanceGeneratedActionVersions(t *testing.T) {
 	dir := t.TempDir()
 	cache := actioncache.NewActionCache(dir)

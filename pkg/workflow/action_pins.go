@@ -365,8 +365,8 @@ func pinnedUsesRepoAndSourceVersion(reference string) (string, string) {
 	return repo, version
 }
 
-// Standalone generators reject malformed cached commits rather than silently
-// falling back. Never ask GitHub to resolve a bundled branch such as main.
+// File generators wrap the resolver to report invalid pins before writing.
+// On a snapshot miss use the bundle, not a live lookup of a tag or branch.
 func getCachedActionPinFromResolver(repo string, resolver SHAResolver) string {
 	validator, _ := resolver.(*maintenanceActionPinValidator)
 	if validator != nil {
