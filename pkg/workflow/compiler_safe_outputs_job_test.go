@@ -20,7 +20,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/github/gh-aw/pkg/workflow/jobsteps"
-
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
