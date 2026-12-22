@@ -19,7 +19,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "serialized secrets",
 			validate: func(c *Compiler) error {
-				return c.validateSecretsSerializationExpressions(&WorkflowData{
+				return c.standaloneSteps().validateSecretsSerializationExpressions(&WorkflowData{
 					Prompt:         PromptConfig{MarkdownContent: "${{ toJSON(secrets) }}"},
 					WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true},
 				})

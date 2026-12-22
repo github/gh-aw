@@ -45,7 +45,7 @@ import (
 var npmValidationLog = logger.New("workflow:npm_validation")
 
 // validateNpxPackages validates that npx packages are available on npm registry
-func (c *compilerInputs) validateNpxPackages(workflowData *WorkflowData) error {
+func (c *compilation) validateNpxPackages(workflowData *WorkflowData) error {
 	packages := extractNpxPackages(workflowData)
 	if len(packages) == 0 {
 		npmValidationLog.Print("No npx packages to validate")
@@ -97,8 +97,8 @@ func (c *compilerInputs) validateNpxPackages(workflowData *WorkflowData) error {
 			errors = append(errors, fmt.Sprintf("npx package '%s' not found on npm registry: %s", pkg, strings.TrimSpace(string(output))))
 		} else {
 			npmValidationLog.Printf("Package validated successfully: %s", pkg)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatSuccessMessage("npm package validated: " + pkg))
+			if c.settings.verbose {
+				c.settings.emitDiagnostic(console.FormatSuccessMessage("npm package validated: " + pkg))
 			}
 		}
 	}

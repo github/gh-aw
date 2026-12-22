@@ -102,7 +102,7 @@ func TestRuntimeCheckoutRootCredentials(t *testing.T) {
 					Checkout:    checkout.Resolved{Entries: configs},
 					SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
 				}
-				steps := c.generateGitConfigurationStepsForData(data)
+				steps := c.standaloneSteps().generateGitConfigurationStepsForData(data)
 				if job == "safe outputs" {
 					steps = c.standaloneSteps().buildSharedPRCheckoutSteps(data)
 				}

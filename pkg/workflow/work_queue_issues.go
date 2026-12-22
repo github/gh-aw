@@ -39,7 +39,7 @@ func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job strin
 }
 
 // workQueueProjectorToken is the credential a job's queue step projects Issues with.
-func (c *compilerInputs) workQueueProjectorToken(data *WorkflowData, job string) string {
+func (c *compilation) workQueueProjectorToken(data *WorkflowData, job string) string {
 	if usesTokenBrokerSafeOutputs(data) {
 		if job == "activation" {
 			return "${{ steps.work-queue-activation-broker-token.outputs.token }}"

@@ -28,10 +28,10 @@ esac`)
 	var workers sync.WaitGroup
 	for _, owner := range []string{"person", "unknown"} {
 		for range 8 {
-			c := &Compiler{compilerInputs: compilerInputs{resolver: resolver{compilerServices: compilerServices{ownerTypeCache: cache}, repositorySlug: owner + "/repo"}}}
+			c := &Compiler{resolver: resolver{operation: operation{compilerServices: compilerServices{ownerTypeCache: cache}, repositorySlug: owner + "/repo"}}}
 			workers.Go(func() {
 				<-start
-				if got := c.repositoryOwnerIsIndividualUser(); got != (owner == "person") {
+				if got := c.standaloneSteps().repositoryOwnerIsIndividualUser(); got != (owner == "person") {
 					t.Errorf("individual user for %s = %v", owner, got)
 				}
 			})
@@ -88,7 +88,7 @@ func TestRepositoryOwnerIsIndividualUser_CacheHit(t *testing.T) {
 			// "User" case — the test would then fail on that case.
 			c.ownerTypeCache.entries["myowner"] = tt.cachedType
 
-			got := c.repositoryOwnerIsIndividualUser()
+			got := c.standaloneSteps().repositoryOwnerIsIndividualUser()
 			if got != tt.expectedResult {
 				t.Errorf("repositoryOwnerIsIndividualUser() = %v, want %v (cached owner type %q)",
 					got, tt.expectedResult, tt.cachedType)
@@ -117,7 +117,7 @@ func TestRepositoryOwnerIsIndividualUser_MalformedSlug(t *testing.T) {
 			c := NewCompiler()
 			c.SetRepositorySlug(tt.slug)
 
-			got := c.repositoryOwnerIsIndividualUser()
+			got := c.standaloneSteps().repositoryOwnerIsIndividualUser()
 			if got {
 				t.Errorf("repositoryOwnerIsIndividualUser() = true for malformed slug %q, want false", tt.slug)
 			}
@@ -140,7 +140,7 @@ echo User`)
 	c := NewCompiler()
 	for _, slug := range []string{"person/repo-a", "person/repo-b"} {
 		c.SetRepositorySlugIfUnlocked(slug)
-		if !c.repositoryOwnerIsIndividualUser() {
+		if !c.standaloneSteps().repositoryOwnerIsIndividualUser() {
 			t.Errorf("owner of %s did not resolve as an individual user", slug)
 		}
 	}

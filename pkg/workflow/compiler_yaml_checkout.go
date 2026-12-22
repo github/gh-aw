@@ -22,7 +22,7 @@ import (
 // The credentials check then fails fast when the enterprise default OTLP endpoint is
 // configured without the matching credentials secret; it is a no-op when the endpoint
 // variable is unset.
-func (c *compilerInputs) generateOTLPTelemetrySteps(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateOTLPTelemetrySteps(yaml *strings.Builder, data *WorkflowData) {
 	if isOTLPHeadersPresent(data) {
 		yaml.WriteString(generateOTLPHeadersMaskStep())
 	}
@@ -111,8 +111,8 @@ func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Buil
 
 	// Emit the default workspace checkout, applying any user-supplied overrides
 	defaultLines := checkoutMgr.GenerateDefaultCheckoutStep(
-		c.trialMode,
-		c.trialLogicalRepoSlug,
+		c.settings.trialMode,
+		c.settings.trialLogicalRepoSlug,
 		c.getActionPin,
 	)
 	jobsteps.WriteCheckout(yaml, defaultLines, origins)
@@ -120,7 +120,7 @@ func (c *compilation) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Buil
 	// Build the CLI and Docker image for the agentic-workflows MCP server in dev mode
 	// (after automatic checkout, before other steps). A queue agent job's CLI was
 	// already built from the gh-aw sources of its actions-folder checkout.
-	if c.GetActionMode().IsDev() {
+	if c.settings.GetActionMode().IsDev() {
 		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")
 			c.generateDevModeCLIBuildSteps(yaml)
@@ -191,7 +191,7 @@ func (c *compilation) generateImportCheckoutAndMergeSteps(yaml *strings.Builder,
 // generateRepositoryImportCheckouts generates checkout steps for repository imports
 // Each repository is checked out into a temporary folder at .github/aw/imports/<owner>-<repo>-<sanitized-ref>
 // relative to GITHUB_WORKSPACE. This allows the merge script to copy files from pre-checked-out folders instead of doing git operations
-func (c *compilerInputs) generateRepositoryImportCheckouts(yaml *strings.Builder, repositoryImports []string) {
+func (c *compilation) generateRepositoryImportCheckouts(yaml *strings.Builder, repositoryImports []string) {
 	for _, repoImport := range repositoryImports {
 		compilerYamlLog.Printf("Generating checkout step for repository import: %s", repoImport)
 
@@ -258,7 +258,7 @@ func parseRepositoryImportSpec(importSpec string) (owner, repo, ref string) {
 // Accepted format: owner/repo@ref or owner/repo (defaults to ref "main")
 // Specs with extra path segments are rejected by parseRepositoryImportSpec.
 // Only the .github/ folder is checked out via sparse-checkout.
-func (c *compilerInputs) generateLegacyAgentImportCheckout(yaml *strings.Builder, agentImportSpec string) {
+func (c *compilation) generateLegacyAgentImportCheckout(yaml *strings.Builder, agentImportSpec string) {
 	compilerYamlLog.Printf("Generating checkout step for legacy agent import: %s", agentImportSpec)
 
 	// Parse the import spec to extract owner, repo, and ref
@@ -297,7 +297,7 @@ func (c *compilerInputs) generateLegacyAgentImportCheckout(yaml *strings.Builder
 // 4. Build Docker image and tag it as localhost/gh-aw:dev
 //
 // The built image is used by the agentic-workflows MCP server configuration (see mcp_config_builtin.go)
-func (c *compilerInputs) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
+func (c *compilation) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
 	compilerYamlLog.Print("Generating dev mode CLI build steps")
 
 	// Step 1: Setup Go for building the CLI

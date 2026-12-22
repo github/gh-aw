@@ -178,11 +178,11 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning to
 // stderr and increments the compiler warning count.
-func (c *compilerInputs) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
-	effectiveStrict := c.workflowStrict(workflowData)
+func (c *compilation) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
+	effectiveStrict := c.settings.workflowStrict(workflowData)
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
-		c.effectiveStrictMode(),
+		c.settings.effectiveStrictMode(),
 		effectiveStrict,
 	)
 
@@ -216,6 +216,6 @@ func (c *compilerInputs) validateSecretsSerializationExpressions(workflowData *W
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 
-	c.emitCountedWarning(console.FormatWarningMessage(msg))
+	c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
 	return nil
 }

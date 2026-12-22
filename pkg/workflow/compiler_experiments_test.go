@@ -396,14 +396,14 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, importPath), []byte(
 		"## agent: `reader`\n---\nmodel: ${{ experiments.subagent_model }}\n---\nSummarize the file.\n"), 0600))
 	compiler := newJobBuilderCompiler()
-	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
+	compiler.settings.markdownPath = filepath.Join(workflows, "workflow.md")
 
 	for _, ordered := range []bool{true, false} {
 		data := &WorkflowData{Prompt: PromptConfig{InlinedImports: true, ImportPaths: []string{importPath}}}
 		if ordered {
 			data.Prompt.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 		}
-		chunks, mappings, err := compiler.processPromptImportEntries(compiler.markdownPath, data)
+		chunks, mappings, err := compiler.processPromptImportEntries(compiler.settings.markdownPath, data)
 		require.NoError(t, err)
 		prompt := strings.Join(chunks, "\n")
 		require.Contains(t, prompt, "model: __GH_AW_EXPERIMENTS_SUBAGENT_MODEL__")

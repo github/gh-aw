@@ -24,7 +24,7 @@ var safeOutputsRuntimeLog = logger.New("workflow:safe_outputs_runtime")
 //  1. safe-outputs.runs-on — explicit per-section override
 //  2. runs-on-slim   — top-level field for all framework jobs
 //  3. DefaultActivationJobRunnerImage — compiled-in default
-func (c *compilerInputs) formatFrameworkJobRunsOn(data *WorkflowData) string {
+func (c *compilation) formatFrameworkJobRunsOn(data *WorkflowData) string {
 	if data != nil && data.SafeOutputs != nil && data.SafeOutputs.RunsOn != "" {
 		snippet := normalizeRunsOnSnippet(data.SafeOutputs.RunsOn)
 		safeOutputsRuntimeLog.Printf("Framework job runs-on from safe-outputs: %s", snippet)

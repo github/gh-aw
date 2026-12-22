@@ -485,13 +485,13 @@ func TestActivationPermissionsCentralizedSlashCommandText(t *testing.T) {
 			},
 		},
 	}}
-	NewCompiler().addCentralizedCommandActivationPermissions(perms, ctx)
+	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(perms, ctx)
 	assert.Equal(t, PermissionWrite, perms[PermissionIssues])
 	assert.Equal(t, PermissionRead, perms[PermissionPullRequests])
 	assert.Equal(t, PermissionRead, perms[PermissionDiscussions])
 
 	readPerms := make(map[PermissionScope]PermissionLevel)
-	NewCompiler().addCentralizedCommandActivationPermissions(readPerms, ctx)
+	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(readPerms, ctx)
 	assert.Equal(t, PermissionRead, readPerms[PermissionIssues])
 	assert.Equal(t, PermissionRead, readPerms[PermissionPullRequests])
 	assert.Equal(t, PermissionRead, readPerms[PermissionDiscussions])
@@ -536,7 +536,7 @@ func TestActivationPermissionsCentralizedPullRequestComment(t *testing.T) {
 		},
 	}}
 
-	NewCompiler().addCentralizedCommandActivationPermissions(perms, ctx)
+	NewCompiler().standaloneSteps().addCentralizedCommandActivationPermissions(perms, ctx)
 
 	assert.Equal(t, PermissionRead, perms[PermissionPullRequests])
 	assert.NotContains(t, perms, PermissionIssues)

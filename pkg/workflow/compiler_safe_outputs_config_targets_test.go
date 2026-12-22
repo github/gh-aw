@@ -103,7 +103,7 @@ func TestEmptySafeOutputsConfig(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Should not add any steps when safe outputs is nil
 	assert.Empty(t, steps)
@@ -123,7 +123,7 @@ func TestHandlerConfigTargetRepo(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -168,7 +168,7 @@ func TestHandlerConfigClosePullRequestTargetRepo(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	for _, step := range steps {
 		if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
@@ -225,7 +225,7 @@ func TestHandlerConfigCreateCheckRunTarget(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	foundHandlerConfig := false
 	for _, step := range steps {
@@ -287,7 +287,7 @@ func TestHandlerConfigPatchSize(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			// Extract and validate JSON
 			for _, step := range steps {
@@ -351,7 +351,7 @@ func TestHandlerConfigPatchFiles(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			found := false
 			for _, step := range steps {
@@ -435,7 +435,7 @@ func TestHandlerConfigCreatePullRequestPatchLimitsOverrideGlobals(t *testing.T) 
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	found := false
 	for _, step := range steps {
@@ -484,7 +484,7 @@ func TestHandlerConfigPushToPullRequestBranchPatchSizeOverridesGlobal(t *testing
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	found := false
 	for _, step := range steps {

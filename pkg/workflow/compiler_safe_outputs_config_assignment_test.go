@@ -89,7 +89,7 @@ func TestAutoEnabledHandlers(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			require.NotEmpty(t, steps, "Steps should be generated")
 
@@ -183,7 +183,7 @@ func TestCreatePullRequestBaseBranch(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+			compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 			require.NotEmpty(t, steps, "Steps should be generated")
 
@@ -259,7 +259,7 @@ func TestCreatePullRequestFallbackLabels(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 	require.NotEmpty(t, steps, "Steps should be generated")
 	validated := false
 
@@ -321,7 +321,7 @@ func TestHandlerConfigAssignToUser(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -396,7 +396,7 @@ func TestHandlerConfigAssignToUserWithUnassignFirst(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -454,7 +454,7 @@ func TestHandlerConfigUnassignFromUser(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	// Extract and validate JSON
 	for _, step := range steps {
@@ -530,7 +530,7 @@ func TestHandlerConfigAssignToUserWithBlocked(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	for _, step := range steps {
 		if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {
@@ -582,7 +582,7 @@ func TestHandlerConfigUnassignFromUserWithBlocked(t *testing.T) {
 	}
 
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, workflowData)
 
 	for _, step := range steps {
 		if strings.Contains(step, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG") {

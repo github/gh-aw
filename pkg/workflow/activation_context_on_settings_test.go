@@ -41,12 +41,12 @@ func TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow(t *testing.T
 	baseline := map[string]any{"on": map[string]any{"workflow_dispatch": nil}}
 	data := &WorkflowData{Triggers: triggers.Summarize(baseline)}
 	data.Triggers.TriggerAccess.Roles = defaultRoles
-	require.False(t, compiler.needsRoleCheck(data), "dispatch-only workflow should not need a role check")
+	require.False(t, compiler.standaloneSteps().needsRoleCheck(data), "dispatch-only workflow should not need a role check")
 
 	for _, value := range []string{"base", "current"} {
 		frontmatter := map[string]any{"on": map[string]any{"workflow_dispatch": nil, "activation-context": value}}
 		data.Triggers = triggers.Summarize(frontmatter)
 		data.Triggers.TriggerAccess.Roles = defaultRoles
-		assert.False(t, compiler.needsRoleCheck(data), "activation-context: %s should not add a role check", value)
+		assert.False(t, compiler.standaloneSteps().needsRoleCheck(data), "activation-context: %s should not add a role check", value)
 	}
 }

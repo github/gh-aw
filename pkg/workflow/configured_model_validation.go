@@ -167,7 +167,7 @@ func (c *resolver) warnClaudeCopilotSettingsOverride(data *WorkflowData, markdow
 // counterpart of warnClaudeCopilotSettingsOverride. It runs once safe-outputs are parsed
 // and resolves the detection model as the detection job does, so an inherited copilot/
 // model selects Copilot inference for the detection engine too.
-func (c *compilerInputs) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnClaudeCopilotDetectionSettingsOverride(data *WorkflowData, markdownPath string) {
 	if data == nil || !IsDetectionJobEnabled(data.SafeOutputs) {
 		return
 	}
@@ -176,10 +176,10 @@ func (c *compilerInputs) warnClaudeCopilotDetectionSettingsOverride(data *Workfl
 		return
 	}
 	detectionData := &WorkflowData{Engine: td, Model: resolveThreatDetectionModel(data, td.ID, NewClaudeEngine())}
-	c.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
+	c.settings.warnClaudeCopilotSettingsArgs("safe-outputs.threat-detection.engine.args", detectionData, markdownPath)
 }
 
-func (c *resolver) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
+func (c *operation) warnClaudeCopilotSettingsArgs(field string, data *WorkflowData, markdownPath string) {
 	if data.Engine == nil || !claudeArgsHaveSettings(data.Engine.Args) || !claudeUsesCopilotInference(data) {
 		return
 	}

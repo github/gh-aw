@@ -17,8 +17,8 @@ import (
 )
 
 // Authored host code cannot be made read-only by staging safe outputs.
-func (c *compilerInputs) validateDryRunEffects(data *WorkflowData) error {
-	if !c.dryRun {
+func (c *compilation) validateDryRunEffects(data *WorkflowData) error {
+	if !c.settings.dryRun {
 		return nil
 	}
 	var unsupported []string
@@ -114,8 +114,8 @@ func dryRunBuiltinJobEffects(jobs map[string]any) []string {
 	return unsupported
 }
 
-func (c *compilerInputs) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData) {
-	if !c.dryRunEffects().DisableCustomJobs {
+func (c *compilation) disableDryRunCustomJobs(jobs *JobManager, data *WorkflowData) {
+	if !c.settings.dryRunEffects().DisableCustomJobs {
 		return
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'
@@ -140,7 +140,7 @@ func (c *compilerInputs) disableDryRunCustomJobs(jobs *JobManager, data *Workflo
 	}
 }
 
-func (c *compilerInputs) disableDryRunCustomJob(jobs *JobManager, name string, data *WorkflowData, outputs map[string]string) {
+func (c *compilation) disableDryRunCustomJob(jobs *JobManager, name string, data *WorkflowData, outputs map[string]string) {
 	job, exists := jobs.GetJob(name)
 	if !exists {
 		return
@@ -181,12 +181,12 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	}
 }
 
-func (c *compilerInputs) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
-	if err := c.runnerPolicyErr; err != nil {
+func (c *compilation) dryRunPlaceholderRunsOn(data *WorkflowData, job *Job) string {
+	if err := c.settings.runnerPolicyErr; err != nil {
 		compilerDevelopmentLog.Printf("Cannot resolve self-hosted runner requirement for dry-run placeholder: %v", err)
 	}
-	requireSelfHosted := c.requireSelfHosted
-	if config, err := c.loadRepoConfig(); err != nil {
+	requireSelfHosted := c.settings.requireSelfHosted
+	if config, err := c.settings.loadRepoConfig(); err != nil {
 		compilerDevelopmentLog.Printf("Cannot load repository configuration for dry-run placeholder runner selection: %v", err)
 	} else if config != nil {
 		requireSelfHosted = requireSelfHosted || config.RequireSelfHostedRunners
