@@ -1191,7 +1191,7 @@ describe("code scanning work queue regression", () => {
     expect(selected.written.get("/tmp/gh-aw/agent/alert-selection.json")).toMatchObject({
       claim_handle: assignment.claims[0].handle,
       ai_scan: true,
-      alerts: [{ number: 10, rule: { id: "ai-scan/cwe-79" }, location: { path: "pkg/x/c.go", start_line: 3 } }],
+      alerts: [{ number: 10, rule_id: "ai-scan/cwe-79", location: { path: "pkg/x/c.go", start_line: 3 } }],
       closed_alerts: [],
       covered_alerts: [{ number: 9, pull_numbers: [302] }],
     });

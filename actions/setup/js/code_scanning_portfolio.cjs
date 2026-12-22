@@ -17,9 +17,6 @@ const CLUSTER_ID_PREFIX = "code-scanning-cluster-v1-";
 const CLUSTER_ID_PATTERN = /^code-scanning-cluster-v1-[0-9a-f]{64}$/;
 const FIX_TITLE_PREFIX = "[code-scanning-fix]";
 const CLUSTER_MARKER = "Code scanning cluster: ";
-// Alert text the worker sees is capped like the fingerprint message the queue payload already records.
-const ALERT_TEXT_LIMIT = 256;
-const CWE_TAG = /^external\/cwe\/(cwe-\d+)$/i;
 // GitHub stops listing a pull request's changed files at 3,000.
 const MAX_PULL_FILES = 3000;
 const ALERT_KEYWORD = /\b(?:alerts?|ai[ -]scan|code[ -]scanning)\b/i;
@@ -135,12 +132,21 @@ function storedClusterId(payload) {
 }
 
 /**
- * Compact JSON of [rule_id, path, line, message]; any change is a new finding.
+ * The fields an alert's fingerprint records: [rule_id, path, line, message].
+ * @param {any} alert
+ * @returns {[string, string, number, string]}
+ */
+function fingerprintFields(alert) {
+  const instance = alert.most_recent_instance ?? {};
+  return [alert.rule?.id ?? "", alertPath(alert), instance.location?.start_line ?? 0, truncate(instance.message?.text, 256)];
+}
+
+/**
+ * Compact JSON of the fingerprint fields; any change is a new finding.
  * @param {any} alert
  */
 function alertFingerprint(alert) {
-  const instance = alert.most_recent_instance ?? {};
-  return JSON.stringify([alert.rule?.id ?? "", alertPath(alert), instance.location?.start_line ?? 0, truncate(instance.message?.text, 256)]);
+  return JSON.stringify(fingerprintFields(alert));
 }
 
 /** @param {string} repository */
@@ -420,12 +426,14 @@ function lineNumber(value) {
 }
 
 /**
- * Re-reads each selected alert with the job token and adds the rule and location the agent needs.
- * The MCP gateway filters code scanning alerts as private-scoped data in public repositories, so the
- * agent cannot read them itself. Only fixed, bounded fields pass: the rule, location and message the
- * queue payload's fingerprint already records, plus rule metadata. Alerts no longer open move to
- * `closed_alerts`. Any read failure other than a deleted alert fails the step: a worker must not fix
- * an alert it could not confirm.
+ * Re-reads each selected alert with the job token to confirm it is still open and unchanged, then
+ * hands the agent the rule, location and message its queued fingerprint already records. The MCP
+ * gateway filters code scanning alerts as private-scoped data in public repositories; releasing
+ * only what the queue payload already carries keeps this step from widening what the agent sees.
+ * Alerts no longer open move to `closed_alerts`, and alerts whose fingerprint changed while queued
+ * move there as `changed`: the dispatcher's overlap checks used the queued location, and the new
+ * fingerprint is admitted afresh. Any read failure other than a deleted alert fails the step without
+ * the upstream error: a worker must not fix an alert it could not confirm.
  * @param {any} github Octokit client from actions/github-script
  * @param {{owner: string, repo: string}} repo
  * @param {ReturnType<typeof selectAssignedCluster>} selection
@@ -445,33 +453,20 @@ async function describeSelectedAlerts(github, repo, selection) {
         closed_alerts.push({ number: member.number, state: "missing" });
         continue;
       }
-      throw new Error(`Code scanning alert #${member.number} could not be read (HTTP ${status ?? "error"})`, { cause: error });
+      // No cause: actions/github-script logs it, and the upstream error may carry private alert data.
+      throw new Error(`Code scanning alert #${member.number} could not be read (HTTP ${status ?? "error"})`);
     }
     if (alert?.state !== "open") {
       closed_alerts.push({ number: member.number, state: String(alert?.state ?? "unknown") });
       continue;
     }
-    const instance = alert.most_recent_instance ?? {};
-    const location = instance.location ?? {};
-    const tags = Array.isArray(alert.rule?.tags) ? alert.rule.tags : [];
-    alerts.push({
-      ...member,
-      rule: {
-        id: String(alert.rule?.id ?? ""),
-        name: truncate(alert.rule?.name, 128),
-        description: truncate(alert.rule?.description, ALERT_TEXT_LIMIT),
-        security_severity_level: truncate(alert.rule?.security_severity_level, 16),
-        cwe: tags.flatMap((/** @type {unknown} */ tag) => (typeof tag === "string" && CWE_TAG.test(tag) ? [tag.replace(CWE_TAG, "$1").toUpperCase()] : [])),
-      },
-      location: {
-        path: alertPath(alert),
-        start_line: lineNumber(location.start_line),
-        end_line: lineNumber(location.end_line),
-        start_column: lineNumber(location.start_column),
-        end_column: lineNumber(location.end_column),
-      },
-      message: truncate(instance.message?.text, ALERT_TEXT_LIMIT),
-    });
+    const fields = fingerprintFields(alert);
+    if (JSON.stringify(fields) !== member.fingerprint) {
+      closed_alerts.push({ number: member.number, state: "changed" });
+      continue;
+    }
+    const [rule_id, path, start_line, message] = fields;
+    alerts.push({ ...member, rule_id, location: { path, start_line: lineNumber(start_line) }, message });
   }
   return { ...selection, alerts, closed_alerts };
 }
