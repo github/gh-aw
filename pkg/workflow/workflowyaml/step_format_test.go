@@ -73,6 +73,13 @@ func TestFormatWorkflowPreservesStepSources(t *testing.T) {
         run: |+
           echo done
 
+      - uses: example/action@v1
+        with:
+          label: example
+        env:
+          MESSAGE: |+
+            hello
+
       - name: Empty
         env:
           EMPTY:
@@ -83,6 +90,7 @@ func TestFormatWorkflowPreservesStepSources(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, got, "with: &inputs\n          KEY: shared\n        env: *inputs")
 	require.Contains(t, got, "- run: |+\n          echo done\n\n        working-directory: src")
+	require.Contains(t, got, "MESSAGE: |+\n            hello\n\n        with:")
 	require.Contains(t, got, "EMPTY: \"\"\n          NEXT: \"value\"")
 	again, err := FormatWorkflow(got, "")
 	require.NoError(t, err)

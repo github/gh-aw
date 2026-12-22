@@ -82,9 +82,11 @@ func formatStep(lines []string, step *yaml.Node) {
 		end--
 	}
 	// Keep-chomping scalars own their trailing blank lines, even when moved.
-	if !slices.ContainsFunc(step.Content, func(n *yaml.Node) bool {
-		return n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 && strings.Contains(lines[n.Line-1], "+")
-	}) {
+	last := step
+	for len(last.Content) > 0 {
+		last = last.Content[len(last.Content)-1]
+	}
+	if last.Style&(yaml.LiteralStyle|yaml.FoldedStyle) == 0 || !strings.Contains(lines[last.Line-1], "+") {
 		for end > start+1 && lines[end-1] == "" {
 			end--
 		}
