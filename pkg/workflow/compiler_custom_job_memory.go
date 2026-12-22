@@ -59,9 +59,9 @@ func extractRestoreMemoryConfig(configMap map[string]any, jobName string, data *
 //   - memoryLines: the actual memory restore/clone/prepare steps
 //
 // No write-back steps are ever emitted; all injected steps are read-only.
-func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setup setupResult, memoryLines []string, err error) {
+func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName string, data *WorkflowData) (setup setupResult, memoryLines []string) {
 	if cfg == nil {
-		return setupResult{}, nil, nil
+		return setupResult{}, nil
 	}
 
 	customJobMemoryLog.Printf("Building restore-memory steps for job %s", jobName)
@@ -89,7 +89,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 		}
 	}
 
-	return setup, memoryLines, nil
+	return setup, memoryLines
 }
 
 func (c *compilation) generateDriveMemoryRestoreLines(data *WorkflowData) []string {

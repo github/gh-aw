@@ -1,6 +1,7 @@
 # ADR-91959: Set up every job in one place
 
-- **Status:** Draft
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-22
 - **Pull request:** #91959
 - **Linked issue:** #91944
@@ -35,10 +36,11 @@ Rationale: a single decision point keeps setup steps, permissions, and their ord
 
 Positive:
 - One function decides setup steps, permissions, and ordering for every job kind and action mode.
-- Isolated jobs (gateway admission, gateway provenance, structural diffs) receive only the workflow name and ID. Tests assert that they get no engine metadata or OTLP/OIDC credential minting.
+- Gateway admission and provenance receive the workflow name and ID. Structural diffs, experiment reports and custom graders receive only the name. None inherit engine metadata or telemetry credentials.
 - The PR reports that recompiling all 383 workflows left every lock file unchanged, so the refactor preserves behavior.
 
 Negative:
-- The change spans about 58 files, including many test call sites, and several function signatures change.
 - Contributors must choose between `workflowSetup` and `identitySetup`. Choosing the wrong one could leak credentials or drop trace parents.
 - `jobInputs` now carries connector routes, so future jobs must thread routes explicitly.
+
+This decision was reviewed by the PR author.
