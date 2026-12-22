@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -29,7 +28,6 @@ func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
 		brokerURL = "'" + strings.ReplaceAll(data.Experiments.BrokerURL, "'", "''") + "'"
 	}
 	return []string{
-		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(spec, "'", "''")),
 		fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID),
 		"          GH_AW_WORKFLOW_REF: ${{ job.workflow_ref || github.workflow_ref }}\n",
@@ -42,12 +40,12 @@ func experimentBrokerEnv(data *WorkflowData, invocationID string) []string {
 
 func (c *compilation) generateBrokerExperimentSteps(data *WorkflowData) []string {
 	steps := []string{
-		initializeBrokerExperimentStateStep(),
+		initializeBrokerExperimentStateStep(nil),
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 	}
-	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForActivationJob(data))...)
+	steps = appendStepEnv(steps, experimentBrokerEnv(data, artifactPrefixExprForActivationJob(data)))
 	steps = append(steps,
 		"        with:\n",
 		"          script: |\n",
@@ -57,8 +55,8 @@ func (c *compilation) generateBrokerExperimentSteps(data *WorkflowData) []string
 	return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
 }
 
-func initializeBrokerExperimentStateStep() string {
-	return "      - name: Initialize ephemeral experiment files\n" +
+func initializeBrokerExperimentStateStep(env []string) string {
+	return strings.Join(appendStepEnv([]string{"      - name: Initialize ephemeral experiment files\n"}, env), "") +
 		"        run: |\n" +
 		"          mkdir -p " + experimentsCacheDir + "\n" +
 		"          rm -f " + experimentsCacheDir + "/assignments.json " + experimentsCacheDir + "/state.json " + experimentStateFile + "\n"
@@ -103,69 +101,50 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 }
 
 func (c *compilation) buildReportExperimentsSteps(data *WorkflowData) preparedJobSteps {
-	checkout := c.generateCheckoutActionsFolder(data)
-	setupRef := c.resolveActionReference("./actions/setup", data)
+	// runner.temp is available in step contexts, not the job environment.
+	env := []string{
+		"          HOME: ${{ runner.temp }}\n",
+		"          TMPDIR: ${{ runner.temp }}\n",
+		"          TMP: ${{ runner.temp }}\n",
+		"          TEMP: ${{ runner.temp }}\n",
+	}
+	steps := c.checkoutActionsFolder(getActionTagFromFeatures(data), env)
+	setup := setupRequirements{actionsCheckout: len(steps) > 0}
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	setup := c.generateSetupStepForJob(checkout, string(constants.ReportExperimentsJobName), &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")
-	steps := setup.steps
-	steps = append(steps, initializeBrokerExperimentStateStep(),
+	steps = append(steps, c.renderSetupStep(setupStep{
+		ref: c.resolveActionReference("./actions/setup", data), destination: SetupActionDestination,
+		env:     c.setupJobEnv(&WorkflowData{DisplayName: data.DisplayName}, c.split),
+		stepEnv: env,
+	})...)
+	steps = append(steps, initializeBrokerExperimentStateStep(env),
 		"      - name: Initialize experiment usage files\n",
+	)
+	steps = appendStepEnv(steps, env)
+	steps = append(steps,
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
 	)
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	steps = append(steps, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
 		ArtifactName:    experimentArtifactDownloadName(data),
 		DownloadPath:    experimentsCacheDir,
 		StepName:        "Download experiment assignments",
 		ContinueOnError: new(false),
-	}, c.getActionPin)...)
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+	}, c.getActionPin, env)...)
+	steps = append(steps, buildArtifactDownloadStepsWithEnv(ArtifactDownloadConfig{
 		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download experiment usage results",
 		ContinueOnError: new(false),
-	}, c.getActionPin)...)
-	steps = append(steps, c.buildReportExperimentsScriptStep(data)...)
-	return preparedJobSteps{steps: isolateBrokerReportStepTemp(steps), setup: setup.requirements}
+	}, c.getActionPin, env)...)
+	steps = append(steps, c.buildReportExperimentsScriptStep(data, env)...)
+	return preparedJobSteps{steps: steps, setup: setup}
 }
 
-// Step contexts can use runner.temp; job-level env cannot.
-func isolateBrokerReportStepTemp(steps []string) []string {
-	lines := strings.SplitAfter(strings.Join(steps, ""), "\n")
-	var result []string
-	var step []string
-	flush := func() {
-		if len(step) == 0 {
-			return
-		}
-		hasEnv := slices.Contains(step, "        env:\n")
-		for i, line := range step {
-			result = append(result, line)
-			if i == 0 && !hasEnv {
-				result = append(result, "        env:\n")
-			} else if line != "        env:\n" {
-				continue
-			}
-			for _, name := range []string{"HOME", "TMPDIR", "TMP", "TEMP"} {
-				result = append(result, "          "+name+": ${{ runner.temp }}\n")
-			}
-		}
-		step = nil
-	}
-	for _, line := range lines {
-		if strings.HasPrefix(line, "      - ") {
-			flush()
-		}
-		step = append(step, line)
-	}
-	flush()
-	return result
-}
-
-func (c *compilerInputs) buildReportExperimentsScriptStep(data *WorkflowData) []string {
+func (c *compilerInputs) buildReportExperimentsScriptStep(data *WorkflowData, env []string) []string {
 	steps := []string{
 		"      - name: Report experiment results\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 	}
+	steps = appendStepEnv(steps, env)
 	steps = append(steps, experimentBrokerEnv(data, artifactPrefixExprForDownstreamJob(data))...)
 	return append(steps,
 		"          GH_AW_EXPERIMENT_RESULTS_FILE: /tmp/gh-aw/usage/activity/experiment-results.json\n",

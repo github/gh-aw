@@ -128,7 +128,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			targets := collectSideRepoTargets(tt.workflows)
+			targets := collectSideRepoTargets(summarizeMaintenance(tt.workflows))
 
 			var got []string
 			for _, tgt := range targets {
@@ -170,7 +170,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			},
 		}
 
-		targets := collectSideRepoTargets(workflows)
+		targets := collectSideRepoTargets(summarizeMaintenance(workflows))
 		if len(targets) != 1 {
 			t.Fatalf("expected 1 target, got %d", len(targets))
 		}
@@ -195,7 +195,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			},
 		}
 
-		targets := collectSideRepoTargets(workflows)
+		targets := collectSideRepoTargets(summarizeMaintenance(workflows))
 		if len(targets) != 1 {
 			t.Fatalf("expected 1 target, got %d", len(targets))
 		}
@@ -233,7 +233,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			},
 		}
 
-		targets := collectSideRepoTargets(workflows)
+		targets := collectSideRepoTargets(summarizeMaintenance(workflows))
 		if len(targets) != 1 {
 			t.Fatalf("expected 1 target, got %d", len(targets))
 		}
@@ -268,7 +268,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			},
 		}
 
-		targets := collectSideRepoTargets(workflows)
+		targets := collectSideRepoTargets(summarizeMaintenance(workflows))
 		if len(targets) != 1 {
 			t.Fatalf("expected 1 target, got %d", len(targets))
 		}
@@ -303,7 +303,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			},
 		}
 
-		targets := collectSideRepoTargets(workflows)
+		targets := collectSideRepoTargets(summarizeMaintenance(workflows))
 		if len(targets) != 3 {
 			t.Fatalf("expected 3 targets, got %d", len(targets))
 		}

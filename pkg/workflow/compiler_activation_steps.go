@@ -23,11 +23,9 @@ func (c *compilerInputs) addActivationSecretValidationStep(ctx *activationJobBui
 		stepIDs = append(stepIDs, "validate-secret")
 	}
 	for _, step := range buildFallbackProviderValidationSteps(ctx.data) {
-		for _, line := range step {
+		stepIDs = append(stepIDs, step.id)
+		for _, line := range step.lines {
 			ctx.steps = append(ctx.steps, line+"\n")
-			if id, ok := strings.CutPrefix(line, "        id: "); ok {
-				stepIDs = append(stepIDs, id)
-			}
 		}
 	}
 	for i, secretValidationStep := range buildSafeOutputSecretValidationSteps(ctx.data) {

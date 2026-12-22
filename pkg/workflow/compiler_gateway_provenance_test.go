@@ -248,7 +248,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 				},
 			}
 			require.NoError(t, compiler.addGatewayProvenanceJob(compiler.engineBinding, compiler.jobManager, data))
-			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
+			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			gate, exists := compiler.jobManager.GetJob(gatewayProvenanceJobName)
 			require.True(t, exists)
 			requireSetupParity(t, gate)

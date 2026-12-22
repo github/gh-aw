@@ -83,10 +83,6 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
-	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data) {
-		permissions.Set(PermissionIdToken, PermissionWrite)
-	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
 	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)
@@ -121,6 +117,7 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
+	job.stepSlots = append(job.stepSlots, jobStepSlot{name: builtinPreStepsSlot, before: len(job.Steps)})
 	job.Steps = appendSafeOutputsMasks(job.Steps, data)
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if c.workQueueProjectsIssues(data) {

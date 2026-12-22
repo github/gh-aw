@@ -81,10 +81,6 @@ func resolvedObservability(data *WorkflowData) observability.Resolved {
 	return data.Observability
 }
 
-func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
-	return resolvedObservability(data).HasGitHubOIDCAuth()
-}
-
 func requiresOTLPUserIDTokenPermission(data *WorkflowData) bool {
 	return resolvedObservability(data).RequiresUserIDTokenPermission()
 }

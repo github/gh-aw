@@ -247,8 +247,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 	//   to mint a GitHub OIDC token for the token exchange. Without id-token: write,
 	//   ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are not set in the runner environment and the
 	//   api-proxy returns HTTP 401 on every request (mirrors validateOIDCPermissions logic).
-	// - When observability.otlp.github-app is configured without app-id/private-key
-	//   credentials, id-token: write is also needed (mirrors validateOIDCPermissions).
 	detectionAuthData := c.detectorAuthRun(data, detectionEngineID)
 	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
@@ -276,9 +274,6 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		}
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	if hasOTLPGitHubOIDCAuth(data) {
-		perms.Set(PermissionIdToken, PermissionWrite)
-	}
 
 	// Determine environment: use threat detection override if set, otherwise inherit from
 	// the top-level environment (matching the same unconditional fallback used by agent
@@ -299,6 +294,7 @@ func (c *compilation) assembleDetectionJob(engines engineBinding, data *Workflow
 		Permissions:              perms,
 		Steps:                    steps,
 		setup:                    setup.requirements,
+		stepSlots:                setup.preStepSlots(),
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),
 	}

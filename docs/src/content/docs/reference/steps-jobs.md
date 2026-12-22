@@ -210,8 +210,8 @@ jobs:
 | `continue-on-error` | Allow the workflow to continue if this job fails |
 | `container` | Docker container to run steps in |
 | `services` | Service containers (e.g. databases) |
-| `setup-steps` | Steps injected immediately after the compiler-generated `actions/setup` step for that job (except `activation` and `pre_activation`, where compile fails) |
-| `pre-steps` | Steps injected after compiler setup steps and before checkout/`steps` in that job |
+| `setup-steps` | Run first on built-in jobs that allow them, before framework setup. Not allowed on `activation` or `pre_activation`. |
+| `pre-steps` | Run after framework setup on built-in jobs that have it, including admission on `activation` when enabled. In custom jobs, run before checkout and `steps`. |
 | `steps` | List of steps — supports complete GitHub Actions step specification |
 | `restore-memory` | Restore configured memory stores read-only before `pre-steps`/`steps` so deterministic jobs can read prior state |
 | `uses` | Reusable workflow to call |
