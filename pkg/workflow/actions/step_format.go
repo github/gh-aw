@@ -2,6 +2,7 @@ package actions
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -18,7 +19,7 @@ import (
 func FormatStepSections(content string) (string, error) {
 	header, jobs, ok := strings.Cut(content, "\njobs:\n")
 	if !ok {
-		return "", fmt.Errorf("missing generated jobs section")
+		return "", errors.New("missing generated jobs section")
 	}
 	lines := strings.Split(jobs, "\n")
 	for i := 0; i < len(lines); i++ {
