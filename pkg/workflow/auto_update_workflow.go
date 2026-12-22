@@ -120,6 +120,11 @@ func GenerateAutoUpdateWorkflow(opts GenerateAutoUpdateWorkflowOptions) error { 
 	if githubScriptPin == "" {
 		githubScriptPin = getCachedActionPinFromResolver("actions/github-script", opts.Resolver)
 	}
+	pins.validate("setup", setupActionRef)
+	pins.validate("actions/github-script", githubScriptPin)
+	if pins.err != nil {
+		return pins.err
+	}
 
 	ctx := ctxutil.OrBackground(opts.Context)
 	content, err := buildAutoUpdateWorkflowYAML(

@@ -107,7 +107,7 @@ func writeWorkQueueIssueEventsJob(b *strings.Builder, actionMode ActionMode, set
       issues: write
     steps:
 `)
-	writeConditionalActionsCheckoutStep(b, actionMode, []string{"actions"}, resolver)
+	writeConditionalActionsCheckoutStep(b, actionMode, resolver)
 	writeMaintenanceSetupScriptsStep(b, setupActionRef)
 	env := []string{
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",

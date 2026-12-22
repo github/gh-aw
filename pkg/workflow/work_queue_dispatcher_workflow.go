@@ -362,7 +362,7 @@ concurrency:
       pull-requests: read
     steps:
 `)
-	writeConditionalActionsCheckoutStep(&b, build.actionMode, []string{"actions"}, build.resolver)
+	writeConditionalActionsCheckoutStep(&b, build.actionMode, build.resolver)
 	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
 	env := []string{
 		"          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}\n",

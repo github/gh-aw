@@ -436,7 +436,7 @@ func buildCloseExpiredEntitiesJob(renderCtx sideRepoMaintenanceRenderContext) st
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoCheckoutActionsStep(renderCtx.actionMode, renderCtx.resolver))
+	writeConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoTargetScriptStep("Close expired discussions", "close_expired_discussions.cjs", renderCtx))
 	b.WriteString(buildSideRepoTargetScriptStep("Close expired issues", "close_expired_issues.cjs", renderCtx))
@@ -463,7 +463,7 @@ func buildApplySafeOutputsJob(renderCtx sideRepoMaintenanceRenderContext) string
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoCheckoutActionsStep(renderCtx.actionMode, renderCtx.resolver))
+	writeConditionalActionsCheckoutStep(&b, renderCtx.actionMode, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(buildApplySafeOutputsStep(renderCtx))
@@ -485,7 +485,7 @@ func buildCreateLabelsJob(renderCtx sideRepoMaintenanceRenderContext) string {
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep(renderCtx.resolver))
+	writeMaintenanceRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
@@ -509,7 +509,7 @@ func buildActivityReportJob(renderCtx sideRepoMaintenanceRenderContext) string {
     steps:
 `)
 	b.WriteString(renderCtx.mintStepYAML)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep(renderCtx.resolver))
+	writeMaintenanceRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
@@ -536,36 +536,12 @@ func buildValidateWorkflowsJob(renderCtx sideRepoMaintenanceRenderContext) strin
       issues: write
     steps:
 `)
-	b.WriteString(buildSideRepoRepositoryCheckoutStep(renderCtx.resolver))
+	writeMaintenanceRepositoryCheckoutStep(&b, renderCtx.resolver)
 	b.WriteString(buildSideRepoSetupScriptsStep(renderCtx.setupActionRef))
 	b.WriteString(buildSideRepoCheckAdminPermissionsStep(renderCtx.resolver))
 	b.WriteString(generateInstallCLISteps(renderCtx.ctx, renderCtx.actionMode, renderCtx.version, renderCtx.actionTag, renderCtx.resolver))
 	b.WriteString(buildValidateWorkflowsStep(renderCtx))
 	return b.String()
-}
-
-func buildSideRepoCheckoutActionsStep(actionMode ActionMode, resolver SHAResolver) string {
-	if actionMode != ActionModeDev && actionMode != ActionModeScript {
-		return ""
-	}
-	return `      - name: Checkout actions folder
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
-        with:
-          sparse-checkout: |
-            actions
-          clean: false
-          persist-credentials: false
-
-`
-}
-
-func buildSideRepoRepositoryCheckoutStep(resolver SHAResolver) string {
-	return `      - name: Checkout repository
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
-        with:
-          persist-credentials: false
-
-`
 }
 
 func buildSideRepoSetupScriptsStep(setupActionRef string) string {

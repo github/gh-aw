@@ -10,30 +10,19 @@ import (
 )
 
 func writeMaintenanceConditionalActionsCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
-	writeConditionalActionsCheckoutStep(b, opts.actionMode, []string{"actions"}, opts.resolver)
+	writeConditionalActionsCheckoutStep(b, opts.actionMode, opts.resolver)
 }
 
-func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, directories []string, resolver SHAResolver) {
+func writeConditionalActionsCheckoutStep(b *strings.Builder, actionMode ActionMode, resolver SHAResolver) {
 	if actionMode != ActionModeDev && actionMode != ActionModeScript {
 		return
 	}
-	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
-        with:
-          sparse-checkout: |
-`)
-	for _, directory := range directories {
-		b.WriteString("            " + directory + "\n")
-	}
-	b.WriteString(`          clean: false
-          persist-credentials: false
-
-`)
+	writeMaintenanceActionsFolderCheckoutStep(b, resolver)
 }
 
-func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
+func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder, resolver SHAResolver) {
 	b.WriteString(`      - name: Checkout actions folder
-        uses: ` + opts.actionPin("actions/checkout") + `
+        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
         with:
           sparse-checkout: |
             actions
@@ -43,9 +32,9 @@ func writeMaintenanceActionsFolderCheckoutStep(b *strings.Builder, opts buildMai
 `)
 }
 
-func writeMaintenanceRepositoryCheckoutStep(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions) {
+func writeMaintenanceRepositoryCheckoutStep(b *strings.Builder, resolver SHAResolver) {
 	b.WriteString(`      - name: Checkout repository
-        uses: ` + opts.actionPin("actions/checkout") + `
+        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
         with:
           persist-credentials: false
 
@@ -243,7 +232,7 @@ func buildMaintenanceRunOperationJob(ctx context.Context, opts buildMaintenanceW
       operation: ${{ steps.record.outputs.operation }}
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -334,7 +323,7 @@ func buildMaintenanceApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLOption
       run_url: ${{ steps.record.outputs.run_url }}
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(`      - name: Apply Safe Outputs
@@ -377,7 +366,7 @@ func buildMaintenanceCreateLabelsJob(ctx context.Context, opts buildMaintenanceW
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -410,7 +399,7 @@ func writeMaintenanceIssueReportJobPrefix(b *strings.Builder, opts buildMaintena
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(b, opts)
+	writeMaintenanceRepositoryCheckoutStep(b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(b, opts, "")
 }
@@ -609,7 +598,7 @@ func buildMaintenanceValidateWorkflowsJob(ctx context.Context, opts buildMainten
       issues: write
     steps:
 `)
-	writeMaintenanceRepositoryCheckoutStep(&b, opts)
+	writeMaintenanceRepositoryCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "")
 	b.WriteString(generateInstallCLISteps(ctx, opts.actionMode, opts.version, opts.actionTag, opts.resolver))
@@ -646,7 +635,7 @@ func buildMaintenanceLabelDisableJob(opts buildMaintenanceWorkflowYAMLOptions, s
       issues: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Disable agentic workflow
@@ -683,7 +672,7 @@ func buildMaintenanceLabelApplySafeOutputsJob(opts buildMaintenanceWorkflowYAMLO
       pull-requests: write
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
 	writeMaintenanceSetupScriptsStep(&b, setupActionRef)
 	writeMaintenanceAdminPermissionsStep(&b, opts, "check_permissions")
 	b.WriteString(`      - name: Apply safe outputs from referenced run
@@ -806,7 +795,7 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
       contents: read
     steps:
 `)
-	writeMaintenanceActionsFolderCheckoutStep(&b, opts)
+	writeMaintenanceActionsFolderCheckoutStep(&b, opts.resolver)
 	b.WriteString(`      - name: Setup Node.js
         uses: ` + getCachedActionPinFromResolver("actions/setup-node", opts.resolver) + `
         with:
