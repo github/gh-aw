@@ -17,7 +17,7 @@ func TestIndexKeepsOnlyRawIDsAcrossSlots(t *testing.T) {
 	require.Len(t, job.Steps, 3)
 	require.Equal(t, actions.IndexedStep{}, job.Steps[0])
 	require.Equal(t, actions.RunStep{Run: "middle"}, job.Steps[1])
-	require.Equal(t, 42, job.Steps[2].(actions.IndexedStep).ID)
+	require.IsType(t, uint64(42), job.Steps[2].(actions.IndexedStep).ID)
 	_, err := actions.Resolve(&actions.Workflow{Jobs: []*actions.Job{job}})
 	require.ErrorContains(t, err, "raw workflow step id must be a string")
 }

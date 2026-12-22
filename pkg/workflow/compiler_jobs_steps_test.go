@@ -5,7 +5,6 @@ package workflow
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -309,8 +308,8 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"        run: echo setup",
 	}
 
-	job := Job{steps: jobsteps.LegacyText(steps, nil)}
-	if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText(setupSteps, nil)); err != nil {
+	job := Job{steps: jobsteps.LegacyText([]string{strings.Join(steps, "\n") + "\n"}, nil)}
+	if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText([]string{strings.Join(setupSteps, "\n") + "\n"}, nil)); err != nil {
 		t.Fatal(err)
 	}
 	got := job.stepFragments()
@@ -325,7 +324,7 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"      - name: Main work",
 		"        run: echo work",
 	}
-	if !slices.Equal(got, want) {
+	if strings.Join(got, "") != strings.Join(want, "\n")+"\n" {
 		t.Fatalf("insertSetupStepsAtStart() mismatch\nwant:\n%q\ngot:\n%q", want, got)
 	}
 }

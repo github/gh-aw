@@ -48,10 +48,15 @@ func (job *List) Append(other List) {
 }
 
 func (job *List) WriteYAML(out io.StringWriter) error {
+	return job.WriteWithOrigins(out, nil)
+}
+
+func (job *List) WriteWithOrigins(out io.StringWriter, origins []int) error {
 	if job.err != nil {
 		return job.err
 	}
-	for _, s := range job.steps {
+	line := 1
+	for i, s := range job.steps {
 		var text string
 		if s.legacy != nil {
 			text = s.legacy.yaml()
@@ -61,6 +66,12 @@ func (job *List) WriteYAML(out io.StringWriter) error {
 			if err != nil {
 				return err
 			}
+		}
+		if origins != nil {
+			if s.checkout {
+				origins[i] = line
+			}
+			line += LineBreaks(text)
 		}
 		if _, err := out.WriteString(text); err != nil {
 			return err

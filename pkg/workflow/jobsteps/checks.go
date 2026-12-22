@@ -60,8 +60,16 @@ func (job *List) DuplicateName() (string, int, int) {
 	// Track seen steps to detect duplicates
 	seen := make(map[string]int)
 
-	for i, step := range job.steps {
+	position := 0
+	for _, step := range job.steps {
+		i := position
 		stepName, _ := step.fields["name"].(string)
+		if step.legacy != nil {
+			position += step.legacy.fragmentCount
+			stepName = step.legacy.diagnosticName
+		} else {
+			position++
+		}
 		if stepName == "" {
 			// Steps without names can't be checked for duplicates
 			continue

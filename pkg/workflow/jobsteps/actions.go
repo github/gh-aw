@@ -5,16 +5,36 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
 )
 
 func (list *List) Index(job *actions.Job) error {
 	if list.err != nil {
 		return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, list.err)
 	}
+	// Resolve aliases across contributions without serializing the job.
+	var sequence ast.SequenceNode
+	for _, s := range list.steps {
+		if s.legacy != nil {
+			sequence.Values = append(sequence.Values, s.legacy.node)
+		}
+	}
+	var decoded []map[string]any
+	if len(sequence.Values) > 0 {
+		sequence.Start = sequence.Values[0].GetToken()
+		if err := yaml.NodeToValue(&sequence, &decoded); err != nil {
+			return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, err)
+		}
+	}
 	next := 0
 	index := func(end int) {
 		for _, s := range list.steps[next:end] {
-			job.Steps = append(job.Steps, actions.IndexedStep{ID: s.fields["id"]})
+			fields := s.fields
+			if s.legacy != nil {
+				fields, decoded = decoded[0], decoded[1:]
+			}
+			job.Steps = append(job.Steps, actions.IndexedStep{ID: fields["id"]})
 		}
 		next = end
 	}

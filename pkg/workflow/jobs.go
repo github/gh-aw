@@ -221,45 +221,49 @@ func (jm *JobManager) dfsVisit(jobName string, visitState map[string]int) error 
 // to b, avoiding an intermediate string copy.  Callers that already hold a
 // *strings.Builder (e.g. generateWorkflowBody) should prefer this method over
 // RenderToYAML to reduce allocations.
-func (jm *JobManager) WriteJobsYAML(b *strings.Builder) {
-	jm.writeJobsYAML(b)
+func (jm *JobManager) WriteJobsYAML(b *strings.Builder) error {
+	_, err := jm.writeJobsYAML(b)
+	return err
 }
 
 type checkoutPositions map[string][]int
 
 // The emitted document is authoritative for validation. Keep only the
 // positions of generated steps, adjusted for runner-specific insertions.
-func (jm *JobManager) writeJobsYAML(b *strings.Builder) checkoutPositions {
+func (jm *JobManager) writeJobsYAML(b *strings.Builder) (checkoutPositions, error) {
 	jobLog.Printf("Rendering %d jobs to YAML", len(jm.jobs))
 	b.WriteString("jobs:\n")
 
 	var positions checkoutPositions
 	for name, job := range jm.ordered {
 		origins := job.steps.CheckoutOrigins()
+		hasCheckouts := origins != nil
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
-			jm.renderJobTo(&jobYAML, job)
+			if err := jm.renderJobWithOrigins(&jobYAML, job, origins); err != nil {
+				return nil, err
+			}
 			var rendered string
 			rendered, origins = renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, origins)
 			b.WriteString(rendered)
 		} else {
-			jm.renderJobTo(b, job)
+			if err := jm.renderJobWithOrigins(b, job, origins); err != nil {
+				return nil, err
+			}
 		}
-		if origins != nil {
+		if hasCheckouts {
 			if positions == nil {
 				positions = make(checkoutPositions)
 			}
 			positions[name] = origins
 		}
 	}
-	return positions
+	return positions, nil
 }
 
-// renderJobTo writes a single job to b directly, with no intermediate string allocation.
-//
 //nolint:largefunc // The renderer preserves the generated workflow field order.
-func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
+func (jm *JobManager) renderJobWithOrigins(b *strings.Builder, job *Job, origins []int) error {
 	jobLog.Printf("Rendering job: %s (steps=%d, needs=%d, reusable=%t)", job.Name, job.steps.Len(), len(job.Needs), job.Uses != "")
 
 	fmt.Fprintf(b, "  %s:\n", job.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -455,12 +459,15 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		// Add steps section (only for non-reusable workflow jobs)
 		if job.steps.Len() > 0 {
 			b.WriteString("    steps:\n")
-			_ = job.steps.WriteYAML(b) // strings.Builder writes cannot fail.
+			if err := job.steps.WriteWithOrigins(b, origins); err != nil {
+				return fmt.Errorf("rendering job %q: %w", job.Name, err)
+			}
 		}
 	}
 
 	// Add newline after each job for proper formatting
 	b.WriteString("\n")
+	return nil
 }
 
 func buildRenderedJobEnv(job *Job) map[string]string {

@@ -214,6 +214,7 @@ func renderCheckoutLintTestJob(t *testing.T, job *Job) (string, checkoutPosition
 	jobs := NewJobManager()
 	require.NoError(t, jobs.AddJob(job))
 	var out strings.Builder
-	positions := jobs.writeJobsYAML(&out)
+	positions, err := jobs.writeJobsYAML(&out)
+	require.NoError(t, err)
 	return out.String(), positions
 }
