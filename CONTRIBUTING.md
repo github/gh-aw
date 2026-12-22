@@ -301,23 +301,10 @@ See [Code Organization Patterns](scratchpad/code-organization.md) for details.
 
 #### Validation Patterns
 
-The agent places validation logic appropriately:
-
-**Centralized validation** (`pkg/workflow/validation.go`):
-
-- Cross-cutting concerns
-- Core workflow integrity
-- GitHub Actions compatibility
-
-**Domain-specific validation** (dedicated files):
-
-- `strict_mode_validation.go` - Security enforcement
-- `pip_validation.go` - Python packages
-- `npm_validation.go` - NPM packages
-- `docker_validation.go` - Docker images
-- `expression_safety.go` - Expression security
-
-See [Validation Architecture](scratchpad/validation-architecture.md) for the complete decision tree.
+Keep checks with the feature or domain that owns the rule. For example,
+check expression safety in [conditions](pkg/workflow/conditions/expression_safety_validation.go)
+and validate generated GitHub Actions YAML in [schema_validation.go](pkg/workflow/schema_validation.go).
+See the [validation index](pkg/workflow/validation.go) for other domains.
 
 #### File Path Security
 

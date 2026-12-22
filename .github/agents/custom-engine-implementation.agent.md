@@ -37,6 +37,16 @@ action instead of a script. Keep untrusted values out of scripts. Pass them
 through environment bindings and quote shell expansions. Preserve secret
 filtering, custom commands, firewall policy, MCP access and log capture.
 
+Follow [Claude's execution bindings](../../pkg/workflow/claude_engine.go):
+pass `e.GetRequiredSecretNames(run)` as the allowlist to
+`filteredExecutionEnv(run, env, allowedSecrets)`. This calls
+[FilterEnvForSecrets](../../pkg/workflow/engine_helpers.go) before adding
+proxy bindings. Use only the returned environment. Filtering does not check
+that credentials exist: provide `GetSecretValidationStep` for required
+credentials during [activation](../../pkg/workflow/compiler_activation_steps.go).
+That interface still takes `*WorkflowData`. Test that an unrelated secret
+is excluded and a missing required credential fails without logging its value.
+
 Typed steps are still being adopted. `WorkflowExecutor` currently returns
 `[]GitHubActionStep`, not `[]actions.RunStep`. Keep conversion at the
 existing rendering boundary; don't assemble YAML lines in helpers. For a

@@ -499,7 +499,7 @@ If **two or more** closed PRs exist on the same topic:
 
 | Feature | Implementation File | Test File |
 |---------|-------------------|-----------|
-| Validation | `pkg/workflow/validation.go` | `pkg/workflow/validation_test.go` |
+| Generated YAML schema | `pkg/workflow/schema_validation.go` | `pkg/workflow/schema_validation_test.go` |
 | Built-in safe outputs | `pkg/workflow/safeoutputs/safe_output_handlers.go` | `pkg/workflow/safeoutputs/safe_outputs_handler_registry_test.go` |
 | String Processing | `pkg/workflow/strings.go` | `pkg/workflow/strings_test.go` |
 | Actions Build | `pkg/cli/actions_build_command.go` | `pkg/cli/actions_build_command_test.go` |
@@ -509,19 +509,10 @@ If **two or more** closed PRs exist on the same topic:
 
 **New built-in safe output**: Follow the [safe-output agent](./create-safe-output-type.agent.md) for registration, validation and tests.
 
-**New validation**:
-1. Centralized or domain-specific?
-2. Add function in appropriate file
-3. Call from main orchestrator
-4. Test valid + invalid cases
-5. Document rules
+**New validation**: Follow [Validation Architecture](#validation-architecture).
+Test valid and invalid cases and document the rule.
 
-**New engine**:
-1. Create `<engine>_engine.go` in `pkg/workflow/`
-2. Implement engine interface
-3. Use `engine_helpers.go` for shared logic
-4. Add engine-specific tests
-5. Register in engine factory
+**New engine**: Follow the [engine selection guidance](#2-engine-separation-pattern).
 
 ---
 

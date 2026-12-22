@@ -1392,7 +1392,7 @@ pkg/workflow/
 ├── engine_helpers.go        # Shared engine utilities
 ├── compiler*.go             # Compilation logic
 ├── expressions.go           # Expression building
-├── validation.go            # Schema validation
+├── schema_validation.go     # Generated GitHub Actions YAML validation
 ├── strings.go               # String utilities
 └── *_test.go                # Tests alongside code
 ```
