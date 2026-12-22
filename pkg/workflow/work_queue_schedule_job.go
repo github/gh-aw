@@ -82,7 +82,7 @@ func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 		Name:           workQueueScheduleJobName,
 		RunsOn:         runsOn,
 		Permissions:    permissions,
-		steps:          jobsteps.New(prepared.steps),
+		steps:          jobsteps.LegacyText(prepared.steps, nil),
 		setup:          prepared.setup,
 		TimeoutMinutes: 5,
 	}

@@ -339,7 +339,7 @@ func buildSafeJob(entry safeJobEntry, outputs *SafeOutputsConfig, threatDetectio
 		AuthoredPermissions: prepared.authored,
 		setup:               prepared.setup,
 		appTokens:           prepared.origins,
-		steps:               jobsteps.New(prepared.steps, prepared.stepSlots...),
+		steps:               jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 	}
 
 	// Set custom job name if specified

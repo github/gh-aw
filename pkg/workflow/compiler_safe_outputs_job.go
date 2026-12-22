@@ -65,7 +65,7 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 	}
 
 	// Combine the setup steps with the handler steps
-	job.steps.Append(handlerSteps...)
+	job.steps.Append(jobsteps.LegacyText(handlerSteps, nil))
 
 	// Phase 3: App-token insertion, finalization, job condition/deps, and job construction
 	return c.buildSafeOutputsJobFromParts(buildSafeOutputsJobFromPartsOptions{
@@ -119,10 +119,10 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBinding, job *Job, data *WorkflowData, agentArtifactPrefix string) error {
 	job.addSetup(c.buildSafeOutputsSetupSteps(engines, data))
 	job.steps.Reserve(jobsteps.Slot{Name: builtinPreStepsSlot, Before: job.steps.Len()})
-	job.steps.Append(appendSafeOutputsMasks(nil, data)...)
-	job.steps.Append(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
+	job.steps.Append(jobsteps.LegacyText(appendSafeOutputsMasks(nil, data), nil))
+	job.steps.Append(jobsteps.LegacyText(c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix), nil))
 	if c.workQueueProjectsIssues(data) {
-		job.steps.Append(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs")...)
+		job.steps.Append(jobsteps.LegacyText(c.workQueueProjectorTokenSteps(&job.appTokens, data, "safe_outputs"), nil))
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -131,7 +131,7 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// Controls can consume the token before checkout. Handler selection later
 	// determines whether this job and its tokens are needed at all.
 	job.steps.Reserve(jobsteps.Slot{Name: safeOutputsTokenSlot, Before: job.steps.Len()})
-	job.steps.Append(controls...)
+	job.steps.Append(jobsteps.LegacyText(controls, nil))
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
 		c.appendSharedPRCheckoutSteps(job, data)
 	}
@@ -141,13 +141,13 @@ func (c *compilation) buildSafeOutputsSetupAndDownloadSteps(engines engineBindin
 	// inherit GITHUB_ENV from the agent job. User-provided steps (below) and future
 	// safe-output handlers that invoke the gh CLI need GH_HOST to target the
 	// correct enterprise instance.
-	job.steps.Append(generateGHESHostConfigurationStep(false))
+	job.steps.Append(jobsteps.LegacyText([]string{generateGHESHostConfigurationStep(false)}, nil))
 
 	userSteps, err := c.buildSafeOutputsUserProvidedSteps(data)
 	if err != nil {
 		return err
 	}
-	job.steps.Append(userSteps...)
+	job.steps.Append(jobsteps.LegacyText(userSteps, nil))
 
 	return nil
 }
@@ -276,7 +276,7 @@ func (c *compilation) buildSafeOutputsJobFromParts(
 	// Build and insert preamble token minting steps (GitHub App tokens) before checkout/safe-output steps.
 	preambleTokenSteps := c.buildPreambleTokenSteps(&job.appTokens, data, outputs)
 	if len(preambleTokenSteps) > 0 {
-		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, preambleTokenSteps); err != nil {
+		if err := job.steps.Fill(job.Name, safeOutputsTokenSlot, jobsteps.LegacyText(preambleTokenSteps, nil)); err != nil {
 			return nil, nil, err
 		}
 	}

@@ -609,7 +609,7 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 
 	generateModelRoutingConversationStep(yaml, data)
 	result.routingStart = yaml.Len()
-	result.routingEnvStart = c.generatePrepareAdaptiveRoutingStep(yaml, data)
+	c.generatePrepareAdaptiveRoutingStep(yaml, data)
 	result.routingEnd = yaml.Len()
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,

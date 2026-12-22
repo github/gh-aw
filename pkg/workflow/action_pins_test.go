@@ -1752,11 +1752,11 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
 	}, cache)
 	job := buildUnlockJob(refs, unlockJobInputs{
-		setup: setupResult{steps: []string{"setup\n"}}, runsOn: "ubuntu-latest", detection: true,
+		setup: setupResult{steps: []string{"      - run: setup\n"}}, runsOn: "ubuntu-latest", detection: true,
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "setup\n", job.stepFragments()[0])
+	require.Equal(t, "      - run: setup\n", job.stepFragments()[0])
 	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 

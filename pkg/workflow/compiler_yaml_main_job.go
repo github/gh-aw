@@ -48,10 +48,10 @@ type preparedAgent struct {
 }
 
 type agentResult struct {
-	storage                                   storageRequirements
-	data                                      *WorkflowData
-	checkouts                                 []detectionCheckout
-	routingStart, routingEnd, routingEnvStart int
+	storage                  storageRequirements
+	data                     *WorkflowData
+	checkouts                []detectionCheckout
+	routingStart, routingEnd int
 }
 
 func (c *compilation) generateMainJobSteps(appTokens *appTokenOrigins, in jobInputs, order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, agentJobNeeds []string, bindings []*ExpressionMapping, origins *[]jobsteps.CheckoutStart) (*agentResult, error) {

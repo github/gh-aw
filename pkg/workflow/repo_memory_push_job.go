@@ -99,7 +99,7 @@ func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup 
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		steps:          jobsteps.New(setup.finish(refs.References, steps)),
+		steps:          jobsteps.LegacyText(setup.finish(refs.References, steps), nil),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}

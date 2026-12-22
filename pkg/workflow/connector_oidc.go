@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/model"
 )
@@ -80,7 +82,7 @@ func (c *compilation) ensureConnectorOIDCJobPermissions(jobs *JobManager, data *
 			continue
 		}
 		routes := selected[phase]
-		job.steps.Append(c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers)...)
+		job.steps.Append(jobsteps.LegacyText(c.connectorAzureBrokerCleanupSteps(data, phase, routes.brokers), nil))
 		if (phase != "agent" || !usesConnectorInferenceOIDC(data)) &&
 			len(routes.oidc)+len(routes.brokers) == 0 {
 			continue

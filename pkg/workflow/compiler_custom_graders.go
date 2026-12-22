@@ -66,6 +66,6 @@ func buildCustomGradersJob(refs actionrefs.References, steps []string, input *Gr
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps),
+		steps:          jobsteps.LegacyText(steps, nil),
 	}
 }

@@ -105,10 +105,10 @@ func TestSetupRequirementsAndAuthoredIDs(t *testing.T) {
 	mixed := &Job{Name: "agent"}
 	mixedSetup := c.buildSafeOutputsSetupSteps(c.engines, &suppressed)
 	mixed.addSetup(mixedSetup)
-	mixed.steps.Reserve(mixedSetup.preStepSlots()...)
+	mixed.steps.Reserve(preStepsAt(mixed.steps.Len())...)
 	require.Empty(t, mixed.setup)
 	requireSetupParity(t, mixed)
-	authored := &Job{Name: "custom", steps: jobsteps.New([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"})}
+	authored := &Job{Name: "custom", steps: jobsteps.LegacyText([]string{"      - name: Author step\n        id: " + otlpOIDCMintStepID + "\n        run: echo custom\n"}, nil)}
 	for _, job := range []*Job{generated, mixed, authored} {
 		require.NoError(t, c.jobManager.AddJob(job))
 	}

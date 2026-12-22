@@ -56,7 +56,7 @@ github.event_name == 'issue_comment'`,
 				Name:   "test-job",
 				If:     tt.expression, // Should store just the expression, not prefixed
 				RunsOn: "runs-on: ubuntu-latest",
-				steps:  jobsteps.New([]string{"      - name: Test Step\n        run: echo test\n"}),
+				steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
 			}
 
 			// Create job manager and render
@@ -122,7 +122,7 @@ func TestMultilineExpressionYAMLFolding(t *testing.T) {
 		Name:   "multiline-job",
 		If:     rendered,
 		RunsOn: "runs-on: ubuntu-latest",
-		steps:  jobsteps.New([]string{"      - name: Test Step\n        run: echo test\n"}),
+		steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
 	}
 
 	jm := NewJobManager()
@@ -307,7 +307,7 @@ func TestLongExpressionBreaking(t *testing.T) {
 				Name:   "test-job",
 				If:     tt.expression,
 				RunsOn: "runs-on: ubuntu-latest",
-				steps:  jobsteps.New([]string{"      - name: Test Step\n        run: echo test\n"}),
+				steps:  jobsteps.LegacyText([]string{"      - name: Test Step\n        run: echo test\n"}, nil),
 			}
 
 			// Create job manager and render

@@ -93,7 +93,7 @@ func newPreActivationJob(placement stateJobPlacement, access preActivationAccess
 		RunsOn:      placement.runsOn,
 		Environment: placement.environment,
 		Permissions: access.permissions,
-		steps:       jobsteps.New(prepared.steps, prepared.stepSlots...),
+		steps:       jobsteps.LegacyText(prepared.steps, &jobsteps.Legacy{Slots: prepared.stepSlots}),
 		setup:       prepared.setup,
 		Outputs:     outputs,
 		Needs:       sliceutil.Deduplicate(gate.needs),

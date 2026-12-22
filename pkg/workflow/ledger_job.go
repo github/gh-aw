@@ -85,7 +85,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 		Permissions: policy.permissions,
 		Concurrency: policy.concurrency,
 		Needs:       needs,
-		steps:       jobsteps.New(steps),
+		steps:       jobsteps.LegacyText(steps, nil),
 		setup:       setup.requirements,
 	}
 }

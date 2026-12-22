@@ -120,7 +120,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 		Environment:    placement.environment,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		steps:          jobsteps.New(steps, preStepsAt(0)...),
+		steps:          jobsteps.LegacyText(steps, &jobsteps.Legacy{Slots: preStepsAt(0)}),
 		// App mint or checkout is always first.
 		Needs: needs,
 	}

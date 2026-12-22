@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
@@ -81,16 +83,16 @@ func (c *compilation) applyBuiltinJobPreSteps(jobs *JobManager, data *WorkflowDa
 		}
 
 		if len(preSteps) > 0 {
-			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, preSteps); err != nil {
+			if err := job.steps.Fill(job.Name, builtinPreStepsSlot, jobsteps.LegacyText(preSteps, nil)); err != nil {
 				return err
 			}
 		}
 		if len(regularSteps) > 0 {
-			if err := job.steps.Fill(job.Name, activationContentSlot, regularSteps); err != nil {
+			if err := job.steps.Fill(job.Name, activationContentSlot, jobsteps.LegacyText(regularSteps, nil)); err != nil {
 				return err
 			}
 		}
-		if err := job.steps.Insert(job.Name, 0, setupSteps); err != nil {
+		if err := job.steps.Insert(job.Name, 0, jobsteps.LegacyText(setupSteps, nil)); err != nil {
 			return err
 		}
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)

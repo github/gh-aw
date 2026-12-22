@@ -146,7 +146,7 @@ func (job *Job) addSetup(setup setupResult) {
 	if len(setup.steps) == 0 {
 		return
 	}
-	job.steps.Append(setup.steps...)
+	job.steps.Append(jobsteps.LegacyText(setup.steps, nil))
 	job.setup = setup.requirements
 }
 
