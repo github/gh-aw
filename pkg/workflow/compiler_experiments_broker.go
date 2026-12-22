@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 )
@@ -93,7 +94,7 @@ func (c *compilation) addReportExperimentsJob(jobs *JobManager, data *WorkflowDa
 		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
-		Steps:                     prepared.steps,
+		steps:                     jobsteps.New(prepared.steps),
 		setup:                     prepared.setup,
 		experimentsBrokerReporter: true,
 	}

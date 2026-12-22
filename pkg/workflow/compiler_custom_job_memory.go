@@ -178,7 +178,7 @@ func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []s
 
 // generateRepoMemoryRestoreLines produces read-only repo-memory clone steps for a
 // custom job by reusing the existing generateRepoMemorySteps builder and converting
-// its output to the []string line format expected by job.Steps.
+// its output to the line fragments used by the job builder.
 func (c *compilation) generateRepoMemoryRestoreLines(data *WorkflowData, jobName string) []string {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return nil

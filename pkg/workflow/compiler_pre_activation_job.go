@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -77,11 +78,11 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		RunsOn:      runsOn,
 		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
 		Permissions: permissions,
-		Steps:       steps,
+		steps:       jobsteps.New(steps, setup.preStepSlots()...),
 		setup:       setup.requirements,
-		stepSlots:   setup.preStepSlots(),
-		Outputs:     buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
-		Needs:       sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
+
+		Outputs: buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
+		Needs:   sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
 	}, nil
 }
 

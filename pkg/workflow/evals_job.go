@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -98,9 +99,8 @@ func buildEvalsJob(refs actionrefs.References, setup stateJobSetup, placement st
 		Outputs: map[string]string{
 			"aic": "${{ steps.parse_evals_token_usage.outputs.aic }}",
 		},
-		Steps:     steps,
-		setup:     setup.requirements,
-		stepSlots: setup.slots,
+		steps: jobsteps.New(steps, setup.slots...),
+		setup: setup.requirements,
 	}
 	if !hasEvals {
 		// Two Decisions requests time out after two minutes each. Bound the new
@@ -168,9 +168,8 @@ func buildPushEvalsStateJob(refs actionrefs.References, setup stateJobSetup, run
 		If:          RenderCondition(jobCondition),
 		Permissions: tokenperms.NewContentsWrite(),
 		Needs:       needs,
-		Steps:       setup.finish(refs, steps),
+		steps:       jobsteps.New(setup.finish(refs, steps), setup.slots...),
 		setup:       setup.requirements,
-		stepSlots:   setup.slots,
 	}
 
 	return job

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -55,7 +56,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 		setup:          setup.requirements,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{

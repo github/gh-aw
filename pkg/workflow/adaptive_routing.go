@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
@@ -416,17 +417,8 @@ func (c *compilerInputs) finalizeAdaptiveRoutingMaxRunTime(jobs *JobManager, dat
 	if !exists || agentJob == nil {
 		return errors.New("agent job missing: cannot set adaptive routing time limit")
 	}
-	slot := agentJob.stepSlot(prepareRoutingHistoryStepID)
-	if slot == nil || slot.before < 0 || slot.before >= len(agentJob.Steps) {
-		return errors.New("adaptive routing prepare step missing")
-	}
-	step := agentJob.Steps[slot.before]
-	if slot.envStart <= 0 || slot.envStart > len(step) {
-		return errors.New("adaptive routing prepare environment missing")
-	}
 	env := fmt.Sprintf("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"%d\"\n", adaptiveRoutingMaxRunTimeMinutes(jobs.GetAllJobs()))
-	agentJob.Steps[slot.before] = step[:slot.envStart] + env + step[slot.envStart:]
-	return nil
+	return agentJob.steps.FillEnv(prepareRoutingHistoryStepID, env, errors.New("adaptive routing prepare step missing"), errors.New("adaptive routing prepare environment missing"))
 }
 
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
@@ -488,7 +480,7 @@ func buildPushRoutingHistoryJob(refs actionrefs.References, setup stateJobSetup,
 		If:             condition,
 		Permissions:    permissions,
 		TimeoutMinutes: 10,
-		Steps:          buildPushRoutingHistorySteps(refs, setup, cleanup, history),
+		steps:          jobsteps.New(buildPushRoutingHistorySteps(refs, setup, cleanup, history)),
 		setup:          setup.requirements,
 	}
 }

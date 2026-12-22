@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
@@ -340,7 +341,7 @@ func buildUpdateDriveMemoryJob(refs actionrefs.References, setup setupResult, dr
 		RunsOn:  "runs-on: ubuntu-latest",
 		If:      condition,
 		Needs:   []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
-		Steps:   steps,
+		steps:   jobsteps.New(steps),
 		setup:   setup.requirements,
 	}
 }

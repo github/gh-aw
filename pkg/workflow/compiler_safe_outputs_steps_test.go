@@ -623,7 +623,7 @@ func TestStepOrderInConsolidatedJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Find positions of key steps
 	setupPos := strings.Index(stepsContent, "name: Setup Scripts")

@@ -166,6 +166,6 @@ func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 	require.True(t, ok)
 	assert.NotContains(t, job.Env, "GH_AW_JOB_CHECK_RUN_ID")
 	var parsed publishingIdentityJob
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &parsed))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &parsed))
 	assertPublishingStepIdentity(t, parsed, "Create issue with stable API")
 }

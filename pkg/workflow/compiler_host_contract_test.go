@@ -18,14 +18,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
-
 	"github.com/charmbracelet/x/exp/golden"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
+	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -365,7 +365,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 
 	// Fail after generating the agent, retaining the first graph and its steps.
 	first, firstOrder := NewJobManager(), NewStepOrderTracker()
-	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", Steps: []string{"      - run: echo existing\n"}}
+	existing := &Job{Name: "agent", RunsOn: "ubuntu-latest", steps: jobsteps.New([]string{"      - run: echo existing\n"})}
 	require.NoError(t, first.AddJob(existing))
 	_, _, err = build.buildInitialJobs(in, data, first, firstOrder)
 	require.ErrorContains(t, err, "job 'agent' already exists")

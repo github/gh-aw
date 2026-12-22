@@ -1698,13 +1698,13 @@ func TestPushRepoMemoryWithoutCompiler(t *testing.T) {
 	for _, level := range []PermissionLevel{PermissionRead, PermissionWrite} {
 		require.True(t, tokens[appTokenStepKey{jobName: pushRepoMemoryJobName, id: repoMemoryAppTokenStepID(store, level), clientID: app.AppID, privateKey: app.PrivateKey}])
 	}
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	for _, marker := range []string{"agent-repo-memory-usage", "Reset untrusted daily AIC", "Hydrate daily AIC", "Append daily AIC", "Push repo-memory changes (other)", "Push repo-memory changes (usage)", "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"} {
 		_, rest, found := strings.Cut(steps, marker)
 		require.True(t, found, "missing or out of order: %s", marker)
 		steps = rest
 	}
-	require.Equal(t, 1, strings.Count(strings.Join(job.Steps, ""), "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"))
+	require.Equal(t, 1, strings.Count(strings.Join(job.stepFragments(), ""), "GH_AW_DAILY_AIC_REPO_MEMORY_WRITER:"))
 }
 
 func TestUnlockJobWithoutCompiler(t *testing.T) {
@@ -1719,8 +1719,8 @@ func TestUnlockJobWithoutCompiler(t *testing.T) {
 	})
 	require.Equal(t, "ubuntu-latest", job.RunsOn)
 	require.Contains(t, job.Needs, "detection")
-	require.Equal(t, "setup\n", job.Steps[0])
-	require.Contains(t, strings.Join(job.Steps, ""), "uses: actions/github-script@"+sha+" # v999.0.0")
+	require.Equal(t, "setup\n", job.stepFragments()[0])
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "uses: actions/github-script@"+sha+" # v999.0.0")
 }
 
 func TestUnboundActionReferences(t *testing.T) {

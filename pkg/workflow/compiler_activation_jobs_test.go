@@ -40,7 +40,7 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 	assert.True(t, hasActivated, "Job should have 'activated' output")
 
 	// Check that steps contain membership check
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsStr, constants.CheckMembershipStepID.String(),
 		"Steps should include membership check")
 }
@@ -61,7 +61,7 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 	assert.Equal(t, string(constants.PreActivationJobName), job.Name)
 
 	// Job should still have basic structure even without permission checks
-	assert.NotEmpty(t, job.Steps, "Job should have steps")
+	assert.NotEmpty(t, job.stepFragments(), "Job should have steps")
 }
 
 // TestBuildPreActivationJob_WithStopTime tests building pre-activation job with stop-time validation
@@ -81,7 +81,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 	require.NotNil(t, job)
 
 	// Check that steps contain stop-time check
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsStr, constants.CheckStopTimeStepID.String(),
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
@@ -135,7 +135,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			preJob, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
 			require.NoError(t, err)
 			require.NotNil(t, preJob)
-			preStepsStr := strings.Join(preJob.Steps, "\n")
+			preStepsStr := strings.Join(preJob.stepFragments(), "\n")
 			assert.NotContains(t, preStepsStr, "GH_AW_REACTION",
 				"Pre-activation job should not contain reaction step")
 
@@ -143,7 +143,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			activationJob, _, err := compiler.buildActivationJob(workflowData, true, "", "test.lock.yml")
 			require.NoError(t, err)
 			require.NotNil(t, activationJob)
-			stepsStr := strings.Join(activationJob.Steps, "\n")
+			stepsStr := strings.Join(activationJob.stepFragments(), "\n")
 
 			if tt.shouldHaveReaction {
 				assert.Contains(t, stepsStr, "Add "+tt.reaction+" reaction",
@@ -193,7 +193,7 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 	require.NotNil(t, job)
 
 	// Check that custom steps are included
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 	assert.Contains(t, stepsStr, "Custom setup", "Should include custom step")
 
 	// Check that custom outputs are included
@@ -256,7 +256,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 	require.NotNil(t, job)
 
 	// Activation job should handle reactions appropriately
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 	// The reaction is actually added in pre-activation, but activation may reference it
 	assert.NotEmpty(t, stepsStr, "Activation job should have steps")
 }
@@ -279,7 +279,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	setupIdx := strings.Index(stepsStr, "Setup Scripts")
 	awInfoIdx := strings.Index(stepsStr, "id: generate_aw_info")
@@ -309,7 +309,7 @@ func TestBuildActivationJob_SkipsSecretValidationWithEnvironment(t *testing.T) {
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	assert.NotContains(t, stepsStr, "id: validate-secret", "Activation job should skip validate-secret when top-level environment is configured")
 	assert.NotContains(t, job.Outputs, "secret_verification_result", "Activation job should not expose secret_verification_result output when validate-secret is skipped")
 }
@@ -389,7 +389,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep(t *testing.T) {
 	require.NoError(t, err, "buildActivationJob should succeed")
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "id: check-oauth-tokens", "Activation job should contain OAuth token check step")
 	assert.Contains(t, stepsStr, "check_oauth_tokens.sh", "OAuth token check step should call the check_oauth_tokens.sh script")
@@ -412,7 +412,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_DefaultTokenExprs(t *testing.T) 
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}", "Default COPILOT_GITHUB_TOKEN expression should reference secrets.COPILOT_GITHUB_TOKEN")
 	assert.Contains(t, stepsStr, "GH_AW_GITHUB_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}", "Default GH_AW_GITHUB_TOKEN expression should reference secrets.GH_AW_GITHUB_TOKEN")
@@ -439,7 +439,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverride(t *testing.T) 
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "COPILOT_GITHUB_TOKEN: ${{ secrets.MY_ORG_COPILOT_TOKEN }}", "Overridden COPILOT_GITHUB_TOKEN expression should be used in OAuth check step")
 	assert.NotContains(t, stepsStr, "COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}", "Default COPILOT_GITHUB_TOKEN expression should not appear when overridden")
@@ -465,7 +465,7 @@ func TestBuildActivationJob_OAuthTokenCheckStep_EngineEnvOverrideMultiline(t *te
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "id: check-oauth-tokens", "Activation job should contain OAuth token check step")
 	assert.Contains(t, stepsStr, "          COPILOT_GITHUB_TOKEN: |\n", "Multiline override should be emitted as a literal block scalar")
@@ -489,7 +489,7 @@ func TestBuildActivationJob_OAuthCheckAfterSecretValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	validateIdx := strings.Index(stepsStr, "id: validate-secret")
 	oauthIdx := strings.Index(stepsStr, "id: check-oauth-tokens")
@@ -536,7 +536,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 	require.NotNil(t, job)
 
 	assert.Equal(t, string(constants.AgentJobName), job.Name)
-	assert.NotEmpty(t, job.Steps, "Main job should have steps")
+	assert.NotEmpty(t, job.stepFragments(), "Main job should have steps")
 }
 
 // TestBuildMainJob_WithActivation tests main job when activation job exists
@@ -667,7 +667,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	require.NoError(t, err, "buildPreActivationJob should succeed with all features")
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 
 	// Should have membership check and stop-time check (reaction moved to activation job)
 	assert.Contains(t, stepsStr, "setup", "Should include setup step")
@@ -699,7 +699,7 @@ func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsStr := strings.Join(job.Steps, "\n")
+	stepsStr := strings.Join(job.stepFragments(), "\n")
 	// Should include repository validation for workflow_run
 	assert.NotEmpty(t, stepsStr)
 }
@@ -738,7 +738,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 			job, _, err := compiler.buildMainJob(workflowData, activationResult{})
 			require.NoError(t, err, "buildMainJob should succeed for engine %s", tt.engine)
 			require.NotNil(t, job)
-			assert.NotEmpty(t, job.Steps, "Should have steps for engine %s", tt.engine)
+			assert.NotEmpty(t, job.stepFragments(), "Should have steps for engine %s", tt.engine)
 		})
 	}
 }

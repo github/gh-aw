@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workflow/safeoutputs"
@@ -401,10 +402,11 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			StepName:         "Download agent output artifact",
 		}, c.getActionPin)
 		steps = append(steps, downloadSteps...)
+		var slots []jobsteps.Slot
 		authorizationRequired := data.SafeOutputs.AuthorizationRequirements[normalizedJobName] != nil
 		if authorizationRequired {
 			setup := c.buildSafeOutputsSetupSteps(in.engines, data)
-			job.stepSlots = preStepsAt(len(steps) + len(setup.steps))
+			slots = preStepsAt(len(steps) + len(setup.steps))
 			steps = appendSafeOutputsMasks(append(steps, setup.steps...), data)
 			job.setup = setup.requirements
 		}
@@ -420,7 +422,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 		}
 		if mintApp {
 			if !authorizationRequired {
-				job.stepSlots = preStepsAt(len(steps))
+				slots = preStepsAt(len(steps))
 			}
 			if jobConfig.GitHubToken != "" {
 				return nil, fmt.Errorf("safe-outputs.jobs.%s: configure only one of github-app or github-token", normalizedJobName)
@@ -488,8 +490,8 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 						return nil, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
 					}
 
-					if job.stepSlots == nil && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
-						job.stepSlots = preStepsAt(len(steps))
+					if slots == nil && (isCheckoutAction(pinnedStep.Uses) || strings.HasPrefix(strings.ToLower(pinnedStep.Uses), "actions/create-github-app-token@")) {
+						slots = preStepsAt(len(steps))
 					}
 
 					// Convert back to map for YAML generation
@@ -512,10 +514,10 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			steps = slices.Insert(steps, authorStepOffset, gate...)
 			steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, normalizedJobName)...)
 		}
-		job.Steps = steps
-		if job.stepSlots == nil {
-			job.stepSlots = preStepsAt(len(steps))
+		if slots == nil {
+			slots = preStepsAt(len(steps))
 		}
+		job.steps = jobsteps.New(steps, slots...)
 
 		if authorizationRequired && !safeoutputs.IsHandlerStaged(safeoutputs.TemplatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
 			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
@@ -529,7 +531,7 @@ func (c *compilation) buildSafeJobs(in outputJobInputs, data *WorkflowData, thre
 			safeJobsLog.Printf("Failed to add safe-job %s: %v", normalizedJobName, err)
 			return nil, fmt.Errorf("failed to add safe job %s: %w", normalizedJobName, err)
 		}
-		safeJobsLog.Printf("Created safe-job: %s with %d dependencies and %d steps", normalizedJobName, len(job.Needs), len(job.Steps))
+		safeJobsLog.Printf("Created safe-job: %s with %d dependencies and %d steps", normalizedJobName, len(job.Needs), len(steps))
 		safeJobNames = append(safeJobNames, normalizedJobName)
 	}
 

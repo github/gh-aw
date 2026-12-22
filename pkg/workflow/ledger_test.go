@@ -133,10 +133,10 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	require.NotContains(t, job.Permissions.RenderToYAML(), "contents: write")
 	require.Contains(t, job.Concurrency, "'42'")
 	require.Contains(t, job.Concurrency, "queue: max")
-	require.Contains(t, strings.Join(job.Steps, ""), "Write comment-memory configuration")
-	require.Contains(t, strings.Join(job.Steps, ""), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
-	require.Contains(t, strings.Join(job.Steps, ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
-	require.NotContains(t, strings.Join(job.Steps, ""), "github-token: ${{ secrets.MEMORY_TOKEN }}")
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "Write comment-memory configuration")
+	require.Contains(t, strings.Join(job.stepFragments(), ""), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
+	require.Contains(t, strings.Join(job.stepFragments(), ""), `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
+	require.NotContains(t, strings.Join(job.stepFragments(), ""), "github-token: ${{ secrets.MEMORY_TOKEN }}")
 	var projectionStep strings.Builder
 	require.NoError(t, compiler.standaloneSteps().generateLedgerProjectionStep(&projectionStep, data))
 	require.Contains(t, projectionStep.String(), "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
@@ -301,7 +301,7 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	var projection strings.Builder
 	require.NoError(t, compiler.generateLedgerProjectionStep(&projection, data))
-	for _, step := range []string{projection.String(), strings.Join(job.Steps, "")} {
+	for _, step := range []string{projection.String(), strings.Join(job.stepFragments(), "")} {
 		require.Contains(t, step, "GH_TOKEN: ${{ github.token }}")
 		require.Contains(t, step, "GH_AW_COMMENT_MEMORY_TOKEN: ${{ secrets.MEMORY_TOKEN }}")
 		require.Contains(t, step, `GH_AW_COMMENT_MEMORY_TOKEN_SOURCE: "unknown"`)
@@ -360,7 +360,7 @@ func TestCommentMemoryFederatedAppTokensAreJobLocal(t *testing.T) {
 
 	job, err := compiler.buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
-	persistenceSteps := strings.Join(job.Steps, "")
+	persistenceSteps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, persistenceSteps, "id: "+commentMemoryLedgerAppTokenStepID)
 	require.Contains(t, persistenceSteps, "owner: octo")
 	require.Contains(t, persistenceSteps, "repositories: private")
@@ -816,7 +816,7 @@ func TestStandaloneLedgerWiresValidationArtifactAndPersistenceJobs(t *testing.T)
 	job, err := newJobBuilderCompiler().buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
 	require.Contains(t, job.Needs, "safe_outputs")
-	jobSteps := strings.Join(job.Steps, "")
+	jobSteps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, jobSteps, "Download validated ledger transactions")
 	require.Contains(t, jobSteps, ledgerTransactionsArtifactName)
 	require.Contains(t, jobSteps, "GH_AW_LEDGER_TRANSACTIONS")

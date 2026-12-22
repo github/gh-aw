@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -190,7 +191,7 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,
 		ContinueOnError: new(true),
-		Steps:           steps,
+		steps:           jobsteps.New(steps),
 		setup:           setup.requirements,
 	})
 }

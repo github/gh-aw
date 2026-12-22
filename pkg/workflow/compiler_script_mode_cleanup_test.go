@@ -23,7 +23,7 @@ func TestScriptModeUnlockCleanupCarriesGenAIAttribution(t *testing.T) {
 		}, false)
 		require.NoError(t, err)
 		require.NotNil(t, job)
-		for _, step := range job.Steps {
+		for _, step := range job.stepFragments() {
 			if strings.Contains(step, "name: Clean Scripts") {
 				return step
 			}

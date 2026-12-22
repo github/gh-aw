@@ -19,6 +19,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
@@ -47,14 +48,14 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.NoError(t, in.jobs.AddJob(&Job{Name: "agent", Needs: []string{"activation", "prepare"}}))
 	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{hasActivation: true}))
 	first := in.jobs.GetAllJobs()
-	require.Contains(t, strings.Join(first["detection"].Steps, ""), "Download activation artifact")
+	require.Contains(t, strings.Join(first["detection"].stepFragments(), ""), "Download activation artifact")
 	require.Contains(t, first["safe_outputs"].Needs, "pre_activation")
 	require.Contains(t, first["conclusion"].Needs, "pre_activation")
 	require.Contains(t, first["conclusion"].If, "needs.prepare.result")
 	require.NotContains(t, first["conclusion"].If, "needs.publish.result")
 	require.Equal(t, []string{"agent", "detection", "publish"}, first["notify"].Needs)
-	require.NoError(t, first["safe_outputs"].indexCheckoutOrigins())
-	require.NotEmpty(t, first["safe_outputs"].checkoutOrigins)
+	require.NoError(t, first["safe_outputs"].steps.IndexCheckoutOrigins("safe_outputs"))
+	require.NotEmpty(t, first["safe_outputs"].steps.CheckoutOrigins())
 
 	require.ErrorContains(t, c.assembleOutputJobs(in, data, "agent", activationResult{}), "job 'detection' already exists")
 	in.jobs = NewJobManager()
@@ -64,10 +65,10 @@ func TestOutputAssemblyUsesSuppliedGraph(t *testing.T) {
 	require.NoError(t, c.assembleOutputJobs(in, data, "agent", activationResult{}))
 	second := in.jobs.GetAllJobs()
 	require.NotContains(t, second["detection"].Needs, "activation")
-	require.NotContains(t, strings.Join(second["detection"].Steps, ""), "Download activation artifact")
+	require.NotContains(t, strings.Join(second["detection"].stepFragments(), ""), "Download activation artifact")
 	require.NotContains(t, second["safe_outputs"].Needs, "pre_activation")
 	require.NotContains(t, second["conclusion"].If, "needs.prepare.result")
-	require.Empty(t, second["safe_outputs"].checkoutStepStarts)
+	require.False(t, second["safe_outputs"].steps.HasCheckouts())
 	require.Contains(t, first["detection"].Needs, "activation")
 
 }
@@ -97,11 +98,11 @@ func TestOutputAssemblyUsesBuildEngineAndSource(t *testing.T) {
 		require.Equal(t, `"example"`, jobs[name].Env["GH_AW_WORKFLOW_ID"])
 		require.Contains(t, jobs[name].Env["GH_AW_WORKFLOW_SOURCE_URL"], in.markdownPath)
 	}
-	steps := strings.Join(jobs["safe_outputs"].Steps, "")
+	steps := strings.Join(jobs["safe_outputs"].stepFragments(), "")
 	require.Contains(t, steps, "PROJECT_RULES.md")
 	require.Contains(t, steps, "instructions/")
 	require.Contains(t, steps, `GH_AW_INFO_VERSION: "3.2.1"`)
-	conclusion := strings.Join(jobs["conclusion"].Steps, "")
+	conclusion := strings.Join(jobs["conclusion"].stepFragments(), "")
 	require.Contains(t, conclusion, in.markdownPath)
 	require.NotContains(t, conclusion, c.markdownPath)
 }
@@ -124,7 +125,7 @@ func TestOutputAssemblyCountsOnlyBoundSetupSteps(t *testing.T) {
 	}
 	job, _, err := c.assembleConsolidatedSafeOutputsJob(in, data, "agent")
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	mint := strings.Index(steps, "id: safe-outputs-app-token")
 	checkout := strings.Index(steps, "name: Checkout repository")
 	require.NotEqual(t, -1, mint)
@@ -660,7 +661,7 @@ func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			assert.Equal(t, tt.expectedJobName, job.Name)
-			assert.NotEmpty(t, job.Steps)
+			assert.NotEmpty(t, job.stepFragments())
 			assert.NotEmpty(t, job.Env)
 
 			// Check job dependencies — safe_outputs depends on agent; when detection enabled, also depends on detection
@@ -1524,7 +1525,7 @@ func TestJobWithGitHubApp(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Should include app token minting step
 	assert.Contains(t, stepsContent, "Generate GitHub App token")
@@ -1558,7 +1559,7 @@ func TestAssignToAgentWithGitHubAppUsesAgentToken(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// App token minting step should be present (github-app: is configured)
 	assert.Contains(t, stepsContent, "Generate GitHub App token", "App token minting step should be present")
@@ -1623,7 +1624,7 @@ func TestAssignToAgentWithGitHubAppAndExplicitToken(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// assign_to_agent is now handled in the process_safe_outputs step
 	assert.NotContains(t, stepsContent, "id: assign_to_agent",
@@ -1827,7 +1828,7 @@ func TestGitHubAppWithPushToPRBranch(t *testing.T) {
 	require.NoError(t, err, "Should successfully build job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Should include app token minting step exactly once
 	tokenMintCount := strings.Count(stepsContent, "Generate GitHub App token")
@@ -1885,7 +1886,7 @@ func TestSafeOutputsPRCheckoutPersistsGlobalGitHubAppToken(t *testing.T) {
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			stepsContent := strings.Join(job.Steps, "")
+			stepsContent := strings.Join(job.stepFragments(), "")
 
 			tokenMintIndex := strings.Index(stepsContent, "id: safe-outputs-app-token")
 			checkoutIndex := strings.Index(stepsContent, "name: Checkout repository")
@@ -1934,7 +1935,7 @@ func TestBuildSafeOutputJobPreStepsRunBeforeGitHubAppToken(t *testing.T) {
 	require.NoError(t, err, "Should successfully build safe output job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	preIdx := strings.Index(stepsContent, "Pre setup")
 	tokenIdx := strings.Index(stepsContent, "Generate GitHub App token")
 	scriptIdx := strings.Index(stepsContent, "Add Comment")
@@ -1976,7 +1977,7 @@ func TestGitHubAppTokenStepWithOTLPHeaders(t *testing.T) {
 	require.NoError(t, err, "Should successfully build job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	maskIndex := strings.Index(stepsContent, "Mask OTLP telemetry headers")
 	downloadIndex := strings.Index(stepsContent, "Download agent output artifact")
 	setupEnvEchoIndex := strings.Index(stepsContent, "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json")
@@ -2024,7 +2025,7 @@ func TestGitHubAppTokenStepWithOTLPAttributes(t *testing.T) {
 	require.NoError(t, err, "Should successfully build job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	attrMaskIndex := strings.Index(stepsContent, "Mask OTLP custom attribute values")
 	downloadIndex := strings.Index(stepsContent, "Download agent output artifact")
 	setupEnvEchoIndex := strings.Index(stepsContent, "GH_AW_AGENT_OUTPUT=/tmp/gh-aw/agent_output.json")
@@ -2072,7 +2073,7 @@ func TestGitHubAppTokenStepWithOTLPHeadersAndAttributes(t *testing.T) {
 	require.NoError(t, err, "Should successfully build job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	headerMaskIndex := strings.Index(stepsContent, "Mask OTLP telemetry headers")
 	attrMaskIndex := strings.Index(stepsContent, "Mask OTLP custom attribute values")
 	downloadIndex := strings.Index(stepsContent, "Download agent output artifact")
@@ -2158,7 +2159,7 @@ func TestHeadGitHubAppTokenStepGenerated(t *testing.T) {
 			require.NoError(t, err, "Should build job without error")
 			require.NotNil(t, job, "Job should not be nil")
 
-			stepsContent := strings.Join(job.Steps, "")
+			stepsContent := strings.Join(job.stepFragments(), "")
 
 			// The head app token step must be present with the correct ID.
 			require.Contains(t, stepsContent, "id: safe-outputs-head-app-token",
@@ -2208,7 +2209,7 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 	require.NoError(t, err, "Should successfully build job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Must use the repo-name-only output, NOT the full slug
 	assert.Contains(t, stepsContent, "repositories: ${{ needs.activation.outputs.target_repo_name || github.event.repository.name }}",
@@ -2244,7 +2245,7 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 	require.NoError(t, err, "Should successfully build conclusion job")
 	require.NotNil(t, job, "Conclusion job should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Must use the repo-name-only output, NOT the full slug
 	assert.Contains(t, stepsContent, "repositories: ${{ needs.activation.outputs.target_repo_name || github.event.repository.name }}",
@@ -2275,7 +2276,7 @@ func TestCallWorkflowOnly_UsesHandlerManagerStep(t *testing.T) {
 	require.NotNil(t, job, "safe_outputs job should be generated when only call-workflow is configured")
 	require.NotNil(t, stepNames, "Step names should not be nil")
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, stepsContent, "Process Safe Outputs", "Compiled job should include 'Process Safe Outputs' step")
 	assert.Contains(t, stepsContent, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", "Compiled job should include handler config env var")
 	assert.Contains(t, stepsContent, "call_workflow", "Handler config should reference call_workflow")
@@ -2387,7 +2388,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 			require.NoError(t, err, "safe_outputs job should build without error")
 			require.NotNil(t, safeOutputsJob, "safe_outputs job should be generated")
 
-			safeOutputsSteps := strings.Join(safeOutputsJob.Steps, "")
+			safeOutputsSteps := strings.Join(safeOutputsJob.stepFragments(), "")
 
 			if tt.expectUploadJob {
 				// safe_outputs must export sarif_file so the upload job can check if there is work to do
@@ -2432,7 +2433,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 				assert.Contains(t, uploadJob.Permissions.RenderToYAML(), "actions: read",
 					"Upload job permissions must include actions: read for private-repo SARIF uploads")
 
-				uploadSteps := strings.Join(uploadJob.Steps, "")
+				uploadSteps := strings.Join(uploadJob.stepFragments(), "")
 
 				// The upload job must NOT use needs.safe_outputs.outputs.checkout_token — it
 				// would arrive empty because GitHub Actions masks secret refs in job outputs.
@@ -2660,7 +2661,7 @@ func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *test
 		string(constants.ActivationJobName),
 		string(constants.SafeOutputsJobName),
 	}, uploadJob.Needs)
-	assert.Contains(t, strings.Join(uploadJob.Steps, ""), "${{ needs.activation.outputs.artifact_prefix }}")
+	assert.Contains(t, strings.Join(uploadJob.stepFragments(), ""), "${{ needs.activation.outputs.artifact_prefix }}")
 }
 
 // TestBuildSafeOutputItemsManifestUploadStep verifies that the upload step includes
@@ -2722,7 +2723,7 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 				job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "merge-audit.md")
 				require.NoError(t, err)
 				require.NotNil(t, job)
-				content := strings.Join(job.Steps, "")
+				content := strings.Join(job.stepFragments(), "")
 				var document []map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte(content), &document))
 				var upload, redaction map[string]any
@@ -2795,9 +2796,9 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			}
 			order := NewStepOrderTracker()
 			order.MarkAgentExecutionComplete()
-			job := &Job{Steps: before}
+			job := &Job{steps: jobsteps.New(before)}
 			compiler.appendFinalSafeOutputSteps(order, data, job, "")
-			steps := job.Steps
+			steps := job.stepFragments()
 			content := strings.Join(steps, "")
 			require.Equal(t, test.worker, order.secretRedactionAdded)
 			require.Empty(t, compiler.stepOrderTracker.steps)
@@ -2928,7 +2929,7 @@ func TestSafeOutputsTokenOrder(t *testing.T) {
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			steps := parseGeneratedSteps(t, strings.Join(job.Steps, ""))
+			steps := parseGeneratedSteps(t, strings.Join(job.stepFragments(), ""))
 			index := func(field, value string) int {
 				return authorizationExecutorStepIndex(t, steps, field, value)
 			}
@@ -2968,7 +2969,7 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	steps := parseGeneratedSteps(t, strings.Join(job.Steps, ""))
+	steps := parseGeneratedSteps(t, strings.Join(job.stepFragments(), ""))
 	projector := authorizationExecutorStepIndex(t, steps, "id", "work-queue-projector-token")
 	mint := authorizationExecutorStepIndex(t, steps, "id", "safe-outputs-app-token")
 	controls := authorizationExecutorStepIndex(t, steps, "id", "work_queue_controls")

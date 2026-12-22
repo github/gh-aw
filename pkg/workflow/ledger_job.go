@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -86,7 +87,7 @@ func buildPushLedgerChangesJob(refs actionrefs.References, setup ledgerSetup, le
 		Permissions: policy.permissions,
 		Concurrency: policy.concurrency,
 		Needs:       needs,
-		Steps:       steps,
+		steps:       jobsteps.New(steps),
 		setup:       setup.requirements,
 	}, setup.tokens
 }

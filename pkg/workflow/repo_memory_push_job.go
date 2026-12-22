@@ -8,6 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -99,7 +100,7 @@ func buildPushRepoMemoryJob(refs repoMemoryRefs, stores []RepoMemoryEntry, setup
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          upstream.needs,
-		Steps:          setup.finish(refs.References, steps),
+		steps:          jobsteps.New(setup.finish(refs.References, steps)),
 		setup:          setup.requirements,
 		Outputs:        buildPushRepoMemoryOutputs(stores),
 	}, tokens
@@ -108,7 +109,7 @@ func buildPushRepoMemoryJob(refs repoMemoryRefs, stores []RepoMemoryEntry, setup
 type stateJobSetup struct {
 	setupResult
 	hasRef, dev bool
-	slots       []jobStepSlot
+	slots       []jobsteps.Slot
 }
 
 func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {

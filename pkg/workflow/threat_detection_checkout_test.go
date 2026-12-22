@@ -44,11 +44,11 @@ func TestDetectionUsesAgentSelection(t *testing.T) {
 	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
 	require.NoError(t, err)
 	require.Len(t, result.checkouts, 3)
-	agent := strings.Join(job.Steps, "")
+	agent := strings.Join(job.stepFragments(), "")
 	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
 	detector, err := c.assembleDetectionJob(c.engineBinding, result.data, activationResult{}, result.checkouts)
 	require.NoError(t, err)
-	replay := strings.Join(detector.Steps, "")
+	replay := strings.Join(detector.stepFragments(), "")
 	for _, item := range result.checkouts {
 		require.NotEmpty(t, item.stepID)
 		require.Contains(t, agent, "steps."+item.stepID+".outcome")
@@ -70,7 +70,7 @@ func TestDetectionTrialRootMatchesAgent(t *testing.T) {
 	}
 	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "repository: org/trial")
 	require.Contains(t, steps, `GH_AW_CHECKOUT_STATE_0_REPOSITORY: "org/trial"`)
 	require.NotContains(t, steps, "secrets.DETECTOR")
@@ -110,7 +110,7 @@ func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
 	data.SafeOutputs = nil
 	job, _, err := c.buildMainJob(data, activationResult{})
 	require.NoError(t, err)
-	require.NotContains(t, strings.Join(job.Steps, ""), "capture_checkout_state")
+	require.NotContains(t, strings.Join(job.stepFragments(), ""), "capture_checkout_state")
 }
 
 func TestCompiledWorkflowStepNames(t *testing.T) {
@@ -363,7 +363,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "id: checkout-app-token-0")
 	require.Contains(t, steps, "token: ${{ steps.checkout-app-token-0.outputs.token }}")
 	require.Contains(t, steps, "persist-credentials: false")

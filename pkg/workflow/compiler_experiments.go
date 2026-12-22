@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -427,7 +428,7 @@ func buildPushExperimentsStateJob(refs actionrefs.References, setup stateJobSetu
 		If:          pushExperimentsStateJobCondition(),
 		Permissions: permissions.NewContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
-		Steps:       setup.finish(refs, steps),
+		steps:       jobsteps.New(setup.finish(refs, steps)),
 		setup:       setup.requirements,
 	}
 }

@@ -150,7 +150,7 @@ func (c *compilation) buildUploadAssetsJob(in outputJobInputs, data *WorkflowDat
 		return nil, err
 	}
 	job.setup = setup.requirements
-	job.stepSlots = setup.preStepSlots()
+	job.steps.Reserve(setup.preStepSlots()...)
 	return job, nil
 }
 
