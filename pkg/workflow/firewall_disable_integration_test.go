@@ -32,12 +32,12 @@ func TestFirewallDisableIntegration(t *testing.T) {
 
 		// sandbox.agent: false replaces deprecated network.firewall: "disable" and should
 		// not trigger warnings from deprecated network.firewall validation paths.
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err = compiler.checkFirewallDisable(networkPerms)
 		if err != nil {
 			t.Errorf("Expected no error when using sandbox.agent: false, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings {
+		if compiler.BatchReport().WarningCount != initialWarnings {
 			t.Error("Should not emit warning when deprecated network.firewall is not used")
 		}
 	})

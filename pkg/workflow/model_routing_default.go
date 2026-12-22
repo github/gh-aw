@@ -211,7 +211,7 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 // silent. Batch compilation counts workflows for one aggregated notice instead.
 func (c *compilerInputs) reportDefaultModelRouting(engineID, markdownPath string) {
 	if c.batchMode {
-		c.defaultRoutingCount++
+		c.report.DefaultRoutingCount++
 		return
 	}
 	if c.quiet {

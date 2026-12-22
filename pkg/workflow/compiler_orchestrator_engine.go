@@ -212,7 +212,7 @@ func (c *Compiler) emitGeminiDeprecationNotice(engine CodingAgentEngine) {
 		return
 	}
 	if c.batchMode {
-		c.featureUsage["gemini deprecation"]++
+		c.report.FeatureUsage["gemini deprecation"]++
 	} else if !c.quiet {
 		c.emitDiagnostic(console.FormatInfoMessageStderr("The gemini engine is deprecated in favor of the experimental agy engine. Use engine: agy where supported; retain engine: gemini for Google WIF or features Agy does not support. See https://github.github.com/gh-aw/engines/agy/"))
 	}
@@ -332,7 +332,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 		}
 		return nil, network.Config{}, err
 	}
-	if err := scanImportedMarkdownFiles(c.diagnosticSink, importsResult.ImportedFiles, markdownDir, importCache); err != nil {
+	if err := scanImportedMarkdownFiles(c.sink(), importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
 	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)

@@ -164,7 +164,7 @@ func (c *compilerInputs) usesInlinePrompt() bool {
 func (c *compilerInputs) enrichExpressionMappings(markdownPath string, data *WorkflowData, expressionMappings []*ExpressionMapping, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
 	if !c.usesInlinePrompt() && !data.Prompt.InlinedImports && data.Prompt.MainWorkflowMarkdown != "" {
 		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.Prompt.MainWorkflowMarkdown))
-		mainExtractor := newExpressionExtractor(c.diagnosticSink)
+		mainExtractor := newExpressionExtractor(c.sink())
 		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.Prompt.MainWorkflowMarkdown)))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract main workflow prompt expressions: %w", err)
@@ -175,7 +175,7 @@ func (c *compilerInputs) enrichExpressionMappings(markdownPath string, data *Wor
 		}
 	}
 	if runtimeImportMarkdown := c.collectRuntimeImportMarkdownForPromptExpressions(markdownPath, data); runtimeImportMarkdown != "" {
-		runtimeImportExtractor := newExpressionExtractor(c.diagnosticSink)
+		runtimeImportExtractor := newExpressionExtractor(c.sink())
 		runtimeImportExprMappings, err := runtimeImportExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(runtimeImportMarkdown))
 		if err != nil {
 			return nil, fmt.Errorf("failed to extract runtime-import prompt expressions: %w", err)
@@ -213,7 +213,7 @@ func (c *compilerInputs) buildMainWorkflowPromptChunks(markdownPath string, data
 			compilerYamlPromptLog.Printf("Inlining main workflow markdown (%d bytes)", len(promptMarkdown))
 			inlinedMarkdown := normalizeInlineBodyImportPaths(removeXMLComments(promptMarkdown), markdownPath)
 			inlinedMarkdown = wrapExpressionsInTemplateConditionals(inlinedMarkdown)
-			inlineExtractor := newExpressionExtractor(c.diagnosticSink)
+			inlineExtractor := newExpressionExtractor(c.sink())
 			inlineExprMappings, err := inlineExtractor.ExtractExpressions(inlinedMarkdown)
 			if err != nil {
 				return assembledPrompt{}, nil, fmt.Errorf("failed to extract inline workflow prompt expressions: %w", err)
@@ -306,7 +306,7 @@ func (c *compilerInputs) processOrderedPromptImports(markdownPath string, data *
 			if hasImportInputs {
 				cleaned = SubstituteImportInputs(cleaned, data.Document.ImportInputs)
 			}
-			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, cleaned)
+			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.sink(), cleaned)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -330,7 +330,7 @@ func (c *compilerInputs) processOrderedPromptImports(markdownPath string, data *
 			if extractErr != nil {
 				importedBody = source
 			}
-			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, importedBody)
+			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.sink(), importedBody)
 			if err != nil {
 				return nil, nil, fmt.Errorf("import %q: %w", importPath, err)
 			}
@@ -353,7 +353,7 @@ func (c *compilerInputs) processLegacyPromptImports(markdownPath string, data *W
 			compilerYamlPromptLog.Printf("Substituting %d import input values", len(data.Document.ImportInputs))
 			cleaned = SubstituteImportInputs(cleaned, data.Document.ImportInputs)
 		}
-		chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, cleaned)
+		chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.sink(), cleaned)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -382,7 +382,7 @@ func (c *compilerInputs) processLegacyPromptImports(markdownPath string, data *W
 			if extractErr != nil {
 				importedBody = source
 			}
-			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.diagnosticSink, importedBody)
+			chunks, exprMaps, err := extractPromptChunksFromMarkdown(c.sink(), importedBody)
 			if err != nil {
 				return nil, nil, fmt.Errorf("import %q: %w", importPath, err)
 			}

@@ -96,12 +96,12 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 			Allowed: []string{"example.com", "api.github.com"},
 		}
 
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.checkNetworkSupport(engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings {
+		if compiler.BatchReport().WarningCount != initialWarnings {
 			t.Error("Should not emit warning for copilot engine without enabled web tools")
 		}
 	})
@@ -113,12 +113,12 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 			Allowed: []string{"example.com"},
 		}
 
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.checkNetworkSupport(engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings {
+		if compiler.BatchReport().WarningCount != initialWarnings {
 			t.Error("Should not emit warning for claude engine with network restrictions (supports firewall)")
 		}
 	})
@@ -130,12 +130,12 @@ func TestCheckNetworkSupport_WithRestrictions(t *testing.T) {
 			Allowed: []string{"api.openai.com"},
 		}
 
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.checkNetworkSupport(engine, perms)
 		if err != nil {
 			t.Errorf("Expected no error, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings {
+		if compiler.BatchReport().WarningCount != initialWarnings {
 			t.Error("Should not emit warning for codex engine with network restrictions")
 		}
 	})
@@ -434,12 +434,12 @@ func TestCheckFirewallDisable(t *testing.T) {
 			},
 		}
 
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.checkFirewallDisable(perms)
 		if err != nil {
 			t.Errorf("Expected no error when firewall is disabled with no restrictions, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings {
+		if compiler.BatchReport().WarningCount != initialWarnings {
 			t.Error("Should not emit warning when firewall is disabled with no restrictions")
 		}
 	})
@@ -453,12 +453,12 @@ func TestCheckFirewallDisable(t *testing.T) {
 			},
 		}
 
-		initialWarnings := compiler.warningCount
+		initialWarnings := compiler.BatchReport().WarningCount
 		err := compiler.checkFirewallDisable(perms)
 		if err != nil {
 			t.Errorf("Expected no error in non-strict mode, got: %v", err)
 		}
-		if compiler.warningCount != initialWarnings+1 {
+		if compiler.BatchReport().WarningCount != initialWarnings+1 {
 			t.Error("Should emit warning when firewall is disabled with restrictions")
 		}
 	})

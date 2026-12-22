@@ -191,7 +191,7 @@ func (c *compilerInputs) validateFeatureConfig(workflowData *WorkflowData, markd
 	for feature := range features {
 		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
 			if c.batchMode {
-				c.featureUsage[DetectionFlagDeprecationWarning]++
+				c.report.FeatureUsage[DetectionFlagDeprecationWarning]++
 			} else {
 				c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
@@ -556,7 +556,7 @@ func (c *compilerInputs) emitGeneralToolWarnings(engines engineBinding, workflow
 }
 
 func (c *compilerInputs) emitExperimentalFeatureWarnings(workflowData *WorkflowData) {
-	c.emitExperimentalFeatureWarningsTo(workflowData, c.destination())
+	c.emitExperimentalFeatureWarningsTo(workflowData, c.report.Destination())
 }
 
 // experimentalFeatureChecks maps experimental feature IDs from data/experimental_features.json
@@ -660,7 +660,7 @@ func (c *compilerInputs) emitExperimentalFeatureWarningsTo(workflowData *Workflo
 	for _, warning := range warnings {
 		if warning.enabled {
 			if c.batchMode {
-				c.featureUsage[warning.message]++
+				c.report.FeatureUsage[warning.message]++
 			} else {
 				writeExperimentalFeatureWarning(writer, warning.message)
 			}

@@ -559,7 +559,7 @@ func (c *compilerInputs) workflowOutput() workflowOutput {
 	if c.noEmit {
 		return &memoryWorkflowOutput{}
 	}
-	return &fileWorkflowOutput{diagnosticSink: c.diagnosticSink}
+	return &fileWorkflowOutput{diagnosticSink: c.sink()}
 }
 
 func (c *compilerInputs) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {

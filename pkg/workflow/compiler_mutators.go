@@ -71,33 +71,10 @@ func (c *Compiler) GetVersion() string {
 	return c.version
 }
 
-// IncrementWarningCount increments the warning counter
-func (c *compilerInputs) IncrementWarningCount() {
-	c.reporting().warningCount++
-}
-
-// IncrementExperimentalWarningCount records a feature notice without changing its visibility.
-func (c *compilerInputs) IncrementExperimentalWarningCount() {
-	c.IncrementWarningCount()
-	c.experimentalWarnings++
-}
-
 func (c *compilerInputs) recordLowSeverityWarning(path, message string) {
 	c.recordDiagnostic(CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
-	c.warningCount++
-	c.lowSeverityWarnings++
-}
-
-// ResetWarningCount resets the warning counter to zero
-func (c *compilerInputs) ResetWarningCount() {
-	if c.batchState == nil {
-		return
-	}
-	c.warningCount = 0
-	c.experimentalWarnings = 0
-	c.lowSeverityWarnings = 0
-	c.engineReleaseMetadataWarnings = 0
-	c.engineReleaseDetails = nil
+	c.IncrementWarningCount()
+	c.report.LowSeverityWarnings++
 }
 
 // SetWorkflowIdentifier sets the default schedule identity until replaced.
@@ -129,15 +106,6 @@ func (c *Compiler) SetRepositorySlugIfUnlocked(slug string) {
 // GetRepositorySlug returns the repository slug (owner/repo) set on this compiler instance.
 func (c *Compiler) GetRepositorySlug() string {
 	return c.repositorySlug
-}
-
-// AddSafeUpdateWarning appends a safe update warning to the compiler's accumulated list.
-// Callers should invoke this when a safe update violation is detected instead of
-// returning a compilation error, so that compilation still succeeds and the agent
-// receives actionable guidance.
-func (c *compilerInputs) AddSafeUpdateWarning(warning string) {
-	report := c.reporting()
-	report.safeUpdateWarnings = append(report.safeUpdateWarnings, warning)
 }
 
 var newCompilerActionResolver = actioncache.NewActionResolverForHost
@@ -224,10 +192,10 @@ func (c *compilerInputs) GetSharedActionResolver() *actioncache.ActionResolver {
 // GetSharedActionPinWarnings returns the shared action pin warning deduplication map
 // used by this compiler instance across all workflows in a batch compile.
 func (c *compilerInputs) GetSharedActionPinWarnings() map[string]bool {
-	if c.actionPinWarnings == nil {
-		c.actionPinWarnings = make(map[string]bool)
+	if c.report.ActionPinWarnings == nil {
+		c.report.ActionPinWarnings = make(map[string]bool)
 	}
-	return c.actionPinWarnings
+	return c.report.ActionPinWarnings
 }
 
 // pinServices returns the compiler's currently attached action-pinning services
@@ -276,7 +244,7 @@ func (c *compilation) getActionPin(repo string) string {
 }
 
 func (c *compilerInputs) engineServices(engines engineBinding, refs actionReferences) actionPinServices {
-	services := actionPinServices{diagnosticSink: c.diagnosticSink, actionReferences: refs, containers: c.repositoryPins.containers}
+	services := actionPinServices{diagnosticSink: c.sink(), actionReferences: refs, containers: c.repositoryPins.containers}
 	services.validateAWF = !c.skipValidation
 	services.useSamples = c.useSamples
 	services.trial = c.effectiveTrial()
@@ -301,11 +269,11 @@ func (c *compilation) pinServicesFor(engines engineBinding) actionPinServices {
 }
 
 func (c *compilerInputs) pinWarningServices() actionPinServices {
-	services := actionPinServices{diagnosticSink: c.diagnosticSink}
+	services := actionPinServices{diagnosticSink: c.sink()}
 	if c.worker != nil {
-		services.warnings = c.actionPinWarnings
+		services.warnings = c.report.ActionPinWarnings
 		services.emitWarning = c.worker.emitPinWarning
-	} else if sink := c.diagnosticSink; sink.writer != nil {
+	} else if sink := c.sink(); sink.Writer != nil {
 		services.emitWarning = func(_ string, line string) { sink.emitDiagnostic(line) }
 	}
 	return services

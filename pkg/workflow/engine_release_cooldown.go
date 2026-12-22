@@ -246,26 +246,26 @@ func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, k
 
 func (c *compilerInputs) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
 	key := target.endpoint + "@" + target.version
-	if c.engineReleaseWarnings == nil {
-		c.engineReleaseWarnings = map[string]bool{}
+	if c.report.EngineReleaseWarnings == nil {
+		c.report.EngineReleaseWarnings = map[string]bool{}
 	}
-	if !c.engineReleaseWarnings[key] {
-		c.engineReleaseWarnings[key] = true
+	if !c.report.EngineReleaseWarnings[key] {
+		c.report.EngineReleaseWarnings[key] = true
 		if c.worker != nil {
 			c.worker.enqueue(func(parent *Compiler) {
 				parent.warnEngineReleaseCooldown(target, markdownPath, cause)
 			})
 			return
 		}
-		c.engineReleaseDetails = append(c.engineReleaseDetails, EngineReleaseMetadataWarning{
+		c.report.EngineReleaseDetails = append(c.report.EngineReleaseDetails, EngineReleaseMetadataWarning{
 			Workflow: markdownPath, Engine: target.id, Version: target.version,
 			MetadataURL: target.endpoint, Reason: cause.Error(),
 		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
-		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
+		c.report.Diagnostics = append(c.report.Diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
 		c.emitDiagnostic(formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
-		c.engineReleaseMetadataWarnings++
+		c.report.EngineReleaseMetadataWarnings++
 	}
 }
 

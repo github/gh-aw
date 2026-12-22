@@ -344,7 +344,7 @@ func TestValidateEngineVersion(t *testing.T) {
 				if err != nil {
 					t.Errorf("Expected no error but got: %v", err)
 				}
-				if tt.expectWarn && compiler.warningCount == 0 {
+				if tt.expectWarn && compiler.BatchReport().WarningCount == 0 {
 					t.Error("Expected warning count to increment")
 				}
 			}
