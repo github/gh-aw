@@ -63,11 +63,23 @@ func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string
 
 	extractCustomJobEnv(job, configMap)
 
+	if err := extractCustomJobDefaults(job, jobName, configMap); err != nil {
+		return err
+	}
 	if err := extractCustomJobContainer(job, jobName, configMap); err != nil {
 		return err
 	}
 	if err := extractCustomJobServices(job, jobName, configMap); err != nil {
 		return err
+	}
+	if err := extractCustomJobSnapshot(job, jobName, configMap); err != nil {
+		return err
+	}
+	if err := extractCustomJobCancelTimeoutMinutes(job, jobName, configMap); err != nil {
+		return err
+	}
+	if cacheMode, ok := configMap["cache-mode"].(string); ok {
+		job.CacheMode = cacheMode
 	}
 	extractCustomJobContinueOnError(job, configMap)
 
@@ -274,6 +286,53 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 		return fmt.Errorf("services field for job '%s' could not be converted to YAML: %w. Check that services is a valid object, for example: services:\n  redis:\n    image: redis", jobName, err)
 	}
 	job.Services = formattedServices
+	return nil
+}
+
+func extractCustomJobDefaults(job *Job, jobName string, configMap map[string]any) error {
+	defaults, hasDefaults := configMap["defaults"]
+	if !hasDefaults {
+		return nil
+	}
+	if _, ok := defaults.(map[string]any); !ok {
+		return fmt.Errorf("defaults field for job '%s' must be an object", jobName)
+	}
+	formatted, err := formatIndentedYAMLField("defaults", defaults, false)
+	if err != nil {
+		return fmt.Errorf("defaults field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.Defaults = formatted
+	return nil
+}
+
+func extractCustomJobSnapshot(job *Job, jobName string, configMap map[string]any) error {
+	snapshot, hasSnapshot := configMap["snapshot"]
+	if !hasSnapshot {
+		return nil
+	}
+	switch snapshot.(type) {
+	case string, map[string]any:
+	default:
+		return fmt.Errorf("snapshot field for job '%s' must be a string or object", jobName)
+	}
+	formatted, err := formatIndentedYAMLField("snapshot", snapshot, true)
+	if err != nil {
+		return fmt.Errorf("snapshot field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.Snapshot = formatted
+	return nil
+}
+
+func extractCustomJobCancelTimeoutMinutes(job *Job, jobName string, configMap map[string]any) error {
+	cancelTimeout, hasCancelTimeout := configMap["cancel-timeout-minutes"]
+	if !hasCancelTimeout {
+		return nil
+	}
+	formatted, err := formatIndentedYAMLField("cancel-timeout-minutes", cancelTimeout, true)
+	if err != nil {
+		return fmt.Errorf("cancel-timeout-minutes field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.CancelTimeoutMinutes = formatted
 	return nil
 }
 

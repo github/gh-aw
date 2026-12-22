@@ -163,7 +163,7 @@ Behavior and limitations:
 
 Define custom jobs that run before agentic execution. The agentic execution job waits for all custom jobs to complete. Custom jobs can share data with the agent through artifacts or job outputs.
 
-Custom jobs support `container` and named `services` using the GitHub Actions image shorthand or mapping forms. Mappings use the supported container fields (`image`, `credentials`, `env`, `ports`, `volumes`, and `options`); unknown fields are rejected. Use secret references for registry credentials; `gh aw lint` flags literal credential values.
+Custom jobs support `container` and named `services` using the GitHub Actions image shorthand or mapping forms. Container mappings support `image`, `credentials`, `env`, `ports`, `volumes`, and `options`; service mappings also support `entrypoint` and `command`. Unknown fields are rejected. Use secret references for registry credentials; `gh aw lint` flags literal credential values.
 
 ```yaml
 jobs:
@@ -181,7 +181,7 @@ jobs:
       - run: echo "Run integration checks"
 ```
 
-Container and service values cannot reference untrusted contexts such as `github.event`, `inputs`, or step outputs. Secret references remain supported for registry credentials. These settings are supported only on ordinary custom jobs; compiler-owned built-in jobs reject `container` and `services`. Other job fields and permissions are unchanged. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
+Container and service values cannot reference untrusted contexts such as `github.event`, `inputs`, or step outputs. Secret references remain supported for registry credentials. Ordinary custom jobs also support `defaults.run` (`shell` and `working-directory`), `snapshot` (string or `image-name` mapping), `cancel-timeout-minutes`, and `cache-mode` (`read`, `write`, `write-only`, or `none`). The `artifact-metadata` permission is accepted in workflow-level and job-level `permissions`; it is not granted unless explicitly configured. These job settings are not applied to compiler-owned built-in jobs, which reject `container`, `services`, `defaults`, `snapshot`, `cancel-timeout-minutes`, and `cache-mode`. The injected `GH_HOST` setup uses POSIX `sh` in container jobs and retains Bash on host runners.
 
 To run a custom job after agentic execution, add `needs: [agent, detection]` (or `needs: detection` if agent outputs are not referenced directly). The compiler also recognizes transitive post-agent dependencies. When detection is enabled, every downstream custom job gets a direct detection dependency and a non-overridable success guard. Failed, cancelled, skipped, missing, or warn-mode flagged results block it, including reusable workflow calls and `if: always()` jobs. Custom jobs cannot run between agent and detection. Disabling detection removes this gate.
 
@@ -222,14 +222,18 @@ jobs:
 | `needs` | Jobs that must complete before this job runs |
 | `runs-on` | Runner label — string, array, or object form |
 | `if` | Conditional expression to control job execution |
-| `permissions` | GitHub token permissions for this job |
+| `permissions` | GitHub token permissions for this job, including explicit `artifact-metadata` access |
 | `outputs` | Values exposed to downstream jobs |
 | `env` | Environment variables available to all steps |
 | `timeout-minutes` | Maximum job duration (GitHub Actions default: 360) |
+| `cancel-timeout-minutes` | Maximum time to wait for cancellation before forcefully terminating the job |
+| `cache-mode` | Cache access mode: `read`, `write`, `write-only`, or `none` |
 | `concurrency` | Concurrency group to prevent parallel runs |
 | `continue-on-error` | Allow the workflow to continue if this job fails |
+| `defaults.run` | Default `shell` and `working-directory` for run steps |
+| `snapshot` | Custom runner image to create or update after a successful job |
 | `container` | Docker container to run steps in |
-| `services` | Service containers (e.g. databases) |
+| `services` | Service containers, including image, credentials, ports, entrypoint, and command |
 | `setup-steps` | Steps injected immediately after the compiler-generated `actions/setup` step for that job (except `activation` and `pre_activation`, where compile fails) |
 | `pre-steps` | Steps injected after compiler setup steps and before checkout/`steps` in that job |
 | `steps` | List of steps — supports complete GitHub Actions step specification |

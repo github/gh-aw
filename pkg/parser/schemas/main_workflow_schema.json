@@ -3122,13 +3122,76 @@
             "$ref": "#/$defs/templatable_integer",
             "description": "Job timeout in minutes"
           },
+          "cancel-timeout-minutes": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\$\\{\\{.*\\}\\}$"
+              }
+            ],
+            "description": "Maximum time to wait for a job to cancel before forcefully terminating it"
+          },
           "strategy": {
             "$ref": "#/$defs/job_strategy",
             "description": "Matrix strategy for the job. Defines multiple job configurations using matrix variables."
           },
+          "cache-mode": {
+            "type": "string",
+            "enum": ["read", "write", "write-only", "none"],
+            "description": "Cache access mode for this job"
+          },
           "continue-on-error": {
             "type": "boolean",
             "description": "Continue workflow on job failure"
+          },
+          "defaults": {
+            "type": "object",
+            "properties": {
+              "run": {
+                "type": "object",
+                "properties": {
+                  "shell": {
+                    "type": "string"
+                  },
+                  "working-directory": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "description": "Default settings for run steps in this job"
+          },
+          "snapshot": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "image-name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "if": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["image-name"],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Custom image to create or update from a snapshot of the runner after the job succeeds"
           },
           "container": {
             "$ref": "#/properties/container"
@@ -3975,6 +4038,14 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "entrypoint": {
+                "type": "string",
+                "description": "Override the default ENTRYPOINT in the service container image"
+              },
+              "command": {
+                "type": "string",
+                "description": "Override the default CMD in the service container image"
               },
               "options": {
                 "type": "string",
@@ -18289,6 +18360,11 @@
           "type": "string",
           "enum": ["read", "write", "none"],
           "description": "Permission for GitHub Actions workflows and runs (read: view workflows, write: manage workflows, none: no access)"
+        },
+        "artifact-metadata": {
+          "type": "string",
+          "enum": ["read", "write", "none"],
+          "description": "Permission for storage and deployment records for build artifacts"
         },
         "attestations": {
           "type": "string",

@@ -29,6 +29,7 @@ const (
 	// organization-projects which is declared here for historical grouping but
 	// treated as GitHub App-only by GetAllGitHubAppOnlyScopes/IsGitHubAppOnlyScope.
 	PermissionActions             PermissionScope = "actions"
+	PermissionArtifactMetadata    PermissionScope = "artifact-metadata"
 	PermissionAttestations        PermissionScope = "attestations"
 	PermissionChecks              PermissionScope = "checks"
 	PermissionCodeQuality         PermissionScope = "code-quality"
@@ -105,6 +106,7 @@ const (
 func GetAllPermissionScopes() []PermissionScope {
 	return []PermissionScope{
 		PermissionActions,
+		PermissionArtifactMetadata,
 		PermissionAttestations,
 		PermissionChecks,
 		PermissionCodeQuality,

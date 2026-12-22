@@ -454,6 +454,7 @@ func TestPermissionsMerge(t *testing.T) {
 			want: map[PermissionScope]PermissionLevel{
 				PermissionContents:            PermissionWrite, // preserved
 				PermissionActions:             PermissionRead,  // added
+				PermissionArtifactMetadata:    PermissionRead,
 				PermissionAttestations:        PermissionRead,
 				PermissionChecks:              PermissionRead,
 				PermissionCodeQuality:         PermissionRead,
@@ -481,6 +482,7 @@ func TestPermissionsMerge(t *testing.T) {
 			want: map[PermissionScope]PermissionLevel{
 				PermissionContents:            PermissionRead, // preserved (not overwritten)
 				PermissionActions:             PermissionWrite,
+				PermissionArtifactMetadata:    PermissionWrite,
 				PermissionAttestations:        PermissionWrite,
 				PermissionChecks:              PermissionWrite,
 				PermissionCodeQuality:         PermissionWrite,
@@ -508,6 +510,7 @@ func TestPermissionsMerge(t *testing.T) {
 			want: map[PermissionScope]PermissionLevel{
 				PermissionContents:            PermissionWrite,
 				PermissionActions:             PermissionRead,
+				PermissionArtifactMetadata:    PermissionRead,
 				PermissionAttestations:        PermissionRead,
 				PermissionChecks:              PermissionRead,
 				PermissionCodeQuality:         PermissionRead,
@@ -535,6 +538,7 @@ func TestPermissionsMerge(t *testing.T) {
 			want: map[PermissionScope]PermissionLevel{
 				PermissionIssues:              PermissionRead,
 				PermissionActions:             PermissionWrite,
+				PermissionArtifactMetadata:    PermissionWrite,
 				PermissionAttestations:        PermissionWrite,
 				PermissionChecks:              PermissionWrite,
 				PermissionCodeQuality:         PermissionWrite,

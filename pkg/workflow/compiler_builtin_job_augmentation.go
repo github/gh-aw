@@ -244,7 +244,9 @@ func parseBuiltinJobAugmentation(jobName, targetJobName string, rawConfig any) (
 	if !ok {
 		return builtinJobAugmentation{}, nil, fmt.Errorf("jobs.%s expects an object, got %T. Example: jobs:\n  %s:\n    runs-on: ubuntu-latest", jobName, rawConfig, jobName)
 	}
-	for _, field := range []string{"container", "services"} {
+	for _, field := range []string{
+		"container", "services", "defaults", "snapshot", "cancel-timeout-minutes", "cache-mode",
+	} {
 		if _, ok := configMap[field]; ok {
 			return builtinJobAugmentation{}, nil, fmt.Errorf("jobs.%s.%s is not supported on built-in jobs; use a custom job", jobName, field)
 		}

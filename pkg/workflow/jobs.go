@@ -67,9 +67,12 @@ type Job struct {
 	TimeoutMinutesExpression   string
 	Concurrency                string            // Job-level concurrency configuration
 	Environment                string            // Job environment configuration
+	Defaults                   string            // Job-level run defaults
 	Strategy                   string            // Job strategy configuration (matrix strategy)
 	Container                  string            // Job container configuration
 	Services                   string            // Job services configuration
+	Snapshot                   string            // Job snapshot configuration
+	CancelTimeoutMinutes       string            // Job cancellation timeout
 	Env                        map[string]string // Job-level environment variables
 	ContinueOnError            *bool             // continue-on-error flag for the job (nil means unset)
 	Steps                      []string
@@ -403,6 +406,9 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 	if job.Services != "" {
 		fmt.Fprintf(b, "    %s\n", job.Services) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
+	if job.Defaults != "" {
+		fmt.Fprintf(b, "    %s\n", strings.TrimRight(job.Defaults, "\n")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
 
 	// Add permissions section
 	if job.PermissionsComment != "" {
@@ -431,6 +437,12 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 		fmt.Fprintf(b, "    timeout-minutes: %s\n", job.TimeoutMinutesExpression) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	} else if job.TimeoutMinutes > 0 {
 		fmt.Fprintf(b, "    timeout-minutes: %d\n", job.TimeoutMinutes) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
+	if job.CancelTimeoutMinutes != "" {
+		fmt.Fprintf(b, "    %s\n", job.CancelTimeoutMinutes) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	}
+	if job.Snapshot != "" {
+		fmt.Fprintf(b, "    %s\n", job.Snapshot) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add continue-on-error only when explicitly set

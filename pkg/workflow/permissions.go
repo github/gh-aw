@@ -14,6 +14,7 @@ type PermissionScope = permission.PermissionScope
 
 const (
 	PermissionActions                             = permission.PermissionActions
+	PermissionArtifactMetadata                    = permission.PermissionArtifactMetadata
 	PermissionAttestations                        = permission.PermissionAttestations
 	PermissionChecks                              = permission.PermissionChecks
 	PermissionCodeQuality                         = permission.PermissionCodeQuality

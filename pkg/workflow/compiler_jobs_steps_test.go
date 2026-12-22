@@ -553,6 +553,12 @@ func TestCustomJobContainersWithValidation(t *testing.T) {
 			wantShell: "sh",
 		},
 		{
+			name:      "service entrypoint and command",
+			config:    "    services:\n      cache:\n        image: redis:7\n        entrypoint: /usr/local/bin/redis-entrypoint.sh\n        command: redis-server --appendonly no\n",
+			container: nil,
+			service:   map[string]any{"image": "redis:7", "entrypoint": "/usr/local/bin/redis-entrypoint.sh", "command": "redis-server --appendonly no"},
+		},
+		{
 			name:      "unknown container key",
 			config:    "    container:\n      image: node:24\n      unexpected-container-key: true\n",
 			wantError: "unexpected-container-key",
@@ -584,6 +590,30 @@ func TestCustomJobContainersWithValidation(t *testing.T) {
 			builtin:   true,
 			config:    "    services:\n      cache: redis:7\n",
 			wantError: "jobs.agent.services is not supported on built-in jobs",
+		},
+		{
+			name:      "built-in job defaults",
+			builtin:   true,
+			config:    "    defaults:\n      run:\n        shell: bash\n",
+			wantError: "jobs.agent.defaults is not supported on built-in jobs",
+		},
+		{
+			name:      "built-in job snapshot",
+			builtin:   true,
+			config:    "    snapshot: custom-image\n",
+			wantError: "jobs.agent.snapshot is not supported on built-in jobs",
+		},
+		{
+			name:      "built-in job cancellation timeout",
+			builtin:   true,
+			config:    "    cancel-timeout-minutes: 5\n",
+			wantError: "jobs.agent.cancel-timeout-minutes is not supported on built-in jobs",
+		},
+		{
+			name:      "built-in job cache mode",
+			builtin:   true,
+			config:    "    cache-mode: read\n",
+			wantError: "jobs.agent.cache-mode is not supported on built-in jobs",
 		},
 	}
 	for _, tt := range tests {
@@ -632,6 +662,200 @@ Say hello.
 			}
 		})
 	}
+}
+
+func TestCustomJobAdditionalActionFieldsWithValidation(t *testing.T) {
+	for _, cacheMode := range []string{"read", "write", "write-only", "none"} {
+		t.Run("cache-mode "+cacheMode, func(t *testing.T) {
+			tmpDir := testutil.TempDir(t, "custom-job-action-fields")
+			source := `---
+on: workflow_dispatch
+permissions:
+  artifact-metadata: read
+  contents: read
+engine: copilot
+strict: false
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    permissions:
+      artifact-metadata: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: src
+    snapshot:
+      image-name: custom-runner
+      version: v2
+      if: github.ref == 'refs/heads/main'
+    cancel-timeout-minutes: 5
+    cache-mode: ` + cacheMode + `
+    steps:
+      - run: echo extra
+---
+# Test workflow
+
+Say hello.
+`
+			path := filepath.Join(tmpDir, "test.md")
+			require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+			require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path))
+
+			lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+			require.NoError(t, err)
+			var compiled struct {
+				Jobs map[string]map[string]any `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal(lock, &compiled))
+			require.Contains(t, compiled.Jobs, "extra")
+			extra := compiled.Jobs["extra"]
+			assert.Equal(t, cacheMode, extra["cache-mode"])
+			assert.EqualValues(t, 5, extra["cancel-timeout-minutes"])
+			assert.Equal(t, map[string]any{
+				"run": map[string]any{"shell": "bash", "working-directory": "src"},
+			}, extra["defaults"])
+			assert.Equal(t, map[string]any{
+				"image-name": "custom-runner",
+				"version":    "v2",
+				"if":         "github.ref == 'refs/heads/main'",
+			}, extra["snapshot"])
+			extraPermissions, ok := extra["permissions"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, "write", extraPermissions["artifact-metadata"])
+
+			agentPermissions, ok := compiled.Jobs["agent"]["permissions"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, "read", agentPermissions["artifact-metadata"])
+		})
+	}
+
+	t.Run("cancel timeout expression", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "custom-job-cancel-timeout-expression")
+		source := `---
+on: workflow_dispatch
+permissions: {}
+engine: copilot
+strict: false
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    cancel-timeout-minutes: '${{ github.run_number }}'
+    steps:
+      - run: echo extra
+---
+# Test workflow
+
+Say hello.
+`
+		path := filepath.Join(tmpDir, "test.md")
+		require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+		require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path))
+
+		lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+		require.NoError(t, err)
+		var compiled struct {
+			Jobs map[string]map[string]any `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal(lock, &compiled))
+		assert.Equal(t, "${{ github.run_number }}", compiled.Jobs["extra"]["cancel-timeout-minutes"])
+	})
+
+	t.Run("snapshot shorthand", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "custom-job-snapshot-shorthand")
+		source := `---
+on: workflow_dispatch
+permissions: {}
+engine: copilot
+strict: false
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    snapshot: custom-runner
+    steps:
+      - run: echo extra
+---
+# Test workflow
+
+Say hello.
+`
+		path := filepath.Join(tmpDir, "test.md")
+		require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+		require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path))
+
+		lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+		require.NoError(t, err)
+		var compiled struct {
+			Jobs map[string]map[string]any `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal(lock, &compiled))
+		assert.Equal(t, "custom-runner", compiled.Jobs["extra"]["snapshot"])
+	})
+}
+
+func TestCustomJobAdditionalActionFieldsRejectInvalidForms(t *testing.T) {
+	tests := []struct {
+		name      string
+		fields    string
+		wantError string
+	}{
+		{name: "unknown cache mode", fields: "    cache-mode: invalid\n", wantError: "cache-mode"},
+		{name: "unknown run default", fields: "    defaults:\n      run:\n        invalid: value\n", wantError: "invalid"},
+		{name: "snapshot without image name", fields: "    snapshot:\n      version: v2\n", wantError: "image-name"},
+		{name: "invalid cancel timeout type", fields: "    cancel-timeout-minutes: true\n", wantError: "cancel-timeout-minutes"},
+		{name: "invalid artifact metadata permission", fields: "    permissions:\n      artifact-metadata: admin\n", wantError: "artifact-metadata"},
+		{name: "invalid service entrypoint type", fields: "    services:\n      cache:\n        image: redis:7\n        entrypoint: [bad]\n", wantError: "entrypoint"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := testutil.TempDir(t, "custom-job-action-fields-invalid")
+			source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+strict: false
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+` + tt.fields + `    steps:
+      - run: echo extra
+---
+# Test workflow
+
+Say hello.
+`
+			path := filepath.Join(tmpDir, "test.md")
+			require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+			err := NewCompiler(WithSkipValidation(false)).CompileWorkflow(path)
+			require.ErrorContains(t, err, tt.wantError)
+		})
+	}
+}
+
+func TestCustomJobArtifactMetadataPermissionNotGrantedByDefault(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "custom-job-no-artifact-metadata-default")
+	source := `---
+on: workflow_dispatch
+permissions: {}
+engine: copilot
+strict: false
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo extra
+---
+# Test workflow
+
+Say hello.
+`
+	path := filepath.Join(tmpDir, "test.md")
+	require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+	require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path))
+
+	lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(lock), "artifact-metadata:")
 }
 
 func TestCustomJobPreStepsSchemaValidation(t *testing.T) {
