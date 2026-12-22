@@ -327,15 +327,16 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 	}
 
 	order := NewStepOrderTracker()
-	data, activation, err := c.buildInitialJobs(in, data, jobs, order)
+	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
 		return nil, err
 	}
+	data = agent.data
 	if err := c.addWorkQueueScheduleJob(jobs, data); err != nil {
 		return nil, err
 	}
 
-	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath}
+	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return nil, err
 	}
@@ -559,7 +560,7 @@ func (c *compilation) addPreActivationJob(engines engineBinding, jobs *JobManage
 
 // Later jobs consume the installed version and activation's prompt bindings.
 // The durable plan and the agent's direct dependencies stay with the agent.
-func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*WorkflowData, activationResult, error) {
+func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*agentResult, activationResult, error) {
 	if err := c.addGatewayProvenanceJob(in.engineBinding, jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
@@ -574,7 +575,7 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 		return nil, activationResult{}, err
 	}
 	compilerJobsLog.Print("Building main job")
-	mainJob, data, err := in.buildMainJob(c, order, data, activation)
+	mainJob, agent, err := in.buildMainJob(c, order, data, activation)
 	if err != nil {
 		return nil, activationResult{}, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
 	}
@@ -582,7 +583,7 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 		return nil, activationResult{}, fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 	compilerJobsLog.Printf("Successfully added main job: %s", string(constants.AgentJobName))
-	return data, activation, nil
+	return agent, activation, nil
 }
 
 // buildMemoryManagementJobs builds memory management jobs (push_repo_memory and update_cache_memory).

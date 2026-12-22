@@ -386,7 +386,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	installed, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
-	require.Equal(t, "local-alias", installed.Engine.ID)
+	require.Equal(t, "local-alias", installed.data.Engine.ID)
 	require.Equal(t, firstOrder.steps, order.steps)
 	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])
