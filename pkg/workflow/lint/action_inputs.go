@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
@@ -36,7 +37,8 @@ func executionPolicyBlocks(ctx context.Context, input Input) ([]aw.ExecutionBloc
 				failures = append(failures, fmt.Errorf("cannot inspect execution policy at %s: invalid Actions step; correct the step before linting", path))
 				continue
 			}
-			block.Steps = append(block.Steps, aw.ExecutionStep{Path: path, Fields: fields})
+			entry := aw.ExecutionStep{Path: path, Fields: fields}
+			block.Steps = slices.AppendSeq(block.Steps, entry.WithParallel())
 		}
 		blocks = append(blocks, block)
 	}

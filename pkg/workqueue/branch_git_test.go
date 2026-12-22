@@ -266,6 +266,81 @@ func TestBranchGitPublishesAndReadsTheLedger(t *testing.T) {
 	requireCode(t, err, "ledger_invalid")
 }
 
+func TestBranchGitPinsOnlyAdvertisedSnapshot(t *testing.T) {
+	remote, _ := gitTestRemote(t)
+	branch := gitTestBranch(remote)
+	store, err := newGitLedgerStore(t.Context(), branch)
+	require.NoError(t, err)
+	t.Cleanup(store.close)
+	var parent string
+	appendCommit := func(data string) string {
+		blob := gitTestRun(t, remote, data, "hash-object", "-w", "--stdin")
+		tree := gitTestRun(t, remote, "100644 blob "+blob+"\t"+protocol.FileName+"\n", "mktree")
+		args := []string{"commit-tree", tree}
+		if parent != "" {
+			args = append(args, "-p", parent)
+		}
+		parent = gitTestRun(t, remote, data, args...)
+		gitTestRun(t, remote, "", "update-ref", store.ref, parent)
+		return parent
+	}
+	first := appendCommit("first")
+	for i := 1; i <= 12; i++ {
+		appendCommit(strings.Repeat("x", i))
+	}
+	tip := appendCommit("advertised")
+	head, err := store.head(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, tip, head)
+	next := appendCommit("concurrent")
+	data, _, err := store.read(t.Context(), head)
+	require.NoError(t, err)
+	require.Equal(t, "advertised", string(data))
+	require.Equal(t, tip, gitTestRun(t, store.dir, "", "rev-parse", "refs/heads/queue"))
+	objects := gitTestRun(t, store.dir, "", "cat-file", "--batch-all-objects", "--batch-check=%(objecttype)")
+	require.ElementsMatch(t, []string{"commit", "tree", "blob"}, strings.Fields(objects))
+
+	head, err = store.head(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, next, head)
+	data, _, err = store.read(t.Context(), head)
+	require.NoError(t, err)
+	require.Equal(t, "concurrent", string(data))
+	branch.store = store
+	at, err := branch.ReadAt(t.Context(), first)
+	require.NoError(t, err)
+	require.Equal(t, "first", string(at.Data))
+}
+
+func TestBranchGitHistoricalReadRequiresCompleteAncestry(t *testing.T) {
+	remote, _ := gitTestRemote(t)
+	branch := gitTestBranch(remote)
+	parameters, operationsFor := submitOperations(t, testWork(t, "a", nil))
+	published, err := branch.Publish(t.Context(), testAdministrator, "submit", parameters, operationsFor)
+	require.NoError(t, err)
+	store, err := newGitLedgerStore(t.Context(), branch)
+	require.NoError(t, err)
+	t.Cleanup(store.close)
+	branch.store = store
+	_, err = branch.ReadAt(t.Context(), published.Head)
+	require.NoError(t, err)
+	tree := gitTestRun(t, store.dir, "", "rev-parse", published.Head+"^{tree}")
+	unrelated := gitTestRun(t, store.dir, "unrelated", "commit-tree", tree)
+	_, err = branch.ReadAt(t.Context(), unrelated)
+	requireCode(t, err, "ledger_invalid")
+	store.verifiedHead = strings.Repeat("f", 40)
+	_, err = branch.ReadAt(t.Context(), published.Head)
+	requireCode(t, err, "git_transport_failed")
+
+	shallow, err := newGitLedgerStore(t.Context(), branch)
+	require.NoError(t, err)
+	t.Cleanup(shallow.close)
+	branch.store = shallow
+	gitTestRun(t, shallow.dir, "", "fetch", "--no-auto-maintenance", "--depth=1", remote, shallow.ref)
+	_, err = branch.ReadAt(t.Context(), published.Head)
+	requireCode(t, err, "checkpoint_invalid")
+}
+
 func TestBranchGitAbsentQueueRequiresReadableDefaultBranch(t *testing.T) {
 	remote, _ := gitTestRemote(t)
 	gitTestRun(t, remote, "", "symbolic-ref", "HEAD", "refs/heads/missing")

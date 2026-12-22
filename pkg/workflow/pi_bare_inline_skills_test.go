@@ -274,7 +274,7 @@ Answer the question "what is 6 × 7?" in one word.
 	assert.Contains(t, args, "--exclude-tools bash", "bash must stay disabled")
 	assertBareRuntimeSkillLoading(t, lock)
 	assert.Contains(t, args, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-routing-model)"`, "model routing should be unchanged")
-	assert.Contains(t, lock, "GH_AW_MAX_TOOL_DENIALS: 3", "denial budget should be unchanged")
+	assert.Contains(t, lock, "GH_AW_MAX_TOOL_DENIALS: \"3\"", "denial budget should be unchanged")
 	assert.Contains(t, lock, "claude-sonnet-5", "routing pool should be unchanged")
 	assertPromptContract(t, lock, ".github/workflows/shared/reporting.md", filepath.Join(filepath.Dir(workflowPath), "shared", "reporting.md"), false)
 }
@@ -307,7 +307,7 @@ Say hello.
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
 
 			assert.Contains(t, lock, `/`+driver, "the configured driver should run the main session")
-			assert.Contains(t, lock, "GH_AW_PI_BARE: true", "the driver should run the session in bare mode")
+			assert.Contains(t, lock, "GH_AW_PI_BARE: \"true\"", "the driver should run the session in bare mode")
 			assert.Contains(t, lock, `"${RUNNER_TEMP}/gh-aw/actions/pi_runtime.cjs"`, "pi_runtime.cjs should derive the runtime skill list before the driver starts")
 			assert.NotContains(t, lock, bareInlineSkillArgsFragment, "drivers load the runtime skill list themselves")
 			assert.NotContains(t, lock, "--skill", "no compile-time skill list should be emitted")

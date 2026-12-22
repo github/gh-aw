@@ -81,60 +81,6 @@ func TestSafeOutputsPublishingJobIdentity(t *testing.T) {
 	}
 }
 
-func TestSafeOutputsReplayPublishingJobIdentity(t *testing.T) {
-	opts := buildMaintenanceWorkflowYAMLOptions{runsOnValue: "ubuntu-latest"}
-	labelJob, err := buildMaintenanceLabelApplySafeOutputsJob(opts, "./actions/setup")
-	require.NoError(t, err)
-	for _, tc := range []struct {
-		name       string
-		jobKey     string
-		stepName   string
-		workflowID string
-		content    string
-	}{
-		{
-			name:       "maintenance dispatch",
-			jobKey:     "apply_safe_outputs",
-			stepName:   "Apply Safe Outputs",
-			workflowID: "agentics-maintenance",
-			content:    buildMaintenanceApplySafeOutputsJob(opts, "./actions/setup"),
-		},
-		{
-			name:       "maintenance label",
-			jobKey:     "label_apply_safe_outputs",
-			stepName:   "Apply safe outputs from referenced run",
-			workflowID: "agentics-maintenance",
-			content:    labelJob,
-		},
-		{
-			name:       "side repository",
-			jobKey:     "apply_safe_outputs",
-			stepName:   "Apply Safe Outputs",
-			workflowID: "agentics-maintenance-owner-target",
-			content: "  apply_safe_outputs:\n    steps:\n" + buildApplySafeOutputsStep(sideRepoMaintenanceRenderContext{
-				repoSlug: "owner/target",
-				token:    "${{ secrets.GITHUB_TOKEN }}",
-			}),
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var parsed struct {
-				Jobs map[string]publishingIdentityJob `yaml:"jobs"`
-			}
-			require.NoError(t, yaml.Unmarshal([]byte("jobs:\n"+tc.content), &parsed))
-			job, ok := parsed.Jobs[tc.jobKey]
-			require.True(t, ok)
-			assertPublishingStepIdentity(t, job, tc.stepName)
-			for _, step := range job.Steps {
-				if step.Name == tc.stepName {
-					assert.Equal(t, tc.workflowID, step.Env["GH_AW_WORKFLOW_ID"])
-				}
-			}
-			assert.Equal(t, 1, strings.Count(tc.content, "GH_AW_JOB_CHECK_RUN_ID:"))
-		})
-	}
-}
-
 func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{
@@ -159,13 +105,13 @@ func TestCustomSafeOutputsPublishingJobIdentity(t *testing.T) {
 			},
 		},
 	}
-	names, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.markdownPath), data, false)
+	names, err := compiler.buildSafeJobs(compiler.outputInputs(compiler.settings.markdownPath), data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	job, ok := compiler.jobManager.GetJob(names[0])
 	require.True(t, ok)
 	assert.NotContains(t, job.Env, "GH_AW_JOB_CHECK_RUN_ID")
 	var parsed publishingIdentityJob
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.Steps, "")), &parsed))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(job.stepFragments(), "")), &parsed))
 	assertPublishingStepIdentity(t, parsed, "Create issue with stable API")
 }

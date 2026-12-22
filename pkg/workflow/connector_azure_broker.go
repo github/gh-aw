@@ -38,31 +38,22 @@ func connectorAzurePrivateDirEnv(index int) string {
 
 // Each broker handles one fixed credential. Only its directory (never an
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
-func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
+func (c *compilation) connectorAzureBrokerStartSteps(data *WorkflowData, phase string, brokers []connectorRoute) []string {
+	if len(brokers) == 0 {
+		return nil
+	}
 	var steps []string
 	var peers []string
-	brokers := c.routesForJob(data, phase).brokers
-	if !teardown && len(brokers) > 0 {
-		readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
-		if agentIdentity {
-			peers = writers
-			if phase == "safe-output" {
-				peers = readers
-			}
+	readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
+	if agentIdentity {
+		peers = writers
+		if phase == "safe-output" {
+			peers = readers
 		}
 	}
 	for _, route := range brokers {
 		alias, name, secret := route.alias, route.name, route.secret
-		if teardown {
-			directory := connectorAzureDirectory(secret)
-			steps = append(steps, fmt.Sprintf("      - name: Stop connector Azure OIDC broker %s/%s\n", alias, name),
-				"        id: "+connectorAppStepID(secret)+"_stop\n",
-				"        if: ${{ always() && "+directory+" != '' }}\n",
-				"        env:\n", formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_DIRECTORY", "${{ "+directory+" }}"),
-				"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
-			continue
-		}
-		timeout := resolveAgentJobTimeoutValue(data, c.effectiveUseSamples(data))
+		timeout := resolveAgentJobTimeoutValue(data, c.settings.effectiveUseSamples(data))
 		if phase == "safe-output" {
 			timeout = strconv.Itoa(safeOutputsJobTimeoutMinutes(data))
 			if override, ok := builtinJobTimeoutOverride(data, string(constants.SafeOutputsJobName)); ok {
@@ -105,33 +96,9 @@ func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string
 	return steps
 }
 
-func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
-	var started, clean, directories []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
-		config := data.Connectors.Resolved[alias]
-		plan := config.Agent
-		if phase == "safe-output" {
-			plan = config.SafeOutputs
-		}
-		if plan == nil {
-			continue
-		}
-		for _, name := range sliceutil.SortedKeys(config.AzureOIDC) {
-			secret := connectorAppSecret(alias, name)
-			if !slices.Contains(plan.Secrets(), secret) {
-				continue
-			}
-			if _, _, enabled := c.connectorCredentialMintCondition(data, config, secret, phase); !enabled {
-				continue
-			}
-			step := "steps." + connectorAppStepID(secret)
-			started = append(started, step+".outcome == 'success'")
-			clean = append(clean, "("+step+".outcome == 'skipped' || ("+step+".outcome == 'success' && "+step+"_stop.outcome == 'success'))")
-			directories = append(directories, connectorAzureDirectory(secret))
-		}
-	}
-	if len(started) == 0 {
-		return nil, nil
+func (c *compilation) connectorAzureBrokerCleanupSteps(data *WorkflowData, phase string, brokers []connectorRoute) []string {
+	if len(brokers) == 0 {
+		return nil
 	}
 	publish := []string{
 		"      - name: Publish sanitized Azure token broker evidence\n",
@@ -140,8 +107,19 @@ func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase s
 		"        continue-on-error: true\n",
 		"        env:\n",
 	}
-	for i, directory := range directories {
+	var started, clean, stops []string
+	for i, route := range brokers {
+		id := connectorAppStepID(route.secret)
+		step := "steps." + id
+		started = append(started, step+".outcome == 'success'")
+		clean = append(clean, "("+step+".outcome == 'skipped' || ("+step+".outcome == 'success' && "+step+"_stop.outcome == 'success'))")
+		directory := connectorAzureDirectory(route.secret)
 		publish = append(publish, formatYAMLEnv("          ", fmt.Sprintf("GH_AW_CONNECTOR_AUDIT_DIRECTORY_%d", i), "${{ "+directory+" }}"))
+		stops = append(stops, fmt.Sprintf("      - name: Stop connector Azure OIDC broker %s/%s\n", route.alias, route.name),
+			"        id: "+id+"_stop\n",
+			"        if: ${{ always() && "+directory+" != '' }}\n",
+			"        env:\n", formatYAMLEnv("          ", "GH_AW_CONNECTOR_BROKER_DIRECTORY", "${{ "+directory+" }}"),
+			"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" stop\n")
 	}
 	publish = append(publish,
 		"        run: node \"$RUNNER_TEMP/gh-aw/actions/connector_azure_oidc.cjs\" publish\n",
@@ -156,10 +134,10 @@ func (c *compilation) connectorAzureBrokerAuditSteps(data *WorkflowData, phase s
 		"          path: ${{ steps.publish_azure_broker_audit.outputs.path }}\n",
 		"          if-no-files-found: ignore\n",
 	}
-	return publish, upload
+	return slices.Concat(publish, stops, upload)
 }
 
-func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
+func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
 	var hasReader bool
 	if data.Engine != nil && data.Engine.Auth != nil {
@@ -292,7 +270,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
 		return errHost
 	}
-	if connectorAzureReaderHasRunnerHooks(data) {
+	if len(data.AgentStepSections()) > 0 || hasSecretMaskingSteps(data) {
 		return errors.New("connector Azure OIDC readers cannot grant job credentials to authored runner steps")
 	}
 	if engine != nil && len(engine.Env) != 0 {
@@ -365,17 +343,4 @@ func validateConnectorAzureReaderTools(data *WorkflowData) error {
 		}
 	}
 	return nil
-}
-
-func connectorAzureReaderHasRunnerHooks(data *WorkflowData) bool {
-	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.Steps != "" ||
-		hasSecretMaskingSteps(data) {
-		return true
-	}
-	if agentJob, ok := data.Jobs["agent"].(map[string]any); ok {
-		_, setupSteps := agentJob["setup-steps"]
-		_, preSteps := agentJob["pre-steps"]
-		return setupSteps || preSteps
-	}
-	return false
 }

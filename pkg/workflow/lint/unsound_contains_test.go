@@ -54,6 +54,18 @@ func TestUnsoundContainsAWConditions(t *testing.T) {
 	assert.ElementsMatch(t, []string{"if", "steps[0].if", "post-steps[0].if", "safe-outputs.jobs.notify.if"}, paths)
 }
 
+func TestUnsoundContainsNestedParallelCondition(t *testing.T) {
+	source := `jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - if: "contains('main', github.event.issue.body)"
+            run: echo guarded
+`
+	assertZizmorRuleInputs(t, "unsound-contains", source, true)
+}
+
 func TestUnsoundContainsPartialFailure(t *testing.T) {
 	input := ruleContractInput(t, "jobs:\n  bad: {runs-on: ubuntu-latest, if: 'inputs.PRIVATE_VALUE +', steps: [{run: echo}]}\n  good: {runs-on: ubuntu-latest, if: \"contains('main', github.ref)\", steps: [{run: echo}]}\n", AWAST, false)
 	runner, err := Default().Select("unsound-contains")

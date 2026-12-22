@@ -227,7 +227,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		c.SetContext(ctx)
-		resolution := engineResolution{c, c.engineBinding}
+		resolution := engineResolution{&c.resolver, c.engineBinding}
 		require.NoError(t, resolution.validateEngineDurable(&data))
 		_, err := os.Stat(logFile)
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
@@ -406,6 +406,35 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	require.NotContains(t, safeRedaction, "GH_AW_DURABLE_")
 	require.NotContains(t, safeRedaction, "redactDurableCopilot")
 	require.NotContains(t, safeRedaction, "stage_durable_files")
+}
+
+func TestDurablePermissionsIgnoreAuthoredCheckpointID(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "durable.md")
+	require.NoError(t, os.WriteFile(source, []byte(`---
+on: workflow_dispatch
+engine:
+  pi:
+    durable:
+      retention-days: 7
+jobs:
+  unrelated:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - id: durable_checkpoint
+        run: echo ready
+---
+Continue the pending task.
+`), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(source))
+	lock, err := os.ReadFile(filepath.Join(dir, "durable.lock.yml"))
+	require.NoError(t, err)
+	unrelated := extractJobSection(string(lock), "unrelated")
+	require.Contains(t, unrelated, "id: durable_checkpoint")
+	require.NotContains(t, unrelated, "actions: read")
+	require.Contains(t, extractJobSection(string(lock), "agent"), "actions: read")
 }
 
 func TestCompilePiDurableArtifactLifecycle(t *testing.T) {

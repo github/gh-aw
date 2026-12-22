@@ -34,6 +34,10 @@ steps:
 post-steps:
   - name: Post AI Step
     run: echo "This runs after AI"
+  - name: Post-step checkout
+    uses: actions/checkout@v4
+  - name: Push post-step changes
+    run: git push
   - name: Another Post Step
     uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
     with:
@@ -81,6 +85,33 @@ This workflow tests the post-steps functionality.
 
 	if !strings.Contains(lockContent, "- name: Another Post Step") {
 		t.Error("Expected post-step 'Another Post Step' to be in generated workflow")
+	}
+
+	var generated struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(content, &generated); err != nil {
+		t.Fatalf("Failed to parse generated lock file: %v", err)
+	}
+	var postCheckout map[string]any
+	for _, step := range generated.Jobs["agent"].Steps {
+		if step["name"] == "Post-step checkout" {
+			postCheckout = step
+			break
+		}
+	}
+	if postCheckout == nil {
+		t.Fatal("Expected post-step checkout in generated agent job")
+	}
+	if with, ok := postCheckout["with"].(map[string]any); ok {
+		if _, exists := with["persist-credentials"]; exists {
+			t.Fatal("Expected post-step checkout credentials to remain unchanged")
+		}
+	}
+	if !strings.Contains(lockContent, "run: git push") {
+		t.Fatal("Expected the post-step git push to be preserved")
 	}
 
 	// Verify the order: pre-steps should come before AI execution, post-steps after

@@ -20,7 +20,7 @@ var compilerJobsLog = logger.New("workflow:compiler_jobs")
 // These functions are responsible for constructing the various jobs that make up
 // a compiled agentic workflow, including activation, main, safe outputs, and custom jobs.
 
-func (c *compilerInputs) isActivationJobNeeded() bool {
+func (c *compilation) isActivationJobNeeded() bool {
 	// Activation job is always needed to perform the timestamp check
 	// It also handles:
 	// 1. Command is configured (for team member checking)
@@ -30,37 +30,47 @@ func (c *compilerInputs) isActivationJobNeeded() bool {
 	return true
 }
 
-// ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
-// to jobs containing compiler-generated drive-memory steps.
-func (jm *JobManager) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return
+type storageRequirements struct {
+	drive          PermissionLevel
+	durableRestore bool
+}
+
+func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
+	authored, err := authoredDriveAccess(data)
+	if err != nil {
+		return err
 	}
-	for _, job := range jm.ordered {
-		hasCheckout := false
-		hasCommit := false
-		for _, step := range job.Steps {
-			hasCheckout = hasCheckout || strings.Contains(step, "actions/gh-drives-preview/checkout@")
-			hasCommit = hasCommit || strings.Contains(step, "actions/gh-drives-preview/commit@")
+	for name, job := range jm.ordered {
+		if job.hasSecretMaskingSteps {
+			for _, step := range secretMaskingSteps(data) {
+				authored.check(name, step)
+			}
 		}
-		if !hasCheckout {
-			continue
+		needed := authored[name]
+		if job.storage.drive != "" {
+			declared, _ := job.Permissions.Get(PermissionDrives)
+			perms := job.ensurePermissions()
+			perms.Set(PermissionContents, PermissionRead)
+			perms.Set(PermissionIdToken, PermissionWrite)
+			// Keep the restore-only cap unless the author both uses and authorizes a writer.
+			if needed != PermissionWrite || declared != PermissionWrite {
+				perms.Set(PermissionDrives, job.storage.drive)
+			}
 		}
-		perms := job.ensurePermissions()
-		perms.Set(PermissionContents, PermissionRead)
-		perms.Set(PermissionIdToken, PermissionWrite)
-		if hasCommit {
-			perms.Set(PermissionDrives, PermissionWrite)
-		} else {
-			perms.Set(PermissionDrives, PermissionRead)
+		if job.storage.durableRestore {
+			job.ensurePermissions().Set(PermissionActions, PermissionRead)
+		}
+		if needed != "" {
+			c.warnAuthoredDrivePermissions(job, needed)
 		}
 	}
+	return nil
 }
 
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
 // Returns true if the condition contains "needs.<customJobName>." patterns, which includes
 // both outputs (needs.job.outputs.*) and results (needs.job.result).
-func (c *compilerInputs) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
+func (c *compilation) referencesCustomJobOutputs(condition string, customJobs map[string]any) bool {
 	compilerJobsLog.Printf("Checking if condition references custom job outputs: custom_job_count=%d", len(customJobs))
 	if condition == "" || customJobs == nil {
 		return false
@@ -140,7 +150,7 @@ func getJobsDependingOnAgent(jobs map[string]any) map[string]struct{} {
 // getCustomJobsDependingOnPreActivation returns custom job names that explicitly depend on pre_activation
 // but NOT on activation. These jobs run after pre_activation but before activation, and activation
 // should depend on them. Jobs that also depend on activation cannot run before activation.
-func (c *compilerInputs) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
+func (c *compilation) getCustomJobsDependingOnPreActivation(customJobs map[string]any) []string {
 	compilerJobsLog.Printf("Finding custom jobs depending on pre_activation: total_custom_jobs=%d", len(customJobs))
 	deps := sliceutil.FilterMapKeys(customJobs, func(jobName string, jobConfig any) bool {
 		if configMap, ok := jobConfig.(map[string]any); ok {
@@ -183,7 +193,7 @@ func getReferencedCustomJobs(content string, customJobs map[string]any) []string
 //
 // Only jobs with NO explicit needs are returned - jobs that explicitly depend on activation/pre_activation/etc.
 // are excluded because they either already run before activation or cannot run before it.
-func (c *compilerInputs) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
+func (c *compilation) getCustomJobsReferencedInPromptWithNoActivationDep(markdownPath string, data *WorkflowData) []string {
 	if data == nil || data.Jobs == nil {
 		return nil
 	}
@@ -327,15 +337,16 @@ func (c *compilation) buildJobs(jobs *JobManager, data *WorkflowData, in jobInpu
 	}
 
 	order := NewStepOrderTracker()
-	data, activation, err := c.buildInitialJobs(in, data, jobs, order)
+	agent, activation, err := c.buildInitialJobs(in, data, jobs, order)
 	if err != nil {
 		return nil, err
 	}
+	data = agent.data
 	if err := c.addWorkQueueScheduleJob(jobs, data); err != nil {
 		return nil, err
 	}
 
-	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath}
+	outputs := outputJobInputs{jobs: jobs, order: order, engines: in.engineBinding, markdownPath: in.markdownPath, checkouts: agent.checkouts}
 	if err := c.assembleOutputJobs(outputs, data, string(constants.AgentJobName), activation); err != nil {
 		return nil, err
 	}
@@ -419,10 +430,11 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 		return err
 	}
 
-	jobs.ensureOTLPOIDCJobPermissions(data)
+	jobs.ensureOTLPOIDCJobPermissions()
 	c.ensureConnectorOIDCJobPermissions(jobs, data)
-	jobs.ensureDriveMemoryJobPermissions(data)
-	jobs.ensureDurableArtifactJobPermissions(data)
+	if err := c.ensureStoragePermissions(jobs, data); err != nil {
+		return err
+	}
 	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
 		return err
 	}
@@ -441,51 +453,18 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 	return nil
 }
 
-func (jm *JobManager) ensureDurableArtifactJobPermissions(data *WorkflowData) {
-	if data.Engine == nil || data.Engine.Durable == nil {
-		return
-	}
+// Job-level permissions replace workflow grants, so apply setup requirements after overrides.
+func (jm *JobManager) ensureOTLPOIDCJobPermissions() {
 	for _, job := range jm.ordered {
-		for _, step := range job.Steps {
-			if strings.Contains(step, "id: durable_checkpoint") {
-				job.ensurePermissions().Set(PermissionActions, PermissionRead)
-				break
-			}
-		}
-	}
-}
-
-// ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains an
-// OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
-// block omits id-token: write, even if the workflow-level block grants it.
-func (jm *JobManager) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
-	if !hasOTLPGitHubOIDCAuth(data) {
-		return
-	}
-	for _, job := range jm.ordered {
-		if !jobStepsMintOTLPOIDCToken(job) {
+		if !job.setup.telemetryOIDC {
 			continue
 		}
 		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
 		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
+		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP identity", job.Name)
 	}
-}
-
-// jobStepsMintOTLPOIDCToken reports whether a job contains an OTLP identity step.
-func jobStepsMintOTLPOIDCToken(job *Job) bool {
-	if job == nil {
-		return false
-	}
-	for _, step := range job.Steps {
-		if strings.Contains(step, "id: "+otlpOIDCMintStepID+"\n") ||
-			strings.Contains(step, "id: "+otlpWIFExchangeStepID+"\n") {
-			return true
-		}
-	}
-	return false
 }
 
 type activationResult struct {
@@ -559,7 +538,7 @@ func (c *compilation) addPreActivationJob(engines engineBinding, jobs *JobManage
 
 // Later jobs consume the installed version and activation's prompt bindings.
 // The durable plan and the agent's direct dependencies stay with the agent.
-func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*WorkflowData, activationResult, error) {
+func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *JobManager, order *StepOrderTracker) (*agentResult, activationResult, error) {
 	if err := c.addGatewayProvenanceJob(in.engineBinding, jobs, data); err != nil {
 		return nil, activationResult{}, err
 	}
@@ -574,7 +553,7 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 		return nil, activationResult{}, err
 	}
 	compilerJobsLog.Print("Building main job")
-	mainJob, data, err := in.buildMainJob(c, order, data, activation)
+	mainJob, agent, err := in.buildMainJob(c, order, data, activation)
 	if err != nil {
 		return nil, activationResult{}, fmt.Errorf("main job could not be built: %w. Check the engine and steps configuration in frontmatter", err)
 	}
@@ -582,7 +561,7 @@ func (c *compilation) buildInitialJobs(in jobInputs, data *WorkflowData, jobs *J
 		return nil, activationResult{}, fmt.Errorf("main job could not be added: %w. Check that no other job in the workflow reuses its name", err)
 	}
 	compilerJobsLog.Printf("Successfully added main job: %s", string(constants.AgentJobName))
-	return data, activation, nil
+	return agent, activation, nil
 }
 
 // buildMemoryManagementJobs builds memory management jobs (push_repo_memory and update_cache_memory).
@@ -815,7 +794,7 @@ func (jm *JobManager) ensureConclusionIsLastJob(hasBrokerReporter bool) error {
 
 // extractJobsFromFrontmatter extracts job configuration from frontmatter
 // This now uses the structured extraction helper for consistency
-func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
+func (c *resolver) extractJobsFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "jobs")
 }
 
@@ -831,7 +810,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 //     such as a target-repo checkout are still generated)
 //
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
-func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
+func (c *compilation) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
 	if data.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")
@@ -847,7 +826,7 @@ func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
 	}
 
 	// If custom steps already contain checkout, don't add another one
-	if data.Steps != "" && ContainsCheckout(data.Steps) {
+	if ContainsCheckout(data.Steps) {
 		workflowLog.Print("Skipping checkout step: custom steps already contain checkout")
 		return false
 	}

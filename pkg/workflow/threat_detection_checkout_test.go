@@ -10,6 +10,109 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// Standalone detector tests have no preceding agent build.
+func (c *compilation) testWorkspaceCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+	sections := prepareDetectionCheckoutStepSections(data)
+	selected := agentCheckouts{merged: data.Checkout.Merge(), defaultEmitted: c.shouldAddCheckoutStep(data)}
+	return selected.workspaceCheckouts(sections)
+}
+
+func (c *compilation) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+	selected, err := c.testWorkspaceCheckouts(data)
+	if err != nil {
+		return nil, err
+	}
+	return replayCheckouts(selected, readWorkflowEnv(data.Env))
+}
+
+func (c *compilation) testReplaySteps(t *testing.T, data *WorkflowData) []string {
+	t.Helper()
+	checkouts, err := c.detectionCheckouts(data)
+	require.NoError(t, err)
+	steps, _ := c.renderDetectionCheckouts(data, checkouts)
+	return steps
+}
+
+func TestDetectionUsesAgentSelection(t *testing.T) {
+	c := newJobBuilderCompiler()
+	data := &WorkflowData{
+		PreSteps:      testSteps(t, "pre-steps:\n  - uses: actions/checkout@v6\n    with:\n      path: source\n"),
+		Steps:         testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    if: ${{ false }}\n    with:\n      path: source\n"),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: other\n"),
+		SafeOutputs:   &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
+	require.NoError(t, err)
+	require.Len(t, result.checkouts, 3)
+	agent := strings.Join(job.stepFragments(), "")
+	result.data.PreSteps, result.data.Steps, result.data.PreAgentSteps = nil, nil, nil
+	detector, err := c.assembleDetectionJob(c.engines, result.data, activationResult{}, result.checkouts)
+	require.NoError(t, err)
+	replay := strings.Join(detector.stepFragments(), "")
+	for _, item := range result.checkouts {
+		require.NotEmpty(t, item.stepID)
+		require.Contains(t, agent, "steps."+item.stepID+".outcome")
+		require.Contains(t, replay, "."+item.key+"[0].sha")
+	}
+	require.NotContains(t, replay, "steps.select.outputs.repo")
+	require.NotContains(t, replay, ".root[0].sha")
+}
+
+func TestDetectionTrialRootMatchesAgent(t *testing.T) {
+	c := newJobBuilderCompiler()
+	c.settings.trialMode = true
+	c.settings.trialLogicalRepoSlug = "org/trial"
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
+			GitHubToken: "${{ steps.agent.outputs.token }}", DetectionGitHubToken: "${{ secrets.DETECTOR }}",
+		}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	job, result, err := c.builderInputs().buildMainJob(c.compilation, c.stepOrderTracker, data, activationResult{})
+	require.NoError(t, err)
+	steps := strings.Join(job.stepFragments(), "")
+	require.Contains(t, steps, "repository: org/trial")
+	require.Contains(t, steps, `GH_AW_CHECKOUT_STATE_0_REPOSITORY: "org/trial"`)
+	require.NotContains(t, steps, "secrets.DETECTOR")
+	replay, err := replayCheckouts(result.checkouts, readWorkflowEnv(data.Env))
+	require.NoError(t, err)
+	require.Len(t, replay, 1)
+	require.Equal(t, "${{ secrets.DETECTOR }}", replay[0].entry.Token)
+}
+
+func TestDetectionTrialAdditionalRefs(t *testing.T) {
+	depth := 0
+	manager := NewCheckoutManager([]*CheckoutConfig{{
+		GitHubToken: "${{ steps.agent.outputs.token }}",
+		FetchDepth:  &depth, Fetch: []string{"refs/heads/base:refs/remotes/origin/base"},
+	}})
+	selected, err := manager.agentCheckouts(true, "org/trial").workspaceCheckouts(detectionCheckoutStepSections{})
+	require.NoError(t, err)
+	replay, err := replayCheckouts(selected, readWorkflowEnv(WorkflowEnv{}))
+	require.NoError(t, err)
+	c := newJobBuilderCompiler()
+	require.Contains(t, c.captureCheckoutStateStep(selected), `GH_AW_CHECKOUT_STATE_0_FETCH_DEPTH: "0"`)
+	rendered, _ := c.renderDetectionCheckouts(&WorkflowData{}, replay)
+	steps := strings.Join(rendered, "")
+	require.Contains(t, steps, `GH_AW_CHECKOUT_DEPTH: "0"`)
+	require.Contains(t, steps, resolveGitHubToken(""))
+	require.NotContains(t, steps, "steps.agent.outputs.token")
+}
+
+func TestDetectionCheckoutValidationOnlyWhenCapturing(t *testing.T) {
+	data := &WorkflowData{
+		Steps:       testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    with:\n      fetch-depth: ${{ inputs.depth }}\n"),
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	c := newJobBuilderCompiler()
+	_, _, err := c.buildMainJob(data, activationResult{})
+	require.ErrorContains(t, err, "authored checkout fetch-depth")
+	data.SafeOutputs = nil
+	job, _, err := c.buildMainJob(data, activationResult{})
+	require.NoError(t, err)
+	require.NotContains(t, strings.Join(job.stepFragments(), ""), "capture_checkout_state")
+}
+
 func TestCompiledWorkflowStepNames(t *testing.T) {
 	lock := compileWorkflowAndReadLock(t, `---
 on: workflow_dispatch
@@ -154,7 +257,7 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 		}},
 	}
 	c := newJobBuilderCompiler()
-	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
+	steps := strings.Join(c.testReplaySteps(t, data), "")
 	checkouts := 0
 	for _, step := range detectionReviewSteps(t, steps) {
 		if step["id"] == "detection_checkout_credentials" {
@@ -225,17 +328,19 @@ func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
 func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{Checkout: checkout.Resolved{Disabled: true}}
-	require.NotContains(t, strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), ""), "uses: actions/checkout@")
+	require.NotContains(t, strings.Join(c.testReplaySteps(t, data), ""), "uses: actions/checkout@")
 	data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 	request := func() *CheckoutConfig {
 		return &CheckoutConfig{Repository: "${{ needs.select.outputs.repos }}", Multi: true, Path: "targets", AllowedRepos: []string{"org/*"}}
 	}
 	data.Checkout.Entries = []*CheckoutConfig{request()}
-	capture := detectionReviewSteps(t, c.buildCaptureDetectionCheckoutStateStep(data))
+	selected, err := c.testWorkspaceCheckouts(data)
+	require.NoError(t, err)
+	capture := detectionReviewSteps(t, c.captureCheckoutStateStep(selected))
 	env := capture[0]["env"].(map[string]any)
 	require.Equal(t, "checkout_0", env["GH_AW_CHECKOUT_STATE_0_KEY"])
 	require.Equal(t, "0", env["GH_AW_CHECKOUT_STATE_0_DYNAMIC"])
-	steps := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
+	steps := strings.Join(c.testReplaySteps(t, data), "")
 	require.Equal(t, []*CheckoutConfig{request()}, data.Checkout.Entries)
 	require.Contains(t, steps, "toJSON(fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0)")
 	require.NotContains(t, steps, "needs.select.outputs.repos")
@@ -258,7 +363,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	job, err := c.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "id: checkout-app-token-0")
 	require.Contains(t, steps, "token: ${{ steps.checkout-app-token-0.outputs.token }}")
 	require.Contains(t, steps, "persist-credentials: false")
@@ -275,16 +380,16 @@ func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
 	c := newJobBuilderCompiler()
 	data := &WorkflowData{
 		Checkout:    checkout.Resolved{Disabled: true},
-		Steps:       "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",
+		Steps:       testSteps(t, "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n"),
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	checkouts, err := c.detectionCheckouts(data)
 	require.NoError(t, err)
 	require.Len(t, checkouts, 1)
-	capture := c.buildCaptureDetectionCheckoutStateStep(data)
+	capture := c.captureCheckoutStateStep(checkouts)
 	require.Contains(t, capture, "steps.select.outputs.repo")
 	require.Contains(t, capture, "steps.select.outputs.path")
-	replay := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
+	replay := strings.Join(c.testReplaySteps(t, data), "")
 	require.NotContains(t, replay, "steps.select")
 	require.Contains(t, replay, ".checkout_0[0].repository")
 	require.Contains(t, replay, ".checkout_0[0].path")

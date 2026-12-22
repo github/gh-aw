@@ -17,7 +17,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	data := &WorkflowData{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}
 	render := func() string {
-		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.markdownPath, data, "agent", false)
+		steps, err := compiler.buildConclusionReportFailedJobsStep(compiler.settings.markdownPath, data, "agent", false)
 		require.NoError(t, err)
 		return strings.Join(steps, "")
 	}
@@ -201,7 +201,7 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 			With map[string]string `yaml:"with"`
 		} `yaml:"steps"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(conclusion.Steps, "")), &steps))
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+strings.Join(conclusion.stepFragments(), "")), &steps))
 	found := false
 	for _, step := range steps.Steps {
 		if step.ID != "report_failed_jobs" {

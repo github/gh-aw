@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 )
 
 type appTokenStepKey struct {
@@ -53,6 +55,29 @@ func (origins *appTokenOrigins) record(jobName string, app *GitHubAppConfig, ste
 		*origins = make(appTokenOrigins)
 	}
 	(*origins)[appTokenStepKey{jobName: jobName, id: stepID, clientID: app.AppID, privateKey: app.PrivateKey}] = true
+}
+
+func (origins *appTokenOrigins) merge(other appTokenOrigins) {
+	if *origins == nil {
+		*origins = other
+		return
+	}
+	maps.Copy(*origins, other)
+}
+
+type jobActionRefs struct {
+	actionrefs.References
+	federatedPin func() string // Must match the build's pin used by wireCreateTokenJobs.
+}
+
+func (c *compilation) jobRefs() jobActionRefs {
+	return jobActionRefs{References: c.references().generated, federatedPin: c.federatedAppTokenPin}
+}
+
+func (refs jobActionRefs) mint(origins *appTokenOrigins, job string, app *GitHubAppConfig, perms *Permissions, opts appTokenMintOptions) []string {
+	steps := apptoken.Render(app, perms, opts.mintOptions(), refs.federatedPin)
+	origins.record(job, app, opts.id)
+	return steps
 }
 
 func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
@@ -118,7 +143,7 @@ func hasAppTokenRevocation(with map[string]any) bool {
 
 // validateAppTokenPermissions checks the compiled jobs, including imported and
 // compiler-generated steps, for scope and mandatory gateway token cleanup.
-func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
+func (c *compilation) validateAppTokenPermissions(workflow map[string]any, strict bool, requireRevocation bool, generated appTokenOrigins) error {
 	jobs, ok := workflow["jobs"].(map[string]any)
 	if !ok {
 		return nil
@@ -158,7 +183,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 				if strict {
 					return fmt.Errorf("strict mode: %s", msg)
 				}
-				c.emitCountedWarning(console.FormatWarningMessage(msg))
+				c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
 			}
 			if hasExplicitAppTokenPermission(with) {
 				continue
@@ -171,7 +196,7 @@ func (c *compilerInputs) validateAppTokenPermissions(workflow map[string]any, st
 			if strict {
 				return fmt.Errorf("strict mode: %s", msg)
 			}
-			c.emitCountedWarning(console.FormatWarningMessage(msg))
+			c.settings.emitCountedWarning(console.FormatWarningMessage(msg))
 		}
 	}
 	return nil

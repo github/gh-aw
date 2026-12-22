@@ -178,7 +178,11 @@ type authorizationGateOptions struct {
 	ArtifactRoot string
 }
 
-func (c *compilerInputs) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+func (c *compilation) buildAuthorizationGateStep(data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
+	return renderAuthorizationGateStep(c.getActionPin, data, name, executor, implementation, staged, options)
+}
+
+func renderAuthorizationGateStep(pin func(string) string, data *WorkflowData, name, executor string, implementation any, staged *TemplatableBool, options authorizationGateOptions) ([]string, error) {
 	normalized := stringutil.NormalizeSafeOutputIdentifier(name)
 	configuration, err := authorizationGateConfig(data.SafeOutputs, name, executor, implementation, staged, options.Phase)
 	if err != nil {
@@ -214,7 +218,7 @@ func (c *compilerInputs) buildAuthorizationGateStep(data *WorkflowData, name, ex
 		step = append(step, "        if: "+options.Condition+"\n")
 	}
 	step = append(step,
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
+		fmt.Sprintf("        uses: %s\n", pin("actions/github-script")),
 		"        env:\n",
 	)
 	step = append(step, env...)
@@ -228,11 +232,15 @@ func (c *compilerInputs) buildAuthorizationGateStep(data *WorkflowData, name, ex
 	return step, nil
 }
 
-func (c *compilerInputs) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
+func (c *compilation) buildAuthorizationEvidenceUploadStep(data *WorkflowData, name string) []string {
+	return renderAuthorizationEvidenceUploadStep(c.getActionPin, data, name)
+}
+
+func renderAuthorizationEvidenceUploadStep(pin func(string) string, data *WorkflowData, name string) []string {
 	return []string{
 		"      - name: Upload safe-output authorization evidence\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
+		fmt.Sprintf("        uses: %s\n", pin("actions/upload-artifact")),
 		"        with:\n",
 		fmt.Sprintf("          name: %ssafe-output-authorization-%s\n", artifactPrefixExprForAgentDownstreamJob(data), stringutil.NormalizeSafeOutputIdentifier(name)),
 		"          path: ${{ runner.temp }}/gh-aw/safe-output-authorization.jsonl\n",

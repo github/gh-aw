@@ -24,7 +24,7 @@ func newActivationStepsTestCompiler(version string) *jobBuilder {
 		version = "dev"
 	}
 	compiler := newJobBuilderCompiler(WithVersion(version))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 	return compiler
 }
 
@@ -33,7 +33,7 @@ func newActivationStepsTestContext(data *WorkflowData) *activationJobBuildContex
 		data = &WorkflowData{}
 	}
 	return &activationJobBuildContext{
-		inputs:       NewCompiler().builderInputs(),
+		inputs:       NewCompiler().standaloneSteps().builderInputs(),
 		data:         data,
 		lockFilename: "test.lock.yml",
 		outputs:      map[string]string{},
@@ -78,7 +78,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 
 func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
-	engine, err := compiler.getAgenticEngine("copilot")
+	engine, err := compiler.engines.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
 	ctx := newActivationStepsTestContext(&WorkflowData{Engine: &EngineConfig{ID: "copilot"}})
@@ -94,7 +94,7 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 
 func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
-	engine, err := compiler.getAgenticEngine("copilot")
+	engine, err := compiler.engines.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
 	ctx := newActivationStepsTestContext(&WorkflowData{

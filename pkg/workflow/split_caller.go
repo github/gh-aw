@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 )
 
 var splitInputName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
@@ -235,7 +236,7 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 			return nil, errors.New("inconsistent published split schedules")
 		}
 		schedules = slices.Clone(schedules)
-		seed := buildScatterSeed(workflowPath, target, ActionModeRelease)
+		seed := workflowyaml.ScatterSeed(workflowPath, target, ActionModeRelease)
 		for i, fuzzy := range p.schedules {
 			if fuzzy == "" {
 				continue
@@ -258,7 +259,7 @@ func (p *SplitCallerPlan) Render(target, workflowPath string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := (&compilerInputs{}).validateGitHubActionsSchema(string(body)); err != nil {
+	if err := (&compilation{}).validateGitHubActionsSchema(string(body)); err != nil {
 		return nil, fmt.Errorf("invalid split caller: %w", err)
 	}
 	return append([]byte("# gh-aw-metadata: "+p.header+"\n"), body...), nil

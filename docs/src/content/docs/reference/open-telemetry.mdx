@@ -189,6 +189,12 @@ GitHub settings updates are not transactional. The command first replaces the en
 
 Multiple targets do not mean multiple default collectors: runtime defaults support one endpoint/header pair. Use the frontmatter endpoint list for [multiple exporters](/gh-aw/reference/frontmatter/#observability-observability).
 
+### Identity permissions
+
+For Google or Azure workload identity, gh-aw grants `id-token: write` to jobs that include the generated token exchange. You don't need to declare it in workflow permissions. For a direct OIDC token (`github-app: {}` or `github-app` with only an `audience`), declare `permissions.id-token: write` in the workflow.
+
+Declare identity access for your own steps in the job's permissions. Reusing a generated step ID doesn't grant access.
+
 ### Google Workload Identity Federation
 
 For Google Cloud Telemetry, configure Google Workload Identity Federation instead of a static authorization header. gh-aw mints and exchanges a GitHub OIDC token in every span-emitting job, and automatically grants those jobs `id-token: write`. The workload identity principal needs permission to write telemetry and, when `service-account` is set, permission to impersonate that service account.
@@ -234,7 +240,7 @@ The configured trace and metrics endpoints must use HTTPS hosts in the selected 
 The in-process exporter does not follow redirects for bearer-authenticated requests. Configure the final ingestion URL directly.
 
 :::caution[Token lifetime]
-Each job exchanges the token once, before setup, and does not refresh it. Entra access tokens typically last 60–90 minutes. If a job runs longer, later exports, including the final conclusion span, logs, and metrics, fail with HTTP 401 and are dropped with a warning; the job itself still succeeds. Keep `timeout-minutes` below the token lifetime or expect truncated telemetry for longer runs.
+Each job exchanges the token before setup. Entra access tokens typically last 60–90 minutes, so later exports, including the final conclusion span, logs, and metrics, refresh the token automatically when it is within five minutes of expiry, and retry once with a fresh token after HTTP 401. Refresh requests a new GitHub OIDC token, so it only works in steps that have the GitHub OIDC request environment. The agent sandbox and MCP servers cannot refresh, so their exports after expiry are dropped with a warning. Refresh failures never fail the job: the exporter keeps the current token and drops telemetry that Azure Monitor rejects.
 :::
 
 ## Read telemetry through MCP

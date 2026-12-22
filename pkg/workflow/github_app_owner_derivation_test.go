@@ -98,7 +98,7 @@ func TestBuildGitHubAppTokenMintStepOwnerDerivation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := compiler.buildGitHubAppTokenMintStepWithMeta(
+			steps := compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(
 				tt.app,
 				nil,
 				"",
@@ -186,7 +186,7 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err, "safe outputs job compilation should succeed")
-	safeOutputsSteps := strings.Join(job.Steps, "")
+	safeOutputsSteps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, safeOutputsSteps, "id: safe-outputs-app-token-owner", "safe outputs app token should include owner helper step")
 	assert.Contains(t, safeOutputsSteps, "owner: ${{ steps.safe-outputs-app-token-owner.outputs.owner }}", "safe outputs app token should consume derived owner output")
 	assert.Contains(t, safeOutputsSteps, "GH_AW_TARGET_REPOSITORY: ${{ github.event.inputs.trigger_ref }}", "safe outputs owner helper should read target repository expression")
@@ -264,7 +264,7 @@ func TestWorkflowCallSafeOutputsAppTokenUsesRepositoryOwnerSource(t *testing.T) 
 	require.NoError(t, err, "safe outputs job compilation should succeed for workflow_call")
 	require.NotNil(t, job, "safe outputs job should be generated for workflow_call")
 
-	safeOutputsSteps := strings.Join(job.Steps, "")
+	safeOutputsSteps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, safeOutputsSteps, "id: safe-outputs-app-token-owner", "safe outputs app token should include owner helper for expression repository")
 	assert.Contains(t, safeOutputsSteps, "owner: ${{ steps.safe-outputs-app-token-owner.outputs.owner }}", "safe outputs app token should consume derived owner output")
 	assert.Contains(t, safeOutputsSteps, "GH_AW_TARGET_REPOSITORY: ${{ inputs.target_repository }}", "safe outputs owner helper should target explicit checkout repository expression")

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,8 +12,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
 )
@@ -47,7 +48,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !c.workflowStrict(data) {
+	if !c.settings.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 
@@ -77,7 +78,7 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		ctx.steps = append(ctx.steps, "      - run: echo \"Activation success\"\n")
 	}
 
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		ctx.steps = append(ctx.steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -98,10 +99,11 @@ func (in jobInputs) buildActivationJob(c *compilation, data *WorkflowData, preAc
 		Permissions:                permissions,
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
-		Steps:                      ctx.steps,
-		stepSlots:                  []jobStepSlot{ctx.runInfoSlot, ctx.contentSlot},
-		Outputs:                    ctx.outputs,
-		Needs:                      ctx.activationNeeds,
+		steps:                      jobsteps.New(ctx.steps, ctx.preStepsSlot, ctx.runInfoSlot, ctx.contentSlot),
+		setup:                      ctx.setup,
+
+		Outputs: ctx.outputs,
+		Needs:   ctx.activationNeeds,
 	}, bindings, nil
 }
 
@@ -314,7 +316,7 @@ func (c *compilation) generatePromptInActivationJob(in jobInputs, steps *[]strin
 	}
 	if systemPromptMode(data) != "" {
 		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
-		if lazySystemPromptSupported(data, c.effectiveUseSamples(data)) {
+		if lazySystemPromptSupported(data, c.settings.effectiveUseSamples(data)) {
 			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
 		}
 	}
@@ -347,7 +349,7 @@ func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 	var step strings.Builder
 	step.WriteString("      - name: Resolve host repo for activation checkout\n")
 	step.WriteString("        id: resolve-host-repo\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}\n")
 	step.WriteString("          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
@@ -364,7 +366,7 @@ func (c *compilation) generateResolveHostRepoStep(data *WorkflowData) string {
 // the checkout when the agent job will have a full repository checkout, because the activation job
 // runs before the agent job and needs independent access to workflow files for runtime imports during
 // prompt generation.
-func (c *compilerInputs) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
+func (c *compilation) generateCheckoutGitHubFolderForActivation(registry *EngineRegistry, data *WorkflowData, fullCheckout bool) []string {
 	// Check if action-tag is specified - if so, skip checkout
 	if activationCheckoutDisabledByActionTag(data) {
 		compilerActivationJobLog.Print("Skipping .github checkout in activation: action-tag specified")
@@ -404,29 +406,17 @@ func (c *compilerInputs) generateCheckoutGitHubFolderForActivation(registry *Eng
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
 			checkoutRef = prCheckoutRef
 		}
-		checkoutSteps := cm.generateActivationCheckoutStep(
-			cm.GetCrossRepoTargetRepo(),
-			checkoutRef,
-			activationToken,
-			c.getActionPin,
-			fullCheckout,
-			extraPaths...,
-		)
-		// When no custom token is configured, GITHUB_TOKEN is scoped to the calling
-		// repository and cannot read a private callee repository in cross-repo invocations
-		// (e.g. nbcnews/tvOS-App calling nbcnews/.github). Add an if: condition so the
-		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
-		// For cross-repo scenarios, users can enable the checkout by configuring
-		// activation-github-token or activation-github-app in the workflow frontmatter.
+		// GITHUB_TOKEN cannot read a private callee in a cross-repo invocation.
+		var condition string
 		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
-			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
+			condition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 		}
-		return checkoutSteps
+		return cm.generateActivationCheckoutStep(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)
 	}
 
 	compilerActivationJobLog.Printf("Adding activation checkout: full=%t", fullCheckout)
-	return cm.generateActivationCheckoutStep("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, extraPaths...)
+	return cm.generateActivationCheckoutStep("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
@@ -441,9 +431,9 @@ func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
 // paths beyond the default .github and .agents directories.
-func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
+func (c *compilation) activationSparseCheckoutExtraPaths(registry *EngineRegistry, data *WorkflowData) []string {
 	var extraPaths []string
-	if c.GetActionMode().IsDev() {
+	if c.settings.GetActionMode().IsDev() {
 		compilerActivationJobLog.Print("Dev mode: adding actions/setup to sparse-checkout to preserve local action post step")
 		extraPaths = append(extraPaths, "actions/setup")
 	}
@@ -466,13 +456,13 @@ func (c *compilerInputs) activationSparseCheckoutExtraPaths(registry *EngineRegi
 	}
 	compilerActivationJobLog.Printf("Adding %d engine-specific dirs to sparse-checkout: %v", len(extraPaths), extraPaths)
 
-	repoRoot := c.gitRoot
+	repoRoot := c.settings.gitRoot
 	if repoRoot == "" {
 		if cwd, err := os.Getwd(); err == nil {
 			repoRoot = cwd
 		}
 	}
-	return resolveSymlinkExtraPathsWithReads(&c.workflowReads, repoRoot, extraPaths)
+	return resolveSymlinkExtraPathsWithReads(&c.settings.workflowReads, repoRoot, extraPaths)
 }
 
 // activationCheckoutRef returns the ref expression for activation checkout.
@@ -488,7 +478,7 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
-func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
 	if data == nil || !data.Triggers.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
@@ -496,7 +486,7 @@ func (c *compilerInputs) warnActivationContextCurrentPullRequest(data *WorkflowD
 	msg := "on.activation-context: current loads the activation prompt, runtime imports, skills, and agent configuration " +
 		"from the pull request commit instead of the base SHA, so pull request authors can change the agent's instructions. " +
 		"Use the default activation-context: base unless every author who can trigger this workflow is trusted."
-	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
+	c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", msg))
 }
 
 // onSectionHasAnyTrigger reports whether a rendered on: YAML section contains a trigger.
@@ -550,70 +540,6 @@ func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
 	return result
 }
 
-// addSameRepoIfConditionToSteps injects an if: condition into each step that restricts
-// execution to same-repo workflow_call invocations. This prevents checkout steps from
-// failing when GITHUB_TOKEN cannot read a private callee repository in cross-repo scenarios.
-func addSameRepoIfConditionToSteps(steps []string) []string {
-	const sameRepoCondition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
-	result := make([]string, 0, len(steps))
-	for _, step := range steps {
-		result = append(result, injectIfConditionAfterName(step, sameRepoCondition))
-	}
-	return result
-}
-
-// injectIfConditionAfterName inserts an "if:" field immediately after the "- name:"
-// line of a YAML step string. The field indentation is derived from the step's existing
-// content so this remains stable if the step formatter changes indentation.
-// Returns the step unchanged if a "- name:" line cannot be found, and is idempotent
-// (does nothing if an "if:" field is already present).
-func injectIfConditionAfterName(step, condition string) string {
-	lines := strings.Split(step, "\n")
-
-	// Find the "- name:" line
-	nameLineIdx := -1
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "- name:") {
-			nameLineIdx = i
-			break
-		}
-	}
-	if nameLineIdx < 0 || nameLineIdx >= len(lines) {
-		compilerActivationJobLog.Printf("Warning: could not inject if-condition %q — step has no '- name:' line: %q", condition, step)
-		return step
-	}
-
-	// Idempotency: don't inject if an "if:" field is already present
-	for _, line := range lines[nameLineIdx+1:] {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "if:") {
-			return step
-		}
-	}
-
-	// Derive the field indentation from the first non-empty line after "- name:"
-	fieldIndent := ""
-	for _, line := range lines[nameLineIdx+1:] {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		fieldIndent = line[:len(line)-len(strings.TrimLeft(line, " "))]
-		break
-	}
-	if fieldIndent == "" {
-		// Fall back: indent = name-line indent + 2 spaces
-		nameLine := lines[nameLineIdx]
-		nameIndent := nameLine[:len(nameLine)-len(strings.TrimLeft(nameLine, " "))]
-		fieldIndent = nameIndent + "  "
-	}
-
-	newLines := make([]string, 0, typeutil.SafeAllocationCapacity(len(lines), 1))
-	newLines = append(newLines, lines[:nameLineIdx+1]...)
-	newLines = append(newLines, fieldIndent+"if: "+condition)
-	newLines = append(newLines, lines[nameLineIdx+1:]...)
-	return strings.Join(newLines, "\n")
-}
-
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in
 // the sparse checkout paths. The compile-time tree may differ from the runtime ref.
 func resolveSymlinkExtraPaths(repoRoot string, extraPaths []string) []string {
@@ -660,9 +586,15 @@ type activationSymlinkScan struct {
 
 func (s *activationSymlinkScan) loadCheckoutFiles() {
 	cmd := exec.Command("git", "-C", s.repoRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	output, err := cmd.CombinedOutput()
+	// Capture stdout only: a git warning on stderr would otherwise be merged into
+	// the first NUL-separated path and that checkout file would be missing from the scan.
+	output, err := cmd.Output()
 	if err != nil {
-		compilerActivationJobLog.Printf("Cannot list checkout files: %v: %s", err, output)
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		compilerActivationJobLog.Printf("Cannot list checkout files: %v", err)
 		return
 	}
 	s.checkoutFiles = make(map[string]struct{})

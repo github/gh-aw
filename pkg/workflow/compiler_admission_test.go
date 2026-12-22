@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -56,7 +57,7 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.NoError(t, err)
 				var header strings.Builder
 				inventory := run.compileState.headerInventory(data, lockmanifest.MarkdownMetadata{})
-				require.NoError(t, compiler.generateManifestHeader(&header, data, inventory))
+				require.NoError(t, compiler.standaloneSteps().generateManifestHeader(&header, data, inventory))
 				manifest, err := lockmanifest.Extract(header.String())
 				require.NoError(t, err)
 				require.NotNil(t, manifest)
@@ -345,7 +346,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.Contains(t, yaml, strings.Join([]string{
 		"            await require(require('node:path').join(process.env.RUNNER_TEMP, 'gh-aw', 'actions', 'activation_admission.cjs')).main(core, github, context, exec, io, getOctokit);",
 	}, "\n"))
-	assert.Contains(t, yaml, admissionDailyAICFallbackIfExpr)
+	assert.Contains(t, yaml, conditions.StripExpressionWrapper(admissionDailyAICFallbackIfExpr))
 	emitted := lockJobs(t, yaml)
 	_, exists := emitted["admission"]
 	require.False(t, exists)
@@ -418,7 +419,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
 	}
@@ -437,7 +438,7 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 		job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)
 		require.NotNil(t, job)
-		steps := strings.Join(job.Steps, "")
+		steps := strings.Join(job.stepFragments(), "")
 		previous := -1
 		for _, name := range []string{
 			"Generate usage activity summary and unified session",

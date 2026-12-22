@@ -47,7 +47,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/mcpconfig"
-	"github.com/goccy/go-yaml"
 )
 
 var runtimeValidationLog = logger.New("workflow:runtime_validation")
@@ -63,7 +62,7 @@ var runtimeValidationLog = logger.New("workflow:runtime_validation")
 //     many lines but are parsed by GitHub Actions as a single string value.  When such a
 //     block contains at least one ${{ }} expression AND its total length exceeds 21,000
 //     characters, GitHub Actions rejects the workflow with "Exceeded max expression length".
-func (c *compilerInputs) validateExpressionSizes(yamlContent string) error {
+func (c *compilation) validateExpressionSizes(yamlContent string) error {
 	lines := strings.Split(strings.ReplaceAll(yamlContent, "\r\n", "\n"), "\n") //nolint:splitlinesonnewline // Normalize CRLF and retain source line numbers.
 	runtimeValidationLog.Printf("Validating expression sizes: yaml_lines=%d, max_size=%d", len(lines), MaxExpressionSize)
 	maxSize := MaxExpressionSize
@@ -190,7 +189,7 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 // validateContainerImages validates that container images specified in MCP configs exist and are accessible
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
-func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) error {
+func (c *compilation) validateContainerImages(workflowData *WorkflowData) error {
 	tools := workflowData.Tools.MCPConnectionTools()
 	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
@@ -230,7 +229,7 @@ func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) err
 				}
 
 				// Validate the container image exists using docker
-				if err := validateDockerImageWithMode(containerImage, c.verbose, c.requireDocker, c.readOnly); err != nil {
+				if err := validateDockerImageWithMode(containerImage, c.settings.verbose, c.settings.requireDocker, c.settings.readOnly); err != nil {
 					errors = append(errors, fmt.Sprintf("tool '%s': %v", toolName, err))
 				}
 			}
@@ -242,8 +241,8 @@ func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) err
 	// visible warning here where we can also increment the warning count.
 	// For requireDocker=true, the per-image errors are already returned below
 	// and surfaced as a warning by the caller — no extra warning is needed.
-	if daemonWasAvailable && !isDockerDaemonRunning() && !c.requireDocker {
-		c.emitCountedWarning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
+	if daemonWasAvailable && !isDockerDaemonRunning() && !c.settings.requireDocker {
+		c.settings.emitCountedWarning(console.FormatWarningMessage("Docker daemon is not running — skipping container image validation"))
 	}
 
 	if len(errors) > 0 {
@@ -263,8 +262,8 @@ func (c *compilerInputs) validateContainerImages(workflowData *WorkflowData) err
 func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error {
 	// Dry-run validation checks the declaration, not the stripped job inputs.
 	var requirements []RuntimeRequirement
-	if c.dryRun {
-		requirements = detectRuntimeRequirements(workflowData, c.version)
+	if c.settings.dryRun {
+		requirements = detectRuntimeRequirements(workflowData, c.settings.version)
 	} else {
 		requirements = c.detectRuntimeRequirementsCached(workflowData)
 	}
@@ -286,7 +285,7 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 					// The workflow may still compile and run successfully in environments
 					// that have npm (e.g., GitHub Actions).
 					runtimeValidationLog.Print("npm not available, skipping npx package validation")
-					c.emitCountedWarning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
+					c.settings.emitCountedWarning(console.FormatWarningMessage("npm not found, skipping npx package validation"))
 				} else {
 					runtimeValidationLog.Printf("Npx package validation failed: %v", err)
 					errors = append(errors, err.Error())
@@ -323,23 +322,9 @@ func (c *compilation) validateRuntimePackages(workflowData *WorkflowData) error 
 	return nil
 }
 
-func customSetupUVCacheWarnings(customSteps string) []string {
-	var stepsWrapper map[string]any
-	if err := yaml.Unmarshal([]byte(customSteps), &stepsWrapper); err != nil {
-		return nil
-	}
-
-	steps, ok := stepsWrapper["steps"].([]any)
-	if !ok {
-		return nil
-	}
-
+func customSetupUVCacheWarnings(steps stepList) []string {
 	var warnings []string
-	for index, stepValue := range steps {
-		step, ok := stepValue.(map[string]any)
-		if !ok {
-			continue
-		}
+	for index, step := range steps {
 		uses, ok := step["uses"].(string)
 		if !ok || !strings.EqualFold(extractActionRepo(uses), "astral-sh/setup-uv") {
 			continue

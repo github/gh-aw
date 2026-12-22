@@ -19,7 +19,7 @@ func (c *compilation) buildAgentRateLimitSteps(data *WorkflowData) executionStep
 	}
 	// Both snapshots must observe the same identity and token precedence as GitHub MCP.
 	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
-	pin := c.getCachedActionPin("actions/github-script", data)
+	pin := c.getCachedActionPin("actions/github-script")
 	snapshot := func(phase, condition string) string {
 		return "      - name: Log GitHub rate limits at agent " + phase + "\n" + condition +
 			"        continue-on-error: true\n" +
@@ -124,29 +124,21 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 	// at runtime with undefined step output errors.
 	githubConfigLog.Print("Generating automatic guard policy determination step for GitHub MCP server")
 
-	// Resolve the latest version of actions/github-script
-	actionRepo := "actions/github-script"
-	actionVersion := string(constants.DefaultGitHubScriptVersion)
-	pinnedAction, err := c.getActionPinWithData(actionRepo, actionVersion, data)
-	if err != nil {
-		githubConfigLog.Printf("Failed to resolve %s@%s: %v", actionRepo, actionVersion, err)
-		if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
-			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
-		} else {
-			// In strict mode, this error would have been returned by getActionPinWithData.
-			// In normal mode, we fall back to using the version tag without pinning.
-			pinnedAction = fmt.Sprintf("%s@%s", actionRepo, actionVersion)
-		}
-	}
-	if pinnedAction == "" && c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
-		return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
-	}
-
 	configuredMinIntegrity, configuredRepos, privateToPublicFlowsAllow := githubLockdownStepConfiguredGuardValues(githubTool)
-
-	// Generate the step using the determine_automatic_lockdown.cjs action
 	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
-	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
+	const actionRepo = "actions/github-script"
+	const actionVersion = string(constants.DefaultGitHubScriptVersion)
+	pinnedAction := c.getActionPin(actionRepo)
+	// Keep explicit mappings for the historical major-version reference.
+	if c.references().hasExactActionPinMapping(actionRepo, actionVersion) {
+		mapped, err := c.getActionPinWithData(actionRepo, actionVersion, data)
+		if err != nil {
+			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
+		}
+		if mapped == "" {
+			return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
+		}
+		pinnedAction = mapped
 		stepName += exactPinMappingMarker
 	}
 	yaml.WriteString(stepName + "\n")
@@ -233,13 +225,13 @@ func (c *compilation) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) 
 			scope := tokenperms.ParseScope(key)
 			if scope == "" {
 				msg := fmt.Sprintf("Unknown permission scope %q in tools.github.github-app.permissions. Valid scopes include: members, organization-administration, team-discussions, organization-members, administration, etc.", key)
-				c.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			level := strings.ToLower(strings.TrimSpace(val))
 			if level != string(PermissionRead) && level != string(PermissionNone) {
 				msg := fmt.Sprintf("Unknown permission level %q for scope %q in tools.github.github-app.permissions. Valid levels are: read, none.", val, key)
-				c.emitDiagnostic(console.FormatWarningMessage(msg))
+				c.settings.emitDiagnostic(console.FormatWarningMessage(msg))
 				continue
 			}
 			permissions.Set(scope, PermissionLevel(level))
@@ -304,7 +296,7 @@ func parseGuardVarsStepExtraValues(data *WorkflowData) (blockedUsers string, tru
 	return blockedUsers, trustedUsers, approvalLabels
 }
 
-func (c *compilerInputs) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *compilation) generateParseGuardVarsStep(yaml *strings.Builder, data *WorkflowData) {
 	githubToolMap := data.EffectiveTools().GitHub.ToMap()
 	if githubToolMap == nil {
 		githubConfigLog.Print("Skipping parse-guard-vars step: GitHub tool not enabled")

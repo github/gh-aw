@@ -19,7 +19,7 @@ import (
 	yamlparser "github.com/goccy/go-yaml"
 )
 
-func (c *compilerInputs) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData, engineID string) []string {
+func (c *compilation) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData, engineID string) []string {
 	codexEngine, ok := builtinEngine(engineID).(*CodexEngine)
 	if !ok {
 		if threatLog.Enabled() {
@@ -242,7 +242,7 @@ func (c *compilation) buildPullAWFContainersStep(engines engineBinding, data *Wo
 		opts.GitHubMode = GitHubMCPModeGHProxy
 	}
 	detectionData := agentrun.NewDetection(data, opts)
-	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.GetActionMode(), pins)
+	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.settings.GetActionMode(), pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
@@ -343,7 +343,7 @@ type externalDetectorPathSetup struct {
 // PATH in the container command. Non-ARC topologies also need a host-side copy
 // into that mounted directory; ARC/DinD already stages Copilot there during install.
 // Every ARC detection engine needs its prepared inputs staged on the shared volume.
-func (c *compilerInputs) buildExternalDetectorPathSetup(data *EngineRun, engineID string) externalDetectorPathSetup {
+func (c *compilation) buildExternalDetectorPathSetup(data *EngineRun, engineID string) externalDetectorPathSetup {
 	setup := externalDetectorPathSetup{}
 	threatLog.Printf("Building external detector path setup: engine=%s", engineID)
 	if isArcDindTopology(data) {
@@ -370,7 +370,7 @@ func (c *compilerInputs) buildExternalDetectorPathSetup(data *EngineRun, engineI
 
 // buildInstallAWFForExternalDetectorStep creates the AWF installation step required
 // by the external detector execution path, which invokes `awf` directly.
-func (c *compilerInputs) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []string {
+func (c *compilation) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []string {
 	version := string(constants.DefaultFirewallVersion)
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil && firewallConfig.Version != "" {
 		version = firewallConfig.Version
@@ -404,17 +404,39 @@ const detectionAWFInstallStepID = "detection_awf_install"
 
 // hasExternalDetectorAWFInstallStep reports whether the external detector path emits
 // an AWF installation step whose outcome can gate execution and conclusion.
-func (c *compilerInputs) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
+func (c *compilation) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 	return len(c.buildInstallAWFForExternalDetectorStep(data)) > 0
 }
 
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
-func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) installation {
 	if version := data.Runtimes.Main["node"].Version; version != "" {
 		detector = detector.WithInstallNode(version)
 	}
-	return getEngineInstallationStepsWithPins(engine, detector, pins)
+	steps := getEngineInstallationStepsWithPins(engine, detector, pins)
+	return detectorInstallation(steps, engineRequiresNodeHarness(engine), data, pins)
+}
+
+func detectorInstallation(steps installation, needsNode bool, data *WorkflowData, pins actionPinServices) installation {
+	actionRef := resolveNodeSetupActionRefWithPins(data, pins)
+	version := resolveNodeSetupVersion(data)
+	var result installation
+	for _, step := range steps {
+		switch step.kind {
+		case installAWF:
+			continue
+		case installNode:
+			step.lines = rewriteNodeSetupStep(step.lines, actionRef, version)
+			needsNode = false
+		}
+		result = append(result, step)
+	}
+	if needsNode {
+		node := generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+		result = append(installation{{kind: installNode, lines: node}}, result...)
+	}
+	return result
 }
 
 // installDetectorEngine installs the selected detection
@@ -434,27 +456,12 @@ func (c *compilation) installDetectorEngine(engines engineBinding, data *Workflo
 	}
 
 	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
-	filteredInstallSteps := make([]GitHubActionStep, 0, len(installSteps))
-	for _, step := range installSteps {
-		if isAWFBinaryInstallStep(step) {
-			continue
-		}
-		filteredInstallSteps = append(filteredInstallSteps, step)
-	}
-
-	if engineRequiresNodeHarness(engine) && !installStepsContainNodeSetup(filteredInstallSteps) {
-		threatLog.Print("Injecting Node.js setup step for external detection engine harness")
-		filteredInstallSteps = append([]GitHubActionStep{generateNodeJsSetupStepWithPins(data, pins)}, filteredInstallSteps...)
-	}
-
-	filteredInstallSteps = applyNodeSetupOverridesWithPins(filteredInstallSteps, data, pins)
-
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
-	if arcDind && installStepsContainNodeSetup(filteredInstallSteps) {
-		c.generateArcDindToolCacheRedirectStep(&yaml)
+	if arcDind && installSteps.hasNode() {
+		c.generateArcDindToolCacheRedirectStep(&yaml, "")
 	}
-	c.emitRuntimeSetupSteps(&yaml, filteredInstallSteps, arcDind)
+	c.emitRuntimeSetupSteps(&yaml, installSteps, arcDind)
 	return []string{yaml.String()}
 }
 
@@ -477,7 +484,7 @@ func (c engineBinding) resolveDetectorVersion(data *WorkflowData, config *Engine
 	}
 }
 
-func (c *compilerInputs) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) []string {
+func (c *compilation) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine, pins actionPinServices) []string {
 	prereqs, ok := data.EnginePrerequisites[engine.GetID()]
 	if !ok {
 		return nil
@@ -486,27 +493,13 @@ func (c *compilerInputs) buildImportedDetectorInstallation(data *WorkflowData, d
 	// servers, or runtime overrides. Use the original workflow's pin context.
 	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
 	maps.Copy(entries, prereqs.Runtimes)
-	requirements := detectRuntimeRequirements(&WorkflowData{Runtimes: runtimes.Resolved{Merged: entries}}, c.version)
-	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
-	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
-		// Node was provisioned above, and AWF is installed separately.
-		if !isAWFBinaryInstallStep(step) && extractStepName(strings.Join(step, "\n")) != "Setup Node.js" {
-			steps = append(steps, step)
-		}
-	}
-	for i := range steps {
-		steps[i] = withDetectionStepCondition(steps[i])
-	}
+	requirements := detectRuntimeRequirements(&WorkflowData{Runtimes: runtimes.Resolved{Merged: entries}}, c.settings.version)
+	steps := runtimeInstallation(requirements, data, pins, detectionStepCondition)
+	steps = append(steps, engine.detectorPrerequisites(detectionData, pins, detectionStepCondition)...)
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(detectionData)
 	if arcDind {
-		var redirect strings.Builder
-		c.generateArcDindToolCacheRedirectStep(&redirect)
-		var step GitHubActionStep
-		for line := range strings.Lines(redirect.String()) {
-			step = append(step, strings.TrimRight(line, "\r\n"))
-		}
-		yaml.WriteString(strings.Join(withDetectionStepCondition(step), "\n") + "\n")
+		c.generateArcDindToolCacheRedirectStep(&yaml, detectionStepCondition)
 	}
 	c.emitRuntimeSetupSteps(&yaml, steps, arcDind)
 	if prereqs.PreAgentSteps != "" {
@@ -515,7 +508,7 @@ func (c *compilerInputs) buildImportedDetectorInstallation(data *WorkflowData, d
 		}
 		if err := yamlparser.Unmarshal([]byte(prereqs.PreAgentSteps), &section); err == nil {
 			for _, step := range section.Steps {
-				step["if"] = combineDetectionStepCondition(step["if"])
+				step["if"] = combineInstallCondition(detectionStepCondition, step["if"])
 				env, hasEnv := step["env"].(map[string]any)
 				if !hasEnv {
 					env = make(map[string]any)
@@ -530,14 +523,13 @@ func (c *compilerInputs) buildImportedDetectorInstallation(data *WorkflowData, d
 			}
 		}
 	}
-	if harness := engine.buildHarnessWriteStep(); len(harness) > 0 {
-		yaml.WriteString(strings.Join(withDetectionStepCondition(harness), "\n") + "\n")
+	if harness := engine.buildHarnessWriteStep(detectionStepCondition); len(harness) > 0 {
+		yaml.WriteString(strings.Join(harness, "\n") + "\n")
 	}
 	return []string{yaml.String()}
 }
 
-func combineDetectionStepCondition(existing any) string {
-	condition := detectionStepCondition
+func combineInstallCondition(condition string, existing any) string {
 	if b, ok := existing.(bool); ok {
 		existing = strconv.FormatBool(b)
 	}
@@ -549,36 +541,6 @@ func combineDetectionStepCondition(existing any) string {
 		condition += " && (" + expression + ")"
 	}
 	return condition
-}
-
-func withDetectionStepCondition(step GitHubActionStep) GitHubActionStep {
-	result := slices.Clone(step)
-	// Generated steps start with "- name:"; sibling keys align with "name",
-	// not the list marker. Never rewrite a nested key or block-scalar line.
-	var indent string
-	for i, line := range result {
-		if i == 0 {
-			indent = line[:len(line)-len(strings.TrimLeft(line, " "))] + "  "
-			continue
-		}
-		if value, ok := strings.CutPrefix(line, indent+"if:"); ok {
-			result[i] = indent + "if: " + combineDetectionStepCondition(value)
-			return result
-		}
-	}
-	if len(result) > 0 {
-		return slices.Insert(result, 1, indent+"if: "+detectionStepCondition)
-	}
-	return result
-}
-
-func isAWFBinaryInstallStep(step GitHubActionStep) bool {
-	for _, line := range step {
-		if strings.Contains(line, "install_awf_binary.sh") {
-			return true
-		}
-	}
-	return false
 }
 
 // executeDetectorEngine creates the AWF execution step for the external
@@ -933,7 +895,7 @@ func extractStepEnvLines(step GitHubActionStep) []string {
 // detection engine (including secrets the agent may have echoed), and persisting it to a
 // downloadable workflow artifact would create a secret-exfiltration path. It stays on the
 // runner's filesystem and is only ever inspected in-job (e.g. by the conclude step).
-func (c *compilerInputs) buildUploadDetectionArtifactStep(data *WorkflowData) []string {
+func (c *compilation) buildUploadDetectionArtifactStep(data *WorkflowData) []string {
 	detectionArtifactName := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
 	steps := []string{
 		"      - name: Upload threat detection artifact\n",
@@ -965,7 +927,7 @@ func (c *compilerInputs) buildUploadDetectionArtifactStep(data *WorkflowData) []
 
 // buildExternalDetectorConcludeStep reads the external detector's recorded
 // verdict on the host. Downstream jobs consume its outputs via needs.detection.
-func (c *compilerInputs) buildExternalDetectorConcludeStep(data *WorkflowData) []string {
+func (c *compilation) buildExternalDetectorConcludeStep(data *WorkflowData) []string {
 	// Determine continue-on-error mode (same logic as buildDetectionConclusionStep).
 	continueOnError := true
 	var continueOnErrorExpr *string

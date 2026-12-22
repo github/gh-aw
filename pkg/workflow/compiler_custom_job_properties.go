@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -12,26 +13,26 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-func (c *compilerInputs) extractCustomJobProperties(job *Job, jobName string, configMap map[string]any) error {
-	if err := c.extractCustomJobCoreProperties(job, jobName, configMap); err != nil {
+func extractCustomJobProperties(job *Job, jobName string, configMap map[string]any) error {
+	if err := extractCustomJobCoreProperties(job, jobName, configMap); err != nil {
 		return err
 	}
 	extractCustomJobOutputs(job, jobName, configMap)
 	return nil
 }
 
-func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string, configMap map[string]any) error {
+func extractCustomJobCoreProperties(job *Job, jobName string, configMap map[string]any) error {
 	if _, hasInputs := configMap["inputs"]; hasInputs {
 		return fmt.Errorf("jobs.%s.inputs: inputs are not supported on jobs; use 'env' to pass values to job steps", jobName)
 	}
 
-	if err := c.extractCustomJobRunsOn(job, jobName, configMap); err != nil {
+	if err := extractCustomJobRunsOn(job, jobName, configMap); err != nil {
 		return err
 	}
 
 	if ifCond, hasIf := configMap["if"]; hasIf {
 		if ifStr, ok := ifCond.(string); ok {
-			job.If = c.extractExpressionFromIfString(ifStr)
+			job.If = extractExpressionFromIfString(ifStr)
 		}
 	}
 
@@ -62,11 +63,23 @@ func (c *compilerInputs) extractCustomJobCoreProperties(job *Job, jobName string
 
 	extractCustomJobEnv(job, configMap)
 
+	if err := extractCustomJobDefaults(job, jobName, configMap); err != nil {
+		return err
+	}
 	if err := extractCustomJobContainer(job, jobName, configMap); err != nil {
 		return err
 	}
 	if err := extractCustomJobServices(job, jobName, configMap); err != nil {
 		return err
+	}
+	if err := extractCustomJobSnapshot(job, jobName, configMap); err != nil {
+		return err
+	}
+	if err := extractCustomJobCancelTimeoutMinutes(job, jobName, configMap); err != nil {
+		return err
+	}
+	if cacheMode, ok := configMap["cache-mode"].(string); ok {
+		job.CacheMode = cacheMode
 	}
 	extractCustomJobContinueOnError(job, configMap)
 
@@ -85,7 +98,7 @@ func extractCustomJobDisplayName(job *Job, configMap map[string]any) {
 	}
 }
 
-func (c *compilerInputs) extractCustomJobRunsOn(job *Job, jobName string, configMap map[string]any) error {
+func extractCustomJobRunsOn(job *Job, jobName string, configMap map[string]any) error {
 	runsOn, hasRunsOn := configMap["runs-on"]
 	if !hasRunsOn {
 		return nil
@@ -94,7 +107,7 @@ func (c *compilerInputs) extractCustomJobRunsOn(job *Job, jobName string, config
 		return fmt.Errorf("runs-on field for job '%s' is invalid: %w", jobName, err)
 	}
 	if runsOnStr, ok := runsOn.(string); ok {
-		job.RunsOn = "runs-on: " + runsOnStr
+		job.RunsOn = "runs-on: " + authorYAMLString(runsOnStr)
 		return nil
 	}
 
@@ -182,7 +195,7 @@ func extractCustomJobConcurrency(job *Job, jobName string, configMap map[string]
 
 	switch v := concurrency.(type) {
 	case string:
-		job.Concurrency = "concurrency: " + v
+		job.Concurrency = "concurrency: " + authorYAMLString(v)
 	case map[string]any:
 		// Default cancel-in-progress to false for non-agent jobs if not explicitly set.
 		// Clone before adding the default so parser-owned or cached frontmatter maps
@@ -216,7 +229,7 @@ func extractCustomJobEnv(job *Job, configMap map[string]any) {
 	job.Env = make(map[string]string)
 	for key, val := range envMap {
 		if valStr, ok := val.(string); ok {
-			job.Env[key] = valStr
+			job.Env[key] = authorYAMLString(valStr)
 		} else if val != nil {
 			// Arrays and maps are serialized as JSON so that shell consumers
 			// (e.g. jq --argjson) receive valid JSON.
@@ -230,12 +243,14 @@ func extractCustomJobContainer(job *Job, jobName string, configMap map[string]an
 	if !hasContainer {
 		return nil
 	}
+	if err := validateCustomJobInputExpressions(container, fmt.Sprintf("jobs.%s.container", jobName)); err != nil {
+		return err
+	}
 
-	switch v := container.(type) {
-	case string:
-		job.Container = "container: " + v
-	case map[string]any:
-		formattedContainer, err := formatIndentedYAMLField("container", v, false)
+	switch container.(type) {
+	case string, map[string]any:
+		_, shorthand := container.(string)
+		formattedContainer, err := formatIndentedYAMLField("container", container, shorthand)
 		if err != nil {
 			return fmt.Errorf("container field for job '%s' could not be converted to YAML: %w. Check that container is a valid object, for example: container:\n  image: node:20", jobName, err)
 		}
@@ -255,11 +270,99 @@ func extractCustomJobServices(job *Job, jobName string, configMap map[string]any
 		return nil
 	}
 
-	formattedServices, err := formatIndentedYAMLField("services", servicesMap, false)
+	// The lock-file validator expects each service to be a mapping.
+	normalized := make(map[string]any, len(servicesMap))
+	for name, service := range servicesMap {
+		if err := validateCustomJobInputExpressions(service, fmt.Sprintf("jobs.%s.services.%s", jobName, name)); err != nil {
+			return err
+		}
+		if image, ok := service.(string); ok {
+			service = map[string]any{"image": image}
+		}
+		normalized[name] = service
+	}
+	formattedServices, err := formatIndentedYAMLField("services", normalized, false)
 	if err != nil {
 		return fmt.Errorf("services field for job '%s' could not be converted to YAML: %w. Check that services is a valid object, for example: services:\n  redis:\n    image: redis", jobName, err)
 	}
 	job.Services = formattedServices
+	return nil
+}
+
+func extractCustomJobDefaults(job *Job, jobName string, configMap map[string]any) error {
+	defaults, hasDefaults := configMap["defaults"]
+	if !hasDefaults {
+		return nil
+	}
+	if _, ok := defaults.(map[string]any); !ok {
+		return fmt.Errorf("defaults field for job '%s' must be an object", jobName)
+	}
+	if err := validateCustomJobInputExpressions(defaults, fmt.Sprintf("jobs.%s.defaults", jobName)); err != nil {
+		return err
+	}
+	formatted, err := formatIndentedYAMLField("defaults", defaults, false)
+	if err != nil {
+		return fmt.Errorf("defaults field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.Defaults = formatted
+	return nil
+}
+
+func extractCustomJobSnapshot(job *Job, jobName string, configMap map[string]any) error {
+	snapshot, hasSnapshot := configMap["snapshot"]
+	if !hasSnapshot {
+		return nil
+	}
+	switch snapshot.(type) {
+	case string, map[string]any:
+	default:
+		return fmt.Errorf("snapshot field for job '%s' must be a string or object", jobName)
+	}
+	formatted, err := formatIndentedYAMLField("snapshot", snapshot, true)
+	if err != nil {
+		return fmt.Errorf("snapshot field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.Snapshot = formatted
+	return nil
+}
+
+func extractCustomJobCancelTimeoutMinutes(job *Job, jobName string, configMap map[string]any) error {
+	cancelTimeout, hasCancelTimeout := configMap["cancel-timeout-minutes"]
+	if !hasCancelTimeout {
+		return nil
+	}
+	formatted, err := formatIndentedYAMLField("cancel-timeout-minutes", cancelTimeout, true)
+	if err != nil {
+		return fmt.Errorf("cancel-timeout-minutes field for job '%s' could not be converted to YAML: %w", jobName, err)
+	}
+	job.CancelTimeoutMinutes = formatted
+	return nil
+}
+
+func validateCustomJobInputExpressions(value any, fieldPath string) error {
+	switch typed := value.(type) {
+	case string:
+		if conditions.UnsafeContextPattern.MatchString(typed) {
+			return fmt.Errorf("%s contains an expression referencing an untrusted context", fieldPath)
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
+			if err := validateCustomJobInputExpressions(typed[key], fieldPath+"."+key); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for index, item := range typed {
+			if err := validateCustomJobInputExpressions(item, fmt.Sprintf("%s[%d]", fieldPath, index)); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
@@ -281,7 +384,7 @@ func extractCustomJobEnvironment(job *Job, jobName string, configMap map[string]
 
 	switch v := environment.(type) {
 	case string:
-		job.Environment = "environment: " + v
+		job.Environment = "environment: " + authorYAMLString(v)
 	case map[string]any:
 		formattedEnvironment, err := formatIndentedYAMLField("environment", v, true)
 		if err != nil {

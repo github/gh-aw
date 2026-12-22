@@ -535,10 +535,10 @@ This workflow imports a codex engine with env vars.
 	lockStr := string(lockContent)
 
 	// Should contain the custom environment variables
-	if !strings.Contains(lockStr, "CUSTOM_VAR: test-value") {
+	if !strings.Contains(lockStr, `CUSTOM_VAR: "test-value"`) {
 		t.Error("Expected lock file to contain 'CUSTOM_VAR: test-value'")
 	}
-	if !strings.Contains(lockStr, "ANOTHER_VAR: another-value") {
+	if !strings.Contains(lockStr, `ANOTHER_VAR: "another-value"`) {
 		t.Error("Expected lock file to contain 'ANOTHER_VAR: another-value'")
 	}
 }
@@ -840,12 +840,12 @@ imports:
 	require.NoError(t, err, "lock file should be created")
 
 	lockStr := string(lockContent)
-	assert.Contains(t, lockStr, "AWF_AUTH_TYPE: github-oidc", "lock file must contain WIF auth type")
-	assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: anthropic", "lock file must contain WIF auth provider")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: fr_01ABC", "lock file must contain federation rule ID")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_ORGANIZATION_ID: org_01XYZ", "lock file must contain organization ID")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID: sa_01DEF", "lock file must contain service account ID")
-	assert.Contains(t, lockStr, "AWF_AUTH_ANTHROPIC_WORKSPACE_ID: ws_01GHI", "lock file must contain workspace ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_TYPE: "github-oidc"`, "lock file must contain WIF auth type")
+	assert.Contains(t, lockStr, `AWF_AUTH_PROVIDER: "anthropic"`, "lock file must contain WIF auth provider")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_FEDERATION_RULE_ID: "fr_01ABC"`, "lock file must contain federation rule ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_ORGANIZATION_ID: "org_01XYZ"`, "lock file must contain organization ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_SERVICE_ACCOUNT_ID: "sa_01DEF"`, "lock file must contain service account ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_ANTHROPIC_WORKSPACE_ID: "ws_01GHI"`, "lock file must contain workspace ID")
 }
 
 func TestImportedEngineWithAzureWIFAuth(t *testing.T) {
@@ -897,11 +897,11 @@ imports:
 	require.NoError(t, err, "lock file should be created")
 
 	lockStr := string(lockContent)
-	assert.Contains(t, lockStr, "AWF_AUTH_TYPE: github-oidc", "lock file must contain WIF auth type")
-	assert.Contains(t, lockStr, "AWF_AUTH_PROVIDER: azure", "lock file must contain WIF auth provider")
-	assert.Contains(t, lockStr, "AWF_AUTH_OIDC_AUDIENCE: https://cognitiveservices.azure.com", "lock file must contain OIDC audience")
-	assert.Contains(t, lockStr, "AWF_AUTH_AZURE_TENANT_ID: tenant-id", "lock file must contain Azure tenant ID")
-	assert.Contains(t, lockStr, "AWF_AUTH_AZURE_CLIENT_ID: client-id", "lock file must contain Azure client ID")
-	assert.Contains(t, lockStr, "AWF_AUTH_AZURE_SCOPE: https://cognitiveservices.azure.com/.default", "lock file must contain Azure scope")
-	assert.Contains(t, lockStr, "AWF_AUTH_AZURE_CLOUD: public", "lock file must contain Azure cloud")
+	assert.Contains(t, lockStr, `AWF_AUTH_TYPE: "github-oidc"`, "lock file must contain WIF auth type")
+	assert.Contains(t, lockStr, `AWF_AUTH_PROVIDER: "azure"`, "lock file must contain WIF auth provider")
+	assert.Contains(t, lockStr, `AWF_AUTH_OIDC_AUDIENCE: "https://cognitiveservices.azure.com"`, "lock file must contain OIDC audience")
+	assert.Contains(t, lockStr, `AWF_AUTH_AZURE_TENANT_ID: "tenant-id"`, "lock file must contain Azure tenant ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_AZURE_CLIENT_ID: "client-id"`, "lock file must contain Azure client ID")
+	assert.Contains(t, lockStr, `AWF_AUTH_AZURE_SCOPE: "https://cognitiveservices.azure.com/.default"`, "lock file must contain Azure scope")
+	assert.Contains(t, lockStr, `AWF_AUTH_AZURE_CLOUD: "public"`, "lock file must contain Azure cloud")
 }

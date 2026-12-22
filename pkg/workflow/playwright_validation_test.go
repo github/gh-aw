@@ -315,13 +315,13 @@ func TestEmitPlaywrightBrowserInstallWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			output := testutil.CaptureStderr(t, func() {
-				compiler.emitPlaywrightBrowserInstallWarning(&WorkflowData{
+				require.NoError(t, compiler.standaloneSteps().emitPlaywrightBrowserInstallWarning(&WorkflowData{
 					Tools:         NewTools(tt.tools),
-					PreSteps:      tt.preSteps,
-					Steps:         tt.customSteps,
-					PreAgentSteps: tt.preAgentSteps,
-					PostSteps:     tt.postSteps,
-				}, "test.md")
+					PreSteps:      testSteps(t, tt.preSteps),
+					Steps:         testSteps(t, tt.customSteps),
+					PreAgentSteps: testSteps(t, tt.preAgentSteps),
+					PostSteps:     testSteps(t, tt.postSteps),
+				}, "test.md"))
 			})
 
 			if tt.wantWarning {

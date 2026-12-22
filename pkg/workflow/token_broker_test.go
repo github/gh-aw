@@ -34,7 +34,7 @@ func TestTokenBrokerExperimentalWarning(t *testing.T) {
 					enabled := tc.request || tc.task
 					compiler := NewFileCompiler(CompilerOptions{BatchMode: batchMode})
 					var output bytes.Buffer
-					compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
+					compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(&WorkflowData{
 						TokenBroker: tokenbroker.Resolved{
 							CopilotRequest: tc.request,
 							CopilotTask:    tc.task,
@@ -349,8 +349,8 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
-	assert.NotContains(t, strings.Join(job.Steps, ""), tokenBrokerURLEnv+":")
-	assert.NotContains(t, strings.Join(job.Steps, ""), "Invalidate brokered Copilot credentials")
+	assert.NotContains(t, strings.Join(job.stepFragments(), ""), tokenBrokerURLEnv+":")
+	assert.NotContains(t, strings.Join(job.stepFragments(), ""), "Invalidate brokered Copilot credentials")
 }
 
 func TestTokenBrokerDetectionInheritance(t *testing.T) {
@@ -386,9 +386,9 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 		}},
 		Engine: &EngineConfig{ID: "copilot"},
 	}
-	require.ErrorIs(t, compiler.validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
+	require.ErrorIs(t, compiler.standaloneSteps().validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
 	data.TokenBroker.CopilotRequest = false
-	require.NoError(t, compiler.validateTokenBrokerInference(data))
+	require.NoError(t, compiler.standaloneSteps().validateTokenBrokerInference(data))
 }
 
 func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
@@ -411,7 +411,7 @@ func TestTokenBrokerRejectsLegacyInferenceFallback(t *testing.T) {
 			tokenBrokerURLEnv:      "https://not-runtime.invalid",
 		}},
 	}
-	require.ErrorContains(t, NewCompiler().validateTokenBrokerInference(data), "renewable credential provider")
+	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "renewable credential provider")
 }
 
 func TestTokenBrokerWithoutTaskConsumer(t *testing.T) {
@@ -467,17 +467,17 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	require.NotNil(t, job)
 	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	assert.NotContains(t, job.Permissions.RenderToYAML(), "copilot-requests: write")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "id: token_broker_copilot_request")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: "+tokenBrokerCopilotRequestOutput)
-	assert.Contains(t, strings.Join(job.Steps, ""), "name: Invalidate brokered Copilot credentials\n        if: always()")
+	assert.Contains(t, strings.Join(job.stepFragments(), ""), "name: Invalidate brokered Copilot credentials\n        if: always()")
 	assertTokenBrokerInvalidationLast(t, steps)
 	data.Evals.Model = "codex/gpt-6-luna"
 	job, err = compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
-	steps = strings.Join(job.Steps, "")
+	steps = strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
 	assert.NotContains(t, steps, tokenBrokerURLEnv)
 }
@@ -533,7 +533,7 @@ func TestTokenBrokerRejectsCopilotFallback(t *testing.T) {
 			ID: "claude", FallbackModels: []string{"copilot/claude-sonnet-4.5"},
 		},
 	}
-	require.ErrorContains(t, NewCompiler().validateTokenBrokerInference(data), "main agent job")
+	require.ErrorContains(t, NewCompiler().standaloneSteps().validateTokenBrokerInference(data), "main agent job")
 }
 
 func TestTokenBrokerDoesNotReplaceNonGitHubCopilotProvider(t *testing.T) {

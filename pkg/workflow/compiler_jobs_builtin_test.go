@@ -30,7 +30,7 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 		},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, true)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, true)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 	}
 
 	// Check steps exist
-	if len(job.Steps) == 0 {
+	if len(job.stepFragments()) == 0 {
 		t.Error("Expected job to have steps")
 	}
 }
@@ -65,13 +65,13 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
-	job, err := compiler.buildPreActivationJob(compiler.engineBinding, workflowData, false)
+	job, err := compiler.buildPreActivationJob(compiler.engines, workflowData, false)
 	if err != nil {
 		t.Fatalf("buildPreActivationJob() returned error: %v", err)
 	}
 
 	// Check that steps include stop-time check
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(stepsContent, "Check stop-time limit") {
 		t.Error("Expected 'Check stop-time limit' step")
 	}
@@ -96,7 +96,7 @@ func TestBuildActivationJob(t *testing.T) {
 	}
 
 	// Check for timestamp check step
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(stepsContent, "Check workflow lock file") {
 		t.Error("Expected 'Check workflow lock file' step")
 	}
@@ -128,7 +128,7 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 	}
 
 	// Check for comment step (not reaction, since reaction moved to pre-activation)
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(stepsContent, "Add comment with workflow run link") {
 		t.Error("Expected comment step in activation job")
 	}
@@ -150,7 +150,7 @@ func TestBuildActivationJobLockFilename(t *testing.T) {
 	}
 
 	// Check that GH_AW_WORKFLOW_FILE uses the lock filename exactly
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(stepsContent, `GH_AW_WORKFLOW_FILE: "example.workflow.lock.yml"`) {
 		t.Errorf("Expected GH_AW_WORKFLOW_FILE to be 'example.workflow.lock.yml', got steps content:\n%s", stepsContent)
 	}

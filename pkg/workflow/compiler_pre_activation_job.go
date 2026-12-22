@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -35,7 +36,8 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 		return nil, errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	setup, permissions := c.buildPreActivationPermissions(engines, data, setupActionRef)
+	steps := setup.steps
 	steps = c.appendIssueStatusFilterStep(data, steps)
 	steps = c.buildPreActivationCheckSteps(data, steps, needsPermissionCheck)
 
@@ -48,7 +50,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
 	steps = c.appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
-	steps = c.buildActivationHooksMemoryRestoreSteps(data, steps)
+	steps, driveAccess := c.buildActivationHooksMemoryRestoreSteps(data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
 		return nil, err
@@ -61,39 +63,56 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	runsOn := c.formatFrameworkJobRunsOn(data)
+	placement := c.outputPlacement(data)
 	if activationHooksRequireUbuntuLatestRunner(data) {
-		runsOn = "runs-on: ubuntu-latest"
+		placement.runsOn = "runs-on: ubuntu-latest"
 	}
-	return &Job{
-		Name:        string(constants.PreActivationJobName),
-		If:          jobIfCondition,
-		RunsOn:      runsOn,
-		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions: permissions,
-		Steps:       steps,
-		Outputs:     buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs),
-		Needs:       sliceutil.Deduplicate(data.Triggers.ActivationHooks.Needs),
-	}, nil
+	prepared := preparedJobSteps{steps: steps, setup: setup.requirements, stepSlots: setup.preStepSlots()}
+	access := preActivationAccess{permissions: permissions, drive: driveAccess}
+	outputs := buildPreActivationJobOutputs(data, activatedExpression, onStepIDs, customOutputs)
+	return newPreActivationJob(placement, access, prepared, preActivationGate{jobIfCondition, data.Triggers.ActivationHooks.Needs}, outputs), nil
 }
 
-func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
+type preActivationAccess struct {
+	permissions *Permissions
+	drive       PermissionLevel
+}
+
+type preActivationGate struct {
+	condition string
+	needs     []string
+}
+
+func newPreActivationJob(placement stateJobPlacement, access preActivationAccess, prepared preparedJobSteps, gate preActivationGate, outputs map[string]string) *Job {
+	return &Job{
+		Name:        string(constants.PreActivationJobName),
+		storage:     storageRequirements{drive: access.drive},
+		If:          gate.condition,
+		RunsOn:      placement.runsOn,
+		Environment: placement.environment,
+		Permissions: access.permissions,
+		steps:       jobsteps.New(prepared.steps, prepared.stepSlots...),
+		setup:       prepared.setup,
+		Outputs:     outputs,
+		Needs:       sliceutil.Deduplicate(gate.needs),
+	}
+}
+
+func (c *compilation) buildPreActivationPermissions(engines engineBinding, data *WorkflowData, setupActionRef string) (setupResult, *Permissions) {
 	// Add setup step to copy activation scripts (required - no inline fallback).
-	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
-	steps := c.generateCheckoutActionsFolder(data)
-	needsContentsRead := (c.GetActionMode().IsDev() || c.GetActionMode().IsScript()) && len(steps) > 0
+	checkout := c.generateCheckoutActionsFolder(data)
 
 	// Pre-activation job doesn't need project support (no safe outputs processed here).
 	// Pre-activation generates the root trace ID; activation will reuse it via setup-trace-id output.
-	steps = append(steps, c.generateBoundSetupStep(engines, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	setup := c.generateBoundSetupStep(engines, checkout, "pre_activation", data, setupActionRef, SetupActionDestination, false, "", "", "")
 
 	var perms *Permissions
-	if needsContentsRead {
+	if setup.requirements.actionsCheckout {
 		perms = tokenperms.NewContentsRead()
 	}
 	// Add actions: read permission if run history checks are configured.
@@ -126,7 +145,7 @@ func (c *compilation) buildPreActivationPermissions(engines engineBinding, data 
 	// Merge on.permissions into the pre-activation job permissions.
 	// on.permissions lets users declare extra scopes required by their on.steps steps.
 	perms = applyActivationHooksPreActivationPermissions(data, perms)
-	return steps, perms
+	return setup, perms
 }
 
 func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {
@@ -157,7 +176,7 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", stopTime)
 	steps = append(steps, "      - name: Check stop-time limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckStopTimeStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(stopTime)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.DisplayName))
@@ -169,7 +188,7 @@ func (c *compilation) buildPreActivationCheckSteps(data *WorkflowData, steps []s
 func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData, steps []string) []string {
 	steps = append(steps, "      - name: Check command position\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCommandPositionStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	slash := data.Triggers.Commands.Slash
 	commandsJSON, _ := json.Marshal(slash.Names) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
@@ -182,7 +201,7 @@ func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData,
 	return append(steps, generateGitHubScriptWithRequire("check_command_position.cjs"))
 }
 
-func (c *compilerInputs) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
+func (c *compilation) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
 	// Append custom steps from jobs.pre-activation if present.
 	if len(customSteps) > 0 {
 		compilerActivationJobsLog.Printf("Adding %d custom steps to pre-activation job", len(customSteps))
@@ -304,7 +323,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	return outputs
 }
 
-func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) string {
+func (c *compilation) buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
 		return data.Triggers.WorkflowRunFilter
@@ -315,7 +334,7 @@ func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) s
 	return data.If
 }
 
-func (c *compilerInputs) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
+func (c *compilation) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
 	// When labels is specified, add a job-level if: condition to the pre-activation job.
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
@@ -418,7 +437,7 @@ func botsContainExpression(bots []string) bool {
 // It validates that only steps and outputs fields are present, and errors on any other fields.
 // If both jobs.pre-activation and jobs.pre_activation are defined, imports from both.
 // Returns (customSteps, customOutputs, error).
-func (c *compilerInputs) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
+func (c *compilation) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
 	if jobs == nil {
 		return nil, nil, nil
 	}

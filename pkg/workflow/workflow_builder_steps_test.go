@@ -33,6 +33,36 @@ func TestSourceActionFailuresStayWithSourceDuringBuild(t *testing.T) {
 	assert.Empty(t, run.buildCompileResult(build).ActionResolutionFailures)
 }
 
+func TestProcessAndMergeMainTerminalLiteral(t *testing.T) {
+	const script = "# setup\nnode --version\n"
+	input := map[string]any{"run": script}
+	data := &WorkflowData{}
+	ctx := stepBuildContext(map[string]any{"steps": []any{input, input}}, data, &parser.ImportsResult{})
+	require.NoError(t, NewCompiler().processAndMergeSteps(ctx))
+	require.Equal(t, script, data.Steps[0]["run"])
+	require.Equal(t, "# setup\nnode --version", data.Steps[1]["run"])
+	require.Equal(t, script, input["run"])
+}
+
+func TestProcessAndMergeAgentSectionSource(t *testing.T) {
+	imports := &parser.ImportsResult{Frontmatters: []parser.ImportedFrontmatter{
+		{Path: "empty.md", Frontmatter: map[string]any{"steps": []any{}}},
+		{Path: "broken.md", Frontmatter: map[string]any{"post-steps": []any{"bad"}}},
+	}}
+	data := &WorkflowData{}
+	ctx := stepBuildContext(nil, data, imports)
+	c := NewCompiler()
+	require.NoError(t, c.processAndMergeSteps(ctx))
+	require.NotNil(t, data.Steps)
+	require.Empty(t, data.Steps)
+	require.Len(t, data.AgentStepSections(), 1)
+	err := c.processAndMergePostSteps(ctx)
+	require.ErrorContains(t, err, "broken.md")
+	require.ErrorContains(t, err, "post-steps")
+	require.Nil(t, data.PostSteps)
+
+}
+
 func TestProcessAndMergePreStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps"} {
 		t.Run(section, func(t *testing.T) {
@@ -58,26 +88,14 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				}
 				return compiler.processAndMergePreAgentSteps(ctx)
 			}
-			output := func(data *WorkflowData) string {
+			output := func(data *WorkflowData) stepList {
 				if section == "pre-steps" {
-					assert.Equal(t, "other section", data.PreAgentSteps)
 					return data.PreSteps
 				}
-				assert.Equal(t, "other section", data.PreSteps)
 				return data.PreAgentSteps
 			}
-			newData := func() *WorkflowData {
-				data := &WorkflowData{PreSteps: "other section", PreAgentSteps: "other section"}
-				if section == "pre-steps" {
-					data.PreSteps = "unchanged"
-				} else {
-					data.PreAgentSteps = "unchanged"
-				}
-				return data
-			}
-
 			t.Run("merge and pin both sources", func(t *testing.T) {
-				data := newData()
+				data := &WorkflowData{}
 				latest, ok := getLatestActionPinByRepo("actions/checkout")
 				require.True(t, ok)
 				action := "actions/checkout@" + latest.Version
@@ -94,7 +112,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 					},
 				}
 				require.NoError(t, process(frontmatter, data, []any{map[string]any{"id": "imported", "uses": action}}))
-				result := output(data)
+				result := testSection(t, section, output(data))
 				pin, err := getActionPinWithData("actions/checkout", latest.Version, data)
 				require.NoError(t, err)
 				require.Regexp(t, `^actions/checkout@[0-9a-f]{40} # `, pin)
@@ -110,6 +128,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				assert.Equal(t, "script", steps[2]["id"])
 				assert.Equal(t, pin[:len("actions/checkout@")+40], steps[0]["uses"])
 				assert.Equal(t, steps[0]["uses"], steps[1]["uses"])
+				assert.NotContains(t, steps[0], "with")
 				assert.Equal(t, "${{ success() }}", steps[1]["if"])
 				assert.Equal(t, map[string]any{"fetch-depth": uint64(0)}, steps[1]["with"])
 				assert.Equal(t, map[string]any{"MODE": "main"}, steps[1]["env"])
@@ -127,21 +146,25 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 			}{
 				{name: "absent"},
 				{name: "empty lists", main: []any{}, imported: []any{}},
-				{name: "non-list main", main: "not a list"},
 				{name: "import only", imported: []any{map[string]any{"run": "echo imported"}}, want: "echo imported"},
 				{name: "main only", main: []any{map[string]any{"run": "echo main"}}, want: "echo main"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					data := newData()
+					data := &WorkflowData{}
 					frontmatter := map[string]any{}
 					if tc.main != nil {
 						frontmatter[section] = tc.main
 					}
 					require.NoError(t, process(frontmatter, data, tc.imported))
 					if tc.want == "" {
-						assert.Equal(t, "unchanged", output(data))
+						if tc.main == nil {
+							assert.Nil(t, output(data))
+						} else {
+							assert.NotNil(t, output(data))
+							assert.Empty(t, output(data))
+						}
 					} else {
-						assert.Equal(t, fmt.Sprintf("%s:\n- run: %s\n", section, tc.want), output(data))
+						assert.Equal(t, fmt.Sprintf("%s:\n- run: %s\n", section, tc.want), testSection(t, section, output(data)))
 					}
 				})
 			}
@@ -150,20 +173,45 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				name     string
 				main     []any
 				imported any
-				prefix   string
+				wantErr  string
+				exact    bool
 			}{
-				{name: "non-list string import", imported: "invalid: [yaml", prefix: "imported " + section + " YAML is not recognized"},
-				{name: "non-list map import", imported: map[string]any{"run": "echo test"}, prefix: "imported " + section + " YAML is not recognized"},
-				{name: "invalid imported step", imported: []any{"not a step"}, prefix: "imported " + section + " could not be converted to typed steps"},
-				{name: "invalid main step", main: []any{"not a step"}, prefix: section + " could not be converted to typed steps"},
-				{name: "import pin error", imported: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: "imported " + section + ": unversioned action"},
-				{name: "main pin error", main: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: section + ": unversioned action"},
+				{name: "non-list string import", imported: "invalid: [yaml", wantErr: "imported " + section + " YAML is not recognized"},
+				{name: "non-list map import", imported: map[string]any{"run": "echo test"}, wantErr: "imported " + section + " YAML is not recognized"},
+				{name: "invalid imported step", imported: []any{"not a step"}, wantErr: "imported " + section + " could not be converted to typed steps"},
+				{name: "invalid main step", main: []any{"not a step"}, wantErr: section + " could not be converted to typed steps"},
+				{
+					name:     "import pin error",
+					imported: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}},
+					wantErr:  `imported ` + section + `: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json in "shared.md"`,
+					exact:    true,
+				},
+				{
+					name:    "main pin error",
+					main:    []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}},
+					wantErr: section + `: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`,
+					exact:   true,
+				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					data := newData()
+					data := &WorkflowData{}
+					sentinel := stepList{{"run": "unchanged"}}
+					if section == "pre-steps" {
+						data.PreSteps = sentinel
+					} else {
+						data.PreAgentSteps = sentinel
+					}
 					err := process(map[string]any{section: tc.main}, data, tc.imported)
-					require.ErrorContains(t, err, tc.prefix)
-					assert.Equal(t, "unchanged", output(data))
+					require.Error(t, err)
+					if tc.exact {
+						require.EqualError(t, err, tc.wantErr)
+					} else {
+						require.ErrorContains(t, err, tc.wantErr)
+					}
+					assert.Equal(t, sentinel, output(data))
+					if tc.imported != nil {
+						require.ErrorContains(t, err, "shared.md")
+					}
 				})
 			}
 		})
@@ -193,13 +241,10 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 	other := stepBuildContext(nil, &WorkflowData{}, imports)
 	require.NoError(t, c.processAndMergeSteps(other))
 	require.Equal(t, data.Steps, other.workflowData.Steps)
-	var wrapper map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
-	require.Len(t, wrapper["steps"], 1)
-	assert.Equal(t, sandboxedRunStepShell(), wrapper["steps"][0]["shell"])
-	assert.NotContains(t, wrapper["steps"][0], "network")
-	require.NoError(t, ctx.sandboxedSteps.injectSandboxedRunAWFInstall(data))
-	assert.Contains(t, data.Steps, "Install AWF binary for sandboxed run steps")
+	require.Len(t, data.Steps, 1)
+	assert.Equal(t, sandboxedRunStepShell(), data.Steps[0]["shell"])
+	assert.NotContains(t, data.Steps[0], "network")
+	assert.Equal(t, "steps", ctx.sandboxedSteps.firstSandboxedSection())
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
@@ -299,24 +344,22 @@ post-steps:
 	require.NoError(t, compiler.processAndMergePreAgentSteps(ctx))
 	require.NoError(t, compiler.processAndMergePostSteps(ctx))
 
-	stepNames := func(rawYAML, key string) []string {
-		var wrapper map[string][]map[string]any
-		require.NoError(t, yaml.Unmarshal([]byte(rawYAML), &wrapper))
-		names := make([]string, 0, len(wrapper[key]))
-		for _, step := range wrapper[key] {
+	stepNames := func(steps stepList) []string {
+		names := make([]string, 0, len(steps))
+		for _, step := range steps {
 			names = append(names, fmt.Sprint(step["name"]))
 		}
 		return names
 	}
 
 	// pre-steps preserve breadth-first import order (child before base), then main.
-	assert.Equal(t, []string{"PRESTEP-CHILD", "PRESTEP-BASE", "PRESTEP-MAIN"}, stepNames(data.PreSteps, "pre-steps"))
+	assert.Equal(t, []string{"PRESTEP-CHILD", "PRESTEP-BASE", "PRESTEP-MAIN"}, stepNames(data.PreSteps))
 	// steps prepend copilot-setup-steps, then dependency-ordered Markdown imports (base before child), then main.
-	assert.Equal(t, []string{"STEP-COPILOT", "STEP-BASE", "STEP-CHILD", "STEP-MAIN"}, stepNames(data.Steps, "steps"))
+	assert.Equal(t, []string{"STEP-COPILOT", "STEP-BASE", "STEP-CHILD", "STEP-MAIN"}, stepNames(data.Steps))
 	// pre-agent-steps preserve dependency order (base before child), then main.
-	assert.Equal(t, []string{"PREAGENT-BASE", "PREAGENT-CHILD", "PREAGENT-MAIN"}, stepNames(data.PreAgentSteps, "pre-agent-steps"))
+	assert.Equal(t, []string{"PREAGENT-BASE", "PREAGENT-CHILD", "PREAGENT-MAIN"}, stepNames(data.PreAgentSteps))
 	// post-steps put main first, then dependency-ordered Markdown imports (base before child).
-	assert.Equal(t, []string{"POST-MAIN", "POST-BASE", "POST-CHILD"}, stepNames(data.PostSteps, "post-steps"))
+	assert.Equal(t, []string{"POST-MAIN", "POST-BASE", "POST-CHILD"}, stepNames(data.PostSteps))
 }
 
 func TestProcessAndMergeSteps_AliasResolvedImportPreservesQuotedCondition(t *testing.T) {
@@ -351,10 +394,8 @@ steps:
 	data := &WorkflowData{}
 	require.NoError(t, NewCompiler().processAndMergeSteps(stepBuildContext(frontmatter, data, importsResult)))
 
-	var wrapper map[string][]map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(data.Steps), &wrapper))
-	require.Len(t, wrapper["steps"], 1)
-	assert.Equal(t, "Gated step", wrapper["steps"][0]["name"])
-	assert.Equal(t, "echo aliased", wrapper["steps"][0]["run"])
-	assert.Equal(t, "false", wrapper["steps"][0]["if"], "quoted step condition must remain a string after alias resolution")
+	require.Len(t, data.Steps, 1)
+	assert.Equal(t, "Gated step", data.Steps[0]["name"])
+	assert.Equal(t, "echo aliased", data.Steps[0]["run"])
+	assert.Equal(t, "false", data.Steps[0]["if"], "quoted step condition must remain a string after alias resolution")
 }

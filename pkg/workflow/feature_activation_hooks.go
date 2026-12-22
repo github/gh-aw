@@ -5,15 +5,12 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-var activationHooksLog = logger.New("workflow:activation_hooks")
-
-func (c *Compiler) resolveActivationHooks(
+func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 ) error {
@@ -35,15 +32,17 @@ func (c *Compiler) resolveActivationHooks(
 	return nil
 }
 
-func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
+func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
 	anySteps := make([]any, len(steps))
 	for i, s := range steps {
+		if err := validateSequentialStep(s); err != nil {
+			return nil, fmt.Errorf("on.steps[%d]: %w", i, err)
+		}
 		anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(steps).
 	}
 	typedSteps, convErr := SliceToSteps(anySteps)
 	if convErr != nil {
-		activationHooksLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
-		return steps, nil
+		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
 	typedSteps, convErr = c.applySourceActionPins(typedSteps, workflowData)
 	if convErr != nil {
@@ -84,21 +83,23 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
 		var cacheMemorySteps strings.Builder
-		generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
+		c.generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
 		if cacheMemorySteps.Len() > 0 {
 			steps = append(steps, cacheMemorySteps.String())
 		}
 	}
 
+	var driveAccess PermissionLevel
 	if plan.Drive {
 		var driveMemorySteps strings.Builder
 		c.generatePreActivationDriveMemoryRestoreSteps(&driveMemorySteps, data)
 		if driveMemorySteps.Len() > 0 {
+			driveAccess = PermissionRead
 			steps = append(steps, driveMemorySteps.String())
 		}
 	}
@@ -117,7 +118,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 			steps = append(steps, strings.Join(configLines, ""))
 			var commentMemorySteps strings.Builder
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
-			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("        with:\n")
 			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", commentMemoryGitHubToken(data, commentMemoryActivationAppTokenStepID)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("          script: |\n")
@@ -129,17 +130,17 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 		}
 	}
 
-	return steps
+	return steps, driveAccess
 }
 
-func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
-func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -148,10 +149,10 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
 	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
 
-	generateCacheMemorySteps(builder, preActivationData)
+	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
-func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
+func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
 	hookSteps := data.Triggers.ActivationHooks.Steps
 	if len(hookSteps) == 0 {
 		return steps, nil, nil

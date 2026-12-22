@@ -103,7 +103,7 @@ func TestReferencesCustomJobOutputsAdditional(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.referencesCustomJobOutputs(tt.condition, tt.customJobs)
+			result := compiler.standaloneSteps().referencesCustomJobOutputs(tt.condition, tt.customJobs)
 			if result != tt.expected {
 				t.Errorf("referencesCustomJobOutputs() = %v, want %v", result, tt.expected)
 			}
@@ -167,7 +167,7 @@ func TestGetCustomJobsDependingOnPreActivationEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
 			if len(result) != tt.expectedCount {
 				t.Errorf("getCustomJobsDependingOnPreActivation() returned %d jobs, want %d", len(result), tt.expectedCount)
 			}
@@ -316,7 +316,7 @@ func TestGetCustomJobsDependingOnPreActivationExcludesActivationDependents(t *te
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.getCustomJobsDependingOnPreActivation(tt.customJobs)
+			result := compiler.standaloneSteps().getCustomJobsDependingOnPreActivation(tt.customJobs)
 			resultSet := make(map[string]struct{}, len(result))
 			for _, j := range result {
 				resultSet[j] = struct{}{}
@@ -567,7 +567,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "custom steps with checkout",
 			data: &WorkflowData{
-				Steps: "- uses: actions/checkout@v4",
+				Steps: testSteps(t, "- uses: actions/checkout@v4"),
 			},
 			actionMode: ActionModeDev,
 			expected:   false,
@@ -575,7 +575,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "custom steps without checkout",
 			data: &WorkflowData{
-				Steps: "- run: echo 'test'",
+				Steps: testSteps(t, "- run: echo 'test'"),
 			},
 			actionMode: ActionModeDev,
 			expected:   true,
@@ -591,7 +591,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "release mode without agent file",
 			data: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 			},
 			actionMode: ActionModeRelease,
 			expected:   true, // Checkout always needed unless already in steps
@@ -599,7 +599,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "dev mode without agent file",
 			data: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 			},
 			actionMode: ActionModeDev,
 			expected:   true,
@@ -607,7 +607,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		{
 			name: "script mode without agent file",
 			data: &WorkflowData{
-				Steps: "",
+				Steps: nil,
 			},
 			actionMode: ActionModeScript,
 			expected:   true,
@@ -624,7 +624,7 @@ func TestShouldAddCheckoutStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.actionMode = tt.actionMode
-			result := compiler.shouldAddCheckoutStep(tt.data)
+			result := compiler.standaloneSteps().shouldAddCheckoutStep(tt.data)
 			if result != tt.expected {
 				t.Errorf("shouldAddCheckoutStep() = %v, want %v (actionMode=%v)", result, tt.expected, tt.actionMode)
 			}

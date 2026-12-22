@@ -144,7 +144,7 @@ func (c *compilation) selectConnectorRoutes(data *WorkflowData, phase string) co
 			if !slices.Contains(secrets, secret) {
 				return
 			}
-			condition, staged, enabled := c.connectorCredentialMintCondition(data, config, secret, phase)
+			condition, staged, enabled := c.settings.connectorCredentialMintCondition(data, config, secret, phase)
 			if enabled {
 				*target = append(*target, connectorRoute{alias, name, secret, condition, staged})
 			}
@@ -183,5 +183,5 @@ func (c *compilation) connectorGitHubAppSteps(data *WorkflowData, phase string) 
 		steps = append(steps, mint...)
 	}
 	steps = append(steps, c.connectorOIDCSteps(data, routes.oidc)...)
-	return append(steps, c.connectorAzureBrokerSteps(data, phase, false)...)
+	return append(steps, c.connectorAzureBrokerStartSteps(data, phase, routes.brokers)...)
 }

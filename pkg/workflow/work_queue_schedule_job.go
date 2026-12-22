@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -45,12 +46,13 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef == "" && !c.GetActionMode().IsScript() {
+	if setupActionRef == "" && !c.settings.GetActionMode().IsScript() {
 		return errors.New("setup action reference is required but could not be resolved")
 	}
 
-	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateSetupStepForJob(checkout, workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	env := []string{
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
@@ -64,27 +66,32 @@ func (c *compilation) addWorkQueueScheduleJob(jobs *JobManager, data *WorkflowDa
 	steps = append(steps, workQueueStep{
 		Name:  "Submit scheduled work",
 		ID:    "work_queue_schedule",
-		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: workQueueDefaultToken,
-		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
+		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data)...),
 		Step:  "schedule",
 	}.lines()...)
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
+	return jobs.AddJob(buildWorkQueueScheduleJob(c.formatFrameworkJobRunsOn(data), preparedJobSteps{steps: steps, setup: setup.requirements}))
+}
+
+func buildWorkQueueScheduleJob(runsOn string, prepared preparedJobSteps) *Job {
 	permissions := tokenperms.New()
 	permissions.Set(PermissionContents, PermissionWrite)
 	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
 	permissions.Set(PermissionActions, PermissionRead)
 
-	return jobs.AddJob(&Job{
+	return &Job{
 		Name:           workQueueScheduleJobName,
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         runsOn,
 		Permissions:    permissions,
-		Steps:          steps,
+		steps:          jobsteps.New(prepared.steps),
+		setup:          prepared.setup,
 		TimeoutMinutes: 5,
-	})
+	}
 }
 
 // syncWorkQueueScheduleJob copies the finalized activation job's needs, condition,

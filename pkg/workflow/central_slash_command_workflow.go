@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 var centralSlashCommandWorkflowLog = logger.New("workflow:central_slash_command_workflow")
@@ -101,8 +102,8 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 		mergedEvents,
 		resolveCentralSlashRunsOn(workflowDataList),
 		setupActionRef,
-		resolveCachedActionPin("actions/checkout", pinContext, cache),
-		resolveCachedActionPin("actions/github-script", pinContext, cache),
+		actionrefs.Resolve("actions/checkout", pinContext, cache),
+		actionrefs.Resolve("actions/github-script", pinContext, cache),
 		helpCommands,
 		helpCommandEnabled,
 		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
@@ -393,7 +394,7 @@ jobs:
 	if err != nil {
 		return "", err
 	}
-	return documentPermissionComments(finalYAML, "")
+	return formatWorkflow(finalYAML, "")
 }
 
 func buildHelpCommandEntries(workflowDataList []*WorkflowData) []helpCommandEntry {

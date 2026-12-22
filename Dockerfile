@@ -3,7 +3,7 @@
 
 # Use Google's Docker Hub mirror to avoid unauthenticated pull limits and auth outages.
 # Keep the official Alpine digest so the mirrored image is identical.
-FROM mirror.gcr.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM mirror.gcr.io/library/alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # Install required dependencies
 RUN apk add --no-cache \

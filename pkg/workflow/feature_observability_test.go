@@ -202,7 +202,7 @@ Verify imported OTLP GitHub App credential minting and dry-run suppression.
 		assert.NotContains(t, dry, "OTEL_CUSTOM")
 		assert.NotContains(t, dry, "TRACEPARENT")
 		assert.Contains(t, dry, "KEEP: preserved")
-		assert.Contains(t, dry, "ENGINE_KEEP: preserved")
+		assert.Contains(t, dry, "ENGINE_KEEP: \"preserved\"")
 		assert.Contains(t, dry, "OTEL_SDK_DISABLED:")
 	})
 
@@ -313,7 +313,7 @@ func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	resolved := resolvedObservability(data)
 	assert.False(t, resolved.IsResolved())
 	assert.Empty(t, resolved.Endpoints)
-	assert.False(t, hasOTLPGitHubOIDCAuth(data))
+	assert.False(t, resolvedObservability(data).HasGitHubOIDCAuth())
 	assert.False(t, requiresOTLPUserIDTokenPermission(data))
 	assert.Nil(t, getOTLPResourceAttributes(data))
 	assert.Empty(t, compiler.standaloneSteps().generateOTLPOIDCMintStep(data))

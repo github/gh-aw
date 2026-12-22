@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -109,6 +110,9 @@ func checkAuthoredTemplateInjection(ctx context.Context, input Input) ([]Diagnos
 			}
 		}
 		for _, step := range block.Steps {
+			if strings.Contains(step.Path, ".parallel[") {
+				continue
+			}
 			err := checker.step(ctx, actions.RawStep{Fields: step.Fields}, step.Path, "", nil, bindings)
 			failures = append(failures, err)
 		}

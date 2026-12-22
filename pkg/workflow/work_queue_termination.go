@@ -34,9 +34,9 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 		Name:  "Terminate work queue worker",
 		ID:    "worker_termination",
 		If:    "always()",
-		Uses:  c.getCachedActionPin("actions/github-script", data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
-		Env:   append(env, workQueueStagedEnv(c.trialMode, data)...),
+		Env:   append(env, workQueueStagedEnv(c.settings.trialMode, data)...),
 		Step:  "terminate",
 	}.lines()...)
 }

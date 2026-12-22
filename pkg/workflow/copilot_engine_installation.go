@@ -110,10 +110,10 @@ func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) stri
 // standard Copilot CLI installation. When firewall is enabled, it still returns AWF
 // runtime installation steps required for harness execution.
 func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name())
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
@@ -155,16 +155,16 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 	if len(sdkInstallStep) > 0 {
 		npmSteps = append(npmSteps, sdkInstallStep)
 	}
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true, pins)
+	return buildNpmEngineInstallStepsWithAWF(installation{}.appendActions(npmSteps...), workflowData, true, pins)
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
-	var steps []GitHubActionStep
+func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) installation {
+	var steps installation
 	if len(inlineDriverWriteStep) > 0 {
-		steps = append(steps, inlineDriverWriteStep)
+		steps = steps.appendActions(inlineDriverWriteStep)
 	}
 	if len(sdkInstallStep) > 0 {
-		steps = append(steps, sdkInstallStep)
+		steps = steps.appendActions(sdkInstallStep)
 	}
 
 	if runFirewallEnabled(workflowData) {
@@ -475,7 +475,7 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 // generateSandboxedRunAWFInstallationStep installs a native AWF executable in
 // runner-temp storage that is not mounted into sandboxed steps. It deliberately
 // does not add the private directory to PATH; callers use its absolute path.
-func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) GitHubActionStep {
+func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) *WorkflowStep {
 	if version == "" {
 		version = string(constants.DefaultFirewallVersion)
 	}
@@ -486,24 +486,24 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	installCmd += " --rootless --sandboxed-run"
 
-	step := GitHubActionStep{
-		"      - name: Install AWF binary for sandboxed run steps",
-		"        if: always()",
-		"        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}",
-		"        env:",
-	}
+	env := make(map[string]string)
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		step = append(step, "          "+name+": ''")
+		env[name] = ""
 	}
-	return append(step,
-		"        run: |",
-		"          export PATH="+sandboxedRunStepHostPath,
-		"          test ! -e \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
-		"          test ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
-		"          umask 077",
-		"          mkdir \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
-		"          "+installCmd,
-	)
+	return &WorkflowStep{
+		Name:  "Install AWF binary for sandboxed run steps",
+		If:    "always()",
+		Shell: "/bin/bash --noprofile --norc -pe -o pipefail {0}",
+		Env:   env,
+		Run: strings.Join([]string{
+			"export PATH=" + sandboxedRunStepHostPath,
+			`test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"`,
+			`test ! -L "$RUNNER_TEMP/gh-aw-sandboxed-run-events"`,
+			"umask 077",
+			`mkdir "$RUNNER_TEMP/gh-aw-sandboxed-run-events"`,
+			installCmd, "",
+		}, "\n"),
+	}
 }
 
 // Docker enclaves keep the orchestrator rootless and delegate storage operations

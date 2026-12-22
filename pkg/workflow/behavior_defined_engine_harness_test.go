@@ -40,7 +40,7 @@ func TestMainLaunchIgnoresHarnessStepLookalike(t *testing.T) {
 	data := &WorkflowData{Engine: &EngineConfig{ID: engine.GetID()}}
 	c := newJobBuilderCompiler()
 	var output strings.Builder
-	c.generateEngineExecutionSteps(c.engineBinding, &output, &preparedAgent{data: data, engine: engine}, "/tmp/test.log")
+	c.generateEngineExecutionSteps(c.engines, &output, &preparedAgent{data: data, engine: engine}, "/tmp/test.log")
 	setup, launch, ok := strings.Cut(output.String(), "      - name: Execute TestHarness CLI")
 	require.True(t, ok)
 	require.Contains(t, setup, "// id: agentic_execution")
@@ -218,7 +218,7 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 		}
 		eng, err := NewBehaviorDefinedEngine(collisionDef)
 		require.NoError(t, err)
-		harnessStep := eng.buildHarnessWriteStep()
+		harnessStep := eng.buildHarnessWriteStep("")
 		assert.Nil(t, harnessStep, "harness write step must be skipped when script contains the heredoc delimiter")
 	})
 }

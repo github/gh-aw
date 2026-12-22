@@ -19,7 +19,7 @@ var (
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
 
-func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
+func (c *resolver) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
 	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
 	if err != nil {
 		return err
@@ -144,10 +144,14 @@ func tokenBrokerSelfHostedWarning(jobs []string) string {
 
 // The broker derives installation authority from backend policy, never caller permissions.
 func (c *compilation) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string) []string {
+	return renderGitHubBrokerTokenStep(c.getCachedActionPin("actions/github-script"), stepID)
+}
+
+func renderGitHubBrokerTokenStep(pin, stepID string) []string {
 	return []string{
 		"      - name: Request brokered GitHub App credential\n",
 		"        id: " + stepID + "\n",
-		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + pin + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",
@@ -157,7 +161,7 @@ func (c *compilation) buildGitHubBrokerTokenStep(data *WorkflowData, stepID stri
 	}
 }
 
-func (c *compilerInputs) validateTokenBrokerInference(data *WorkflowData) error {
+func (c *compilation) validateTokenBrokerInference(data *WorkflowData) error {
 	if !tokenBrokerRequestEnabled(data) {
 		return nil
 	}
@@ -182,7 +186,7 @@ func (c *compilation) buildTokenBrokerRequestStep(input engineInput, condition s
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
-	return renderTokenBrokerRequestStep(c.getCachedActionPin("actions/github-script", data), condition)
+	return renderTokenBrokerRequestStep(c.getCachedActionPin("actions/github-script"), condition)
 }
 
 func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
@@ -216,7 +220,7 @@ func (c *compilation) buildTokenBrokerInvalidationStep(input engineInput) []stri
 
 func (c *compilation) buildBrokerInvalidationStep(input engineInput) []string {
 	data := engineSettings(input)
-	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
+	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script"), usesTokenBrokerGitHubTool(data) || data.BrokerSafeOutputs())
 }
 
 func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []string {

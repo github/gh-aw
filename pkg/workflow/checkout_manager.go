@@ -46,6 +46,7 @@ type CheckoutManager struct {
 	// The agent job leaves this false: the untrusted agent must not be able to read
 	// credentials from disk, so its checkouts use persist-credentials: false.
 	keepCredentialsForPush bool
+	prGate                 string
 	// pushToken is the token expression persisted into .git/config by every generated
 	// checkout step when keepCredentialsForPush is enabled and the checkout entry does
 	// not carry its own explicit token/app auth. Setting this ensures the credential
@@ -233,7 +234,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 // checkout GitHub App tokens. Explicit target checkouts still need repository contents
 // access, even when permissions.contents is set to none to suppress the default
 // workflow-repository checkout, so contents is raised to read for token minting only.
-func (c *compilerInputs) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
+func (c *compilation) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
 	perms := data.Permissions
 	if level, exists := perms.Get(PermissionContents); exists && level != PermissionNone {
 		return perms

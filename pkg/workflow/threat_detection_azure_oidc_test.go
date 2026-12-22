@@ -83,7 +83,7 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				return
 			}
 			assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")
 		})

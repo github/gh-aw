@@ -4,6 +4,12 @@
 
 ## Overview
 
+For maintenance, add only the fact the generator needs to `maintenanceInput`.
+Derive it in [summarizeMaintenance](./compiler_maintenance.go) and test generation
+with a summary literal. For example, pass issue expiration hours, not the entire
+safe-output configuration. The compiler adapter also updates lock-file expiry
+markers when generation reports that maintenance is disabled or unnecessary.
+
 **Package decision ([#90846](https://github.com/github/gh-aw/issues/90846)).** The main workflow and imported JSON readers use [engineconfig](./engineconfig) to decode one engine value into `model.EngineConfig` without loading or registering an engine. An explicit engine model wins over the supplied top-level model, then the inline provider supplies the fallback.
 
 For standalone frontmatter, use `engineconfig.Read` for local settings or `engineconfig.Names` for sorted, unique forecast names including fallbacks. Neither follows imports or selects a default. Use `ResolveEffectiveEngineConfig` when a file's inherited engine matters.
@@ -36,6 +42,12 @@ The package is organized around three major subsystems:
 
 The package is intentionally large (~520 source files) because it encodes all GitHub Actions generation logic, including per-action job builders for every supported safe-output type (add comment, add labels, assign to user, close issue, update PR, etc.).
 
+### Job builder inputs
+
+Keep the compiler in the caller. Resolve action references, read and check reusable workflows, and prepare steps before assembly. Pass builders only the declaration, settings and prepared results they need. The caller decides whether to register the job.
+
+`TestJobBuildersIndependentOfCompiler` allows five exceptions because they coordinate several parts of a compile: activation combines trigger checks and prompt generation; the agent coordinates engines, tools and storage; consolidated safe outputs coordinate handlers and credentials; detection combines detector engines, checkouts and artifacts; conclusion collects results and usage across the graph.
+
 ## Public API
 
 ### Core Compiler Types
@@ -54,7 +66,9 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 Use `ParseWorkflowFile`, `ParseWorkflowString` or `ParseWorkflowDocument` to inspect a workflow without building jobs. The returned `WorkflowData` holds resolved settings, engine declarations, `Triggers.ScheduleSources` and `Document.UnresolvedActions`. Use `Document.Source.Snapshot()` for an editable copy of the authored source. String and document inputs retain their virtual source kind.
 
-You can parse several workflows on one compiler before compiling any of them. Keep parse-only state, such as sandboxed step numbering and affected sections, in `workflowBuildContext`, not on `Compiler`. Only the final `SandboxedAgentStepCount` carries over to number custom job steps. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
+`WorkflowData.PreSteps`, `Steps`, `PreAgentSteps` and `PostSteps` hold read-only lists of merged step maps, not YAML strings. A nil list means absent; an empty list means declared. Use `AgentJobSteps()` for checks that also need agent hooks. The job writer renders YAML after applying job-local changes such as checkout IDs and proxy settings.
+
+You can parse several workflows on one compiler before compiling any of them. Keep parse-only state, such as sandboxed step numbering and affected sections, in `workflowBuildContext`, not on `Compiler`. The final count and first sandboxed section tell the writer how to number custom job steps and where to install AWF. Each compile binds the declarations to the receiving compiler's adapters and starts a fresh job graph. Go callers that read `WorkflowData.AgentJobNeeds` should instead read `jobs.agent.needs` from the generated YAML.
 
 Workflows can share the action cache, resolver and warning history. Each build collects its own generated action references, image pins and lookup failures. Source lookup failures stay with the parsed workflow until reporting. Generated GitHub App steps are tracked separately: only one matching step in the same job and build can use an explicit wildcard repository choice. In a batch, only accepted attempts contribute action usage for cache pruning.
 
@@ -196,6 +210,8 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 #### Engine Configuration Fields
 
 `EngineConfig` is populated by `ExtractEngineConfig` from the `engine:` frontmatter key. It is stored on `EngineNetworkConfig.Engine` and forwarded to each engine's `GetExecutionSteps` / `GetInstallationSteps` implementations.
+
+When adding an engine, return an `installation` from the internal `getInstallationSteps` method. Mark Node.js setup with `installNode` and the firewall binary with `installAWF` at the point you add them. Leave other steps unmarked. Give Node.js setup its effective `condition` so ARC can use the same gate for the path step. Return `.actions()` from the public `GetInstallationSteps` method. Engines that only implement the public method still use the compatibility adapter.
 
 | Field | Type | YAML key | Description |
 |-------|------|----------|-------------|
@@ -889,13 +905,17 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 For example, a retry starts with fresh step history but can reuse action lookups. Previously published warnings still count. See the [ownership decision](../../docs/adr/88818-isolate-per-workflow-run-state.md).
 
-During resolution, validation and compilation, use `emitCountedWarning` for ordinary warnings. It counts each occurrence once even if writing the message fails. Use `emitDiagnostic` for uncounted notices and `emitCheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
+During resolution, validation and compilation, pass the current `*diagnostics.Reporter` to helpers that only report messages. `Warning` counts each occurrence once even if writing the message fails. Use `Notice` for uncounted notices and return the error from `CheckedWarning` when only a successful write should count. Keep deduplication and special subtotals in their dedicated helpers.
 
 ## Thread Safety
 
 `Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. Construction captures the CLI build and default host. Each workflow starts with its own copy of the compiler's base registrations, including in worker clones. The `GetGlobalEngineRegistry()` singleton remains available for standalone callers and is not used by the compiler.
 
 For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, and defer `FinishWorkerBatch()` until after all workers and replays finish. This restores live pin selection even if no outcome is accepted. Use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
+
+Put job settings in `buildSettings`, not in caches or per-file results. `NewFileCompiler` sets host defaults. `beginCompilation` calls `bindBuildSettings` once to apply workflow and file choices before building jobs. Pass a job only the values it needs, such as `effectiveTrial()` or `dryRunEffects()`. Source checks run before binding and use `forValidation` for their own strictness.
+
+Put new fixed choices in `fixedOptions` and initialize them in `NewFileCompiler`. Choices that a workflow can override belong directly in `buildSettings`. Keep both value-only: each build binds a private copy. Put synchronized lookups and read-only repository snapshots in `compilerServices`. Workers copy both groups as a whole, never individual options or clients.
 
 When adding a `Compiler` field, classify it in both `TestCompilerResolverFieldOwnership` and `TestCompilerWorkerFieldOwnership` and exercise it with a non-default value. Resolution and compilation snapshot `compilerInputs` by value, replace file identity and direct reads, and keep the caller's import handle. File and string parses bind the request until exit, retain worker output, share tip suppression and merge their own counts and diagnostics even on failure. Nested inspections use the already-bound request and diagnostic destination without deferring worker effects. Engine inspection shares only feature counts; continuation inspection shares the enclosing report.
 
@@ -1011,7 +1031,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `lock_schema.go` | `LockSchemaVersion` | `type LockSchemaVersion string` | LockSchemaVersion represents a lock file schema version |
 | `lsp_manager.go` | `LSPManager` | `type LSPManager struct { servers map[string]LSPServerConfig }` | LSPManager handles LSP configuration normalization, validation, and generation. |
 | `lsp_manager.go` | `LSPServerConfig` | `type LSPServerConfig struct { Command string `json:"command,omitempty"` Args []string `json:"args,omitempty"` FileExtensions map[string]string `json:"fileExtensions,omitempty"` // Version pins the package version for the language server. When set, it overrides the // built-in default version for known LSP servers. Accepts standard semver version strings // (e.g. "5.3.0") without a leading "v". Has no effect for custom servers not in the // built-in install spec table. Version string `json:"version,omitempty"` }` | Defines a native language server under `tools.lsp.servers`. |
-| `maintenance_workflow.go` | `GenerateMaintenanceWorkflowOptions` | `type GenerateMaintenanceWorkflowOptions struct { WorkflowDataList []*WorkflowData WorkflowDir string Version string ActionMode ActionMode ActionTag string RepoConfig *RepoConfig RepoSlug string }` | GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run. |
+| `compiler_maintenance.go` | `GenerateMaintenanceWorkflowOptions` | `type GenerateMaintenanceWorkflowOptions struct { WorkflowDataList []*WorkflowData WorkflowDir string Version string ActionMode ActionMode ActionTag string RepoConfig *RepoConfig RepoSlug string }` | GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run. |
 | `mcp_config_types.go` | `MCPConfigRenderer` | `type MCPConfigRenderer struct { // IndentLevel controls the indentation level for properties (e.g., " " for JSON, " " for TOML) IndentLevel string // Format specifies the output format ("json" for JSON-like, "toml" for TOML-like) Format string // RequiresCopilotFields indicates if the engine requires "type" and "tools" fields (true for copilot engine) RequiresCopilotFields bool // RewriteLocalhostToDocker indicates if localhost URLs should be rewritten to host.docker.internal // This is needed when the agent runs inside a firewall container and needs to access MCP servers on the host RewriteLocalhostToDocker bool // GuardPolicies contains the write-sink guard policies to render at the end of the MCP server configuration. // For JSON format, they are added as the last field inside the server object. // For TOML format, they are added as a separate TOML section after the server config. // Nil when no guard policies should be applied. GuardPolicies map[string]any }` | MCPConfigRenderer contains configuration options for rendering MCP config |
 | `mcp_config_types.go` | `MapToolConfig` | `type MapToolConfig map[string]any` | MapToolConfig implements ToolConfig for map[string]any |
 | `mcp_config_types.go` | `ToolConfig` | `type ToolConfig interface { GetString(key string) (string, bool) GetStringArray(key string) ([]string, bool) GetStringMap(key string) (map[string]string, bool) GetAny(key string) (any, bool) }` | ToolConfig represents a tool configuration interface for type safety |
@@ -1408,7 +1428,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `compiler_orchestrator_workflow.go` | `(*Compiler).ParseWorkflowFile` | `func (*Compiler).ParseWorkflowFile(markdownPath string) (*WorkflowData, error)` | ParseWorkflowFile parses a workflow markdown file and returns a WorkflowData structure. |
 | `compiler_string_api.go` | `(*Compiler).CompileToYAML` | `func (*Compiler).CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error)` | CompileToYAML compiles workflow data and returns the YAML as a string without writing to disk. |
 | `compiler_string_api.go` | `(*Compiler).ParseWorkflowString` | `func (*Compiler).ParseWorkflowString(content string, virtualPath string) (*WorkflowData, error)` | ParseWorkflowString parses workflow markdown content from a string rather than a file. |
-| `compiler_workflow_helpers.go` | `ContainsCheckout` | `func ContainsCheckout(customSteps string) bool` | ContainsCheckout returns true if the given custom steps contain an actions/checkout step |
+| `compiler_workflow_helpers.go` | `ContainsCheckout` | `func ContainsCheckout(customSteps model.StepList) bool` | Reports whether the merged steps contain an actions/checkout step |
 | `config_helpers.go` | `ParseBoolFromConfig` | `func ParseBoolFromConfig(m map[string]any, key string, debugLog *logger.Logger) bool` | ParseBoolFromConfig is a generic helper that extracts and validates a boolean value from a map. |
 | `config_helpers.go` | `ParseStringArrayFromConfig` | `func ParseStringArrayFromConfig(m map[string]any, key string, debugLog *logger.Logger) []string` | ParseStringArrayFromConfig is a generic helper that extracts and validates a string array from a map Returns a slice of strings, or nil if not present or invalid If log is provided, it will log the extracted values for … |
 | `config_helpers.go` | `ParseStringArrayOrExprFromConfig` | `func ParseStringArrayOrExprFromConfig(m map[string]any, key string, debugLog *logger.Logger) []string` | ParseStringArrayOrExprFromConfig is like ParseStringArrayFromConfig but also accepts a GitHub Actions expression string as a valid value. |
@@ -1562,7 +1582,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `lsp_manager.go` | `(*LSPManager).RuntimeRequirements` | `func (*LSPManager).RuntimeRequirements() []RuntimeRequirement` | RuntimeRequirements returns the set of runtime requirements for all configured LSP servers. |
 | `lsp_manager.go` | `NewLSPManager` | `func NewLSPManager(servers map[string]LSPServerConfig) *LSPManager` | Normalizes language keys and commands and discards empty or duplicate language keys. |
 | `maintenance_workflow.go` | `FetchDefaultBranch` | `func FetchDefaultBranch(slug string) string` | FetchDefaultBranch queries the GitHub API to determine the default branch of the given repository slug (owner/repo). |
-| `maintenance_workflow.go` | `GenerateMaintenanceWorkflow` | `func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWorkflowOptions) error` | GenerateMaintenanceWorkflow generates the agentics-maintenance. |
+| `compiler_maintenance.go` | `GenerateMaintenanceWorkflow` | `func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWorkflowOptions) error` | Adapts compiled workflows to maintenance inputs. |
 | `markdown_security_scanner.go` | `FormatSecurityFindings` | `func FormatSecurityFindings(findings []SecurityFinding, filePath string) string` | FormatSecurityFindings formats a list of findings into a human-readable error message filePath: the workflow file path to include in error messages |
 | `resource_security_scanner.go` | `FormatResourceSecurityFindings` | `func FormatResourceSecurityFindings(findings []SecurityFinding, filePath string) string` | Formats resource findings without Markdown-specific wording |
 | `mcp_cli_mount.go` | `GetMCPCLIPathSetup` | `func GetMCPCLIPathSetup(data *WorkflowData) string` | GetMCPCLIPathSetup returns a shell command that adds the MCP CLI bin directory to PATH inside the AWF container. |
@@ -1620,7 +1640,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `repo_config.go` | `(*RunsOnValue).UnmarshalJSON` | `func (*RunsOnValue).UnmarshalJSON(data []byte) error` | UnmarshalJSON implements json. |
 | `runs_on_unmarshal.go` | `(*SafeOutputsConfig).UnmarshalJSON` | `func (*SafeOutputsConfig).UnmarshalJSON(data []byte) error` | UnmarshalJSON supports string/array/object forms for safe-outputs. |
 | `runs_on_unmarshal.go` | `(*ThreatDetectionConfig).UnmarshalJSON` | `func (*ThreatDetectionConfig).UnmarshalJSON(data []byte) error` | UnmarshalJSON supports string/array/object forms for safe-outputs. |
-| `runtime_deduplication.go` | `DeduplicateRuntimeSetupStepsFromCustomSteps` | `func DeduplicateRuntimeSetupStepsFromCustomSteps(customSteps string, runtimeRequirements []RuntimeRequirement) (string, []RuntimeRequirement, error)` | DeduplicateRuntimeSetupStepsFromCustomSteps removes runtime setup action steps from custom steps to avoid duplication when runtime steps are added before custom steps. |
 | `runtime_detection.go` | `DetectRuntimeRequirements` | `func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement` | DetectRuntimeRequirements analyzes workflow data to detect required runtimes |
 | `runtime_step_generator.go` | `GenerateRuntimeSetupSteps` | `func GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep` | GenerateRuntimeSetupSteps creates GitHub Actions steps for runtime setup. |
 | `lockmanifest/manifest.go` | `(*lockmanifest.Manifest).ToJSON` | `func (*lockmanifest.Manifest).ToJSON() (string, error)` | ToJSON serialises the manifest to a compact, single-line JSON string suitable for embedding in a YAML comment header. |

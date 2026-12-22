@@ -2373,13 +2373,14 @@ check_mention_credential_confinement
 
 # SEC-009: Work-Queue Claim Adapter Repository Authorization (Section 3.x cross-repository rules)
 # Declared Claim adapters MUST specify a fixed literal target-repo validated by
-# pkg/workqueue/adapters.go; every selected repository MUST pass Claim authorization
-# (assertClaimAuthorized in work_queue_client.cjs) before effects execute; rejection
-# carries E004 with work_queue_effect_scope_denied (pkg/workqueue/claim_authorize.go).
+# validateClaimAdapter (actions/setup/js/work_queue_adapters.cjs); every selected
+# repository MUST pass Claim authorization (x.assertAuthorized, and assertClaimAuthorized
+# in work_queue_client.cjs) before effects execute; rejection carries E004 with
+# work_queue_effect_scope_denied (assertEffectScope in work_queue_claim.cjs).
 echo "Running SEC-009: Work-Queue Claim Adapter Repository Authorization..."
 check_claim_adapter_authorization() {
-    local adapters="pkg/workqueue/adapters.go"
-    local authorize="pkg/workqueue/claim_authorize.go"
+    local adapters="actions/setup/js/work_queue_adapters.cjs"
+    local authorize="actions/setup/js/work_queue_claim.cjs"
     local client="actions/setup/js/work_queue_client.cjs"
     local failed=0
 
@@ -2391,7 +2392,7 @@ check_claim_adapter_authorization() {
             log_high "SEC-009: Claim adapters do not require a fixed literal target-repo"
             failed=1
         fi
-        if ! grep -qE "\.authorize\(ctx, message" "$adapters"; then
+        if ! grep -qE "assertAuthorized\(" "$adapters"; then
             log_high "SEC-009: Claim adapters do not authorize selected repositories before effects execute"
             failed=1
         fi

@@ -140,7 +140,7 @@ func TestSafeOutputsJobsDependOnDetectionJob(t *testing.T) {
 	}
 
 	// Build safe jobs with threat detection enabled
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, true)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, true)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestSafeOutputsJobsDoNotDependOnDetectionWhenDisabled(t *testing.T) {
 	}
 
 	// Build safe jobs with threat detection disabled
-	_, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), workflowData, false)
+	_, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), workflowData, false)
 	if err != nil {
 		t.Fatalf("Unexpected error building safe jobs: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 						},
 					}
 					enabled := IsDetectionJobEnabled(data.SafeOutputs)
-					if _, err := c.buildSafeJobs(c.outputInputs(c.markdownPath), data, enabled); err != nil {
+					if _, err := c.buildSafeJobs(c.outputInputs(c.settings.markdownPath), data, enabled); err != nil {
 						t.Fatalf("Failed to build safe jobs: %v", err)
 					}
 					job := c.jobManager.GetAllJobs()["my_custom_job"]
@@ -296,7 +296,7 @@ func TestSafeJobsThreatDetectionCondition(t *testing.T) {
 						t.Errorf("Expected condition %q, got %q", wantCondition, job.If)
 					}
 					const detectionEnv = "GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}"
-					for _, step := range job.Steps {
+					for _, step := range job.stepFragments() {
 						if !strings.Contains(step, "echo '") {
 							continue
 						}
@@ -506,7 +506,7 @@ Test workflow content
 	}
 
 	// Literal value must also be injected directly into the step env: block.
-	if !strings.Contains(workflowStr, "STATIC: literal-value") {
+	if !strings.Contains(workflowStr, `STATIC: "literal-value"`) {
 		t.Error("Expected literal env var to be injected directly into step env: block in compiled output")
 	}
 }

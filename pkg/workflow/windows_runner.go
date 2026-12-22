@@ -12,6 +12,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -63,6 +65,34 @@ func renderStepForRunner(jobYAML, runsOn, jobName string) string {
 
 func isWindowsWSLRunner(runsOn string) bool {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(runsOn), "runs-on:")) == "windows-latest"
+}
+
+func (jm *JobManager) validateWindowsStepEnvironments() error {
+	for _, job := range jm.ordered {
+		if _, frameworkJob := runtimeFeaturesBuiltInJobNames[job.Name]; !frameworkJob || !isWindowsWSLRunner(job.RunsOn) {
+			continue
+		}
+		var jobSteps strings.Builder
+		if err := job.steps.WriteYAML(&jobSteps); err != nil {
+			return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
+		}
+		var steps []map[string]any
+		if err := yaml.Unmarshal([]byte(jobSteps.String()), &steps); err != nil {
+			return fmt.Errorf("validating Windows step environments in job %q: %w", job.Name, err)
+		}
+		for i, fields := range steps {
+			step := aw.ExecutionStep{Path: fmt.Sprintf("jobs.%s.steps[%d]", job.Name, i), Fields: fields}
+			for child := range step.WithParallel() {
+				_, run := child.Fields["run"].(string)
+				_, opaque := child.Fields["env"].(string)
+				shell, _ := child.Fields["shell"].(string)
+				if run && opaque && isWindowsPOSIXShell(shell) {
+					return fmt.Errorf("%s.env must be a mapping for Windows WSL environment forwarding; whole-expression env is not supported on POSIX run steps", child.Path)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []int) (string, []int) {
@@ -124,7 +154,7 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
 			trackOrigins = origin == 0 || origin == line
 			renderedOrigins = append(renderedOrigins, origin)
-			line += countCheckoutSourceLineBreaks(step)
+			line += jobsteps.LineBreaks(step)
 		}
 		step = rewriteWindowsSetupActionPath(step)
 		step = rewriteWindowsActionTempPath(step)

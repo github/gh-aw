@@ -93,7 +93,7 @@ type currentRepository struct {
 
 // validateRepositoryFeatures validates that required repository features are enabled
 // when safe-outputs are configured that depend on them (discussions, issues)
-func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) error {
+func (c *compilation) validateRepositoryFeatures(workflowData *WorkflowData) error {
 	if workflowData.SafeOutputs == nil {
 		return nil
 	}
@@ -113,20 +113,20 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 	repositoryFeaturesLog.Printf("Checking repository features for: %s", repo.name)
 
 	// Collect all validation errors using ErrorCollector
-	collector := NewErrorCollector(c.failFast)
+	collector := NewErrorCollector(c.settings.failFast)
 
 	// Check if discussions are enabled when create-discussion is configured
 	needsDiscussions := workflowData.SafeOutputs.CreateDiscussions != nil
 
 	if needsDiscussions {
-		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
+		hasDiscussions, err := checkRepositoryHasDiscussionsOnHost(c.settings.sink(), repo.name, repo.host, c.settings.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			// This could happen due to network issues or auth problems
 			repositoryFeaturesLog.Printf("Warning: Could not check if discussions are enabled: %v", err)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(
+			if c.settings.verbose {
+				c.settings.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if discussions are enabled: %v", err)))
 			}
 			// Continue checking other features even if this check fails
@@ -136,8 +136,8 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 			// The runtime create_discussion handler will provide better error messages if creation fails
 			warningMsg := fmt.Sprintf("Repository %s may not have discussions enabled. The workflow will attempt to create discussions at runtime. If creation fails, enable discussions in repository settings.", repo.name)
 			repositoryFeaturesLog.Printf("Warning: %s", warningMsg)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(warningMsg))
+			if c.settings.verbose {
+				c.settings.emitDiagnostic(console.FormatWarningMessage(warningMsg))
 			}
 			// Don't add to error collector - this is a warning, not an error
 		}
@@ -145,13 +145,13 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 
 	// Check if issues are enabled when create-issue is configured
 	if workflowData.SafeOutputs.CreateIssues != nil {
-		hasIssues, err := checkRepositoryHasIssuesOnHost(c.diagnosticSink, repo.name, repo.host, c.verbose)
+		hasIssues, err := checkRepositoryHasIssuesOnHost(c.settings.sink(), repo.name, repo.host, c.settings.verbose)
 
 		if err != nil {
 			// If we can't check, log but don't fail
 			repositoryFeaturesLog.Printf("Warning: Could not check if issues are enabled: %v", err)
-			if c.verbose {
-				c.emitDiagnostic(console.FormatWarningMessage(
+			if c.settings.verbose {
+				c.settings.emitDiagnostic(console.FormatWarningMessage(
 					fmt.Sprintf("Could not verify if issues are enabled: %v", err)))
 			}
 			// Continue to return aggregated errors even if this check fails
@@ -174,8 +174,8 @@ func (c *compilerInputs) validateRepositoryFeatures(workflowData *WorkflowData) 
 	return collector.FormattedError("repository features")
 }
 
-func (c *compilerInputs) currentRepositoryDetails() (currentRepository, error) {
-	host := ghcli.RequestHost(c.requestContext())
+func (c *compilation) currentRepositoryDetails() (currentRepository, error) {
+	host := ghcli.RequestHost(c.settings.requestContext())
 	if host == "" {
 		return getCurrentRepositoryDetails()
 	}
@@ -305,9 +305,9 @@ func getRepositoryFeaturesOnHost(sink diagnosticSink, repo, host string, verbose
 // A discarded worker can warm the feature cache, but only an accepted lookup
 // can claim its notice, including when the first accepted lookup is quiet.
 func (sink diagnosticSink) reportRepositoryFeatures(key, repo string, features RepositoryFeatures, verbose bool) {
-	if out, ok := sink.writer.(*deferredWorkflowOutput); ok {
+	if out, ok := sink.Writer.(*deferredWorkflowOutput); ok {
 		out.enqueue(func(parent *Compiler) {
-			parent.reportRepositoryFeatures(key, repo, features, verbose)
+			parent.sink().reportRepositoryFeatures(key, repo, features, verbose)
 		})
 		return
 	}

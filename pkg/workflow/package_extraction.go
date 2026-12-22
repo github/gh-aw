@@ -372,8 +372,9 @@ func collectPackagesFromWorkflow(
 	})
 
 	// Extract from custom steps
-	if workflowData.Steps != "" {
-		pkgs := extractor(workflowData.Steps)
+	for _, step := range workflowData.Steps {
+		run, _ := step["run"].(string)
+		pkgs := extractor(run)
 		for _, pkg := range pkgs {
 			if !setutil.Contains(seen, pkg) {
 				packages = append(packages, pkg)

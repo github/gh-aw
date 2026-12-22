@@ -202,6 +202,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				t.Fatalf("AddJob() error: %v", err)
 			}
 
+			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			var yamlBuf strings.Builder
 			compiler.jobManager.WriteJobsYAML(&yamlBuf)
 			yamlOutput := yamlBuf.String()
@@ -242,7 +243,7 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 		t.Fatal("buildDetectionJob() returned nil job")
 	}
 
-	stepsString := strings.Join(job.Steps, "")
+	stepsString := strings.Join(job.stepFragments(), "")
 
 	// Workspace checkout step should be present
 	if !strings.Contains(stepsString, "Checkout repository (gh-aw default)") {
@@ -327,7 +328,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 		t.Fatal("buildDetectionJob() returned nil job, but custom steps are configured")
 	}
 
-	stepsString := strings.Join(job.Steps, "")
+	stepsString := strings.Join(job.stepFragments(), "")
 	if !strings.Contains(stepsString, "Checkout repository (gh-aw default)") {
 		t.Error("Detection job with custom steps should still include workspace checkout step")
 	}
@@ -354,7 +355,7 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 		t.Fatal("buildDetectionJob() returned nil job")
 	}
 
-	stepsString := strings.Join(job.Steps, "")
+	stepsString := strings.Join(job.stepFragments(), "")
 
 	downloadIdx := strings.Index(stepsString, "Download agent output artifact")
 	checkoutIdx := strings.Index(stepsString, "Checkout repository (gh-aw default)")
@@ -397,7 +398,7 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 		t.Fatal("buildDetectionJob() returned nil job")
 	}
 
-	stepsString := strings.Join(job.Steps, "")
+	stepsString := strings.Join(job.stepFragments(), "")
 	activationDownloadIdx := strings.Index(stepsString, "Download activation artifact")
 	agentDownloadIdx := strings.Index(stepsString, "Download agent output artifact")
 	prepareIdx := strings.Index(stepsString, "Prepare threat detection files")
@@ -490,13 +491,13 @@ func TestDetectionSetupDependentConditions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			if tt.mode != "" {
-				compiler.actionMode = tt.mode
+				compiler.settings.actionMode = tt.mode
 			}
 			job, err := compiler.buildDetectionJob(dataForTest(tt.arc), activationResult{hasActivation: true})
 			require.NoError(t, err)
 			require.NotNil(t, job)
 
-			steps := parseSteps(strings.Join(job.Steps, ""))
+			steps := parseSteps(strings.Join(job.stepFragments(), ""))
 			require.Equal(t, "setup", steps["Setup Scripts"].ID)
 			require.Equal(t, "detection_guard", steps["Check if detection needed"].ID)
 
@@ -559,7 +560,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 		t.Fatal("buildDetectionJob() returned nil job")
 	}
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	cleanup := "      - name: Clear agent token usage\n" +
 		"        if: always()\n" +
 		"        run: rm -f /tmp/gh-aw/agent_usage.json\n"
@@ -767,14 +768,14 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, with)
 	assert.Equal(t, []string{"agent", "activation", "release"}, with.Needs)
-	assert.Contains(t, strings.Join(with.Steps, ""), "GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}")
+	assert.Contains(t, strings.Join(with.stepFragments(), ""), "GH_AW_DEFERRED_AA: ${{ needs.release.outputs.release_id }}")
 
 	without, err := compiler.buildDetectionJob(data, activationResult{})
 	require.NoError(t, err)
 	require.NotNil(t, without)
 	assert.Equal(t, []string{"agent"}, without.Needs)
 	assert.Equal(t, with.If, without.If)
-	stepsString := strings.Join(without.Steps, "")
+	stepsString := strings.Join(without.stepFragments(), "")
 	for _, unexpected := range []string{
 		"Download activation artifact",
 		"Restore activation metadata",

@@ -43,7 +43,7 @@ func TestLedgerMutationSafeOutputConfig(t *testing.T) {
 func TestLedgerMutationHandlerManagerConfig(t *testing.T) {
 	compiler := NewCompiler()
 	var steps []string
-	compiler.addHandlerManagerConfigEnvVar(&steps, &WorkflowData{
+	compiler.standaloneSteps().addHandlerManagerConfigEnvVar(&steps, &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{},
 		Tools: &ToolsConfig{
 			Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "events", Ledger: &RepoMemoryLedgerConfig{}}}}},

@@ -73,6 +73,18 @@ func generateDependabotManifestsWrapper(
 	return nil
 }
 
+func maintenanceWorkflowOptions(compiler *workflow.Compiler, workflows []*workflow.WorkflowData, policies workflow.WorkQueuePolicies) workflow.GenerateMaintenanceWorkflowOptions {
+	return workflow.GenerateMaintenanceWorkflowOptions{
+		WorkQueuePolicies: policies,
+		WorkflowDataList:  workflows,
+		ActionMode:        compiler.GetActionMode(),
+		ActionTag:         compiler.GetActionTag(),
+		RepoSlug:          compiler.GetRepositorySlug(),
+		Resolver:          compiler.GetSharedActionResolver(),
+		PinWarnings:       compiler.GetSharedActionPinWarnings(),
+	}
+}
+
 // generateMaintenanceWorkflowWrapper generates maintenance workflow if any workflow uses expires field
 func generateMaintenanceWorkflowWrapper(
 	ctx context.Context,
@@ -81,36 +93,28 @@ func generateMaintenanceWorkflowWrapper(
 	policies workflow.WorkQueuePolicies,
 	workflowsDir string,
 	gitRoot string,
-	verbose bool,
-	strict bool,
-	noLogo bool,
+	config CompileConfig,
 ) error {
 	compilePostProcessingLog.Print("Generating maintenance workflow")
 
 	// Load repo-level configuration (optional file).
 	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
 	if err != nil {
-		if strict {
+		if config.Strict {
 			return fmt.Errorf("failed to load repo config: %w", err)
 		}
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Failed to load repo config: %v", err)))
 		repoConfig = nil
 	}
 
-	if err := workflow.GenerateMaintenanceWorkflow(ctx, workflow.GenerateMaintenanceWorkflowOptions{
-		WorkQueuePolicies: policies,
-		WorkflowDataList:  workflowDataList,
-		WorkflowDir:       workflowsDir,
-		Version:           compiler.GetVersion(),
-		ActionMode:        compiler.GetActionMode(),
-		ActionTag:         compiler.GetActionTag(),
-		RepoConfig:        repoConfig,
-		RepoSlug:          compiler.GetRepositorySlug(),
-		Resolver:          compiler.GetSharedActionResolver(),
-		PinWarnings:       compiler.GetSharedActionPinWarnings(),
-		NoLogo:            noLogo,
-	}); err != nil {
-		if strict {
+	opts := maintenanceWorkflowOptions(compiler, workflowDataList, policies)
+	opts.GHESCompat = config.GHESCompat
+	opts.WorkflowDir = workflowsDir
+	opts.Version = compiler.GetVersion()
+	opts.RepoConfig = repoConfig
+	opts.NoLogo = config.NoLogo
+	if err := workflow.GenerateMaintenanceWorkflow(ctx, opts); err != nil {
+		if config.Strict {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 		}
 		// Non-strict mode: just report as warning

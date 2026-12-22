@@ -623,7 +623,7 @@ func TestStepOrderInConsolidatedJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	stepsContent := strings.Join(job.Steps, "")
+	stepsContent := strings.Join(job.stepFragments(), "")
 
 	// Find positions of key steps
 	setupPos := strings.Index(stepsContent, "name: Setup Scripts")
@@ -834,7 +834,7 @@ func TestAddSafeOutputCoreEnvVars(t *testing.T) {
 			}
 
 			var steps []string
-			err := compiler.addSafeOutputCoreEnvVars(compiler.engineBinding, &steps, workflowData)
+			err := compiler.addSafeOutputCoreEnvVars(compiler.engines, &steps, workflowData)
 			require.NoError(t, err)
 			require.NotEmpty(t, steps)
 
@@ -1025,7 +1025,7 @@ func TestAddSafeOutputTokenEnvVars(t *testing.T) {
 			}
 
 			var steps []string
-			compiler.addSafeOutputTokenEnvVars(&steps, workflowData)
+			compiler.standaloneSteps().addSafeOutputTokenEnvVars(&steps, workflowData)
 
 			stepsContent := strings.Join(steps, "")
 

@@ -136,10 +136,10 @@ func isAnthropicWIF(input engineInput) bool {
 }
 
 func (e *ClaudeEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	claudeLog.Printf("Generating installation steps for Claude engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
@@ -179,7 +179,7 @@ func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins action
 			cooldownDays,
 		))
 	}
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
+	return buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins for the Claude engine.

@@ -65,7 +65,8 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("release mode without optional checks keeps permissions empty", func(t *testing.T) {
 		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
-		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
+		setup, permissions := c.buildPreActivationPermissions(c.engines, &WorkflowData{DisplayName: "wf"}, "./actions/setup")
+		steps := setup.steps
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -77,7 +78,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("centralized command grants pull request read", func(t *testing.T) {
 		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
-		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+		_, permissions := c.buildPreActivationPermissions(c.engines, &WorkflowData{
 			DisplayName: "wf",
 			Triggers: TriggerSummary{
 				Commands: commands.Config{
@@ -95,7 +96,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
 		c := withTestJobs(NewFileCompiler(CompilerOptions{ActionMode: ActionModeRelease}))
 
-		_, permissions := c.buildPreActivationPermissions(c.engineBinding, &WorkflowData{
+		_, permissions := c.buildPreActivationPermissions(c.engines, &WorkflowData{
 			DisplayName: "wf",
 			Triggers: TriggerSummary{
 				Commands: commands.Config{
@@ -133,7 +134,8 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 			},
 		}
 
-		steps, permissions := c.buildPreActivationPermissions(c.engineBinding, data, "./actions/setup")
+		setup, permissions := c.buildPreActivationPermissions(c.engines, data, "./actions/setup")
+		steps := setup.steps
 		stepsStr := strings.Join(steps, "\n")
 
 		require.NotEmpty(t, steps)
@@ -197,8 +199,8 @@ func TestInteractionTriggerMembership(t *testing.T) {
 	} {
 		t.Run(tc.on, func(t *testing.T) {
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}}
-			assert.Equal(t, tc.prompt, c.hasCommentRelatedTriggers(data))
-			condition := c.applyPreActivationIfConditionGuards(data, true, "")
+			assert.Equal(t, tc.prompt, c.standaloneSteps().hasCommentRelatedTriggers(data))
+			condition := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, "")
 			assert.Equal(t, tc.guard, strings.Contains(condition, "author_association"))
 			assert.Equal(t, tc.trial, hasIssueTrigger(tc.on))
 		})
@@ -232,7 +234,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, baseIf)
 
 		assert.Contains(t, result, "github.event.label == null")
 		assert.Contains(t, result, "github.event.label.name == 'bug'")
@@ -249,7 +251,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
+		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, true, baseIf)
 
 		assert.NotContains(t, result, "author_association")
 		assert.Equal(t, baseIf, result)
@@ -267,7 +269,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 			},
 		}
 
-		result := c.applyPreActivationIfConditionGuards(data, false, "")
+		result := c.standaloneSteps().applyPreActivationIfConditionGuards(data, false, "")
 
 		assert.Contains(t, result, "github.event_name")
 		assert.Contains(t, result, "github.event.comment.author_association")
@@ -298,7 +300,7 @@ func TestBuildPreActivationJob(t *testing.T) {
 		},
 	}
 
-	job, err := c.buildPreActivationJob(c.engineBinding, data, true)
+	job, err := c.buildPreActivationJob(c.engines, data, true)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 

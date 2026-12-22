@@ -137,7 +137,7 @@ func resolveWorkflowConnector(service *connectors.Service, selection connectors.
 	return config, nil
 }
 
-func (c *Compiler) resolveWorkflowConnectors(frontmatter map[string]any) (map[string]*WorkflowConnector, error) {
+func (c *resolver) resolveWorkflowConnectors(frontmatter map[string]any) (map[string]*WorkflowConnector, error) {
 	registrations, hasRegistrations := frontmatter["connectors"].(map[string]any)
 	if !hasRegistrations {
 		return nil, nil

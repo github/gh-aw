@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -155,9 +156,9 @@ func TestGeneratedAppTokenPostJobRevocation(t *testing.T) {
 		name  string
 		steps []string
 	}{
-		{"runtime", compiler.buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
-		{"activation", compiler.buildActivationAppTokenMintStep(app, permissions)},
-		{"daily-aic", compiler.buildDailyAICAppTokenMintStep(app)},
+		{"runtime", compiler.standaloneSteps().buildGitHubAppTokenMintStepWithMeta(app, permissions, "", "", "Runtime token", "runtime-token")},
+		{"activation", compiler.standaloneSteps().buildActivationAppTokenMintStep(app, permissions)},
+		{"daily-aic", compiler.standaloneSteps().buildDailyAICAppTokenMintStep(app)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := strings.Join(tc.steps, "")
@@ -276,7 +277,7 @@ safe-outputs:
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	// Both credentials use secrets.* context, so the ignore-if-missing guard must
 	// check step-local env aliases instead of emitting secrets.* directly in if:.
 	assert.NotContains(t, stepsStr, "if: ${{ secrets.")
@@ -300,8 +301,8 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ secrets.GH_AW_APP_ID }}"},
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ secrets.GH_AW_APP_PRIVATE_KEY }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ secrets.GH_AW_APP_ID }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ secrets.GH_AW_APP_PRIVATE_KEY }}"},
 				},
 			},
 		},
@@ -312,7 +313,7 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ vars.APP_CLIENT_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ secrets.APP_PRIVATE_KEY }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ secrets.APP_PRIVATE_KEY }}"},
 				},
 			},
 		},
@@ -347,8 +348,8 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && env.GH_AW_IGNORE_IF_MISSING_PRIVATE_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ jobs.build.outputs['app-id'] }}"},
-					{Name: ignoreIfMissingPrivateKeyEnvVar, Value: "${{ jobs.build.outputs['private-key'] }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ jobs.build.outputs['app-id'] }}"},
+					{Name: apptoken.MissingPrivateKeyEnvVar, Value: "${{ jobs.build.outputs['private-key'] }}"},
 				},
 			},
 		},
@@ -359,7 +360,7 @@ func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 			expected: ignoreIfMissingGuard{
 				Condition: "${{ env.GH_AW_IGNORE_IF_MISSING_APP_ID != '' && vars.APP_KEY != '' }}",
 				EnvAssignments: []stepEnvAssignment{
-					{Name: ignoreIfMissingAppIDEnvVar, Value: "${{ vars.APP_ID || secrets.FALLBACK_ID }}"},
+					{Name: apptoken.MissingAppIDEnvVar, Value: "${{ vars.APP_ID || secrets.FALLBACK_ID }}"},
 				},
 			},
 		},
@@ -450,7 +451,7 @@ Test workflow with discussions permission.
 	require.NotNil(t, job, "Job should not be nil")
 
 	// Convert steps to string for easier assertion
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// permission-discussions must be present because when any permission-* input is set,
 	// actions/create-github-app-token scopes the token to only those permissions.
@@ -497,7 +498,7 @@ Test workflow with update-project permissions.
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "permission-organization-projects: write", "GitHub App token should include organization projects write permission")
 	assert.Contains(t, stepsStr, "permission-issues: write", "GitHub App token should include issues write permission for issue-backed project items and built-in report_incomplete issue creation")
@@ -541,7 +542,7 @@ Test workflow with create-project item_url permissions.
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "permission-organization-projects: write", "GitHub App token should include organization projects write permission")
 	assert.Contains(t, stepsStr, "permission-issues: write", "GitHub App token should include issues write permission for issue-backed project items and built-in report_incomplete issue creation")
@@ -596,7 +597,7 @@ Test workflow
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// The workflow declares `issues: read` but the handlers require `issues: write`.
 	// The App token permissions MUST come from handler-computed scope, NOT the
@@ -650,7 +651,7 @@ Test workflow
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "permission-issues: write",
 		"App token must keep issues:write for issue label operations")
@@ -696,7 +697,7 @@ Test workflow
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, stepsStr, "permission-issues: write")
 	assert.NotContains(t, stepsStr, "permission-pull-requests: write")
 	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
@@ -730,7 +731,7 @@ func TestSafeOutputsAppTokenRemoveLabelsIssuesOptOut(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, stepsStr, "id: remove-labels-app-token")
 	assert.NotContains(t, stepsStr, "permission-issues: write")
 	assert.Contains(t, stepsStr, "permission-pull-requests: write")
@@ -784,7 +785,7 @@ Test workflow
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	assert.Contains(t, stepsStr, "permission-issues: write",
 		"App token must preserve issues:write required by add-comment/add-labels when update-project is present")
@@ -818,7 +819,7 @@ func TestSafeOutputsAppTokenPermissionsOverride(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// The override must add permission-members: read to the minted token.
 	assert.Contains(t, stepsStr, "permission-members: read",
@@ -851,7 +852,7 @@ func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
 		require.NoError(t, err, "Failed to build safe_outputs job")
 		require.NotNil(t, job, "Job should not be nil")
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 
 		assert.Contains(t, stepsStr, "id: create-check-run-app-token",
 			"Per-handler app token step must be present")
@@ -883,7 +884,7 @@ func TestSafeOutputsCreateCheckRunAppTokenMinimalPermissions(t *testing.T) {
 		require.NoError(t, err, "Failed to build safe_outputs job")
 		require.NotNil(t, job, "Job should not be nil")
 
-		stepsStr := strings.Join(job.Steps, "")
+		stepsStr := strings.Join(job.stepFragments(), "")
 
 		assert.Contains(t, stepsStr, "id: create-check-run-app-token",
 			"Per-handler app token step must be present")
@@ -924,7 +925,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddComment(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Per-handler token step must be present with the correct step ID
 	assert.Contains(t, stepsStr, "id: add-comment-app-token",
@@ -972,7 +973,7 @@ func TestSafeOutputsPerHandlerGitHubAppDispatchWorkflow(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Per-handler token step must be present with the correct step ID
 	assert.Contains(t, stepsStr, "id: dispatch-workflow-app-token",
@@ -1021,7 +1022,7 @@ func TestSafeOutputsPerHandlerGitHubAppMultipleHandlers(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Both per-handler token steps must be present
 	assert.Contains(t, stepsStr, "id: add-comment-app-token",
@@ -1099,7 +1100,7 @@ func TestSafeOutputsPerHandlerGitHubAppCloseHandlers(t *testing.T) {
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, "agent", "test.md")
 	require.NoError(t, err)
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, stepsStr, "id: close-issue-app-token")
 	assert.Contains(t, stepsStr, "steps.close-issue-app-token.outputs.token")
 	assert.Contains(t, stepsStr, "id: close-discussion-app-token")
@@ -1163,7 +1164,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabels(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Per-handler token step must be present with the correct step ID
 	assert.Contains(t, stepsStr, "id: add-labels-app-token",
@@ -1214,7 +1215,7 @@ func TestSafeOutputsPerHandlerGitHubAppAddLabelsIssuesOnly(t *testing.T) {
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Per-handler token step must be present
 	assert.Contains(t, stepsStr, "id: add-labels-app-token",
@@ -1279,7 +1280,7 @@ Test workflow
 	require.NoError(t, err, "Failed to build safe_outputs job")
 	require.NotNil(t, job, "Job should not be nil")
 
-	stepsStr := strings.Join(job.Steps, "")
+	stepsStr := strings.Join(job.stepFragments(), "")
 
 	// Per-handler token step must be emitted
 	assert.Contains(t, stepsStr, "id: add-labels-app-token",

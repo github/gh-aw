@@ -265,6 +265,12 @@ records to `Manifest.Header` instead of attaching the catalog to the manifest.
 
 #### Action pinning and lint
 
+For a generated step, use `c.getCachedActionPin("actions/checkout")` with
+the action's repository name. It uses the current build's cache and policy
+without a workflow or engine run. Pass the lookup to helpers that only need
+a reference. Leave repository redirects to final rendering and explicit
+author versions and SHA comments to source pinning.
+
 Use the parsed source and the current build's pin evidence for lint. The lock
 manifest records each distinct failure once, so it cannot tell whether an author
 and the compiler both chose the same unresolved reference. Lint must still check
@@ -295,23 +301,10 @@ See [Code Organization Patterns](scratchpad/code-organization.md) for details.
 
 #### Validation Patterns
 
-The agent places validation logic appropriately:
-
-**Centralized validation** (`pkg/workflow/validation.go`):
-
-- Cross-cutting concerns
-- Core workflow integrity
-- GitHub Actions compatibility
-
-**Domain-specific validation** (dedicated files):
-
-- `strict_mode_validation.go` - Security enforcement
-- `pip_validation.go` - Python packages
-- `npm_validation.go` - NPM packages
-- `docker_validation.go` - Docker images
-- `expression_safety.go` - Expression security
-
-See [Validation Architecture](scratchpad/validation-architecture.md) for the complete decision tree.
+Keep checks with the feature or domain that owns the rule. For example,
+check expression safety in [conditions](pkg/workflow/conditions/expression_safety_validation.go)
+and validate generated GitHub Actions YAML in [schema_validation.go](pkg/workflow/schema_validation.go).
+See the [validation index](pkg/workflow/validation.go) for other domains.
 
 #### File Path Security
 
@@ -437,6 +430,9 @@ drift checks. Cold Go compilation and final validation can take longer than the
 warm inner loop.
 
 ## 🏗️ Project Structure
+
+Changing the compiler? Start with [where compiler behavior belongs](DEVGUIDE.md#1-where-compiler-behavior-belongs)
+for examples of building steps, resolving settings, reporting warnings and choosing helper inputs.
 
 This structure is useful context when writing your agentic plan, so the core team's agent can navigate the codebase effectively:
 
@@ -803,7 +799,7 @@ The A and N-R shards' longest package durations were 153.56 and 166.35 seconds.
 
 `.github/ci/go-unit-slow-tests.json` records the 20 tests taking at least
 10 seconds in either run, their packages, maxima, and four slow shards.
-The `test` job retains 12 alphabetical fast shards and excludes exactly those
+The `test` job uses 13 alphabetical fast shards and excludes exactly those
 top-level names with `-skip`. `test-slow` runs those names with anchored `-run`
 patterns and five-minute package timeouts. Shared steps preserve coverage and
 failure artifacts under unique shard names. New tests default to fast; refresh

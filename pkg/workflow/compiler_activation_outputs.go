@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/goccy/go-yaml"
 )
 
@@ -53,7 +54,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		ctx.steps = append(ctx.steps, "      - name: Remove trigger label\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.RemoveTriggerLabelStepID))
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		ctx.steps = append(ctx.steps, "        env:\n")
 		labelNamesJSON, err := json.Marshal(data.Triggers.Commands.Label.Names)
 		if err != nil {
@@ -72,7 +73,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 		compilerActivationJobLog.Print("Adding get-trigger-label step for label-command workflow")
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 		if data.Triggers.Commands.Slash.Enabled() {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
@@ -93,7 +94,7 @@ func (c *compilation) addActivationCommandAndLabelOutputs(ctx *activationJobBuil
 
 // configureActivationNeedsAndCondition computes and sets activation dependencies and final job condition.
 // This helper mutates the context but only derives values from workflow data and has no error paths.
-func (c *compilerInputs) configureActivationNeedsAndCondition(ctx *activationJobBuildContext) {
+func (c *compilation) configureActivationNeedsAndCondition(ctx *activationJobBuildContext) {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
@@ -162,7 +163,7 @@ const activationContentSlot = "activation-content"
 func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding activation artifact upload step")
 	engineID := resolveActivationEngineID(ctx.data)
-	skillInventoryEnabled := hasSkillInventory(ctx.data, c.effectiveUseSamples(ctx.data))
+	skillInventoryEnabled := hasSkillInventory(ctx.data, c.settings.effectiveUseSamples(ctx.data))
 	if skillInventoryEnabled {
 		c.addActivationSkillInventoryStep(ctx, engineID)
 	}
@@ -170,7 +171,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	activationArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.ActivationArtifactName.String()
 	ambient := generateStageAmbientFoldersStep(ctx.data)
 	if len(ambient) > 0 {
-		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
 		ctx.steps = append(ctx.steps, ambient...)
 	}
 	ctx.steps = append(ctx.steps,
@@ -180,7 +181,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 		"          cp -a \"${RUNNER_TEMP}/gh-aw/aw-prompts/.\" /tmp/gh-aw/aw-prompts/\n",
 	)
 	if len(ambient) == 0 {
-		ctx.contentSlot = jobStepSlot{name: activationContentSlot, before: len(ctx.steps)}
+		ctx.contentSlot = jobsteps.Slot{Name: activationContentSlot, Before: len(ctx.steps)}
 	}
 	ctx.steps = append(ctx.steps, "      - name: "+constants.ActivationUploadArtifactStepName+"\n")
 	ctx.steps = append(ctx.steps, "        if: success() || failure()\n")
@@ -203,7 +204,7 @@ func (c *compilation) addActivationArtifactUploadStep(ctx *activationJobBuildCon
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-template.txt\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-import-tree.json\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-literal-values.json\n")
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.settings.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/system-prompt-handoff\n")
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
@@ -236,7 +237,7 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: (success() || failure()) && steps.setup.outcome == 'success'\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
@@ -246,7 +247,7 @@ func (c *compilation) addActivationSkillInventoryStep(ctx *activationJobBuildCon
 			break
 		}
 	}
-	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.effectiveUseSamples(ctx.data)) {
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data, c.settings.effectiveUseSamples(ctx.data)) {
 		ctx.steps = append(ctx.steps,
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),
 			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"),
@@ -276,13 +277,13 @@ func (c *compilation) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	step := workQueueStep{
 		Name:  "Snapshot work queue state",
 		ID:    "work_queue_snapshot",
-		Uses:  c.getCachedActionPin("actions/github-script", ctx.data),
+		Uses:  c.getCachedActionPin("actions/github-script"),
 		Token: token,
 		Env:   c.workQueuePolicyEnvironment(ctx.data),
 		Step:  "snapshot",
 	}
 	if workQueueRequiresAssignment(ctx.data) {
-		step.Env = append(step.Env, workQueueStagedEnv(c.trialMode, ctx.data)...)
+		step.Env = append(step.Env, workQueueStagedEnv(c.settings.trialMode, ctx.data)...)
 	}
 	ctx.steps = append(ctx.steps, step.lines()...)
 	if broker {
@@ -328,7 +329,7 @@ func workQueueRequiresAssignment(data *WorkflowData) bool {
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
-func (c *compilerInputs) addActivationInfoArtifactUploadStep(ctx *activationJobBuildContext) {
+func (c *compilation) addActivationInfoArtifactUploadStep(ctx *activationJobBuildContext) {
 	compilerActivationJobLog.Print("Adding info artifact upload step")
 	infoArtifactName := artifactPrefixExprForActivationJob(ctx.data) + constants.InfoArtifactName.String()
 	ctx.steps = append(ctx.steps,
@@ -344,7 +345,7 @@ func (c *compilerInputs) addActivationInfoArtifactUploadStep(ctx *activationJobB
 
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
-func (c *compilerInputs) buildActivationEnvironment(ctx *activationJobBuildContext) string {
+func (c *compilation) buildActivationEnvironment(ctx *activationJobBuildContext) string {
 	if ctx.data.Triggers.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
 		manualApproval := stringutil.StripANSI(ctx.data.Triggers.RunGating.ManualApproval)
@@ -357,7 +358,7 @@ func (c *compilerInputs) buildActivationEnvironment(ctx *activationJobBuildConte
 				}
 			}
 		}
-		return "environment: " + manualApproval
+		return "environment: " + authorYAMLString(manualApproval)
 	}
 	return c.indentYAMLLines(ctx.data.Environment, "    ")
 }

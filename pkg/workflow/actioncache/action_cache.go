@@ -59,8 +59,7 @@ type ActionCache struct {
 }
 
 // FreezePinView snapshots implicit pin and advisory lookups for a batch.
-// Exact lookups and persistence stay live. Parallel batch setup will opt in;
-// sequential compilation does not freeze its view.
+// Authored exact lookups and persistence stay live.
 func (c *ActionCache) FreezePinView() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -426,6 +425,14 @@ func (c *ActionCache) DeleteByKey(key string) {
 // Get retrieves a cached entry if it exists
 func (c *ActionCache) Get(repo, version string) (string, bool) {
 	return c.GetByCacheKey(actionpins.FormatCacheKey(repo, version))
+}
+
+// GeneratedSHA reads the selected version from the same view as FindNewestEntryForRepo.
+func (c *ActionCache) GeneratedSHA(repo, version string) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	entry, ok := c.pinEntriesLocked()[actionpins.FormatCacheKey(repo, version)]
+	return entry.SHA, ok
 }
 
 // GetEntry returns the live pin and metadata for a cache key.

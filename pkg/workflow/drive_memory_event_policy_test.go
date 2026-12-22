@@ -65,14 +65,18 @@ func TestCompiledDriveMemoryPersistenceModes(t *testing.T) {
 						jobs := compiled["jobs"].(map[string]any)
 						agent := extractJobSection(content, "agent")
 						if dryRun || restoreOnly {
+							assert.Contains(t, agent, "drives: read")
 							assert.Contains(t, agent, "write: false")
 							assert.NotContains(t, content, "actions/gh-drives-preview/commit@")
 							assert.NotContains(t, jobs, updateDriveMemoryJobName)
 						} else if detection == "false" {
+							assert.Contains(t, agent, "drives: write")
 							assert.Contains(t, agent, "write: true")
 							assert.Contains(t, agent, "actions/gh-drives-preview/commit@")
 							assert.NotContains(t, jobs, updateDriveMemoryJobName)
 						} else {
+							assert.Contains(t, agent, "drives: read")
+							assert.Contains(t, extractJobSection(content, updateDriveMemoryJobName), "drives: write")
 							assert.Contains(t, agent, "write: false")
 							assert.NotContains(t, agent, "actions/gh-drives-preview/commit@")
 							publisher := jobs[updateDriveMemoryJobName].(map[string]any)
@@ -118,6 +122,6 @@ Read the saved drive state and persist this admitted run's notes.
 	require.NoError(t, err)
 	var compiled map[string]any
 	require.NoError(t, yaml.Unmarshal(content, &compiled))
-	require.NoError(t, compiler.validateGitHubActionsSchemaFromParsed(compiled))
+	require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchemaFromParsed(compiled))
 	return compiled, string(content)
 }

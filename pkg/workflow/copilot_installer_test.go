@@ -117,7 +117,7 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 		Engine:      &EngineConfig{},
 	}
 
-	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"}).actions()
 
 	// EngineConfig.Version must remain empty — no normalization mutation.
 	if workflowData.Engine.Version != "" {
@@ -162,7 +162,7 @@ func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *tes
 		}),
 	}
 
-	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"}).actions()
 
 	var installStep string
 	for _, step := range steps {
@@ -197,7 +197,7 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 		}),
 	}
 
-	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"}).actions()
 
 	var installStep string
 	for _, step := range steps {
@@ -282,7 +282,7 @@ func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
 		},
 	}
 
-	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"})
+	steps := engine.getInstallationSteps(NewMainEngineRun(workflowData), actionPinServices{compiledVersion: "v0.99.0"}).actions()
 
 	var installStep string
 	for _, step := range steps {

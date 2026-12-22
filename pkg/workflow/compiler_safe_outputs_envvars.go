@@ -16,7 +16,7 @@ var consolidatedSafeOutputsEnvvarsLog = logger.New("workflow:compiler_safe_outpu
 
 // buildJobLevelSafeOutputEnvVars builds environment variables that should be set at the job level
 // for the consolidated safe_outputs job. These are variables that are common to all safe output steps.
-func (c *compilerInputs) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
+func (c *compilation) buildJobLevelSafeOutputEnvVars(data *WorkflowData, markdownPath string) map[string]string {
 	envVars := c.addIssueLabelEnv(make(map[string]string))
 	addObjectPackLimitEnv(envVars)
 	addJobLevelWorkQueueEnvVars(envVars, data)
@@ -65,7 +65,7 @@ func addJobLevelWorkQueueEnvVars(envVars map[string]string, data *WorkflowData) 
 	}
 }
 
-func (c *compilerInputs) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, markdownPath string) {
+func (c *compilation) addJobLevelWorkflowMetadata(envVars map[string]string, data *WorkflowData, markdownPath string) {
 	// Set GH_AW_WORKFLOW_ID to the workflow ID (filename without extension)
 	// This is used for branch naming in create_pull_request and other operations
 	workflowID := GetWorkflowIDFromPath(markdownPath)
@@ -155,13 +155,13 @@ func addJobLevelCommandMetadata(envVars map[string]string, data *WorkflowData) {
 	}
 }
 
-func (c *compilerInputs) addJobLevelSafeOutputConfig(envVars map[string]string, data *WorkflowData) {
+func (c *compilation) addJobLevelSafeOutputConfig(envVars map[string]string, data *WorkflowData) {
 	if addCommentHasKnownIssueTarget(data) {
 		envVars["GH_AW_ISSUE_ONLY"] = `"true"`
 	}
 	// Add safe output job environment variables (staged/target repo)
 	if data.SafeOutputs != nil {
-		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
+		if value := resolveSafeOutputsStagedValue(c.settings.trialMode, data.SafeOutputs.Staged); value != nil {
 			if conditions.IsExpression(*value) {
 				envVars["GH_AW_SAFE_OUTPUTS_STAGED"] = *value
 			} else {
@@ -172,8 +172,8 @@ func (c *compilerInputs) addJobLevelSafeOutputConfig(envVars map[string]string, 
 
 	// Set GH_AW_TARGET_REPO_SLUG - prefer trial target repo (applies to all steps)
 	// Note: Individual steps with target-repo config will override this in their step-level env
-	if c.trialMode && c.trialLogicalRepoSlug != "" {
-		envVars["GH_AW_TARGET_REPO_SLUG"] = fmt.Sprintf("%q", c.trialLogicalRepoSlug)
+	if c.settings.trialMode && c.settings.trialLogicalRepoSlug != "" {
+		envVars["GH_AW_TARGET_REPO_SLUG"] = fmt.Sprintf("%q", c.settings.trialLogicalRepoSlug)
 	}
 
 	// Add messages config if present (applies to all steps)

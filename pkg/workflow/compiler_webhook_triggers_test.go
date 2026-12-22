@@ -191,7 +191,7 @@ func TestWebhookMinimumRoles(t *testing.T) {
 					assert.NotContains(t, preActivation, "check_membership.cjs")
 					assert.Contains(t, preActivation, "needs.gateway_provenance.outputs.verified == 'true'")
 					assert.Contains(t, extractJobSection(output, "gateway_provenance"), "check_gateway_provenance.cjs")
-					assert.True(t, compiler.needsRoleCheck(data))
+					assert.True(t, compiler.standaloneSteps().needsRoleCheck(data))
 				})
 			}
 		}
@@ -316,7 +316,7 @@ func TestWebhookExperimentalNotices(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			var output bytes.Buffer
-			compiler.emitExperimentalFeatureWarningsTo(data, &output)
+			compiler.standaloneSteps().emitExperimentalFeatureWarningsTo(data, &output)
 			expected := len(events)
 			if len(events) > 0 {
 				expected++

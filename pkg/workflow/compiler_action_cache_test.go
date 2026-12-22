@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
 )
@@ -114,22 +115,60 @@ func TestActionCacheFrozenGeneratedPin(t *testing.T) {
 	for _, version := range []string{"v999.0.0", embedded.Version} {
 		cache := actioncache.NewActionCache("")
 		compiler := newJobBuilderCompiler()
-		compiler.actionCache = cache
-		compiler.actionResolver = actioncache.NewActionResolver(cache)
+		compiler.settings.actionCache = cache
+		compiler.settings.actionResolver = actioncache.NewActionResolver(cache)
 		oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
 		cache.Set(repo, version, oldSHA)
 		cache.FreezePinView()
 		cache.Set(repo, version, newSHA)
-		pin := compiler.getCachedActionPin(repo, &WorkflowData{})
+		pin := compiler.getCachedActionPin(repo)
 		if actioncache.ExtractSHAFromPinnedRef(pin) != oldSHA {
 			t.Errorf("generated pin for %s used live SHA: %s", version, pin)
 		}
-		if _, used := compiler.actionResolver.GetUsedCacheKeys()[formatActionCacheKey(repo, version)]; !used {
+		if _, used := compiler.settings.actionResolver.GetUsedCacheKeys()[formatActionCacheKey(repo, version)]; !used {
 			t.Errorf("generated pin not recorded for %s", version)
 		}
-		if sha, err := compiler.actionResolver.ResolveSHA(t.Context(), repo, version); err != nil || sha != newSHA {
+		if sha, err := compiler.settings.actionResolver.ResolveSHA(t.Context(), repo, version); err != nil || sha != newSHA {
 			t.Errorf("explicit pin for %s: %s, %v", version, sha, err)
 		}
+	}
+}
+
+func TestGeneratedActionPinUsesNoLiveLookup(t *testing.T) {
+	const repo = "actions/gh-drives-preview/checkout"
+	branch, ok := getLatestActionPinByRepo(repo)
+	if !ok {
+		t.Fatal("expected a bundled branch pin")
+	}
+	compiler := newJobBuilderCompiler()
+	compiler.settings.actionCache = actioncache.NewActionCache("")
+	compiler.settings.actionResolver = actioncache.NewActionResolver(compiler.settings.actionCache)
+	compiler.settings.actionResolver.SetLookupForTesting(func(context.Context, string, string) (string, error) {
+		t.Error("generated pin was looked up on GitHub")
+		return strings.Repeat("c", 40), nil
+	})
+	if got, want := compiler.getActionPin(repo), formatActionReference(repo, branch.SHA, branch.Version); got != want {
+		t.Errorf("empty cache: got %s, want %s", got, want)
+	}
+	cached := strings.Repeat("a", 40)
+	compiler.settings.actionCache.Set(repo, branch.Version, cached)
+	if got, want := compiler.getActionPin(repo), formatActionReference(repo, cached, branch.Version); got != want {
+		t.Errorf("cached branch: got %s, want %s", got, want)
+	}
+}
+
+func TestGeneratedActionPinKeepsBundledVersionLabel(t *testing.T) {
+	const repo = "actions/setup-node"
+	pins := actionpins.GetActionPinsByRepo(repo)
+	if len(pins) < 2 {
+		t.Skip("needs two bundled versions")
+	}
+	compiler := newJobBuilderCompiler()
+	compiler.settings.actionCache = actioncache.NewActionCache("")
+	compiler.settings.actionResolver = actioncache.NewActionResolver(compiler.settings.actionCache)
+	compiler.settings.actionCache.Set(repo, pins[0].Version, pins[1].SHA)
+	if got, want := compiler.getActionPin(repo), formatActionReference(repo, pins[1].SHA, pins[0].Version); got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 

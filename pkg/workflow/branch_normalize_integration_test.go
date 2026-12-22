@@ -36,12 +36,12 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 	}
 
 	// Check that the job has steps
-	if len(job.Steps) == 0 {
+	if len(job.stepFragments()) == 0 {
 		t.Fatal("Expected job to have steps")
 	}
 
 	// Convert steps to string
-	stepsContent := strings.Join(job.Steps, "\n")
+	stepsContent := strings.Join(job.stepFragments(), "\n")
 
 	// Verify that the separate normalization step is NOT present
 	if strings.Contains(stepsContent, "Normalize GH_AW_ASSETS_BRANCH") {
@@ -72,12 +72,12 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 	}
 
 	// Check that the job has steps
-	if len(job.Steps) == 0 {
+	if len(job.stepFragments()) == 0 {
 		t.Fatal("Expected job to have steps")
 	}
 
 	// Convert steps to string
-	stepsContent := strings.Join(job.Steps, "\n")
+	stepsContent := strings.Join(job.stepFragments(), "\n")
 
 	// Verify that the normalization step is NOT present
 	if strings.Contains(stepsContent, "Normalize GH_AW_ASSETS_BRANCH") {

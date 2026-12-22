@@ -27,7 +27,7 @@ func TestBundledDetectionPartialEngineOverrides(t *testing.T) {
 			require.Equal(t, "detection", detector.EngineConfig().Env["SHARED"])
 			require.Equal(t, "main", data.Engine.Env["SHARED"])
 			lock := compileWorkflowAndReadLock(t, source)
-			require.Contains(t, extractJobSection(lock, "detection"), "GH_AW_LLM_PROVIDER: github")
+			require.Contains(t, extractJobSection(lock, "detection"), `GH_AW_LLM_PROVIDER: "github"`)
 		}
 	}
 }
@@ -53,11 +53,16 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		if telemetry {
 			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+		compiler := newJobBuilderCompiler()
+		job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
+		require.Equal(t, telemetry, job.setup.telemetryOIDC)
+		require.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		require.NoError(t, compiler.jobManager.AddJob(job))
+		compiler.jobManager.ensureOTLPOIDCJobPermissions()
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
-		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
-		require.NotContains(t, strings.Join(job.Steps, ""), "Install Gemini CLI")
+		require.Contains(t, strings.Join(job.stepFragments(), ""), "custom-scan")
+		require.NotContains(t, strings.Join(job.stepFragments(), ""), "Install Gemini CLI")
 	}
 }
 
@@ -66,15 +71,15 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	def := &EngineDefinition{ID: "setup-test", Behaviors: &EngineBehaviorDefinition{Execution: &EngineExecutionDefinition{CommandName: "python3"}}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	compiler.engineCatalog.Register(def)
-	require.NoError(t, compiler.engineRegistry.Register(engine))
+	compiler.engines.engineCatalog.Register(def)
+	require.NoError(t, compiler.engines.engineRegistry.Register(engine))
 	data := &WorkflowData{Engine: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
 		EnginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
 	job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
-	content := strings.Join(job.Steps, "")
+	content := strings.Join(job.stepFragments(), "")
 	require.Contains(t, content, "custom-scan")
 	for _, forbidden := range []string{"Engine prerequisite", "SETUP_SECRET", "Install AWF binary", "Prepare Codex config", "stage_threat_detection_runtime.cjs"} {
 		require.NotContains(t, content, forbidden)
@@ -84,7 +89,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 func TestBundledDetectionGeminiPreservesUpstreamTarget(t *testing.T) {
 	source := "---\non: push\nengine:\n  id: gemini\n  env:\n    GEMINI_API_BASE_URL: https://gemini-upstream.example.com\nsafe-outputs:\n  noop:\n---\nInspect.\n"
 	detection := extractJobSection(compileWorkflowAndReadLock(t, source), "detection")
-	require.Contains(t, detection, "GH_AW_GEMINI_PROXY_URL: http://api-proxy:10003")
+	require.Contains(t, detection, `GH_AW_GEMINI_PROXY_URL: "http://api-proxy:10003"`)
 	require.Contains(t, detection, "gemini-upstream.example.com")
 	require.Contains(t, detection, "--exclude-env GEMINI_API_KEY")
 }

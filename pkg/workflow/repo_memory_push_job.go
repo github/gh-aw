@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -24,38 +26,61 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 
 	repoMemoryLog.Printf("Building push_repo_memory job for %d memories (threatDetectionEnabled=%v)", len(data.EffectiveTools().Memory.Repo.Memories), threatDetectionEnabled)
 
-	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	steps := c.buildPushRepoMemorySetupAndCheckoutSteps(data, setupActionRef)
+	setup := c.prepareStateCheckout(data, pushRepoMemoryJobName)
 	_, hasConsolidatedSafeOutputsJob := jobs.GetJob(string(constants.SafeOutputsJobName))
-	steps = append(steps, c.buildPushRepoMemoryDownloadSteps(data, hasConsolidatedSafeOutputsJob)...)
 	hasEvals := data.Evals.HasEvals()
-	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
-
-	permissions := tokenperms.NewContentsRead()
-	environment := ""
-	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
-		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
-			environment = c.indentYAMLLines(data.Environment, "    ")
-		}
-		app := memory.GitHubAppForWrite()
-		if app != nil {
-			steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName)...)
-		}
-		if app == nil || app.IgnoreIfMissing {
-			permissions = tokenperms.NewContentsWrite()
-		}
-		steps = append(steps, c.buildSinglePushRepoMemoryStep(data, memory, setupActionRef != "", hasConsolidatedSafeOutputsJob))
-	}
-	if c.GetActionMode().IsDev() {
-		steps = append(steps, c.generateRestoreActionsSetupStep())
-	}
-
-	jobCondition, jobNeeds := c.buildPushRepoMemoryJobCondition(threatDetectionEnabled, data.SafeOutputs)
+	jobCondition, jobNeeds := buildPushRepoMemoryJobCondition(threatDetectionEnabled, data.SafeOutputs)
 	if hasConsolidatedSafeOutputsJob {
 		jobNeeds = append(jobNeeds, string(constants.SafeOutputsJobName))
 	}
 	if hasEvals {
 		jobNeeds = append(jobNeeds, string(constants.EvalsJobName))
+	}
+
+	upstream := memoryUpstream{condition: jobCondition, needs: jobNeeds, idMap: hasConsolidatedSafeOutputsJob, prefix: artifactPrefixExprForAgentDownstreamJob(data)}
+	refs := c.jobRefs()
+	var ledger dailyAICLedger
+	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
+		ledger = prepareDailyAICLedger(refs, entry, data.WorkflowID, dailyAICLimitPtr(data), usageArtifacts{
+			prefix: artifactPrefixExprForDownstreamJob(data), detection: IsDetectionJobEnabled(data.SafeOutputs), evals: hasEvals,
+		})
+	}
+	placement := stateJobPlacement{runsOn: c.formatFrameworkJobRunsOn(data), environment: c.indentYAMLLines(data.Environment, "    ")}
+	job, tokens := buildPushRepoMemoryJob(refs, data.EffectiveTools().Memory.Repo.Memories, setup, placement, upstream, ledger)
+	c.compileState.wildcardAppTokenSteps.merge(tokens)
+	return job, nil
+}
+
+type stateJobPlacement struct {
+	runsOn, environment string
+}
+
+type memoryUpstream struct {
+	condition, prefix string
+	needs             []string
+	idMap             bool
+}
+
+func buildPushRepoMemoryJob(refs jobActionRefs, stores []RepoMemoryEntry, setup stateJobSetup, placement stateJobPlacement, upstream memoryUpstream, ledger dailyAICLedger) (*Job, appTokenOrigins) {
+	steps := append(setup.steps, buildPushRepoMemoryDownloadSteps(refs.References, stores, upstream.prefix, upstream.idMap)...)
+	steps = append(steps, ledger.steps...)
+	tokens := ledger.tokens
+	permissions := tokenperms.NewContentsRead()
+	environment := ""
+	for _, memory := range stores {
+		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
+			environment = placement.environment
+		}
+		app := memory.GitHubAppForWrite()
+		if app != nil {
+			mint, origins := repoMemoryMint(memory, PermissionWrite, pushRepoMemoryJobName, refs.federatedPin)
+			tokens.merge(origins)
+			steps = append(steps, mint...)
+		}
+		if app == nil || app.IgnoreIfMissing {
+			permissions = tokenperms.NewContentsWrite()
+		}
+		steps = append(steps, buildSinglePushRepoMemoryStep(refs.References, memory, setup.hasRef, upstream.idMap, ledger.writer))
 	}
 
 	// No job-level concurrency group is set here on purpose. GitHub Actions keeps at
@@ -69,51 +94,72 @@ func (c *compilation) assemblePushRepoMemoryJob(jobs *JobManager, data *Workflow
 	return &Job{
 		Name:           pushRepoMemoryJobName,
 		DisplayName:    "",
-		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		RunsOn:         placement.runsOn,
 		Environment:    environment,
-		If:             jobCondition,
+		If:             upstream.condition,
 		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
-		Needs:          jobNeeds,
-		Steps:          steps,
-		Outputs:        buildPushRepoMemoryOutputs(data.EffectiveTools().Memory.Repo.Memories),
-	}, nil
+		Needs:          upstream.needs,
+		steps:          jobsteps.New(setup.finish(refs.References, steps)),
+		setup:          setup.requirements,
+		Outputs:        buildPushRepoMemoryOutputs(stores),
+	}, tokens
 }
 
-// buildPushRepoMemorySetupAndCheckoutSteps builds setup, checkout, and git configuration steps.
-func (c *compilation) buildPushRepoMemorySetupAndCheckoutSteps(data *WorkflowData, setupActionRef string) []string {
-	var steps []string
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
-		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
-		repoMemoryTraceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
-		repoMemoryParentSpanID := setupParentSpanNeedsExpr(constants.ActivationJobName)
-		steps = append(steps, c.generateSetupStepForJob("push_repo_memory", data, setupActionRef, SetupActionDestination, false, repoMemoryTraceID, repoMemoryParentSpanID, "")...)
+type stateJobSetup struct {
+	setupResult
+	hasRef, dev bool
+	slots       []jobsteps.Slot
+}
+
+func (c *compilation) prepareStateSetup(data *WorkflowData, job string) stateJobSetup {
+	ref := c.resolveActionReference("./actions/setup", data)
+	setup := stateJobSetup{hasRef: ref != "", dev: c.settings.GetActionMode().IsDev()}
+	if setup.hasRef || c.settings.GetActionMode().IsScript() {
+		checkout := c.generateCheckoutActionsFolder(data)
+		traceID := fmt.Sprintf("${{ needs.%s.outputs.setup-trace-id }}", constants.ActivationJobName)
+		setup.setupResult = c.generateSetupStepForJob(checkout, job, data, ref, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")
 	}
+	return setup
+}
+
+func (c *compilation) prepareStateCheckout(data *WorkflowData, job string) stateJobSetup {
+	setup := c.prepareStateSetup(data, job)
+	setup.slots = setup.preStepSlots()
+	steps := setup.steps
 	var checkoutStep strings.Builder
 	checkoutStep.WriteString("      - name: Checkout repository\n")
-	fmt.Fprintf(&checkoutStep, "        uses: %s\n", getActionPin("actions/checkout")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&checkoutStep, "        uses: %s\n", c.getActionPin("actions/checkout")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	checkoutStep.WriteString("        with:\n")
 	checkoutStep.WriteString("          persist-credentials: false\n")
 	checkoutStep.WriteString("          sparse-checkout: .\n")
 	steps = append(steps, checkoutStep.String())
-	return append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
+	setup.steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
+	return setup
+}
+
+func (s stateJobSetup) finish(refs actionrefs.References, steps []string) []string {
+	if s.dev {
+		return append(steps, restoreActionsSetupStep(refs.StrictPin("actions/checkout")))
+	}
+	return steps
 }
 
 // buildPushRepoMemoryDownloadSteps builds download-artifact steps for all memory entries.
-func (c *compilerInputs) buildPushRepoMemoryDownloadSteps(data *WorkflowData, hasConsolidatedSafeOutputsJob bool) []string {
-	repoMemoryPrefix := artifactPrefixExprForAgentDownstreamJob(data)
+func buildPushRepoMemoryDownloadSteps(refs actionrefs.References, stores []RepoMemoryEntry, repoMemoryPrefix string, hasConsolidatedSafeOutputsJob bool) []string {
+
 	var steps []string
 	if hasConsolidatedSafeOutputsJob {
 		steps = append(steps,
 			"      - name: Download safe-output temporary ID map\n",
-			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/download-artifact")),
+			fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/download-artifact")),
 			"        continue-on-error: true\n",
 			"        with:\n",
 			fmt.Sprintf("          name: %s%s\n", repoMemoryPrefix, constants.SafeOutputItemsArtifactName),
 			"          path: /tmp/gh-aw/safe-outputs-items\n",
 		)
 	}
-	for _, memory := range data.EffectiveTools().Memory.Repo.Memories {
+	for _, memory := range stores {
 		sanitizedID := SanitizeWorkflowIDForCacheKey(memory.ID)
 		var step strings.Builder
 		if memory.Wiki {
@@ -121,7 +167,7 @@ func (c *compilerInputs) buildPushRepoMemoryDownloadSteps(data *WorkflowData, ha
 		} else {
 			fmt.Fprintf(&step, "      - name: Download repo-memory artifact (%s)\n", memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
-		fmt.Fprintf(&step, "        uses: %s\n", c.getActionPin("actions/download-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(&step, "        uses: %s\n", refs.StrictPin("actions/download-artifact")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		step.WriteString("        continue-on-error: true\n")
 		step.WriteString("        with:\n")
 		fmt.Fprintf(&step, "          name: %srepo-memory-%s\n", repoMemoryPrefix, sanitizedID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -132,7 +178,7 @@ func (c *compilerInputs) buildPushRepoMemoryDownloadSteps(data *WorkflowData, ha
 }
 
 // buildSinglePushRepoMemoryStep builds a single push-repo-memory step for one memory entry.
-func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory RepoMemoryEntry, useRequire, hasConsolidatedSafeOutputsJob bool) string {
+func buildSinglePushRepoMemoryStep(refs actionrefs.References, memory RepoMemoryEntry, useRequire, hasConsolidatedSafeOutputsJob bool, writer string) string {
 	targetRepo := repoMemoryTargetRepo(memory, PermissionWrite)
 	artifactDir := constants.TmpRepoMemoryDir + memory.ID
 	fileGlobFilter := ""
@@ -150,15 +196,15 @@ func (c *compilation) buildSinglePushRepoMemoryStep(data *WorkflowData, memory R
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionWrite); targetCondition != "" {
 		condition = combineGitHubIfExpressions(condition, targetCondition)
 	}
-	fmt.Fprintf(&step, "        if: %s\n", condition)                                             //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "        if: %s\n", condition)                           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "        uses: %s\n", refs.Pin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	step.WriteString("        env:\n")
-	step.WriteString(buildRepoMemoryGitHubEnv(data, hasConsolidatedSafeOutputsJob, memory))
+	step.WriteString(buildRepoMemoryGitHubEnv(hasConsolidatedSafeOutputsJob, memory))
 	fmt.Fprintf(&step, "          ARTIFACT_DIR: %s\n", artifactDir)      //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&step, "          MEMORY_ID: %s\n", memory.ID)           //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&step, "          TARGET_REPO: %s\n", targetRepo)        //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(&step, "          BRANCH_NAME: %s\n", memory.BranchName) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	if ledgerMemory, ok := dailyAICRepoMemoryEntry(data); ok && ledgerMemory.ID == memory.ID {
+	if writer != "" && writer == memory.ID {
 		step.WriteString("          GH_AW_DAILY_AIC_REPO_MEMORY_WRITER: ${{ steps.daily-aic-repo-memory-reset.outcome == 'success' }}\n")
 	}
 	if memory.Wiki || (memory.GitHubAppForWrite() != nil && memory.TargetRepo != "") {
@@ -209,7 +255,7 @@ func appendRepoMemoryLedgerLimitsEnv(step *strings.Builder, ledger *RepoMemoryLe
 	}
 }
 
-func buildRepoMemoryGitHubEnv(data *WorkflowData, hasConsolidatedSafeOutputsJob bool, memory RepoMemoryEntry) string {
+func buildRepoMemoryGitHubEnv(hasConsolidatedSafeOutputsJob bool, memory RepoMemoryEntry) string {
 	token := "${{ github.token }}"
 	if memory.GitHubAppForWrite() != nil {
 		token = repoMemoryAppToken(memory, PermissionWrite)
@@ -228,7 +274,7 @@ func buildRepoMemoryGitHubEnv(data *WorkflowData, hasConsolidatedSafeOutputsJob 
 }
 
 // buildPushRepoMemoryJobCondition computes the job condition and needs list.
-func (c *compilerInputs) buildPushRepoMemoryJobCondition(threatDetectionEnabled bool, safeOutputs *SafeOutputsConfig) (string, []string) {
+func buildPushRepoMemoryJobCondition(threatDetectionEnabled bool, safeOutputs *SafeOutputsConfig) (string, []string) {
 	agentCompleted := BuildNotEquals(
 		BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)),
 		BuildStringLiteral("skipped"),

@@ -100,6 +100,8 @@ func TestCompilePiSystemPromptCompatibility(t *testing.T) {
 		{name: "lazy default native skills", mode: "lazy"},
 		{name: "lazy explicit non-bare", mode: "lazy", bare: "  bare: false\n"},
 		{name: "lazy native skills with custom steps", mode: "lazy", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
+		{name: "lazy agent setup", mode: "lazy", extra: "jobs:\n  agent:\n    setup-steps:\n      - run: echo setup\n", wantError: "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"},
+		{name: "lazy bare agent pre-steps", mode: "lazy", bare: "  bare: true\n", extra: "jobs:\n  agent:\n    pre-steps:\n      - run: echo setup\n", wantError: "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"},
 		{name: "lazy custom steps", mode: "lazy", bare: "  bare: true\n", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
 		{name: "lazy custom sandbox", mode: "lazy", bare: "  bare: true\n", extra: "sandbox:\n  agent:\n    mounts: [/var/cache:/var/cache:ro]\n", wantError: "standard AWF Docker sandbox"},
 		{name: "explicit eager with setup", mode: "eager", extra: "pre-agent-steps:\n  - run: echo setup\n"},
@@ -128,9 +130,9 @@ Say hello.
 				return
 			}
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
-			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: "+tc.mode)
+			assert.True(t, containsEnvValue(lock, "GH_AW_SYSTEM_PROMPT_MODE", tc.mode))
 			if (tc.mode == "lazy" || conditions.IsExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
-				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-native-skills-awf-docker")
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-native-skills-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
 				assert.Contains(t, lock, `:/gh-aw-runtime:ro`)
@@ -141,7 +143,7 @@ Say hello.
 					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")
 				}
 			} else if tc.mode == "lazy" {
-				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-bare-awf-docker")
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: \"pi-bare-awf-docker\"")
 				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 				assert.Contains(t, lock, `/gh-aw/trusted-system-prompt/system-prompt.md`)
 			} else {
@@ -180,7 +182,7 @@ Release: ${{ needs.release.outputs.release_id }}
 Report: ${{ needs.release.outputs.release_id }}
 `)
 	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
-	assert.Contains(t, lock, "GH_AW_SKILL_DIR: .claude/skills\n          GH_AW_SKILL_EXT: /SKILL.md")
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n          GH_AW_SKILL_EXT: \"/SKILL.md\"")
 	assert.Contains(t, lock, `{"directory":".claude/skills","extension":"/SKILL.md"}`)
 	assert.Contains(t, lock, "/tmp/gh-aw/.claude/skills\n")
 	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh\"")

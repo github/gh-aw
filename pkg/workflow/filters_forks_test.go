@@ -184,7 +184,7 @@ func compileTriggerFilterFixture(t *testing.T, source string) map[string]any {
 	require.NoError(t, err)
 	var compiled map[string]any
 	require.NoError(t, yaml.Unmarshal(content, &compiled))
-	require.NoError(t, compiler.validateGitHubActionsSchemaFromParsed(compiled))
+	require.NoError(t, compiler.standaloneSteps().validateGitHubActionsSchemaFromParsed(compiled))
 	return compiled
 }
 

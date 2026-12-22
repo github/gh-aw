@@ -9,7 +9,7 @@ import (
 	"maps"
 )
 
-func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
+func (c *resolver) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
 	if on, ok := frontmatter["on"].(map[string]any); ok {
 		if _, gateway := on["gateway-dispatch"]; gateway {
 			if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {
@@ -96,7 +96,7 @@ func (c *compilation) buildWebhookValidationStep(data *WorkflowData) ([]string, 
 		"      - name: Validate webhook relay\n",
 		"        id: validate-webhook\n",
 		"        if: " + webhookTriggerExpression(data) + "\n",
-		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + c.getCachedActionPin("actions/github-script") + "\n",
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WEBHOOK_SUBSCRIPTIONS", string(subscriptions)),
 		"          GH_AW_WEBHOOK_EVENT_NAME: ${{ github.event_name }}\n",

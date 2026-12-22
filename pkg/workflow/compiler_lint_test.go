@@ -30,7 +30,7 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 			"local":    {Run: `QUERY_COMMAND="pr"`},
 		}},
 	}
-	input := NewCompiler().compilerLintInput(data, nil, "test.md")
+	input := NewCompiler().standaloneSteps().compilerLintInput(data, nil, "test.md")
 	runner, err := workflowlint.Default().Select("unquoted-command-assignment")
 	require.NoError(t, err)
 	diagnostics, err := runner.Run(t.Context(), input)
@@ -1136,7 +1136,7 @@ func TestCompilerLintSafeOutputActionOrigins(t *testing.T) {
 	require.Empty(t, data.SafeOutputs.Actions["custom"].ResolvedRef)
 	require.Equal(t, map[string]struct{}{resolved: {}}, compiler.compilerGeneratedActionRefs(data, nil))
 	require.Len(t, compiler.compilerGeneratedActionRefs(&WorkflowData{}, nil), 2)
-	compiler.actionTag = "v1"
+	compiler.settings.actionTag = "v1"
 	require.Empty(t, compiler.compilerGeneratedActionRefs(data, rendered.SafeOutputs))
 }
 
