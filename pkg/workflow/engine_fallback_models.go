@@ -203,7 +203,7 @@ func validateEngineFallbackModels(data *WorkflowData) error {
 	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
 }
 
-func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
+func (c *resolver) validateEngineFallbackModels(data *WorkflowData) error {
 	return validateEngineFallbackModelsWithPins(data, c.pinServices())
 }
 

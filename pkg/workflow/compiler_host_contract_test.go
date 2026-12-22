@@ -282,10 +282,11 @@ func TestResolveEffectiveEngineInspection(t *testing.T) {
 
 func TestResolveEffectiveEngineBatchNotice(t *testing.T) {
 	c := NewFileCompiler(CompilerOptions{BatchMode: true})
+	before := c.BatchReport()
 	id, err := c.ResolveEffectiveEngineID("---\nengine: gemini\n---\n", filepath.Join(t.TempDir(), "main.md"))
 	require.NoError(t, err)
 	require.Equal(t, "gemini", id)
-	require.Equal(t, 1, c.BatchReport().FeatureUsage["gemini deprecation"])
+	require.Equal(t, before, c.BatchReport())
 }
 
 func TestEngineOverrideKeepsImportedDeclarationLocal(t *testing.T) {

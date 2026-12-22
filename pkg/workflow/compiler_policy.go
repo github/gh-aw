@@ -141,7 +141,7 @@ func (c *buildSettings) dryRunEffects() dryRunEffects {
 	}
 }
 
-func (c *compilerInputs) hostStrictForced() bool {
+func (c *resolver) hostStrictForced() bool {
 	if c == nil {
 		return false
 	}
@@ -152,7 +152,7 @@ func (c *compilerInputs) hostStrictForced() bool {
 	return err == nil && repoConfig != nil && repoConfig.Strict
 }
 
-func (c *compilerInputs) bindStrictMode(authoredStrict bool) bool {
+func (c *resolver) bindStrictMode(authoredStrict bool) bool {
 	return c.hostStrictForced() || authoredStrict
 }
 

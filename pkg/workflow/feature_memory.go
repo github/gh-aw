@@ -110,7 +110,7 @@ func extractMemorySection(tools map[string]any) memory.Section {
 	}
 }
 
-func (c *Compiler) resolveMemory(tools map[string]any, markdownDir string, workflowData *WorkflowData) error {
+func (c *resolver) resolveMemory(tools map[string]any, markdownDir string, workflowData *WorkflowData) error {
 	decoded, err := memory.Decode(extractMemorySection(tools))
 	if err != nil {
 		return wrapMemoryValidationError(err)

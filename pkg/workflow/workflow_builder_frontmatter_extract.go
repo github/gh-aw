@@ -9,7 +9,7 @@ import (
 // Frontmatter extraction helpers for workflow builder.
 
 // extractYAMLSections extracts YAML configuration sections from frontmatter
-func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
+func (c *resolver) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
@@ -114,7 +114,7 @@ func extractConcurrencyJobDiscriminator(frontmatter map[string]any) string {
 // extractConcurrencySection extracts the workflow-level concurrency YAML section,
 // stripping the gh-aw-specific job-discriminator field so it does not appear in
 // the compiled lock file (which must be valid GitHub Actions YAML).
-func (c *Compiler) extractConcurrencySection(frontmatter map[string]any) string {
+func (c *resolver) extractConcurrencySection(frontmatter map[string]any) string {
 	concurrencyRaw, ok := frontmatter["concurrency"]
 	if !ok {
 		return ""

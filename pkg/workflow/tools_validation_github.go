@@ -70,7 +70,7 @@ func hasGitHubLockdownGuardPolicyConflict(github *GitHubToolConfig) bool {
 	return github != nil && github.Lockdown && hasGitHubGuardPolicyFields(github)
 }
 
-func emitGitHubLockdownGuardPolicyWarning(compiler *Compiler, tools *Tools, markdownPath string) {
+func emitGitHubLockdownGuardPolicyWarning(compiler *resolver, tools *Tools, markdownPath string) {
 	if tools == nil || tools.GitHub == nil || !hasGitHubLockdownGuardPolicyConflict(tools.GitHub) {
 		return
 	}
@@ -91,7 +91,7 @@ const githubMinIntegrityNoneBashWarningMessage = `'tools.github.min-integrity' i
 
 // emitMinIntegrityNoneBashWarning emits a warning when min-integrity is none and bash is not explicitly specified.
 // This is called in non-strict mode (strict mode rejects this combination as an error).
-func emitMinIntegrityNoneBashWarning(compiler *Compiler, tools *Tools, markdownPath string) {
+func emitMinIntegrityNoneBashWarning(compiler *resolver, tools *Tools, markdownPath string) {
 	if tools == nil || tools.GitHub == nil {
 		return
 	}

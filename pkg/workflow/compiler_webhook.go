@@ -9,7 +9,7 @@ import (
 	"maps"
 )
 
-func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
+func (c *resolver) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
 	if on, ok := frontmatter["on"].(map[string]any); ok {
 		if _, gateway := on["gateway-dispatch"]; gateway {
 			if err := c.requireWebhookTriggers(data.Triggers.TriggerAccess.Roles); err != nil {

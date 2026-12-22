@@ -50,7 +50,7 @@ func routableSizeAlias(data *EngineRun, model string) string {
 	return mode
 }
 
-func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
+func (c *resolver) applySizeAliasRouting(data *WorkflowData) {
 	run := engineSettings(data)
 	mode := routableSizeAlias(run, data.Model)
 	if mode == "" || isModelRoutingEnabled(run) {

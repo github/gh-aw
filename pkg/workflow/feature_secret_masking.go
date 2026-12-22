@@ -5,7 +5,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 )
 
-func (c *Compiler) resolveSecretMasking(
+func (c *resolver) resolveSecretMasking(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,

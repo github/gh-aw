@@ -624,8 +624,8 @@ func TestModelRoutingValidationFailure_SharedValidatorList(t *testing.T) {
 
 	t.Run("validation error uses full error by default and concise reason with formatter", func(t *testing.T) {
 		data := routedPolicyWorkflowData("claude", "", []string{"gpt-5.6-sol"}, nil, nil)
-		full := modelRoutingValidationFailure(c, data, nil)
-		concise := modelRoutingValidationFailure(c, data, conciseValidationReason)
+		full := modelRoutingValidationFailure(&c.resolver, data, nil)
+		concise := modelRoutingValidationFailure(&c.resolver, data, conciseValidationReason)
 
 		require.Contains(t, full, "Validation failed for field")
 		require.NotContains(t, concise, "Validation failed for field")
@@ -635,8 +635,8 @@ func TestModelRoutingValidationFailure_SharedValidatorList(t *testing.T) {
 
 	t.Run("compile warning fails both default and concise callers identically", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", []string{"gpt-5.6-sol"}, nil, []string{"gpt-5.6-sol", "gpt-5.4-mini"})
-		full := modelRoutingValidationFailure(c, data, nil)
-		concise := modelRoutingValidationFailure(c, data, conciseValidationReason)
+		full := modelRoutingValidationFailure(&c.resolver, data, nil)
+		concise := modelRoutingValidationFailure(&c.resolver, data, conciseValidationReason)
 
 		require.Contains(t, full, "excluded by models.allowed or models.blocked")
 		require.Equal(t, full, concise)
@@ -644,7 +644,7 @@ func TestModelRoutingValidationFailure_SharedValidatorList(t *testing.T) {
 
 	t.Run("eligible workflow passes", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
-		require.Empty(t, modelRoutingValidationFailure(c, data, nil))
-		require.Empty(t, modelRoutingValidationFailure(c, data, conciseValidationReason))
+		require.Empty(t, modelRoutingValidationFailure(&c.resolver, data, nil))
+		require.Empty(t, modelRoutingValidationFailure(&c.resolver, data, conciseValidationReason))
 	})
 }

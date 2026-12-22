@@ -137,7 +137,7 @@ func (c *compilation) connectorAzureBrokerCleanupSteps(data *WorkflowData, phase
 	return slices.Concat(publish, stops, upload)
 }
 
-func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
+func (c *resolver) validateConnectorAzureBoundary(data *WorkflowData) error {
 	readers, writers := map[string]struct{}{}, map[string]struct{}{}
 	var hasReader bool
 	if data.Engine != nil && data.Engine.Auth != nil {
