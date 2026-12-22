@@ -809,7 +809,7 @@ The A and N-R shards' longest package durations were 153.56 and 166.35 seconds.
 
 `.github/ci/go-unit-slow-tests.json` records the 20 tests taking at least
 10 seconds in either run, their packages, maxima, and four slow shards.
-The `test` job retains 12 alphabetical fast shards and excludes exactly those
+The `test` job uses 13 alphabetical fast shards and excludes exactly those
 top-level names with `-skip`. `test-slow` runs those names with anchored `-run`
 patterns and five-minute package timeouts. Shared steps preserve coverage and
 failure artifacts under unique shard names. New tests default to fast; refresh

@@ -119,6 +119,7 @@ posixTest("uses the shell reporting shim with the staged AWF Codex policy", asyn
   opts.launch.awfCodexSandbox = true;
   expect((await runHarness(opts)).error).toBeNull();
   const args = JSON.parse(fs.readFileSync(capture, "utf8"));
+  expect(args.flatMap((arg, index) => (arg === "-c" ? [args[index + 1]] : []))).toEqual(["model=fixture-model", "model_provider=fixture-proxy", "web_search=disabled"]);
   expect(args).toContain("--dangerously-bypass-approvals-and-sandbox");
   expect(args).not.toContain("--sandbox");
   expect(JSON.parse(fs.readFileSync(sink, "utf8")).secret_leak).toBe(false);

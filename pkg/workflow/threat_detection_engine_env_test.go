@@ -438,7 +438,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			if !strings.Contains(installStep, "node-version: '"+tt.version+"'") {
 				t.Errorf("expected Node version %q in Claude installation step:\n%s", tt.version, installStep)
 			}
-			step := strings.Join(generateNodeJsSetupStepForWorkflow(tt.data), "\n")
+			step := strings.Join(generateNodeJsSetupStepForWorkflowWithPins(tt.data, actionPinServices{}), "\n")
 			if !strings.Contains(step, tt.expectedUses) {
 				t.Errorf("expected %q in step:\n%s", tt.expectedUses, step)
 			}

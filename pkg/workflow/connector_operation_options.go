@@ -69,10 +69,38 @@ func parseConnectorOperationOptions(value any) (ConnectorOperationOptions, error
 			}
 			options.Samples = safeoutputs.ParseSamples(samples)
 		default:
-			return options, fmt.Errorf("unknown connector operation option %q; allowed options are max, staged and samples", name)
+			return options, &unknownConnectorOperationOptionError{name: name}
 		}
 	}
 	return options, nil
+}
+
+type unknownConnectorOperationOptionError struct{ name string }
+
+func (e *unknownConnectorOperationOptionError) Error() string {
+	return fmt.Sprintf("unknown connector operation option %q; allowed options are max, staged and samples", e.name)
+}
+
+// legacyConnectorOptionGrants maps removed native safe-output options to the import grants that replace them.
+var legacyConnectorOptionGrants = map[string]map[string]string{
+	"linear-create-issue": {"team-id": "teams", "project-id": "projects"},
+	"linear-add-comment":  {"target": "issues"},
+	"linear-update-issue": {"target": "issues", "title": "", "body": ""},
+}
+
+func legacyConnectorOptionHint(key string, err error) error {
+	var unknown *unknownConnectorOperationOptionError
+	if !errors.As(err, &unknown) {
+		return err
+	}
+	grant, legacy := legacyConnectorOptionGrants[key][unknown.name]
+	if !legacy {
+		return err
+	}
+	if grant == "" {
+		return fmt.Errorf("%w. %q is a legacy native option: select linear-update-issue-title, linear-update-issue-body or linear-update-issue instead. Run gh aw fix for guided migration", err, unknown.name)
+	}
+	return fmt.Errorf("%w. %q is a legacy native option: bind the reviewed lowercase UUID in the connector import %s input instead; values resolved at runtime such as vars.* are not copied automatically. Run gh aw fix for guided migration", err, unknown.name, grant)
 }
 
 // Read the already-frozen snapshot, not mutable declarations or agent arguments.

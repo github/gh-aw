@@ -276,7 +276,7 @@ func consumeQualifiedConnectorSection(root string, frontmatter, config map[strin
 		if section == "safe-outputs" {
 			options, err := parseConnectorOperationOptions(values[key])
 			if err != nil {
-				return fmt.Errorf("%s.%s: %w", section, key, err)
+				return fmt.Errorf("%s.%s: %w", section, key, legacyConnectorOptionHint(key, err))
 			}
 			normalized := map[string]any{"max": options.Max}
 			if len(options.Samples) > 0 {
