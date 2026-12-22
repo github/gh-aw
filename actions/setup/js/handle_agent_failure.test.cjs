@@ -1253,7 +1253,7 @@ describe("handle_agent_failure", () => {
 
     try {
       await main();
-      expect(createIssueMock).toHaveBeenCalledWith(expect.objectContaining({ title: "[aw] unknown: hit AI credits rate limit" }));
+      expect(createIssueMock, JSON.stringify(global.core.warning.mock.calls)).toHaveBeenCalledWith(expect.objectContaining({ title: "[aw] unknown: hit AI credits rate limit" }));
     } finally {
       fs.rmSync(path.dirname(agentOutputPath), { recursive: true, force: true });
       delete process.env.GH_AW_AGENT_OUTPUT;
@@ -2287,7 +2287,7 @@ describe("handle_agent_failure", () => {
         try {
           await main();
           const publish = reuse ? createComment : create;
-          expect(publish, JSON.stringify(global.core.warning.mock.calls)).toHaveBeenCalledOnce();
+          expect(publish).toHaveBeenCalledOnce();
           const { body } = publish.mock.calls[0][0];
           expect(body).not.toContain("gh aw routing status");
           expect(body).not.toContain("Adaptive routing is holding");
