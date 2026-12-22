@@ -539,6 +539,8 @@ jobs:
       output_types: ${{ steps.collect_output.outputs.output_types }}
       repo_memory_base_commit_default: ${{ steps.clone_repo_memory_default.outputs.head }}
       repo_memory_base_commit_lifecycle: ${{ steps.clone_repo_memory_lifecycle.outputs.head }}
+      repo_memory_empty_upload_default: ${{ steps.upload_repo_memory_default.outcome == 'success' && steps.upload_repo_memory_default.outputs.artifact-id == '' }}
+      repo_memory_empty_upload_lifecycle: ${{ steps.upload_repo_memory_lifecycle.outcome == 'success' && steps.upload_repo_memory_lifecycle.outputs.artifact-id == '' }}
       setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
@@ -1523,6 +1525,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'validate_recovery_envelopes.cjs'));
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       - name: Upload repo-memory artifact (default)
+        id: upload_repo_memory_default
         if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_recovery_repo_default.outcome == 'success' && steps.check_repo_memory_baseline_64656661756c74.outputs.skip != 'true' && steps.filter_repo_memory_64656661756c74.outcome == 'success' && steps.validate_repo_memory_64656661756c74.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1569,6 +1572,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'validate_recovery_envelopes.cjs'));
             main({ core, additionalRoots: JSON.parse(process.env.GH_AW_RECOVERY_ADDITIONAL_ROOTS) });
       - name: Upload repo-memory artifact (lifecycle)
+        id: upload_repo_memory_lifecycle
         if: always() && steps.redact_secrets.outcome == 'success' && steps.validate_recovery_envelopes.outcome == 'success' && steps.validate_recovery_repo_lifecycle.outcome == 'success' && steps.filter_repo_memory_6c6966656379636c65.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -2619,12 +2623,14 @@ jobs:
           name: safe-outputs-items
           path: /tmp/gh-aw/safe-outputs-items
       - name: Download repo-memory artifact (default)
+        if: needs.agent.outputs.repo_memory_empty_upload_default != 'true'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: repo-memory-default
           path: /tmp/gh-aw/repo-memory/default
       - name: Download repo-memory artifact (lifecycle)
+        if: needs.agent.outputs.repo_memory_empty_upload_lifecycle != 'true'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2632,7 +2638,7 @@ jobs:
           path: /tmp/gh-aw/repo-memory/lifecycle
       - name: Push repo-memory changes (default)
         id: push_repo_memory_default
-        if: always()
+        if: always() && needs.agent.outputs.repo_memory_empty_upload_default != 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2663,7 +2669,7 @@ jobs:
             await main();
       - name: Push repo-memory changes (lifecycle)
         id: push_repo_memory_lifecycle
-        if: always()
+        if: always() && needs.agent.outputs.repo_memory_empty_upload_lifecycle != 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
