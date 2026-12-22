@@ -178,6 +178,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 				noSkill:              noSkill,
 				disabledCodemodIDs:   disabledCodemods,
 				skipExtensionUpgrade: skipExtensionUpgrade,
+				keepProjectVersion:   targetRepo == "" && targetOrg == "" && cmd.Flags().Changed("update-gh-aw-version"),
 				approve:              approveUpgrade,
 				preReleases:          preReleases,
 				yes:                  yes,
@@ -307,6 +308,7 @@ type upgradeOptions struct {
 	noSkill              bool
 	disabledCodemodIDs   []string
 	skipExtensionUpgrade bool
+	keepProjectVersion   bool
 	approve              bool
 	preReleases          bool
 	yes                  bool
@@ -357,8 +359,10 @@ func runUpgradeCommand(opts upgradeOptions) (runErr error) {
 		}
 	}()
 
-	if err := updateUpgradeProjectVersion(GetVersion()); err != nil {
-		return err
+	if !opts.keepProjectVersion {
+		if err := updateUpgradeProjectVersion(GetVersion()); err != nil {
+			return err
+		}
 	}
 
 	// Step 1: Update dispatcher skill and related Copilot artifacts (like init command)

@@ -105,9 +105,11 @@ func TestUpgradeProjectVersionFile(t *testing.T) {
 	}{
 		{"missing config", "", ""},
 		{"no pin", `{"issue_label":"custom"}`, ""},
-		{"matching range", `{"gh_aw_version":">=1.0.0 <2.0.0"}`, ""},
+		{"matching range", `{"gh_aw_version":">=1.0.0 <2.0.0"}`, `{"gh_aw_version":"v1.2.0-rc.1"}`},
+		{"current pin", `{"gh_aw_version":"v1.2.0-rc.1"}`, ""},
 		{"old pin", `{"gh_aw_version":"v1.0.0","issue_label":"custom"}`, `{"gh_aw_version":"v1.2.0-rc.1","issue_label":"custom"}`},
 		{"legacy pin", `{"compiler_version":"v1.0.0","issue_label":"custom"}`, `{"gh_aw_version":"v1.2.0-rc.1","issue_label":"custom"}`},
+		{"both keys", `{"compiler_version":"v1.0.0","gh_aw_version":">=1.0.0 <2.0.0"}`, `{"gh_aw_version":"v1.2.0-rc.1"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -133,7 +135,7 @@ func TestUpgradeProjectVersionFile(t *testing.T) {
 func TestUpgradeWritesAndReportsProjectVersion(t *testing.T) {
 	dir := initUpdateJSONLRepo(t)
 	configPath := filepath.Join(dir, workflow.RepoConfigFileName)
-	require.NoError(t, os.WriteFile(configPath, []byte(`{"gh_aw_version":"v1.0.0"}`), 0o600))
+	require.NoError(t, os.WriteFile(configPath, []byte(`{"gh_aw_version":">=1.0.0 <2.0.0"}`), 0o600))
 	originalVersion := GetVersion()
 	SetVersionInfo("v1.2.0-rc.1")
 	t.Cleanup(func() { SetVersionInfo(originalVersion) })
@@ -151,4 +153,23 @@ func TestUpgradeWritesAndReportsProjectVersion(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "the version update must be reported as a file change")
+}
+
+func TestUpgradePreservesExplicitProjectVersionOverride(t *testing.T) {
+	dir := initUpdateJSONLRepo(t)
+	configPath := filepath.Join(dir, workflow.RepoConfigFileName)
+	const config = `{"gh_aw_version":">=1.0.0 <2.0.0"}`
+	require.NoError(t, os.WriteFile(configPath, []byte(config), 0o600))
+	originalVersion := GetVersion()
+	SetVersionInfo("v1.2.0-rc.1")
+	t.Cleanup(func() { SetVersionInfo(originalVersion) })
+
+	cmd := NewUpgradeCommand(validateEngineStub)
+	cmd.PersistentFlags().String("update-gh-aw-version", "", "Set by the root command")
+	_, err := runUpdateJSONLCommand(t, cmd, "--update-gh-aw-version=>=1.0.0 <2.0.0",
+		"--skip-extension-upgrade", "--no-fix", "--no-agent", "--no-skill", "--no-mcp")
+	require.NoError(t, err)
+	content, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, config, string(content))
 }

@@ -89,13 +89,10 @@ func upgradeProjectVersionFile(root, version string) (string, []byte, error) {
 			return "", nil, err
 		}
 	}
-	if repoconfig.CheckCompilerVersion(constraint, &version) == nil {
-		if !legacy {
-			return "", nil, nil
-		}
-	} else {
-		settings["gh_aw_version"] = version
+	if constraint == version && !legacy {
+		return "", nil, nil
 	}
+	settings["gh_aw_version"] = version
 	delete(settings, "compiler_version") // Migrate to the key recognized by the current schema.
 	content, err := encodeProjectJSON(settings)
 	if err != nil {

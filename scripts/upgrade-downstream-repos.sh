@@ -107,15 +107,16 @@ git init -q "$work_dir/rollout"
   cd "$work_dir/rollout"
   # Older prereleases silently keep only the last --repo, so check before dispatch.
   upgrade_help=$("$binary" upgrade --help 2>&1)
-  if [[ "$upgrade_help" == *"repeatable, supports owner/repo* patterns"* ]]; then
-    args=(upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge)
+  batch_repo_flag='--repo[[:blank:]]+stringArray([[:blank:]]|$)'
+  if [[ "$upgrade_help" =~ $batch_repo_flag ]]; then
+    args=(upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge --jsonl)
     for repo in "${repos[@]}"; do args+=(--repo "$repo"); done
     if [[ "$recover_failed" == 0 ]]; then
       "$binary" "${args[@]}"
       exit
     fi
     status=0
-    "$binary" "${args[@]}" --jsonl | tee "$work_dir/upgrade.jsonl" || status=$?
+    "$binary" "${args[@]}" | tee "$work_dir/upgrade.jsonl" || status=$?
     if (( status != 0 )); then
       for repo in "${repos[@]}"; do
         if compilation_failed "$repo" && ! publish_recovery "$repo"; then
@@ -126,6 +127,7 @@ git init -q "$work_dir/rollout"
     exit "$status"
   fi
 
+  echo "gh-aw $tag does not support repeatable --repo; using one invocation per repository." >&2
   failed=()
   for repo in "${repos[@]}"; do
     echo "Upgrading $repo with $tag"

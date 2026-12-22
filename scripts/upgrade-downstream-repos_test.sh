@@ -32,7 +32,9 @@ esac
 [[ "$(git config --get user.name)" == 'Operator Fixture' ]]
 if [[ "$*" == 'upgrade --help' ]]; then
   if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
-    echo 'Target repository; repeatable, supports owner/repo* patterns' >&2
+    echo '  -r, --repo stringArray    Target repository; repeatable' >&2
+  else
+    echo '  -r, --repo string         Target repository' >&2
   fi
   exit
 fi
@@ -58,19 +60,15 @@ upgrade_fixture() {
 }
 
 if [[ "${NATIVE_BATCH:-0}" == 1 ]]; then
-  [[ "$1 $2 $3 $4 $5" == 'upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge' ]]
-  shift 5
+  [[ "$1 $2 $3 $4 $5 $6" == 'upgrade --skip-extension-upgrade --yes --create-pull-request --auto-merge --jsonl' ]]
+  shift 6
   echo native >>"$CALLS"
   status=0
   while [[ "${1:-}" == --repo ]]; do
     upgrade_fixture "$2" repository_completed failed || status=$?
     shift 2
   done
-  if [[ "${RECOVER_FAILED_UPGRADES:-0}" == 1 ]]; then
-    [[ "$*" == --jsonl ]]
-  else
-    [[ "$#" == 0 ]]
-  fi
+  [[ "$#" == 0 ]]
   exit "$status"
 fi
 
@@ -192,6 +190,11 @@ githubnext/cracktro
 githubnext/gh-cao
 EXPECTED
 grep -q '^Upgrade failed for: githubnext/gh-aw-test githubnext/gh-aw-wizard$' "$work_dir/error"
+
+: >"$CALLS"
+NATIVE_BATCH=1 bash "$script_dir/upgrade-downstream-repos.sh" >"$work_dir/output" 2>"$work_dir/error"
+[[ "$(grep -c '^native$' "$CALLS")" == 1 ]]
+[[ "$(grep -c '^githubnext/' "$CALLS")" == 7 ]]
 
 : >"$CALLS"
 if NATIVE_BATCH=1 RECOVER_FAILED_UPGRADES=1 COMPILE_FAIL_REPO=githubnext/gh-aw-test FAIL_REPO=githubnext/gh-aw-wizard \
