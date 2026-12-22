@@ -54,13 +54,10 @@ func (c *Compiler) parseSource(file fileInputs, content *string) (*WorkflowData,
 	defer c.acceptResolution(resolver)
 
 	resolver.stringInput = resolver.stringInput || content != nil
-	parsed, err := resolver.parseFrontmatter(file.path, content)
-	var data *WorkflowData
-	if err == nil {
-		data, err = c.resolveWorkflow(resolver, parsed)
-	}
-	// Formatted import diagnostics intentionally omit the underlying error chain.
-	if cancelErr := resolver.requestContext().Err(); cancelErr != nil {
+	data, err := c.resolveWorkflow(resolver, content)
+	// File batches propagate cancellation even through formatted import errors.
+	// Editors still return the parsed document with unresolved action pins.
+	if cancelErr := resolver.requestContext().Err(); content == nil && cancelErr != nil {
 		return nil, cancelErr
 	}
 	return data, err
@@ -101,7 +98,11 @@ func (c *Compiler) acceptResolution(r *resolver) {
 	c.finishOperation(&r.operation)
 }
 
-func (c *Compiler) resolveWorkflow(resolver *resolver, parseResult *frontmatterParseResult) (*WorkflowData, error) {
+func (c *Compiler) resolveWorkflow(resolver *resolver, content *string) (*WorkflowData, error) {
+	parseResult, err := resolver.parseFrontmatter(resolver.markdownPath, content)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateParseResultWorkflowType(parseResult); err != nil {
 		return nil, err
 	}

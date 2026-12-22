@@ -178,7 +178,7 @@ Say hello.
 `
 	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 	_, err := NewCompiler().ParseWorkflowString(content, path)
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "engine.fallback-models currently requires models on the same provider")
 }
 
 func TestCompileEngineAuthSecretAllowedInStrictMode(t *testing.T) {
