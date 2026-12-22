@@ -42,28 +42,19 @@ func validateArcDindRootless(workflowData *WorkflowData) error {
 		)
 	}
 
-	// Check custom steps, pre-steps, pre-agent-steps, and post-steps for sudo usage.
-	checks := []struct {
-		name    string
-		content string
-	}{
-		{"steps", workflowData.Steps},
-		{"pre-steps", workflowData.PreSteps},
-		{"pre-agent-steps", workflowData.PreAgentSteps},
-		{"post-steps", workflowData.PostSteps},
+	steps, err := workflowData.AgentJobSteps()
+	if err != nil {
+		return err
 	}
-
-	for _, check := range checks {
-		if check.content == "" {
-			continue
-		}
-		if violations := findRootRequiringPatterns(check.content); len(violations) > 0 {
-			runnerTopologyValidationLog.Printf("Root-requiring operations found in %s: %s", check.name, strings.Join(violations, ", "))
+	for _, step := range steps {
+		run, _ := step.Fields["run"].(string)
+		if violations := findRootRequiringPatterns(run); len(violations) > 0 {
+			runnerTopologyValidationLog.Printf("Root-requiring operations found in %s: %s", step.Path, strings.Join(violations, ", "))
 			return fmt.Errorf(
 				"runner.topology is arc-dind but %s contain root-requiring operations (%s); "+
 					"ARC runners do not have root access — remove sudo and privileged commands, "+
 					"or use a pre-built sysroot image for system packages",
-				check.name, strings.Join(violations, ", "),
+				step.Path, strings.Join(violations, ", "),
 			)
 		}
 	}

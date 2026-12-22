@@ -79,6 +79,8 @@ pre-agent-steps:
     run: ./scripts/prepare-agent-context.sh
 ```
 
+Local and imported `jobs.agent.setup-steps` and `jobs.agent.pre-steps` follow the same checks as other agent steps. The compiler rejects prompt references to their outputs and commands that require root on `arc-dind` runners. When `tools.playwright` is enabled, it also warns if a hook installs browsers itself.
+
 Before the agent starts, gh-aw removes credential files left by supported Google Cloud, AWS, Azure and Docker login actions and by checkout with a deploy key. This applies to local and imported `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps` and `pre-agent-steps`. A login in `post-steps` does not trigger this cleanup. If a post-step needs those credentials, sign in again.
 
 ## Custom Post-Execution Steps (`post-steps:`)

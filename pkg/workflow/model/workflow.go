@@ -237,6 +237,15 @@ func (d *Workflow) SelectedEngine() *EngineDefinition {
 
 // BeforeAgentSteps returns merged, read-only steps in execution order.
 func (d *Workflow) BeforeAgentSteps() ([]aw.ExecutionStep, error) {
+	return d.agentJobSteps(false)
+}
+
+// AgentJobSteps includes post-steps, which run after credential cleanup.
+func (d *Workflow) AgentJobSteps() ([]aw.ExecutionStep, error) {
+	return d.agentJobSteps(true)
+}
+
+func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
 	var steps []aw.ExecutionStep
 	if raw, exists := d.Jobs["agent"]; exists {
 		job, ok := raw.(map[string]any)
@@ -253,8 +262,9 @@ func (d *Workflow) BeforeAgentSteps() ([]aw.ExecutionStep, error) {
 	}
 	for _, section := range []struct{ key, text string }{
 		{"pre-steps", d.PreSteps}, {"steps", d.Steps}, {"pre-agent-steps", d.PreAgentSteps},
+		{"post-steps", d.PostSteps},
 	} {
-		if section.text == "" {
+		if section.text == "" || (section.key == "post-steps" && !includePost) {
 			continue
 		}
 		var list any
@@ -282,7 +292,7 @@ func appendExecutionSteps(steps *[]aw.ExecutionStep, path, section string, raw a
 		if !ok {
 			return fmt.Errorf("%s must be a step mapping, got %T", stepPath, item)
 		}
-		*steps = append(*steps, aw.ExecutionStep{Path: stepPath, Section: section, Fields: fields})
+		*steps = append(*steps, aw.ExecutionStep{Path: stepPath, Section: section, Fields: fields, Post: section == "post-steps"})
 		if group, exists := fields["parallel"]; exists {
 			if err := appendExecutionSteps(steps, stepPath+".parallel", section, group); err != nil {
 				return err

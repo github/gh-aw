@@ -32,7 +32,6 @@ import (
 	"github.com/github/gh-aw/pkg/validationerror"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/toolconfig"
-	"github.com/goccy/go-yaml"
 )
 
 var playwrightBrowserInstallPattern = regexp.MustCompile(`(?im)(?:^|&&|\|\||;)[ \t]*(?:(?:npx|npm[ \t]+(?:exec|x)|pnpm[ \t]+(?:exec|dlx)|yarn(?:[ \t]+(?:exec|dlx))?|bunx)[ \t]+(?:(?:--yes|--no-install|--)[ \t]+)*)?playwright(?:@[^\s;&|]+)?[ \t]+install(?:[ \t]|$)`)
@@ -92,38 +91,21 @@ func playwrightValidationError(err error) error {
 	return err
 }
 
-func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) || !hasPlaywrightBrowserInstallStep(workflowData) {
-		return
+func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) error {
+	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) {
+		return nil
 	}
-
-	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
-		"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
-}
-
-func hasPlaywrightBrowserInstallStep(workflowData *WorkflowData) bool {
-	sections := []string{
-		workflowData.PreSteps,
-		workflowData.Steps,
-		workflowData.PreAgentSteps,
-		workflowData.PostSteps,
+	steps, err := workflowData.AgentJobSteps()
+	if err != nil {
+		return err
 	}
-
-	for _, section := range sections {
-		if section == "" {
-			continue
-		}
-		var wrapper map[string][]WorkflowStep
-		if err := yaml.Unmarshal([]byte(section), &wrapper); err != nil {
-			continue
-		}
-		for _, steps := range wrapper {
-			for _, step := range steps {
-				if playwrightBrowserInstallPattern.MatchString(step.Run) {
-					return true
-				}
-			}
+	for _, step := range steps {
+		run, _ := step.Fields["run"].(string)
+		if playwrightBrowserInstallPattern.MatchString(run) {
+			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+				"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
+			break
 		}
 	}
-	return false
+	return nil
 }
