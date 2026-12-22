@@ -542,9 +542,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return wrapConditionValidationError(err)
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
-			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
-		}); err != nil {
+		if err := c.forValidation(c.workflowStrict(workflowData)).validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil); err != nil {
 			return err
 		}
 	}
