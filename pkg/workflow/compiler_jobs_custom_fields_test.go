@@ -11,6 +11,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
+	yamlv3 "go.yaml.in/yaml/v3"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
@@ -18,6 +19,121 @@ import (
 // ========================================
 // Custom Job Field Configuration Tests (runs-on, strategy, container)
 // ========================================
+
+func TestAuthoredJobValuesRoundTrip(t *testing.T) {
+	for _, value := range []string{"1.10", "1e3", "a #2", "a: b", "yes", "${{ vars.NAME }}", "libs/b: c"} {
+		t.Run(value, func(t *testing.T) {
+			source := fmt.Sprintf(`---
+on:
+  workflow_dispatch:
+  manual-approval: %[1]q
+permissions:
+  contents: read
+engine: copilot
+strict: false
+checkout:
+  - repository: example-org/content
+    path: %[1]q
+tools:
+  cache-memory:
+    key: %[1]q
+jobs:
+  prepare:
+    runs-on: %[1]q
+    environment: %[1]q
+    concurrency: %[1]q
+    env:
+      VALUE: %[1]q
+    steps:
+      - run: echo prepare
+  report:
+    uses: ./.github/workflows/report.yml
+    with:
+      text: %[1]q
+      count: 42
+      enabled: true
+safe-outputs:
+  jobs:
+    publish:
+      runs-on: %[1]q
+      steps:
+        - run: echo publish
+---
+Review the content.
+`, value)
+			lock := compileAndReadLock(t, filepath.Join(t.TempDir(), "values.md"), source)
+			var compiled struct {
+				Jobs map[string]struct {
+					Runner      any            `yaml:"runs-on"`
+					Environment any            `yaml:"environment"`
+					Concurrency any            `yaml:"concurrency"`
+					Env         map[string]any `yaml:"env"`
+					With        map[string]any `yaml:"with"`
+					Steps       []struct {
+						With map[string]any `yaml:"with"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
+			jobs := compiled.Jobs
+			require.Equal(t, value, jobs["prepare"].Runner)
+			require.Equal(t, value, jobs["prepare"].Environment)
+			require.Equal(t, value, jobs["prepare"].Concurrency)
+			require.Equal(t, value, jobs["prepare"].Env["VALUE"])
+			require.Equal(t, value, jobs["activation"].Environment)
+			require.Equal(t, value, jobs["publish"].Runner)
+			inputs := jobs["report"].With
+			require.Equal(t, value, inputs["text"])
+			require.EqualValues(t, 42, inputs["count"])
+			require.Equal(t, true, inputs["enabled"])
+
+			var paths []any
+			var keys []string
+			for _, name := range []string{"agent", "update_cache_memory"} {
+				for _, step := range jobs[name].Steps {
+					paths = append(paths, step.With["path"])
+					if key, ok := step.With["key"].(string); ok && strings.HasPrefix(key, "memory-") {
+						keys = append(keys, key)
+						require.True(t, strings.HasSuffix(key, "-"+value+"-${{ github.run_id }}"), key)
+					}
+				}
+			}
+			require.Contains(t, paths, value)
+			require.Len(t, keys, 2)
+		})
+	}
+}
+
+func TestAuthoredCacheKeyLineBreak(t *testing.T) {
+	lock := compileAndReadLock(t, filepath.Join(t.TempDir(), "memory.md"), `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+strict: false
+tools:
+  cache-memory:
+    key: "first\nsecond"
+---
+Review the content.
+`)
+	var compiled struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yamlv3.Unmarshal([]byte(lock), &compiled))
+	for _, step := range compiled.Jobs["agent"].Steps {
+		if key, ok := step.With["key"].(string); ok && strings.HasPrefix(key, "memory-") {
+			require.Contains(t, key, "first\nsecond-${{ github.run_id }}")
+			require.Contains(t, step.With["restore-keys"], "first\nsecond-")
+			return
+		}
+	}
+	t.Fatal("missing cache restore step")
+}
 
 func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {
 	for _, tt := range []struct {

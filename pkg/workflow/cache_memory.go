@@ -88,15 +88,12 @@ func (c *compilerInputs) generateCacheMemorySteps(builder *strings.Builder, data
 			fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin("actions/cache"))
 		}
 		builder.WriteString("        with:\n")
-		fmt.Fprintf(builder, "          key: %s\n", cacheKey)
+		fmt.Fprintf(builder, "          key: %s\n", authorYAMLString(cacheKey))
 
 		// Path - always use the new cache directory format
 		fmt.Fprintf(builder, "          path: %s\n", cacheDir)
 
-		builder.WriteString("          restore-keys: |\n")
-		for _, key := range restoreKeys {
-			fmt.Fprintf(builder, "            %s\n", key)
-		}
+		builder.WriteString(cacheMemoryRestoreYAML(restoreKeys))
 
 		// Add git setup step after cache restore.
 		// This initialises (or migrates) the git repository used for integrity branching,
@@ -544,7 +541,7 @@ func cacheSaveSteps(refs actionrefs.References, caches []CacheMemoryEntry, githu
 		}
 		fmt.Fprintf(&saveStep, "        uses: %s\n", refs.StrictPin("actions/cache/save"))
 		saveStep.WriteString("        with:\n")
-		fmt.Fprintf(&saveStep, "          key: %s\n", cacheKey)
+		fmt.Fprintf(&saveStep, "          key: %s\n", authorYAMLString(cacheKey))
 		fmt.Fprintf(&saveStep, "          path: %s\n", cacheDir)
 		steps = append(steps, saveStep.String())
 
