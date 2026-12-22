@@ -1381,11 +1381,8 @@ function showHelp(serverName, tools) {
  */
 function extractToolLimits(description) {
   if (typeof description !== "string") return [];
-  const matches = description.match(/Maximum [^.]*\./g) || [];
-  return matches
-    .map(sentence => sentence.trim())
-    .filter(sentence => sentence.length <= TOOL_LIMITS_MAX_SENTENCE_LEN)
-    .slice(0, TOOL_LIMITS_MAX_SENTENCES);
+  const matches = description.replace(/\s+/g, " ").match(/Maximum [^.]*\./g) || [];
+  return matches.filter(sentence => sentence.length <= TOOL_LIMITS_MAX_SENTENCE_LEN).slice(0, TOOL_LIMITS_MAX_SENTENCES);
 }
 
 /**

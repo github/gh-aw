@@ -912,6 +912,18 @@ describe("mcp_cli_bridge.cjs", () => {
     expect(stdoutChunks.join("")).not.toContain("Limits");
   });
 
+  it("normalizes whitespace in limits without exceeding the help line budget", () => {
+    const description = "Maximum\n1 comment(s)\r\ncan be added. Maximum  5\tlinks can be added.";
+    const properties = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`field_${i}_${"x".repeat(35)}`, { type: "string" }]));
+
+    expect(extractToolLimits(description)).toEqual(["Maximum 1 comment(s) can be added.", "Maximum 5 links can be added."]);
+    showToolHelp("safeoutputs", "add_comment", [{ name: "add_comment", description, inputSchema: { properties } }]);
+
+    const outputLines = stdoutChunks.join("").trimEnd().split("\n");
+    expect(outputLines).toHaveLength(30);
+    expect(outputLines.find(line => line.startsWith("Limits "))).toContain("Maximum 1 comment(s) can be added. Maximum 5 links can be added.");
+  });
+
   it("extractToolLimits bounds the number and length of limit sentences", () => {
     expect(extractToolLimits(undefined)).toEqual([]);
     expect(extractToolLimits("No limits here.")).toEqual([]);
