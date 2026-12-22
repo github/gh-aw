@@ -22,7 +22,7 @@ Checking only the merged steps would lose source filenames. Separate checks per 
 
 ## Consequences
 
-Some workflows may now fail strict compilation or produce new warnings outside strict mode. Diagnostics identify the section and imported file. Run `gh aw fix` on that file to move inline expressions into step environment bindings. Review any remaining diagnostics and separate secret bindings from job environment writes manually.
+Some workflows may now fail strict compilation or produce new warnings outside strict mode. Diagnostics identify the section and imported file. Use `gh aw fix --write` to move inline expressions into step environment bindings in Markdown workflows. Edit imported YAML and separate secret bindings from job environment writes manually.
 
 ---
 

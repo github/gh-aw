@@ -38,6 +38,25 @@ func TestStrictAgentStepSources(t *testing.T) {
 	}
 }
 
+func TestImportedAgentStepYAML(t *testing.T) {
+	steps := []any{map[string]any{"run": "gh issue list"}}
+	imports := &parser.ImportsResult{YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+		{Path: "custom.yml", Jobs: map[string]any{"report": map[string]any{"steps": steps}}},
+		{Path: "copilot-setup-steps.yml", IsCopilotSetupSteps: true, SetupSteps: steps},
+	}}
+	c := NewCompiler()
+	c.strictMode = true
+	require.ErrorContains(t, c.validateAgentSteps(nil, imports), "copilot-setup-steps.yml: steps")
+
+	c.strictMode = false
+	var err error
+	output := captureStderr(func() { err = c.validateAgentSteps(nil, imports) })
+	require.NoError(t, err)
+	require.Contains(t, output, "copilot-setup-steps.yml: steps")
+	require.NotContains(t, output, "custom.yml")
+	require.Equal(t, 1, c.BatchReport().WarningCount)
+}
+
 func TestImportedAgentStepRules(t *testing.T) {
 	for _, tc := range []struct {
 		step map[string]any

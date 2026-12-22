@@ -61,7 +61,7 @@ Strict mode checks `pre-steps`, `steps`, `pre-agent-steps`, `post-steps`, `jobs.
 
 Pass user-defined secrets through step-level `env:` or action `with:` inputs, not directly in `run:`. Keep steps that bind secrets separate from writes to `$GITHUB_ENV`. Set `GH_TOKEN` for `gh` commands and pass `runner.tool_cache` through `env:` instead of interpolating it in a script.
 
-Run `gh aw fix` on the file named in the diagnostic to move inline expressions to `env:`. Separate writes to `$GITHUB_ENV` by hand.
+For Markdown workflows, preview changes with `gh aw fix` and use `gh aw fix --write` to save the new `env:` bindings. Edit imported YAML files such as `copilot-setup-steps.yml` by hand. In either format, separate writes to `$GITHUB_ENV` manually.
 
 ## Custom Steps (`steps:`)
 
