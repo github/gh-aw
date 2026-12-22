@@ -23,6 +23,8 @@ package workflow
 import (
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 )
@@ -105,12 +107,35 @@ var knownCredentialLeakingActions = []knownCredentialLeakingAction{
 	},
 }
 
+// Agent hooks are pinned later than top-level steps. An exact mapping takes
+// precedence over the source version that final YAML rendering uses for a SHA.
+func cleanupActionRepo(uses string, pins *actionpins.PinContext) (string, error) {
+	repo, version, _ := strings.Cut(uses, "@")
+	if pins == nil || len(pins.Mappings) == 0 {
+		return repo, nil
+	}
+	if mapped, ok := pins.Mappings[uses]; ok {
+		return actionpins.ExtractRepo(mapped), nil
+	}
+	if !gitutil.IsValidFullSHA(version) {
+		return repo, nil
+	}
+	ref, err := actionpins.ResolveActionPin(repo, version, pins)
+	if err != nil {
+		return "", err
+	}
+	_, source := pinnedUsesRepoAndSourceVersion(ref)
+	if mapped, ok := pins.Mappings[actionpins.FormatCacheKey(repo, source)]; ok {
+		return actionpins.ExtractRepo(mapped), nil
+	}
+	return repo, nil
+}
+
 // DetectKnownCredentialLeakingActions scans a list of workflow steps and returns a
 // map of environment variable names to true for each known credential-leaking action
 // found. The returned map is used to generate the cleanup step env block.
 // Returns nil when no known actions are detected.
-func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep, mappings map[string]string) map[string]struct {
-} {
+func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep, pins *actionpins.PinContext) (map[string]struct{}, error) {
 	detected := map[string]struct {
 	}{}
 
@@ -124,12 +149,14 @@ func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep, mappings map[
 		// Strip inline comment annotations (e.g., "actions/checkout@v4 # pinned")
 		uses, _, _ = strings.Cut(uses, " #")
 		uses = strings.TrimSpace(uses)
-		// Top-level steps are already pinned. Agent hooks are pinned later, during job assembly.
-		if mapped, ok := mappings[uses]; ok && strings.HasPrefix(step.Path, "jobs.agent.") {
-			uses = mapped
+		actionRef := actionpins.ExtractRepo(uses)
+		if strings.HasPrefix(step.Path, "jobs.agent.") {
+			var err error
+			actionRef, err = cleanupActionRepo(uses, pins)
+			if err != nil {
+				return nil, err
+			}
 		}
-		// Strip the @version suffix
-		actionRef, _, _ := strings.Cut(uses, "@")
 
 		for _, known := range knownCredentialLeakingActions {
 			if !strings.EqualFold(actionRef, known.actionPrefix) {
@@ -150,7 +177,7 @@ func DetectKnownCredentialLeakingActions(steps []aw.ExecutionStep, mappings map[
 	}
 
 	if len(detected) == 0 {
-		return nil
+		return nil, nil
 	}
-	return detected
+	return detected, nil
 }

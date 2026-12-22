@@ -174,7 +174,8 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 			for _, fields := range tt.steps {
 				steps = append(steps, aw.ExecutionStep{Fields: fields})
 			}
-			result := DetectKnownCredentialLeakingActions(steps, nil)
+			result, err := DetectKnownCredentialLeakingActions(steps, nil)
+			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
 	}
@@ -214,7 +215,8 @@ func TestDetectKnownCredentialLeakingActionsFromYAML(t *testing.T) {
 			data := WorkflowData{Steps: tt.yaml}
 			steps, err := data.BeforeAgentSteps()
 			require.NoError(t, err)
-			result := DetectKnownCredentialLeakingActions(steps, nil)
+			result, err := DetectKnownCredentialLeakingActions(steps, nil)
+			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
 	}
@@ -255,11 +257,14 @@ pre-agent-steps:
 func TestKnownActionMappedHook(t *testing.T) {
 	dir := t.TempDir()
 	const target = "azure/login@0123456789012345678901234567890123456789"
-	writeAWJSON(t, dir, `{"action_pins":{"acme/login@v2":"`+target+`"}}`)
+	pin := getActionPin("actions/setup-node")
+	_, version := pinnedUsesRepoAndSourceVersion(pin)
+	require.NotEmpty(t, version)
+	writeAWJSON(t, dir, `{"action_pins":{"acme/login@v2":"`+target+`","actions/setup-node@`+version+`":"`+target+`"}}`)
 	compiler := NewCompiler()
 	compiler.gitRoot = dir
 	path := filepath.Join(dir, "workflow.md")
-	data, err := compiler.ParseWorkflowString(`---
+	const source = `---
 on: push
 permissions:
   contents: read
@@ -267,15 +272,18 @@ engine: copilot
 jobs:
   agent:
     setup-steps:
-      - uses: acme/login@v2
+      - uses: 'LOGIN'
 ---
 Test.
-`, path)
-	require.NoError(t, err)
-	lock, err := compiler.CompileToYAML(data, path)
-	require.NoError(t, err)
-	require.Contains(t, lock, target, "expected mapped hook")
-	require.Contains(t, lock, `GH_AW_CLEAN_AZURE: "true"`, "expected mapped provider cleanup")
+`
+	for _, ref := range []string{"acme/login@v2", pin} {
+		data, err := compiler.ParseWorkflowString(strings.Replace(source, "LOGIN", ref, 1), path)
+		require.NoError(t, err)
+		lock, err := compiler.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Contains(t, lock, target, "expected mapped hook for %s", ref)
+		require.Contains(t, lock, `GH_AW_CLEAN_AZURE: "true"`, "expected mapped provider cleanup for %s", ref)
+	}
 }
 
 func TestKnownActionStepScope(t *testing.T) {
@@ -286,7 +294,9 @@ func TestKnownActionStepScope(t *testing.T) {
 	}
 	steps, err := data.BeforeAgentSteps()
 	require.NoError(t, err)
-	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, DetectKnownCredentialLeakingActions(steps, nil))
+	result, err := DetectKnownCredentialLeakingActions(steps, nil)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, result)
 	for _, text := range []string{"pre-steps: [", "steps: []", "pre-steps: [bad]"} {
 		data.PreSteps = text
 		_, err := data.BeforeAgentSteps()

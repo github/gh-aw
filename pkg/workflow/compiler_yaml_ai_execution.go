@@ -575,7 +575,11 @@ func (c *compilation) generateAgentRunSteps(engines engineBinding, order *StepOr
 	if err != nil {
 		return nil, "", err
 	}
-	credentialsCleanerSteps := c.generateCredentialsCleanerStep(DetectKnownCredentialLeakingActions(steps, c.pinServices().actions))
+	cleanup, err := DetectKnownCredentialLeakingActions(steps, c.pinServices().pinContext(data))
+	if err != nil {
+		return nil, "", err
+	}
+	credentialsCleanerSteps := c.generateCredentialsCleanerStep(cleanup)
 	for _, line := range credentialsCleanerSteps {
 		yaml.WriteString(line)
 	}
