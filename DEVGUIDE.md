@@ -1304,6 +1304,11 @@ Optional compiler features live in standalone packages under `pkg/workflow/featu
 
 ### Compiler import boundaries
 
+For a small job, follow [buildUnlockJob](pkg/workflow/compiler_unlock_job.go).
+Prepare setup and runner settings at the compiler boundary. Pass the builder
+only those results and the build's [action references](pkg/workflow/actionrefs)
+for generated steps. Keep engine runs and features out of `actionrefs`.
+
 Depguard in `.golangci.yml` covers new packages under `pkg/workflow` automatically.
 Subpackages, including their tests, must not import `pkg/workflow` itself.
 Put compiler compatibility tests in `pkg/workflow` instead. Features and their

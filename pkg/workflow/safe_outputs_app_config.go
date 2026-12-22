@@ -348,6 +348,10 @@ func (c *compilerInputs) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfi
 }
 
 func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
+	return renderAppTokenMint(app, permissions, opts, c.federatedAppTokenPin)
+}
+
+func renderAppTokenMint(app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions, federatedPin func() string) []string {
 	safeOutputsAppLog.Printf("Building GitHub App token mint step: owner=%s, repos=%d", app.Owner, len(app.Repositories))
 	owner, steps := resolveGitHubAppOwner(app, opts)
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", opts.name))
@@ -388,7 +392,7 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = c.appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
+	steps = appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr, federatedPin)
 
 	permissionFields := appTokenPermissionFields(app, permissions)
 	keys := sliceutil.SortedKeys(permissionFields)
@@ -595,9 +599,13 @@ func (c *compilerInputs) federatedAppTokenPin() string {
 }
 
 func (c *compilerInputs) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
+	return appendAppTokenInputs(steps, app, owner, fallbackRepoExpr, c.federatedAppTokenPin)
+}
+
+func appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string, federatedPin func() string) []string {
 	pin := privateKeyAppTokenPin
 	if app.WorkloadFederation {
-		pin = c.federatedAppTokenPin()
+		pin = federatedPin()
 	}
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", pin))
 	steps = append(steps, "        with:\n")

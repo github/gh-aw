@@ -89,6 +89,14 @@ linters:
               desc: "Keep workflow parsing in the compiler and pass complete steps"
             - pkg: github.com/github/gh-aw/pkg/workflow/feature/
               desc: "Pass generated steps and their positions, not feature settings"
+        workflow-actionrefs:
+          files:
+            - "**/pkg/workflow/actionrefs/*.go"
+          deny:
+            - pkg: github.com/github/gh-aw/pkg/workflow/agentrun
+              desc: "Pass action pin settings, not an engine run"
+            - pkg: github.com/github/gh-aw/pkg/workflow/feature/
+              desc: "Resolve feature overrides before selecting an action reference"
         workflow-features:
           files:
             - "**/pkg/workflow/feature/**/*.go"

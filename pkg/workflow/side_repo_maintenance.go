@@ -131,11 +131,7 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
 func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string, resolver SHAResolver) string {
-	var c compilerInputs
-	if app.WorkloadFederation {
-		c.federatedMintPin = getCachedActionPinFromResolver(appTokenAction, resolver)
-	}
-	lines := c.buildGitHubAppTokenMintStepWithMeta(
+	lines := renderAppTokenMint(
 		app,
 		permissions.NewFromMap(map[PermissionScope]PermissionLevel{
 			PermissionActions:      PermissionRead,
@@ -144,10 +140,11 @@ func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string, resol
 			PermissionIssues:       PermissionWrite,
 			PermissionPullRequests: PermissionWrite,
 		}),
-		targetRepo,
-		targetRepo,
-		"Generate GitHub App token",
-		sideRepoAppTokenStepID,
+		appTokenMintOptions{
+			fallbackRepoExpr: targetRepo, ownerSourceRepository: targetRepo,
+			name: "Generate GitHub App token", id: sideRepoAppTokenStepID,
+		},
+		func() string { return getCachedActionPinFromResolver(appTokenAction, resolver) },
 	)
 	return strings.Join(lines, "")
 }
