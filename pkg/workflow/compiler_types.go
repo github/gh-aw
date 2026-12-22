@@ -80,14 +80,14 @@ type operation struct {
 // combined parse and compile shares this value, not the parser's working state.
 type fileInputs struct {
 	path           string
-	inheritedSplit bool
+	split          bool
 	identifier     string
 	repositorySlug string
 	ctx            context.Context
 }
 
 func (c *operation) inputsFor(path string) fileInputs {
-	return fileInputs{path: path, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
+	return fileInputs{path: path, split: c.split, identifier: c.workflowIdentifier, repositorySlug: c.repositorySlug, ctx: c.ctx}
 }
 
 func (c *operation) currentInputs() fileInputs {
@@ -139,7 +139,6 @@ type compileState struct {
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
-	wildcardAppTokenSteps   appTokenOrigins
 	agentTokenFields        tokenFields
 	compiledPromptMarkdown  []string // compiler-substituted prompt templates for runtime metadata provenance
 	dynamicSecretReferences []string // computed secret selectors tracked for redaction, manifest, and safe updates

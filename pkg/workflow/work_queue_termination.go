@@ -2,7 +2,7 @@ package workflow
 
 // buildWorkQueueTerminationStep releases the run's Claims that are still open
 // when the worker run ends without a finish commit, then projects Issues.
-func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string {
+func (c *compilation) buildWorkQueueTerminationStep(appTokens *appTokenOrigins, data *WorkflowData) []string {
 	if !workQueueRequiresAssignment(data) {
 		return nil
 	}
@@ -11,7 +11,7 @@ func (c *compilation) buildWorkQueueTerminationStep(data *WorkflowData) []string
 	token := workQueueDefaultToken
 	projectorStep := false
 	if issues {
-		projectorSteps := c.workQueueProjectorTokenSteps(data, "conclusion")
+		projectorSteps := c.workQueueProjectorTokenSteps(appTokens, data, "conclusion")
 		projectorStep = len(projectorSteps) > 0
 		steps = append(steps, projectorSteps...)
 		token = c.workQueueProjectorToken(data, "conclusion")

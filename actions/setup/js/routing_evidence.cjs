@@ -96,8 +96,8 @@ function hasConfirmedThreat(events) {
   return detectionVerdict(results) === "threat";
 }
 
-/** @param {unknown[]} events @param {{id: string, attempt: number}} [run] */
-function routingJudgeAnswers(events, run) {
+/** @param {unknown[]} events @param {number | null} credits @param {{id: string, attempt: number}} [run] */
+function routingJudgeAnswers(events, credits = null, run) {
   // The collector checks attempts before emitting eval.result. Only workflow.info retains
   // the attempt, and a conflict must suppress diagnostics without changing the grade.
   const matchingSession =
@@ -106,13 +106,24 @@ function routingJudgeAnswers(events, run) {
       if (!isRecord(event) || event.type !== "workflow.info" || event.provenance?.component !== "workflow") return true;
       return String(event.data?.runId) === run.id && String(event.data?.runAttempt) === String(run.attempt);
     });
-  /** @type {Map<string, {answer: string, observations?: Record<string, string>}>} */
+  /** @type {Map<string, {answer: string, limit?: "credits" | "other", observations?: Record<string, string>}>} */
   const answers = new Map();
   for (const event of events) {
     if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
     const { id, answer, runId, observations } = event.data ?? {};
     if (!ROUTING_JUDGE_IDS.includes(id) || !["YES", "NO", "UNKNOWN"].includes(answer)) continue;
-    answers.set(id, { answer, observations: matchingSession && String(runId) === run.id ? routingJudgeObservations(id, observations) : undefined });
+    const matched = matchingSession && String(runId) === run.id;
+    let limit;
+    if (matched && id === ENVIRONMENT_ID && answer === "NO") {
+      const { recordedLimit, limitAnswer } = event.data;
+      if (recordedLimit === "credits" || recordedLimit === "other") limit = recordedLimit;
+      else if (limitAnswer === "YES") {
+        const config = events.find(item => isRecord(item) && item.type === "model.config" && item.provenance?.component === "workflow");
+        const cap = isRecord(config) && config.data?.maxAiCredits;
+        limit = Number.isSafeInteger(cap) && cap > 0 && credits !== null && credits * 5 >= cap * 4 ? "credits" : "other";
+      }
+    }
+    answers.set(id, { answer, limit, observations: matched ? routingJudgeObservations(id, observations) : undefined });
   }
   return answers;
 }
@@ -207,7 +218,7 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
-  const answers = routingJudgeAnswers(events, run);
+  const answers = routingJudgeAnswers(events, cost.credits, run);
   const quality = answers.get(QUALITY_ID);
   const environment = answers.get(ENVIRONMENT_ID);
   const threatDetected = hasConfirmedThreat(events);
@@ -241,6 +252,7 @@ function sessionEvidence(events, { subAgentModels, warn, run }) {
     ...(fallbackTier ? { fallbackTier } : {}),
     ...(quality ? { quality: quality.answer } : {}),
     ...(environment ? { environment: environment.answer } : {}),
+    ...(observation?.outcome === "failure" && environment?.limit ? { limit: environment.limit } : {}),
     ...(observations ? { observations } : {}),
     ...(errors?.length ? { errors } : {}),
   };

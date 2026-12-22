@@ -782,6 +782,8 @@ async function main(options = {}) {
   const listBudget = { remaining: MAX_LIST_CALLS };
   /** @type {any[]} */
   let recorded = [];
+  /** @type {import("./routing_history.cjs").LastFailure | undefined} */
+  let failure;
   /** @type {string[]} */
   let committedAnomalies = [];
   /** @param {{state: HistoryState, runs: any[]}} history */
@@ -826,6 +828,7 @@ async function main(options = {}) {
       prepare: config.prepare,
       quality: evidence.quality ?? null,
       environment: evidence.environment ?? null,
+      limit: evidence.limit,
       threat_detected: Boolean(evidence.threatDetected),
       pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
@@ -835,6 +838,7 @@ async function main(options = {}) {
     const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, observations: evidence.observations, errors: evidence.errors });
     const anomalies = collectTransitionAnomalies({ prevState: history.state, nextState: result.state, lines: annotatedLines, reconciliation, scope: config.scope });
     recorded = annotatedLines;
+    failure = result.state.scopes[config.scope]?.last_failure;
     if (annotatedLines.length > 0) {
       committedAnomalies = anomalies;
       commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...annotatedLines]), runId);
@@ -886,14 +890,14 @@ async function main(options = {}) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const anomalySuffix = committedAnomalies.length > 0 ? `; transitions/anomalies: ${committedAnomalies.join(", ")}` : "";
   core.info(`Recorded run ${runId} in ${config.branch}: ${own?.pair ?? "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}${anomalySuffix}`);
-  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, own, evidence, config, anomalies: committedAnomalies })).write();
+  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, own, evidence, config, failure, anomalies: committedAnomalies })).write();
 }
 
 /**
  * Render the Markdown run summary for `push_routing_history`.
- * @param {{ runId: string, branch: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
+ * @param {{ runId: string, branch: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, failure?: import("./routing_history.cjs").LastFailure, anomalies: string[] }} info
  */
-function formatRunSummary({ runId, branch, own, evidence, config, anomalies }) {
+function formatRunSummary({ runId, branch, own, evidence, config, failure, anomalies }) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const lines = [`### Adaptive routing history`, ``, `Recorded run ${runId} in \`${branch}\`: ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
   if (own?.quality) {
@@ -901,6 +905,7 @@ function formatRunSummary({ runId, branch, own, evidence, config, anomalies }) {
     lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
   }
   if (own?.environment) lines.push("", `Routing grade: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
+  if (failure) lines.push("", `Last failure: \`${failure.pair}\`, limit: ${failure.limit ?? "none"}, repeated: ${failure.repeated ? "yes" : "no"}.`);
   if (own?.observations) {
     const answers = Object.entries(own.observations).map(([name, answer]) => `${name}: ${answer}`);
     lines.push("", `Observations (not graded): ${answers.join(", ")}.`);

@@ -153,9 +153,11 @@ type conclusionReport struct {
 
 func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowData, mainJobName string, safeOutputJobNames []string) (*Job, error) {
 	memory := memoryConclusion(data.EffectiveTools().Memory, mainJobName)
-	prepared := c.buildConclusionSetupSteps(in.engines, data, in.routes)
-	job := &Job{steps: jobsteps.LegacyText(prepared.steps, nil), setup: prepared.setup, Outputs: map[string]string{}, Env: memory.jobEnv}
-	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(data), nil))
+	job := &Job{Outputs: map[string]string{}, Env: memory.jobEnv}
+	prepared := c.buildConclusionSetupSteps(&job.appTokens, in.engines, data, in.routes)
+	job.steps = jobsteps.LegacyText(prepared.steps, nil)
+	job.setup = prepared.setup
+	job.steps.Append(jobsteps.LegacyText(c.buildWorkQueueTerminationStep(&job.appTokens, data), nil))
 	job.steps.Append(jobsteps.LegacyText(c.buildConclusionWorkQueueSummaryStep(data), nil))
 	addReport := func(report conclusionReport, condition string) {
 		if report.step == nil {
@@ -174,7 +176,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 	detection := detectionConclusion(IsDetectionJobEnabled(so), conclusionDetectionMayCreateIssue(data), workflowEnv)
 	participant := isWorkQueueParticipant(data)
 	hasAddCommentJob := slices.Contains(safeOutputJobNames, "add_comment")
-	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
+	steeringTokenSteps, steeringToken := c.buildConclusionSteeringIssueTokenSteps(&job.appTokens, data)
 	if participant {
 		// Queue outputs and failure reports are settled only in their trusted Claim pass.
 		addReport(detection, "always()")
@@ -221,7 +223,7 @@ func (c *compilation) buildConclusionContent(in outputJobInputs, data *WorkflowD
 		}
 	}
 	job.steps.Append(jobsteps.LegacyText(c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken), nil))
-	steps, err := c.appendConclusionUsageSteps(nil, data, mainJobName)
+	steps, err := c.appendConclusionUsageSteps(&job.appTokens, nil, data, mainJobName)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +262,7 @@ func (c *compilation) buildConclusionStatusComment(data *WorkflowData, mainJobNa
 	}), nil
 }
 
-func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
+func (c *compilation) appendConclusionUsageSteps(appTokens *appTokenOrigins, steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(&data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
@@ -301,7 +303,7 @@ func (c *compilation) appendConclusionUsageSteps(steps []string, data *WorkflowD
 	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
-	steps = append(steps, c.buildReactionCleanupSteps(data)...)
+	steps = append(steps, c.buildReactionCleanupSteps(appTokens, data)...)
 	return steps, nil
 }
 

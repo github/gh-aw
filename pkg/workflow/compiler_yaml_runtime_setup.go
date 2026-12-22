@@ -24,7 +24,7 @@ import (
 // It deduplicates runtime setup steps locally without mutating data.Steps,
 // returning the effective custom steps and whether they contain a checkout action
 // (used by the caller to compute needsGitConfig).
-func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
+func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps stepList, checkouts agentCheckouts, bindings []*ExpressionMapping) (stepList, bool, PermissionLevel, error) {
 	layout, effectiveCustomSteps, customStepsContainCheckout, err := c.prepareRuntimeSetupAndCheckoutInfo(in.engineBinding, data, customSteps, checkouts)
 	if err != nil {
 		return nil, false, "", err
@@ -73,7 +73,7 @@ func (c *compilation) generateRuntimeAndWorkspaceSetupSteps(in jobInputs, yaml *
 	// Add repo-memory clone steps before custom steps so that user steps: code can read
 	// /tmp/gh-aw/repo-memory/<name>/ without an LLM turn.
 	compilerYamlLog.Printf("Generating repo-memory steps for workflow")
-	c.generateRepoMemoryStepsForAgent(yaml, data)
+	c.generateRepoMemoryStepsForAgent(appTokens, yaml, data)
 
 	if err := c.emitCustomSteps(yaml, effectiveCustomSteps, customStepsContainCheckout, layout); err != nil {
 		return nil, false, driveAccess, err

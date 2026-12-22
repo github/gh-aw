@@ -234,7 +234,7 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	setup := &Job{}
 	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(compiler.engines, setup, data, ""))
 	require.NotContains(t, strings.Join(setup.stepFragments(), ""), "work_queue_finish")
-	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(compiler.outputInputs("worker.md"), data, "")
+	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(new(appTokenOrigins), compiler.outputInputs("worker.md"), data, "")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")
 	require.Less(t, strings.Index(all, "id: process_safe_outputs"), strings.Index(all, "- name: Finish work queue claim"))

@@ -118,7 +118,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			compiler := newJobBuilderCompiler()
 			var generated strings.Builder
 			var origins []jobsteps.CheckoutStart
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, nil, &origins)
+			_, _, err := compiler.generateInitialAndCheckoutSteps(new(appTokenOrigins), &generated, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}}, nil, &origins)
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {

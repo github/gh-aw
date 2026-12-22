@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { activeUnexplainedWindow, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
+const { activeUnexplainedWindow, averages, counts, editScope, emptyState, lastFailure, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
 const { STATE_FILE, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError } = require("./routing_history_contract.cjs");
 const {
   LIST_PER_PAGE,
@@ -303,6 +303,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
     level,
     explore: ex,
     incumbent: scope.incumbent,
+    last_failure: lastFailure(scope, nowS),
     pairs: pairEntries.map(entry => entry.record),
   });
 

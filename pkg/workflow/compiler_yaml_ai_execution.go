@@ -394,7 +394,7 @@ func (c *compilation) generateDetectAgentErrorsStep(yaml *strings.Builder, data 
 // generateActivationArtifactAndCommentMemorySteps) so that user steps: can access prior
 // comment-memory state.
 // It returns the prepared agent with the settings in effect after installation.
-func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
+func (c *compilation) generateEngineInstallAndPreAgentSteps(appTokens *appTokenOrigins, in jobInputs, yaml *strings.Builder, data *WorkflowData, customSteps, preAgentSteps stepList, needsGitConfig bool, agentJobNeeds []string) (*preparedAgent, error) { //nolint:largefunc // Existing workflow step orchestration preserves generated step order.
 	// Configure git credentials for agentic workflows.
 	// Git credential configuration requires a .git directory in the workspace, which is only
 	// present when the repository was checked out. Skip these steps when checkout is disabled
@@ -456,7 +456,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 
 	lsp := buildLSPAgentSteps(data)
 	lsp.afterEngineInstall.writeTo(yaml)
-	c.buildPluginAgentSteps(data, engine, pins).afterEngineInstall.writeTo(yaml)
+	c.buildPluginAgentSteps(appTokens, data, engine, pins).afterEngineInstall.writeTo(yaml)
 	// A custom engine command skips the engine's own Node.js setup.
 	buildPlaywrightAgentSteps(data.EffectiveTools().Playwright, playwrightInstallOptions{
 		needsNodeSetup:  data.Engine != nil && data.Engine.Command != "",
@@ -471,7 +471,7 @@ func (c *compilation) generateEngineInstallAndPreAgentSteps(in jobInputs, yaml *
 	// GitHub Actions runner silently drops masked values in job outputs (runner v2.308+).
 	// By minting the token here, the app-id / private-key secrets are accessed only
 	// within this job and the minted token is available as steps.github-mcp-app-token.outputs.token.
-	for _, step := range c.generateGitHubMCPAppTokenMintingSteps(data) {
+	for _, step := range c.generateGitHubMCPAppTokenMintingSteps(appTokens, data) {
 		yaml.WriteString(step)
 	}
 

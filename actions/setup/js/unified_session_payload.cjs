@@ -971,6 +971,10 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   if (event.type === "eval.result") {
     const observations = routingJudgeObservations(data.id, source.observations);
     if (observations) data.observations = observations;
+    if (data.id === "routing_environment" && data.answer === "NO") {
+      if (["credits", "other"].includes(source.recordedLimit)) data.recordedLimit = source.recordedLimit;
+      else if (["YES", "NO", "UNKNOWN", "UNAVAILABLE"].includes(source.limitAnswer)) data.limitAnswer = source.limitAnswer;
+    }
   }
   if (event.type === "context.inference") data.usage = selectFields(source.usage, exactFields(CONTEXT_USAGE_FIELDS));
   if (event.type === "history.retrieval") {

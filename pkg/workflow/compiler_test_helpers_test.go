@@ -82,7 +82,7 @@ func (c *jobBuilder) buildConsolidatedSafeOutputsJob(data *WorkflowData, name, p
 }
 
 func (c *compilation) buildHandlerManagerStep(data *WorkflowData) ([]string, error) {
-	return c.buildBoundHandlerManagerStep(c.engines, data)
+	return c.buildBoundHandlerManagerStep(new(appTokenOrigins), c.engines, data)
 }
 
 func (c *compilation) addHandlerManagerConfigEnvVar(steps *[]string, data *WorkflowData) {

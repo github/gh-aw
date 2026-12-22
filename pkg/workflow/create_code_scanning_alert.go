@@ -21,9 +21,7 @@ var createCodeScanningAlertLog = logger.New("workflow:create_code_scanning_alert
 type CreateCodeScanningAlertsConfig = model.CreateCodeScanningAlertsConfig
 
 func (c *compilation) assembleCodeScanningUploadJob(data *WorkflowData) *Job {
-	job, origins := buildCodeScanningUploadJob(c.jobRefs(), c.outputPlacement(data), data)
-	c.compileState.wildcardAppTokenSteps.merge(origins)
-	return job
+	return buildCodeScanningUploadJob(c.jobRefs(), c.outputPlacement(data), data)
 }
 
 // buildCodeScanningUploadJob creates a dedicated job that uploads the SARIF file produced by
@@ -39,7 +37,7 @@ func (c *compilation) assembleCodeScanningUploadJob(data *WorkflowData) *Job {
 //   - restores the workspace to the triggering commit via actions/checkout before upload so
 //     that github/codeql-action/upload-sarif can resolve the commit reference
 //   - uploads the SARIF file with explicit ref/sha to pin the result to the triggering commit
-func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement, data *WorkflowData) (*Job, appTokenOrigins) {
+func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement, data *WorkflowData) *Job {
 	var origins appTokenOrigins
 	createCodeScanningAlertLog.Print("Building upload_code_scanning_sarif job")
 
@@ -115,6 +113,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 	}
 
 	job := &Job{
+		appTokens:      origins,
 		Name:           string(constants.UploadCodeScanningJobName),
 		If:             jobCondition,
 		RunsOn:         placement.runsOn,
@@ -127,7 +126,7 @@ func buildCodeScanningUploadJob(refs jobActionRefs, placement stateJobPlacement,
 	}
 
 	createCodeScanningAlertLog.Print("Built upload_code_scanning_sarif job")
-	return job, origins
+	return job
 }
 
 // buildCodeScanningUploadSteps restores the triggering commit because upload-sarif requires HEAD

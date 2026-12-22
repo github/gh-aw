@@ -54,6 +54,7 @@ var runtimeFeaturesBuiltInJobNames = map[string]struct{}{
 
 // Job represents a GitHub Actions job with all its properties
 type Job struct {
+	appTokens                  appTokenOrigins
 	Name                       string
 	DisplayName                string // Optional display name for the job (name property in YAML)
 	RunsOn                     string

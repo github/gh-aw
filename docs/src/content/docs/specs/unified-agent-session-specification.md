@@ -612,11 +612,13 @@ indices; evals without attempt metadata are selected by run ID. Warning line
 numbers refer to original JSONL lines, including skipped blank or malformed
 lines; JSON result arrays do not supply file line numbers.
 
-For `routing_quality` or `routing_environment`, the judge records only the
+For `routing_quality` or `routing_environment`, the judge records the
 grading answer in `eval.result` and omits `data.observations`. When run records
 settle a failure, the judge step records `routing_environment: NO` without
-`data.model` because it did not call a judge. Readers MUST
-accept older results with this map. Only `data.answer` is graded. Legacy
+`data.model` because it did not call a judge. An environment `NO` may include
+`data.recordedLimit` (`credits` or `other`) or the separate diagnostic
+`data.limitAnswer` (`YES`, `NO`, `UNKNOWN` or `UNAVAILABLE`) for the same attempt.
+Readers MUST accept older results with the observations map. Only `data.answer` is graded. Legacy
 observations MUST NOT create additional events, affect counts or guide model
 selection.
 

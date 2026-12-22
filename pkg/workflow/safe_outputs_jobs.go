@@ -44,13 +44,14 @@ type singleOutputSteps struct {
 	origins                       appTokenOrigins
 }
 
-func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) (*Job, appTokenOrigins) {
+func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config SafeOutputJobConfig, parts singleOutputSteps, env map[string]string) *Job {
 	steps := append(setup.steps, parts.pre...)
 	steps = append(steps, parts.token...)
 	steps = append(steps, parts.git...)
 	steps = append(steps, parts.script...)
 	steps = append(steps, parts.post...)
 	return &Job{
+		appTokens:      parts.origins,
 		Name:           config.JobName,
 		If:             RenderCondition(config.Condition),
 		RunsOn:         placement.runsOn,
@@ -62,5 +63,5 @@ func buildSafeOutputJob(setup setupResult, placement stateJobPlacement, config S
 		Outputs:        config.Outputs,
 		Needs:          config.Needs,
 		Env:            env,
-	}, parts.origins
+	}
 }

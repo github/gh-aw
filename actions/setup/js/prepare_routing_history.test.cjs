@@ -1215,6 +1215,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       scope: "copilot/cost/shared",
       level: "balanced",
       explore: { allowed: false, reason: "listing_incomplete", mode: "queued", turn: false, in_flight: 0 },
+      last_failure: null,
       incumbent: null,
       pairs: [],
     });

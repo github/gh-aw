@@ -21,6 +21,7 @@ func isBuiltinJobName(jobName string) bool {
 // Later jobs, final checks and lock metadata use the returned post-installation
 // settings. Activation and the caller's resolved workflow retain the declaration.
 func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *WorkflowData, activation activationResult) (*Job, *agentResult, error) {
+	var appTokens appTokenOrigins
 	workflowLog.Printf("Building main job for workflow: %s", data.DisplayName)
 	hasDependencyCaches := false
 	if data.Cache != "" {
@@ -47,7 +48,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	var stepBuilder strings.Builder
 	var checkoutStarts []jobsteps.CheckoutStart
 	c.compileState.agentTokenFields = nil
-	result, err := c.generateMainJobSteps(in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
+	result, err := c.generateMainJobSteps(&appTokens, in, order, &stepBuilder, data, depends, activation.bindings, &checkoutStarts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
@@ -103,6 +104,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 	compilerMainJobLog.Printf("Built main job: steps=%d, needs=%v, outputs=%d", len(steps), depends, len(outputs))
 	list := jobsteps.LegacyText(steps, &jobsteps.Legacy{Tokens: fields, Slots: append(setup.preStepSlots(), slots...), Checkouts: checkoutStarts})
 	return &Job{
+		appTokens:             appTokens,
 		Name:                  string(constants.AgentJobName),
 		If:                    jobCondition,
 		RunsOn:                c.indentYAMLLines(data.RunsOn, "    "),
