@@ -56,6 +56,15 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 		}
 		result[i] = fields
 	}
+	if name == "post-steps" {
+		rawSteps := make([]any, len(result))
+		for i, step := range result {
+			rawSteps[i] = step
+		}
+		if err := validatePostStepsSafeOutputs(rawSteps); err != nil {
+			return nil, err
+		}
+	}
 	return result, nil
 }
 
@@ -116,15 +125,6 @@ func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, tar
 		first = last
 	} else {
 		first = append(first, last...)
-	}
-	if name == "post-steps" {
-		raw := make([]any, len(first))
-		for i, step := range first {
-			raw[i] = step
-		}
-		if err := validatePostStepsSafeOutputs(raw); err != nil {
-			return err
-		}
 	}
 	*target = first
 	return nil

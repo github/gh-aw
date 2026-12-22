@@ -338,7 +338,15 @@ func (c *compilation) generateCommentMemoryEarlyConfigLines(data *WorkflowData) 
 	return lines, true
 }
 
-func renderCustomSteps(steps stepList, proxy bool) (string, error) {
+func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
+	// Sanitization historically ran last and used standard field order even for proxy steps.
+	if sanitized {
+		out, err := marshalYAMLWithOptions(map[string]any{"steps": steps}, DefaultMarshalOptions...)
+		if err != nil {
+			return "", fmt.Errorf("writing sanitized steps: %w", err)
+		}
+		return unquoteUsesWithComments(string(out)), nil
+	}
 	if !proxy || len(steps) == 0 {
 		return renderStepSection("steps", steps)
 	}
@@ -373,7 +381,7 @@ func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, 
 		if !insertRuntime && !insertPost && !final {
 			continue
 		}
-		text, err := renderCustomSteps(steps[start:i+1], proxy)
+		text, err := renderCustomSteps(steps[start:i+1], proxy, len(warnings) > 0)
 		if err != nil {
 			return err
 		}

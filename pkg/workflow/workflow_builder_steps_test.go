@@ -49,6 +49,12 @@ func TestProcessAndMergeAgentSectionSource(t *testing.T) {
 	require.ErrorContains(t, err, "broken.md")
 	require.ErrorContains(t, err, "post-steps")
 	require.Nil(t, data.PostSteps)
+
+	imports.Frontmatters[1].Frontmatter["post-steps"] = []any{map[string]any{"run": "gh issue create --title example"}}
+	err = c.processAndMergePostSteps(ctx)
+	require.ErrorContains(t, err, "broken.md")
+	require.ErrorContains(t, err, "post-steps step 1")
+	require.ErrorContains(t, err, "safe-outputs.create-issue")
 }
 
 func TestProcessAndMergePreStepSections(t *testing.T) {

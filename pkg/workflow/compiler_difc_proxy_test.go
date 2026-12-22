@@ -797,6 +797,30 @@ func TestProxyEnvVars(t *testing.T) {
 
 // TestInjectProxyEnvIntoCustomSteps verifies that proxy env vars are injected
 // into each custom step as step-level env, preserving existing env vars.
+func TestSanitizedProxyStepLayout(t *testing.T) {
+	steps := stepList{{
+		"name": "Print title",
+		"env":  map[string]any{"GH_TOKEN": "${{ github.token }}"},
+		"run":  `echo "${{ github.event.issue.title }}"`,
+	}}
+	var out strings.Builder
+	require.NoError(t, NewCompiler().writeCustomSteps(&out, steps, nil, nil, false, true))
+	assert.Equal(t, `      - env:
+          GH_AW_GITHUB_EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
+          GH_HOST: ${{ env.GH_HOST || 'github.com' }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: https://localhost:18443/api/v3
+          GITHUB_GRAPHQL_URL: https://localhost:18443/api/graphql
+          NODE_EXTRA_CA_CERTS: /tmp/gh-aw/proxy-logs/proxy-tls/ca.crt
+        name: Print title
+        run: echo "$GH_AW_GITHUB_EVENT_ISSUE_TITLE"
+
+`, out.String())
+	assert.Equal(t, map[string]any{"GH_TOKEN": "${{ github.token }}"}, steps[0]["env"])
+	assert.Equal(t, `echo "${{ github.event.issue.title }}"`, steps[0]["run"])
+}
+
 func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -939,7 +963,7 @@ func TestInjectProxyEnvIntoCustomSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true)
+			result, err := renderCustomSteps(injectProxyEnvIntoCustomSteps(testSteps(t, tt.customSteps)), true, false)
 			require.NoError(t, err)
 
 			if tt.customSteps == "" {
