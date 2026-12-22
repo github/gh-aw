@@ -27,12 +27,14 @@ Use one rule for every action the compiler adds to a compiled workflow:
    otherwise the bundled version. Entries that cannot be read are ignored.
 2. **Commit:** look up the chosen version in the cache first, then in the bundled
    pins. If the cache has the bundled version with a different commit, every
-   step uses the cached commit.
+   step uses the cached commit. Actions the compiler adds are never looked up on
+   GitHub, including those bundled from a branch.
 3. **Label:** keep the chosen version in the pin's comment, even if a bundled
    version has the same commit. Repository pin mappings are looked up by it.
 
 `compilerInputs.getActionPin` now uses the existing `resolveCachedActionPin`
-selector instead of its own rule.
+selector instead of its own rule. Federated App token steps choose their pin once
+per build, because the compiler finds them by that pin to check their permissions.
 
 These keep their own rules: versions written by workflow authors, explicit
 `action-version` settings, repository pin mappings, GitHub Enterprise Server
@@ -62,6 +64,9 @@ Negative:
 - Repositories whose cache is ahead of the bundled versions will see generated
   steps change when they next recompile. A problem in a newer version now
   affects all of those steps.
+- A repository mapping for one exact version applies only while that version is
+  the one in use. When the cache moves ahead, the mapping needs a matching entry
+  or a prefix mapping, as steps that already used the cache required.
 - Compiled and maintenance workflows can use different versions until the
   follow-up change.
 - A compile without a cache snapshot can still see a version that a workflow
