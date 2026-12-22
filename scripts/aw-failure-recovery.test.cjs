@@ -129,7 +129,8 @@ if (process.env.AW_RECOVERY_TEST_MOCK === "1") {
   ];
 
   function makeLog(errorCodes, extraLines = []) {
-    const lines = [`${jobName}\t${stepName}\tRun npm ci`, ...errorCodes.map(code => `${jobName}\t${stepName}\tnpm ERR! code ${code}`), ...extraLines, `${jobName}\t${stepName}\tError: Process completed with exit code 1.`];
+    const prefix = `${jobName}\t${stepName}\t2026-06-01T00:00:00.0000000Z `;
+    const lines = [`${prefix}Run npm ci`, ...errorCodes.map(code => `${prefix}npm ERR! code ${code}`), ...extraLines, `${prefix}Error: Process completed with exit code 1.`];
     return `${lines.join("\n")}\n`;
   }
 
