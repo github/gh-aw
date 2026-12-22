@@ -2314,6 +2314,7 @@ func TestGetSafeOutputTypeKeys(t *testing.T) {
 		"allowed-domains",
 		"body-footer",
 		"footer",
+		"failure-issue-omit-incomplete-reason",
 		"staged",
 		"env",
 		"github-token",

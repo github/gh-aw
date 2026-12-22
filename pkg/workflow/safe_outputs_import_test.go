@@ -1097,6 +1097,23 @@ This workflow has its own meta configuration that should take precedence.
 	assert.Equal(t, 2048, workflowData.SafeOutputs.MaximumPatchSize, "MaximumPatchSize from main should take precedence")
 }
 
+func TestMergeSafeOutputsTreatsIncompleteReasonSettingAsMetaField(t *testing.T) {
+	result, err := NewCompiler().MergeSafeOutputs(nil, []string{
+		`{"failure-issue-omit-incomplete-reason":true}`,
+		`{"failure-issue-omit-incomplete-reason":false}`,
+	}, nil)
+	require.NoError(t, err)
+	require.NotNil(t, result.FailureIssueOmitIncompleteReason)
+	assert.True(t, *result.FailureIssueOmitIncompleteReason)
+}
+
+func TestMergeSafeOutputsRejectsResolvedNonBooleanIncompleteReason(t *testing.T) {
+	_, err := NewCompiler().MergeSafeOutputs(nil, []string{
+		`{"failure-issue-omit-incomplete-reason":"\"true\""}`,
+	}, nil)
+	require.ErrorContains(t, err, "safe-outputs.failure-issue-omit-incomplete-reason must be a boolean")
+}
+
 // TestSafeOutputsImportMetaFieldsFromOnlyImport tests that meta fields are correctly imported when main has no safe-outputs section
 func TestSafeOutputsImportMetaFieldsFromOnlyImport(t *testing.T) {
 	compiler := NewCompiler(WithVersion("1.0.0"))

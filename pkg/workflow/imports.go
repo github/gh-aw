@@ -194,6 +194,11 @@ func (c *resolver) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			importsLog.Printf("Skipping malformed safe-outputs config: %v", err)
 			continue
 		}
+		if value, exists := config["failure-issue-omit-incomplete-reason"]; exists {
+			if _, ok := value.(bool); !ok {
+				return nil, fmt.Errorf("safe-outputs.failure-issue-omit-incomplete-reason must be a boolean (got %T)", value)
+			}
+		}
 		if err := safeoutputs.ValidateSafeOutputAuthorizationAliases(config); err != nil {
 			return nil, err
 		}
