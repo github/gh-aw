@@ -703,7 +703,11 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
 func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
-	return c.compileWorkflowData(workflowData, c.diskInputsFor(markdownPath), c.workflowOutput())
+	file := c.inputsFor(markdownPath)
+	if workflowData.Document.Source == nil {
+		file = c.diskInputsFor(markdownPath)
+	}
+	return c.compileWorkflowData(workflowData, file, c.workflowOutput())
 }
 
 func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, file fileInputs, output workflowOutput) (*CompileResult, error) {

@@ -37,6 +37,23 @@ func fixtureCaller(t *testing.T, callee []byte, version string, events ...string
 	return caller
 }
 
+func TestSplitDecisionSurvivesLockChange(t *testing.T) {
+	t.Chdir(t.TempDir())
+	lock := compileSplitFixture(t, "v1.0.0", "  workflow_dispatch:", "", "Run.")
+	require.NoError(t, os.WriteFile("doctor.lock.yml", lock, 0o600))
+	require.NoError(t, os.WriteFile("doctor.md", []byte("---\non: workflow_dispatch\nengine: copilot\n---\nRun.\n"), 0o600))
+	c := NewFileCompiler(CompilerOptions{Version: "v1.0.0", ActionMode: ActionModeRelease, ActionTag: "0123456789012345678901234567890123456789"})
+	data, err := c.ParseWorkflowFile("doctor.md")
+	require.NoError(t, err)
+	require.True(t, data.Prompt.InlinedImportsForced)
+	require.NoError(t, os.Remove("doctor.lock.yml"))
+	require.NoError(t, c.CompileWorkflowData(data, "doctor.md"))
+	metadata, err := ReadLockMetadataFromHeader("doctor.lock.yml")
+	require.NoError(t, err)
+	require.NotNil(t, metadata.SplitMetadata)
+	require.Equal(t, "callee", metadata.SplitRole)
+}
+
 func TestSplitFleet(t *testing.T) {
 	const events = "  push:\n    branches: [main]\n  workflow_dispatch:"
 	callee := compileSplitFixture(t, "v1.0.0", events, "", "Private instructions.")

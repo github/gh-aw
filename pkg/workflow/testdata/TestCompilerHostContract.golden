@@ -2,7 +2,7 @@
 stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n⚠ .github/workflows/imported.md: warning: engine \"harness-engine\" does not resolve gh-aw model aliases yet: model \"copilot/gpt-5\" uses alias \"gpt-5\", which is passed to the engine unchanged. Use an exact model id with this engine\n\n✓ .github/workflows/imported.md (104.8 KB)\n"
 yaml sha256: 649278bf720e9b2ad3996390f5dbb363da3e6830e84950a9699d6ed0c03ca8f3
 [imported/string]
-stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n"
+stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n⚠ .github/workflows/imported.md: warning: engine \"harness-engine\" does not resolve gh-aw model aliases yet: model \"copilot/gpt-5\" uses alias \"gpt-5\", which is passed to the engine unchanged. Use an exact model id with this engine\n\n"
 yaml sha256: 4235eb761f73cef8be5f0cd5256758ca71dd3400eff8610ba7fa2fa7135255a2
 [imported/verification]
 stderr: "⚠ Using experimental Harness Engine support (engine: harness-engine)\n⚠ .github/workflows/imported.md: warning: engine \"harness-engine\" does not resolve gh-aw model aliases yet: model \"copilot/gpt-5\" uses alias \"gpt-5\", which is passed to the engine unchanged. Use an exact model id with this engine\n\n"

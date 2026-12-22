@@ -184,7 +184,8 @@ func (c *resolver) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatWorkflowSettingsError(ctx, err)
 	}
-	if c.split && !prompt.InlinedImports {
+	workflowPolicy.Split = c.split
+	if workflowPolicy.Split && !prompt.InlinedImports {
 		prompt.InlinedImports, prompt.InlinedImportsForced = true, true
 	}
 	metadata, err := resolveWorkflowMetadata(frontmatter["metadata"], imports)

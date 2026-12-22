@@ -28,6 +28,8 @@ type Resolved struct {
 	MainFeatures    map[string]any
 	Features        map[string]any
 	ImportedSamples bool
+	// Split affects import expansion, so a later build must not re-read the lock.
+	Split bool `json:"-" yaml:"-"`
 }
 
 // Strict reports whether strict mode is enabled by the workflow itself.

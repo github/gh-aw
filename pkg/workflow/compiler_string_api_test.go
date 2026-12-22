@@ -81,7 +81,6 @@ on: {{{
 func TestParseWorkflowString_SharedWorkflowDetection(t *testing.T) {
 	// Shared workflows have no 'on' trigger field
 	markdown := `---
-name: shared-tools
 description: shared component
 tools:
   bash: ["echo"]
@@ -574,7 +573,7 @@ func TestParseWorkflowStringMatchesFileErrors(t *testing.T) {
 	for _, fields := range []string{
 		"triggers: push",
 		"on: workflow_dispatch\nruns-on: macos-latest",
-		"on: workflow_dispatch\nengine:\n  id: copilot\n  driver: ../driver.js",
+		"on: workflow_dispatch\nengine:\n  id: copilot\n  durable: {}\n  driver: custom.cjs",
 	} {
 		source := "---\n" + fields + "\n---\nRun.\n"
 		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
