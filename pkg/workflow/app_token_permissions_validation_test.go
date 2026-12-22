@@ -209,21 +209,31 @@ func TestAppTokenPermissionsGeneratedWildcardRepositories(t *testing.T) {
 func TestAppTokenOriginsFollowRetainedJobs(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 	app := &GitHubAppConfig{AppID: "123", PrivateKey: "${{ secrets.KEY }}", Repositories: []string{"*"}}
-	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{GitHubApp: app, CreateIssues: &CreateIssuesConfig{}}}
+	data := &WorkflowData{
+		SafeOutputs:   &SafeOutputsConfig{GitHubApp: app, CreateIssues: &CreateIssuesConfig{}},
+		Observability: observability.Resolved{State: observability.StateConfigured, GitHubApp: app},
+	}
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, "agent", "test.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	jobs := NewJobManager()
-	key := appTokenStepKey{jobName: "safe_outputs", id: "safe-outputs-app-token", clientID: app.AppID, privateKey: app.PrivateKey}
-	if jobs.appTokenOrigins()[key] {
-		t.Fatal("discarded job grants a wildcard exemption")
+	var steps []any
+	for _, id := range []string{otlpOIDCMintStepID, "safe-outputs-app-token"} {
+		steps = append(steps, map[string]any{
+			"id": id, "uses": "actions/create-github-app-token@sha",
+			"with": map[string]any{"client-id": app.AppID, "private-key": app.PrivateKey, "permission-contents": "read"},
+		})
+	}
+	workflow := map[string]any{"jobs": map[string]any{"safe_outputs": map[string]any{"steps": steps}}}
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, jobs.appTokenOrigins()); err == nil || !strings.Contains(err.Error(), "repositories input") {
+		t.Fatalf("omitted job must not grant a wildcard exemption, got %v", err)
 	}
 	if err := jobs.AddJob(job); err != nil {
 		t.Fatal(err)
 	}
-	if !jobs.appTokenOrigins()[key] {
-		t.Fatal("missing generated token on the retained job")
+	if err := compiler.validateAppTokenPermissions(workflow, true, false, jobs.appTokenOrigins()); err != nil {
+		t.Fatalf("retained job must account for both setup and safe output tokens: %v", err)
 	}
 }
 
