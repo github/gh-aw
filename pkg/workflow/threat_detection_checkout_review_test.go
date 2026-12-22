@@ -4,10 +4,10 @@ package workflow
 
 import (
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/apptoken"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"

@@ -3,11 +3,11 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/workflowyaml"
 	"go.yaml.in/yaml/v3"
 )
 
