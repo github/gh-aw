@@ -263,6 +263,18 @@ it.each([
   expect(rows()[0].model).toBe(requests ? systemOneModel : undefined);
 });
 
+it.each([0, 1])("distinguishes a missing minimum from failed submissions (%i calls)", async calls => {
+  stage("agent_output.json", {
+    collectorFailureCause: "request_rejection",
+    items: [{ type: "report_incomplete", reason: "invalid_safe_outputs", details: `Failure classification: request_rejection\nSafe-output CLI calls observed: ${calls}\nSafe-output MCP calls observed: 0` }],
+    errors: ["Too few items of type 'create_issue'. Minimum required: 1, found: 0."],
+  });
+  await main();
+  expect(fetch).toHaveBeenCalledTimes(calls);
+  expect(rows()[0].answer).toBe("NO");
+  expect(rows()[0].model).toBe(calls ? systemOneModel : undefined);
+});
+
 it("settles a confirmed harness timeout despite a derived engine_outage", async () => {
   stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 1 } });
   stage("agent/harness_retry.json", {

@@ -2290,6 +2290,29 @@ describe("routing history writer parity between full agent artifact and fallback
 
   const mainRequest = [...readJsonlFile(path.join(fixtures.runDir(fixtures.RUNS.routed.id), PROXY_LOGS, "token-usage.jsonl"), { strict: true })].find(record => !record.purpose && record.model === "gpt-5.6-luna").request_id;
 
+  it.each([false, true])("grades an exit-1 cutoff from the full session unless an outage takes precedence (outage: %s)", async outage => {
+    const pair = "github-copilot/gpt-5.6-luna@max";
+    const { fullDir, fullSessionPath, fallbackEvents } = buildParitySessions({
+      receipt: ordinaryReceipt(9001, { pair }),
+      agentExecution: { categories: [], errorTypes: [], errorCodes: [], exitCode: 1 },
+      agentOutput: { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "driver_crash", collectorDriverExitCode: 1 },
+      sessionEvents: [
+        { type: "context.inference", data: { callId: "b", agentId: "main", purpose: "task", usage: { outputTokens: 16000 } } },
+        { type: "assistant.message", data: { apiCallId: "b", content: "" } },
+      ],
+      upstreamError: outage ? { event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, status: 503 } : undefined,
+    });
+    if (!outage) expect(sessionEvidence(fallbackEvents).observation).toEqual({ outcome: "skip", reason: "unknown_evidence" });
+    fs.mkdirSync(path.join(fullDir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(fullDir, "evals/evals.jsonl"), JSON.stringify({ id: "routing_environment", answer: "NO", runid: "9001", run_attempt: 1 }) + "\n");
+    const jobResults = JSON.stringify({ agent: { result: "failure" } });
+    writeUnifiedSession({ rootDir: fullDir, outputPath: fullSessionPath, jobResults, executionIdentity: { runId: "9001", runAttempt: 1 }, routingObservation: true });
+    const remote = bareRemote();
+    await save(remote, 1, null, { session: fullSessionPath });
+    const expected = outage ? { outcome: "skip", counted: false, note: "infrastructure" } : { outcome: "failure", counted: true, note: null, environment: "NO" };
+    expect(remoteRuns(remote)).toMatchObject([{ pair, unexplained: false, ...expected }]);
+  });
+
   it.each([
     {
       name: "report_incomplete with AWF-only HTTP 429",

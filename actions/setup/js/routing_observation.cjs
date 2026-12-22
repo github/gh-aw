@@ -29,6 +29,7 @@ const { isReportOnlyFailureType, isSafeOutputContractError, isSafeOutputExecutio
  * @property {{categories: string[], errorCodes: Array<string | number>}} execution
  * @property {number[]} proxyStatuses HTTP statuses AWF recorded for the agent's failed requests
  * @property {boolean} refused the main conversation recorded a refusal or content filter
+ * @property {boolean} [truncated] the final main-agent response hit its output limit
  * @property {AgentOutputSummary | undefined} output
  * @property {"clean" | "threat" | "inconclusive"} detection
  */
@@ -295,7 +296,7 @@ function rateLimited(e) {
 function behavioralFailure(e) {
   // A refusal ends the task only when the run left no terminal output; one the agent recovered from is not its result.
   const refusedTask = (e.refused || e.execution.errorCodes.includes("content_filter")) && !(e.output && e.output.terminal.length > 0);
-  return e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e) || confirmedTimeout(e);
+  return e.truncated === true || e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e) || confirmedTimeout(e);
 }
 
 /**

@@ -358,7 +358,12 @@ async function buildQuestion() {
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
   const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out";
   const failureCause = summary?.failureCause;
-  const noAttempt = failureCause === "missing_terminal_safe_output" && summary?.errors === 0 && !attempted && noSubmissionAttempt(output?.items);
+  const missingMinimum =
+    failureCause === "request_rejection" &&
+    Array.isArray(output?.errors) &&
+    output.errors.length > 0 &&
+    output.errors.every(error => typeof error === "string" && /^Too few items of type '[^']+'\. Minimum required: [1-9]\d*, found: 0\.$/.test(error));
+  const noAttempt = ((failureCause === "missing_terminal_safe_output" && summary?.errors === 0) || missingMinimum) && !attempted && noSubmissionAttempt(output?.items);
   if ((confirmedTimeout || budgetReached(execution.categories, harnessClasses) || truncated || failureCause === "output_token_exhaustion" || noAttempt) && !hasGenuineOutageSignal(execution, harnessClasses)) {
     return { id: ENVIRONMENT_ID, text: ENVIRONMENT, answer: "NO" };
   }

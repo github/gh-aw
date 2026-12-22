@@ -26,6 +26,7 @@ const {
   warningAffectsFirewallPaths,
 } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
+const { detectOutputTokenExhaustion } = require("./output_token_exhaustion.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
@@ -321,10 +322,10 @@ function protectedSubAgentSelections(sources, warnings) {
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
  * @param {SessionSource[]} sources
- * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, safeOutputEvidence: (name: string) => unknown[], agentHostRuntimeOutcome?: import("./types/unified_session").FirewallAgentRuntimeOutcomeData}} options
+ * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, truncated: boolean, safeOutputEvidence: (name: string) => unknown[], agentHostRuntimeOutcome?: import("./types/unified_session").FirewallAgentRuntimeOutcomeData}} options
  * @returns {import("./types/unified_session").RoutingObservationData | undefined}
  */
-function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome }) {
+function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome }) {
   /** @param {string} component @param {string | undefined} phase @param {string} type */
   const eventsOf = (component, phase, type) => sources.filter(source => source.component === component && (phase === undefined || source.phase === phase)).flatMap(source => source.events.filter(event => event.type === type));
   /** @param {string} type */
@@ -360,6 +361,7 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
     execution: { categories: Array.isArray(execution?.categories) ? execution.categories : [], errorCodes: Array.isArray(execution?.errorCodes) ? execution.errorCodes : [] },
     proxyStatuses: run.statuses,
     refused: fallbackRefused || eventsOf("agent", "agent", "assistant.refusal").some(event => !isNestedSessionEvent(event)),
+    truncated,
     output: summarizeAgentOutput(output),
     // As in the published session, only the conclusion's own detection result carries a reason. The
     // detection job's result counts too, for a detector that failed before any result was written.
@@ -1521,7 +1523,8 @@ function collectUnifiedSession({
       const records = verdictSources.find(source => source.path === sourcePath)?.events.map(event => event.data) ?? [];
       return name === SAFE_OUTPUT_REPORT_PATH && claimHandle && records.some(record => record?.claim_handle !== claimHandle) ? [] : records;
     };
-    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome });
+    const truncated = !contextSourceIncomplete && Boolean(detectOutputTokenExhaustion(agentExecutionEvents));
+    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);

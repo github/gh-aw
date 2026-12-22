@@ -1622,7 +1622,8 @@ with no validation errors and no incomplete report. Rules apply in order:
    platform or mixed failures, a manager or setup crash, and missing or partial
    evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
-   prompt, the main conversation recorded a refusal or content filter and the run
+   prompt, the final main-agent response was cut off at the output-token limit
+   (even with a generic nonzero driver exit), the main conversation recorded a refusal or content filter and the run
    left no terminal output, the selected pair reached a step, token, credit,
    tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`
    or protected `firewall.agent_runtime_outcome` with `outcome: "timed_out"`,
