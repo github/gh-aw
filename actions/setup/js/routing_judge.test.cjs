@@ -24,7 +24,7 @@ let root, fetch, getContent, getRef, restoreModels;
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
 function stageRoutingLog(file, records) {
   fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
-  stage(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.28.49", ...record })).join("\n"));
+  stage(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.28.49", event: "model_routing", ...record })).join("\n"));
 }
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 const usageRows = () => fs.readFileSync(path.join(root, "evals_token_usage.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
