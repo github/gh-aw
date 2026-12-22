@@ -66,8 +66,6 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 		entry := *checkout.entry
 		snapshot := state + "." + checkout.key
 		present := &conditions.ExpressionNode{Expression: snapshot + "[0].sha != ''"}
-		entry.CleanCreds = false
-		entry.FetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
 		entry.Ref = "${{ " + snapshot + "[0].sha }}"
 		if entry.GitHubApp != nil {
 			repository := "${{ " + snapshot + "[0].repository }}"
@@ -100,6 +98,8 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 		}
 		var replay []string
 		if entry.Multi {
+			entry.CleanCreds = false
+			entry.FetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
 			opts := dynamicCheckoutOptions{detectionState: "${{ toJSON(" + snapshot + ") }}"}
 			entry.Repository = ""
 			replay = generateDynamicCheckoutSteps(&entry, checkout.index, opts, c.getActionPin)
@@ -111,40 +111,30 @@ func (c *compilation) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData)
 	// Missing objects are reported by artifact preparation under its configured
 	// continue-on-error policy. Credential verification is always mandatory.
 	for index, step := range steps {
-		if !strings.Contains(step, "        continue-on-error:") {
+		if !strings.Contains(step, "\n        continue-on-error:") {
 			steps[index] = strings.Replace(step, "\n", "\n        continue-on-error: true\n", 1)
 		}
 	}
 	steps = injectStepCondition(steps, condition)
-	cleanup := strings.Replace(generateCheckoutCredentialsCleanupStep(), "name: Clean git credentials after checkout", "name: Verify detection checkout credentials\n        id: detection_checkout_credentials\n        if: always()", 1)
+	cleanup := "      - name: Verify detection checkout credentials\n        id: detection_checkout_credentials\n        if: always()\n" + checkoutCredentialsRunBlock()
 	return append(steps, cleanup)
 }
 
 // Use the shared checkout inputs, then restore captured refs without interpolating
 // the recorded path into a shell command.
 func (c *compilerInputs) buildStaticDetectionCheckoutSteps(entry resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
-	var replay []string
 	entry.Repository = "${{ " + snapshot + "[0].repository }}"
 	entry.Path = "${{ " + snapshot + "[0].path }}"
 	entry.Wiki = false // The recorded repository already includes .wiki.
-	token := resolveCheckoutTokenExpression(&entry, checkout.index, false)
-	for _, step := range renderCheckoutStepLines(&entry, checkout.index, false, token, checkout.sparseConeMode, c.getActionPin) {
-		if strings.Contains(step, "name: Validate single checkout repository") {
-			continue // All recorded repositories were validated in detection_checkout_state.
-		}
-		if strings.Contains(step, "name: Clear partial clone markers") {
-			continue // The replay helper clears markers using an argv-based Git call.
-		}
-		if strings.Contains(step, "\n        uses: actions/checkout@") {
-			name := "Checkout repository (gh-aw default)"
-			if checkout.key != "root" {
-				name = fmt.Sprintf("Checkout recorded repository (%d)", checkout.index)
-			}
-			_, rest, _ := strings.Cut(step, "\n")
-			step = "      - name: " + name + "\n" + rest
-		}
-		replay = append(replay, step)
+	name := "Checkout repository (gh-aw default)"
+	if checkout.key != "root" {
+		name = fmt.Sprintf("Checkout recorded repository (%d)", checkout.index)
 	}
+	action := renderCheckoutAction(&entry, checkoutActionOptions{
+		name: name, token: resolveCheckoutTokenExpression(&entry, checkout.index, false),
+		sparseConeMode: checkout.sparseConeMode,
+	}, c.getActionPin)
+	replay := []string{action}
 	depth := 1
 	if entry.FetchDepth != nil {
 		depth = *entry.FetchDepth
