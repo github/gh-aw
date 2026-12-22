@@ -257,6 +257,7 @@ it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps fa
     return;
   }
   const expected = { failures: 3, excused: mode === "excused" ? 2 : 1, models: ["alpha.model-2", "alpha.model"] };
+  expect(events.filter(e => e.type === "routing.observation").map(e => e.data)).toEqual([{ outcome: "failure" }]);
   expect(events.filter(e => e.data.failureStreak).map(e => e.data.failureStreak)).toEqual([expected]);
   if (mode === "records") expect(fetch).not.toHaveBeenCalled();
   if (mode === "unavailable") {
