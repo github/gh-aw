@@ -88,7 +88,7 @@ const RATE_LIMIT_CLASSES = new Set(["capi_quota_exceeded", "rate_limit_error", "
 const CONFIRMED_TIMEOUT_CATEGORY = "agent_time_limit_exceeded";
 // Limits the selected pair reached on its own: steps, tokens, credits, tool denials or a content filter.
 const BEHAVIOR_CATEGORIES = new Set(["effective_tokens_limit_exceeded", "invocation_cap_exceeded", "max_ai_credits_exceeded", "permission_denied_limit_exceeded"]);
-const BEHAVIOR_CLASSES = new Set(["ai_credits_exhausted", "content_filter", "invocation_cap_exceeded", "max_turns"]);
+const LIMIT_CLASSES = new Set(["ai_credits_exhausted", "invocation_cap_exceeded", "max_turns"]);
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -237,9 +237,15 @@ const statuses = e => [...e.execution.errorCodes.map(code => (typeof code === "n
 /** @param {RunEvidence} e */
 const confirmedTimeout = e => (e.harness?.failureClasses ?? []).includes(CONFIRMED_TIMEOUT_CATEGORY) || e.hostRuntimeOutcome === "timed_out";
 
+/** @param {string[]} categories @param {string[]} classes */
+function budgetReached(categories, classes) {
+  return categories.some(value => BEHAVIOR_CATEGORIES.has(value)) || classes.some(value => LIMIT_CLASSES.has(value));
+}
+
 /** @param {RunEvidence} e */
 function limitReached(e) {
-  return e.execution.categories.some(value => BEHAVIOR_CATEGORIES.has(value)) || (e.harness?.failureClasses ?? []).some(value => BEHAVIOR_CLASSES.has(value));
+  const classes = e.harness?.failureClasses ?? [];
+  return classes.includes("content_filter") || budgetReached(e.execution.categories, classes);
 }
 
 /** @param {RunEvidence} e */
@@ -318,6 +324,7 @@ function routingOutcome(e) {
 }
 
 module.exports = {
+  budgetReached,
   routedRun,
   summarizeAgentOutput,
   safeOutputsContractRejected,

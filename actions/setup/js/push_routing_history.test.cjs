@@ -474,7 +474,7 @@ describe("push_routing_history configuration", () => {
 describe("push_routing_history saves", () => {
   it.each([
     ["success", { quality: "NO" }, "Routing judge: quality NO (counted as a failure)."],
-    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
+    ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing grade: environment YES (invocation_cap_exceeded, transport_wedge)."],
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
     const remote = bareRemote();

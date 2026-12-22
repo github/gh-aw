@@ -54,7 +54,7 @@ const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { createEventLookups, isRecord } = require("./grader_session.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { routingJudgeAnswers } = require("./routing_evidence.cjs");
+const { hasConfirmedThreat, routingJudgeAnswers, routingObservation } = require("./routing_evidence.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -435,7 +435,7 @@ function readUnifiedFailureEvents() {
       if (process.env.GH_AW_UNIFIED_SESSION || !missing) throw error;
       // The conclusion job reports failures before the usage artifact step writes the
       // session file, so collect the downloaded agent artifacts in memory instead.
-      events = collectUnifiedSession({ rootDir: root, warn: () => {} }).events;
+      events = collectUnifiedSession({ rootDir: root, warn: () => {}, routingObservation: true, expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID }).events;
     }
     validateSessionFileHeader(events);
     return events;
@@ -545,13 +545,13 @@ function buildModelEndpointMismatchContext(mismatch, detectionJobResult = proces
 const [, ROUTING_ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
 const ROUTING_JUDGE_FAILURE_NOTES = Object.freeze({
   YES: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
-  NO: "The routing judge thinks this failure came from the model, not the workflow.",
+  NO: "Adaptive routing classified this as a model failure.",
 });
 
 /** @param {unknown[]} events @param {string} [agentConclusion] @returns {ReportBlock[]} */
 function buildAdaptiveRoutingContext(events, agentConclusion = "") {
-  if (agentConclusion !== "failure") return [];
-  const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID)?.answer;
+  if (agentConclusion !== "failure" || routingObservation(events)?.outcome === "skip") return [];
+  const answer = hasConfirmedThreat(events) && routingObservation(events)?.outcome === "failure" ? "NO" : routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID)?.answer;
   const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
   if (!sentence) return [];
   return [{ type: "alert", kind: "NOTE", children: [{ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false }], agentTainted: false }];

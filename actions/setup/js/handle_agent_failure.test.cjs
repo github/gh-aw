@@ -2196,7 +2196,7 @@ describe("handle_agent_failure", () => {
         name: "failed agent with environment NO despite access and prerequisite observations",
         agentConclusion: "failure",
         evalEvents: [{ id: "routing_environment", answer: "NO", observations: { access: "YES", prereq: "YES", policy: "NO", delivery: "NO", recovered: "NO", gap: "YES", progress: "NO", limit: "NO", noop: "NO" } }],
-        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+        judgeSentence: "Adaptive routing classified this as a model failure.",
       },
       {
         name: "last trusted environment answer wins",
@@ -2206,7 +2206,7 @@ describe("handle_agent_failure", () => {
           { id: "routing_environment", answer: "NO" },
           { id: "routing_environment", answer: "YES", component: "agent" },
         ],
-        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+        judgeSentence: "Adaptive routing classified this as a model failure.",
       },
       {
         name: "failed agent with environment UNKNOWN",
