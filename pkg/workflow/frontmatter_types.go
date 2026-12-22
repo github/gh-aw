@@ -34,6 +34,7 @@ type FrontmatterConfig struct {
 	TimeoutMinutes              *TemplatableInt32            `json:"timeout-minutes,omitempty"`
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
+	Split                       *bool                        `json:"split,omitempty"` // If true, compile as a split reusable workflow and callers
 
 	If string `json:"if,omitempty"`
 

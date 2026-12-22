@@ -32,6 +32,11 @@ func requestDefaultGHHost(ctx context.Context) (host string, bound bool) {
 
 // RequestHost respects an explicit GH_HOST before the request or CLI default.
 func RequestHost(ctx context.Context) string {
+	if ctx != nil {
+		if host, ok := ctx.Value(defaultGHHostKey{}).(string); ok {
+			return host
+		}
+	}
 	if host := lookupProcessEnv("GH_HOST"); host != "" {
 		return host
 	}

@@ -62,22 +62,35 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "network.allowed-input"
 	case data.Triggers.ActivationChecks.StaleCheckFull():
 		return "on.stale-check: full"
+	case len(data.Triggers.ActivationHooks.Steps) > 0:
+		return "on.steps"
+	}
+	for name, raw := range data.Jobs {
+		if name == "pre-activation" {
+			job, _ := raw.(map[string]any)
+			for _, field := range []string{"steps", "pre-steps"} {
+				if steps, ok := job[field].([]any); ok && len(steps) > 0 {
+					return "jobs.pre-activation." + field
+				}
+			}
+		}
 	}
 	return ""
 }
 
-func (c *compilerInputs) warnSplitPortability(data *WorkflowData, markdownPath string) {
+func (c *compilation) warnSplitPortability(data *WorkflowData, markdownPath string) {
 	if paths := splitStepSections(data); len(paths) > 0 {
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflow steps ("+strings.Join(paths, ", ")+") can run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
 	}
 	for _, ref := range data.Skills.References {
 		if !skills.ParseSpec(ref.Skill).IsRemote {
-			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
+			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows resolve local skills in the caller's checkout. Verify the skills are available there or use pinned remote references."))
 			break
 		}
 	}
 	if data.Engine != nil && data.Engine.CopilotSDK {
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows stage Copilot SDK agents from the caller's repository. Verify the expected agent files are available there."))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", "Split workflows also run a caller-relative engine driver and may load caller-checkout SDK package dependencies. Verify the driver and package files are pinned and available."))
 	}
 }
 
@@ -106,6 +119,11 @@ func splitStepSections(data *WorkflowData) []string {
 		if len(outputs.Steps) > 0 {
 			paths = append(paths, "safe-outputs.steps")
 		}
+		for name, job := range outputs.Jobs {
+			if job != nil && len(job.Steps) > 0 {
+				paths = append(paths, "safe-outputs.jobs."+name+".steps")
+			}
+		}
 		if detection := outputs.ThreatDetection; detection != nil {
 			if len(detection.Steps) > 0 {
 				paths = append(paths, "safe-outputs.threat-detection.steps")
@@ -128,6 +146,13 @@ const splitSuccessCondition = "needs.split_contract.result == 'success'"
 
 func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 	plan := &splitPlan{permissions: map[string]string{}}
+	hasPreActivation := false
+	for _, job := range jobs.ordered {
+		if job.Name == "pre_activation" {
+			hasPreActivation = true
+			break
+		}
+	}
 	for name, job := range jobs.ordered {
 		if name == "split_contract" || job.Uses != "" || job.SecretsInherit {
 			return nil, fmt.Errorf("jobs.%s: split compilation does not support nested workflow calls or reserved job IDs", name)
@@ -144,6 +169,9 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 		}
 		// Gate even jobs with always() and failure(), not only graph roots.
 		guard := splitSuccessCondition
+		if hasPreActivation && name != "pre_activation" && name != "activation" && name != "conclusion" {
+			guard += " && needs.pre_activation.outputs.activated == 'true'"
+		}
 		if job.If != "" {
 			existing := conditions.StripExpressionWrapper(job.If)
 			if !isGatewayProvenanceCondition(existing) {
@@ -154,6 +182,9 @@ func planSplitJobs(jobs *JobManager) (*splitPlan, error) {
 		job.If = "${{ " + guard + " }}"
 		job.actionsCondition = true
 		job.Needs = append(job.Needs, "split_contract")
+		if hasPreActivation && name != "pre_activation" && name != "activation" && name != "conclusion" {
+			job.Needs = append(job.Needs, "pre_activation")
+		}
 		if name == "activation" || name == "conclusion" {
 			if job.Env == nil {
 				job.Env = map[string]string{}

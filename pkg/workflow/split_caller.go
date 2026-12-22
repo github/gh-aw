@@ -72,6 +72,16 @@ func hasSplitGuard(condition string) bool {
 	if condition == guard+" }}" {
 		return true
 	}
+	if strings.HasPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'") {
+		rest := strings.TrimPrefix(condition, guard+" && needs.pre_activation.outputs.activated == 'true'")
+		if rest == " }}" {
+			return true
+		}
+		if inner, ok := strings.CutPrefix(rest, " && ("); ok {
+			inner, suffix := strings.CutSuffix(inner, ") }}")
+			return suffix && isGatewayProvenanceCondition(inner)
+		}
+	}
 	rest, prefix := strings.CutPrefix(condition, guard+" && (")
 	inner, suffix := strings.CutSuffix(rest, ") }}")
 	return prefix && suffix && isGatewayProvenanceCondition(inner)
@@ -119,7 +129,7 @@ func verifyPublishedSplit(content []byte, m *SplitMetadata, deps *SplitDependenc
 			return c, errors.New("nested split workflow calls are unsupported")
 		}
 		for _, step := range job.Steps {
-			if strings.HasPrefix(step.Uses, "./") {
+			if strings.HasPrefix(step.Uses, "./") || strings.HasPrefix(step.Uses, "$/") {
 				return c, errors.New("split compilation requires remote actions; use release mode")
 			}
 			if deps != nil {

@@ -141,9 +141,7 @@ func TestSplitStepsWarnAndStayCentral(t *testing.T) {
 	var callee []byte
 	stderr := testutil.CaptureStderr(t, func() {
 		callee = compileSplitFixture(t, "v1.0.0", `  push:
-    branches: [main]
-  steps:
-    - run: echo split-activation`, `pre-steps:
+    branches: [main]`, `pre-steps:
   - run: echo split-before
 steps:
   - run: echo split-setup
@@ -163,9 +161,9 @@ jobs:
       - run: echo split-hook
 `, "Review.")
 	})
-	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, jobs.custom.steps, on.steps, post-steps, pre-agent-steps, pre-steps, steps)")
+	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, jobs.custom.steps, post-steps, pre-agent-steps, pre-steps, steps)")
 	caller := fixtureCaller(t, callee, "v1")
-	for _, marker := range []string{"activation", "before", "setup", "prepare", "post", "hook", "custom"} {
+	for _, marker := range []string{"before", "setup", "prepare", "post", "hook", "custom"} {
 		require.Contains(t, string(callee), "echo split-"+marker)
 		require.NotContains(t, string(caller), "echo split-"+marker)
 	}

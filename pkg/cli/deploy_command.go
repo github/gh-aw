@@ -58,11 +58,15 @@ The --create-pull-request flag and its hidden --pr alias do not control PR creat
 }
 
 func runDeploy(ctx context.Context, targetRepo string, workflows []string, addOpts AddOptions, coolDown time.Duration) error {
+	var accessErr error
 	for _, split := range addOpts.splitDeployments {
 		if err := split.checkAccess(ctx, targetRepo); err != nil {
 			split.report(targetRepo, "reusable_workflow_inaccessible")
-			return fmt.Errorf("cannot deploy split caller to %s: %w", targetRepo, err)
+			accessErr = errors.Join(accessErr, err)
 		}
+	}
+	if accessErr != nil {
+		return fmt.Errorf("cannot deploy split caller to %s: %w", targetRepo, accessErr)
 	}
 	checkoutDir, originalDir, err := prepareDeployCheckout(ctx, targetRepo)
 	if err != nil {
@@ -78,6 +82,9 @@ func runDeploy(ctx context.Context, targetRepo string, workflows []string, addOp
 	resolvedWorkflows := resolveDeployWorkflowSpecs(workflows, originalDir)
 
 	if err := os.Chdir(checkoutDir); err != nil {
+		for _, split := range addOpts.splitDeployments {
+			split.report(targetRepo, "deployment_failed")
+		}
 		return fmt.Errorf("failed to change directory to checkout %s: %w", checkoutDir, err)
 	}
 

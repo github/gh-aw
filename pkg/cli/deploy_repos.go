@@ -19,6 +19,11 @@ import (
 var deployRepoHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 
 func deployToRepos(ctx context.Context, cmd *cobra.Command, targets, workflows []string, opts AddOptions, coolDown time.Duration) error {
+	if split, _ := cmd.Flags().GetBool("split"); split {
+		if err := validateStaticSplitDeployOptions(cmd, workflows); err != nil {
+			return err
+		}
+	}
 	defaultHost := ghcli.RequestHost(ctx)
 	if defaultHost == "" {
 		defaultHost = "github.com"
@@ -72,10 +77,13 @@ func resolveDeployRepos(ctx context.Context, targets []string, defaultHost strin
 	for _, target := range targets {
 		slug, host := repoutil.NormalizeRepoForAPI(target)
 		owner, pattern, err := repoutil.SplitRepoSlug(slug)
-		if err != nil || !isValidOrgSlug(owner) || strings.HasPrefix(target, "/") || (host != "" && !deployRepoHost.MatchString(host)) {
+		if err != nil || strings.HasPrefix(target, "/") || (host != "" && !deployRepoHost.MatchString(host)) {
 			return nil, fmt.Errorf("invalid --repo target %q: expected [HOST/]owner/repo or owner/repo*", target)
 		}
 		if strings.ContainsAny(pattern, "*?[") {
+			if !isValidOrgSlug(owner) {
+				return nil, fmt.Errorf("invalid --repo wildcard %q: expected a valid organization owner", target)
+			}
 			if host != "" {
 				return nil, fmt.Errorf("--repo wildcard %q must use owner/repo* without a host; select the host with GH_HOST", target)
 			}

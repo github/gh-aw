@@ -57,6 +57,9 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
 	}
+	if fc.Split != nil {
+		result["split"] = *fc.Split
+	}
 
 	if fc.If != "" {
 		result["if"] = fc.If

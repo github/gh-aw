@@ -163,6 +163,7 @@ type Workflow struct {
 	Redirect                string   // optional redirect field describing a moved workflow location
 	TrackerID               string   // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
 	Labels                  []string // Workflow categories, not labels applied by safe outputs
+	Split                   bool     // Compile every invocation as split mode
 	Metadata                WorkflowMetadata
 	Resources               []string // Additional files fetched alongside the workflow
 	Prompt                  PromptConfig

@@ -284,6 +284,9 @@ func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
 		if args[0] == "repo" {
 			return []byte(`{"owner":{"login":"team"},"name":"app"}`), nil
 		}
+		if args[0] == "pr" && args[1] == "edit" {
+			return []byte("{}"), nil
+		}
 		require.Empty(t, body, "must not open another PR on retry")
 		for i, arg := range args {
 			if arg == "--body-file" {

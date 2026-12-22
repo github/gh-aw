@@ -25,13 +25,14 @@ var splitDeployAPI = ghcli.RunGHContext
 // Resolve the published template once so every target in a rollout gets the
 // same caller even when the requested branch moves during deployment.
 type splitDeployment struct {
-	repo       string
-	path       string
-	host       string
-	plan       *workflow.SplitCallerPlan
-	visibility string
-	access     string
-	source     string
+	repo             string
+	path             string
+	host             string
+	plan             *workflow.SplitCallerPlan
+	visibility       string
+	access           string
+	source           string
+	requestedCallers map[string][]byte
 }
 
 func (d *splitDeployment) report(target, outcome string) {
@@ -50,6 +51,9 @@ func warnSplitAccess(repo, check string, err error) {
 }
 
 func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) ([]*splitDeployment, error) {
+	if err := validateStaticSplitDeployOptions(cmd, specs); err != nil {
+		return nil, err
+	}
 	split, _ := cmd.Flags().GetBool("split")
 	if !split {
 		if cmd.Flags().Changed("split-events") {
@@ -109,6 +113,55 @@ func prepareSplitDeployments(cmd *cobra.Command, specs []string, target string) 
 		}
 	}
 	return plans, nil
+}
+
+func validateStaticSplitDeployOptions(cmd *cobra.Command, specs []string) error {
+	split, _ := cmd.Flags().GetBool("split")
+	if !split {
+		if cmd.Flags().Changed("split-events") {
+			return errors.New("--split-events requires --split")
+		}
+		if cmd.Flags().Changed("split-ref") {
+			return errors.New("--split-ref requires --split")
+		}
+		return nil
+	}
+	for _, flag := range []string{"engine", "append", "dir", "no-stop-after", "stop-after", "cool-down", "disable-security-scanner", "no-security-scanner", "no-gitattributes"} {
+		if cmd.Flags().Changed(flag) {
+			return fmt.Errorf("--%s cannot be used with --split; configure the central workflow instead", flag)
+		}
+	}
+	events, _ := cmd.Flags().GetStringSlice("split-events")
+	if cmd.Flags().Changed("split-events") && len(events) == 0 {
+		return errors.New("--split-events requires at least one event")
+	}
+	for _, event := range events {
+		if strings.TrimSpace(event) == "" {
+			return errors.New("--split-events cannot contain an empty event")
+		}
+	}
+	defaultRef, _ := cmd.Flags().GetString("split-ref")
+	if cmd.Flags().Changed("split-ref") && defaultRef == "" {
+		return errors.New("--split-ref requires a branch, tag, or SHA")
+	}
+	seen := make(map[string]bool)
+	for _, spec := range specs {
+		source, ref, hasRef := strings.Cut(spec, "@")
+		repo, file, ok := strings.Cut(source, "/.github/workflows/")
+		name, md := strings.CutSuffix(file, ".md")
+		if hasRef && (ref == "" || gitutil.ValidateGitRef(ref) != nil || !isSafeGitRefName(ref) || strings.ContainsAny(ref, "@${}")) {
+			return errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
+		}
+		if !ok || !md || !validSplitRepo(repo) || ValidateWorkflowName(name) != nil {
+			return errors.New("--split requires owner/repo/.github/workflows/name.md with an optional @branch, @tag, or @SHA")
+		}
+		key := strings.ToLower(repo + "/.github/workflows/" + name + ".md")
+		if seen[key] {
+			return fmt.Errorf("multiple split workflows target the same caller path %s", key)
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 func parseSplitDeployment(cmd *cobra.Command, spec, target string) (*splitDeployment, error) {
@@ -284,6 +337,15 @@ func deploySplitCallers(ctx context.Context, target string, opts AddOptions) err
 	var bodies []string
 	reasons := make([]string, len(opts.splitDeployments))
 	created := false
+	requestedCallers := make(map[string][]byte)
+	slug, _ := repoutil.NormalizeRepoForAPI(target)
+	for _, d := range opts.splitDeployments {
+		caller, err := d.plan.Render(slug, strings.TrimSuffix(d.path, ".lock.yml")+".md")
+		if err != nil {
+			return err
+		}
+		requestedCallers[d.path] = caller
+	}
 	defer func() {
 		for i, d := range opts.splitDeployments {
 			reason := reasons[i]
@@ -294,6 +356,7 @@ func deploySplitCallers(ctx context.Context, target string, opts AddOptions) err
 		}
 	}()
 	for i, d := range opts.splitDeployments {
+		d.requestedCallers = requestedCallers
 		reason, err := d.install(ctx, target, opts.Force)
 		if err != nil {
 			return fmt.Errorf("%s: %w", d.path, err)
@@ -393,7 +456,20 @@ func (d *splitDeployment) compatiblePR(ctx context.Context, slug string, caller 
 			if err != nil {
 				return 0, fmt.Errorf("cannot verify split caller in %s#%d: %w", slug, pr.Number, err)
 			}
-			if workflow.CompareSplitCaller(file, caller) == "compatible" {
+			compatible := workflow.CompareSplitCaller(file, caller) == "compatible"
+			if compatible {
+				for path, requested := range d.requestedCallers {
+					if !compatible {
+						break
+					}
+					requestedFile, err := d.api(ctx, slug, "/contents/"+path+"?ref="+pr.Head.SHA, "-H", "Accept: application/vnd.github.raw+json")
+					if err != nil {
+						return 0, fmt.Errorf("cannot verify requested split caller %s in %s#%d: %w", path, slug, pr.Number, err)
+					}
+					compatible = workflow.CompareSplitCaller(requestedFile, requested) == "compatible"
+				}
+			}
+			if compatible {
 				if pr.URL != "" {
 					hasLabel := false
 					for _, label := range pr.Labels {
