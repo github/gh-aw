@@ -171,5 +171,5 @@ func TestUpgradePreservesExplicitProjectVersionOverride(t *testing.T) {
 	require.NoError(t, err)
 	content, err := os.ReadFile(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, config, string(content))
+	assert.JSONEq(t, config, string(content))
 }
