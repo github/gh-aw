@@ -3304,16 +3304,16 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 
 ## 13. Change Log (Informative)
 
-### Version 2.23.0 - Draft (2026-12-21)
-
-- **Added**: Optional diagnostic observations on the adaptive routing judge's `eval.result` without changing grading or serialization-format version 1.
-
 ### Version 2.23.1 - Draft (2026-12-22)
 
 - **Changed**: Clarified that budget and terminal-evidence failures can record
   `routing_environment: NO` without `data.model` when no judge was called,
   while unresolved failures continue to use the routing judge.
 - **Retained**: Serialization-format version 1 and all existing requirements.
+
+### Version 2.23.0 - Draft (2026-12-21)
+
+- **Added**: Optional diagnostic observations on the adaptive routing judge's `eval.result` without changing grading or serialization-format version 1.
 
 ### Version 2.22.0 - Draft (2026-12-16)
 
