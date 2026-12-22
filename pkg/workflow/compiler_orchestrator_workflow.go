@@ -65,7 +65,6 @@ func (c *Compiler) workflowResolver(file fileInputs) *Compiler {
 	c.importRequestBound = true
 
 	r := c.sourceResolver(file)
-	r.configuredModelValidator = c.configuredModelValidator
 	r.report.Batch = diagnostics.NewBatch()
 	r.report.TipsShown = c.report.TipsShown
 	if r.worker != nil && file.path != "" {

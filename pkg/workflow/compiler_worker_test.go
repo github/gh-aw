@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
@@ -66,26 +67,56 @@ func newOwnershipTestCompiler(t *testing.T) *Compiler {
 func compilerFields(t *testing.T) []reflect.StructField {
 	t.Helper()
 	host := reflect.TypeFor[Compiler]()
-	inputs, ok := host.FieldByName("compilerInputs")
-	require.True(t, ok)
 	var fields []reflect.StructField
 	for _, field := range reflect.VisibleFields(host) {
-		if field.Name == "buildSettings" {
-			for _, setting := range reflect.VisibleFields(field.Type) {
-				if setting.Name == "bound" || setting.Name == "workflowStrictMode" {
-					continue
-				}
-				setting.Index = append([]int{field.Index[0], field.Index[1]}, setting.Index...)
-				fields = append(fields, setting)
-			}
+		switch field.Name {
+		case "compilerInputs", "compilerServices", "buildSettings", "fixedOptions", "bound", "workflowStrictMode":
 			continue
 		}
-		if field.Name == inputs.Name || len(field.Index) > 2 || (len(field.Index) == 2 && field.Index[0] != inputs.Index[0]) {
-			continue
+		if len(field.Index) > 1 {
+			switch host.FieldByIndex(field.Index[:len(field.Index)-1]).Name {
+			case "engineBinding", "compilerBuild":
+				continue
+			}
 		}
 		fields = append(fields, field)
 	}
 	return fields
+}
+
+func TestWorkerBuildSettingsSnapshot(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nSay hello.\n"
+	for _, tc := range []struct {
+		env     string
+		flag    bool
+		wantErr string
+	}{
+		{"", false, ""},
+		{"", true, "self-hosted runner"},
+		{"true", false, "self-hosted runner"},
+		{"invalid", true, compilerenv.RequireSelfHostedRunners},
+	} {
+		t.Setenv(compilerenv.RequireSelfHostedRunners, tc.env)
+		parent := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev, NoEmit: true, RequireSelfHostedRunners: tc.flag})
+		t.Setenv(compilerenv.RequireSelfHostedRunners, "")
+		compile := func(c *Compiler) string {
+			data, err := c.ParseWorkflowString(source, "worker.md")
+			require.NoError(t, err)
+			got, err := c.CompileToYAML(data, "worker.md")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return err.Error()
+			}
+			require.NoError(t, err)
+			require.Contains(t, got, "./actions/setup")
+			return got
+		}
+		serial := compile(parent)
+		parent.PrepareWorkerBatch()
+		got := compile(parent.CloneForWorker())
+		parent.FinishWorkerBatch()
+		require.Equal(t, serial, got)
+	}
 }
 
 func TestCompilerResolverFieldOwnership(t *testing.T) {
@@ -120,7 +151,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
 				"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured",
 				"engineBinding", "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache",
-				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr":
+				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr", "runnerPolicyErr":
 				require.True(t, a.Equal(b), "%s lost %s", r.markdownPath, name)
 			case "repositoryPins":
 				require.Equal(t, host.repositoryPins, r.repositoryPins)
@@ -217,7 +248,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured":
 			require.False(t, a.IsZero(), "exercise non-default option %s", name)
 			require.True(t, a.Equal(b), "lost option %s", name)
-		case "repoConfig", "repoConfigErr":
+		case "repoConfig", "repoConfigErr", "runnerPolicyErr":
 			require.True(t, a.Equal(b), "lost repository snapshot %s", name)
 		case "configuredModelValidator", "engineReleaseNow":
 			require.Equal(t, a.Pointer(), b.Pointer(), "lost callback %s", name)
