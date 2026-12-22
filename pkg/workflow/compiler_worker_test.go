@@ -92,6 +92,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 	host := newOwnershipTestCompiler(t)
 	host.worker = &deferredWorkflowOutput{}
 	host.report.Writer = host.worker
+	host.report.Defer = host.worker.deferReport
 	host.federatedMintPin = "old"
 	host.report.WarningCount = 3
 	host.report.FeatureUsage["old"] = 2
@@ -129,8 +130,10 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				require.Same(t, host.worker, r.report.Destination())
 				require.Nil(t, r.report.PermissionWarningShown)
 				if r == parse {
+					require.NotNil(t, r.report.Defer)
 					require.Equal(t, reflect.ValueOf(host.report.ActionPinWarnings).Pointer(), reflect.ValueOf(r.report.ActionPinWarnings).Pointer())
 				} else {
+					require.Nil(t, r.report.Defer)
 					require.Nil(t, r.report.ActionPinWarnings)
 				}
 			case "forceStaged":
