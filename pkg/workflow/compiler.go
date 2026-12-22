@@ -21,7 +21,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 )
@@ -309,11 +308,10 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 
 func (c *compilation) generateAndValidateYAML(workflowData *WorkflowData, in jobInputs, lockFile string, output workflowOutput) (string, []string, []string, error) {
 	markdownPath := in.markdownPath
-	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
-	if err != nil {
+	if err := c.runnerPolicyErr; err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	requireSelfHostedRunners = requireSelfHostedRunners || c.requireSelfHosted
+	requireSelfHostedRunners := c.requireSelfHosted
 	if repoConfig, err := c.loadRepoConfig(); err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", fmt.Sprintf("failed to load aw.json: %v", err), err)
 	} else if repoConfig != nil {

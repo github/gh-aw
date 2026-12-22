@@ -33,6 +33,7 @@ type Compiler struct {
 
 // compilerServices holds synchronized lookups and the repository snapshot prepared before fan-out.
 type compilerServices struct {
+	runnerPolicyErr          error // Report invalid environment values at YAML generation, as before.
 	configuredModelValidator func(data *WorkflowData) []string
 	repositoryPins           repositoryPins
 	actionAdvisories         *actioncache.ActionAdvisoryChecker // Optional GitHub Security Advisory lookup for known-vulnerable-actions

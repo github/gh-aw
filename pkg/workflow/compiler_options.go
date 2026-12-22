@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
@@ -129,10 +130,12 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 	}
 	baseCatalog.version = build.version
 	baseCatalog.offline = false
+	requireSelfHosted, runnerPolicyErr := compilerenv.ResolveRequireSelfHostedRunners()
 	c := &Compiler{
 		fileTracker: o.FileTracker,
 		compilerInputs: compilerInputs{
 			compilerServices: compilerServices{
+				runnerPolicyErr:          runnerPolicyErr,
 				configuredModelValidator: o.ConfiguredModelValidator,
 				ownerTypeCache:           &ownerTypeCache{entries: make(map[string]string)},
 				actionAdvisories:         o.ActionAdvisoryChecker,
@@ -144,7 +147,7 @@ func NewFileCompiler(o CompilerOptions) *Compiler {
 					engineOverride: o.EngineOverride, repositorySlugLocked: o.RepositorySlugLocked,
 					skipValidation: !o.Validate, lint: o.Lint, noEmit: o.NoEmit, readOnly: o.ReadOnly, failFast: o.FailFast,
 					allowActionRefs: o.AllowActionRefs, requireDocker: o.RequireDocker,
-					requireSelfHosted: o.RequireSelfHostedRunners, approve: o.Approve,
+					requireSelfHosted: requireSelfHosted || o.RequireSelfHostedRunners, approve: o.Approve,
 					refreshStopTime:        o.RefreshStopTime,
 					forceRefreshActionPins: o.ForceRefreshActionPins, noLogo: o.NoLogo, ghesCompatFromCLI: o.GHESCompat,
 					actionTag: o.ActionTag, actionsRepo: o.ActionsRepo, splitSet: o.SplitSet,

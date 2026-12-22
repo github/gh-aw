@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/diagnostics"
 	"github.com/github/gh-aw/pkg/workflow/lockmanifest"
 	"github.com/stretchr/testify/require"
@@ -84,18 +85,38 @@ func compilerFields(t *testing.T) []reflect.StructField {
 }
 
 func TestWorkerBuildSettingsSnapshot(t *testing.T) {
-	parent := newOwnershipTestCompiler(t)
-	worker := parent.CloneForWorker()
-	settings := worker.bindBuildSettings(&WorkflowData{}, fileInputs{})
-	require.Equal(t, ActionModeScript, settings.actionMode)
-	require.Equal(t, "v1.2.3", settings.version)
-	require.True(t, settings.requireSelfHosted)
-	require.True(t, settings.skipValidation)
-	settings.actionMode = ""
-	settings.requireSelfHosted = false
-	require.Equal(t, ActionModeScript, worker.actionMode)
-	require.True(t, worker.requireSelfHosted)
-	require.Equal(t, parent.buildSettings, worker.buildSettings)
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nSay hello.\n"
+	for _, tc := range []struct {
+		env     string
+		flag    bool
+		wantErr string
+	}{
+		{"", false, ""},
+		{"", true, "self-hosted runner"},
+		{"true", false, "self-hosted runner"},
+		{"invalid", true, compilerenv.RequireSelfHostedRunners},
+	} {
+		t.Setenv(compilerenv.RequireSelfHostedRunners, tc.env)
+		parent := NewFileCompiler(CompilerOptions{ActionMode: ActionModeDev, NoEmit: true, RequireSelfHostedRunners: tc.flag})
+		t.Setenv(compilerenv.RequireSelfHostedRunners, "")
+		compile := func(c *Compiler) string {
+			data, err := c.ParseWorkflowString(source, "worker.md")
+			require.NoError(t, err)
+			got, err := c.CompileToYAML(data, "worker.md")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return err.Error()
+			}
+			require.NoError(t, err)
+			require.Contains(t, got, "./actions/setup")
+			return got
+		}
+		serial := compile(parent)
+		parent.PrepareWorkerBatch()
+		got := compile(parent.CloneForWorker())
+		parent.FinishWorkerBatch()
+		require.Equal(t, serial, got)
+	}
 }
 
 func TestCompilerResolverFieldOwnership(t *testing.T) {
@@ -130,7 +151,7 @@ func TestCompilerResolverFieldOwnership(t *testing.T) {
 				"repositorySlugLocked", "gitRoot", "repoConfigLoaded", "skipHeader", "noLogo", "split", "splitSet", "inlinePrompt",
 				"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured",
 				"engineBinding", "actionAdvisories", "actionCache", "actionResolver", "ownerTypeCache", "engineReleaseCache",
-				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr":
+				"engineReleaseClient", "importCache", "repoConfig", "repoConfigErr", "runnerPolicyErr":
 				require.True(t, a.Equal(b), "%s lost %s", r.markdownPath, name)
 			case "repositoryPins":
 				require.Equal(t, host.repositoryPins, r.repositoryPins)
@@ -227,7 +248,7 @@ func TestCompilerWorkerFieldOwnership(t *testing.T) {
 			"requireDocker", "requireSelfHosted", "ghesCompatFromCLI", "ghesArtifactCompat", "ghesCompatConfigured":
 			require.False(t, a.IsZero(), "exercise non-default option %s", name)
 			require.True(t, a.Equal(b), "lost option %s", name)
-		case "repoConfig", "repoConfigErr":
+		case "repoConfig", "repoConfigErr", "runnerPolicyErr":
 			require.True(t, a.Equal(b), "lost repository snapshot %s", name)
 		case "configuredModelValidator", "engineReleaseNow":
 			require.Equal(t, a.Pointer(), b.Pointer(), "lost callback %s", name)
