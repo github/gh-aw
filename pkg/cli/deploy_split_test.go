@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -48,7 +50,7 @@ func TestDeploySplitValidation(t *testing.T) {
 		{[]string{"--split-events", "issues", splitDeploySpec}, "requires --split"},
 		{[]string{"--split", "--split-events=", splitDeploySpec}, "at least one event"},
 		{[]string{"--split", "--append", "prompt", splitDeploySpec}, "--append"},
-		{[]string{"--split", splitDeploySpec, splitDeploySpec}, "exactly one"},
+		{[]string{"--split", splitDeploySpec, splitDeploySpec}, "same caller path"},
 		{[]string{"--split", "./triage.md"}, "owner/repo"},
 		{[]string{"--split", "octo/central/.github/workflows/triage.md"}, "explicit"},
 		{[]string{"--split", "octo/central/.github/workflows/../triage.md@v1"}, "owner/repo"},
@@ -131,19 +133,79 @@ func TestDeploySplitGatewayCallerName(t *testing.T) {
 		if args[1] == "/repos/octo/central" {
 			return []byte("public"), nil
 		}
+
 		require.Contains(t, args[1], "/contents/")
 		return callee, nil
 	}
 	for _, name := range []string{"triage", "renamed"} {
 		cmd := NewDeployCommand(func(string) error { return nil })
 		require.NoError(t, cmd.ParseFlags([]string{"--split", "--name", name}))
-		_, err := prepareSplitDeployment(cmd, []string{splitDeploySpec}, "octo/app")
+		_, err := prepareSplitDeployments(cmd, []string{splitDeploySpec}, "octo/app")
 		if name == "triage" {
 			require.NoError(t, err)
 		} else {
 			require.ErrorContains(t, err, "gateway-dispatch admission requires caller path")
 		}
 	}
+}
+
+func TestDeploySplitBatchCreatesOnePRWithJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	callee := compileDeploySplitCallee(t, "  issues:\n    types: [opened]")
+	t.Chdir(initPRTransferRepo(t))
+	api, run, create := splitDeployAPI, runDeployFn, createPRRunGHContextWithHost
+	t.Cleanup(func() {
+		splitDeployAPI, runDeployFn, createPRRunGHContextWithHost = api, run, create
+	})
+	splitDeployAPI = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		switch {
+		case strings.Contains(args[1], "/contents/"):
+			return callee, nil
+		case strings.Contains(args[1], "/pulls?"):
+			return []byte("[[]]"), nil
+		default:
+			require.Equal(t, "/repos/octo/central", args[1])
+			return []byte("public"), nil
+		}
+	}
+	var plans []*splitDeployment
+	runDeployFn = func(ctx context.Context, repo string, _ []string, opts AddOptions, _ time.Duration) error {
+		plans = opts.splitDeployments
+		require.Len(t, plans, 2)
+		return deploySplitCallers(ctx, repo, opts)
+	}
+	const url = "https://github.com/octo/app/pull/42"
+	created := 0
+	createPRRunGHContextWithHost = func(_ context.Context, _, _ string, args ...string) ([]byte, error) {
+		if args[0] == "repo" {
+			return []byte(`{"owner":{"login":"octo"},"name":"app"}`), nil
+		}
+		created++
+		for i, arg := range args {
+			if arg == "--body-file" {
+				body, err := os.ReadFile(args[i+1])
+				require.NoError(t, err)
+				for _, plan := range plans {
+					require.Contains(t, string(body), plan.prMarker())
+					require.FileExists(t, plan.path)
+				}
+			}
+		}
+		return []byte(url), nil
+	}
+	cmd := NewDeployCommand(func(string) error { return nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"--json", "--split", splitDeploySpec, "octo/central/.github/workflows/review.md@v1", "--repo", "octo/app"})
+	require.NoError(t, cmd.Execute())
+	require.Equal(t, 1, created)
+	var events []updateJSONLEvent
+	require.NoError(t, json.Unmarshal(out.Bytes(), &events))
+	require.Len(t, events, 4)
+	require.Equal(t, "pull_request", events[1].Event)
+	require.Equal(t, "created", events[1].Status)
+	require.Equal(t, "octo/app", events[1].Repository)
+	require.Equal(t, url, events[1].URL)
 }
 
 func TestDeploySplitOrgPublishedCaller(t *testing.T) {
@@ -190,7 +252,7 @@ func TestDeploySplitOrgPublishedCaller(t *testing.T) {
 		targets = append(targets, target)
 		t.Chdir(testutil.TempDir(t, "split-target-*"))
 		require.NoError(t, initTestGitRepo("."))
-		d := opts.splitDeploy
+		d := opts.splitDeployments[0]
 		require.NotNil(t, d)
 		reason, err := d.install(t.Context(), target, opts.Force)
 		require.NoError(t, err)

@@ -312,21 +312,19 @@ func testSplitDeploymentRetry(t *testing.T, initial, upgrade *splitDeployment) {
 		require.NoError(t, err)
 		return []byte(`[[],[{"number":42,"body":` + string(encoded) + `,"head":{"sha":"` + sha + `","repo":{"full_name":"team/app"}}}]]`), nil
 	}
-	reason, err := deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: initial})
+	err = deploySplitCallers(t.Context(), "team/app", AddOptions{splitDeployments: []*splitDeployment{initial}})
 	require.NoError(t, err)
-	require.Equal(t, "new_split_deployment", reason)
 	before := proposed
 	require.Contains(t, string(before), "platform/ops/"+path+"@stable")
 	require.NotContains(t, string(before), "Central instruction.")
 	require.NotContains(t, string(before), "workflow_dispatch")
 	require.NoFileExists(t, path)
 	proposed = append([]byte("# Review comment\n"), before...)
-	reason, err = deploySplitCaller(t.Context(), "team/app", AddOptions{splitDeploy: upgrade})
+	err = deploySplitCallers(t.Context(), "team/app", AddOptions{splitDeployments: []*splitDeployment{upgrade}})
 	require.NoError(t, err)
-	require.Equal(t, "compatible_open_pr", reason)
 	require.NoFileExists(t, path)
 	proposed = bytes.ReplaceAll(before, []byte("@stable"), []byte("@previous"))
-	reason, err = upgrade.install(t.Context(), "team/app", false)
+	reason, err := upgrade.install(t.Context(), "team/app", false)
 	require.NoError(t, err)
 	require.Equal(t, "new_split_deployment", reason)
 	proposed = nil

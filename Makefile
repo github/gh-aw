@@ -1528,12 +1528,13 @@ deploy-split-workflow-health: build
 		--repo githubnext/gh-aw-test --split-events schedule
 
 .PHONY: deploy-split-reviewers
-deploy-split-reviewers: build
+deploy-split-reviewers:
 	@test -n "$$SPLIT_REVIEWERS_REF" || { echo 'Set SPLIT_REVIEWERS_REF to a published ref containing all three split reviewer locks.' >&2; exit 1; }
-	@set -e; for reviewer in mattpocock-skills-reviewer design-decision-gate test-quality-sentinel; do \
-		./$(BINARY_NAME) deploy --split "github/gh-aw/.github/workflows/$$reviewer.md@$$SPLIT_REVIEWERS_REF" \
-			--repo github/agentic-workflows; \
-	done
+	@$(MAKE) build >&2
+	@./$(BINARY_NAME) deploy --split --json --repo github/agentic-workflows \
+		"github/gh-aw/.github/workflows/mattpocock-skills-reviewer.md@$$SPLIT_REVIEWERS_REF" \
+		"github/gh-aw/.github/workflows/design-decision-gate.md@$$SPLIT_REVIEWERS_REF" \
+		"github/gh-aw/.github/workflows/test-quality-sentinel.md@$$SPLIT_REVIEWERS_REF"
 
 # Compile workflows under pkg/cli/workflows
 .PHONY: compile-cli-workflows

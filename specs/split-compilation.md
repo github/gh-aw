@@ -166,6 +166,13 @@ Operators SHOULD protect release branches, review and promote tested commits,
 retain the previous SHA for rollback and use a parallel channel for breaking
 changes until all consumers migrate.
 
+Multiple source arguments MUST resolve to distinct caller paths. Deployment
+MUST check every source before installing callers and group changed callers
+in one PR per target, retaining a marker for each changed path. Repeated
+`--repo` arguments and quoted `owner/pattern` selectors MUST deduplicate
+targets by host and repository. A target failure MUST NOT prevent attempts
+on remaining targets and MUST produce a nonzero batch exit status.
+
 Deployment requires source read, target clone, workflow branch write and PR
 access via `gh` (scoped installation token or PAT). This MUST NOT be treated
 as Actions sharing authorization. Public targets require public sources;

@@ -1515,6 +1515,7 @@ Roll out one or more workflows to a target repository through a pull request. Th
 
 ```bash wrap
 gh aw deploy githubnext/agentics/ci-doctor --repo owner/repo
+gh aw deploy githubnext/agentics/ci-doctor --repo team/app --repo 'team/service-*' --json
 gh aw deploy githubnext/agentics/repo-assist githubnext/agentics/ci-doctor --repo owner/repo --force
 gh aw deploy ./my-workflow.md --repo owner/repo
 gh aw deploy ./my-workflow.md --repo owner/repo --create-pull-request --auto-merge  # Enable auto-merge on the deployment PR
@@ -1524,7 +1525,11 @@ gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --
 
 **Options:** `--repo/-r` (required unless `--org`), `--name/-n`, `--engine/-e`, `--force/-f`, `--append`, `--no-gitattributes`, `--dir/-d`, `--no-stop-after`, `--stop-after`, `--no-security-scanner`, `--cool-down`, `--org`, `--repos`, `--yes/-y`, `--create-pull-request` (compatibility flag; PR creation is always enabled), `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
-Org mode (`--org`) deploys workflows across every repository in an organization instead of a single `--repo` target. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
+Repeat `--repo` to target multiple repositories. Quote patterns such as `'team/service-*'` to match active repositories in an organization. Patterns apply to repository names, not owners; use `GH_HOST` to select a host for patterns. Overlapping matches are deduplicated. Deployment continues after a repository fails and exits nonzero if any failed.
+
+Use `--json` for a JSON array of events or `--jsonl` to stream them. To extract only newly created PR URLs, pipe `--json` output to `jq -r '.[] | select(.event == "pull_request" and .status == "created") | .url'`. A matching open split deployment is reported as `compatible_open_pr`, not `created`.
+
+Org mode (`--org`) deploys workflows across an organization instead of using `--repo` targets. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
 
 The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
@@ -1536,6 +1541,7 @@ Use `compile --split` in the source repository to build a reusable lock with inl
 gh aw compile --split triage
 # After publishing the central lock on the protected stable branch:
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --repo team/app --split-events issues
+gh aw deploy --split platform/ops/.github/workflows/triage.md@stable platform/ops/.github/workflows/review.md@stable --repo 'team/service-*' --json
 gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team --repos '*-service' --yes
 ```
 
@@ -1547,7 +1553,7 @@ Recompiling a central workflow preserves split mode while its reusable lock exis
 
 Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.
 
-`--split` accepts one source with an explicit branch, tag or commit SHA. It installs only a caller lock and preserves the central workflow's display name. `--split-events` selects a comma-separated subset of compiled GitHub events (default: all). Organization mode includes active repositories without existing workflows and excludes the source.
+`--split` accepts multiple sources, each with an explicit branch, tag or commit SHA and a distinct caller filename. It groups changed caller locks into one PR per repository. `--name` requires a single source. `--split-events` selects a comma-separated subset of compiled GitHub events supported by every source (default: all events for each source). Wildcards and organization mode include active repositories without existing workflows and exclude the source repositories.
 
 If an unrelated workflow already occupies the caller path, choose another filename with `--name`. Use `--force` only to intentionally replace a lock without local Markdown. Deployment can repair an identifiable split caller without `--force`.
 
