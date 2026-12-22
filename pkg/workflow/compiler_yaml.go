@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -459,6 +460,9 @@ func (c *compilation) prepareWorkflowYAML(data *WorkflowData, in jobInputs) (*ya
 		renderData, err = prepareSplitWorkflow(renderData)
 		if err != nil {
 			return nil, err
+		}
+		if len(renderData.PreAgentSteps) > 0 {
+			c.emitCountedWarning(console.FormatWarningMessage("In split workflows, pre-agent-steps run outside the agent sandbox with the caller's job credentials. Verify they work in the caller's checkout and do not execute untrusted code."))
 		}
 	}
 	jobs := NewJobManager()

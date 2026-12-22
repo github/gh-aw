@@ -1541,6 +1541,8 @@ gh aw deploy --split platform/ops/.github/workflows/triage.md@stable --org team 
 
 `gh aw compile --split` generates `on.workflow_call` automatically. Do not declare it in the source. For centralized slash commands, the caller listens for native comment events and the reusable workflow checks command names and access without a separate router.
 
+Split compilation keeps `pre-agent-steps` in the reusable workflow and warns because they run outside the agent sandbox with the caller's job credentials. Check that they work with the caller's checkout and do not execute untrusted code. Local actions remain unsupported.
+
 Recompiling a central workflow preserves split mode while its reusable lock exists. To restore ordinary triggers, run `gh aw compile --split=false triage`. Migrate callers first: the ordinary lock no longer exposes `workflow_call`.
 
 Split mode does not support `--ghes`, adaptive routing, or `request-continuation` with `route: dispatch`. Gateway dispatch requires the caller to keep the central workflow's filename.

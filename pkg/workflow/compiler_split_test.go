@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -121,6 +122,16 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 			require.NoFileExists(t, filepath.Join(dir, "triage.lock.yml"))
 		})
 	}
+}
+
+func TestSplitPreAgentStepsWarnAndStayCentral(t *testing.T) {
+	var callee []byte
+	stderr := testutil.CaptureStderr(t, func() {
+		callee = compileSplitFixture(t, "v1.0.0", "  push:\n    branches: [main]", "pre-agent-steps:\n  - run: echo prepare-review\n", "Review.")
+	})
+	require.Contains(t, stderr, "pre-agent-steps run outside the agent sandbox")
+	require.Contains(t, string(callee), "echo prepare-review")
+	require.NotContains(t, string(fixtureCaller(t, callee, "v1")), "echo prepare-review")
 }
 
 func TestSplitSlashCommand(t *testing.T) {

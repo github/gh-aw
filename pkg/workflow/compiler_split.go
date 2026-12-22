@@ -62,13 +62,13 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 	// Keep the diagnostic priority for top-level sections. Hooks fall under jobs.
 	var first string
 	for _, section := range data.AgentStepSections() {
-		if strings.HasPrefix(section.Path, "jobs.") {
+		if section.Path == "pre-agent-steps" || strings.HasPrefix(section.Path, "jobs.") {
 			continue
 		}
 		if section.Path == "steps" {
 			return section.Path
 		}
-		if first == "" || first == "pre-agent-steps" {
+		if first == "" {
 			first = section.Path
 		}
 	}
