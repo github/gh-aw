@@ -87,7 +87,7 @@ func (c *compilation) generateExperimentSteps(data *WorkflowData) []string {
 
 	if storage == experiments.StorageBroker {
 		if data.Experiments.DryRunSuppressed {
-			steps := []string{initializeBrokerExperimentStateStep()}
+			steps := []string{initializeBrokerExperimentStateStep(nil)}
 			steps = append(steps, c.generatePickExperimentStep(data)...)
 			return append(steps, c.generateExperimentArtifactUploadStep(data, SanitizeWorkflowIDForCacheKey(data.WorkflowID))...)
 		}

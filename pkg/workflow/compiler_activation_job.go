@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/triggers"
 	"github.com/goccy/go-yaml"
@@ -405,29 +404,17 @@ func (c *compilerInputs) generateCheckoutGitHubFolderForActivation(registry *Eng
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
 			checkoutRef = prCheckoutRef
 		}
-		checkoutSteps := cm.generateActivationCheckoutStep(
-			cm.GetCrossRepoTargetRepo(),
-			checkoutRef,
-			activationToken,
-			c.getActionPin,
-			fullCheckout,
-			extraPaths...,
-		)
-		// When no custom token is configured, GITHUB_TOKEN is scoped to the calling
-		// repository and cannot read a private callee repository in cross-repo invocations
-		// (e.g. nbcnews/tvOS-App calling nbcnews/.github). Add an if: condition so the
-		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
-		// For cross-repo scenarios, users can enable the checkout by configuring
-		// activation-github-token or activation-github-app in the workflow frontmatter.
+		// GITHUB_TOKEN cannot read a private callee in a cross-repo invocation.
+		var condition string
 		if data.Triggers.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
-			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
+			condition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
 		}
-		return checkoutSteps
+		return cm.generateActivationCheckoutStep(cm.GetCrossRepoTargetRepo(), checkoutRef, activationToken, c.getActionPin, fullCheckout, condition, extraPaths...)
 	}
 
 	compilerActivationJobLog.Printf("Adding activation checkout: full=%t", fullCheckout)
-	return cm.generateActivationCheckoutStep("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, extraPaths...)
+	return cm.generateActivationCheckoutStep("", activationCheckoutRef(data, "github.sha"), activationToken, c.getActionPin, fullCheckout, "", extraPaths...)
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
@@ -549,70 +536,6 @@ func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
 	}
 
 	return result
-}
-
-// addSameRepoIfConditionToSteps injects an if: condition into each step that restricts
-// execution to same-repo workflow_call invocations. This prevents checkout steps from
-// failing when GITHUB_TOKEN cannot read a private callee repository in cross-repo scenarios.
-func addSameRepoIfConditionToSteps(steps []string) []string {
-	const sameRepoCondition = "steps.resolve-host-repo.outputs.target_repo == github.repository"
-	result := make([]string, 0, len(steps))
-	for _, step := range steps {
-		result = append(result, injectIfConditionAfterName(step, sameRepoCondition))
-	}
-	return result
-}
-
-// injectIfConditionAfterName inserts an "if:" field immediately after the "- name:"
-// line of a YAML step string. The field indentation is derived from the step's existing
-// content so this remains stable if the step formatter changes indentation.
-// Returns the step unchanged if a "- name:" line cannot be found, and is idempotent
-// (does nothing if an "if:" field is already present).
-func injectIfConditionAfterName(step, condition string) string {
-	lines := strings.Split(step, "\n")
-
-	// Find the "- name:" line
-	nameLineIdx := -1
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "- name:") {
-			nameLineIdx = i
-			break
-		}
-	}
-	if nameLineIdx < 0 || nameLineIdx >= len(lines) {
-		compilerActivationJobLog.Printf("Warning: could not inject if-condition %q — step has no '- name:' line: %q", condition, step)
-		return step
-	}
-
-	// Idempotency: don't inject if an "if:" field is already present
-	for _, line := range lines[nameLineIdx+1:] {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "if:") {
-			return step
-		}
-	}
-
-	// Derive the field indentation from the first non-empty line after "- name:"
-	fieldIndent := ""
-	for _, line := range lines[nameLineIdx+1:] {
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		fieldIndent = line[:len(line)-len(strings.TrimLeft(line, " "))]
-		break
-	}
-	if fieldIndent == "" {
-		// Fall back: indent = name-line indent + 2 spaces
-		nameLine := lines[nameLineIdx]
-		nameIndent := nameLine[:len(nameLine)-len(strings.TrimLeft(nameLine, " "))]
-		fieldIndent = nameIndent + "  "
-	}
-
-	newLines := make([]string, 0, typeutil.SafeAllocationCapacity(len(lines), 1))
-	newLines = append(newLines, lines[:nameLineIdx+1]...)
-	newLines = append(newLines, fieldIndent+"if: "+condition)
-	newLines = append(newLines, lines[nameLineIdx+1:]...)
-	return strings.Join(newLines, "\n")
 }
 
 // resolveSymlinkExtraPaths includes repository-confined symlink targets found in

@@ -324,10 +324,10 @@ func (cm *CheckoutManager) checkoutManifestEntries() ([]checkoutManifestEntry, [
 //
 // Returns a slice of YAML lines (each ending with \n).
 func (cm *CheckoutManager) GenerateGitHubFolderCheckoutStep(repository, ref, token string, getActionPin func(string) string, extraPaths ...string) []string {
-	return cm.generateActivationCheckoutStep(repository, ref, token, getActionPin, false, extraPaths...)
+	return cm.generateActivationCheckoutStep(repository, ref, token, getActionPin, false, "", extraPaths...)
 }
 
-func (cm *CheckoutManager) generateActivationCheckoutStep(repository, ref, token string, getActionPin func(string) string, fullCheckout bool, extraPaths ...string) []string {
+func (cm *CheckoutManager) generateActivationCheckoutStep(repository, ref, token string, getActionPin func(string) string, fullCheckout bool, condition string, extraPaths ...string) []string {
 	checkoutManagerLog.Printf("Generating .github/.agents folder checkout: repository=%q ref=%q", repository, ref)
 	var sb strings.Builder
 
@@ -335,6 +335,9 @@ func (cm *CheckoutManager) generateActivationCheckoutStep(repository, ref, token
 		sb.WriteString("      - name: Checkout base repository snapshot\n")
 	} else {
 		sb.WriteString("      - name: Checkout .github and .agents folders\n")
+	}
+	if condition != "" {
+		fmt.Fprintf(&sb, "        if: %s\n", condition)
 	}
 	fmt.Fprintf(&sb, "        uses: %s\n", getActionPin("actions/checkout"))
 	sb.WriteString("        with:\n")
