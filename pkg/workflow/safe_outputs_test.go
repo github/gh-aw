@@ -24,7 +24,7 @@ func TestAddCustomSafeOutputEnvVarsSortsKeys(t *testing.T) {
 		},
 	}
 
-	(&Compiler{}).addCustomSafeOutputEnvVars(&steps, data)
+	(&Compiler{}).standaloneSteps().addCustomSafeOutputEnvVars(&steps, data)
 
 	require.Equal(t, []string{
 		"          A_VAR: first\n",

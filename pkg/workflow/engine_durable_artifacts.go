@@ -24,7 +24,7 @@ func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableE
 	yaml.WriteString("          GH_AW_DURABLE_STAGED: ${{ steps.stage_durable_files.outputs.present }}\n")
 }
 
-func (c *compilerInputs) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) bool {
+func (c *compilation) generateDurableArtifactRestore(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) bool {
 	if plan == nil {
 		return false
 	}
@@ -43,7 +43,7 @@ func (c *compilerInputs) generateDurableArtifactRestore(yaml *strings.Builder, d
 	return true
 }
 
-func (c *compilerInputs) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilation) generateDurableFileStage(yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}
@@ -63,7 +63,7 @@ func (c *compilerInputs) generateDurableFileStage(yaml *strings.Builder, data *W
 	yaml.WriteString("            stageFiles({ core });\n")
 }
 
-func (c *compilerInputs) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
+func (c *compilation) generateDurableArtifactUpload(order *StepOrderTracker, yaml *strings.Builder, data *WorkflowData, plan *DurableExecutionPlan) {
 	if plan == nil {
 		return
 	}

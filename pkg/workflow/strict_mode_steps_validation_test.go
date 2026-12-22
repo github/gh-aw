@@ -46,11 +46,11 @@ func TestImportedAgentStepYAML(t *testing.T) {
 	}}
 	c := NewCompiler()
 	c.strictMode = true
-	require.ErrorContains(t, c.validateAgentSteps(nil, imports), "copilot-setup-steps.yml: steps")
+	require.ErrorContains(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports), "copilot-setup-steps.yml: steps")
 
 	c.strictMode = false
 	var err error
-	output := captureStderr(func() { err = c.validateAgentSteps(nil, imports) })
+	output := captureStderr(func() { err = c.validateAgentSteps(c.effectiveStrictMode(), nil, imports) })
 	require.NoError(t, err)
 	require.Contains(t, output, "copilot-setup-steps.yml: steps")
 	require.NotContains(t, output, "custom.yml")
@@ -71,12 +71,43 @@ func TestImportedAgentStepRules(t *testing.T) {
 		}}}
 		c := NewCompiler()
 		c.strictMode = true
-		err := c.validateAgentSteps(nil, imports)
+		err := c.validateAgentSteps(c.effectiveStrictMode(), nil, imports)
 		require.ErrorContains(t, err, tc.want)
 		require.ErrorContains(t, err, "shared.md: jobs.agent.pre-steps")
 		c.strictMode = false
-		require.NoError(t, c.validateAgentSteps(nil, imports))
+		require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
 		require.Equal(t, 1, c.BatchReport().WarningCount)
+	}
+}
+
+func TestImportedParallelAgentStepRules(t *testing.T) {
+	for _, tc := range []struct {
+		step map[string]any
+		want string
+	}{
+		{map[string]any{"run": "echo ${{ secrets.EXAMPLE }}"}, "secrets expressions"},
+		{map[string]any{"run": `echo "X=$X" >> "$GITHUB_ENV"`, "env": map[string]any{"X": "${{ secrets.EXAMPLE }}"}}, "secrets expressions"},
+		{map[string]any{"run": "gh issue list"}, "shell script validation"},
+		{map[string]any{"run": "echo ${{ runner.tool_cache }}"}, "runner.tool_cache"},
+	} {
+		t.Run(tc.step["run"].(string), func(t *testing.T) {
+			steps := []any{map[string]any{"parallel": []any{map[string]any{"parallel": []any{tc.step}}}}}
+			for _, imports := range []*parser.ImportsResult{
+				{Frontmatters: []parser.ImportedFrontmatter{{
+					Path: "shared.md", Frontmatter: map[string]any{"pre-steps": steps},
+				}}},
+				{YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{{
+					Path: "copilot-setup-steps.yml", IsCopilotSetupSteps: true, SetupSteps: steps,
+				}}},
+			} {
+				c := NewCompiler()
+				c.strictMode = true
+				require.ErrorContains(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports), tc.want)
+				c.strictMode = false
+				require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
+				require.Equal(t, 1, c.BatchReport().WarningCount)
+			}
+		})
 	}
 }
 
@@ -94,7 +125,7 @@ func TestImportedAgentStepBindings(t *testing.T) {
 	}}}
 	c := NewCompiler()
 	c.strictMode = true
-	require.NoError(t, c.validateAgentSteps(main, imports))
+	require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), main, imports))
 }
 
 func TestImportedAgentStepWorkflowToken(t *testing.T) {
@@ -107,7 +138,7 @@ func TestImportedAgentStepWorkflowToken(t *testing.T) {
 	for _, strict := range []bool{true, false} {
 		c := NewCompiler()
 		c.strictMode = strict
-		require.NoError(t, c.validateAgentSteps(nil, imports))
+		require.NoError(t, c.validateAgentSteps(c.effectiveStrictMode(), nil, imports))
 		require.Zero(t, c.BatchReport().WarningCount)
 	}
 }
@@ -529,7 +560,7 @@ func TestValidateStepsSecrets(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateAgentSteps(tt.frontmatter, nil)
+			err := compiler.validateAgentSteps(compiler.effectiveStrictMode(), tt.frontmatter, nil)
 
 			if tt.expectError {
 				require.Error(t, err, "expected an error but got none")

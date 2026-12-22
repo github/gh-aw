@@ -5,15 +5,12 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
-var activationHooksLog = logger.New("workflow:activation_hooks")
-
-func (c *Compiler) resolveActivationHooks(
+func (c *resolver) resolveActivationHooks(
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 ) error {
@@ -35,15 +32,17 @@ func (c *Compiler) resolveActivationHooks(
 	return nil
 }
 
-func (c *Compiler) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
+func (c *resolver) pinActivationHookSteps(steps []map[string]any, workflowData *WorkflowData) ([]map[string]any, error) {
 	anySteps := make([]any, len(steps))
 	for i, s := range steps {
+		if err := validateSequentialStep(s); err != nil {
+			return nil, fmt.Errorf("on.steps[%d]: %w", i, err)
+		}
 		anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(steps).
 	}
 	typedSteps, convErr := SliceToSteps(anySteps)
 	if convErr != nil {
-		activationHooksLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
-		return steps, nil
+		return nil, fmt.Errorf("on.steps: %w", convErr)
 	}
 	typedSteps, convErr = c.applySourceActionPins(typedSteps, workflowData)
 	if convErr != nil {
@@ -134,14 +133,14 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 	return steps, driveAccess
 }
 
-func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
-func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilation) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -153,7 +152,7 @@ func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *s
 	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
-func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
+func (c *compilation) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {
 	hookSteps := data.Triggers.ActivationHooks.Steps
 	if len(hookSteps) == 0 {
 		return steps, nil, nil

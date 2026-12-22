@@ -142,7 +142,7 @@ func TestFormalSG03_NetworkAllowlistEnforcement(t *testing.T) {
 
 	// Validate that the allowed-domain validator does not strip the domain from the block list.
 	compiler := NewCompiler()
-	err := compiler.validateNetworkAllowedDomains(net)
+	err := compiler.standaloneSteps().validateNetworkAllowedDomains(net)
 	require.NoError(t, err,
 		"SG-03: allowed-domain validation must not fail when a blocked domain is also listed as allowed")
 

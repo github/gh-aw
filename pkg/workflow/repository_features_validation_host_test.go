@@ -92,7 +92,7 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 	t.Setenv("GH_HOST", "")
 	for _, host := range []string{"github.example.com", "github.com"} {
 		c := NewCompiler(WithDefaultGHHost(host))
-		repo, err := c.currentRepositoryDetails()
+		repo, err := c.standaloneSteps().currentRepositoryDetails()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func TestCompilerRepositoryFeaturesUseInstanceHost(t *testing.T) {
 	}
 	t.Setenv("GH_REPO", "github.example.com/owner/repo")
 	t.Setenv("GH_HOST", "github.com")
-	repo, err := NewCompiler().currentRepositoryDetails()
+	repo, err := NewCompiler().standaloneSteps().currentRepositoryDetails()
 	if err != nil {
 		t.Fatal(err)
 	}

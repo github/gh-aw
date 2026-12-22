@@ -18,7 +18,7 @@ import (
 // and connector selections before native JSON schema validation. Native
 // MCP server, safe-output, and engine expansion follows validation. Callers
 // pass a cloned FrontmatterResult to keep the authored source immutable.
-func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
+func (c *resolver) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
 	err := c.normalizeImportedConnectors(result.Frontmatter, path, content)
 	locateConnectorTriggerConfigError(err, path, result, content)
 	// Connector discovery must not let a broken import hide a main workflow's engine typo.
@@ -32,7 +32,7 @@ func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult,
 
 // Resolve registrations through the existing import pipeline before native schema
 // validation. The normal engine import pass reuses the same confined import cache.
-func (c *Compiler) normalizeImportedConnectors(frontmatter map[string]any, path, content string) error {
+func (c *resolver) normalizeImportedConnectors(frontmatter map[string]any, path, content string) error {
 	var imported []parser.ConnectorImport
 	if frontmatterDeclaresImports(frontmatter) {
 		imports, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, filepath.Dir(path), c.getSharedImportCache(), path, content)

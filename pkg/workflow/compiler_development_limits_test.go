@@ -49,7 +49,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 				Engine: &EngineConfig{},
 			}
 			compiler := NewFileCompiler(CompilerOptions{DryRun: true})
-			result := compiler.dryRunWorkflowData(data)
+			result := compiler.standaloneSteps().dryRunWorkflowData(data)
 			assert.Equal(t, dailyaicredits.Resolved{Disabled: true}, result.DailyAICredits)
 			assert.False(t, hasMaxDailyAICGuardrail(result))
 			assert.Equal(t, tc.expected, result.Budgets.MaxAICredits.Numeric)
@@ -67,7 +67,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.Equal(t, tc.expression, data.Budgets.MaxAICredits.Expression)
 			assert.Same(t, app, data.DailyAICredits.GitHubApp)
 			compiler.dryRun = false
-			assert.Same(t, data, compiler.dryRunWorkflowData(data))
+			assert.Same(t, data, compiler.standaloneSteps().dryRunWorkflowData(data))
 		})
 	}
 }

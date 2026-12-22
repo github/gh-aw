@@ -600,7 +600,7 @@ Runtime-templated sample for workflow_dispatch-driven testing.
 
 	samplesJSON := extractGHAWSamplesJSON(t, lock)
 	assert.NotContains(t, samplesJSON, "${{", "GH_AW_SAMPLES must not interpolate runtime values into JSON")
-	assert.Contains(t, lock, `GH_AW_SAMPLE_VALUE_0: "${{ github.event.inputs.issue_number }}"`)
+	assert.Contains(t, lock, `GH_AW_SAMPLE_VALUE_0: ${{ github.event.inputs.issue_number }}`)
 	var parsed []any
 	err = json.Unmarshal([]byte(samplesJSON), &parsed)
 	require.NoError(t, err, "GH_AW_SAMPLES should remain valid JSON at compile time")
@@ -879,7 +879,7 @@ Replace-label workflow replayed deterministically from samples.
 		t.Fatalf("GH_AW_SAMPLES should contain a replace_label entry; got %s", samplesJSON)
 	}
 	assert.NotContains(t, samplesJSON, "${{", "runtime expressions must be outside replay JSON")
-	assert.Contains(t, lock, `GH_AW_SAMPLE_VALUE_0: "${{ github.event.issue.number }}"`)
+	assert.Contains(t, lock, `GH_AW_SAMPLE_VALUE_0: ${{ github.event.issue.number }}`)
 }
 
 // TestSafeOutputsMissingSamples verifies the diagnostic helper that backs the

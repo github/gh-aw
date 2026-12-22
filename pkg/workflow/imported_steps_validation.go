@@ -38,7 +38,7 @@ var importedStepsValidationLog = logger.New("workflow:imported_steps_validation"
 // validateImportedStepsNoAgenticSecrets validates that engine steps don't use agentic engine secrets
 // This validation is now a no-op since custom engine support has been removed.
 // The function is kept for backwards compatibility but always returns nil.
-func (c *Compiler) validateImportedStepsNoAgenticSecrets(engineConfig *EngineConfig, engineID string) error {
+func (c *resolver) validateImportedStepsNoAgenticSecrets(engineConfig *EngineConfig, engineID string) error {
 	// Custom engine has been removed, so this validation no longer applies
 	importedStepsValidationLog.Print("Skipping validation: custom engine support removed")
 	return nil
@@ -54,11 +54,12 @@ func (c *Compiler) validateImportedStepsNoAgenticSecrets(engineConfig *EngineCon
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning.
 // Only applies to the agent job. Custom jobs under 'jobs:' are not checked.
-func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any, importsResult *parser.ImportsResult) error {
-	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", c.effectiveStrictMode())
+func (c *resolver) validateCheckoutPersistCredentials(strict bool, frontmatter map[string]any, importsResult *parser.ImportsResult) error {
+	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", strict)
 
 	var offendingStepNames []string
-	checkSteps := func(raw any) {
+	var checkSteps func(any)
+	checkSteps = func(raw any) {
 		steps, ok := raw.([]any)
 		if !ok {
 			return
@@ -68,6 +69,7 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 				if checkoutMissingPersistCredentialsFalse(stepMap) {
 					offendingStepNames = append(offendingStepNames, stepDisplayName(stepMap))
 				}
+				checkSteps(stepMap["parallel"])
 			}
 		}
 	}
@@ -106,7 +108,7 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 
 	importedStepsValidationLog.Printf("Checkout validation failed: %s", msg)
 
-	if c.effectiveStrictMode() {
+	if strict {
 		return fmt.Errorf("strict mode: %s", msg)
 	}
 

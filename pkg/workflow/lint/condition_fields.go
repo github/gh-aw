@@ -56,6 +56,12 @@ func conditionFields(ctx context.Context, input Input, ruleID string) ([]conditi
 				continue
 			}
 			add(stepPath+".if", lowered["if"])
+			entry := aw.ExecutionStep{Path: stepPath, Fields: lowered}
+			for child := range entry.WithParallel() {
+				if child.Path != stepPath {
+					add(child.Path+".if", child.Fields["if"])
+				}
+			}
 		}
 	}
 	return fields, errors.Join(failures...)

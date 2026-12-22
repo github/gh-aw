@@ -17,7 +17,7 @@ import (
 func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
 	c := newJobBuilderCompiler()
 	newInputs := func() outputJobInputs {
-		in := outputJobInputs{jobs: NewJobManager(), engines: c.newEngineBinding(), markdownPath: "example.md"}
+		in := outputJobInputs{jobs: NewJobManager(), engines: c.engines, markdownPath: "example.md"}
 		for _, name := range []string{"activation", "agent", "safe_outputs", "conclusion"} {
 			require.NoError(t, in.jobs.AddJob(&Job{Name: name}))
 		}
@@ -406,7 +406,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 
 func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 	compiler := newJobBuilderCompiler(WithVersion("dev"))
-	compiler.actionMode = ActionModeDev
+	compiler.settings.actionMode = ActionModeDev
 
 	data := &WorkflowData{
 		DisplayName: "Test Workflow",

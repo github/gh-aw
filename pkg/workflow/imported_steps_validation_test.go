@@ -249,7 +249,7 @@ func TestValidateCheckoutPersistCredentials_FrontmatterSteps(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCheckoutPersistCredentials(tt.frontmatter, tt.imports)
+			err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), tt.frontmatter, tt.imports)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected an error but got none")
@@ -415,7 +415,7 @@ func TestValidateCheckoutPersistCredentials_ImportedSteps(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
 
-			err := compiler.validateCheckoutPersistCredentials(map[string]any{}, tt.imports)
+			err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), map[string]any{}, tt.imports)
 
 			if tt.expectError {
 				require.Error(t, err, "Expected an error but got none")
@@ -442,9 +442,39 @@ func TestValidateCheckoutPersistCredentials_WarningEmitted(t *testing.T) {
 	}
 
 	initialWarnings := compiler.BatchReport().WarningCount
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
+	err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), frontmatter, nil)
 	require.NoError(t, err, "Should not return an error in non-strict mode")
 	assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings, "Warning count should be incremented")
+}
+
+func TestValidateCheckoutPersistCredentialsParallelParity(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		value  any
+		unsafe bool
+	}{
+		{"false boolean", false, false},
+		{"false string", "false", false},
+		{"true boolean", true, true},
+		{"dynamic", "${{ inputs.persist }}", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, nested := range []bool{false, true} {
+				step := map[string]any{"uses": "actions/checkout@v4", "with": map[string]any{"persist-credentials": test.value}}
+				if nested {
+					step = map[string]any{"parallel": []any{step}}
+				}
+				compiler := NewCompiler()
+				compiler.strictMode = true
+				err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), map[string]any{"steps": []any{step}}, nil)
+				if test.unsafe {
+					require.ErrorContains(t, err, "strict mode: actions/checkout")
+				} else {
+					require.NoError(t, err)
+				}
+			}
+		})
+	}
 }
 
 // TestValidateCheckoutPersistCredentials_BothSourcesChecked tests that both frontmatter and
@@ -483,7 +513,7 @@ func TestValidateCheckoutPersistCredentials_BothSourcesChecked(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, imports)
+	err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), frontmatter, imports)
 	require.Error(t, err, "Should error when imported step has insecure checkout")
 	require.ErrorContains(t, err, "'Insecure Imported Checkout'", "Error should reference the insecure imported step")
 	assert.NotContains(t, err.Error(), "'Safe Checkout'", "Error should not reference the safe step")
@@ -507,7 +537,7 @@ func TestValidateCheckoutPersistCredentials_MultipleOffenders(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
+	err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), frontmatter, nil)
 	require.Error(t, err, "Should error when multiple steps have insecure checkout")
 	require.ErrorContains(t, err, "'First Checkout'", "Error should mention first step")
 	require.ErrorContains(t, err, "'Second Checkout'", "Error should mention second step")
@@ -583,7 +613,7 @@ func TestValidateCheckoutPersistCredentials_GitLeakErrorMessage(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateCheckoutPersistCredentials(frontmatter, nil)
+	err := compiler.validateCheckoutPersistCredentials(compiler.effectiveStrictMode(), frontmatter, nil)
 	require.Error(t, err)
 	assert.True(t,
 		strings.Contains(err.Error(), "git token") || strings.Contains(err.Error(), ".git/config"),

@@ -10,6 +10,10 @@ Use this reference for gh-aw technical specs and development guidelines across c
 
 ## Table of Contents
 
+For compiler changes, follow the [four compiler rules](../../../DEVGUIDE.md#1-where-compiler-behavior-belongs).
+Build typed steps, resolve settings before use, separate file and build state,
+and pass only the values a helper needs.
+
 - [Operational Command Playbook](#operational-command-playbook)
 - [Capitalization Guidelines](#capitalization-guidelines)
 - [Sub-Skills](#sub-skills)

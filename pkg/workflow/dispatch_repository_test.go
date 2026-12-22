@@ -39,7 +39,7 @@ func TestValidateDispatchRepository_Valid(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	assert.NoError(t, err, "Validation should succeed for valid config")
 }
 
@@ -70,7 +70,7 @@ func TestValidateDispatchRepository_MissingWorkflow(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	require.Error(t, err, "Validation should fail when workflow is missing")
 	require.ErrorContains(t, err, "workflow", "Error should mention workflow field")
 }
@@ -102,7 +102,7 @@ func TestValidateDispatchRepository_MissingEventType(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	require.Error(t, err, "Validation should fail when event_type is missing")
 	require.ErrorContains(t, err, "event_type", "Error should mention event_type field")
 }
@@ -134,7 +134,7 @@ func TestValidateDispatchRepository_MissingRepository(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	require.Error(t, err, "Validation should fail when no repository is specified")
 	require.ErrorContains(t, err, "repository", "Error should mention repository")
 }
@@ -166,7 +166,7 @@ func TestValidateDispatchRepository_AllowedRepositories(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	assert.NoError(t, err, "Validation should succeed with allowed_repositories")
 }
 
@@ -197,7 +197,7 @@ func TestValidateDispatchRepository_InvalidRepoFormat(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	require.Error(t, err, "Validation should fail for invalid repository format")
 	require.ErrorContains(t, err, "invalid", "Error should mention invalid format")
 }
@@ -229,7 +229,7 @@ func TestValidateDispatchRepository_GitHubExpression(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	assert.NoError(t, err, "GitHub Actions expressions should be accepted without format validation")
 }
 
@@ -265,7 +265,7 @@ func TestValidateDispatchRepository_PartialExpressionMarker(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	assert.NoError(t, err, "Repository values with expression markers should bypass static slug validation")
 }
 
@@ -286,7 +286,7 @@ func TestValidateDispatchRepository_EmptyTools(t *testing.T) {
 		},
 	}
 
-	err = compiler.validateDispatchRepository(workflowData, workflowPath)
+	err = compiler.standaloneSteps().validateDispatchRepository(workflowData, workflowPath)
 	require.Error(t, err, "Validation should fail with empty tools map")
 	require.ErrorContains(t, err, "at least one dispatch tool", "Error should mention tools requirement")
 }
@@ -301,7 +301,7 @@ func TestValidateDispatchRepository_NilConfig(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateDispatchRepository(workflowData, "/tmp/test.md")
+	err := compiler.standaloneSteps().validateDispatchRepository(workflowData, "/tmp/test.md")
 	assert.NoError(t, err, "Nil config should not cause an error")
 }
 

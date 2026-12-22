@@ -202,7 +202,7 @@ Read the workspace and report completion.
 				return
 			}
 			assert.Contains(t, content, nvxGuestRuntimeDir+"/actions/copilot_harness.cjs")
-			assert.Contains(t, content, "GH_AW_COPILOT_GUEST_LIBC: musl")
+			assert.Contains(t, content, "GH_AW_COPILOT_GUEST_LIBC: \"musl\"")
 			stageIndex := strings.Index(content, `nvx_assets.cjs" stage`)
 			collectIndex := strings.Index(content, "Collect NVX guest outputs")
 			require.NotEqual(t, -1, stageIndex)

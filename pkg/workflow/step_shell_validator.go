@@ -19,6 +19,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
@@ -57,14 +58,20 @@ var runnerToolCacheInRunPattern = conditions.ExpressionReferenceAccessPattern([]
 // detected.
 //
 // In strict mode violations are errors; in non-strict mode they are warnings.
-func (c *Compiler) validateStepShellScriptsSection(steps []any, sectionName string, workflowHasGHToken bool) error {
+func (c *resolver) validateStepShellScriptsSection(strict bool, steps []any, sectionName string, workflowHasGHToken bool) error {
 	var violations []string
-	for _, step := range steps {
-		if v := checkStepGHToken(step, workflowHasGHToken); v != "" {
-			violations = append(violations, v)
+	for _, raw := range steps {
+		fields, ok := raw.(map[string]any)
+		if !ok {
+			continue
 		}
-		if v := checkStepRunnerToolCache(step); v != "" {
-			violations = append(violations, v)
+		for step := range (aw.ExecutionStep{Fields: fields}).WithParallel() {
+			if v := checkStepGHToken(step.Fields, workflowHasGHToken); v != "" {
+				violations = append(violations, v)
+			}
+			if v := checkStepRunnerToolCache(step.Fields); v != "" {
+				violations = append(violations, v)
+			}
 		}
 	}
 
@@ -77,7 +84,7 @@ func (c *Compiler) validateStepShellScriptsSection(steps []any, sectionName stri
 
 	message := fmt.Sprintf("shell script validation failed in '%s'. Affected step(s): %s", sectionName, strings.Join(violations, ", "))
 
-	if c.effectiveStrictMode() {
+	if strict {
 		return fmt.Errorf("strict mode: %s", message)
 	}
 

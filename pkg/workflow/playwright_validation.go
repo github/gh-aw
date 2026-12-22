@@ -38,7 +38,7 @@ var playwrightBrowserInstallPattern = regexp.MustCompile(`(?im)(?:^|&&|\|\||;)[ 
 
 // validatePlaywrightMode validates that Playwright mode is static and rejects
 // the removed built-in MCP integration.
-func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
+func (c *resolver) validatePlaywrightMode(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
@@ -91,7 +91,7 @@ func playwrightValidationError(err error) error {
 	return err
 }
 
-func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) error {
+func (c *compilation) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) error {
 	if workflowData == nil || !hasPlaywrightTool(workflowData.Tools) {
 		return nil
 	}
@@ -102,7 +102,7 @@ func (c *compilerInputs) emitPlaywrightBrowserInstallWarning(workflowData *Workf
 	for _, step := range steps {
 		run, _ := step.Fields["run"].(string)
 		if playwrightBrowserInstallPattern.MatchString(run) {
-			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
+			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning",
 				"custom steps install Playwright browser engines. Remove those installation commands and use `tools.playwright.browsers` instead; the compiler provisions the selected browsers before the agent starts."))
 			break
 		}

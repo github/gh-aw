@@ -126,7 +126,7 @@ func TestCodexEngineFeaturesParse(t *testing.T) {
 
 func TestCodexEngineFeaturesCompile(t *testing.T) {
 	lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\nengine:\n  id: codex\n  features:\n    codex-daybreak-blue: true\n---\nTask\n")
-	assert.Contains(t, lock, "AWF_OPENAI_CYBER_ACCESS_PROGRAM: daybreak_blue")
+	assert.Contains(t, lock, "AWF_OPENAI_CYBER_ACCESS_PROGRAM: \"daybreak_blue\"")
 }
 
 func TestCodexEngine_ResolveLLMProviderFromModel(t *testing.T) {

@@ -310,7 +310,7 @@ func (c *compilation) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowDa
 	return jobNames, nil
 }
 
-func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData, workflowName, markdownPath string) (*Job, error) {
+func (c *compilation) buildCallWorkflowJob(jobs *JobManager, data *WorkflowData, workflowName, markdownPath string) (*Job, error) {
 	// Build the job name: "call-{sanitized-workflow-name}"
 	// sanitizeJobName normalizes underscores and periods to hyphens.
 	sanitizedName := sanitizeJobName(workflowName)
@@ -329,14 +329,14 @@ func (c *compilerInputs) buildCallWorkflowJob(jobs *JobManager, data *WorkflowDa
 	// envelope is only forwarded when the worker explicitly declares a `payload`
 	// input; GitHub Actions rejects a `uses:` step that passes an input the
 	// called workflow does not declare, so it must not be added unconditionally.
-	inputs, err := buildCallWorkflowInputs(&c.workflowReads, workflowName, markdownPath, jobName, c.getSharedImportCache())
+	inputs, err := buildCallWorkflowInputs(&c.settings.workflowReads, workflowName, markdownPath, jobName, c.settings.getSharedImportCache())
 	if err != nil {
 		return nil, err
 	}
-	disabled := c.dryRunEffects().DisableCustomJobs
+	disabled := c.settings.dryRunEffects().DisableCustomJobs
 	var access workerAccess
 	if !disabled {
-		access.secrets = callWorkflowSecrets(&c.workflowReads, jobName, workflowName, markdownPath)
+		access.secrets = callWorkflowSecrets(&c.settings.workflowReads, jobName, workflowName, markdownPath)
 		if err := c.prepareCallWorkflowPermissions(&access, data.Permissions, jobName, workflowName, markdownPath); err != nil {
 			return nil, err
 		}
@@ -458,7 +458,7 @@ func callWorkflowSecrets(reads *workflowReadRecorder, jobName, workflowName, mar
 	}
 }
 
-func (c *compilerInputs) prepareCallWorkflowPermissions(access *workerAccess, callerPerms *Permissions, jobName, workflowName, markdownPath string) error {
+func (c *compilation) prepareCallWorkflowPermissions(access *workerAccess, callerPerms *Permissions, jobName, workflowName, markdownPath string) error {
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
 	//   2. The worker's job-level permissions (the minimum the worker needs to run).
@@ -472,7 +472,7 @@ func (c *compilerInputs) prepareCallWorkflowPermissions(access *workerAccess, ca
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.workflowReads, workflowName, markdownPath, c.getSharedImportCache())
+		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.settings.workflowReads, workflowName, markdownPath, c.settings.getSharedImportCache())
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

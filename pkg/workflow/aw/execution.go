@@ -25,6 +25,29 @@ type ExecutionStep struct {
 	Post    bool
 }
 
+// WithParallel visits this step and its nested parallel steps in source order.
+func (step ExecutionStep) WithParallel() iter.Seq[ExecutionStep] {
+	return func(yield func(ExecutionStep) bool) {
+		step.visitParallel(yield)
+	}
+}
+
+func (step ExecutionStep) visitParallel(yield func(ExecutionStep) bool) bool {
+	if !yield(step) {
+		return false
+	}
+	children, _ := step.Fields["parallel"].([]any)
+	for i, raw := range children {
+		if fields, ok := raw.(map[string]any); ok {
+			child := ExecutionStep{Path: fmt.Sprintf("%s.parallel[%d]", step.Path, i), Section: step.Section, Fields: fields, Post: step.Post}
+			if !child.visitParallel(yield) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Step-list keys in the order the compiler emits them within each scope.
 var (
 	rootStepSections = []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"}
@@ -144,7 +167,8 @@ func executionBlock(ctx context.Context, path string, fields map[string]any, sec
 				failures = append(failures, fmt.Errorf("AW execution traversal requires a step mapping at %s", stepPath))
 				continue
 			}
-			block.Steps = append(block.Steps, ExecutionStep{Path: stepPath, Section: key, Fields: step, Post: key == "post-steps"})
+			entry := ExecutionStep{Path: stepPath, Section: key, Fields: step, Post: key == "post-steps"}
+			block.Steps = slices.AppendSeq(block.Steps, entry.WithParallel())
 		}
 	}
 	return block, errors.Join(failures...)

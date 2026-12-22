@@ -81,11 +81,11 @@ var mcpSetupGeneratorLog = logger.New("workflow:mcp_setup_generator")
 
 // prepareSafeOutputsConfig resolves dispatch/call workflow targets and builds the
 // sanitized safe-outputs config.
-func (c *compilerInputs) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
-	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, markdownPath, c.getSharedImportCache()); err != nil {
+func (c *compilation) prepareSafeOutputsConfig(markdownPath string, workflowData *WorkflowData, agentJobNeeds []string) (string, error) {
+	if err := populateDispatchWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath, c.settings.getSharedImportCache()); err != nil {
 		return "", err
 	}
-	populateCallWorkflowFiles(&c.workflowReads, workflowData, markdownPath)
+	populateCallWorkflowFiles(&c.settings.workflowReads, workflowData, markdownPath)
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData, c.protectedFileExclusions(), agentJobNeeds...)
 	if err != nil {
 		return "", fmt.Errorf("safe outputs setup preparation failed: %w", err)
@@ -121,7 +121,7 @@ func (c *compilation) generateMCPSetup(in jobInputs, yaml *strings.Builder, engi
 	dockerRun := pins.settings(workflowData).WithGatewaySandbox(resolvedMCPGatewaySandbox(workflowData))
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.GetActionMode(), pins)
+	dockerImages := collectRunDockerImages(tools, dockerRun, workflowData, c.settings.GetActionMode(), pins)
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData), authoritativeMicroVMProbeImage(dockerRun, pins))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.

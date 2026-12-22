@@ -156,7 +156,7 @@ func (c *compilation) buildSafeOutputsSetupSteps(engines engineBinding, data *Wo
 
 	// Add setup action to copy JavaScript files
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
-	if setupActionRef != "" || c.GetActionMode().IsScript() {
+	if setupActionRef != "" || c.settings.GetActionMode().IsScript() {
 		checkout := c.generateCheckoutActionsFolder(data)
 
 		// Enable artifact client flag if upload-artifact safe output is configured
@@ -187,7 +187,7 @@ func appendSafeOutputsMasks(steps []string, data *WorkflowData) []string {
 
 // buildSafeOutputsDownloadSteps returns the agent output artifact download steps,
 // plus (when applicable) the patch artifact download.
-func (c *compilerInputs) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
+func (c *compilation) buildSafeOutputsDownloadSteps(data *WorkflowData, agentArtifactPrefix string) []string {
 	var steps []string
 
 	// Add artifact download steps after setup.
@@ -228,6 +228,9 @@ func (c *compilation) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]s
 		if !ok {
 			consolidatedSafeOutputsJobLog.Printf("Warning: safe-outputs step at index %d is not a valid step object (must be a map with properties like name, run, uses). Skipping this step.", i)
 			continue
+		}
+		if err := validateSequentialStep(stepMap); err != nil {
+			return nil, fmt.Errorf("safe-outputs.steps[%d]: %w", i, err)
 		}
 		typedStep, err := MapToStep(stepMap)
 		if err != nil {

@@ -64,7 +64,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 		return nil
 	}
 	policy := workflowData.Triggers.Target
-	effectiveStrictMode := c.workflowStrict(workflowData)
+	effectiveStrictMode := c.settings.workflowStrict(workflowData)
 	for _, role := range workflowData.Triggers.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
 			continue
@@ -84,7 +84,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
 				"features.dangerously-allow-roles-read-and-pull-request-target: true."
-			c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+			c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 		}
 		break
 	}
@@ -121,7 +121,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 		if allowUnrestrictedForks {
 			message += "\nThe dangerous feature flag features.dangerously-allow-pull-request-target-forks-all is enabled."
 		}
-		c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+		c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 	}
 
 	// In strict mode, emit a warning unless the trigger-specific risk is acknowledged,
@@ -137,7 +137,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 			"If you only need to react to PR events without write access, use pull_request instead.\n" +
 			"To acknowledge this risk only, set on.pull_request_target.acknowledge-risk: true.\n" +
 			"See: https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
-		if err := c.emitCheckedWarning("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
+		if err := c.settings.report.CheckedWarning("write pull_request_target warning", formatCompilerMessage(markdownPath, "warning", warningMsg)); err != nil {
 			return err
 		}
 		c.compileState.pullRequestTargetWarned = true
@@ -184,7 +184,7 @@ func (c *compilation) validatePullRequestTargetTrigger(workflowData *WorkflowDat
 	}
 
 	// Non-strict mode: emit a warning so existing workflows continue to compile.
-	c.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
+	c.settings.emitCountedWarning(formatCompilerMessage(markdownPath, "warning", message))
 
 	return nil
 }

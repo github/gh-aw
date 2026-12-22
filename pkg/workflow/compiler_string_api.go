@@ -29,17 +29,17 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 	if err != nil {
 		return "", err
 	}
-	defer c.acceptCompilation(build)
+	defer c.finishOperation(&build.settings)
 	return build.compileToYAML(workflowData)
 }
 
 func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) {
-	markdownPath, engines := c.markdownPath, c.engineBinding
+	markdownPath, engines := c.settings.markdownPath, c.engines
 	if workflowData.EngineDefinitions.ByID == nil {
 		workflowData.EngineDefinitions.ByID = engines.engineCatalog.definitions
 	}
 
-	c.skipHeader = true
+	c.settings.skipHeader = true
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -56,7 +56,7 @@ func (c *compilation) compileToYAML(workflowData *WorkflowData) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	c.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
+	c.settings.reportAutoModelRouting(workflowData.ModelPolicy.AutoRouting, markdownPath)
 
 	if _, err := output.writeLock(lockFile, yamlContent, markdownPath); err != nil {
 		return "", err
@@ -95,7 +95,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	return ctx.workflowData, nil
 }
 
-func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatterParseResult, error) {
+func (c *resolver) parseStringFrontmatter(content, cleanPath string) (*frontmatterParseResult, error) {
 	// Parse frontmatter directly from content string
 	document, err := aw.Parse(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
@@ -167,7 +167,7 @@ func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
 	return hasOnField && !parser.IsImportSafeSharedWorkflowOn(onValue)
 }
 
-func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanPath string) error {
+func (c *resolver) validateStringWorkflowData(workflowData *WorkflowData, cleanPath string) error {
 	if err := c.validateLSPSupport(workflowData); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}

@@ -259,7 +259,7 @@ func TestRuntimeCheckoutFailureOutputs(t *testing.T) {
 	expected := "${{ steps.checkout-validate-1.outputs.checkout_error || steps.checkout-validate-2.outputs.checkout_error }}"
 	assert.Equal(t, expected, dynamicCheckoutFailureOutput(configs))
 	builder := NewCompiler()
-	assert.Equal(t, expected, builder.buildMainJobOutputs(builder.engineBinding, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}})["checkout_error"])
+	assert.Equal(t, expected, builder.standaloneSteps().buildMainJobOutputs(builder.engineBinding, &WorkflowData{Checkout: checkout.Resolved{Entries: configs}})["checkout_error"])
 	assert.Empty(t, dynamicCheckoutFailureOutput(nil))
 	assert.Empty(t, dynamicCheckoutFailureOutput(configs[:1]))
 	assert.Equal(t, []string{"          GH_AW_CHECKOUT_ERROR: ${{ needs.worker.outputs.checkout_error }}\n"},
@@ -337,7 +337,7 @@ Process each selected repository under targets.
 	lock, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 	require.NoError(t, err)
 	yaml := string(lock)
-	assert.Contains(t, yaml, `GH_AW_DYNAMIC_REPOSITORIES: "${{ vars.WORKER_REPOS }}"`)
+	assert.Contains(t, yaml, `GH_AW_DYNAMIC_REPOSITORIES: ${{ vars.WORKER_REPOS }}`)
 	assert.Contains(t, yaml, "checkout_dynamic.cjs")
 	assert.Equal(t, 3, strings.Count(yaml, "uses: ./.gh-aw/checkouts/0"), "agent, detection and safe_outputs must share checkout layout")
 	assert.Equal(t, 9, strings.Count(yaml, `GH_AW_DYNAMIC_MAX_REPOS: "3"`), "preparation, checkout and finalization in all three jobs must share the cap")
@@ -401,7 +401,7 @@ Process the selected repositories.
 	require.NoError(t, NewCompiler().CompileWorkflow(file))
 	lock, err := os.ReadFile(filepath.Join(dir, "worker.lock.yml"))
 	require.NoError(t, err)
-	assert.Contains(t, string(lock), `GH_AW_DYNAMIC_REPOSITORIES: "${{ inputs.repos }}"`)
-	assert.Contains(t, string(lock), `GH_AW_DYNAMIC_ALLOWED_REPOS: "${{ vars.ALLOWED_REPOS }}"`)
+	assert.Contains(t, string(lock), `GH_AW_DYNAMIC_REPOSITORIES: ${{ inputs.repos }}`)
+	assert.Contains(t, string(lock), `GH_AW_DYNAMIC_ALLOWED_REPOS: ${{ vars.ALLOWED_REPOS }}`)
 	assert.Contains(t, string(lock), "GH_AW_CHECKOUT_ERROR: ${{ needs.agent.outputs.checkout_error }}")
 }

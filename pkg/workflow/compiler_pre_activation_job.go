@@ -63,7 +63,7 @@ func (c *compilation) buildPreActivationJob(engines engineBinding, data *Workflo
 	}
 
 	jobIfCondition := c.applyPreActivationIfConditionGuards(data, needsPermissionCheck, c.buildPreActivationBaseIfCondition(data))
-	if c.GetActionMode().IsScript() {
+	if c.settings.GetActionMode().IsScript() {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
@@ -201,7 +201,7 @@ func (c *compilation) appendPreActivationCommandPositionStep(data *WorkflowData,
 	return append(steps, generateGitHubScriptWithRequire("check_command_position.cjs"))
 }
 
-func (c *compilerInputs) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
+func (c *compilation) injectPreActivationOnSteps(data *WorkflowData, steps, customSteps []string) ([]string, []string, error) {
 	// Append custom steps from jobs.pre-activation if present.
 	if len(customSteps) > 0 {
 		compilerActivationJobsLog.Printf("Adding %d custom steps to pre-activation job", len(customSteps))
@@ -323,7 +323,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	return outputs
 }
 
-func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) string {
+func (c *compilation) buildPreActivationBaseIfCondition(data *WorkflowData) string {
 	// Only the independent trigger filter can run before this job produces its outputs.
 	if referencesPreActivationOutputs(data.If) {
 		return data.Triggers.WorkflowRunFilter
@@ -334,7 +334,7 @@ func (c *compilerInputs) buildPreActivationBaseIfCondition(data *WorkflowData) s
 	return data.If
 }
 
-func (c *compilerInputs) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
+func (c *compilation) applyPreActivationIfConditionGuards(data *WorkflowData, needsPermissionCheck bool, jobIfCondition string) string {
 	// When labels is specified, add a job-level if: condition to the pre-activation job.
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
@@ -437,7 +437,7 @@ func botsContainExpression(bots []string) bool {
 // It validates that only steps and outputs fields are present, and errors on any other fields.
 // If both jobs.pre-activation and jobs.pre_activation are defined, imports from both.
 // Returns (customSteps, customOutputs, error).
-func (c *compilerInputs) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
+func (c *compilation) extractPreActivationCustomFields(jobs map[string]any) ([]string, map[string]string, error) {
 	if jobs == nil {
 		return nil, nil, nil
 	}

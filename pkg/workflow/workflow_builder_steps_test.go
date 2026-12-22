@@ -128,6 +128,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				assert.Equal(t, "script", steps[2]["id"])
 				assert.Equal(t, pin[:len("actions/checkout@")+40], steps[0]["uses"])
 				assert.Equal(t, steps[0]["uses"], steps[1]["uses"])
+				assert.NotContains(t, steps[0], "with")
 				assert.Equal(t, "${{ success() }}", steps[1]["if"])
 				assert.Equal(t, map[string]any{"fetch-depth": uint64(0)}, steps[1]["with"])
 				assert.Equal(t, map[string]any{"MODE": "main"}, steps[1]["env"])
@@ -172,20 +173,42 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				name     string
 				main     []any
 				imported any
-				prefix   string
+				wantErr  string
+				exact    bool
 			}{
-				{name: "non-list string import", imported: "invalid: [yaml", prefix: "imported " + section + " YAML is not recognized"},
-				{name: "non-list map import", imported: map[string]any{"run": "echo test"}, prefix: "imported " + section + " YAML is not recognized"},
-				{name: "invalid imported step", imported: []any{"not a step"}, prefix: "imported " + section + " could not be converted to typed steps"},
-				{name: "invalid main step", main: []any{"not a step"}, prefix: section + " could not be converted to typed steps"},
-				{name: "import pin error", imported: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: "imported " + section + ": unversioned action"},
-				{name: "main pin error", main: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}}, prefix: section + ": unversioned action"},
+				{name: "non-list string import", imported: "invalid: [yaml", wantErr: "imported " + section + " YAML is not recognized"},
+				{name: "non-list map import", imported: map[string]any{"run": "echo test"}, wantErr: "imported " + section + " YAML is not recognized"},
+				{name: "invalid imported step", imported: []any{"not a step"}, wantErr: "imported " + section + " could not be converted to typed steps"},
+				{name: "invalid main step", main: []any{"not a step"}, wantErr: section + " could not be converted to typed steps"},
+				{
+					name:     "import pin error",
+					imported: []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}},
+					wantErr:  `imported ` + section + `: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json in "shared.md"`,
+					exact:    true,
+				},
+				{
+					name:    "main pin error",
+					main:    []any{map[string]any{"uses": "gh-aw-test/unversioned-action"}},
+					wantErr: section + `: unversioned action "gh-aw-test/unversioned-action" has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json`,
+					exact:   true,
+				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					data := &WorkflowData{}
+					sentinel := stepList{{"run": "unchanged"}}
+					if section == "pre-steps" {
+						data.PreSteps = sentinel
+					} else {
+						data.PreAgentSteps = sentinel
+					}
 					err := process(map[string]any{section: tc.main}, data, tc.imported)
-					require.ErrorContains(t, err, tc.prefix)
-					assert.Nil(t, output(data))
+					require.Error(t, err)
+					if tc.exact {
+						require.EqualError(t, err, tc.wantErr)
+					} else {
+						require.ErrorContains(t, err, tc.wantErr)
+					}
+					assert.Equal(t, sentinel, output(data))
 					if tc.imported != nil {
 						require.ErrorContains(t, err, "shared.md")
 					}

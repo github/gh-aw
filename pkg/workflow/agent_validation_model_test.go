@@ -94,13 +94,13 @@ func TestValidateUniversalLLMConsumerModel(t *testing.T) {
 func TestValidateContextWindowSupport(t *testing.T) {
 	t.Run("missing context-window does not warn", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.validateContextWindowSupport(&EngineConfig{}, NewCodexEngine())
+		compiler.standaloneSteps().validateContextWindowSupport(&EngineConfig{}, NewCodexEngine())
 		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
 	t.Run("nil engine config does not warn", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.validateContextWindowSupport(nil, NewCodexEngine())
+		compiler.standaloneSteps().validateContextWindowSupport(nil, NewCodexEngine())
 		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
@@ -108,7 +108,7 @@ func TestValidateContextWindowSupport(t *testing.T) {
 
 	t.Run("Pi supports context-window", func(t *testing.T) {
 		compiler := NewCompiler()
-		compiler.validateContextWindowSupport(engineConfig, NewPiEngine())
+		compiler.standaloneSteps().validateContextWindowSupport(engineConfig, NewPiEngine())
 		assert.Zero(t, compiler.BatchReport().WarningCount)
 	})
 
@@ -120,7 +120,7 @@ func TestValidateContextWindowSupport(t *testing.T) {
 	} {
 		t.Run(engine.GetID()+" warns when context-window is unsupported", func(t *testing.T) {
 			compiler := NewCompiler()
-			compiler.validateContextWindowSupport(engineConfig, engine)
+			compiler.standaloneSteps().validateContextWindowSupport(engineConfig, engine)
 			assert.Equal(t, 1, compiler.BatchReport().WarningCount)
 		})
 	}

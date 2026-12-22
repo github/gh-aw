@@ -212,7 +212,7 @@ func TestResolveFrontmatterSkillRefs_PreservesAuthAndOriginalReferences(t *testi
 
 	data := &WorkflowData{Skills: decoded}
 
-	compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
+	compiler.standaloneSteps().resolveFrontmatterSkillRefs(data, "workflow.md")
 
 	assert.Equal(t, []string{"githubnext/skills@" + sha, "skills/rig"}, data.Skills.Specs())
 	require.Len(t, data.Skills.References, 2)

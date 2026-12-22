@@ -42,8 +42,8 @@ var strictModeValidationLog = logger.New("workflow:strict_mode_validation")
 // Note: Strict mode also affects zizmor security scanner behavior (see pkg/cli/zizmor.go)
 // When zizmor is enabled with --zizmor flag, strict mode will treat any security
 // findings as compilation errors rather than warnings.
-func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
-	if !c.effectiveStrictMode() {
+func (c *resolver) validateStrictMode(strict bool, frontmatter map[string]any, networkPermissions *NetworkPermissions, features map[string]any) error {
+	if !strict {
 		strictModeValidationLog.Printf("Strict mode disabled, skipping validation")
 		return nil
 	}

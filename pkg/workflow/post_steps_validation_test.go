@@ -114,6 +114,39 @@ func TestValidatePostStepsSafeOutputsRejectsSecretEnvWithGenericYAMLMaps(t *test
 	require.ErrorContains(t, validatePostStepsSafeOutputs(steps), "secrets are not allowed in post-steps")
 }
 
+func TestValidatePostStepsSafeOutputsRecursesParallelChildren(t *testing.T) {
+	tests := []struct {
+		name string
+		step map[string]any
+		want string
+	}{
+		{
+			name: "safe output file",
+			step: map[string]any{"run": "cat /tmp/gh-aw/agent_output.json"},
+			want: "accesses the safe outputs output file",
+		},
+		{
+			name: "secret expression environment",
+			step: map[string]any{"run": "echo done", "env": "${{ fromJSON(secrets.CUSTOM_ENV) }}"},
+			want: "secrets are not allowed in post-steps",
+		},
+		{
+			name: "action script",
+			step: map[string]any{
+				"uses": "actions/github-script@v7",
+				"with": map[string]any{"script": "await github.rest.issues.create({owner, repo, title})"},
+			},
+			want: "attempts to create an issue directly",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			steps := []any{map[string]any{"parallel": []any{test.step}}}
+			require.ErrorContains(t, ValidatePostStepsSafeOutputs(steps), test.want)
+		})
+	}
+}
+
 func TestValidatePostStepsSafeOutputsScriptInput(t *testing.T) {
 	steps := []any{map[string]any{
 		"name": "Create issue", "uses": "actions/github-script@v7",

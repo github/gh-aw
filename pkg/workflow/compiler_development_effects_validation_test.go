@@ -27,9 +27,9 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 	} {
 		t.Run(test.field, func(t *testing.T) {
 			c := NewCompiler()
-			require.NoError(t, c.validateDryRunEffects(&test.data), "normal compilation is unchanged")
+			require.NoError(t, c.standaloneSteps().validateDryRunEffects(&test.data), "normal compilation is unchanged")
 			c.dryRun = true
-			err := c.validateDryRunEffects(&test.data)
+			err := c.standaloneSteps().validateDryRunEffects(&test.data)
 			require.ErrorContains(t, err, test.field)
 			assert.NotContains(t, err.Error(), "echo unsafe")
 			assert.NotContains(t, err.Error(), "secrets.TOKEN")
@@ -37,7 +37,7 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 	}
 	none := "none"
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
-	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
+	require.NoError(t, c.standaloneSteps().validateDryRunEffects(&WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{IDToken: &none, ThreatDetection: &ThreatDetectionConfig{}},
 	}))
 }
@@ -52,9 +52,9 @@ func TestDryRunBuiltinJobCustomizationFailsClosed(t *testing.T) {
 			t.Run(name+"/"+field, func(t *testing.T) {
 				data := &WorkflowData{Jobs: map[string]any{name: map[string]any{field: true}}}
 				c := NewCompiler()
-				require.NoError(t, c.validateDryRunEffects(data), "normal compilation is unchanged")
+				require.NoError(t, c.standaloneSteps().validateDryRunEffects(data), "normal compilation is unchanged")
 				c.dryRun = true
-				require.ErrorContains(t, c.validateDryRunEffects(data), "jobs."+name+"."+field)
+				require.ErrorContains(t, c.standaloneSteps().validateDryRunEffects(data), "jobs."+name+"."+field)
 			})
 		}
 	}

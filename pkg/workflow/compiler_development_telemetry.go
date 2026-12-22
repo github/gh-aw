@@ -16,8 +16,8 @@ type dryRunEnvEdit struct {
 	content    string
 }
 
-func (c *compilerInputs) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
-	if !c.dryRun {
+func (c *compilation) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData, error) {
+	if !c.settings.dryRun {
 		return data, nil
 	}
 	result := applyDryRunSemanticNarrowing(data)

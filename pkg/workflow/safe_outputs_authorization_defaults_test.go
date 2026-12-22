@@ -34,9 +34,9 @@ func TestSafeOutputAuthorizationRepoDefaults(t *testing.T) {
 			}
 			require.Nil(t, data.SafeOutputs.AuthorizationRequirements["noop"])
 			require.Contains(t, safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
-			environment := compiler.buildJobLevelSafeOutputEnvVars(data, "workflow")
+			environment := compiler.standaloneSteps().buildJobLevelSafeOutputEnvVars(data, "workflow")
 			require.Contains(t, environment["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_CONFIG"], "authorization")
-			steps, err := compiler.buildActionSteps(data)
+			steps, err := compiler.standaloneSteps().buildActionSteps(data)
 			require.NoError(t, err)
 			gate := strings.Join(steps, "")
 			if setting == "true" {
