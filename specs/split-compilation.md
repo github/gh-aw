@@ -35,7 +35,7 @@ grants and forwarding, metadata, and one call to the published lock.
 
 Version 1 requires portable jobs. Local actions, runtime source imports,
 repository-only imports, external agent or skill files, SDK staging, custom
-jobs or steps other than `pre-agent-steps`, MCP scripts, local MCP commands or host mounts, nested workflow
+jobs, MCP scripts, local MCP commands or host mounts, nested workflow
 calls, work queues, separate command routers, adaptive routing,
 dispatch-based continuations, GitHub Enterprise Server compatibility mode,
 dynamic secret selection, dynamic network inputs, trial mode and full Markdown
@@ -45,9 +45,11 @@ scripts supplied by setup MUST come from the referenced runtime, not a local
 replaces the absent consumer Markdown freshness check, not actor authorization,
 admission, version checks or fork protections.
 
-The compiler MUST retain `pre-agent-steps` in the central agent job and warn
-that they run outside the sandbox with the caller's job credentials and
-checkout. The prohibition on local actions still applies.
+The compiler MUST retain supported custom steps in their central jobs,
+including activation steps, built-in job hooks and their outputs. It MUST
+warn that steps can run outside the sandbox with the caller's job credentials
+and checkout. Ordinary step validation and the prohibition on local actions
+still apply.
 
 ## 2. Partition and interface
 

@@ -98,7 +98,7 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 		{"model-routing.adaptive", "model-routing:\n  adaptive: true", ""},
 		{"model-routing.adaptive", "", `{"model_routing":{"adaptive":true}}`},
 		{"safe-outputs.request-continuation.route: dispatch", "safe-outputs:\n  request-continuation:\n    route: dispatch\n    workflow: follow-up", ""},
-		{"pre-steps", "pre-steps:\n  - run: echo prepare", ""},
+		{"jobs", "jobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo prepare", ""},
 		{"tools.work-queue", "tools:\n  work-queue:\n    worker: true", ""},
 		{"GitHub Enterprise Server compatibility mode", "", `{"ghes":true}`},
 	} {
@@ -124,14 +124,32 @@ func TestSplitRejectsUnsupportedFeatures(t *testing.T) {
 	}
 }
 
-func TestSplitPreAgentStepsWarnAndStayCentral(t *testing.T) {
+func TestSplitStepsWarnAndStayCentral(t *testing.T) {
 	var callee []byte
 	stderr := testutil.CaptureStderr(t, func() {
-		callee = compileSplitFixture(t, "v1.0.0", "  push:\n    branches: [main]", "pre-agent-steps:\n  - run: echo prepare-review\n", "Review.")
+		callee = compileSplitFixture(t, "v1.0.0", `  push:
+    branches: [main]
+  steps:
+    - run: echo split-activation`, `pre-steps:
+  - run: echo split-before
+steps:
+  - run: echo split-setup
+pre-agent-steps:
+  - run: echo split-prepare
+post-steps:
+  - run: echo split-post
+jobs:
+  agent:
+    pre-steps:
+      - run: echo split-hook
+`, "Review.")
 	})
-	require.Contains(t, stderr, "pre-agent-steps run outside the agent sandbox")
-	require.Contains(t, string(callee), "echo prepare-review")
-	require.NotContains(t, string(fixtureCaller(t, callee, "v1")), "echo prepare-review")
+	require.Contains(t, stderr, "Split workflow steps (jobs.agent.pre-steps, on.steps, post-steps, pre-agent-steps, pre-steps, steps)")
+	caller := fixtureCaller(t, callee, "v1")
+	for _, marker := range []string{"activation", "before", "setup", "prepare", "post", "hook"} {
+		require.Contains(t, string(callee), "echo split-"+marker)
+		require.NotContains(t, string(caller), "echo split-"+marker)
+	}
 }
 
 func TestSplitSlashCommand(t *testing.T) {

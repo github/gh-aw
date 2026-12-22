@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/conditions"
@@ -58,37 +59,65 @@ func unsupportedSplitFeature(data *WorkflowData) string {
 		return "skills"
 	case data.Engine != nil && data.Engine.CopilotSDK:
 		return "engine.copilot-sdk"
-	}
-	// Keep the diagnostic priority for top-level sections. Hooks fall under jobs.
-	var first string
-	for _, section := range data.AgentStepSections() {
-		if section.Path == "pre-agent-steps" || strings.HasPrefix(section.Path, "jobs.") {
-			continue
-		}
-		if section.Path == "steps" {
-			return section.Path
-		}
-		if first == "" {
-			first = section.Path
-		}
-	}
-	if first != "" {
-		return first
-	}
-	switch {
-	case len(data.Jobs) > 0:
-		return "jobs"
-	case len(data.Triggers.ActivationHooks.Steps) > 0:
-		return "on.steps"
 	case isWorkQueueEnabled(data):
 		return "tools.work-queue"
 	case data.Network.AllowedInput:
 		return "network.allowed-input"
 	case data.Triggers.ActivationChecks.StaleCheckFull():
 		return "on.stale-check: full"
-	default:
-		return ""
 	}
+	for name, raw := range data.Jobs {
+		job, ok := raw.(map[string]any)
+		if !ok || !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
+			return "jobs"
+		}
+		for field := range job {
+			switch field {
+			case "setup-steps", "pre-steps", "steps", "outputs":
+			default:
+				return "jobs"
+			}
+		}
+	}
+	return ""
+}
+
+func splitStepSections(data *WorkflowData) []string {
+	var paths []string
+	for _, section := range data.AgentStepSections() {
+		if len(section.Steps) > 0 {
+			paths = append(paths, section.Path)
+		}
+	}
+	if len(data.Triggers.ActivationHooks.Steps) > 0 {
+		paths = append(paths, "on.steps")
+	}
+	for name, raw := range data.Jobs {
+		job, _ := raw.(map[string]any)
+		for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
+			if steps, ok := job[field].([]any); ok && len(steps) > 0 {
+				paths = append(paths, "jobs."+name+"."+field)
+			}
+		}
+	}
+	if hasSecretMaskingSteps(data) {
+		paths = append(paths, "secret-masking.steps")
+	}
+	if outputs := data.SafeOutputs; outputs != nil {
+		if len(outputs.Steps) > 0 {
+			paths = append(paths, "safe-outputs.steps")
+		}
+		if detection := outputs.ThreatDetection; detection != nil {
+			if len(detection.Steps) > 0 {
+				paths = append(paths, "safe-outputs.threat-detection.steps")
+			}
+			if len(detection.PostSteps) > 0 {
+				paths = append(paths, "safe-outputs.threat-detection.post-steps")
+			}
+		}
+	}
+	slices.Sort(paths)
+	return paths
 }
 
 type splitPlan struct {
