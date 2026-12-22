@@ -418,7 +418,7 @@ func TestTokenBrokerGitHubImportOmittedFlagPreservesChoice(t *testing.T) {
 	assert.NotNil(t, result.CreateIssues)
 	assert.NotNil(t, result.UpdateIssues)
 	// Also exercise the single-config merger without the caller's accumulated raw keys.
-	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, compiler)
+	result, err = mergeSafeOutputConfig(result, map[string]any{"add-comment": map[string]any{}}, nil, &compiler.resolver)
 	require.NoError(t, err)
 	assert.True(t, result.TokenBroker)
 }

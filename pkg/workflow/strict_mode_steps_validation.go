@@ -25,7 +25,7 @@ import (
 )
 
 // Check merge inputs while the original scripts and import paths are still available.
-func (c *Compiler) validateAgentSteps(strict bool, main map[string]any, imports *parser.ImportsResult) error {
+func (c *resolver) validateAgentSteps(strict bool, main map[string]any, imports *parser.ImportsResult) error {
 	hasToken := workflowEnvHasGHToken(main) || imports != nil && slices.ContainsFunc(imports.Frontmatters, func(imp parser.ImportedFrontmatter) bool {
 		return workflowEnvHasGHToken(imp.Frontmatter)
 	})
@@ -70,7 +70,7 @@ func (c *Compiler) validateAgentSteps(strict bool, main map[string]any, imports 
 // uses: action steps are allowed because they are controlled bindings that are
 // automatically masked by GitHub Actions. Secrets in other step fields (run,
 // etc.) are still treated as errors.
-func (c *Compiler) validateStepsSectionSecrets(strict bool, steps []any, sectionName string) error {
+func (c *resolver) validateStepsSectionSecrets(strict bool, steps []any, sectionName string) error {
 	// Separate secrets found in safe bindings (env: maps, with: maps in uses:
 	// action steps) from secrets found in other fields (unsafe, potential leak).
 	strictModeValidationLog.Printf("Classifying secrets in %s section: %d step(s)", sectionName, len(steps))

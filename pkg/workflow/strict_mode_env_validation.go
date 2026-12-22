@@ -202,7 +202,7 @@ func (c *resolver) validateEnvSecretsSection(strict bool, config map[string]any,
 			envStrings[key] = strValue
 		}
 	}
-	return c.validateEnvSecretsMap(envStrings, sectionName, allowedEnvVarKeys)
+	return c.validateEnvSecretsMap(strict, envStrings, sectionName, allowedEnvVarKeys)
 }
 
 func (c *resolver) validateEnvSecretsMap(strict bool, envStrings map[string]string, sectionName string, allowedEnvVarKeys map[string]struct {
@@ -228,7 +228,7 @@ func (c *resolver) validateEnvSecretsMap(strict bool, envStrings map[string]stri
 	strictModeValidationLog.Printf("Found %d credential expression(s) in %s section: %v", len(secretRefs), sectionName, secretRefs)
 
 	// In strict mode, this is an error
-	if c.effectiveStrictMode() {
+	if strict {
 		if sectionName == "engine.env" {
 			// engine.env secrets are excluded from the agent sandbox via awf --exclude-env
 			// (requires AWF v0.25.3+), so they are not leaked, but strict mode still requires

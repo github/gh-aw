@@ -313,7 +313,7 @@ func (c *resolver) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 // mergeSafeOutputConfig merges a single imported config map into the result SafeOutputsConfig
 //
 //nolint:largefunc // Existing meta-field merge flow remains centralized for consistent import semantics.
-func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, explicitSafeOutputs map[string]struct{}, c *Compiler) (*SafeOutputsConfig, error) {
+func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, explicitSafeOutputs map[string]struct{}, c *resolver) (*SafeOutputsConfig, error) {
 	config = safeoutputs.NormalizeMissingReportKeys(config)
 	safeoutputs.PreserveImportedSystemHandlers(config)
 	importsLog.Printf("Merging imported safe-output config: key_count=%d", len(config))

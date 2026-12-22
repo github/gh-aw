@@ -417,7 +417,7 @@ func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) str
 // tentatively routed workflow; any failure or routed warning makes it
 // ineligible. formatErr formats the first validation error, defaulting to
 // error.Error when nil.
-func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
+func modelRoutingValidationFailure(c *resolver, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.Engine.ID
 	validators := []func() error{
 		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
