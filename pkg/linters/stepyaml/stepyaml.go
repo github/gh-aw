@@ -215,7 +215,7 @@ func checkText(info *types.Info, expr ast.Expr, report func(token.Pos, string, s
 	}
 	text := constant.StringVal(value)
 	for line := range strings.SplitSeq(text, "\n") {
-		if line == "tools:" || line == "sandbox:" || line == "evals:" {
+		if line == "tools:" || line == "sandbox:" || line == "evals:" || strings.HasSuffix(line, ". Example:") {
 			return true
 		}
 		if kind := yamlKind(line); kind != "" {

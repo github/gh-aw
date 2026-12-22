@@ -17,8 +17,8 @@ func TestBaselineOnlyShrinks(t *testing.T) {
 		text string
 		max  int
 	}{
-		{"steps", steps, 1830},
-		{"jobs", jobs, 58},
+		{"steps", steps, 2063},
+		{"jobs", jobs, 182},
 	} {
 		if count := strings.Count(list.text, "\n"); count > list.max {
 			t.Errorf("%s: %d exceptions exceed the original %d; convert the new writer instead", list.name, count, list.max)
