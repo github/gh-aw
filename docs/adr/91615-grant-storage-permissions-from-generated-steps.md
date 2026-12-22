@@ -1,7 +1,7 @@
 # ADR-91615: Grant Storage Permissions From Generated Steps
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91615, issue #91588, ADR-91554 (same construction-time approach for generated step settings)
 
@@ -20,7 +20,7 @@ The issue's acceptance criteria require:
 
 Non-goals: changing when memory or sessions are restored, or combining permissions from unrelated sources.
 
-Unknown: the PR evidence does not show whether any existing repository workflow depends on the old implicit grant.
+No workflow source under `.github/workflows` uses these action references or the checkpoint ID directly. External workflows may rely on the old behavior.
 
 ## Decision
 
@@ -29,7 +29,7 @@ Record storage access when the compiler builds the step that needs it, not by se
 - `drive`: `read` when a generated restore step is emitted (pre-activation, a custom job with drive-memory restore, or the agent job's mount). `write` when a generated commit step or the separate update job publishes drive changes.
 - `durableRestore`: set only when the generated durable checkpoint restore step is emitted.
 
-`ensureStoragePermissions` applies these values after overrides and before jobs are rendered. A job with no requirement is left unchanged. A generated restore does not downgrade a job that already declares `drives: write`.
+`ensureStoragePermissions` applies these values after overrides and before jobs are rendered. A job with no requirement is left unchanged. When a job also has an authored drive writer, a generated restore preserves an explicit `drives: write` declaration.
 
 Author-written drive steps are inspected only to determine the access they need: `checkout` needs read, and `checkout` with `write: true` or `commit` needs write. They do not trigger a generated grant. If the job lacks the needed permissions, the compiler warns and names the ones to add (`contents: read`, `id-token: write`, `drives: read` or `drives: write`).
 
@@ -52,4 +52,6 @@ Negative:
 
 - Custom jobs that relied on the old implicit grant may lose access at runtime until their author declares the permissions. The drive memory docs include a release note for this.
 - Author-written step fields (`uses`, `with.write`) are still read to decide which warning to emit, so one structural check remains.
-- The change adds a return value to `generateRuntimeAndWorkspaceSetupSteps`, `buildActivationHooksMemoryRestoreSteps`, and `generatePostAgentCollectionAndUpload`, and their callers and tests must be updated.
+- New storage operations must report their access requirements when the job accepts them.
+
+Drafted by the Design Decision Gate and reviewed by the PR author.
