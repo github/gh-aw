@@ -168,7 +168,7 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 		{
 			name:          "custom boolean non-cone checkout includes go.mod",
 			goMod:         true,
-			customSetup:   "  - uses: actions/checkout@v7\n    with:\n      sparse-checkout-cone-mode: false\n      sparse-checkout: /go.mod\n",
+			customSetup:   "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      sparse-checkout-cone-mode: false\n      sparse-checkout: /go.mod\n",
 			wantGoModFile: true,
 		},
 		{

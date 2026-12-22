@@ -86,7 +86,7 @@ func TestPrepareSafeJobStepsRejectsConcurrentAndOpaqueEnv(t *testing.T) {
 				normalizedName: "publish",
 				config:         &SafeJobConfig{Steps: []any{test.step}},
 			}
-			_, err := compiler.compilation.prepareSafeJobSteps(compiler.engineBinding, data, entry, false)
+			_, err := compiler.prepareSafeJobSteps(compiler.engineBinding, data, entry, false)
 			require.ErrorContains(t, err, test.want)
 		})
 	}
