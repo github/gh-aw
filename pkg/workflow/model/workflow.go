@@ -245,36 +245,55 @@ func (d *Workflow) AgentJobSteps() ([]aw.ExecutionStep, error) {
 	return d.agentJobSteps(true)
 }
 
-func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
-	var steps []aw.ExecutionStep
-	if raw, exists := d.Jobs["agent"]; exists {
-		job, ok := raw.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("jobs.agent must be a mapping, got %T", raw)
-		}
-		for _, key := range []string{"setup-steps", "pre-steps"} {
-			if list, exists := job[key]; exists {
-				if err := appendExecutionSteps(&steps, "jobs.agent."+key, key, list); err != nil {
-					return nil, err
-				}
-			}
+type AgentStepSection struct {
+	Path string
+	YAML string
+	key  string
+	raw  any
+}
+
+// AgentStepSections preserves declared sections, including empty hooks. Use
+// AgentJobSteps instead when inspecting individual steps.
+func (d *Workflow) AgentStepSections() []AgentStepSection {
+	var sections []AgentStepSection
+	job, _ := d.Jobs["agent"].(map[string]any)
+	for _, key := range []string{"setup-steps", "pre-steps"} {
+		if list, exists := job[key]; exists {
+			sections = append(sections, AgentStepSection{Path: "jobs.agent." + key, key: key, raw: list})
 		}
 	}
 	for _, section := range []struct{ key, text string }{
 		{"pre-steps", d.PreSteps}, {"steps", d.Steps}, {"pre-agent-steps", d.PreAgentSteps},
 		{"post-steps", d.PostSteps},
 	} {
-		if section.text == "" || (section.key == "post-steps" && !includePost) {
+		if section.text != "" {
+			sections = append(sections, AgentStepSection{Path: section.key, key: section.key, YAML: section.text})
+		}
+	}
+	return sections
+}
+
+func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
+	var steps []aw.ExecutionStep
+	if raw, exists := d.Jobs["agent"]; exists {
+		if _, ok := raw.(map[string]any); !ok {
+			return nil, fmt.Errorf("jobs.agent must be a mapping, got %T", raw)
+		}
+	}
+	for _, section := range d.AgentStepSections() {
+		if section.Path == "post-steps" && !includePost {
 			continue
 		}
-		var list any
-		if err := yaml.Unmarshal([]byte(section.text), &list); err != nil {
-			return nil, fmt.Errorf("reading %s: %w", section.key, err)
+		list := section.raw
+		if section.YAML != "" {
+			if err := yaml.Unmarshal([]byte(section.YAML), &list); err != nil {
+				return nil, fmt.Errorf("reading %s: %w", section.key, err)
+			}
+			if wrapped, ok := list.(map[string]any); ok {
+				list = wrapped[section.key]
+			}
 		}
-		if wrapped, ok := list.(map[string]any); ok {
-			list = wrapped[section.key]
-		}
-		if err := appendExecutionSteps(&steps, section.key, section.key, list); err != nil {
+		if err := appendExecutionSteps(&steps, section.Path, section.key, list); err != nil {
 			return nil, err
 		}
 	}

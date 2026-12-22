@@ -442,12 +442,11 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 	for _, step := range secretMaskingSteps(data) {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
-	for _, steps := range []string{data.Steps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
-		walkRunBlocks(steps, func(run string) bool {
-			runBlocks = append(runBlocks, run)
-			return false
-		})
+	scripts, err := collectAgentJobScripts(data)
+	if err != nil {
+		return err
 	}
+	runBlocks = append(runBlocks, scripts...)
 
 	var violations []TemplateInjectionViolation
 	for _, run := range runBlocks {

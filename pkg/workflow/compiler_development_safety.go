@@ -22,14 +22,10 @@ func (c *compilerInputs) validateDryRunEffects(data *WorkflowData) error {
 		return nil
 	}
 	var unsupported []string
-	for _, section := range []struct {
-		name, content string
-	}{
-		{"pre-steps", data.PreSteps},
-		{"pre-agent-steps", data.PreAgentSteps},
-	} {
-		if strings.TrimSpace(section.content) != "" {
-			unsupported = append(unsupported, section.name)
+	// Only host setup is restricted here; built-in job hooks are checked below.
+	for _, section := range data.AgentStepSections() {
+		if (section.Path == "pre-steps" || section.Path == "pre-agent-steps") && strings.TrimSpace(section.YAML) != "" {
+			unsupported = append(unsupported, section.Path)
 		}
 	}
 	if len(data.Triggers.ActivationHooks.Steps) > 0 {

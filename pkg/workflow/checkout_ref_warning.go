@@ -45,8 +45,15 @@ func (c *compilerInputs) warnCheckoutRefWithSteps(data *WorkflowData, markdownPa
 }
 
 func hasCheckoutRefWarningHostSteps(data *WorkflowData) bool {
-	return hasCheckoutRefWarningSteps(data.Steps, "steps") ||
-		hasCheckoutRefWarningSteps(data.PreAgentSteps, "pre-agent-steps")
+	// Earlier hooks precede checkout; post-steps run after the agent.
+	for _, section := range data.AgentStepSections() {
+		if section.Path == "steps" || section.Path == "pre-agent-steps" {
+			if hasCheckoutRefWarningSteps(section.YAML, section.Path) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasCheckoutRefWarningSteps(sectionYAML, sectionName string) bool {

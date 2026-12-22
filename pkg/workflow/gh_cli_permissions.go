@@ -3,7 +3,6 @@ package workflow
 import (
 	"github.com/github/gh-aw/pkg/workflow/ghaccess"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
-	"github.com/goccy/go-yaml"
 )
 
 // InferGitHubAppTokenPermissionsFromShellScripts returns permission-* inputs
@@ -25,31 +24,6 @@ func InferGitHubAppTokenPermissionsFromShellScripts(scripts []string) (map[strin
 		return nil, false
 	}
 	return fields, true
-}
-
-// extractRunScriptsFromSectionYAML parses a step-section YAML string (e.g. as stored in
-// WorkflowData.PreSteps, PostSteps, PreAgentSteps, or CustomSteps) and returns the `run`
-// script text from every step. sectionName must match the top-level key in the YAML
-// (e.g. "pre-steps", "post-steps", "pre-agent-steps", "steps").
-func extractRunScriptsFromSectionYAML(sectionYAML, sectionName string) []string {
-	if sectionYAML == "" {
-		return nil
-	}
-	var wrapper map[string][]map[string]any
-	if err := yaml.Unmarshal([]byte(sectionYAML), &wrapper); err != nil {
-		return nil
-	}
-	steps := wrapper[sectionName]
-	if len(steps) == 0 {
-		return nil
-	}
-	var scripts []string
-	for _, step := range steps {
-		if runVal, ok := step["run"].(string); ok && runVal != "" {
-			scripts = append(scripts, runVal)
-		}
-	}
-	return scripts
 }
 
 // extractRunScriptsFromJobSection returns the `run` script text from every step in the
