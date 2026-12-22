@@ -21,6 +21,11 @@ func (c *Compiler) resolveCommands(
 	if cfg.Slash.Deprecated {
 		c.emitCountedWarning(console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
 	}
+	// Split callers have no command router. Resolve native events before
+	// conflict validation so the callee enforces command matching and access.
+	if c.split {
+		cfg.Slash.Centralized = false
+	}
 	resolved, err := commands.Resolve(cfg, commands.ResolveOptions{
 		DefaultName: strings.TrimSuffix(filepath.Base(markdownPath), ".md"),
 		OnEvents:    onMap,

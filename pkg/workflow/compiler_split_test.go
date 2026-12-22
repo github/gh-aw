@@ -132,6 +132,32 @@ func TestSplitSlashCommand(t *testing.T) {
 	require.Contains(t, string(callee), "check_command_position")
 }
 
+func TestSplitCentralizedSlashCommand(t *testing.T) {
+	callee := compileSplitFixture(t, "v1.0.0", `  pull_request:
+    types: [ready_for_review]
+  slash_command:
+    strategy: centralized
+    name: review
+    events: [pull_request_comment, pull_request_review_comment]`, "", "Review.")
+	var doc struct {
+		On map[string]any `yaml:"on"`
+	}
+	require.NoError(t, yaml.Unmarshal(callee, &doc))
+	require.Len(t, doc.On, 1)
+	require.Contains(t, doc.On, "workflow_call")
+	require.Contains(t, string(callee), "check_membership")
+	require.Contains(t, string(callee), "check_command_position")
+
+	caller := fixtureCaller(t, callee, "v1")
+	doc.On = nil
+	require.NoError(t, yaml.Unmarshal(caller, &doc))
+	require.Len(t, doc.On, 3)
+	require.Contains(t, doc.On, "pull_request")
+	require.Contains(t, doc.On, "issue_comment")
+	require.Contains(t, doc.On, "pull_request_review_comment")
+	require.NotContains(t, doc.On, "workflow_dispatch")
+}
+
 func TestSplitTypedContract(t *testing.T) {
 	sign := func(declaration string) string {
 		t.Helper()

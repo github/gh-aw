@@ -49,6 +49,9 @@ admission, version checks or fork protections.
 
 The compiler MUST lower `on` using normal trigger compilation, including
 filters, slash-command event expansion and compiler-managed dispatch inputs.
+For `slash_command` with `strategy: centralized`, split compilation MUST
+resolve native comment events and validate their conflicts instead of
+depending on a separate command router.
 It MUST preserve the compiled workflow `name`, event definitions, workflow
 `concurrency` and `run-name` in the caller. Job concurrency, event-specific conditions,
 slash-command matching and authorization MUST remain on the original jobs.
