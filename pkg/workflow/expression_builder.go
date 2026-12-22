@@ -56,13 +56,12 @@ func BuildConditionTree(existingCondition string, draftCondition string) cond.Co
 
 // BuildOr creates an OR node combining two conditions
 func BuildOr(left cond.ConditionNode, right cond.ConditionNode) cond.ConditionNode {
-	return &cond.OrNode{Left: left, Right: right}
+	return cond.BuildOr(left, right)
 }
 
 // BuildAnd creates an AND node combining two conditions
 func BuildAnd(left cond.ConditionNode, right cond.ConditionNode) cond.ConditionNode {
-	expressionBuilderLog.Print("Building AND condition node")
-	return &cond.AndNode{Left: left, Right: right}
+	return cond.BuildAnd(left, right)
 }
 
 // BuildReactionConditionForTargets creates a condition tree for reactions scoped to target groups.
@@ -336,12 +335,12 @@ func buildDetectionPassedCondition() cond.ConditionNode {
 
 // BuildPropertyAccess creates a property access node for GitHub context properties
 func BuildPropertyAccess(path string) *cond.PropertyAccessNode {
-	return &cond.PropertyAccessNode{PropertyPath: path}
+	return cond.BuildPropertyAccess(path)
 }
 
 // BuildStringLiteral creates a string literal node
 func BuildStringLiteral(value string) *cond.StringLiteralNode {
-	return &cond.StringLiteralNode{Value: value}
+	return cond.BuildStringLiteral(value)
 }
 
 // BuildBooleanLiteral creates a boolean literal node
@@ -356,17 +355,17 @@ func BuildNullLiteral() *cond.ExpressionNode {
 
 // BuildComparison creates a comparison node with the specified operator
 func BuildComparison(left cond.ConditionNode, operator string, right cond.ConditionNode) *cond.ComparisonNode {
-	return &cond.ComparisonNode{Left: left, Operator: operator, Right: right}
+	return cond.BuildComparison(left, operator, right)
 }
 
 // BuildEquals creates an equality comparison
 func BuildEquals(left cond.ConditionNode, right cond.ConditionNode) *cond.ComparisonNode {
-	return BuildComparison(left, "==", right)
+	return cond.BuildEquals(left, right)
 }
 
 // BuildNotEquals creates an inequality comparison
 func BuildNotEquals(left cond.ConditionNode, right cond.ConditionNode) *cond.ComparisonNode {
-	return BuildComparison(left, "!=", right)
+	return cond.BuildNotEquals(left, right)
 }
 
 // BuildFunctionCall creates a function call node
@@ -474,10 +473,7 @@ func BuildFromAllowedForks(allowedForks []string) cond.ConditionNode {
 
 // BuildEventTypeEquals creates a condition to check if the event type equals a specific value
 func BuildEventTypeEquals(eventType string) *cond.ComparisonNode {
-	return BuildEquals(
-		BuildPropertyAccess("github.event_name"),
-		BuildStringLiteral(eventType),
-	)
+	return cond.BuildEventTypeEquals(eventType)
 }
 
 // BuildDisjunction creates a disjunction node (OR operation) from the given terms
@@ -494,7 +490,7 @@ func BuildDisjunction(multiline bool, terms ...cond.ConditionNode) *cond.Disjunc
 // Use this instead of calling node.Render() directly whenever the result
 // will be used as an 'if:' condition in generated YAML.
 func RenderCondition(node cond.ConditionNode) string {
-	return cond.OptimizeExpression(node).Render()
+	return cond.RenderCondition(node)
 }
 
 // RenderConditionAsIf renders a ConditionNode as an 'if' condition with proper YAML indentation.
