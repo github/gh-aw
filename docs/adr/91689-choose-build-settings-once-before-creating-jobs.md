@@ -1,7 +1,7 @@
 # ADR-91689: Choose Build Settings Once Before Creating Jobs
 
 **Date**: 2026-12-22\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: PR #91689, issue #91685
 
@@ -51,4 +51,5 @@ Negative:
 
 - `workflowStrict` and `effectiveUseSamples` now have bound and unbound paths. Code that calls them before binding gets the older behavior, so contributors must know when binding occurs.
 - Each validation copy duplicates the compiler struct. Pointer fields such as the diagnostic destination and lookup services stay shared.
-- Many tests now construct `buildSettings{...}` explicitly. This enlarges the diff but does not change behavior.
+
+This decision was reviewed by the PR author.
