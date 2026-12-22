@@ -46,8 +46,17 @@ func formatStep(lines []string, step *yaml.Node) {
 	for end < len(lines) && (strings.TrimSpace(lines[end]) == "" || strings.HasPrefix(lines[end], padding)) {
 		end++
 	}
-	for end > start+1 && lines[end-1] == "" {
+	// The final split element represents the file terminator, not a blank line.
+	if end == len(lines) && lines[end-1] == "" {
 		end--
+	}
+	// Keep-chomping scalars own their trailing blank lines, even when moved.
+	if !slices.ContainsFunc(step.Content, func(n *yaml.Node) bool {
+		return n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 && strings.Contains(lines[n.Line-1], "+")
+	}) {
+		for end > start+1 && lines[end-1] == "" {
+			end--
+		}
 	}
 	fields := make([]stepField, len(step.Content)/2)
 	next := end
@@ -68,7 +77,7 @@ func formatStep(lines []string, step *yaml.Node) {
 		fields[i/2] = stepField{order, lines[from:next]}
 		next = from
 	}
-	if slices.IsSortedFunc(fields, compareFields) {
+	if slices.IsSortedFunc(fields, compareFields) || containsStepAlias(step) {
 		return
 	}
 	slices.SortStableFunc(fields, compareFields)
@@ -79,6 +88,11 @@ func formatStep(lines []string, step *yaml.Node) {
 	}
 	copy(lines[start:end], ordered)
 	lines[start] = prefix + lines[start][indent:]
+}
+
+// An alias must not move ahead of the field defining its anchor.
+func containsStepAlias(node *yaml.Node) bool {
+	return node.Kind == yaml.AliasNode || node.Anchor != "" || slices.ContainsFunc(node.Content, containsStepAlias)
 }
 
 func compareFields(a, b stepField) int {
@@ -103,6 +117,10 @@ func formatStepValue(lines []string, key, value *yaml.Node, parent string) {
 	}
 	line := lines[value.Line-1]
 	col := len(string([]rune(line)[:value.Column-1]))
+	if parent == "env" && value.Style == 0 && text == "" {
+		lines[value.Line-1] = line[:col] + ` ""` + line[col:]
+		return
+	}
 	source := line[col:]
 	if value.LineComment != "" {
 		source = strings.TrimRight(strings.TrimSuffix(source, value.LineComment), " \t")
@@ -121,7 +139,7 @@ func formatStepValue(lines []string, key, value *yaml.Node, parent string) {
 }
 
 func needsStepQuotes(text string) bool {
-	if strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
+	if strings.HasPrefix(text, "? ") || strings.ContainsAny(text, "\r\n\t") || token.IsNeedQuoted(text) {
 		return true
 	}
 	plain := yaml.Node{Kind: yaml.ScalarNode, Value: text}

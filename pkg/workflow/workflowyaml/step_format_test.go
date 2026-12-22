@@ -59,3 +59,32 @@ func TestFormatWorkflowSteps(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, got, again)
 }
+
+func TestFormatWorkflowPreservesStepSources(t *testing.T) {
+	input := `jobs:
+  build:
+    steps:
+      - name: Shared
+        uses: example/action@v1
+        with: &inputs
+          KEY: shared
+        env: *inputs
+      - working-directory: src
+        run: |+
+          echo done
+
+      - name: Empty
+        env:
+          EMPTY:
+          NEXT: value
+        run: echo
+`
+	got, err := FormatWorkflow(input, "")
+	require.NoError(t, err)
+	require.Contains(t, got, "with: &inputs\n          KEY: shared\n        env: *inputs")
+	require.Contains(t, got, "- run: |+\n          echo done\n\n        working-directory: src")
+	require.Contains(t, got, "EMPTY: \"\"\n          NEXT: \"value\"")
+	again, err := FormatWorkflow(got, "")
+	require.NoError(t, err)
+	require.Equal(t, got, again)
+}
