@@ -210,7 +210,11 @@ func (c *compilation) resolveReleaseActionReference(localActionPath string, data
 		actionRefLog.Printf("Release mode: using tag-based remote action reference: %s", remoteRef)
 		return remoteRef
 	}
-	pinnedRef, err := c.getGeneratedActionPin(actionRepo, version)
+	var sourceVersions map[string]string
+	if data != nil {
+		sourceVersions = data.Document.ActionPinSourceVersions
+	}
+	pinnedRef, err := c.getGeneratedActionPin(actionRepo, version, sourceVersions)
 	if err != nil {
 		actionRefLog.Printf("Failed to pin action %s@%s: %v", actionRepo, version, err)
 		return ""
@@ -298,7 +302,7 @@ func (c *compilation) convertToExternalActionsRef(localPath string, data *Workfl
 
 	// Try to resolve the SHA using action pins
 	if data != nil {
-		pinnedRef, err := c.getGeneratedActionPin(actionRepo, tag)
+		pinnedRef, err := c.getGeneratedActionPin(actionRepo, tag, data.Document.ActionPinSourceVersions)
 		if err != nil {
 			if c.references().hasExactActionPinMapping(actionRepo, tag) {
 				actionRefLog.Printf("Failed to resolve exact action pin mapping for %s@%s: %v", actionRepo, tag, err)

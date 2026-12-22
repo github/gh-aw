@@ -181,10 +181,13 @@ func (p actionReferences) effectiveCache() *actioncache.ActionCache {
 	return p.resolver.Cache()
 }
 
-func (pins actionReferences) context() *actionpins.PinContext {
-	if pins.ctx == nil {
+func (p actionReferences) requireBound() {
+	if p.ctx == nil || p.cache == nil || p.resolver == nil {
 		panic("BUG: action references were not bound to a build")
 	}
+}
+
+func (pins actionReferences) context() *actionpins.PinContext {
 	warnings := pins.warnings
 	if warnings == nil {
 		warnings = make(map[string]bool)
@@ -257,24 +260,18 @@ func (c *compilerInputs) getActionPin(repo string) string {
 }
 
 func (p actionReferences) strictPin(repo string) string {
-	cache := p.effectiveCache()
-	if p.ctx == nil || cache == nil {
-		panic("BUG: action references were not bound to a build")
-	}
+	p.requireBound()
 	// The resolver would look up a bundled branch, such as main, on GitHub.
 	if bundled, ok := getLatestActionPinByRepo(repo); ok && semverutil.ParseVersion(bundled.Version) == nil {
-		if _, cached := cache.GeneratedSHA(repo, bundled.Version); !cached {
+		if _, cached := p.cache.GeneratedSHA(repo, bundled.Version); !cached {
 			return actionpins.FormatPinnedActionReference(repo, bundled.SHA, bundled.Version)
 		}
 	}
 	// Strict pinning makes an unusable cached version fall back to the bundled one.
 	pinCtx := &actionpins.PinContext{
-		Ctx: p.ctx, GHES: p.ghes, StrictMode: true, EnforcePinned: true,
+		Ctx: p.ctx, GHES: p.ghes, StrictMode: true, EnforcePinned: true, Resolver: p.resolver,
 	}
-	if p.resolver != nil {
-		pinCtx.Resolver = p.resolver
-	}
-	return resolveCachedActionPin(repo, pinCtx, cache)
+	return resolveCachedActionPin(repo, pinCtx, p.cache)
 }
 
 // mapPinnedUsesInYAML covers standalone generators which build action steps
@@ -520,10 +517,12 @@ func (c *compilation) getActionPinWithData(actionRepo, version string, data *Wor
 	return resolveActionPinWithPins(actionRepo, version, data, false, c.pinServices())
 }
 
-func (c *compilation) getGeneratedActionPin(actionRepo, version string) (string, error) {
+func (c *compilation) getGeneratedActionPin(actionRepo, version string, sourceVersions map[string]string) (string, error) {
 	refs := c.references()
+	refs.requireBound()
 	ctx := refs.context()
 	ctx.Mappings = refs.actions
+	ctx.SourceVersions = sourceVersions
 	return resolveVersion(actionRepo, version, ctx, true, refs)
 }
 
@@ -567,7 +566,8 @@ func (c *compilation) getCachedActionPin(repo string) string {
 }
 
 func (p actionReferences) cachedPin(repo string) string {
-	return resolveCachedActionPin(repo, p.context(), p.effectiveCache())
+	p.requireBound()
+	return resolveCachedActionPin(repo, p.context(), p.cache)
 }
 
 // getCachedActionPinWithPins returns the pinned action reference for a given repository,

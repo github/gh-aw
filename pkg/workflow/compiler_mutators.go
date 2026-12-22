@@ -261,13 +261,13 @@ func (c *compilation) references() actionReferences {
 	// Standalone step builders have no compile attempt and may load the cache
 	// lazily. A full compile binds its settings once in beginCompilation.
 	if c.refs.ctx == nil {
+		c.ensureSharedActionCacheAndResolver()
 		return c.newActionReferences(c.compileState.pins)
 	}
 	return c.refs
 }
 
 func (c *compilation) getActionPin(repo string) string {
-	c.ensureSharedActionCacheAndResolver()
 	return c.references().strictPin(repo)
 }
 

@@ -1684,6 +1684,14 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 func TestUnboundActionReferences(t *testing.T) {
 	require.Panics(t, func() { actionReferences{}.cachedPin("actions/checkout") })
 	require.Panics(t, func() { actionReferences{}.strictPin("actions/checkout") })
+	c := NewCompiler()
+	c.gitRoot = t.TempDir()
+	build := c.standaloneSteps()
+	require.NotEmpty(t, build.getCachedActionPin("actions/checkout"))
+	build.refs = build.references()
+	build.refs.resolver = nil
+	require.Panics(t, func() { build.getCachedActionPin("actions/checkout") })
+	require.Panics(t, func() { _, _ = build.getGeneratedActionPin("actions/checkout", "v4", nil) })
 }
 
 func TestGeneratedArtifactStepsHonorGHESCompat(t *testing.T) {
