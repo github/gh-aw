@@ -223,8 +223,13 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   expect(require("./routing_evidence.cjs").sessionEvidence(events, { warn: core.warning }).environment).toBe("NO");
 });
 
-it.each(["records", "unavailable", "excused"])("keeps failure streaks separate from the grade (%s)", async mode => {
-  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
+it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps failure streaks separate from the grade (%s)", async mode => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", "7");
+  stage("agent_output.json", { items: [], errors: ["missing output"] });
+  stageRoutingLog(primaryRoutingLog, [
+    { stage: "selection", wire_model: "ALPHA.MODEL-2" },
+    ...(mode === "no request" ? [] : [{ stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2" }]),
+  ]);
   const history = [
     { outcome: "failure", counted: true, pair: "copilot/old@low" },
     { outcome: "success", counted: true },
@@ -238,10 +243,19 @@ it.each(["records", "unavailable", "excused"])("keeps failure streaks separate f
     .mockResolvedValueOnce({ data: { content: history.map((row, i) => JSON.stringify({ ...row, number: i + 1, generation: "current" })).join("\n") } });
   if (mode === "records") stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
   if (mode === "unavailable") fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "model_not_available" } }) });
-  if (mode === "excused") fetch.mockResolvedValue({ ok: true, json: async () => ({ model, usage, answers: { routing_environment: { type: "choice", choice: "YES" } } }) });
+  if (mode === "excused" || mode === "threat") fetch.mockResolvedValue({ ok: true, json: async () => ({ model, usage, answers: { routing_environment: { type: "choice", choice: "YES" } } }) });
   await main();
+  if (mode === "threat") {
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    stage("usage/detection/detection_result.json", { reason: "threat_detected" });
+  }
   const { collectUnifiedSession } = require("./unified_session.cjs");
-  const { events } = collectUnifiedSession({ rootDir: root, warn: core.warning });
+  const options = { rootDir: root, warn: core.warning, routingObservation: true, jobResults: JSON.stringify({ agent: { result: "failure" } }) };
+  const { events } = collectUnifiedSession(options);
+  if (mode === "no request") {
+    expect(events.some(e => e.data.failureStreak)).toBe(false);
+    return;
+  }
   const expected = { failures: 3, excused: mode === "excused" ? 2 : 1, models: ["alpha.model-2", "alpha.model"] };
   expect(events.filter(e => e.data.failureStreak).map(e => e.data.failureStreak)).toEqual([expected]);
   if (mode === "records") expect(fetch).not.toHaveBeenCalled();
@@ -252,12 +266,15 @@ it.each(["records", "unavailable", "excused"])("keeps failure streaks separate f
     expect(rows()).toMatchObject([{ id: "routing_environment", answer: mode === "records" ? "NO" : "YES" }]);
   }
   vi.stubEnv("GITHUB_RUN_ATTEMPT", "2");
-  expect(collectUnifiedSession({ rootDir: root, warn: core.warning }).events.some(e => e.data.failureStreak)).toBe(false);
+  expect(collectUnifiedSession(options).events.some(e => e.data.failureStreak)).toBe(false);
 });
 
 it.each([1, 2, 24])("bounds the streak with %i previous failures and counts the current model once", async count => {
+  vi.stubEnv("GITHUB_RUN_NUMBER", String(count + 1));
   stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "alpha" }]);
   const runs = Array.from({ length: count }, (_, i) => JSON.stringify({ generation: "current", number: i + 1, pair: "copilot/alpha@low", outcome: "failure", counted: true }));
+  runs.push(JSON.stringify({ generation: "current", number: count + 2, outcome: "success", counted: true }));
+  if (count < 20) runs.push(JSON.stringify({ generation: "current", number: 0, outcome: "success", counted: true }));
   getContent.mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } }).mockResolvedValueOnce({ data: { content: runs.join("\n") } });
   await main();
   expect(read("evals/execution.json").failureStreak).toEqual(count === 1 ? undefined : { failures: Math.min(count + 1, 20), excused: 0, models: ["alpha"] });

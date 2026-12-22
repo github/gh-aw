@@ -328,7 +328,10 @@ function failureStreak(runs, currentModel) {
   const models = new Set([baseModel(currentModel)]);
   let failures = 1;
   let excused = 0;
-  for (const run of runs.slice(-19).reverse()) {
+  // Concurrent runs append in completion order, not workflow run order.
+  const number = Number(process.env.GITHUB_RUN_NUMBER);
+  const previous = runs.filter(run => Number.isSafeInteger(run.number) && (!number || run.number < number)).sort((a, b) => b.number - a.number);
+  for (const run of previous.slice(0, 19)) {
     if (run.outcome === "success") break;
     if (run.outcome !== "failure") continue;
     failures++;
@@ -343,9 +346,13 @@ function failureStreak(runs, currentModel) {
 function saveFailureStreak(streak, excused) {
   if (!streak) return;
   // Preserve execution state even when no eval.result exists or the judge never ran.
-  const evidence = JSON.parse(fs.readFileSync(EVALS_EXECUTION_EVIDENCE_PATH, "utf8"));
-  evidence.failureStreak = { ...streak, excused: streak.excused + Number(excused) };
-  fs.writeFileSync(EVALS_EXECUTION_EVIDENCE_PATH, JSON.stringify(evidence) + "\n");
+  try {
+    const evidence = JSON.parse(fs.readFileSync(EVALS_EXECUTION_EVIDENCE_PATH, "utf8"));
+    evidence.failureStreak = { ...streak, excused: streak.excused + Number(excused) };
+    fs.writeFileSync(EVALS_EXECUTION_EVIDENCE_PATH, JSON.stringify(evidence) + "\n");
+  } catch {
+    core.warning("Could not save the routing failure streak");
+  }
 }
 
 async function buildQuestion() {

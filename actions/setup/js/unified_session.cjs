@@ -26,6 +26,7 @@ const {
   warningAffectsFirewallPaths,
 } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
+const { hasConfirmedThreat, routingJudgeAnswers } = require("./routing_evidence.cjs");
 const { detectOutputTokenExhaustion } = require("./output_token_exhaustion.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -412,6 +413,13 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
   const format = { type: "session.format", data: { version: SESSION_FILE_FORMAT_VERSION } };
   const allSources = [...sources, { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", events: [format, ...warnings, ...routingEstimates, ...routingObservations, summary] }];
   const events = correlateHarnessAttempts(mergeSessionSources(allSources, engine ?? (canonicalCopilot ? "copilot" : undefined)));
+  const execution = events.find(event => event.type === "execution.result" && event.provenance.component === "execution" && event.provenance.phase === "evals");
+  if (execution?.data.failureStreak) {
+    if (routingObservations[0]?.data.outcome !== "failure") delete execution.data.failureStreak;
+    else if (hasConfirmedThreat(events) && routingJudgeAnswers(events).get("routing_environment")?.answer === "YES" && execution.data.failureStreak.excused > 0) {
+      execution.data.failureStreak.excused--;
+    }
+  }
   const formatIndex = events.findIndex(event => event.type === "session.format" && event.provenance.component === "collector" && event.provenance.index === 0);
   if (formatIndex === -1) throw new Error(`${ERR_VALIDATION}: Unified session collector format header is missing`);
   // File metadata leads the stream without inventing a timestamp for it.
@@ -1535,13 +1543,6 @@ function collectUnifiedSession({
     const truncated = !conversations.some(source => incompleteAgentSources.has(source)) && Boolean(detectOutputTokenExhaustion(conversations.flatMap(source => source.events)));
     const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
-    if (observation?.outcome === "skip") {
-      for (const source of sources) {
-        if (source.component === "execution" && source.phase === "evals") {
-          for (const event of source.events) delete event.data.failureStreak;
-        }
-      }
-    }
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);
   if (memorySaves.length) {
