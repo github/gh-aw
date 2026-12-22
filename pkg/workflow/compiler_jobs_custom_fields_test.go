@@ -19,6 +19,82 @@ import (
 // Custom Job Field Configuration Tests (runs-on, strategy, container)
 // ========================================
 
+func TestAuthoredJobValuesRoundTrip(t *testing.T) {
+	for _, value := range []string{"1.10", "a #2", "a: b", "yes", "${{ vars.NAME }}"} {
+		t.Run(value, func(t *testing.T) {
+			source := fmt.Sprintf(`---
+on:
+  workflow_dispatch:
+  manual-approval: %[1]q
+permissions:
+  contents: read
+engine: copilot
+strict: false
+checkout:
+  - repository: example-org/content
+    path: %[1]q
+tools:
+  cache-memory:
+    key: %[1]q
+jobs:
+  prepare:
+    runs-on: %[1]q
+    environment: %[1]q
+    concurrency: %[1]q
+    env:
+      VALUE: %[1]q
+    steps:
+      - run: echo prepare
+  report:
+    uses: ./.github/workflows/report.yml
+    with:
+      text: %[1]q
+      count: 42
+      enabled: true
+safe-outputs:
+  jobs:
+    publish:
+      runs-on: %[1]q
+      steps:
+        - run: echo publish
+---
+Review the content.
+`, value)
+			lock := compileAndReadLock(t, filepath.Join(t.TempDir(), "values.md"), source)
+			var compiled struct {
+				Jobs map[string]map[string]any `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+			jobs := compiled.Jobs
+			for _, field := range []string{"runs-on", "environment", "concurrency"} {
+				require.Equal(t, value, jobs["prepare"][field], field)
+			}
+			require.Contains(t, jobs["prepare"]["env"], "VALUE")
+			require.Equal(t, value, jobs["prepare"]["env"].(map[string]any)["VALUE"])
+			require.Equal(t, value, jobs["activation"]["environment"])
+			require.Equal(t, value, jobs["publish"]["runs-on"])
+			inputs := jobs["report"]["with"].(map[string]any)
+			require.Equal(t, value, inputs["text"])
+			require.EqualValues(t, 42, inputs["count"])
+			require.Equal(t, true, inputs["enabled"])
+
+			var paths, keys []any
+			for _, name := range []string{"agent", "update_cache_memory"} {
+				for _, step := range jobs[name]["steps"].([]any) {
+					with, _ := step.(map[string]any)["with"].(map[string]any)
+					paths = append(paths, with["path"])
+					if key, ok := with["key"].(string); ok && strings.HasPrefix(key, "memory-") {
+						keys = append(keys, key)
+						require.True(t, strings.HasSuffix(key, "-"+value+"-${{ github.run_id }}"), key)
+					}
+				}
+			}
+			require.Contains(t, paths, value)
+			require.Len(t, keys, 2)
+		})
+	}
+}
+
 func TestAuthoredJobOutputsPreserveStrings(t *testing.T) {
 	for _, tt := range []struct {
 		name       string

@@ -159,7 +159,7 @@ func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []s
 		lines = append(lines, fmt.Sprintf("        id: %s\n", restoreStepID))
 		lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")))
 		lines = append(lines, "        with:\n")
-		lines = append(lines, fmt.Sprintf("          key: %s\n", cacheKey))
+		lines = append(lines, fmt.Sprintf("          key: %s\n", authorYAMLString(cacheKey)))
 		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))
 
 		// Build restore keys using the shared helper (same semantics as the agent job).

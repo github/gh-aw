@@ -558,7 +558,7 @@ func renderCheckoutAction(entry *resolvedCheckout, opts checkoutActionOptions, g
 		writeCheckoutRef(&sb, entry.Ref)
 	}
 	if entry.Path != "" {
-		fmt.Fprintf(&sb, "          path: %s\n", entry.Path)
+		fmt.Fprintf(&sb, "          path: %s\n", authorYAMLString(entry.Path))
 	}
 	if opts.token != "" {
 		fmt.Fprintf(&sb, "          token: %s\n", opts.token)
