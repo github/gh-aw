@@ -301,6 +301,18 @@ func TestCheckoutInsertionBoundariesIncludeParallelAndWait(t *testing.T) {
 			wantFirst: 1,
 			wantLast:  1,
 		},
+		{
+			name: "synchronous checkout before background checkout completes",
+			customSteps: `steps:
+  - id: checkout
+    uses: actions/checkout@v4
+    background: true
+  - uses: actions/checkout@v4
+  - wait: checkout
+  - run: build`,
+			wantFirst: 2,
+			wantLast:  2,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

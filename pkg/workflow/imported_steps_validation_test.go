@@ -447,6 +447,36 @@ func TestValidateCheckoutPersistCredentials_WarningEmitted(t *testing.T) {
 	assert.Greater(t, compiler.BatchReport().WarningCount, initialWarnings, "Warning count should be incremented")
 }
 
+func TestValidateCheckoutPersistCredentialsParallelParity(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		value  any
+		unsafe bool
+	}{
+		{"false boolean", false, false},
+		{"false string", "false", false},
+		{"true boolean", true, true},
+		{"dynamic", "${{ inputs.persist }}", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, nested := range []bool{false, true} {
+				step := map[string]any{"uses": "actions/checkout@v4", "with": map[string]any{"persist-credentials": test.value}}
+				if nested {
+					step = map[string]any{"parallel": []any{step}}
+				}
+				compiler := NewCompiler()
+				compiler.strictMode = true
+				err := compiler.validateCheckoutPersistCredentials(map[string]any{"steps": []any{step}}, nil)
+				if test.unsafe {
+					require.ErrorContains(t, err, "strict mode: actions/checkout")
+				} else {
+					require.NoError(t, err)
+				}
+			}
+		})
+	}
+}
+
 // TestValidateCheckoutPersistCredentials_BothSourcesChecked tests that both frontmatter and
 // imported steps are checked together
 func TestValidateCheckoutPersistCredentials_BothSourcesChecked(t *testing.T) {

@@ -41,6 +41,7 @@ func TestSchemaEnvironmentDeployment(t *testing.T) {
 						},
 					}
 				}
+
 				err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(data, "environment.md")
 				if tc.valid {
 					require.NoError(t, err)
@@ -49,5 +50,34 @@ func TestSchemaEnvironmentDeployment(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSchemaStepEnvironmentExpression(t *testing.T) {
+	for _, test := range []struct {
+		name, env string
+		valid     bool
+	}{
+		{"whole", "${{ fromJSON(inputs.environment) }}", true},
+		{"quoted braces", `${{ fromJSON('{"CI":"}}"}') }}`, true},
+		{"multiple", "${{ inputs.first }} and ${{ inputs.second }}", false},
+		{"prefix", "prefix ${{ inputs.environment }}", false},
+		{"whitespace", " ${{ inputs.environment }}", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data := map[string]any{
+				"on": "push",
+				"jobs": map[string]any{"custom": map[string]any{
+					"runs-on": "ubuntu-latest",
+					"steps":   []any{map[string]any{"run": "echo testing", "env": test.env}},
+				}},
+			}
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(data, "environment.md")
+			if test.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
 	}
 }

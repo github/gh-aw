@@ -99,6 +99,7 @@ Test workflow.
 	}
 	assert.Contains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("later"))
 	assert.NotContains(t, source.steps["$.steps[1]"], "id:"+scannerValueDigest("left"))
+	assert.NotContains(t, source.steps["$.steps[1]"], "[1]")
 }
 
 func TestScannerFindingIdentitySurvivesLineAndStepShifts(t *testing.T) {
@@ -246,6 +247,12 @@ func TestScannerFindingIdentityAST(t *testing.T) {
 			name: "AW dotted job ID", extension: ".md", same: true,
 			before:       "---\nsafe-jobs:\n  'a.b':\n    steps:\n      - id: check\n        run: echo unsafe\n---\nPrompt\n",
 			after:        "---\nsafe-jobs:\n  'a.b':\n    steps:\n      - run: echo safe\n      - id: check\n        run: echo unsafe\n---\nPrompt\n",
+			beforeTarget: "echo unsafe", afterTarget: "echo unsafe",
+		},
+		{
+			name: "AW anonymous parallel group insertions", extension: ".md", same: true,
+			before:       "---\nsteps:\n  - parallel:\n      - run: echo unsafe\n---\nPrompt\n",
+			after:        "---\nsteps:\n  - run: echo safe\n  - parallel:\n      - run: echo other\n      - run: echo unsafe\n---\nPrompt\n",
 			beforeTarget: "echo unsafe", afterTarget: "echo unsafe",
 		},
 		{

@@ -3036,7 +3036,7 @@
                   "description": "Sets environment variables for steps to use in the virtual environment.",
                   "oneOf": [
                     { "type": "object", "additionalProperties": { "type": "string" } },
-                    { "type": "string", "pattern": "^\\s*\\$\\{\\{[\\s\\S]+\\}\\}\\s*$" }
+                    { "type": "string", "pattern": "^\\$\\{\\{('([^']|'')*'|[^'}])+\\}\\}$" }
                   ]
                 },
                 "background": {

@@ -40,6 +40,11 @@ func checkoutStepsHaveRootGoMod(checkoutSteps string, firstCheckoutOnly bool) bo
 		ref, _ := with["ref"].(string)
 		patterns, _ := with["sparse-checkout"].(string)
 		coneMode, _ := with["sparse-checkout-cone-mode"].(string)
+		if value, ok := with["sparse-checkout-cone-mode"].(bool); ok {
+			coneMode = strconv.FormatBool(value)
+		} else if with["sparse-checkout-cone-mode"] != nil && coneMode == "" {
+			coneMode = "invalid"
+		}
 		condition := step["if"]
 		atRoot := path == "" || filepath.Clean(path) == "."
 		if atRoot || firstCheckoutOnly {
@@ -115,7 +120,7 @@ func findLastCheckoutStepIndex(customSteps string) (int, bool) {
 		if !stepContainsCheckout(step) {
 			continue
 		}
-		lastIndex = checkoutCompletionBoundary(steps, i)
+		lastIndex = max(lastIndex, checkoutCompletionBoundary(steps, i))
 	}
 	return lastIndex, lastIndex >= 0
 }
@@ -303,33 +308,6 @@ func waitTargetsID(value any, id string) bool {
 		}
 	}
 	return false
-}
-
-func validateNoPersistedAgentCheckoutCredentials(steps []any) error {
-	for i, raw := range steps {
-		step, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
-		if children, ok := step["parallel"].([]any); ok {
-			if err := validateNoPersistedAgentCheckoutCredentials(children); err != nil {
-				return fmt.Errorf("parallel[%d]: %w", i, err)
-			}
-			continue
-		}
-		uses, _ := step["uses"].(string)
-		if !isCheckoutActionReference(uses) {
-			continue
-		}
-		with, ok := step["with"].(map[string]any)
-		if !ok {
-			continue
-		}
-		if value, exists := with["persist-credentials"]; exists && value != false {
-			return fmt.Errorf("steps[%d]: strict mode requires actions/checkout with persist-credentials: false", i)
-		}
-	}
-	return nil
 }
 
 // GetWorkflowIDFromPath extracts the workflow ID from a markdown file path.

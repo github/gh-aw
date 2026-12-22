@@ -58,7 +58,8 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", c.effectiveStrictMode())
 
 	var offendingStepNames []string
-	checkSteps := func(raw any) {
+	var checkSteps func(any)
+	checkSteps = func(raw any) {
 		steps, ok := raw.([]any)
 		if !ok {
 			return
@@ -68,6 +69,7 @@ func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any
 				if checkoutMissingPersistCredentialsFalse(stepMap) {
 					offendingStepNames = append(offendingStepNames, stepDisplayName(stepMap))
 				}
+				checkSteps(stepMap["parallel"])
 			}
 		}
 	}

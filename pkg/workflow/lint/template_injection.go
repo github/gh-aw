@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/taint"
 	"github.com/rhysd/actionlint"
 )
@@ -224,6 +225,9 @@ func (c *templateInjectionChecker) rawEnvironment(ctx context.Context, raw any, 
 		return bindings, nil
 	}
 	if expression, ok := raw.(string); ok {
+		if !actionslanguageservice.IsWholeExpression(expression) {
+			return nil, fmt.Errorf("environment must be a mapping at %s", path)
+		}
 		expressions, err := c.text(ctx, expression, path, parent)
 		if err != nil {
 			return nil, err

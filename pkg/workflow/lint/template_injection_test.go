@@ -123,6 +123,11 @@ func TestTemplateInjectionOpaqueEnvironmentSources(t *testing.T) {
 	require.NotEmpty(t, bindings["env.*"])
 	assert.Equal(t, "jobs.test.steps[0].env", bindings["env.*"][0].Path)
 	assert.Contains(t, bindings["env.*"][0].Reference, "github.event.client_payload.environment")
+	for _, invalid := range []string{"PRIVATE_VALUE", "prefix ${{ inputs.environment }}", "${{ inputs.a }} and ${{ inputs.b }}"} {
+		_, err := checker.rawEnvironment(context.Background(), invalid, "jobs.test.steps[0].env", nil)
+		require.ErrorContains(t, err, "environment must be a mapping")
+		assert.NotContains(t, err.Error(), invalid)
+	}
 }
 
 func TestTemplateInjectionSources(t *testing.T) {

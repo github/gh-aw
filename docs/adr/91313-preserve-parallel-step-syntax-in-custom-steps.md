@@ -26,7 +26,7 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 6. Preserve whole-expression `timeout-minutes` values. Reject mixed-expression `env` values and reject `env.*` interpolation from `run` when the step's environment is opaque.
 7. Treat opaque environments as taint sources in lint and secret-leak analysis. When integrity guards are configured, reject opaque step environments because the compiler cannot determine whether they supply `GH_TOKEN` for proxy routing.
 8. Recurse through parallel children for checkout credential enforcement, credential-leaking action detection, post-step restrictions, template-injection checks, condition checks, taint analysis, scanner identities, and nested action pinning. Parallel sibling taint scopes are analyzed independently and merged only after the group.
-9. Keep checkouts sequential with respect to compiler-managed setup: background checkout requires an ID and a later matching `wait` or `wait-all`; checkout insertion helpers use the group or synchronization boundary. Strict mode rejects explicit or dynamic persisted checkout credentials recursively in main, pre, pre-agent, setup, and post execution sections; otherwise emitted checkout actions default to `false`.
+9. Keep checkouts sequential with respect to compiler-managed setup: background checkout requires an ID and a later matching `wait` or `wait-all`; checkout insertion helpers use the group or synchronization boundary. Apply the existing agent-job checkout credential policy recursively to nested steps; other sections retain their existing policy and checkout defaulting.
 
 ## Alternatives Considered
 
@@ -47,6 +47,6 @@ Custom steps in gh-aw were converted to typed steps and back to YAML. That round
 **Negative**
 
 - The cache-mode schema diverges from the pinned upstream schema. It must be revisited once upstream enables the flag (tracked upstream in actions/languageservices#393, as cited in #91278).
-- About 700 added lines in business-logic directories (`pkg/workflow`, 31 files changed in total) add review and maintenance surface to compiler, lint, and schema code.
+- The additional traversal and validation add maintenance surface to compiler, lint, and schema code.
 - Sandboxed steps remain sequential. `env.*` references from `run` are rejected when `env` is opaque, and integrity-guarded workflows must use an environment mapping so the compiler can route `GH_TOKEN`.
-- Background checkouts require an explicit synchronization boundary, and strict mode refuses explicit or dynamic persisted checkout credentials in every authored execution section.
+- Background checkouts require an explicit synchronization boundary; agent-job checkout credential validation applies equally to nested steps.

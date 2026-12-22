@@ -30,6 +30,8 @@ func TestCompileCustomParallelSteps(t *testing.T) {
       - run: echo build
   - parallel:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 `
 	for _, skip := range []bool{false, true} {
 		t.Run(map[bool]string{false: "validated", true: "default"}[skip], func(t *testing.T) {
@@ -88,6 +90,7 @@ func TestRejectInvalidCustomParallelStepsAtSource(t *testing.T) {
 		{"unknown nested field", "parallel:\n      - run: echo build\n        unknown: true", `unsupported GitHub Actions step property "unknown"`},
 		{"invalid env", "run: echo build\n    env: not-an-expression", "env must be"},
 		{"mixed env expression", "run: echo build\n    env: 'prefix ${{ fromJSON(inputs.environment) }}'", "env must be"},
+		{"multiple env expressions", "run: echo build\n    env: '${{ inputs.first }} and ${{ inputs.second }}'", "env must be"},
 		{"opaque env shell interpolation", "run: echo ${{ env.VALUE }}\n    env: ${{ fromJSON(inputs.environment) }}", "run expressions cannot read env.*"},
 		{"sandboxed background", "run: echo build\n    background: true\n    network: {}", "cannot run in the background"},
 		{"sandboxed parallel", "parallel:\n      - run: echo build\n        network: {}", "inside a 'parallel' group"},
@@ -181,10 +184,10 @@ func TestRejectStrictAgentParallelCheckoutWithPersistedCredentials(t *testing.T)
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
 	path := t.TempDir() + "/test.md"
 	_, err := compiler.ParseWorkflowString(source, path)
-	require.ErrorContains(t, err, "strict mode requires actions/checkout with persist-credentials: false")
+	require.ErrorContains(t, err, "strict mode: actions/checkout step(s) without 'persist-credentials: false'")
 }
 
-func TestRejectStrictCheckoutCredentialsInAllStepSections(t *testing.T) {
+func TestCheckoutCredentialsInOtherStepSections(t *testing.T) {
 	for _, section := range []string{"pre-steps", "pre-agent-steps", "post-steps"} {
 		t.Run(section, func(t *testing.T) {
 			source := customStepTestWorkflow("")
@@ -197,9 +200,11 @@ func TestRejectStrictCheckoutCredentialsInAllStepSections(t *testing.T) {
 			source = strings.Replace(source, "permissions:\n", "strict: true\npermissions:\n", 1)
 			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false), WithLint(true))
 			path := t.TempDir() + "/test.md"
-			_, err := compiler.ParseWorkflowString(source, path)
-			require.ErrorContains(t, err, "strict mode requires actions/checkout with persist-credentials: false")
-			require.ErrorContains(t, err, section)
+			data, err := compiler.ParseWorkflowString(source, path)
+			require.NoError(t, err)
+			lock, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+			require.Contains(t, lock, "persist-credentials: true")
 		})
 	}
 }

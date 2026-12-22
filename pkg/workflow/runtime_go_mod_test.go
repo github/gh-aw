@@ -133,6 +133,12 @@ func TestCompileWorkflowGoModVersion(t *testing.T) {
 			wantVersion: string(constants.DefaultGoVersion),
 		},
 		{
+			name:        "custom quoted non-cone checkout excludes go.mod",
+			goMod:       true,
+			customSetup: "  - uses: actions/checkout@v7\n    with:\n      persist-credentials: false\n      sparse-checkout-cone-mode: 'false'\n      sparse-checkout: docs\n",
+			wantVersion: string(constants.DefaultGoVersion),
+		},
+		{
 			name:        "trial logical repository uses default",
 			goMod:       true,
 			trial:       true,
