@@ -13,8 +13,7 @@ Do not dispatch workflows/execute artifacts; keep secrets/prompts/config/reasoni
 Preserve `RUN_URL`, including its fragment; derive `REPO` (`HOST/OWNER/REPO`)/`RUN_ID`. Qualify bare IDs.
 
 ```bash
-: "${RUN_URL:?Set URL}"
-: "${REPO:?Set HOST/owner/repo}" "${RUN_ID:?Set ID}"
+: "${RUN_URL:?}" "${REPO:?}" "${RUN_ID:?}"
 EVIDENCE="${TMPDIR:-/tmp}/gh-aw-debug-evidence"
 gh aw audit "$RUN_URL" --no-baseline --timeout 2m \
   --output "$EVIDENCE" --json
@@ -115,7 +114,7 @@ gh aw models --repo "$REPO" --logs-dir "$EVIDENCE" --refresh-count 5
 Read same-run `$EVIDENCE/run-$RUN_ID/sandbox/firewall/awf-reflect.json` (or audit path).
 
 ```bash
-: "${MODEL:?Set exact model}" "${PROVIDER:?Set provider}"
+: "${MODEL:?}" "${PROVIDER:?}"
 jq --arg model "$MODEL" --arg provider "$PROVIDER" '
   {models_fetch_complete, endpoints: [
     .endpoints[]?
@@ -140,14 +139,13 @@ missing file: unknown. If audit fails, try `gh run download` for `agent`/`info`.
 ### Compare one success
 
 ```bash
-: "${BASE_RUN_ID:?Set successful ID}"
+: "${BASE_RUN_ID:?}"
 gh aw audit "$BASE_RUN_ID" "$RUN_ID" --repo "$REPO" \
   --output "$EVIDENCE" --json
 ```
 
-Compare with the first run: model/provider, credential source (names only),
-revision/runtimes/inventory. Differences at the same AWF version are not proof
-of regression or retirement.
+Compare model/provider, credential source (names only), revision/runtimes/inventory.
+Same-version AWF differences don't prove regression or retirement.
 Find pins with `git log -S 'model: PROVIDER/MODEL' -- WORKFLOW.md`.
 Verify provider/API/capabilities/policy before editing; recompilation != inference.
 
@@ -300,7 +298,7 @@ or bypass profiles/effect scope.
 | HTTP `401`, `403`, `404`, `429`, `5xx`|Operation, response, proxy guard, policy.|Distinguish auth/SSO, hidden resource, quota, outage; status alone insufficient.|
 | JSON-RPC `-32700`, `-32600`, `-32601`, `-32602`, `-32603`, `isError`|Protocol vs tool failure.|Fix parse/request/method/params/client/schema/server.|
 | `EACCES`, `ENOENT`, `ETIMEDOUT`, process exit/signal|Operation/path; fatal vs caught.|Fix boundary; caught `/run/awf-config-audit` warning doesn't prove later inference failure.|
-| `ECANCELED`|Queue Git command cancelled on `SIGINT` or `SIGTERM`.|Check why the run stopped; retry if cancellation was unintended.|
+| `ECANCELED`|Queue Git cancelled (`SIGINT`/`SIGTERM`).|Check why the run stopped.|
 | Unlisted code, compile/schema/scanner error|Identifier/revision/emitter/caller.|Trace cause; add regression/row; report gaps, never guess.|
 
 No run: [compile-only gates](debug-compilation.md); inspect file/line.
