@@ -73,7 +73,8 @@ function lastFailure(scope, now) {
   const failure = scope.last_failure;
   if (!failure || !(now - seconds(failure.at) < MEMORY_SECONDS)) return null;
   const { pair, limit, repeated } = failure;
-  if (!Object.hasOwn(scope.pairs, pair) || ![null, "credits", "other"].includes(limit) || typeof repeated !== "boolean") return null;
+  // Uncounted tests can evict the pair's scores without replacing the last grade.
+  if (typeof pair !== "string" || !pair || ![null, "credits", "other"].includes(limit) || typeof repeated !== "boolean") return null;
   return { pair, limit, repeated };
 }
 
