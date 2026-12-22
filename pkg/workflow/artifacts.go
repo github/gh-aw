@@ -27,6 +27,10 @@ type ArtifactDownloadConfig struct {
 // pinAction is used to resolve the download-artifact action reference; callers inside
 // a Compiler method should pass c.getActionPin to honour the per-compilation GHES compat flag.
 func buildArtifactDownloadSteps(config ArtifactDownloadConfig, pinAction func(string) string) []string {
+	return buildArtifactDownloadStepsWithEnv(config, pinAction, nil)
+}
+
+func buildArtifactDownloadStepsWithEnv(config ArtifactDownloadConfig, pinAction func(string) string, env []string) []string {
 	artifactsLog.Printf("Building artifact download steps: artifact=%s, path=%s, setupEnv=%v",
 		config.ArtifactName, config.DownloadPath, config.SetupEnvStep)
 
@@ -41,6 +45,7 @@ func buildArtifactDownloadSteps(config ArtifactDownloadConfig, pinAction func(st
 
 	// Add step to download artifact
 	steps = append(steps, fmt.Sprintf("      - name: %s\n", stepName))
+	steps = appendStepEnv(steps, env)
 	// Add step ID if specified (used to condition the env-setup step on download success)
 	if config.StepID != "" {
 		steps = append(steps, fmt.Sprintf("        id: %s\n", config.StepID))

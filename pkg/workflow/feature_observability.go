@@ -81,10 +81,6 @@ func resolvedObservability(data *WorkflowData) observability.Resolved {
 	return data.Observability
 }
 
-func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
-	return resolvedObservability(data).HasGitHubOIDCAuth()
-}
-
 func requiresOTLPUserIDTokenPermission(data *WorkflowData) bool {
 	return resolvedObservability(data).RequiresUserIDTokenPermission()
 }
@@ -134,29 +130,29 @@ func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []
 }
 
 func (c *compilation) generateOTLPOIDCMintStep(data *WorkflowData) []string {
-	lines, _ := c.generateOTLPOIDCMintStepForJob("", data)
+	lines, _, _ := c.generateOTLPOIDCMintStepForJob("", data)
 	return lines
 }
 
-func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
+func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string, bool) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
 	resolved := resolvedObservability(data)
 
 	if app := resolved.GitHubAppCredentials(); app != nil {
 		otlpLog.Print("Generating OTLP GitHub App token mint step before setup")
-		return c.buildGitHubAppTokenMintStepForJob(jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID
+		return c.buildGitHubAppTokenMintStepForJob(jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID, false
 	}
 
 	workloadIdentity := resolved.ActiveWorkloadIdentity()
 	githubApp := resolved.ActiveGitHubAppOIDC()
 	if workloadIdentity == nil && githubApp == nil {
-		return nil, ""
+		return nil, "", false
 	}
 
 	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
 		lines := []string{
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 		}
 		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
@@ -164,7 +160,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
 		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
 		lines = append(lines, "        with:\n", "          script: |\n")
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...), otlpWIFExchangeStepID
+		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...), otlpWIFExchangeStepID, true
 	}
 
 	otlpLog.Print("Generating OTLP OIDC token mint step before setup")
@@ -178,7 +174,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 	lines := []string{
 		"      - name: Mint OTLP OIDC token\n",
 		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        with:\n",
 		"          script: |\n",
 		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
@@ -197,7 +193,7 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 		lines = append(lines,
 			"      - name: Exchange OTLP workload identity token\n",
 			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+			fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 			"        env:\n",
 			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
 		)
@@ -209,10 +205,10 @@ func (c *compilation) generateOTLPOIDCMintStepForJob(jobName string, data *Workf
 			"        with:\n",
 			"          script: |\n",
 		)
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...), otlpWIFExchangeStepID
+		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...), otlpWIFExchangeStepID, true
 	}
 
-	return lines, otlpOIDCMintStepID
+	return lines, otlpOIDCMintStepID, true
 }
 
 // isOTLPEnabled returns true when OTLP has been configured in the workflow (including

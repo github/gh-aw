@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func TestCustomJobDetectionReservedNameCompilation(t *testing.T) {
 func TestCustomJobDetectionBuiltinCustomization(t *testing.T) {
 	compiler := newJobBuilderCompiler()
 
-	agent := &Job{Name: "agent", Steps: []string{"      - run: echo generated\n"}}
+	agent := &Job{Name: "agent", steps: jobsteps.New([]string{"      - run: echo generated\n"})}
 	require.NoError(t, compiler.jobManager.AddJob(agent))
 	require.NoError(t, compiler.buildCustomJobs(&WorkflowData{
 		Jobs: map[string]any{"agent": map[string]any{"needs": "prepare"}},

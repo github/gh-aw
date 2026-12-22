@@ -98,7 +98,7 @@ func (c *compilation) generateCooldownCheck(data *WorkflowData, steps []string) 
 	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Triggers.RunGating.Cooldown)
 	steps = append(steps, "      - name: Check workflow cooldown\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", data.Triggers.RunGating.CooldownSeconds()))
 	steps = append(steps, "        with:\n")
@@ -113,7 +113,7 @@ func (c *compilation) buildConclusionAdmissionStep(data *WorkflowData) []string 
 		"        if: always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''\n",
 		"        continue-on-error: true\n",
 		"        timeout-minutes: 2\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),
@@ -166,7 +166,7 @@ func (c *compilation) addActivationAdmissionStep(ctx *activationJobBuildContext)
 		"      - name: Check workflow admission\n",
 		"        id: admission\n",
 		fmt.Sprintf("        if: vars.%s != ''\n", compilerenv.DefaultAdmissionURL),
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionURL, compilerenv.DefaultAdmissionURL),
 		fmt.Sprintf("          %s: ${{ vars.%s }}\n", compilerenv.DefaultAdmissionAudience, compilerenv.DefaultAdmissionAudience),

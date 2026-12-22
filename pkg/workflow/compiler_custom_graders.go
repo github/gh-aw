@@ -6,7 +6,9 @@ import (
 	"path"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/agentrun"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -27,21 +29,25 @@ func (c *compilation) newGraderJobInput(data *WorkflowData) (*GraderJobInput, er
 		c.resolveActionReference("./actions/setup", data), artifactPrefixExprForDownstreamJob(data), env), nil
 }
 
-func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
-	steps := c.checkoutActionsFolder(input.ActionTag())
+func (c *compilerInputs) prepareGraderSetup(input *GraderJobInput) []string {
+	steps := c.checkoutActionsFolder(input.ActionTag(), nil)
 	steps = append(steps, c.renderSetupStep(setupStep{
 		ref: input.SetupRef(), destination: SetupActionDestination,
 		env: setupWorkflowEnv(input.WorkflowName(), "", c.split),
 	})...)
+	return steps
+}
+
+func buildCustomGradersJob(refs actionrefs.References, steps []string, input *GraderJobInput) *Job {
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    input.ArtifactPrefix() + constants.UsageArtifactName.String(),
 		DownloadPath:    path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String()),
 		StepName:        "Download unified session",
 		ContinueOnError: new(false),
-	}, c.getActionPin)...)
+	}, refs.StrictPin)...)
 	steps = append(steps,
 		"      - name: Run isolated custom graders\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/github-script")),
 		"        env:\n", input.ManifestEnv(),
 		"        with:\n",
 		"          script: |\n",
@@ -51,7 +57,7 @@ func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
 		"            await main();\n",
 		"      - name: Upload custom grader results\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
+		fmt.Sprintf("        uses: %s\n", refs.StrictPin("actions/upload-artifact")),
 		"        with:\n",
 		fmt.Sprintf("          name: %s%s\n", input.ArtifactPrefix(), constants.GradersArtifactName),
 		"          path: /tmp/gh-aw/custom-graders/*.json\n",
@@ -64,6 +70,6 @@ func (c *compilerInputs) buildCustomGradersJob(input *GraderJobInput) *Job {
 		If:             "always() && needs.conclusion.result == 'success'",
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 10,
-		Steps:          steps,
+		steps:          jobsteps.New(steps),
 	}
 }

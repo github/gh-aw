@@ -8,14 +8,15 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
-func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, getActionPin func(string) string) string {
+func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, fields string, getActionPin func(string) string) string {
 	var env strings.Builder
 	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_REPOSITORY", entry.Repository)
-	return fmt.Sprintf("      - name: Validate single checkout repository (%d)\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validateSingleRepository } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n            validateSingleRepository(process.env.GH_AW_CHECKOUT_REPOSITORY);\n",
-		index, getActionPin("actions/github-script"), env.String())
+	return fmt.Sprintf("      - name: Validate single checkout repository (%d)\n%s        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validateSingleRepository } = require('${{ runner.temp }}/gh-aw/actions/checkout_dynamic.cjs');\n            validateSingleRepository(process.env.GH_AW_CHECKOUT_REPOSITORY);\n",
+		index, fields, getActionPin("actions/github-script"), env.String())
 }
 
 type dynamicCheckoutOptions struct {
+	prGate          string
 	keepCredentials bool
 	pushToken       string
 	verifyRemote    bool
@@ -25,13 +26,12 @@ type dynamicCheckoutOptions struct {
 
 func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, opts dynamicCheckoutOptions, getActionPin func(string) string) []string {
 	env := buildDynamicCheckoutEnvironment(entry, index, opts, getActionPin)
-	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, opts.replay.fields(""), getActionPin)
+	fields := opts.replay.fields(opts.prGate)
+	prepare := buildDynamicCheckoutScriptStep("Validate runtime checkout repositories", "prepare", "await prepare({ core, github, getOctokit });", index, env, fields, getActionPin)
 	// Only consume a local action and plan that this job successfully prepared.
-	var prepared string
 	if opts.detectionState != "" {
-		prepared = fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)
+		fields = opts.replay.fields(fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index))
 	}
-	fields := opts.replay.fields(prepared)
 	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n%s        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, fields, index, env)
 	finishEnv := env
 	if opts.verifyRemote {

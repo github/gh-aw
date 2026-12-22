@@ -108,7 +108,7 @@ func TestRequestContinuationMetadataOnly(t *testing.T) {
 	require.Contains(t, strings.Join(report.step.CustomEnvVars, ""), `GH_AW_REQUEST_CONTINUATION_MAX: "1"`)
 	job, err := c.buildConclusionJob(&WorkflowData{SafeOutputs: config}, "agent", nil)
 	require.NoError(t, err)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	require.Contains(t, steps, "record_request_continuation.cjs")
 	require.Contains(t, steps, "GH_AW_REQUEST_CONTINUATION_MAX")
 	for _, tool := range GetSafeOutputToolOptions() {

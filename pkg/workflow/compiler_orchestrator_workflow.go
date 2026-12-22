@@ -80,6 +80,7 @@ func (c *compilerInputs) sourceResolver(file fileInputs) *Compiler {
 	r.ctx, r.markdownPath = file.ctx, file.path
 	r.workflowIdentifier, r.repositorySlug = file.identifier, file.repositorySlug
 	r.workflowReads = workflowReadRecorder{}
+	r.federatedMintPin = ""
 	r.priorManifests, r.permissionWarningShown, r.allowedDomainsCache = nil, nil, nil
 	return r
 }
@@ -428,12 +429,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.processAndMergePostSteps(ctx); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := ctx.sandboxedSteps.injectSandboxedRunAWFInstall(ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
+	ctx.workflowData.SandboxedInstallSection = ctx.sandboxedSteps.firstSandboxedSection()
 	ctx.workflowData.SandboxedAgentStepCount = ctx.sandboxedSteps.count
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
-	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
 		var validationErr *WorkflowValidationError
 		if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
@@ -544,9 +542,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return wrapConditionValidationError(err)
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
-			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
-		}); err != nil {
+		if err := c.forValidation(c.workflowStrict(workflowData)).validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil); err != nil {
 			return err
 		}
 	}

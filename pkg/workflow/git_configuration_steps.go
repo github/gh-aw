@@ -96,6 +96,10 @@ func generateCurrentCheckoutGitConfigurationSteps(merged checkout.Merged, token 
 //     If empty, uses the trial logical repository or source repository (github.repository)
 //     If set, verifies that the checkout matches the target repository
 func (c *compilerInputs) generateGitConfigurationStepsWithToken(token string, targetRepoSlug string) []string {
+	return generateGitConfigurationStepsWithToken(c.effectiveTrial(), token, targetRepoSlug)
+}
+
+func generateGitConfigurationStepsWithToken(trial trialPolicy, token, targetRepoSlug string) []string {
 	// An explicit checkout identity takes precedence over the trial fallback.
 	repoNameValue := "${{ github.repository }}"
 	if targetRepoSlug != "" {
@@ -103,8 +107,8 @@ func (c *compilerInputs) generateGitConfigurationStepsWithToken(token string, ta
 			repoNameValue = fmt.Sprintf("%q", targetRepoSlug)
 		}
 		gitConfigStepsLog.Print("Generating git config steps with explicit checkout identity")
-	} else if c.trialMode && c.trialLogicalRepoSlug != "" {
-		repoNameValue = fmt.Sprintf("%q", c.trialLogicalRepoSlug)
+	} else if trial.Enabled && trial.LogicalRepo != "" {
+		repoNameValue = fmt.Sprintf("%q", trial.LogicalRepo)
 		gitConfigStepsLog.Print("Generating git config steps with trial checkout identity")
 	} else {
 		gitConfigStepsLog.Print("Generating git config steps with default github.repository")

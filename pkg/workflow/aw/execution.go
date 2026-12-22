@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 )
@@ -33,6 +34,24 @@ var (
 
 // StepSections lists every authored step-list key ExecutionBlocks can visit.
 var StepSections = []string{"setup-steps", "pre-steps", "steps", "pre-agent-steps", "post-steps"}
+
+// AgentStepSections yields authored agent-job lists before the compiler rewrites steps.
+func AgentStepSections(frontmatter map[string]any) iter.Seq2[string, []any] {
+	return func(yield func(string, []any) bool) {
+		jobs, _ := frontmatter["jobs"].(map[string]any)
+		agent, _ := jobs["agent"].(map[string]any)
+		for _, key := range []string{"setup-steps", "pre-steps"} {
+			if steps, ok := agent[key].([]any); ok && !yield("jobs.agent."+key, steps) {
+				return
+			}
+		}
+		for _, key := range rootStepSections {
+			if steps, ok := frontmatter[key].([]any); ok && !yield(key, steps) {
+				return
+			}
+		}
+	}
+}
 
 func (block ExecutionBlock) FieldPath(field string) string {
 	if block.Path == "" {

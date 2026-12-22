@@ -46,7 +46,7 @@ func TestRepoMemoryWikiPushAllowedRepos(t *testing.T) {
 	require.NoError(t, err, "Should build push job without error")
 	require.NotNil(t, pushJob, "Should produce a push job")
 
-	pushJobOutput := strings.Join(pushJob.Steps, "\n")
+	pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 	assert.Contains(t, pushJobOutput, "REPO_MEMORY_ALLOWED_REPOS: ${{ github.repository }}.wiki",
 		"Wiki push step should pre-populate allowed repos with the wiki repo")
 }
@@ -71,7 +71,7 @@ func TestRepoMemoryNonWikiPushNoAllowedRepos(t *testing.T) {
 	require.NoError(t, err, "Should build push job without error")
 	require.NotNil(t, pushJob, "Should produce a push job")
 
-	pushJobOutput := strings.Join(pushJob.Steps, "\n")
+	pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 	assert.NotContains(t, pushJobOutput, "REPO_MEMORY_ALLOWED_REPOS",
 		"Non-wiki push step should not set REPO_MEMORY_ALLOWED_REPOS")
 }
@@ -236,7 +236,7 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, pushJob)
 
-		pushJobOutput := strings.Join(pushJob.Steps, "\n")
+		pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 		assert.Contains(t, pushJobOutput, "FORMAT_JSON: 'true'",
 			"Push step should include FORMAT_JSON env var when format-json is true")
 	})
@@ -262,7 +262,7 @@ func TestRepoMemoryFormatJSONPushStepEnvVar(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, pushJob)
 
-		pushJobOutput := strings.Join(pushJob.Steps, "\n")
+		pushJobOutput := strings.Join(pushJob.stepFragments(), "\n")
 		assert.NotContains(t, pushJobOutput, "FORMAT_JSON",
 			"Push step should NOT include FORMAT_JSON env var when format-json is false")
 	})

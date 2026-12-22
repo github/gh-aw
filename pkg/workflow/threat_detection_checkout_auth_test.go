@@ -212,9 +212,32 @@ func TestDetectionCheckoutAuthBracketNeedsDependencies(t *testing.T) {
 			}
 			job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
 			require.NoError(t, err)
-			require.Contains(t, job.Needs, "select", "credential selection requires the producer as a direct detection dependency")
+			require.Equal(t, []string{"agent", "activation", "select"}, job.Needs)
 		})
 	}
+}
+
+func TestDetectionCheckoutReplayNeeds(t *testing.T) {
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{
+			Multi: true, Repository: "${{ needs.source.outputs.repos }}", Path: "targets",
+			AllowedRepos: []string{"${{ needs.allow.outputs.pattern }}"},
+			GitHubToken:  "${{ needs.original.outputs.token }}",
+			DetectionGitHubApp: &GitHubAppConfig{
+				AppID: "${{ needs.select.outputs.id }}", PrivateKey: "${{ secrets.KEY }}",
+				Owner:        "${{ needs['select'].outputs.owner }}",
+				Repositories: []string{"${{ needs.scope.outputs.repo || 'needs.example.outputs.repo' }}"},
+			},
+		}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Jobs:        map[string]any{},
+	}
+	for _, name := range []string{"source", "allow", "original", "select", "scope", "example"} {
+		data.Jobs[name] = map[string]any{"runs-on": "ubuntu-latest"}
+	}
+	job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{})
+	require.NoError(t, err)
+	require.Equal(t, []string{"agent", "allow", "scope", "select"}, job.Needs)
 }
 
 func TestDetectionCheckoutAuthMergeAndRuntimeSelection(t *testing.T) {

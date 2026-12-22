@@ -2,9 +2,9 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
-
-	yaml "github.com/goccy/go-yaml"
 )
 
 func isAuthoredCheckout(step map[string]any) bool {
@@ -12,73 +12,76 @@ func isAuthoredCheckout(step map[string]any) bool {
 	return strings.HasPrefix(strings.ToLower(uses), "actions/checkout@")
 }
 
+// Runtime deduplication and checkout ID assignment both used to reformat the installer.
+func sectionStepsChanged(data *WorkflowData, name string, steps stepList) bool {
+	for _, section := range data.AgentStepSections() {
+		if section.Path != name {
+			continue
+		}
+		if len(section.Steps) != len(steps) {
+			return true
+		}
+		for i, step := range steps {
+			if section.Steps[i]["id"] == nil && step["id"] != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type detectionCheckoutStepSections struct {
-	preSteps      string
-	customSteps   string
-	preAgentSteps string
+	preSteps      stepList
+	customSteps   stepList
+	preAgentSteps stepList
 }
 
 // Give authored checkouts stable identities without mutating WorkflowData.
 // Existing IDs are preserved and every authored section participates in collision
 // avoidance. Repeated calls produce identical sections.
-func prepareDetectionCheckoutStepSections(data *WorkflowData) (detectionCheckoutStepSections, error) {
-	result := detectionCheckoutStepSections{
-		preSteps:      data.PreSteps,
-		customSteps:   data.Steps,
-		preAgentSteps: data.PreAgentSteps,
+func prepareDetectionCheckoutStepSections(data *WorkflowData) detectionCheckoutStepSections {
+	var result detectionCheckoutStepSections
+	var postSteps stepList
+	// Replay only top-level setup, not job hooks. Post-step IDs still reserve names.
+	for _, section := range data.AgentStepSections() {
+		switch section.Path {
+		case "pre-steps":
+			result.preSteps = section.Steps
+		case "steps":
+			result.customSteps = section.Steps
+		case "pre-agent-steps":
+			result.preAgentSteps = section.Steps
+		case "post-steps":
+			postSteps = section.Steps
+		}
 	}
 	if !needsDetectionCheckoutState(data) {
-		return result, nil
+		return result
 	}
-	sections := []string{result.preSteps, result.customSteps, result.preAgentSteps, generatedPreSteps(data), data.PostSteps}
-	documents := make([]map[string][]map[string]any, len(sections))
-	comments := make([]yaml.CommentMap, len(sections))
 	used := map[string]bool{}
-	for index, section := range sections {
-		if section == "" {
-			continue
-		}
-		comments[index] = yaml.CommentMap{}
-		if err := yaml.UnmarshalWithOptions([]byte(section), &documents[index], yaml.CommentToMap(comments[index])); err != nil {
-			return detectionCheckoutStepSections{}, fmt.Errorf("reading checkout step identities for detection: %w", err)
-		}
-		for _, steps := range documents[index] {
-			for _, step := range steps {
-				if id, ok := step["id"].(string); ok {
-					used[id] = true
-				}
+	for _, section := range []stepList{result.preSteps, result.customSteps, result.preAgentSteps, postSteps} {
+		for _, step := range section {
+			if id, ok := step["id"].(string); ok {
+				used[id] = true
 			}
 		}
 	}
-	targets := []*string{&result.preSteps, &result.customSteps, &result.preAgentSteps}
-	for index, document := range documents[:3] {
-		if !assignDetectionCheckoutStepIDs(document, used) {
-			continue
-		}
-		content, err := yaml.MarshalWithOptions(document, yaml.WithComment(comments[index]))
-		if err != nil {
-			return detectionCheckoutStepSections{}, fmt.Errorf("serializing checkout step identities for detection: %w", err)
-		}
-		*targets[index] = string(content)
-	}
-	return result, nil
-}
-
-func assignDetectionCheckoutStepIDs(document map[string][]map[string]any, used map[string]bool) bool {
-	changed := false
-	for _, steps := range document {
-		for _, step := range steps {
+	for _, target := range []*stepList{&result.preSteps, &result.customSteps, &result.preAgentSteps} {
+		steps := slices.Clone(*target)
+		for i, step := range steps {
 			if !isAuthoredCheckout(step) || step["id"] != nil {
 				continue
 			}
 			for index := 0; ; index++ {
 				id := fmt.Sprintf("gh-aw-captured-checkout-%d", index)
 				if !used[id] {
-					step["id"], used[id], changed = id, true, true
+					steps[i] = maps.Clone(step)
+					steps[i]["id"], used[id] = id, true
 					break
 				}
 			}
 		}
+		*target = steps
 	}
-	return changed
+	return result
 }

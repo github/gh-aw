@@ -167,7 +167,7 @@ func (c *compilation) buildDetectionSecretRedactionStep(data *WorkflowData, secr
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")
 	step.WriteString("        if: " + detectionStepCondition + "\n")
-	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script") + "\n")
 	secretReferences := CollectSecretReferences(secretContext)
 	if len(secretReferences) > 0 {
 		step.WriteString("        env:\n")
@@ -378,7 +378,7 @@ func (c *compilation) buildDetectionConclusionStep(data *WorkflowData) []string 
 	}
 
 	steps = append(steps, []string{
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		"          RUN_DETECTION: ${{ steps.detection_guard.outputs.run_detection }}\n",
 		"          DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}\n",
@@ -403,7 +403,7 @@ func (c *compilation) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []
 		"        id: parse_detection_token_usage\n",
 		"        if: " + detectionLogsRedactedCondition + "\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script")),
 		"        env:\n",
 		"          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage\n",
 		"          GH_AW_PHASE: detection\n",

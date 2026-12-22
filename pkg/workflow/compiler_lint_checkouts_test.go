@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
 )
@@ -41,27 +42,27 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			if tc.windows {
 				job.RunsOn = "runs-on: windows-latest"
 			}
-			if tc.provenance {
-				compiler.appendSharedPRCheckoutSteps(job, data)
+			if tc.sameFragment {
+				job.steps.AppendCheckout([]string{block + block})
 			} else {
-				job.Steps = append(job.Steps, block)
-			}
-			if tc.duplicate {
-				if tc.sameFragment {
-					job.Steps[len(job.Steps)-1] += block
+				if tc.provenance {
+					compiler.appendSharedPRCheckoutSteps(job, data)
 				} else {
-					job.Steps = append(job.Steps, block)
+					job.steps.Append(block)
+				}
+				if tc.duplicate {
+					job.steps.Append(block)
 				}
 			}
 			if tc.before != "" {
-				job.insertLegacySteps(0, []string{tc.before})
+				require.NoError(t, job.steps.Insert(job.Name, 0, []string{tc.before}))
 			}
 			if tc.windows {
-				require.NoError(t, job.lowerStepSlot(jobStepSlot{
-					name: "before-checkout", steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
-				}, nil))
+				require.NoError(t, job.steps.LowerSlot(job.Name, jobsteps.Slot{
+					Name: "before-checkout", Steps: []actions.Step{actions.RunStep{Run: "echo prepare"}},
+				}, nil, convertStepToYAML))
 			}
-			job.Steps = append(job.Steps, tc.after)
+			job.steps.Append(tc.after)
 			source, positions := renderCheckoutLintTestJob(t, job)
 			if tc.windows {
 				doc := yamlFinalization{data: data, content: source, header: compiler.headerInputs(data), pins: compiler.finalPinContext()}
@@ -74,7 +75,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			require.NoError(t, err)
 			exempt, err := artipackedCheckoutLintPaths(graph, positions)
 			require.NoError(t, err)
-			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.checkoutOrigins, positions[job.Name])
+			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.steps.CheckoutOrigins(), positions[job.Name])
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
 			require.NoError(t, err)
 			diagnostics, err := runner.Run(context.Background(), workflowlint.Input{Workflow: graph})
@@ -108,7 +109,7 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	}
 	job := &Job{Name: "safe_outputs", RunsOn: compiler.formatFrameworkJobRunsOn(data)}
 	compiler.appendSharedPRCheckoutSteps(job, data)
-	block := strings.Join(job.Steps, "")
+	block := strings.Join(job.stepFragments(), "")
 	require.Contains(t, block, "token: ${{ secrets.ONE_TOKEN }}")
 	require.Contains(t, block, "token: ${{ secrets.TWO_TOKEN }}")
 	require.NotContains(t, block, "persist-credentials: false")
@@ -125,5 +126,5 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 func (c *compilation) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
 	job := &Job{}
 	c.appendSharedPRCheckoutSteps(job, data)
-	return job.Steps
+	return job.stepFragments()
 }

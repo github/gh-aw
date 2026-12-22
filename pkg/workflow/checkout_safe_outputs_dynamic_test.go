@@ -21,6 +21,40 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSharedPRCheckoutGuards(t *testing.T) {
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
+	data := &WorkflowData{
+		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+			{Repository: "${{ inputs.target }}", Path: "target", GitHubApp: app, Fetch: []string{"main"}, SparseCheckout: "src"},
+			{Multi: true, Repository: "${{ inputs.repositories }}", Path: "repos", AllowedRepos: []string{"org/*"}, SafeOutputGitHubApp: app},
+		}},
+		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}, PushToPullRequestBranch: &PushToPullRequestBranchConfig{}},
+	}
+	gate := RenderCondition(buildPRCheckoutCondition(data.SafeOutputs))
+	for _, optional := range []bool{false, true} {
+		app.IgnoreIfMissing = optional
+		steps := NewCompiler().standaloneSteps().buildSharedPRCheckoutSteps(data)
+		var rendered []struct {
+			ID string `yaml:"id"`
+			If string `yaml:"if"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(strings.Join(steps, "")), &rendered))
+		var guarded []string
+		for _, step := range rendered {
+			if step.ID == "checkout-app-token-0" || step.ID == "checkout-safe-output-app-token-1" {
+				guarded = append(guarded, step.ID)
+				if optional {
+					require.Contains(t, step.If, "("+gate+") && (")
+					require.Contains(t, step.If, "vars.APP_ID")
+					continue
+				}
+			}
+			require.Equal(t, gate, step.If, step.ID)
+		}
+		require.ElementsMatch(t, []string{"checkout-app-token-0", "checkout-safe-output-app-token-1"}, guarded)
+	}
+}
+
 func TestSafeOutputDynamicCheckoutTokenPriority(t *testing.T) {
 	const globalAppToken = "${{ steps.safe-outputs-app-token.outputs.token }}"
 	const defaultToken = "${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"

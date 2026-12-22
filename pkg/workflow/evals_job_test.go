@@ -40,7 +40,7 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 	assert.Contains(t, job.If, "needs.agent.result == 'success'")
 	assert.NotContains(t, job.If, "needs.safe_outputs.result")
 	assert.Equal(t, "${{ steps.parse_evals_token_usage.outputs.aic }}", job.Outputs["aic"])
-	assert.Contains(t, strings.Join(job.Steps, ""), "id: parse_evals_token_usage\n")
+	assert.Contains(t, strings.Join(job.stepFragments(), ""), "id: parse_evals_token_usage\n")
 }
 
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
@@ -53,7 +53,7 @@ func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "always() && (needs.agent.result == 'success' || needs.agent.result == 'failure')", job.If)
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "name: Initialize evals execution evidence")
 	assert.NotContains(t, steps, "name: Prepare evals files")
 	assert.Contains(t, steps, "name: Ask the routing judge")
@@ -91,7 +91,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 	assert.Contains(t, job.If, "needs.agent.result == 'success'")
 	assert.NotContains(t, job.If, "needs.safe_outputs.result")
 	assert.Equal(t, "${{ steps.parse_evals_token_usage.outputs.aic }}", job.Outputs["aic"])
-	assert.Contains(t, strings.Join(job.Steps, ""), "id: parse_evals_token_usage\n")
+	assert.Contains(t, strings.Join(job.stepFragments(), ""), "id: parse_evals_token_usage\n")
 }
 
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
@@ -131,7 +131,7 @@ func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	restoreIndex := strings.Index(steps, "- name: Restore actions folder")
 	uploadIndex := strings.Index(steps, "- name: Upload evals results")
 	assert.NotEqual(t, -1, restoreIndex)

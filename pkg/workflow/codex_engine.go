@@ -175,10 +175,10 @@ func codexOIDCAuthMode(input engineInput) string {
 }
 
 func (e *CodexEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name())
 
 	// Skip installation if custom command is specified
@@ -187,7 +187,7 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
-	steps := buildStandardNpmEngineInstallSteps(
+	npmSteps := buildStandardNpmEngineInstallSteps(
 		codexNpmPackageName,
 		string(constants.DefaultCodexVersion),
 		"Install Codex CLI",
@@ -197,25 +197,11 @@ func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionP
 		pins,
 	)
 	if isCloudHypervisorRuntime(workflowData) {
-		steps = append(steps, generateCodexMicroVMCLIInstallStep(workflowData))
+		npmSteps = append(npmSteps, generateCodexMicroVMCLIInstallStep(workflowData))
 	}
 
-	// Add AWF installation step if firewall is enabled
-	if runFirewallEnabled(workflowData) {
-		firewallConfig := getFirewallConfig(workflowData)
-		var awfVersion string
-		if firewallConfig != nil {
-			awfVersion = firewallConfig.Version
-		}
-
-		steps = appendCloudHypervisorSetupSteps(steps, workflowData)
-
-		// Install AWF binary (or skip if custom command is specified)
-		awfInstall := generateAWFInstallationStepForWorkflow(awfVersion, workflowData)
-		if len(awfInstall) > 0 {
-			steps = append(steps, awfInstall)
-		}
-	}
+	steps := npmInstallation(npmSteps, true)
+	steps = appendAWFInstallationSteps(steps, workflowData, false)
 
 	return steps
 }

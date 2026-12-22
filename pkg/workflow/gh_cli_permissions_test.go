@@ -382,51 +382,25 @@ Test: no inference when user explicitly opts out of permissions.
 		"agent job should NOT have pull-requests when user explicitly set permissions: {}")
 }
 
-// --- extractRunScriptsFromSectionYAML ---
-
-// TestExtractRunScriptsFromSectionYAML_Steps verifies extraction from a `steps:` section.
-func TestExtractRunScriptsFromSectionYAML_Steps(t *testing.T) {
-	yamlStr := `steps:
+func TestCollectAgentJobScripts(t *testing.T) {
+	scripts, err := collectAgentJobScripts(&WorkflowData{
+		Jobs: map[string]any{"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "gh repo view"}}}},
+		Steps: testSteps(t, `steps:
   - name: List issues
     run: gh issue list --json number
   - uses: some-org/action@0000000000000000000000000000000000000000
-`
-	scripts := extractRunScriptsFromSectionYAML(yamlStr, "steps")
-	assert.Len(t, scripts, 1)
-	assert.Contains(t, scripts[0], "gh issue list")
-}
-
-// TestExtractRunScriptsFromSectionYAML_PostSteps verifies extraction from a `post-steps:` section.
-func TestExtractRunScriptsFromSectionYAML_PostSteps(t *testing.T) {
-	yamlStr := `post-steps:
+`),
+		PostSteps: testSteps(t, `post-steps:
   - name: Clean up
     run: gh run list --json databaseId
-`
-	scripts := extractRunScriptsFromSectionYAML(yamlStr, "post-steps")
-	assert.Len(t, scripts, 1)
-	assert.Contains(t, scripts[0], "gh run list")
-}
+`),
+		PreAgentSteps: testSteps(t, "pre-agent-steps:\n  - parallel:\n      - run: gh release view\n"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gh repo view", "gh issue list --json number", "gh release view", "gh run list --json databaseId"}, scripts)
 
-// TestExtractRunScriptsFromSectionYAML_PreAgentSteps verifies extraction from a `pre-agent-steps:` section.
-func TestExtractRunScriptsFromSectionYAML_PreAgentSteps(t *testing.T) {
-	yamlStr := `pre-agent-steps:
-  - name: Fetch release info
-    run: gh release view --json tagName
-`
-	scripts := extractRunScriptsFromSectionYAML(yamlStr, "pre-agent-steps")
-	assert.Len(t, scripts, 1)
-	assert.Contains(t, scripts[0], "gh release view")
-}
-
-// TestExtractRunScriptsFromSectionYAML_WrongKey verifies nil is returned when the YAML key
-// does not match the requested section name.
-func TestExtractRunScriptsFromSectionYAML_WrongKey(t *testing.T) {
-	yamlStr := `pre-steps:
-  - name: A step
-    run: gh pr diff
-`
-	scripts := extractRunScriptsFromSectionYAML(yamlStr, "post-steps")
-	assert.Nil(t, scripts)
+	_, err = collectAgentJobScripts(&WorkflowData{PostSteps: stepList{{"parallel": "invalid"}}})
+	require.ErrorContains(t, err, "post-steps")
 }
 
 // --- extractRunScriptsFromJobSection ---

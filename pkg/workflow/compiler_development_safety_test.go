@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -20,8 +21,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		name string
 		data WorkflowData
 	}{
-		{"pre-steps", WorkflowData{PreSteps: "- run: echo unsafe"}},
-		{"pre-agent-steps", WorkflowData{PreAgentSteps: "- run: echo unsafe"}},
+		{"pre-steps", WorkflowData{PreSteps: testSteps(t, "- run: echo unsafe")}},
+		{"pre-agent-steps", WorkflowData{PreAgentSteps: testSteps(t, "- run: echo unsafe")}},
 		{"on.steps", WorkflowData{
 			Triggers: TriggerSummary{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}},
 		}},
@@ -61,8 +62,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 
 func TestDryRunWorkflowStepPreparation(t *testing.T) {
 	data := &WorkflowData{
-		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, Steps: "steps:\n  - run: echo setup\n",
-		PostSteps: "post-steps:\n  - run: echo cleanup\n",
+		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, Steps: testSteps(t, "steps:\n  - run: echo setup\n"),
+		PostSteps: testSteps(t, "post-steps:\n  - run: echo cleanup\n"),
 	}
 	c := NewFileCompiler(CompilerOptions{DryRun: true})
 	result, err := c.prepareDryRunWorkflowData(data)
@@ -158,10 +159,10 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					Name: name, If: "${{ always() }}", Permissions: permissions.NewIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
-					Steps: []string{"      - id: publish\n        run: gh issue close 1\n"},
+					steps: jobsteps.New([]string{"      - id: publish\n        run: gh issue close 1\n"}),
 				}
 				if name == "reusable" {
-					job.Steps = nil
+					job.steps = jobsteps.List{}
 					job.Uses = "./.github/workflows/worker.yml"
 					job.SecretsInherit = true
 				}
@@ -184,7 +185,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					assert.False(t, job.SecretsInherit)
 					assert.Empty(t, job.Env)
 					assert.Equal(t, "''", job.Outputs["result"])
-					assert.NotContains(t, strings.Join(job.Steps, ""), "gh issue close")
+					assert.NotContains(t, strings.Join(job.stepFragments(), ""), "gh issue close")
 					assert.Nil(t, job.Actions)
 				} else {
 					assert.Equal(t, "${{ always() }}", job.If)

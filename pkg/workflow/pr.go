@@ -53,7 +53,7 @@ func (c *compilerInputs) shouldRestoreAgentConfigFolders(data *WorkflowData, eng
 // The activation snapshot belongs to the workflow repository. Do not copy it
 // into a different repository checked out at the workspace root.
 func canRestoreAgentConfigFolders(data *WorkflowData) bool {
-	if data.Steps != "" && ContainsCheckout(data.Steps) {
+	if ContainsCheckout(data.Steps) {
 		return false
 	}
 	for _, checkout := range data.Checkout.Entries {

@@ -28,7 +28,7 @@ func TestBuildActivationJobCreatesSteeringIssue(t *testing.T) {
 	job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "id: create-steering-issue")
 	assert.Contains(t, steps, "if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true' && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'")
 	assert.Contains(t, steps, "create_steering_issue.cjs")
@@ -48,7 +48,7 @@ func TestBuildConclusionJobReusesAndCompletesSteeringIssue(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	assert.Contains(t, steps, "GH_AW_STEERING_ISSUE_NUMBER: ${{ needs.activation.outputs.steering_issue_number }}")
 	assert.Contains(t, steps, "complete_steering_issue.cjs")
 	assert.Contains(t, steps, "GH_AW_SAFE_OUTPUTS_DIR: /tmp/gh-aw")
@@ -82,7 +82,7 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 			data.SafeOutputs.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 			require.NoError(t, err)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 			require.NotContains(t, job.Permissions.RenderToYAML(), "pull-requests: write")
 			require.Contains(t, steps, "id: safe-outputs-app-token")
@@ -133,7 +133,7 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 	require.Contains(t, job.If, "needs.activation.outputs.steering_issue_number != ''")
 	require.NotContains(t, RenderCondition(buildConclusionCommentCondition(data)), "steering_issue_number")
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	for _, stepID := range []string{"noop", "missing_tool", "report_incomplete", "request_continuation"} {
 		require.Contains(t, steps, "id: "+stepID+"\n        if: success() && !(needs.add_comment.outputs.comment_id)")
 	}
@@ -144,7 +144,7 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 
 	job, err = newJobBuilderCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
-	require.NotContains(t, strings.Join(job.Steps, ""), "needs.add_comment.outputs.comment_id")
+	require.NotContains(t, strings.Join(job.stepFragments(), ""), "needs.add_comment.outputs.comment_id")
 }
 
 func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
@@ -177,7 +177,7 @@ func TestBuildActivationSteeringIssueAttribution(t *testing.T) {
 	job, _, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 	require.NoError(t, err)
 
-	steps := strings.Join(job.Steps, "")
+	steps := strings.Join(job.stepFragments(), "")
 	start := strings.Index(steps, "      - name: Create steering issue\n")
 	require.NotEqual(t, -1, start)
 	step := strings.SplitN(steps[start:], "\n      - ", 2)[0]

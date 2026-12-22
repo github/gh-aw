@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 )
 
 func TestJobManager_AddJob(t *testing.T) {
@@ -235,7 +236,7 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:    "build",
 					RunsOn:  "runs-on: ubuntu-latest",
-					Steps:   []string{"      - name: Build\n        run: make build\n"},
+					steps:   jobsteps.New([]string{"      - name: Build\n        run: make build\n"}),
 					Outputs: map[string]string{"sha": "${{ steps.build.outputs.sha }}"},
 				},
 			},
@@ -258,13 +259,13 @@ func TestJobManager_WriteJobsYAML(t *testing.T) {
 				{
 					Name:   "test",
 					RunsOn: "runs-on: ubuntu-latest",
-					Steps:  []string{"      - name: Test\n        run: echo test\n"},
+					steps:  jobsteps.New([]string{"      - name: Test\n        run: echo test\n"}),
 				},
 				{
 					Name:   "deploy",
 					RunsOn: "runs-on: ubuntu-latest",
 					Needs:  []string{"test"},
-					Steps:  []string{"      - name: Deploy\n        run: echo deploy\n"},
+					steps:  jobsteps.New([]string{"      - name: Deploy\n        run: echo deploy\n"}),
 				},
 			},
 			expected: []string{
@@ -306,7 +307,7 @@ func TestReportExperimentsJobRendering(t *testing.T) {
 		job := &Job{
 			Name:                      "report_experiments",
 			RunsOn:                    "runs-on: windows-latest",
-			Steps:                     []string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"},
+			steps:                     jobsteps.New([]string{"      - run: echo \"${RUNNER_TEMP}/gh-aw/actions/setup.sh\"\n"}),
 			experimentsBrokerReporter: reporter,
 		}
 		manager := NewJobManager()

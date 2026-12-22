@@ -29,9 +29,9 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 		{
 			name: "shell validation",
 			validate: func(c *Compiler) error {
-				return c.validateStepShellScripts(map[string]any{
+				return c.validateAgentSteps(map[string]any{
 					"steps": []any{map[string]any{"name": "List issues", "run": "gh issue list"}},
-				})
+				}, nil)
 			},
 			message: "shell script validation failed",
 		},

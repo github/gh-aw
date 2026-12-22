@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/jobsteps"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -25,7 +26,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
 	for _, want := range []string{
 		"Warn if threat detection produced no verdict",
 		"if: always() && needs.detection.result != 'skipped'",
@@ -46,12 +47,12 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 		if !strings.Contains(job.If, "!(needs.add_comment.outputs.comment_id) || needs.detection.result != 'skipped'") {
 			t.Fatal("missing verdict must allow conclusion even after publishing a comment")
 		}
-		if !strings.Contains(strings.Join(job.Steps, ""), "if: always() && !(needs.add_comment.outputs.comment_id)") {
+		if !strings.Contains(strings.Join(job.stepFragments(), ""), "if: always() && !(needs.add_comment.outputs.comment_id)") {
 			t.Fatal("status-comment update must still suppress duplicate comments")
 		}
 	}
 	data.SafeOutputs.ThreatDetection = nil
-	steps = strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
+	steps = strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
 	if strings.Contains(steps, "Warn if threat detection produced no verdict") {
 		t.Error("disabled detection must not produce a missing-verdict warning")
 	}
@@ -70,7 +71,7 @@ func TestConclusionReportsQuotaBlockedDetection(t *testing.T) {
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
 	}
-	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
+	steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
 	for _, want := range []string{
 		"- name: Report quota-blocked threat detection",
 		"if: always() && needs.detection.outputs.detection_reason == 'github_api_quota_exhausted'",
@@ -437,7 +438,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			if !strings.Contains(installStep, "node-version: '"+tt.version+"'") {
 				t.Errorf("expected Node version %q in Claude installation step:\n%s", tt.version, installStep)
 			}
-			step := strings.Join(generateNodeJsSetupStepForWorkflow(tt.data), "\n")
+			step := strings.Join(generateNodeJsSetupStepForWorkflowWithPins(tt.data, actionPinServices{}), "\n")
 			if !strings.Contains(step, tt.expectedUses) {
 				t.Errorf("expected %q in step:\n%s", tt.expectedUses, step)
 			}
@@ -474,7 +475,7 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 
 			var setupNodeStep GitHubActionStep
 			for _, step := range steps {
-				if extractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
+				if jobsteps.ExtractStepName(strings.Join(step, "\n")) == "Setup Node.js" {
 					setupNodeStep = step
 					break
 				}
@@ -599,7 +600,7 @@ func TestInstallStepsContainNodeSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := installStepsContainNodeSetup(tt.steps)
+			got := acceptInstallation(tt.steps).hasNode()
 			if got != tt.expected {
 				t.Errorf("installStepsContainNodeSetup() = %v, want %v", got, tt.expected)
 			}

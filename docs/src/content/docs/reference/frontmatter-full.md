@@ -1970,6 +1970,10 @@ on:
     # (optional)
     actions: "read"
 
+    # Permission for storage and deployment records for build artifacts
+    # (optional)
+    artifact-metadata: "read"
+
     # Permission for artifact attestations (read: view attestations, write: create
     # attestations, none: no access)
     # (optional)
@@ -2162,6 +2166,10 @@ permissions:
   # manage workflows, none: no access)
   # (optional)
   actions: "read"
+
+  # Permission for storage and deployment records for build artifacts
+  # (optional)
+  artifact-metadata: "read"
 
   # Permission for artifact attestations (read: view attestations, write: create
   # attestations, none: no access)

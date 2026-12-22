@@ -13,4 +13,6 @@ type (
 // runtime adapters and never backfills metadata on the caller's model.
 type WorkflowData = model.Workflow
 
+type stepList = model.StepList
+
 type EngineDefinitions = model.EngineDefinitions

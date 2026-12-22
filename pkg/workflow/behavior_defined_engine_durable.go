@@ -42,7 +42,7 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins)...)
+		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(depData, pins).actions()...)
 	}
 	return plan, nil
 }

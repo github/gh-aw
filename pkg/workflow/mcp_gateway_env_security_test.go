@@ -14,7 +14,7 @@ import (
 )
 
 func writeMCPGatewayStepEnvForTest(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string) {
-	writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "")
+	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml, mcpEnvVars, safeOutputsInputEnvVars, gatewayEnvVars, sanitizedGatewayEnvNames(gatewayEnvVars), "", nil)
 }
 
 func appendMCPGatewayCustomAndHTTPEnvFlagsForTest(containerCmd *strings.Builder, workflowData *WorkflowData, gatewayConfig *sandbox.MCPConfig, mcpEnvVars map[string]string, hasGitHub bool, githubTool map[string]any, tools map[string]any, engine CodingAgentEngine) {
@@ -195,7 +195,7 @@ func TestMCPGatewayDockerCommandUsesPinnedImage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{}
-			pins := actionPinServices{repositoryPins: repositoryPins{containers: tt.mappings}}
+			pins := actionPinServices{containers: tt.mappings}
 			config := &sandbox.MCPConfig{Container: tt.image, Version: tt.version}
 			command := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:       NewClaudeEngine(),
@@ -286,7 +286,7 @@ func TestMCPGatewayConfiguredAgentIDPassedViaStepEnv(t *testing.T) {
 	configuredAgentID := `my-agent-id"; touch /tmp/pwned; #`
 
 	var stepEnv strings.Builder
-	writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&stepEnv, nil, nil, nil, nil, configuredAgentID)
+	(*tokenFields)(nil).writeMCPGatewayStepEnvWithCustomGatewayEnvNames(&stepEnv, nil, nil, nil, nil, configuredAgentID, nil)
 
 	assert.Contains(t, stepEnv.String(), `GH_AW_MCP_GATEWAY_CONFIGURED_AGENT_ID: "my-agent-id\"; touch /tmp/pwned; #"`)
 

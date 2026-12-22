@@ -31,7 +31,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 			job, err := newJobBuilderCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			require.Contains(t, job.If, "always()")
 			require.NotContains(t, job.If, "needs.structural_diffs.result")
 			if !tc.enabled {
@@ -69,7 +69,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 			}, string(constants.AgentJobName), nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
-			steps := strings.Join(job.Steps, "")
+			steps := strings.Join(job.stepFragments(), "")
 			usage := extractWorkflowStepByName(t, steps, "Upload usage artifact")
 			assert.Contains(t, usage, "/tmp/gh-aw/usage/aw_session.jsonl")
 			generate := extractWorkflowStepByName(t, steps, "Generate usage activity summary and unified session")
@@ -263,7 +263,7 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 					data.Engine.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
 				}
 				paths := compiler.collectPostAgentOutputs(data, engine, constants.AgentStdioLogPath, nil).artifactPaths
-				steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
+				steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
 				if routed || id == "copilot" {
 					assert.Contains(t, paths, "/tmp/gh-aw/runtime/aw_info.json")
 					assert.Contains(t, steps, "if [ -f /tmp/gh-aw/runtime/aw_info.json ]; then cp /tmp/gh-aw/runtime/aw_info.json /tmp/gh-aw/aw_info.json; fi")
@@ -301,7 +301,7 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						if reusable {
 							artifactName = "${{ needs.activation.outputs.artifact_prefix }}info"
 						}
-						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data), "")
+						steps := strings.Join(compiler.buildConclusionSetupSteps(compiler.engineBinding, data).steps, "")
 						download := extractWorkflowStepByName(t, steps, "Download workflow metadata")
 						assert.Contains(t, download, "if: always() && needs.activation.result != 'skipped'\n")
 						assert.Contains(t, download, "continue-on-error: true")

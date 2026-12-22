@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 )
 
@@ -16,14 +17,14 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 	orgBillingPermission := permissions.NewFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 
 	t.Run("empty list returns false", func(t *testing.T) {
-		result := allCopilotWorkflowsUseOrgBilling([]*WorkflowData{})
+		result := maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance([]*WorkflowData{}))
 		if result {
 			t.Error("Expected false for empty list")
 		}
 	})
 
 	t.Run("nil entries are skipped", func(t *testing.T) {
-		result := allCopilotWorkflowsUseOrgBilling([]*WorkflowData{nil, nil})
+		result := maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance([]*WorkflowData{nil, nil}))
 		if result {
 			t.Error("Expected false when all entries are nil")
 		}
@@ -33,7 +34,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 		data := []*WorkflowData{
 			{DisplayName: "wf1", Permissions: orgBillingPermission},
 		}
-		if !allCopilotWorkflowsUseOrgBilling(data) {
+		if !maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected true when single Copilot workflow has copilot-requests: write")
 		}
 	})
@@ -42,7 +43,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 		data := []*WorkflowData{
 			{DisplayName: "wf1"},
 		}
-		if allCopilotWorkflowsUseOrgBilling(data) {
+		if maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected false when Copilot workflow lacks copilot-requests: write")
 		}
 	})
@@ -52,7 +53,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 			{DisplayName: "wf1", Permissions: orgBillingPermission},
 			{DisplayName: "wf2", Permissions: orgBillingPermission},
 		}
-		if !allCopilotWorkflowsUseOrgBilling(data) {
+		if !maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected true when all Copilot workflows have copilot-requests: write")
 		}
 	})
@@ -62,7 +63,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 			{DisplayName: "wf1", Permissions: orgBillingPermission},
 			{DisplayName: "wf2"},
 		}
-		if allCopilotWorkflowsUseOrgBilling(data) {
+		if maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected false when only some Copilot workflows have copilot-requests: write")
 		}
 	})
@@ -72,7 +73,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 			{DisplayName: "wf1", Permissions: orgBillingPermission},
 			{DisplayName: "wf2", Engine: &EngineConfig{ID: "openai"}},
 		}
-		if !allCopilotWorkflowsUseOrgBilling(data) {
+		if !maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected true when non-Copilot workflows are ignored and all Copilot workflows have org billing")
 		}
 	})
@@ -81,7 +82,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 		data := []*WorkflowData{
 			{DisplayName: "wf1", Engine: &EngineConfig{ID: "openai"}},
 		}
-		if allCopilotWorkflowsUseOrgBilling(data) {
+		if maintenance.AllCopilotWorkflowsUseOrgBilling(summarizeMaintenance(data)) {
 			t.Error("Expected false when no Copilot workflows found")
 		}
 	})

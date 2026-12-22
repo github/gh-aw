@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/maintenance"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -197,7 +199,7 @@ Create issues that expire after 14 days.
 		"side-repo maintenance should include close-expired-entities job when expires is set")
 
 	// The cron expression should be present; extract it and verify it is valid.
-	expectedCron, _ := generateSideRepoMaintenanceCron("corp/infra-tools", 14)
+	expectedCron, _ := maintenance.SideRepoCron("corp/infra-tools", 14)
 	assert.Contains(t, contentStr, expectedCron,
 		"cron expression should match the fuzzy-scheduled value for corp/infra-tools")
 
@@ -324,8 +326,8 @@ safe-outputs:
 	repoA := "company/repo-alpha"
 	repoB := "company/repo-beta"
 
-	cronA, _ := generateSideRepoMaintenanceCron(repoA, 30)
-	cronB, _ := generateSideRepoMaintenanceCron(repoB, 30)
+	cronA, _ := maintenance.SideRepoCron(repoA, 30)
+	cronB, _ := maintenance.SideRepoCron(repoB, 30)
 
 	// Verify the crons are actually different (they should be; if they collide that
 	// would be a surprising FNV-1a collision and the test would rightly flag it).

@@ -30,31 +30,41 @@ func (c *compilerInputs) isActivationJobNeeded() bool {
 	return true
 }
 
-// ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
-// to jobs containing compiler-generated drive-memory steps.
-func (jm *JobManager) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.EffectiveTools().Memory.Drive == nil || len(data.EffectiveTools().Memory.Drive.Drives) == 0 {
-		return
+type storageRequirements struct {
+	drive          PermissionLevel
+	durableRestore bool
+}
+
+func (c *compilation) ensureStoragePermissions(jm *JobManager, data *WorkflowData) error {
+	authored, err := authoredDriveAccess(data)
+	if err != nil {
+		return err
 	}
-	for _, job := range jm.ordered {
-		hasCheckout := false
-		hasCommit := false
-		for _, step := range job.Steps {
-			hasCheckout = hasCheckout || strings.Contains(step, "actions/gh-drives-preview/checkout@")
-			hasCommit = hasCommit || strings.Contains(step, "actions/gh-drives-preview/commit@")
+	for name, job := range jm.ordered {
+		if job.hasSecretMaskingSteps {
+			for _, step := range secretMaskingSteps(data) {
+				authored.check(name, step)
+			}
 		}
-		if !hasCheckout {
-			continue
+		needed := authored[name]
+		if job.storage.drive != "" {
+			declared, _ := job.Permissions.Get(PermissionDrives)
+			perms := job.ensurePermissions()
+			perms.Set(PermissionContents, PermissionRead)
+			perms.Set(PermissionIdToken, PermissionWrite)
+			// Keep the restore-only cap unless the author both uses and authorizes a writer.
+			if needed != PermissionWrite || declared != PermissionWrite {
+				perms.Set(PermissionDrives, job.storage.drive)
+			}
 		}
-		perms := job.ensurePermissions()
-		perms.Set(PermissionContents, PermissionRead)
-		perms.Set(PermissionIdToken, PermissionWrite)
-		if hasCommit {
-			perms.Set(PermissionDrives, PermissionWrite)
-		} else {
-			perms.Set(PermissionDrives, PermissionRead)
+		if job.storage.durableRestore {
+			job.ensurePermissions().Set(PermissionActions, PermissionRead)
+		}
+		if needed != "" {
+			c.warnAuthoredDrivePermissions(job, needed)
 		}
 	}
+	return nil
 }
 
 // referencesCustomJobOutputs checks if a condition string references custom jobs.
@@ -420,10 +430,11 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 		return err
 	}
 
-	jobs.ensureOTLPOIDCJobPermissions(data)
+	jobs.ensureOTLPOIDCJobPermissions()
 	c.ensureConnectorOIDCJobPermissions(jobs, data)
-	jobs.ensureDriveMemoryJobPermissions(data)
-	jobs.ensureDurableArtifactJobPermissions(data)
+	if err := c.ensureStoragePermissions(jobs, data); err != nil {
+		return err
+	}
 	if err := c.validateConnectorAzureBrokerRunners(jobs, data); err != nil {
 		return err
 	}
@@ -442,51 +453,18 @@ func (c *compilation) finalizeBuiltJobs(jobs *JobManager, data *WorkflowData) er
 	return nil
 }
 
-func (jm *JobManager) ensureDurableArtifactJobPermissions(data *WorkflowData) {
-	if data.Engine == nil || data.Engine.Durable == nil {
-		return
-	}
+// Job-level permissions replace workflow grants, so apply setup requirements after overrides.
+func (jm *JobManager) ensureOTLPOIDCJobPermissions() {
 	for _, job := range jm.ordered {
-		for _, step := range job.Steps {
-			if strings.Contains(step, "id: durable_checkpoint") {
-				job.ensurePermissions().Set(PermissionActions, PermissionRead)
-				break
-			}
-		}
-	}
-}
-
-// ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains an
-// OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
-// block omits id-token: write, even if the workflow-level block grants it.
-func (jm *JobManager) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
-	if !hasOTLPGitHubOIDCAuth(data) {
-		return
-	}
-	for _, job := range jm.ordered {
-		if !jobStepsMintOTLPOIDCToken(job) {
+		if !job.setup.telemetryOIDC {
 			continue
 		}
 		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
 		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
-		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
+		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP identity", job.Name)
 	}
-}
-
-// jobStepsMintOTLPOIDCToken reports whether a job contains an OTLP identity step.
-func jobStepsMintOTLPOIDCToken(job *Job) bool {
-	if job == nil {
-		return false
-	}
-	for _, step := range job.Steps {
-		if strings.Contains(step, "id: "+otlpOIDCMintStepID+"\n") ||
-			strings.Contains(step, "id: "+otlpWIFExchangeStepID+"\n") {
-			return true
-		}
-	}
-	return false
 }
 
 type activationResult struct {
@@ -848,7 +826,7 @@ func (c *compilerInputs) shouldAddCheckoutStep(data *WorkflowData) bool {
 	}
 
 	// If custom steps already contain checkout, don't add another one
-	if data.Steps != "" && ContainsCheckout(data.Steps) {
+	if ContainsCheckout(data.Steps) {
 		workflowLog.Print("Skipping checkout step: custom steps already contain checkout")
 		return false
 	}

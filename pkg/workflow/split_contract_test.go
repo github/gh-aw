@@ -20,7 +20,7 @@ func TestSplitGolden(t *testing.T) {
 	}
 	doc.inventory.secrets = []string{"BOT_TOKEN"}
 	require.NoError(t, doc.assembleSplit("name: Doctor\nrun-name: Check health\nconcurrency: doctor\npermissions: {}\non:\n  push: {branches: [main]}\n"))
-	require.True(t, strings.HasPrefix(doc.content, "on:\n    workflow_call:\n"))
+	require.True(t, strings.HasPrefix(doc.content, "on:\n  workflow_call:\n"))
 	header, err := (&LockMetadata{SchemaVersion: LockSchemaV4, SplitMetadata: doc.header.split}).ToJSON()
 	require.NoError(t, err)
 	callee := []byte("# gh-aw-metadata: " + header + "\n" + doc.content)
@@ -91,7 +91,7 @@ func TestSplitSemanticComparison(t *testing.T) {
 	compare("- main", `- "main" # maintainer note`, "compatible")
 	compare("# text", "# changed", "trigger_compilation_changed")
 	compare("github.ref", "github.sha", "trigger_compilation_changed")
-	compare("- main", "- next\n            - main", "trigger_compilation_changed")
+	compare("- main", "- next\n      - main", "trigger_compilation_changed")
 	compare(`"split_signature"`, `"not_signature"`, "invalid_split_metadata")
 	compare(`"schema_version":"v4"`, `"schema_version":"v3"`, "invalid_split_metadata")
 	compare(`"split_events"`, `"missing_events"`, "invalid_split_metadata")
