@@ -105,23 +105,54 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
-func TestGeminiDetectorUsesLaunchEnvironment(t *testing.T) {
+type replacementDetector struct{ *CopilotEngine }
+
+func (e *replacementDetector) GetExecutionSteps(*EngineRun, string) []GitHubActionStep {
+	return []GitHubActionStep{{"        id: agentic_execution", "        env:", "          ADAPTER: replacement"}}
+}
+
+func TestBuiltinDetectorUsesRegisteredReplacement(t *testing.T) {
 	c := NewCompiler()
-	engine := NewGeminiEngine()
+	require.NoError(t, c.engineRegistry.Register(&replacementDetector{NewCopilotEngine()}))
 	data := &WorkflowData{
-		Engine: &EngineConfig{ID: "gemini", Env: map[string]string{
-			"LANG": "first\n# id: agentic_execution\nlast",
-		}},
+		Engine:      &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	run := c.newDetectionEngineRun(data, engine, c.pinServices())
-	steps := engine.GetExecutionSteps(run, "detection.log")
-	require.Len(t, steps, 2)
-	launch := steps[1]
-	start := slices.Index(launch, "        env:")
-	require.GreaterOrEqual(t, start, 0)
 	detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
-	require.Contains(t, detector, strings.Join(launch[start:], "\n")+"\n")
+	require.Contains(t, detector, "          ADAPTER: replacement\n")
+	require.Contains(t, detector, "GH_AW_DETECTION_INPUT_DIR:")
+}
+
+func TestBuiltinDetectorUsesLaunchEnvironment(t *testing.T) {
+	for _, main := range bundledDetectionEngineIDs {
+		for _, id := range bundledDetectionEngineIDs {
+			if id != main && !slices.Contains(declarableDetectionEngineIDs, id) {
+				continue
+			}
+			t.Run(main+"/"+id, func(t *testing.T) {
+				c := NewCompiler()
+				engine := builtinEngine(id)
+				require.Implements(t, (*builtinDetectorEnv)(nil), engine)
+				config := &EngineConfig{ID: id, Env: map[string]string{
+					"LANG": "first\n# id: agentic_execution\nlast",
+				}}
+				detection := &ThreatDetectionConfig{}
+				data := &WorkflowData{Engine: config, SafeOutputs: &SafeOutputsConfig{ThreatDetection: detection}}
+				if main != id {
+					data.Engine = &EngineConfig{ID: main, Env: map[string]string{"LANG": "main-only"}}
+					detection.EngineConfig = config
+				}
+				run := c.newDetectionEngineRun(data, engine, c.pinServices())
+				steps := engine.GetExecutionSteps(run, "detection.log")
+				launch := steps[len(steps)-1]
+				start := slices.Index(launch, "        env:")
+				require.GreaterOrEqual(t, start, 0)
+				detector := strings.Join(withTestJobs(c).buildExternalDetectorExecutionStep(data), "")
+				require.Contains(t, detector, strings.Join(launch[start:], "\n")+"\n")
+				require.NotContains(t, detector, "main-only")
+			})
+		}
+	}
 }
 
 func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {

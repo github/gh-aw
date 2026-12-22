@@ -52,7 +52,8 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
 		return err
 	}
-	if err := validateEnclaveDiagnosticsWithCache(workflowData, cache); err != nil {
+	sidecar := hasAWFRouterSidecarWithCache(workflowData, cache)
+	if err := validateEnclaveDiagnosticsForSidecar(engineSettings(workflowData), sidecar); err != nil {
 		return err
 	}
 	if err := validateDefaultDockerEnclaveImagePinsWithCache(workflowData, cache); err != nil {
@@ -117,7 +118,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *actioncac
 	}
 
 	// Validate the digest-pinned AWF infrastructure image manifest if configured.
-	if err := validateSandboxAgentImagesWithCache(workflowData, cache); err != nil {
+	if err := validateSandboxAgentImagesForSidecarWithCache(workflowData, sidecar, cache); err != nil {
 		return err
 	}
 

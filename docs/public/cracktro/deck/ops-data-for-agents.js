@@ -20,7 +20,7 @@ window.CracktroDeck.slide({
       TRACK = 620,
       AFTER = 2650;
     const px = v => `${Math.round((TRACK * v) / MAX)}px`;
-    const fmt = v => v.toLocaleString("en-US");
+    const fmt = v => window.CracktroMeasurements.format({ value: v });
     const rows = ROWS.map(([w, r, v], i) =>
       h(
         "div",

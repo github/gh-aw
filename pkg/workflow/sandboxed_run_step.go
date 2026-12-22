@@ -565,7 +565,8 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 	}
 
 	// Mounts are passed as --mount flags by the shell (see sandboxedRunStepShell).
-	imageTag, images := resolveAWFContainerImages(workflowData, firewallConfig, cache)
+	run := engineSettings(workflowData)
+	imageTag, images := resolveAWFContainerImages(run, firewallConfig, hasAWFRouterSidecarWithCache(run, cache), cache)
 	container := &AWFContainerConfig{
 		ImageTag:    imageTag,
 		Images:      images,

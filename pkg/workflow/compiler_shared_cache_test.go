@@ -129,6 +129,58 @@ func TestCompilerSharedActionCache(t *testing.T) {
 	}
 }
 
+func TestGeneratedActionVersions(t *testing.T) {
+	actions := []string{"actions/checkout", "actions/cache/restore", "actions/cache/save", "actions/upload-artifact", "actions/download-artifact", "actions/github-script", "actions/setup-node"}
+	cachedSHA, olderSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	bundled := func(repo string) string { return latestActionVersionForRepo(t, repo) }
+	for _, tt := range []struct {
+		name    string
+		version func(repo string) string
+	}{
+		{"newest cached version", func(string) string { return "v999.0.0" }},
+		{"bundled version with a cached commit", bundled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			c := NewCompiler()
+			cache := c.GetSharedActionCache()
+			for _, repo := range actions {
+				cache.Set(repo, "v1.0.0", olderSHA)
+				cache.Set(repo, tt.version(repo), cachedSHA)
+			}
+			data, err := c.ParseWorkflowString(`---
+on: workflow_dispatch
+tools:
+  repo-memory: true
+  cache-memory: true
+safe-outputs:
+  create-pull-request:
+---
+# Test generated actions
+Update the report.
+`, "report.md")
+			require.NoError(t, err)
+			output, err := c.CompileToYAML(data, "report.md")
+			require.NoError(t, err)
+
+			for _, repo := range actions {
+				prefix := "uses: " + repo + "@"
+				require.Contains(t, output, prefix)
+				var step string
+				for line := range strings.Lines(output) {
+					line = strings.TrimSpace(line)
+					if strings.HasPrefix(line, "- name:") {
+						step = line
+					}
+					if _, ref, found := strings.Cut(line, prefix); found {
+						require.Equal(t, cachedSHA+" # "+tt.version(repo), ref, step)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestCompilerSharedCacheAcrossWorkflows(t *testing.T) {
 	// Create a temporary directory for test
 	tmpDir := testutil.TempDir(t, "test-*")
@@ -368,7 +420,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 	t.Run("sub-agent-only auto routing activates router sidecar with cache-only pins", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "cache-only-subagent-routing")
 		wfPath := filepath.Join(tmpDir, "subagent.md")
-		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  model: gpt-5.2\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nDelegate review.\n\n## agent: `reviewer`\n---\nmodel: auto\ndescription: Reviews diffs\n---\nReview the changes.\n"
+		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  model: gpt-5.2\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nDelegate review.\n\n## agent: `reviewer`\n---\nname: diff-review\nmodel: auto\ndescription: Reviews diffs\n---\nReview the changes.\n"
 		require.NoError(t, os.WriteFile(wfPath, []byte(content), 0o600))
 
 		compiler := NewCompiler()
@@ -390,5 +442,15 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 		images := configs[0]["container"].(map[string]any)["images"].(map[string]any)
 		require.Contains(t, images[awfImageRoleRouter], defaultAWFImageForRole(awfImageRoleRouter, syntheticTag)+"@sha256:")
 		require.Contains(t, yamlOut, `GH_AW_ROUTING_SUBAGENTS_AUTO: "reviewer"`)
+		require.Contains(t, yamlOut, `\"name\":\"diff-review\"`)
+
+		fresh := NewCompiler()
+		fresh.gitRoot = testutil.TempDir(t, "fresh-subagent-routing")
+		fresh.skipValidation = true
+		plain, err := fresh.CompileToYAML(data, wfPath)
+		require.NoError(t, err)
+		require.NotContains(t, plain, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+		require.Contains(t, plain, `\"name\":\"reviewer\"`)
+		require.NotContains(t, plain, defaultAWFImageForRole(awfImageRoleRouter, syntheticTag))
 	})
 }

@@ -183,8 +183,9 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 				WaitForProcessingTimeout: 160,
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
 					GitHubApp: &GitHubAppConfig{
-						AppID:      "${{ vars.APP_ID }}",
-						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+						AppID:        "${{ vars.APP_ID }}",
+						PrivateKey:   "${{ secrets.APP_PRIVATE_KEY }}",
+						Repositories: []string{"safe-outputs-app-token-owner"},
 					},
 				},
 			},
@@ -201,6 +202,9 @@ func TestBuildUploadCodeCoverageJobMintsGitHubAppToken(t *testing.T) {
 		stepsStr.WriteString(step)
 	}
 	out := stepsStr.String()
+	if !strings.Contains(out, "repositories: safe-outputs-app-token-owner\n") {
+		t.Error("coverage step identity must not rename the configured repository")
+	}
 	if !strings.Contains(out, "id: upload-code-coverage-app-token") {
 		t.Error("Expected upload-code-coverage app token mint step ID")
 	}

@@ -56,8 +56,14 @@ func (origins *appTokenOrigins) record(jobName string, app *GitHubAppConfig, ste
 }
 
 func (c *compilation) buildGitHubAppTokenMintStepForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string, stepName string, stepID string, conditions ...string) []string {
-	steps := c.buildGitHubAppTokenMintStepWithMeta(app, permissions, fallbackRepoExpr, ownerSourceRepository, stepName, stepID, conditions...)
-	c.compileState.wildcardAppTokenSteps.record(jobName, app, stepID)
+	return c.buildAppTokenMintForJob(jobName, app, permissions, appTokenMintOptions{
+		name: stepName, id: stepID, fallbackRepoExpr: fallbackRepoExpr, ownerSourceRepository: ownerSourceRepository, conditions: conditions,
+	})
+}
+
+func (c *compilation) buildAppTokenMintForJob(jobName string, app *GitHubAppConfig, permissions *Permissions, opts appTokenMintOptions) []string {
+	steps := c.renderAppTokenMint(app, permissions, opts)
+	c.compileState.wildcardAppTokenSteps.record(jobName, app, opts.id)
 	return steps
 }
 

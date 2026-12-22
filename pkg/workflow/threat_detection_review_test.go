@@ -53,8 +53,13 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		if telemetry {
 			data.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
-		job, err := newJobBuilderCompiler().buildDetectionJob(data, activationResult{hasActivation: true})
+		compiler := newJobBuilderCompiler()
+		job, err := compiler.buildDetectionJob(data, activationResult{hasActivation: true})
 		require.NoError(t, err)
+		require.Equal(t, telemetry, job.setup.telemetryOIDC)
+		require.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
+		require.NoError(t, compiler.jobManager.AddJob(job))
+		compiler.jobManager.ensureOTLPOIDCJobPermissions()
 		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
 		require.NotContains(t, strings.Join(job.Steps, ""), "Install Gemini CLI")

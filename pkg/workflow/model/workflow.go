@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
@@ -218,14 +219,13 @@ type Workflow struct {
 	Skills         skills.Config
 	Plugins        plugins.Config
 
-	Jobs                         map[string]any     // custom job configurations with dependencies
-	Cache                        string             // cache configuration
-	NeedsTextOutput              bool               // whether the workflow uses ${{ needs.task.outputs.text }}
-	SafeOutputs                  *SafeOutputsConfig // output configuration for automatic output routes
-	ThreatDetectionSuppressions  []ThreatDetectionSuppression
-	ConcurrencyJobDiscriminator  string              // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
-	ServicePortExpressions       string              // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
-	KnownActionCredentialEnvVars map[string]struct{} // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
+	Jobs                        map[string]any     // custom job configurations with dependencies
+	Cache                       string             // cache configuration
+	NeedsTextOutput             bool               // whether the workflow uses ${{ needs.task.outputs.text }}
+	SafeOutputs                 *SafeOutputsConfig // output configuration for automatic output routes
+	ThreatDetectionSuppressions []ThreatDetectionSuppression
+	ConcurrencyJobDiscriminator string // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
+	ServicePortExpressions      string // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
 }
 
 func (d *Workflow) SelectedEngine() *EngineDefinition {
@@ -233,6 +233,73 @@ func (d *Workflow) SelectedEngine() *EngineDefinition {
 		return nil
 	}
 	return d.EngineDefinitions.ByID[d.Engine.ID]
+}
+
+// BeforeAgentSteps returns merged, read-only steps in execution order.
+func (d *Workflow) BeforeAgentSteps() ([]aw.ExecutionStep, error) {
+	return d.agentJobSteps(false)
+}
+
+// AgentJobSteps includes post-steps, which run after credential cleanup.
+func (d *Workflow) AgentJobSteps() ([]aw.ExecutionStep, error) {
+	return d.agentJobSteps(true)
+}
+
+func (d *Workflow) agentJobSteps(includePost bool) ([]aw.ExecutionStep, error) {
+	var steps []aw.ExecutionStep
+	if raw, exists := d.Jobs["agent"]; exists {
+		job, ok := raw.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("jobs.agent must be a mapping, got %T", raw)
+		}
+		for _, key := range []string{"setup-steps", "pre-steps"} {
+			if list, exists := job[key]; exists {
+				if err := appendExecutionSteps(&steps, "jobs.agent."+key, key, list); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	for _, section := range []struct{ key, text string }{
+		{"pre-steps", d.PreSteps}, {"steps", d.Steps}, {"pre-agent-steps", d.PreAgentSteps},
+		{"post-steps", d.PostSteps},
+	} {
+		if section.text == "" || (section.key == "post-steps" && !includePost) {
+			continue
+		}
+		var list any
+		if err := yaml.Unmarshal([]byte(section.text), &list); err != nil {
+			return nil, fmt.Errorf("reading %s: %w", section.key, err)
+		}
+		if wrapped, ok := list.(map[string]any); ok {
+			list = wrapped[section.key]
+		}
+		if err := appendExecutionSteps(&steps, section.key, section.key, list); err != nil {
+			return nil, err
+		}
+	}
+	return steps, nil
+}
+
+func appendExecutionSteps(steps *[]aw.ExecutionStep, path, section string, raw any) error {
+	list, ok := raw.([]any)
+	if !ok {
+		return fmt.Errorf("%s must be a step list, got %T", path, raw)
+	}
+	for i, item := range list {
+		stepPath := fmt.Sprintf("%s[%d]", path, i)
+		fields, ok := item.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s must be a step mapping, got %T", stepPath, item)
+		}
+		*steps = append(*steps, aw.ExecutionStep{Path: stepPath, Section: section, Fields: fields, Post: section == "post-steps"})
+		if group, exists := fields["parallel"]; exists {
+			if err := appendExecutionSteps(steps, stepPath+".parallel", section, group); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // AuthoredFrontmatter is read-only. Without a source document, prefer the

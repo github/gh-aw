@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 )
 
@@ -24,11 +23,11 @@ func enclaveDiagnosticsEnabled(input engineInput) bool {
 }
 
 func validateEnclaveDiagnostics(data *WorkflowData) error {
-	return validateEnclaveDiagnosticsWithCache(data, nil)
+	run := engineSettings(data)
+	return validateEnclaveDiagnosticsForSidecar(run, hasAWFRouterSidecar(run))
 }
 
-func validateEnclaveDiagnosticsWithCache(input engineInput, cache *actioncache.ActionCache) error {
-	data := engineSettings(input)
+func validateEnclaveDiagnosticsForSidecar(data *EngineRun, sidecar bool) error {
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil
 	}
@@ -52,7 +51,7 @@ func validateEnclaveDiagnosticsWithCache(input engineInput, cache *actioncache.A
 	}
 	// Closed manifests need enclave executor roles, which AWF's public-debug
 	// policy rejects. Model routing also synthesizes a closed manifest.
-	if len(agent.Images) > 0 || hasAWFRouterSidecarWithCache(data, cache) {
+	if len(agent.Images) > 0 || sidecar {
 		return reject("explicit or model-routing image manifests are ineligible")
 	}
 	for _, enclave := range data.Enclaves().Entries {

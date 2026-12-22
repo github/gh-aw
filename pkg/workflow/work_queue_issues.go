@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"strings"
-
 	cond "github.com/github/gh-aw/pkg/workflow/conditions"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	tokenperms "github.com/github/gh-aw/pkg/workflow/permissions"
@@ -24,14 +22,14 @@ func (c *compilation) workQueueProjectorTokenSteps(data *WorkflowData, job strin
 	app := *data.SafeOutputs.GitHubApp
 	app.Owner = "${{ github.repository_owner }}"
 	app.Repositories = nil
-	steps := c.buildGitHubAppTokenMintStepForJob(
-		job, &app, workQueueProjectorPermissions(), "",
-		"", "Generate Work queue projector token", "work-queue-projector-token",
-	)
-	steps = append(steps[:2], append([]string{"        continue-on-error: true\n"}, steps[2:]...)...)
-	if job == "conclusion" {
-		steps = injectStepCondition([]string{strings.Join(steps, "")}, BuildFunctionCall("always"))
+	opts := appTokenMintOptions{
+		name: "Generate Work queue projector token", id: "work-queue-projector-token",
+		optionalMint: true,
 	}
+	if job == "conclusion" {
+		opts.conditions = []string{RenderCondition(BuildFunctionCall("always"))}
+	}
+	steps := c.buildAppTokenMintForJob(job, &app, workQueueProjectorPermissions(), opts)
 	steps = append(steps,
 		"      - name: Warn if Work queue projector token failed\n",
 		"        if: always() && steps.work-queue-projector-token.outcome == 'failure'\n",

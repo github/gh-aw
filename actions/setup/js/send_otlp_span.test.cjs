@@ -936,22 +936,79 @@ describe("sendOTLPSpan", () => {
 
   it("uses curl when a proxy is configured", async () => {
     process.env.HTTPS_PROXY = "http://proxy.internal:3128";
-    spawnSyncSpy.mockReturnValue({ error: undefined, status: 0, stdout: "200", stderr: "" });
+    /** @type {{ file: string, contents: string } | undefined} */
+    let headerFile;
+    spawnSyncSpy.mockImplementation((_command, args) => {
+      const file = args[args.indexOf("--header") + 1].slice(1);
+      headerFile = { file, contents: fs.readFileSync(file, "utf8") };
+      return { error: undefined, status: 0, stdout: "200", stderr: "" };
+    });
 
-    await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] });
+    await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token" });
 
     expect(fetch).not.toHaveBeenCalled();
     expect(spawnSyncSpy).toHaveBeenCalledOnce();
     const [command, args, options] = spawnSyncSpy.mock.calls[0];
     expect(command).toBe("curl");
     expect(args).toContain("https://traces.example.com/v1/traces");
+    expect(args.join(" ")).not.toContain("secret-token");
+    expect(headerFile?.contents).toContain("Authorization: Bearer secret-token\n");
+    expect(fs.existsSync(headerFile?.file ?? "")).toBe(false);
     expect(options.input).toBe(JSON.stringify({ resourceSpans: [] }));
+  });
+
+  it.each(["%0A", "%0D", "%0D%0A"])("rejects a header value with an encoded line break (%s) before creating a header file or spawning curl", async encoded => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    const mkdtempSpy = vi.spyOn(fs, "mkdtempSync");
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
+    vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+
+    await expect(sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: `Authorization=Bearer secret${encoded}X-Injected: evil`, maxRetries: 0 })).resolves.toBe(false);
+
+    expect(spawnSyncSpy).not.toHaveBeenCalled();
+    expect(mkdtempSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("secret");
+  });
+
+  it("does not spawn curl when the private header directory cannot be created", async () => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    vi.spyOn(fs, "mkdtempSync").mockImplementation(() => {
+      throw new Error("EACCES");
+    });
+    vi.spyOn(global.core, "warning").mockImplementation(() => {});
+    vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+
+    await expect(sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token", maxRetries: 0 })).resolves.toBe(false);
+    expect(spawnSyncSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps the export result when the header directory cannot be removed", async () => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    /** @type {string} */
+    let headerFile = "";
+    spawnSyncSpy.mockImplementation((_command, args) => {
+      headerFile = args[args.indexOf("--header") + 1].slice(1);
+      return { error: undefined, status: 0, stdout: "200", stderr: "" };
+    });
+    const rmSpy = vi.spyOn(fs, "rmSync").mockImplementationOnce(() => {
+      throw new Error("EBUSY");
+    });
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
+    try {
+      await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token", maxRetries: 0 });
+      expect(spawnSyncSpy).toHaveBeenCalledOnce();
+      expect(warnSpy.mock.calls.flat().join("\n")).toContain("failed to remove OTLP header directory");
+      expect(warnSpy.mock.calls.flat().join("\n")).not.toContain("secret-token");
+    } finally {
+      rmSpy.mockRestore();
+      if (headerFile) fs.rmSync(path.dirname(headerFile), { recursive: true, force: true });
+    }
   });
 
   it("warns (does not throw) when server returns non-2xx status on all retries", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 400, statusText: "Bad Request" });
     vi.stubGlobal("fetch", mockFetch);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
 
     // Should not throw
@@ -983,7 +1040,7 @@ describe("sendOTLPSpan", () => {
   it.each([401, 403])("does not retry permanent HTTP %i authorization failures", async status => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: false, status, statusText: status === 401 ? "Unauthorized" : "Forbidden" });
     vi.stubGlobal("fetch", mockFetch);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
 
     await expect(sendOTLPSpan("https://collector.example.com", { resourceSpans: [] }, { baseDelayMs: 1 })).resolves.toBe(false);
@@ -1002,7 +1059,7 @@ describe("sendOTLPSpan", () => {
   it.each([401, 403])("does not retry proxy transport HTTP %i authorization failures", async status => {
     process.env.HTTPS_PROXY = "http://proxy.internal:3128";
     spawnSyncSpy.mockReturnValue({ error: undefined, status: 0, stdout: String(status), stderr: "" });
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
 
     await expect(sendOTLPSpan("https://collector.example.com", {}, { baseDelayMs: 1, skipJSONL: true })).resolves.toBe(false);
@@ -1028,14 +1085,16 @@ describe("sendOTLPSpan", () => {
     appendSpy.mockRestore();
   });
 
-  it("sanitizes OTLP export failure reasons before persisting them", async () => {
+  it("sanitizes OTLP export failure reasons before logging and persisting them", async () => {
     const mockFetch = vi.fn().mockRejectedValue(new Error("Failed to parse URL from https://user:secret@collector.example.com/v1/traces?token=abc"));
     vi.stubGlobal("fetch", mockFetch);
     const appendSpy = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
 
     await expect(sendOTLPSpan("https://user:secret@collector.example.com:4318?token=abc", {}, { maxRetries: 0, skipJSONL: true })).resolves.toBe(false);
 
     expect(appendSpy).toHaveBeenCalledWith("/tmp/gh-aw/otlp-export-errors.jsonl", `${JSON.stringify({ host: "collector.example.com:4318", reason: "Failed to parse URL from [REDACTED]" })}\n`);
+    expect(warnSpy).toHaveBeenCalledWith("OTLP export error after 1 attempts: Failed to parse URL from [REDACTED]");
 
     appendSpy.mockRestore();
   });
@@ -1043,7 +1102,7 @@ describe("sendOTLPSpan", () => {
   it("retries on failure and succeeds on second attempt", async () => {
     const mockFetch = vi.fn().mockResolvedValueOnce({ ok: false, status: 503, statusText: "Service Unavailable" }).mockResolvedValueOnce({ ok: true, status: 200, statusText: "OK" });
     vi.stubGlobal("fetch", mockFetch);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
 
     await sendOTLPSpan("https://traces.example.com", {}, { maxRetries: 2, baseDelayMs: 1 });
 
@@ -1057,7 +1116,7 @@ describe("sendOTLPSpan", () => {
   it("warns (does not throw) when fetch rejects on all retries", async () => {
     const mockFetch = vi.fn().mockRejectedValue(new Error("network error"));
     vi.stubGlobal("fetch", mockFetch);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     const writeSpy = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
 
     await expect(sendOTLPSpan("https://traces.example.com", {}, { maxRetries: 1, baseDelayMs: 1 })).resolves.toBe(false);
@@ -1244,7 +1303,7 @@ describe("sendOTLPSpan JSONL mirror", () => {
 
   it("mirrors the payload to otel.jsonl even when fetch fails all retries", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: "Unavailable" }));
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(global.core, "warning").mockImplementation(() => {});
 
     const payload = { resourceSpans: [{ note: "retry-test" }] };
     await sendOTLPSpan("https://traces.example.com", payload, { maxRetries: 1, baseDelayMs: 1 });
@@ -8530,7 +8589,7 @@ describe("sendOTLPToAllEndpoints", () => {
     const mockFetch = vi.fn().mockRejectedValue(redirectError);
     vi.stubGlobal("fetch", mockFetch);
     process.env.OTEL_EXPORTER_OTLP_HEADERS = "Authorization=Bearer%20test-token";
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(global.core, "warning").mockImplementation(() => {});
 
     await expect(sendOTLPSpan("https://collector.example", { resourceSpans: [] }, { skipJSONL: true })).resolves.toBe(false);
 

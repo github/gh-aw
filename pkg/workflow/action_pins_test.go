@@ -1752,6 +1752,33 @@ func TestGetActionPinPrefersLatestEmbeddedOverStaleCache(t *testing.T) {
 			want: "actions/cache/restore@1111111111111111111111111111111111111111 # v999.0.0",
 		},
 		{
+			name: "keeps newer cached version on the bundled commit",
+			cacheEntry: actioncache.ActionCacheEntry{
+				Repo:    "actions/cache/restore",
+				Version: "v999.0.0",
+				SHA:     latestCacheRestorePin.SHA,
+			},
+			want: "actions/cache/restore@" + latestCacheRestorePin.SHA + " # v999.0.0",
+		},
+		{
+			name: "falls back when the bundled version has a malformed commit",
+			cacheEntry: actioncache.ActionCacheEntry{
+				Repo:    "actions/cache/restore",
+				Version: latestCacheRestorePin.Version,
+				SHA:     "not-a-sha",
+			},
+			want: getActionPin("actions/cache/restore"),
+		},
+		{
+			name: "falls back when a newer version has a malformed commit",
+			cacheEntry: actioncache.ActionCacheEntry{
+				Repo:    "actions/cache/restore",
+				Version: "v999.0.0",
+				SHA:     "not-a-sha",
+			},
+			want: getActionPin("actions/cache/restore"),
+		},
+		{
 			name: "falls back when cached version is unparseable",
 			cacheEntry: actioncache.ActionCacheEntry{
 				Repo:    "actions/cache/restore",

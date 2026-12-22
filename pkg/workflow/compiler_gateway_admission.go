@@ -25,8 +25,9 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 		return errors.New("setup action reference is required for gateway workflow admission")
 	}
 	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
-	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateBoundSetupStep(engines, gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateBoundSetupStep(engines, checkout, gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
 		"        id: verify-gateway-admission\n",
@@ -65,6 +66,7 @@ func (c *compilation) addGatewayAdmissionJob(engines engineBinding, jobs *JobMan
 		Permissions:    permissions,
 		TimeoutMinutes: 5,
 		Steps:          steps,
+		setup:          setup.requirements,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",

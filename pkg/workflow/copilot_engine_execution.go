@@ -198,10 +198,26 @@ func copilotSDKRuntimeID(workflowData *EngineRun) string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing GitHub Copilot CLI
 func (e *CopilotEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
-	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+	return e.prepareExecution(workflowData, logFile, actionPinServices{}).steps(nil)
 }
 
-func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) prepareExecution(workflowData *EngineRun, logFile string, pins actionPinServices) engineExecution {
+	command, env, toolArgs := e.prepareCopilotExecution(workflowData, logFile, pins)
+	comment := generateCopilotToolArgumentsComment(toolArgs, "        ")
+	return engineExecution{
+		header:  executionHeader(workflowData, copilotExecutionStepName, comment),
+		command: command,
+		env:     env,
+	}
+}
+
+func (e *CopilotEngine) executionBindings(data *EngineRun, pins actionPinServices) map[string]string {
+	// SDK server arguments are produced together with the command.
+	_, env, _ := e.prepareCopilotExecution(data, constants.ThreatDetectionLogPath, pins)
+	return env
+}
+
+func (e *CopilotEngine) prepareCopilotExecution(workflowData *EngineRun, logFile string, pins actionPinServices) (string, map[string]string, []string) {
 	copilotExecLog.Printf("Generating execution steps for Copilot: workflow=%s, firewall=%v", workflowData.Name(), runFirewallEnabled(workflowData))
 
 	sandboxEnabled := runFirewallEnabled(workflowData)
@@ -235,7 +251,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *EngineRun, logFile strin
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env, copilotToolArgs)}
+	return command, filteredExecutionEnv(workflowData, env, e.GetRequiredSecretNames(workflowData)), copilotToolArgs
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
@@ -736,28 +752,6 @@ func (e *CopilotEngine) addCopilotSDKStepEnv(env map[string]string, workflowData
 	if currentPythonPath, exists := env["PYTHONPATH"]; copilotSDKRuntimeID(workflowData) == "python" && (!exists || currentPythonPath == "") {
 		env["PYTHONPATH"] = copilotSDKPythonPathExpression
 	}
-}
-
-func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *EngineRun, command string, env map[string]string, toolArgs []string) GitHubActionStep {
-	// Generate the step for Copilot CLI execution
-	stepLines := []string{"      - name: " + copilotExecutionStepName, "        id: agentic_execution"}
-	// Add tool arguments comment before the run section
-	toolArgsComment := generateCopilotToolArgumentsComment(toolArgs, "        ")
-	if toolArgsComment != "" {
-		for line := range strings.SplitSeq(strings.TrimSuffix(toolArgsComment, "\n"), "\n") {
-			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))
-		}
-	}
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
-	// Filter environment variables to only include allowed secrets
-	// This is a security measure to prevent exposing unnecessary secrets to the AWF container
-	allowedSecrets := e.GetRequiredSecretNames(workflowData)
-	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
-	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
-	// fallback expression that is always allowed when cli-proxy is enabled)
-	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
-	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, command, filteredEnv))
 }
 
 // copilotSupportsNoAskUser returns true when the effective Copilot CLI version supports the

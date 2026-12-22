@@ -54,17 +54,12 @@ func (c *compilerInputs) generateUnifiedArtifactUpload(order *StepOrderTracker, 
 }
 
 func (c *compilation) generateTrackedSecretRedactionStep(order *StepOrderTracker, yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedPlan *DurableExecutionPlan) {
-	var step strings.Builder
-	c.generateSecretRedactionStep(order, &step, yamlContent, data, stagedPlan)
-	yaml.WriteString(strings.Replace(step.String(),
-		"      - name: Redact secrets in logs\n",
-		"      - name: Redact secrets in logs\n        id: redact_secrets\n",
-		1))
-	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", data, c.getActionPin)
+	c.generateSecretRedactionStep(order, yaml, yamlContent, data, stagedPlan)
+	generateRecoveryEnvelopeValidationStep(yaml, "validate_recovery_envelopes", "staging uploads", data, c.getActionPin)
 }
 
-func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
-	yaml.WriteString("      - name: Validate recovery envelopes before upload\n")
+func generateRecoveryEnvelopeValidationStep(yaml *strings.Builder, id, target string, data *WorkflowData, pinAction func(string) string, additionalRoots ...string) {
+	yaml.WriteString("      - name: Validate recovery envelopes for " + target + "\n")
 	yaml.WriteString("        id: " + id + "\n")
 	yaml.WriteString("        if: always() && " + secretMaskingSuccessCondition(data) + "\n")
 	yaml.WriteString("        uses: " + pinAction("actions/github-script") + "\n")

@@ -26,12 +26,26 @@ func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, 
 }
 
 func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	return runtimeInstallation(requirements, data, pins, "").actions()
+}
+
+func runtimeInstallation(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices, gate string) installation {
 	runtimeStepGeneratorLog.Printf("Generating runtime setup steps: requirement_count=%d", len(requirements))
 	runtimeSetupLog.Printf("Generating runtime setup steps for %d requirements", len(requirements))
-	var steps []GitHubActionStep
+	var steps installation
 
 	for _, req := range requirements {
-		steps = append(steps, generateSetupStepWithPins(&req, data, pins))
+		// Preserve key order: a new gate follows the name, an existing
+		// runtime condition keeps its position after uses.
+		earlyGate := gate != "" && req.IfCondition == ""
+		if gate != "" {
+			req.IfCondition = combineInstallCondition(gate, req.IfCondition)
+		}
+		step := installStep{lines: generateSetupStepWithPins(&req, data, pins, earlyGate), condition: req.IfCondition}
+		if req.Runtime.ID == "node" {
+			step.kind = installNode
+		}
+		steps = append(steps, step)
 
 		// Add environment variable capture steps after setup actions for AWF chroot mode.
 		// Most env vars are inherited via AWF_HOST_PATH, but some runtimes need explicit capture.
@@ -42,7 +56,7 @@ func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *
 			// for /proc/self/exe resolution. actions/setup-go does NOT export GOROOT to the
 			// environment, so we must capture it explicitly.
 			runtimeStepGeneratorLog.Print("Adding GOROOT capture step for chroot mode compatibility")
-			steps = append(steps, generateGoRootCaptureStep())
+			steps = steps.appendActions(generateGoRootCaptureStep(gate))
 		case "elixir":
 			// erlef/setup-beam installs OTP to ${RUNNER_TEMP}/.setup-beam/otp/ via core.addPath(),
 			// not to RUNNER_TOOL_CACHE. GetNpmBinPathSetup() only scans RUNNER_TOOL_CACHE, so
@@ -50,7 +64,7 @@ func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *
 			// Capture ERLANG_HOME (the OTP root) so GetNpmBinPathSetup() can add ERLANG_HOME/bin
 			// to PATH inside the AWF container, making erl accessible to mix and elixir.
 			runtimeStepGeneratorLog.Print("Adding ERLANG_HOME capture step for AWF chroot mode compatibility")
-			steps = append(steps, generateEnvCaptureStep("ERLANG_HOME", `erl -noshell -eval 'io:format("~s", [code:root_dir()]), halt().'`))
+			steps = steps.appendActions(generateEnvCaptureStep("ERLANG_HOME", `erl -noshell -eval 'io:format("~s", [code:root_dir()]), halt().'`, gate))
 		}
 		// Note: Java and .NET don't need capture steps because:
 		// - AWF_HOST_PATH captures the complete host PATH including $JAVA_HOME/bin and $DOTNET_ROOT
@@ -61,9 +75,16 @@ func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *
 	return steps
 }
 
-func generateGoRootCaptureStep() GitHubActionStep {
-	return GitHubActionStep{
-		"      - name: Capture GOROOT for AWF chroot mode",
+func installHeader(name, condition string) GitHubActionStep {
+	step := GitHubActionStep{"      - name: " + name}
+	if condition != "" {
+		step = append(step, "        if: "+condition)
+	}
+	return step
+}
+
+func generateGoRootCaptureStep(gate string) GitHubActionStep {
+	return append(installHeader("Capture GOROOT for AWF chroot mode", gate),
 		"        shell: bash",
 		"        run: |",
 		"          set -euo pipefail",
@@ -74,17 +95,16 @@ func generateGoRootCaptureStep() GitHubActionStep {
 		"            exit 1",
 		"          fi",
 		`          printf 'GOROOT=%s\n' "$go_root" >> "$GITHUB_ENV"`,
-	}
+	)
 }
 
 // generateEnvCaptureStep creates a step to capture an environment variable and export it.
 // This is required because some setup actions don't export env vars, but AWF chroot mode
 // needs them to be set in the environment to pass them to the container.
-func generateEnvCaptureStep(envVar string, captureCmd string) GitHubActionStep {
-	return GitHubActionStep{
-		fmt.Sprintf("      - name: Capture %s for AWF chroot mode", envVar),
+func generateEnvCaptureStep(envVar string, captureCmd string, gate string) GitHubActionStep {
+	return append(installHeader(fmt.Sprintf("Capture %s for AWF chroot mode", envVar), gate),
 		fmt.Sprintf("        run: echo \"%s=$(%s)\" >> \"$GITHUB_ENV\"", envVar, captureCmd),
-	}
+	)
 }
 
 // mergeRuntimeWithFields combines pre-formatted runtime defaults with user
@@ -118,7 +138,7 @@ func appendSortedWithFieldEntries(step GitHubActionStep, withFields map[string]s
 }
 
 // generateSetupStepWithPins creates a setup step for a given runtime requirement
-func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins actionPinServices) GitHubActionStep {
+func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins actionPinServices, earlyGate bool) GitHubActionStep {
 	runtime := req.Runtime
 	version := req.Version
 	runtimeStepGeneratorLog.Printf("Generating setup step for runtime: %s, version=%s, if=%s", runtime.ID, version, req.IfCondition)
@@ -136,9 +156,11 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins
 	// Use SHA-pinned action reference for security if available
 	actionRef := resolveRuntimeSetupActionRefWithPins(runtime, data, pins)
 
-	step := GitHubActionStep{
-		"      - name: Setup " + runtime.Name,
+	var gate string
+	if earlyGate {
+		gate = req.IfCondition
 	}
+	step := installHeader("Setup "+runtime.Name, gate)
 
 	// Add zizmor suppression for actions from creators not GitHub-verified on the Marketplace.
 	// SHA-pinning mitigates mutable-ref risk, but publisher-identity risk remains; suppress
@@ -150,7 +172,7 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins
 	step = append(step, "        uses: "+actionRef)
 
 	// Add if condition if specified
-	if req.IfCondition != "" {
+	if !earlyGate && req.IfCondition != "" {
 		step = append(step, "        if: "+req.IfCondition)
 	}
 

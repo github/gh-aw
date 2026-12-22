@@ -26,8 +26,9 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 	}
 	// Identity verification must not mint user-configured App or OTLP credentials.
 	setupData := &WorkflowData{DisplayName: data.DisplayName, WorkflowID: data.WorkflowID}
-	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateBoundSetupStep(engines, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateBoundSetupStep(engines, checkout, gatewayProvenanceJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
@@ -55,6 +56,7 @@ func (c *compilation) addGatewayProvenanceJob(engines engineBinding, jobs *JobMa
 		Permissions:    permissions.NewContentsRead(),
 		TimeoutMinutes: 5,
 		Steps:          steps,
+		setup:          setup.requirements,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},
 		Env: map[string]string{
 			"GITHUB_API_URL":    "${{ github.api_url }}",

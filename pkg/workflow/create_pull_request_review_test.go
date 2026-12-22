@@ -111,16 +111,18 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 		on           string
 		app          *GitHubAppConfig
 		expectedRepo string
+		target       string
 	}{
-		{"current repo", "workflow_dispatch", &GitHubAppConfig{}, "${{ github.event.repository.name }}"},
-		{"reusable repo", "workflow_call:", &GitHubAppConfig{}, "${{ github.event.repository.name }}"},
-		{"multiple repos", "workflow_dispatch", &GitHubAppConfig{Owner: "upstream", Repositories: []string{"one", "two"}, IgnoreIfMissing: true}, "repositories: |-\n            one\n            two"},
+		{"current repo", "workflow_dispatch", &GitHubAppConfig{}, "${{ github.event.repository.name }}", ""},
+		{"reusable repo", "workflow_call:", &GitHubAppConfig{}, "${{ github.event.repository.name }}", ""},
+		{"multiple repos", "workflow_dispatch", &GitHubAppConfig{Owner: "upstream", Repositories: []string{"one", "two"}, IgnoreIfMissing: true}, "repositories: |-\n            one\n            two", ""},
+		{"runtime owner", "workflow_dispatch", &GitHubAppConfig{IgnoreIfMissing: true}, "${{ steps.create-pull-request-review-app-token-owner.outputs.owner }}", "${{ inputs.target }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.app.AppID = "${{ vars.REVIEW_APP_ID }}"
 			tc.app.PrivateKey = "${{ secrets.REVIEW_APP_KEY }}"
 			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
-				Review: &CreatePullRequestReviewConfig{GitHubApp: tc.app},
+				Review: &CreatePullRequestReviewConfig{GitHubApp: tc.app}, TargetRepoSlug: tc.target,
 			}}}
 			compiler := newJobBuilderCompiler()
 

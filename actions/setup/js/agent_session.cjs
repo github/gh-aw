@@ -5,6 +5,7 @@
  */
 
 const { getMessageRefusal, getProviderRefusals, normalizeOpenAIChatUsage } = require("./provider_refusal.cjs");
+const { isNonzeroToolExitCode } = require("./tool_exit_code.cjs");
 
 const USAGE_ALIASES = {
   input_tokens: ["inputTokens"],
@@ -622,7 +623,7 @@ function sessionToolSuccess(data) {
     data.status === "failed" ||
     data.status === "error" ||
     data.error != null ||
-    (typeof data.exitCode === "number" && data.exitCode !== 0)
+    isNonzeroToolExitCode(data.exitCode)
   )
     return false;
   return typeof data.success === "boolean" ? data.success : undefined;

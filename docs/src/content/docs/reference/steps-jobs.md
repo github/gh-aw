@@ -55,6 +55,14 @@ plugins:
 
 `pre-steps` and Agent Plugin checkout run in the same generated `agent` job, so plugin auth can use `${{ steps.<id>.outputs.<name> }}` (or `${{ env.<name> }}` when an action exports credentials through `$GITHUB_ENV`). `${{ needs.<job>.outputs.<name> }}` crosses a job boundary and may be unsuitable for masked credentials.
 
+## Strict mode for agent steps
+
+Strict mode checks `pre-steps`, `steps`, `pre-agent-steps`, `post-steps`, `jobs.agent.setup-steps`, and `jobs.agent.pre-steps` in the workflow and its imports. Outside strict mode, violations produce warnings.
+
+Pass user-defined secrets through step-level `env:` or action `with:` inputs, not directly in `run:`. Keep steps that bind secrets separate from writes to `$GITHUB_ENV`. Set `GH_TOKEN` for `gh` commands and pass `runner.tool_cache` through `env:` instead of interpolating it in a script.
+
+For Markdown workflows, preview changes with `gh aw fix` and use `gh aw fix --write` to save the new `env:` bindings. Edit imported YAML files such as `copilot-setup-steps.yml` by hand. In either format, separate writes to `$GITHUB_ENV` manually.
+
 ## Custom Steps (`steps:`)
 
 Add custom steps before agentic execution. If unspecified, a default checkout step is added automatically.
@@ -78,6 +86,10 @@ pre-agent-steps:
   - name: Finalize Context
     run: ./scripts/prepare-agent-context.sh
 ```
+
+Local and imported `jobs.agent.setup-steps` and `jobs.agent.pre-steps` follow the same checks as other agent steps. The compiler rejects prompt references to their outputs and commands that require root on `arc-dind` runners. When `tools.playwright` is enabled, it also warns if a hook installs browsers itself.
+
+Before the agent starts, gh-aw removes credential files left by supported Google Cloud, AWS, Azure and Docker login actions and by checkout with a deploy key. This applies to local and imported `jobs.agent.setup-steps`, `jobs.agent.pre-steps`, `pre-steps`, `steps` and `pre-agent-steps`. A login in `post-steps` does not trigger this cleanup. If a post-step needs those credentials, sign in again.
 
 ## Custom Post-Execution Steps (`post-steps:`)
 
@@ -234,8 +246,8 @@ jobs:
 | `snapshot` | Custom runner image to create or update after a successful job |
 | `container` | Docker container to run steps in |
 | `services` | Service containers, including image, credentials, ports, entrypoint, and command |
-| `setup-steps` | Steps injected immediately after the compiler-generated `actions/setup` step for that job (except `activation` and `pre_activation`, where compile fails) |
-| `pre-steps` | Steps injected after compiler setup steps and before checkout/`steps` in that job |
+| `setup-steps` | Run first on built-in jobs that allow them, before framework setup. Not allowed on `activation` or `pre_activation`. |
+| `pre-steps` | Run after framework setup on built-in jobs that have it, including admission on `activation` when enabled. In custom jobs, run before checkout and `steps`. |
 | `steps` | List of steps — supports complete GitHub Actions step specification |
 | `restore-memory` | Restore configured memory stores read-only before `pre-steps`/`steps` so deterministic jobs can read prior state |
 | `uses` | Reusable workflow to call |
@@ -255,6 +267,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 ```
+
+Placement does not determine whether a job accepts hooks. A hook does not create a missing generated job or add steps to a reusable workflow call. When a generated job accepts `pre-steps` but has no framework setup, they run before the first checkout or GitHub App token creation, whichever comes first. If neither occurs, they run at the end.
 
 When imports define the same `jobs.<job-id>.setup-steps` or `jobs.<job-id>.pre-steps`, gh-aw merges that field deterministically: imported steps run first, then main-workflow steps. The two fields stay separate; `setup-steps` are never folded into `pre-steps` or vice versa.
 
@@ -282,7 +296,7 @@ Custom jobs can also depend on enabled post-agent maintenance jobs. For example,
 | Job | Step order |
 |---|---|
 | `pre_activation` | `jobs.pre_activation.setup-steps` is refused at compile time to prevent short-circuiting protections; use `jobs.pre_activation.pre-steps` and `jobs.pre_activation.steps` |
-| `activation` | `jobs.activation.setup-steps` is refused at compile time to prevent short-circuiting protections; use `jobs.activation.pre-steps` |
+| `activation` | `jobs.activation.setup-steps` is refused to protect activation checks. Use `jobs.activation.pre-steps` for early work. `jobs.activation.steps` runs before ambient folders are staged, or, without ambient folders, after prompt staging and immediately before artifact upload. Imported steps run before local steps. |
 | `agent` | `jobs.agent.setup-steps` → compiler setup checkout/setup → `jobs.agent.pre-steps` → runtime path setup → top-level `pre-steps` → checkout/token/runtime/custom/agent steps |
 | `safe_outputs` | `jobs.safe_outputs.setup-steps` → compiler setup checkout/setup → `jobs.safe_outputs.pre-steps` → safe-outputs downloads/prep → GitHub App token minting → safe-output handlers/finalization |
 | `conclusion` | Compiler-generated steps only; user `setup-steps`, `pre-steps`, and `steps` are rejected |

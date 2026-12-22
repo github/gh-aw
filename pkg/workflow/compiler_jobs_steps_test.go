@@ -293,208 +293,6 @@ jobs:
 	}
 }
 
-func TestInsertPreStepsAfterSetupBeforeCheckout(t *testing.T) {
-	tests := []struct {
-		name     string
-		steps    []string
-		preSteps []string
-		want     []string
-	}{
-		{
-			name: "insert at next step boundary after setup id",
-			steps: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        with:",
-				"          job-name: ${{ github.job }}",
-				"        id: setup",
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        with:",
-				"          job-name: ${{ github.job }}",
-				"        id: setup",
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-			},
-		},
-		{
-			name: "append when setup is final step and no boundary exists",
-			steps: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        id: setup",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        id: setup",
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-		},
-		{
-			name: "insert before checkout when setup step is not present",
-			steps: []string{
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name: "insert before token mint when no setup or checkout exists",
-			steps: []string{
-				"      - name: Generate GitHub App token",
-				"        uses: actions/create-github-app-token@v3",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - name: Generate GitHub App token",
-				"        uses: actions/create-github-app-token@v3",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name: "insert before token mint shorthand step without name",
-			steps: []string{
-				"      - uses: actions/create-github-app-token@v3",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - uses: actions/create-github-app-token@v3",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name: "insert after setup scaffold when token mint and checkout also present",
-			steps: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        id: setup",
-				"      - name: Generate GitHub App token",
-				"        uses: actions/create-github-app-token@v3",
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Setup Scripts",
-				"        uses: actions/github-script@v7",
-				"        id: setup",
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - name: Generate GitHub App token",
-				"        uses: actions/create-github-app-token@v3",
-				"      - name: Checkout repository",
-				"        uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name: "insert before checkout shorthand step without name",
-			steps: []string{
-				"      - uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-				"      - uses: actions/checkout@v6",
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name: "return input steps unchanged when pre-steps are empty",
-			steps: []string{
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-			preSteps: []string{},
-			want: []string{
-				"      - name: Main work",
-				"        run: echo \"work\"",
-			},
-		},
-		{
-			name:  "insert pre-steps when steps are empty",
-			steps: []string{},
-			preSteps: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-			want: []string{
-				"      - name: Pre setup",
-				"        run: echo \"pre\"",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			job := Job{Steps: tt.steps}
-			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
-			got := job.Steps
-			if !slices.Equal(got, tt.want) {
-				t.Fatalf("insertPreStepsAtEarliestBoundary() mismatch\nwant:\n%q\ngot:\n%q", tt.want, got)
-			}
-		})
-	}
-}
-
 func TestInsertSetupStepsAtStart(t *testing.T) {
 	steps := []string{
 		"      - name: Setup Scripts",
@@ -884,6 +682,96 @@ func TestIsolateCustomJobRunSteps(t *testing.T) {
 	assert.Contains(t, output, "        shell: bash\n        working-directory: ${{ github.workspace }}\n        run: echo one\n")
 	assert.Contains(t, output, "      - name: Action\n        uses: actions/example@v1\n")
 	assert.Contains(t, output, "        shell: sh\n        working-directory: ${{ github.workspace }}\n        run: echo two\n")
+}
+
+func TestCustomJobRunDefaultsWithDriveMemoryAndSandboxedStep(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "custom-job-run-defaults-scaffold")
+	source := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+strict: false
+tools:
+  drive-memory: true
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    restore-memory: true
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: python
+        working-directory: src
+    setup-steps:
+      - name: Authored setup
+        run: print("setup")
+    steps:
+      - name: Inherits defaults
+        run: print("plain")
+      - name: Sandboxed defaults
+        run: print("sandboxed")
+        network: {}
+      - name: Sandboxed override
+        run: echo override
+        shell: sh
+        working-directory: other
+        network: {}
+---
+# Test workflow
+
+Say hello.
+`
+	path := filepath.Join(tmpDir, "test.md")
+	require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+	require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(path))
+
+	lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+	require.NoError(t, err)
+	var compiled struct {
+		Jobs map[string]struct {
+			Permissions map[string]string `yaml:"permissions"`
+			Steps       []map[string]any  `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(lock, &compiled))
+	extra := compiled.Jobs["extra"]
+	assert.Equal(t, "read", extra.Permissions["drives"])
+	require.NotEmpty(t, extra.Steps)
+	assert.Equal(t, "Authored setup", extra.Steps[0]["name"])
+
+	byName := make(map[string]map[string]any)
+	scaffoldRuns := 0
+	for _, step := range extra.Steps {
+		name, _ := step["name"].(string)
+		byName[name] = step
+		if name == "Authored setup" || name == "Inherits defaults" {
+			assert.NotContains(t, step, "shell")
+			assert.NotContains(t, step, "working-directory")
+			continue
+		}
+		if _, ok := step["run"]; ok {
+			assert.NotEmpty(t, step["shell"], name)
+			assert.Equal(t, "${{ github.workspace }}", step["working-directory"], name)
+			if !strings.HasPrefix(name, "Sandboxed ") {
+				scaffoldRuns++
+			}
+		}
+	}
+	assert.GreaterOrEqual(t, scaffoldRuns, 3, "GH_HOST, drive restore, and AWF install")
+
+	for name, want := range map[string][]string{
+		"Sandboxed defaults": {`cd "$GITHUB_WORKSPACE/src"`, "exec python "},
+		"Sandboxed override": {`cd "$GITHUB_WORKSPACE/other"`, "exec sh -e "},
+	} {
+		require.Contains(t, byName, name)
+		env, ok := byName[name]["env"].(map[string]any)
+		require.True(t, ok)
+		for _, fragment := range want {
+			assert.Contains(t, env["GH_AW_AWF_RUN"], fragment)
+		}
+	}
 }
 
 func TestCustomJobArtifactMetadataPermissionNotGrantedByDefault(t *testing.T) {

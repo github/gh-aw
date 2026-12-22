@@ -126,8 +126,9 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
-	steps := c.generateCheckoutActionsFolder(data)
-	steps = append(steps, c.generateSetupStepForJob(structuralDiffsJobName, &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")...)
+	checkout := c.generateCheckoutActionsFolder(data)
+	setup := c.generateSetupStepForJob(checkout, structuralDiffsJobName, &WorkflowData{DisplayName: data.DisplayName}, setupRef, SetupActionDestination, false, "", "", "")
+	steps := setup.steps
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
 		for i, line := range step {
 			steps = append(steps, line+"\n")
@@ -190,5 +191,6 @@ func (c *compilation) addStructuralDiffJob(jobs *JobManager, data *WorkflowData,
 		TimeoutMinutes:  10,
 		ContinueOnError: new(true),
 		Steps:           steps,
+		setup:           setup.requirements,
 	})
 }

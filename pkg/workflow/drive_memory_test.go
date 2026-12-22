@@ -346,6 +346,103 @@ func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	assert.Contains(t, preActivation.String(), "GH_AW_MIN_INTEGRITY: approved")
 }
 
+func TestAuthoredDrivePermissions(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "drive.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+strict: false
+tools:
+  drive-memory:
+    restore-only: true
+post-steps:
+  - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+  writer:
+    runs-on: ubuntu-latest
+    restore-memory: true
+    permissions: write-all
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+        with:
+          write: ${{ true }}
+  publisher:
+    runs-on: ubuntu-latest
+    restore-memory: true
+    permissions:
+      contents: read
+      id-token: write
+      drives: write
+    steps:
+      - uses: actions/gh-drives-preview/checkout@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+      - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+---
+Use drive memory.
+`), 0o600))
+	var diagnostics strings.Builder
+	require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "drive.lock.yml"))
+	require.NoError(t, err)
+	reader := extractJobSection(string(lock), "reader")
+	require.Contains(t, reader, "contents: read")
+	assert.NotContains(t, reader, "id-token:")
+	assert.NotContains(t, reader, "drives:")
+	assert.Contains(t, diagnostics.String(), `Job "reader" uses a drive action directly. Declare the missing permissions: id-token: write, drives: read.`)
+	assert.NotContains(t, diagnostics.String(), `Job "writer"`)
+	assert.Contains(t, extractJobSection(string(lock), "writer"), "drives: write")
+	assert.Contains(t, extractJobSection(string(lock), "publisher"), "drives: write")
+	assert.Contains(t, extractJobSection(string(lock), "agent"), "drives: read")
+	assert.Contains(t, diagnostics.String(), `Job "agent" uses a drive action directly. Declare the missing permissions: drives: write.`)
+}
+
+func TestAuthoredDriveAccessWithoutMemory(t *testing.T) {
+	steps := []any{map[string]any{"uses": "actions/gh-drives-preview/commit@v1"}}
+	data := &WorkflowData{
+		Jobs: map[string]any{"pre-activation": map[string]any{"pre-steps": steps}},
+		SafeOutputs: &SafeOutputsConfig{
+			Actions: map[string]*SafeOutputActionConfig{"publish": {
+				ResolvedRef: "actions/gh-drives-preview/checkout@v1",
+				Inputs:      map[string]*ActionYAMLInput{"write": {}},
+			}},
+			Jobs:            map[string]*SafeJobConfig{"publish-state": {Steps: steps}},
+			ThreatDetection: &ThreatDetectionConfig{PostSteps: steps},
+		},
+	}
+
+	access, err := authoredDriveAccess(data)
+	require.NoError(t, err)
+	for _, name := range []string{"pre_activation", "safe_outputs", "publish_state", "detection"} {
+		assert.Equal(t, PermissionWrite, access[name], name)
+	}
+}
+
+func TestAuthoredDriveMaskingHook(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mask.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+strict: false
+tools:
+  drive-memory:
+    restore-only: true
+secret-masking:
+  steps:
+    - uses: actions/gh-drives-preview/commit@c9163b96f9720dc55e0de19b37028ae22dcfa42a
+---
+Read memory.
+`), 0o600))
+	var diagnostics strings.Builder
+	require.NoError(t, NewCompiler(WithDiagnosticSink(&diagnostics)).CompileWorkflow(path))
+	assert.Contains(t, diagnostics.String(), `Job "agent" uses a drive action directly. Declare the missing permissions: drives: write.`)
+	assert.Equal(t, 1, strings.Count(diagnostics.String(), "uses a drive action directly"))
+}
+
 func TestCompileDriveMemoryWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "drive-memory")
 	workflowPath := filepath.Join(tmpDir, "drive.md")
@@ -475,7 +572,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
-	assert.Contains(t, job.Permissions.RenderToYAML(), "drives: write")
+	assert.Equal(t, PermissionWrite, job.storage.drive)
 	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)
 

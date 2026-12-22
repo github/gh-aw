@@ -132,7 +132,7 @@ func TestCompilerHostServices(t *testing.T) {
 		require.Equal(t, ".claude", tc.c.engineConfigBaseDir("host-engine"))
 		require.Contains(t, tc.c.getEngineBaseEnvVarKeys("host-engine"), "ANTHROPIC_API_KEY")
 		var restore strings.Builder
-		tc.c.generateRestoreInlineSubAgentsStep(tc.c.engineBinding, &restore, alias)
+		generateRestoreInlineSubAgentsStep(tc.c.engineBinding, &restore, alias, inlineRouting{})
 		tc.c.generateRestoreInlineSkillsStep(&restore, alias)
 		require.Contains(t, restore.String(), ".claude/agents")
 		require.Contains(t, restore.String(), ".claude/skills")
@@ -386,7 +386,7 @@ func TestInitialJobsUseSuppliedBuild(t *testing.T) {
 	installed, result, err := build.buildInitialJobs(in, data, next, order)
 	require.NoError(t, err)
 	require.True(t, result.hasActivation)
-	require.Equal(t, "local-alias", installed.Engine.ID)
+	require.Equal(t, "local-alias", installed.data.Engine.ID)
 	require.Equal(t, firstOrder.steps, order.steps)
 	require.NoError(t, order.ValidateStepOrdering())
 	require.Same(t, existing, first.GetAllJobs()["agent"])

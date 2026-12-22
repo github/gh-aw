@@ -14,6 +14,7 @@ import (
 var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 
 type outputJobInputs struct {
+	checkouts    []detectionCheckout
 	jobs         *JobManager
 	order        *StepOrderTracker
 	engines      engineBinding
@@ -78,7 +79,7 @@ func (c *compilation) addSafeOutputDetectionJob(in outputJobInputs, data *Workfl
 	// The detection job runs after the agent job, downloads the agent artifact,
 	// and outputs detection_success and detection_conclusion for downstream jobs.
 	if enabled {
-		detectionJob, err := c.assembleDetectionJob(in.engines, data, prompt)
+		detectionJob, err := c.assembleDetectionJob(in.engines, data, prompt, in.checkouts)
 		if err != nil {
 			return fmt.Errorf("failed to build detection job: %w", err)
 		}
@@ -280,6 +281,8 @@ func (c *compilation) buildCallWorkflowJobs(in outputJobInputs, data *WorkflowDa
 		if err != nil {
 			return nil, err
 		}
+		// Reusable calls render no steps; dry-run placeholders have one inert step.
+		callJob.stepSlots = preStepsAt(len(callJob.Steps))
 		authorizationJob, err := c.buildCallWorkflowLaunchAuthorization(in, data, workflowName, callJob)
 		if err != nil {
 			return nil, err

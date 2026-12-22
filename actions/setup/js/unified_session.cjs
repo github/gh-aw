@@ -194,6 +194,7 @@ function mergeSessionSources(sources, engine) {
         /** @type {SessionEvent} */
         const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
         const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
+        if (event.type === "eval.result" && (source.component !== "eval" || source.phase !== "evals")) delete normalized.data.observations;
         if (event.type === "firewall.token_usage" && isProtectedAgentLog(source, PROTECTED_TOKEN_USAGE_PATHS)) {
           Object.assign(normalized.data, baselineQuote(event.data));
         }
@@ -543,6 +544,7 @@ function collectUnifiedSession({
         report(file, "non_object_record", undefined);
         continue;
       }
+      let data = record;
       if (isRunResult) {
         const line = recordLines.get(file)?.[index];
         const runId = type === "grader.result" ? record.run?.id : evalResultRunId(record);
@@ -553,6 +555,8 @@ function collectUnifiedSession({
         if (String(runId) !== String(currentRunId)) continue;
         const attempt = type === "grader.result" ? record.run?.attempt : (record.runAttempt ?? record.run_attempt);
         if (currentRunAttempt && attempt !== undefined && String(attempt) !== String(currentRunAttempt)) continue;
+        // Legacy eval answers are run-scoped, but new observations require a matching attempt.
+        if (type === "eval.result" && record.observations !== undefined && (!currentRunAttempt || attempt === undefined)) data = { ...record, observations: undefined };
         indices.push(line === undefined ? index : line - 1);
       }
       if (component === "otel") {
@@ -573,7 +577,7 @@ function collectUnifiedSession({
         incompleteSources.add(file);
         report(file, "invalid_plugin_installation", line);
       } else if (type) {
-        events.push({ type, data: record, ...Object.fromEntries(["timestamp", "ts", "time", "created_at"].filter(key => record[key] !== undefined).map(key => [key, record[key]])) });
+        events.push({ type, data, ...Object.fromEntries(["timestamp", "ts", "time", "created_at"].filter(key => record[key] !== undefined).map(key => [key, record[key]])) });
       } else if (component === "mcp" || component === "firewall") {
         const event = normalizeRuntimeEvent(component, record, path.relative(rootDir, file));
         if (!skipTypes?.has(event.type)) events.push(event);

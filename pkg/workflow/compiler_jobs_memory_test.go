@@ -32,15 +32,23 @@ func TestOptionalJobsUseSuppliedGraphAfterConflict(t *testing.T) {
 	}
 	custom := map[string]any{"needs": "agent", "runs-on": "ubuntu-latest", "steps": []any{map[string]any{"run": "echo done"}}}
 	conflict := *data
+	conflict.Observability = setupTestOIDC()
 	conflict.Jobs = map[string]any{"push_repo_memory": custom, "push_evals_state": custom}
 	failed := newInputs()
 	require.ErrorContains(t, c.assembleOptionalJobs(failed, &conflict, true), "job 'push_repo_memory' already exists")
 	require.Contains(t, failed.jobs.GetAllJobs(), "evals")
+	require.True(t, failed.jobs.GetAllJobs()["evals"].setup.telemetryOIDC)
+	require.Empty(t, failed.jobs.GetAllJobs()["push_repo_memory"].setup)
 
 	data.Jobs = map[string]any{"report": custom}
+	data.Observability = conflict.Observability.DryRun()
 	in := newInputs()
 	require.NoError(t, c.assembleOptionalJobs(in, data, true))
 	jobs := in.jobs.GetAllJobs()
+	for _, name := range []string{"evals", "push_evals_state", "push_repo_memory"} {
+		require.False(t, jobs[name].setup.telemetryOIDC)
+		requireSetupParity(t, jobs[name])
+	}
 	require.Equal(t, []string{"agent"}, jobs["report"].Needs)
 	require.Contains(t, jobs["push_repo_memory"].Needs, "safe_outputs")
 	require.Contains(t, jobs["push_repo_memory"].Needs, "evals")

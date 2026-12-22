@@ -46,6 +46,7 @@ type CheckoutManager struct {
 	// The agent job leaves this false: the untrusted agent must not be able to read
 	// credentials from disk, so its checkouts use persist-credentials: false.
 	keepCredentialsForPush bool
+	prGate                 string
 	// pushToken is the token expression persisted into .git/config by every generated
 	// checkout step when keepCredentialsForPush is enabled and the checkout entry does
 	// not carry its own explicit token/app auth. Setting this ensures the credential

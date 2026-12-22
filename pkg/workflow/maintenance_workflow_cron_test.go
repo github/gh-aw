@@ -229,19 +229,19 @@ func TestGenerateMaintenanceWorkflow_WithExpires(t *testing.T) {
 
 func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 	t.Run("no triggers", func(t *testing.T) {
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "no-safe-outputs",
 				SafeOutputs: nil,
 			},
-		}, nil)
+		}), nil)
 		require.False(t, hasExpires)
 		require.Equal(t, 0, minExpires)
 		require.Empty(t, triggerReason)
 	})
 
 	t.Run("captures first trigger reason", func(t *testing.T) {
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "first-trigger",
 				SafeOutputs: &SafeOutputsConfig{
@@ -258,7 +258,7 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 					},
 				},
 			},
-		}, nil)
+		}), nil)
 		require.True(t, hasExpires)
 		require.Equal(t, 24, minExpires)
 		require.Contains(t, triggerReason, "first-trigger")
@@ -282,12 +282,12 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 		require.NotNil(t, safeOutputs.NoOp.ReportAsIssue)
 		require.Equal(t, "false", *safeOutputs.NoOp.ReportAsIssue, "implicit noop must not create issues without a maintenance workflow to expire them")
 
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "implicit-noop",
 				SafeOutputs: safeOutputs,
 			},
-		}, nil)
+		}), nil)
 		require.False(t, hasExpires)
 		require.Equal(t, 0, minExpires)
 		require.Empty(t, triggerReason)
@@ -306,12 +306,12 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 		require.NotNil(t, safeOutputs.NoOp)
 		require.False(t, safeOutputs.NoOp.Implicit, "noop should not be implicit when explicitly authored")
 
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "explicit-noop",
 				SafeOutputs: safeOutputs,
 			},
-		}, nil)
+		}), nil)
 		require.True(t, hasExpires)
 		require.Equal(t, defaultNoOpIssueExpirationHours, minExpires)
 		require.Contains(t, triggerReason, "explicit-noop")
@@ -319,12 +319,12 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 	})
 
 	t.Run("implicit action-failure default does not trigger maintenance", func(t *testing.T) {
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "default-action-failure",
 				SafeOutputs: &SafeOutputsConfig{},
 			},
-		}, nil)
+		}), nil)
 		require.False(t, hasExpires, "implicit 168h action-failure default must not force maintenance generation")
 		require.Equal(t, 0, minExpires)
 		require.Empty(t, triggerReason)
@@ -337,12 +337,12 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 				ActionFailureIssueExpiresExplicit: true,
 			},
 		}
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "explicit-action-failure",
 				SafeOutputs: &SafeOutputsConfig{},
 			},
-		}, repoConfig)
+		}), repoConfig)
 		require.True(t, hasExpires)
 		require.Equal(t, 72, minExpires)
 		require.Contains(t, triggerReason, "action_failure_issue_expires=72h")
@@ -355,7 +355,7 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 				ActionFailureIssueExpiresExplicit: true,
 			},
 		}
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "shorter-issue-expiry",
 				SafeOutputs: &SafeOutputsConfig{
@@ -364,7 +364,7 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 					},
 				},
 			},
-		}, repoConfig)
+		}), repoConfig)
 		require.True(t, hasExpires)
 		require.Equal(t, 24, minExpires, "shorter safe-output expiry should win the minimum calculation")
 		require.Contains(t, triggerReason, "shorter-issue-expiry")
@@ -377,7 +377,7 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 				ActionFailureIssueExpiresExplicit: true,
 			},
 		}
-		hasExpires, minExpires, _ := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, _ := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "longer-issue-expiry",
 				SafeOutputs: &SafeOutputsConfig{
@@ -386,7 +386,7 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 					},
 				},
 			},
-		}, repoConfig)
+		}), repoConfig)
 		require.True(t, hasExpires)
 		require.Equal(t, 12, minExpires, "explicit action-failure expiry should win the minimum calculation when shorter")
 	})
@@ -399,14 +399,14 @@ func TestScanWorkflowsForExpires_TriggerReason(t *testing.T) {
 			},
 		}
 		disabled := TemplatableBool("false")
-		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires([]*WorkflowData{
+		hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(summarizeMaintenance([]*WorkflowData{
 			{
 				DisplayName: "no-failure-reporting",
 				SafeOutputs: &SafeOutputsConfig{
 					ReportFailureAsIssue: &disabled,
 				},
 			},
-		}, repoConfig)
+		}), repoConfig)
 		require.False(t, hasExpires)
 		require.Equal(t, 0, minExpires)
 		require.Empty(t, triggerReason)

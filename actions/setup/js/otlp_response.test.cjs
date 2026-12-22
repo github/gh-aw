@@ -176,7 +176,7 @@ describe("OTLP delivery diagnostics across transports", () => {
     });
     append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
     write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {});
-    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warn = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     spawn = vi.spyOn(childProcess, "spawnSync");
   });
 
@@ -209,9 +209,23 @@ describe("OTLP delivery diagnostics across transports", () => {
       .mockResolvedValueOnce(new Response('{"partialSuccess":{"rejectedSpans":"1"}}', { headers: { "content-type": "application/json" } }))
       .mockResolvedValueOnce(new Response("{}", { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetch);
+    const calls = [];
     if (transport === "proxy") {
       vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid");
-      spawn.mockReturnValueOnce({ status: 0, stdout: Buffer.from('{"partialSuccess":{"rejectedSpans":"1"}}\n200\napplication/json') }).mockReturnValueOnce({ status: 0, stdout: Buffer.from("{}\n200\napplication/json") });
+      const responses = [Buffer.from('{"partialSuccess":{"rejectedSpans":"1"}}\n200\napplication/json'), Buffer.from("{}\n200\napplication/json")];
+      spawn.mockImplementation((_command, args) => {
+        // readFileSync is mocked in this suite; curl headers live in a private file removed after the call.
+        const file = args[args.indexOf("--header") + 1].slice(1);
+        const fd = fs.openSync(file, "r");
+        try {
+          const buffer = Buffer.alloc(fs.fstatSync(fd).size);
+          fs.readSync(fd, buffer, 0, buffer.length, 0);
+          calls.push(`${args.join(" ")}\n${buffer.toString("utf8")}`);
+        } finally {
+          fs.closeSync(fd);
+        }
+        return { status: 0, stdout: responses.shift() };
+      });
     }
     await sendOTLPToAllEndpoints(
       [
@@ -221,7 +235,11 @@ describe("OTLP delivery diagnostics across transports", () => {
       {},
       { skipJSONL: true }
     );
-    const calls = transport === "proxy" ? spawn.mock.calls.map(call => call[1].join(" ")) : fetch.mock.calls.map(call => JSON.stringify(call));
+    if (transport === "proxy") {
+      expect(spawn.mock.calls.map(call => call[1].join(" ")).join("")).not.toContain("secret");
+    } else {
+      calls.push(...fetch.mock.calls.map(call => JSON.stringify(call)));
+    }
     expect(calls).toHaveLength(2);
     expect(calls[0]).toContain("first-secret");
     expect(calls[0]).not.toContain("second-secret");

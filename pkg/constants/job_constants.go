@@ -274,16 +274,11 @@ const ActivationArtifactName ArtifactName = "activation"
 const InfoArtifactName ArtifactName = "info"
 
 // ActivationStageAmbientFoldersStepName is the step name used to stage ambient
-// folders before the activation artifact is packaged. It is a stable anchor
-// used to determine the insertion point for jobs.activation.steps injected
-// via built-in job step merging; keep it in sync with any renames of that
-// step.
+// folders before the activation artifact is packaged.
 const ActivationStageAmbientFoldersStepName = "Stage ambient folders for activation artifact"
 
 // ActivationUploadArtifactStepName is the step name used to upload the
-// activation artifact. It is a stable anchor used to determine the insertion
-// point for jobs.activation.steps injected via built-in job step merging;
-// keep it in sync with any renames of that step.
+// activation artifact.
 const ActivationUploadArtifactStepName = "Upload activation artifact"
 
 // ExperimentArtifactName is the artifact name for A/B experiment state

@@ -90,9 +90,11 @@ the sections below are detailed reference, not mandatory startup context.
 
 ## Code Organization Patterns
 
-#### 1. Create Functions Pattern (`create_*.go`)
+#### 1. Compiler changes
 
-One file per GitHub entity. Examples: `create_issue.go`, `create_pull_request.go`, `create_discussion.go`, `create_code_scanning_alert.go`, `create_agent_task.go`.
+Start with [Where compiler behavior belongs](../../DEVGUIDE.md#1-where-compiler-behavior-belongs).
+Use [file organization principles](../skills/developer-code-organization/SKILL.md#file-organization-principles)
+to choose a package. File length is a readability hint, not a splitting rule.
 
 #### 2. Engine Separation Pattern
 
@@ -105,29 +107,6 @@ Tests alongside implementation:
 - Integration: `feature_integration_test.go`
 - Scenario: `feature_scenario_test.go`
 
-### File Creation Decision Tree
-
-```mermaid
-graph TD
-    A[Need New Functionality?] --> B{Size > 200 lines?}
-    B -->|Yes| C[Create New File]
-    B -->|No| D{Related to Existing File?}
-    D -->|Yes| E[Add to Existing File]
-    D -->|No| C
-    C --> F{Multiple Related Operations?}
-    F -->|Yes| G[Use Create Pattern: create_*.go]
-    F -->|No| H[Use Domain Pattern]
-    E --> I{File > 1000 lines?}
-    I -->|Yes| J[Consider Splitting]
-    I -->|No| K[Keep in Same File]
-```
-
-### File Size Guidelines
-
-- **Small (50-200 lines)**: Utilities, helpers, simple features
-- **Medium (200-500 lines)**: Domain-specific logic, focused features
-- **Large (500-1000 lines)**: Complex features, comprehensive implementations
-- **Very Large (1000+ lines)**: Consider splitting if not cohesive
 ---
 
 ## Validation Architecture
@@ -557,19 +536,14 @@ If **two or more** closed PRs exist on the same topic:
 | Feature | Implementation File | Test File |
 |---------|-------------------|-----------|
 | Validation | `pkg/workflow/validation.go` | `pkg/workflow/validation_test.go` |
-| Safe Outputs | `pkg/workflow/safe_outputs.go` | `pkg/workflow/safe_outputs_test.go` |
+| Built-in safe outputs | `pkg/workflow/safeoutputs/safe_output_handlers.go` | `pkg/workflow/safeoutputs/safe_outputs_handler_registry_test.go` |
 | String Processing | `pkg/workflow/strings.go` | `pkg/workflow/strings_test.go` |
 | Actions Build | `pkg/cli/actions_build_command.go` | `pkg/cli/actions_build_command_test.go` |
 | Schema Validation | `pkg/parser/schemas/` | Various test files |
 
 ### Common Patterns
 
-**New GitHub entity handler**:
-1. Create `create_<entity>.go` in `pkg/workflow/`
-2. Implement `Create<Entity>()`
-3. Add validation (centralized or domain-specific)
-4. Add test file
-5. Update safe output messages
+**New built-in safe output**: Follow the [safe-output agent](./create-safe-output-type.agent.md) for registration, validation and tests.
 
 **New validation**:
 1. Centralized or domain-specific?

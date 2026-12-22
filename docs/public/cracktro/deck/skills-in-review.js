@@ -72,7 +72,7 @@ window.CracktroDeck.slide({
     // reviewer run sessions 6–15 Nov 2026 and how many of them fired skill.invoked
     const OTEL = [419, 1];
     const NS = "http://www.w3.org/2000/svg",
-      fmt = n => n.toLocaleString("en-US"),
+      fmt = n => window.CracktroMeasurements.format({ value: n }),
       pct = n => Math.round((n / N) * 100),
       sv = (tag, attrs, text) => {
         const e = document.createElementNS(NS, tag);

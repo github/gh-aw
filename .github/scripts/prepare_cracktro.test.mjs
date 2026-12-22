@@ -53,17 +53,33 @@ test("a failed upgrade preserves the old release and a retry publishes the new o
 });
 
 test("the deck gets same-origin release assets without copying skill files or replacing site fonts", async t => {
-  const deck = temporaryDirectory(t);
+  const publicDir = temporaryDirectory(t);
+  const deck = join(publicDir, "cracktro");
   const skill = ensureCracktro();
-  prepareCracktro(skill, deck);
+  prepareCracktro(skill, publicDir);
   const { runtimeRelease } = await import(pathToFileURL(join(skill, "release.mjs")).href);
   const layout = readFileSync(new URL("../cracktro.md", import.meta.url), "utf8");
   assert.deepEqual(runtimeRelease(readFileSync(join(deck, "runtime.js"), "utf8")), { repo: "githubnext/cracktro", tag: /^release: (.+)$/m.exec(layout)[1] });
-  for (const file of ["runtime.d.ts", "sim.js", "pipeline.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
+  for (const file of [
+    "runtime.d.ts",
+    "protocol.js",
+    "measurements.js",
+    "sim.js",
+    "pipeline.js",
+    "plot.js",
+    "pdf.js",
+    "debug.js",
+    "diagnose.js",
+    "fonts/MonaspaceNeonVF.woff",
+    "fonts/MonaspaceNeonVF.pdf.json",
+    "assets/avatars/mona.jpg",
+    "assets/avatars/ducky.jpg",
+  ]) {
     assert.deepEqual(readFileSync(join(deck, file)), readFileSync(join(skill, "engine", file)), file);
   }
   assert.deepEqual(readFileSync(join(deck, "cracktro-LICENSE.txt")), readFileSync(join(skill, "LICENSE")));
   assert.ok(!existsSync(join(deck, "fonts/MonaSansVF.woff2")));
+  assert.deepEqual(readFileSync(join(publicDir, "fonts/MonaSansVF.pdf.json")), readFileSync(join(skill, "engine/fonts/MonaSansVF.pdf.json")));
   assert.ok(existsSync(new URL("../../docs/public/fonts/MonaSansVF.woff2", import.meta.url)));
   assert.ok(!existsSync(join(deck, "SKILL.md")));
 });
@@ -73,7 +89,12 @@ test("Fuzzy schedules compares identical workloads under different arrival patte
   const { CracktroSim, nodeWorker } = await import(pathToFileURL(join(skill, "sim.mjs")).href);
   // Mirrors docs/public/cracktro/deck/runner-queue-simulation.js: a release stage hands 12 four-minute runs to the runner pool.
   const timeline = async (releaseWorkers, slots) => {
-    const spec = CracktroSim.pipeline({ stages: [{ name: "Release", serviceTime: 1, workers: releaseWorkers }, { name: "Runners", serviceTime: 4 }] });
+    const spec = CracktroSim.pipeline({
+      stages: [
+        { name: "Release", serviceTime: 1, workers: releaseWorkers },
+        { name: "Runners", serviceTime: 4 },
+      ],
+    });
     const sim = CracktroSim.create({ ...spec, delivery: { mode: "queue" }, worker: nodeWorker(join(skill, "engine/pipeline.js")) });
     t.after(() => sim.close());
     await sim.ready;
@@ -142,8 +163,8 @@ test("the HTML loads exactly one module per authored slide, in story order befor
     .filter(slide => !slide.summary.startsWith("Band header ("))
     .map(slide => slide.id);
   const html = readFileSync(new URL("index.html", DECK), "utf8");
-  const scripts = Array.from(html.matchAll(/<script defer src="\.\/(deck\/[\w-]+\.js|deck\.js)"><\/script>/g), match => match[1]);
-  assert.deepEqual(scripts, [...authored.map(id => `deck/${id}.js`), "deck.js"]);
+  const scripts = Array.from(html.matchAll(/<script defer src="\.\/(runtime\.js|measurements\.js|deck\/[\w-]+\.js|deck\.js)"><\/script>/g), match => match[1]);
+  assert.deepEqual(scripts, ["runtime.js", "measurements.js", ...authored.map(id => `deck/${id}.js`), "deck.js"]);
   assert.deepEqual(readdirSync(new URL("deck/", DECK)).sort(), authored.map(id => `${id}.js`).sort());
 
   for (const id of authored) {

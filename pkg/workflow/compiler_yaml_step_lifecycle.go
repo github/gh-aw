@@ -356,7 +356,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 			provider = string(resolved)
 		}
 	}
-	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
+	routedRoles := bindInlineRouting(engineSettings(data), "", cache).Roles
 	variants := data.Experiments.Variants()
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)

@@ -2193,9 +2193,9 @@ describe("handle_agent_failure", () => {
         judgeSentence: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
       },
       {
-        name: "failed agent with environment NO",
+        name: "failed agent with environment NO despite access and prerequisite observations",
         agentConclusion: "failure",
-        evalEvents: [{ id: "routing_environment", answer: "NO" }],
+        evalEvents: [{ id: "routing_environment", answer: "NO", observations: { access: "YES", prereq: "YES", policy: "NO", delivery: "NO", recovered: "NO", gap: "YES", progress: "NO", limit: "NO", noop: "NO" } }],
         judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
       },
       {
@@ -2254,7 +2254,7 @@ describe("handle_agent_failure", () => {
         for (const [index, ev] of evalEvents.entries()) {
           events.push({
             type: "eval.result",
-            data: { id: ev.id, answer: ev.answer },
+            data: { id: ev.id, answer: ev.answer, observations: ev.observations },
             provenance: { component: ev.component ?? "eval", phase: ev.phase ?? "evals", path: "evals/evals.jsonl", index },
           });
         }
@@ -2291,6 +2291,7 @@ describe("handle_agent_failure", () => {
           const { body } = publish.mock.calls[0][0];
           expect(body).not.toContain("gh aw routing status");
           expect(body).not.toContain("Adaptive routing is holding");
+          expect(body).not.toMatch(/access: YES|prereq: YES|"observations"/);
           if (judgeSentence) {
             expect(body).toContain(`> [!NOTE]\n> ${judgeSentence}`);
           } else {

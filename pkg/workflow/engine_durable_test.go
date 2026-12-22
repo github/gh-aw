@@ -408,6 +408,35 @@ func TestCompileCopilotDurableArtifactRedaction(t *testing.T) {
 	require.NotContains(t, safeRedaction, "stage_durable_files")
 }
 
+func TestDurablePermissionsIgnoreAuthoredCheckpointID(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "durable.md")
+	require.NoError(t, os.WriteFile(source, []byte(`---
+on: workflow_dispatch
+engine:
+  pi:
+    durable:
+      retention-days: 7
+jobs:
+  unrelated:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - id: durable_checkpoint
+        run: echo ready
+---
+Continue the pending task.
+`), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(source))
+	lock, err := os.ReadFile(filepath.Join(dir, "durable.lock.yml"))
+	require.NoError(t, err)
+	unrelated := extractJobSection(string(lock), "unrelated")
+	require.Contains(t, unrelated, "id: durable_checkpoint")
+	require.NotContains(t, unrelated, "actions: read")
+	require.Contains(t, extractJobSection(string(lock), "agent"), "actions: read")
+}
+
 func TestCompilePiDurableArtifactLifecycle(t *testing.T) {
 	for _, days := range []int{1, 7, 90} {
 		t.Run(strconv.Itoa(days), func(t *testing.T) {

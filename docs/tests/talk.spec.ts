@@ -1015,6 +1015,7 @@ test("ships local assets with the docs and links to the talk from the footer", a
 
   const assets = [
     "runtime.js",
+    "measurements.js",
     "pdf.js",
     "cracktro-LICENSE.txt",
     "captions.js",
@@ -1025,8 +1026,10 @@ test("ships local assets with the docs and links to the talk from the footer", a
     `deck/${SLIDES[0].id}.js`,
     "deck.js",
     "fonts/MonaspaceNeonVF.woff",
+    "fonts/MonaspaceNeonVF.pdf.json",
     "fonts/Monaspace-LICENSE.txt",
     "../fonts/MonaSansVF.woff2",
+    "../fonts/MonaSansVF.pdf.json",
     "assets/avatars/mona.jpg",
     "assets/avatars/ducky.jpg",
   ];
@@ -1364,7 +1367,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58",
   ],
   ["Grade the session, not just the answer", "Graders read one recorded session", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/grader-catalog.md?plain=1#L6-L10"],
-  ["Delivered is not adopted", "Only a person's adoption counts toward value", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L85-L94"],
+  ["Delivered is not adopted", "Value counts decisions, never delivery", "https://github.com/github/gh-aw/blob/9d843dfa22e4be2b3cc635f354ca6d8072e2c863/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L92-L97"],
   [
     "Turn Intent into Value",
     "The real workflow's deterministic check",
@@ -1713,7 +1716,7 @@ test("publishes synthetic examples without profile assets or private source refe
   const slideScripts = readdirSync(new URL("../public/cracktro/deck/", import.meta.url)).map(file => `deck/${file}`);
   const source = (
     await Promise.all(
-      ["runtime.js", "captions.js", "deck.js", ...slideScripts].map(async file => {
+      ["runtime.js", "measurements.js", "captions.js", "deck.js", ...slideScripts].map(async file => {
         const response = await request.get(`/gh-aw/cracktro/${file}`);
         expect(response.ok(), file).toBe(true);
         return response.text();
@@ -1728,12 +1731,14 @@ test("publishes synthetic examples without profile assets or private source refe
   expect((source.match(EVIDENCE_LINK) ?? []).sort()).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])).sort());
   const unpinned = source.replace(EVIDENCE_LINK, "");
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  const url = /https:\/\/[^"'`\s\\)]+/g;
+  // The runtime builds citation links with a regex inside the DOI template expression.
+  const url = /https:\/\/doi\.org\/(?=\$\{r\.DOI\.replace\()|https:\/\/[^"'`\s\\)]+/g;
   const assignHelp = "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-a-pr#assigning-an-issue-to-copilot";
   const raw = "https://raw.githubusercontent.com/github/gh-aw/main/";
   expect((unpinned.match(url) ?? []).sort()).toEqual(
     [
       "https://github.com/",
+      "https://doi.org/",
       "https://github.com/${RELEASE.repo}/releases/tag/${RELEASE.tag}",
       "https://github.github.com/gh-aw/introduction/overview/",
       "https://api.github.com/repositories/",
@@ -1747,10 +1752,11 @@ test("publishes synthetic examples without profile assets or private source refe
       ...Array(2).fill("https://github.com/OWNER/REPO/actions/runs/RUN_ID"),
     ].sort()
   );
-  // These two non-URL references are public: the runtime stamp and the skill pin quoted in evidence.
+  // Public non-URL references: the runtime stamp, its skin attribution and the skill pin quoted in evidence.
   const remaining = unpinned
     .replace(url, "")
     .replace('"repo":"githubnext/cracktro","tag":', '"tag":')
+    .replace("// mindset deck (githubnext/the-factory-mindset)", "")
     .replace(/mattpocock\/skills\/(?:diagnosing-bugs|tdd|improve-codebase-architecture|grill-with-docs|codebase-design)@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d"/g, '"');
   expect(remaining).not.toMatch(PRIVATE_REFS);
 
@@ -2481,7 +2487,8 @@ test("ends the slide map with a keyboard manual of every shortcut and touch gest
   await expect(keys.getByRole("button")).toHaveCount(0);
   const touch = keys.locator(".cr-smp-ph");
   await expect(touch.getByRole("img", { name: /touch gestures/ })).toBeVisible();
-  for (const g of ["Swipe ←", "Swipe →", "Swipe ↑", "Swipe ↓", "Tap a tile", "Pinch in"]) await expect(touch.locator("dt", { hasText: g })).toHaveCount(1);
+  for (const g of ["Swipe ←", "Swipe →", "Swipe ↑", "Swipe ↓", "Tap", "Pinch in"]) await expect(touch.locator("dt", { hasText: g })).toHaveCount(1);
+  await expect(touch).toContainText("Next step, or jump on a tile");
   await touch.locator("dt", { hasText: "Pinch in" }).hover();
   await expect(touch).toHaveClass(/solo/);
   await expect(touch.locator(".cr-ph-g.on .cr-ph-lb")).toHaveText("Slide map");
@@ -4067,6 +4074,7 @@ test.describe("reusable runtime", () => {
     const pdf = readFileSync(await download.path(), "latin1");
     expect(pdf).toMatch(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2\b/);
     expect(pdf.match(/\/MediaBox \[0 0 960 540\]/g)).toHaveLength(2);
+    expect(pdf.match(/\/FontFile2 \d+ 0 R/g)).toHaveLength(2);
     const titles = ["Instrument · Debug · Repeat", "Connectors"].sort((a, b) => slideNo(a) - slideNo(b));
     expect(frames.map(frame => frame.title)).toEqual(titles);
     expect(frames.find(frame => frame.title === "Instrument · Debug · Repeat")).toMatchObject({ hasMap: true, content: expect.stringContaining("RECOVERY") });

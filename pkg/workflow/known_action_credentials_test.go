@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 )
 
 // TestDetectKnownCredentialLeakingActions verifies that known credential-leaking actions
@@ -19,60 +20,60 @@ import (
 func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 	tests := []struct {
 		name     string
-		steps    []any
+		steps    []map[string]any
 		expected map[string]struct{}
 	}{
 		{
 			name:     "no steps",
-			steps:    []any{},
+			steps:    []map[string]any{},
 			expected: nil,
 		},
 		{
 			name: "no known actions",
-			steps: []any{
-				map[string]any{"name": "Setup Node", "uses": "actions/setup-node@v4"},
+			steps: []map[string]any{
+				{"name": "Setup Node", "uses": "actions/setup-node@v4"},
 			},
 			expected: nil,
 		},
 		{
 			name: "google-github-actions/auth detected",
-			steps: []any{
-				map[string]any{"uses": "google-github-actions/auth@v2"},
+			steps: []map[string]any{
+				{"uses": "google-github-actions/auth@v2"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_GCP": {}},
 		},
 		{
 			name: "aws-actions/configure-aws-credentials detected",
-			steps: []any{
-				map[string]any{"uses": "aws-actions/configure-aws-credentials@v4"},
+			steps: []map[string]any{
+				{"uses": "aws-actions/configure-aws-credentials@v4"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_AWS": {}},
 		},
 		{
 			name: "azure/login detected",
-			steps: []any{
-				map[string]any{"uses": "azure/login@v2"},
+			steps: []map[string]any{
+				{"uses": "azure/login@v2"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_AZURE": {}},
 		},
 		{
 			name: "docker/login-action detected",
-			steps: []any{
-				map[string]any{"uses": "docker/login-action@v3"},
+			steps: []map[string]any{
+				{"uses": "docker/login-action@v3"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_DOCKER": {}},
 		},
 		{
 			name: "actions/checkout without ssh-key not detected",
-			steps: []any{
-				map[string]any{"uses": "actions/checkout@v4"},
+			steps: []map[string]any{
+				{"uses": "actions/checkout@v4"},
 			},
 			expected: nil,
 		},
 		{
 			name: "actions/checkout with ssh-key detected",
-			steps: []any{
-				map[string]any{
+			steps: []map[string]any{
+				{
 					"uses": "actions/checkout@v4",
 					"with": map[string]any{"ssh-key": "${{ secrets.DEPLOY_KEY }}"},
 				},
@@ -81,8 +82,8 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		},
 		{
 			name: "actions/checkout with empty ssh-key not detected",
-			steps: []any{
-				map[string]any{
+			steps: []map[string]any{
+				{
 					"uses": "actions/checkout@v4",
 					"with": map[string]any{"ssh-key": ""},
 				},
@@ -91,8 +92,8 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		},
 		{
 			name: "actions/checkout with whitespace-only ssh-key not detected",
-			steps: []any{
-				map[string]any{
+			steps: []map[string]any{
+				{
 					"uses": "actions/checkout@v4",
 					"with": map[string]any{"ssh-key": "   "},
 				},
@@ -101,9 +102,9 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		},
 		{
 			name: "multiple known actions detected",
-			steps: []any{
-				map[string]any{"uses": "aws-actions/configure-aws-credentials@v4"},
-				map[string]any{"uses": "docker/login-action@v3"},
+			steps: []map[string]any{
+				{"uses": "aws-actions/configure-aws-credentials@v4"},
+				{"uses": "docker/login-action@v3"},
 			},
 			expected: map[string]struct{}{
 				"GH_AW_CLEAN_AWS":    {},
@@ -112,12 +113,12 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		},
 		{
 			name: "all known actions detected",
-			steps: []any{
-				map[string]any{"uses": "google-github-actions/auth@v2"},
-				map[string]any{"uses": "aws-actions/configure-aws-credentials@v4"},
-				map[string]any{"uses": "azure/login@v2"},
-				map[string]any{"uses": "docker/login-action@v3"},
-				map[string]any{
+			steps: []map[string]any{
+				{"uses": "google-github-actions/auth@v2"},
+				{"uses": "aws-actions/configure-aws-credentials@v4"},
+				{"uses": "azure/login@v2"},
+				{"uses": "docker/login-action@v3"},
+				{
 					"uses": "actions/checkout@v4",
 					"with": map[string]any{"ssh-key": "${{ secrets.DEPLOY_KEY }}"},
 				},
@@ -132,36 +133,36 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 		},
 		{
 			name: "action without version suffix matches",
-			steps: []any{
-				map[string]any{"uses": "azure/login"},
+			steps: []map[string]any{
+				{"uses": "azure/login"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_AZURE": {}},
 		},
 		{
 			name: "action with commit SHA matches",
-			steps: []any{
-				map[string]any{"uses": "aws-actions/configure-aws-credentials@abc1234def5678"},
+			steps: []map[string]any{
+				{"uses": "aws-actions/configure-aws-credentials@abc1234def5678"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_AWS": {}},
 		},
 		{
 			name: "action with inline comment stripped",
-			steps: []any{
-				map[string]any{"uses": "docker/login-action@abc1234 # v3"},
+			steps: []map[string]any{
+				{"uses": "docker/login-action@abc1234 # v3"},
 			},
 			expected: map[string]struct{}{"GH_AW_CLEAN_DOCKER": {}},
 		},
 		{
 			name: "run step (no uses) ignored",
-			steps: []any{
-				map[string]any{"name": "Run script", "run": "echo hello"},
+			steps: []map[string]any{
+				{"name": "Run script", "run": "echo hello"},
 			},
 			expected: nil,
 		},
 		{
 			name: "partial prefix does not match",
-			steps: []any{
-				map[string]any{"uses": "some-org/configure-aws-credentials-extra@v1"},
+			steps: []map[string]any{
+				{"uses": "some-org/configure-aws-credentials-extra@v1"},
 			},
 			expected: nil,
 		},
@@ -169,7 +170,12 @@ func TestDetectKnownCredentialLeakingActions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := DetectKnownCredentialLeakingActions(tt.steps)
+			var steps []aw.ExecutionStep
+			for _, fields := range tt.steps {
+				steps = append(steps, aw.ExecutionStep{Fields: fields})
+			}
+			result, err := DetectKnownCredentialLeakingActions(steps, nil)
+			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
 	}
@@ -206,9 +212,95 @@ func TestDetectKnownCredentialLeakingActionsFromYAML(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := detectKnownCredentialLeakingActionsFromYAML(tt.yaml)
+			data := WorkflowData{Steps: tt.yaml}
+			steps, err := data.BeforeAgentSteps()
+			require.NoError(t, err)
+			result, err := DetectKnownCredentialLeakingActions(steps, nil)
+			require.NoError(t, err)
 			assert.Equal(t, tt.expected, result, "unexpected detection result")
 		})
+	}
+}
+
+func TestKnownActionMergedSteps(t *testing.T) {
+	dir := t.TempDir()
+	const sections = `jobs:
+  agent:
+    setup-steps:
+      - uses: google-github-actions/auth@v2
+    pre-steps:
+      - uses: azure/login@v2
+pre-steps:
+  - uses: docker/login-action@v3
+steps:
+  - uses: aws-actions/configure-aws-credentials@v4
+pre-agent-steps:
+  - uses: actions/checkout@v4
+    with:
+      ssh-key: ${{ secrets.DEPLOY_KEY }}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+sections+"---\n"), 0644))
+	for _, source := range []string{sections, "imports:\n  - shared.md\n"} {
+		path := filepath.Join(dir, "workflow.md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: push\npermissions:\n  contents: read\nengine: copilot\n"+source+"---\nTest.\n"), 0644))
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(path)
+		require.NoError(t, err)
+		lock, _, _, err := compiler.generateYAML(data, path)
+		require.NoError(t, err)
+		for _, provider := range []string{"GCP", "AZURE", "DOCKER", "AWS", "SSH"} {
+			assert.Contains(t, lock, `GH_AW_CLEAN_`+provider+`: "true"`)
+		}
+	}
+}
+
+func TestKnownActionMappedHook(t *testing.T) {
+	dir := t.TempDir()
+	const target = "azure/login@0123456789012345678901234567890123456789"
+	pin := getActionPin("actions/setup-node")
+	_, version := pinnedUsesRepoAndSourceVersion(pin)
+	require.NotEmpty(t, version)
+	writeAWJSON(t, dir, `{"action_pins":{"acme/login@v2":"`+target+`","actions/setup-node@`+version+`":"`+target+`"}}`)
+	compiler := NewCompiler()
+	compiler.gitRoot = dir
+	path := filepath.Join(dir, "workflow.md")
+	const source = `---
+on: push
+permissions:
+  contents: read
+engine: copilot
+jobs:
+  agent:
+    setup-steps:
+      - uses: 'LOGIN'
+---
+Test.
+`
+	for _, ref := range []string{"acme/login@v2", pin} {
+		data, err := compiler.ParseWorkflowString(strings.Replace(source, "LOGIN", ref, 1), path)
+		require.NoError(t, err)
+		lock, err := compiler.CompileToYAML(data, path)
+		require.NoError(t, err)
+		require.Contains(t, lock, target, "expected mapped hook for %s", ref)
+		require.Contains(t, lock, `GH_AW_CLEAN_AZURE: "true"`, "expected mapped provider cleanup for %s", ref)
+	}
+}
+
+func TestKnownActionStepScope(t *testing.T) {
+	data := WorkflowData{
+		Steps:     "steps:\n  - parallel:\n      - uses: Azure/Login@v2",
+		PostSteps: "post-steps:\n  - uses: docker/login-action@v3",
+		Jobs:      map[string]any{"activation": map[string]any{"pre-steps": []any{map[string]any{"uses": "google-github-actions/auth@v2"}}}},
+	}
+	steps, err := data.BeforeAgentSteps()
+	require.NoError(t, err)
+	result, err := DetectKnownCredentialLeakingActions(steps, nil)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]struct{}{"GH_AW_CLEAN_AZURE": {}}, result)
+	for _, text := range []string{"pre-steps: [", "steps: []", "pre-steps: [bad]"} {
+		data.PreSteps = text
+		_, err := data.BeforeAgentSteps()
+		require.ErrorContains(t, err, "pre-steps")
 	}
 }
 
@@ -504,46 +596,4 @@ Test workflow.
 	require.NotEqual(t, -1, agentPos, "agent execution step must be present in compiled workflow")
 	assert.Less(t, cleanerPos, agentPos,
 		"cleanup step must come before agent execution step")
-}
-
-// TestMergeKnownActionEnvVars verifies the merge helper.
-func TestMergeKnownActionEnvVars(t *testing.T) {
-	tests := []struct {
-		name     string
-		a        map[string]struct{}
-		b        map[string]struct{}
-		expected map[string]struct{}
-	}{
-		{
-			name:     "both nil",
-			a:        nil,
-			b:        nil,
-			expected: nil,
-		},
-		{
-			name:     "one nil",
-			a:        map[string]struct{}{"GH_AW_CLEAN_GCP": {}},
-			b:        nil,
-			expected: map[string]struct{}{"GH_AW_CLEAN_GCP": {}},
-		},
-		{
-			name:     "both populated, no overlap",
-			a:        map[string]struct{}{"GH_AW_CLEAN_GCP": {}},
-			b:        map[string]struct{}{"GH_AW_CLEAN_AWS": {}},
-			expected: map[string]struct{}{"GH_AW_CLEAN_GCP": {}, "GH_AW_CLEAN_AWS": {}},
-		},
-		{
-			name:     "both populated, with overlap",
-			a:        map[string]struct{}{"GH_AW_CLEAN_GCP": {}, "GH_AW_CLEAN_AWS": {}},
-			b:        map[string]struct{}{"GH_AW_CLEAN_AWS": {}, "GH_AW_CLEAN_AZURE": {}},
-			expected: map[string]struct{}{"GH_AW_CLEAN_GCP": {}, "GH_AW_CLEAN_AWS": {}, "GH_AW_CLEAN_AZURE": {}},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := mergeKnownActionEnvVars(tt.a, tt.b)
-			assert.Equal(t, tt.expected, result, "unexpected merge result")
-		})
-	}
 }

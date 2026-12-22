@@ -57,15 +57,11 @@ var DangerousHostPorts = map[int]string{
 // ValidationError is a structured sandbox field validation error implementing
 // validationerror.ValidationError.
 type ValidationError struct {
-	validationerror.Payload
-}
-
-func (e *ValidationError) Error() string {
-	return validationerror.FormatFieldError(e.Payload, true)
+	validationerror.FieldError
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
+	return &ValidationError{FieldError: validationerror.NewFieldError(field, value, reason, suggestion)}
 }
 
 // ConfigError represents a sandbox configuration error (for example deprecated

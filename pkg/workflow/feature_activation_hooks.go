@@ -84,21 +84,23 @@ func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 
 // buildActivationHooksMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
 // This is a read-only surface: it restores/loads memory data but does not emit write-back or commit steps.
-func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) []string {
+func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, steps []string) ([]string, PermissionLevel) {
 	plan := data.Triggers.ActivationHooks.MemoryRestorePlan(workflowMemoryStores(data))
 
 	if plan.Cache {
 		var cacheMemorySteps strings.Builder
-		generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
+		c.generatePreActivationCacheMemoryRestoreSteps(&cacheMemorySteps, data)
 		if cacheMemorySteps.Len() > 0 {
 			steps = append(steps, cacheMemorySteps.String())
 		}
 	}
 
+	var driveAccess PermissionLevel
 	if plan.Drive {
 		var driveMemorySteps strings.Builder
 		c.generatePreActivationDriveMemoryRestoreSteps(&driveMemorySteps, data)
 		if driveMemorySteps.Len() > 0 {
+			driveAccess = PermissionRead
 			steps = append(steps, driveMemorySteps.String())
 		}
 	}
@@ -129,7 +131,7 @@ func (c *compilation) buildActivationHooksMemoryRestoreSteps(data *WorkflowData,
 		}
 	}
 
-	return steps
+	return steps, driveAccess
 }
 
 func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
@@ -139,7 +141,7 @@ func (c *compilerInputs) generatePreActivationDriveMemoryRestoreSteps(builder *s
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
-func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return
 	}
@@ -148,7 +150,7 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	tools.Memory = memory.Config{Cache: tools.Memory.Cache}.DryRun()
 	preActivationData := &WorkflowData{Tools: &tools, SafeOutputs: data.SafeOutputs}
 
-	generateCacheMemorySteps(builder, preActivationData)
+	c.generateCacheMemorySteps(builder, preActivationData)
 }
 
 func (c *compilerInputs) appendActivationHooksPreActivationSteps(data *WorkflowData, steps []string) ([]string, []string, error) {

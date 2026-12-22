@@ -29,7 +29,11 @@ func TestSpec_PublicAPI_ValidateGitRef(t *testing.T) {
 		{name: "empty ref is rejected", ref: "", wantErr: true},
 		{name: "leading dash is rejected", ref: "--upload-pack=evil", wantErr: true},
 		{name: "NUL byte is rejected", ref: "main\x00evil", wantErr: true},
+		{name: "leading NUL byte is rejected", ref: "\x00main", wantErr: true},
+		{name: "trailing NUL byte is rejected", ref: "main\x00", wantErr: true},
 		{name: "object traversal expression is rejected", ref: "main..other", wantErr: true},
+		{name: "leading double dot is rejected", ref: "..main", wantErr: true},
+		{name: "trailing double dot is rejected", ref: "main..", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -65,6 +69,9 @@ func TestSpec_PublicAPI_ValidateGitPath(t *testing.T) {
 		{name: "leading traversal is rejected after cleaning", path: "safe/../../outside", wantErr: true},
 		{name: "cleaned parent directory is rejected", path: "safe/../..", wantErr: true},
 		{name: "leading parent segment is rejected", path: "../outside", wantErr: true},
+		{name: "leading dot segment does not conceal traversal", path: "./../outside", wantErr: true},
+		{name: "repeated separators do not conceal traversal", path: "safe//../../outside", wantErr: true},
+		{name: "trailing separator does not conceal parent directory", path: "../", wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -92,6 +99,8 @@ func TestSpec_PublicAPI_WorkingDirectories(t *testing.T) {
 
 	userHomeDir := gitutil.UserHomeDir
 	assert.NotNil(t, userHomeDir, "UserHomeDir should expose the documented public signature")
+	// SPEC_AMBIGUITY: The README requires actionable recovery guidance but does
+	// not define its text or a measurable acceptance rule for error messages.
 }
 
 // TestSpec_ThreadSafety_Validators validates the README guarantee that exported
@@ -104,7 +113,10 @@ func TestSpec_ThreadSafety_Validators(t *testing.T) {
 		waitGroup.Go(func() {
 			assert.True(t, gitutil.IsHexString("aB01"), "concurrent IsHexString call should retain documented behavior")
 			assert.True(t, gitutil.IsValidFullSHA("da39a3ee5e6b4b0d3255bfef95601890afd80709"), "concurrent SHA validation should retain documented behavior")
+			assert.True(t, gitutil.IsValidFullSHACaseInsensitive("DA39A3EE5E6B4B0D3255BFEF95601890AFD80709"),
+				"concurrent case-insensitive SHA validation should accept the documented uppercase form")
 			assert.NoError(t, gitutil.ValidateGitRef("feature/spec"), "concurrent ref validation should remain safe")
+			assert.NoError(t, gitutil.ValidateGitPath("docs/spec.md"), "concurrent path validation should remain safe")
 		})
 	}
 	waitGroup.Wait()

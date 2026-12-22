@@ -715,6 +715,7 @@
       "properties": {
         "id": { "$ref": "#/definitions/JsonValue" },
         "answer": { "$ref": "#/definitions/JsonValue" },
+        "observations": { "$ref": "#/definitions/Record%3CRoutingObservationName%2CRoutingObservationAnswer%3E" },
         "model": { "$ref": "#/definitions/JsonValue" },
         "error": { "$ref": "#/definitions/JsonValue" },
         "runId": { "$ref": "#/definitions/JsonValue" },
@@ -1662,6 +1663,22 @@
       "required": ["success"],
       "additionalProperties": false
     },
+    "Record<RoutingObservationName,RoutingObservationAnswer>": {
+      "type": "object",
+      "properties": {
+        "access": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "prereq": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "policy": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "delivery": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "recovered": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "gap": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "progress": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "limit": { "$ref": "#/definitions/RoutingObservationAnswer" },
+        "noop": { "$ref": "#/definitions/RoutingObservationAnswer" }
+      },
+      "required": ["access", "prereq", "policy", "delivery", "recovered", "gap", "progress", "limit", "noop"],
+      "additionalProperties": false
+    },
     "Record<StructuralDiffFeature,StructuralDiffFeatureCounts>": {
       "type": "object",
       "properties": {
@@ -1694,6 +1711,7 @@
       "additionalProperties": false,
       "description": "A routed run whose result counts: the selected pair succeeded or failed on its own."
     },
+    "RoutingObservationAnswer": { "type": "string", "enum": ["YES", "NO", "UNKNOWN", "UNAVAILABLE"] },
     "RoutingObservationData": { "anyOf": [{ "$ref": "#/definitions/RoutingCountedObservationData" }, { "$ref": "#/definitions/RoutingSkippedObservationData" }], "description": "Collector-written verdict on a routed run (T-UAS-094)." },
     "RoutingSkipReason": { "type": "string", "enum": ["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"], "description": "Why a routed run's result does not count as evidence about the selected pair." },
     "RoutingSkippedObservationData": {

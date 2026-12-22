@@ -57,6 +57,7 @@ type compilerInputs struct {
 	engineBinding // Base registrations on the host; private indexes on a build.
 	compilerBuild
 	defaultGHHost          string
+	federatedMintPin       string          // App token pin used by every federated mint in one build
 	ctx                    context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
 	verbose                bool
 	quiet                  bool // If true, suppress success messages (for interactive mode)
@@ -175,6 +176,7 @@ type compileState struct {
 	features                featureBindings
 	policy                  compilePolicy // effective host compilation policy bound for this compile run
 	jobEnv                  *workflowEnvView
+	connectorRoutes         map[string]connectorJobRoutes
 	hashes                  *workflowHashes // source fingerprints computed before rendering
 	jobBodyRenderCount      int             // number of times the job body was rendered in this compile
 	pins                    *pinEvidence
