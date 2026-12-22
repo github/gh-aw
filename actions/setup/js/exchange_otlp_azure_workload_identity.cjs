@@ -21,6 +21,90 @@ const childProcess = require("node:child_process");
 const crypto = require("node:crypto");
 const failure = reason => new Error(`Azure Monitor workload identity unavailable: ${reason}`);
 const validToken = value => typeof value === "string" && value.length > 0 && value.length <= 16384 && BEARER.test(value);
+const MAX_RESPONSE_BYTES = 65536;
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * Run a bounded HTTPS request through curl without blocking the event loop.
+ * curl honors proxy variables and NO_PROXY; credentials are passed only on stdin.
+ * Rejects with "response too large" or "request failed"; never includes response text.
+ * @param {string} url
+ * @param {string[]} args - curl request options placed before --write-out
+ * @param {string} input - stdin for curl (headers or body referenced with @-)
+ * @returns {Promise<{ status: number, body: string }>}
+ */
+function curlRequest(url, args, input) {
+  return new Promise((resolve, reject) => {
+    /** @type {import("node:child_process").ChildProcess} */
+    let child;
+    try {
+      child = childProcess.spawn(
+        "curl",
+        ["--disable", "--silent", "--show-error", "--proto", "=https", "--max-time", String(REQUEST_TIMEOUT_MS / 1000), "--max-filesize", String(MAX_RESPONSE_BYTES), ...args, "--write-out", "\n%{http_code}", "--", url],
+        { stdio: ["pipe", "pipe", "ignore"] }
+      );
+    } catch (error) {
+      reject(new Error("request failed", { cause: error }));
+      return;
+    }
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    /** @param {Error | null} error @param {{ status: number, body: string }} [value] */
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        child.kill("SIGKILL");
+        reject(error);
+      } else if (value) {
+        resolve(value);
+      }
+    };
+    const timer = setTimeout(() => finish(new Error("request failed")), REQUEST_TIMEOUT_MS + 1000);
+    child.on("error", error => finish(new Error("request failed", { cause: error })));
+    child.stdout?.on("data", chunk => {
+      size += chunk.length;
+      // Allow for the appended "\n<status>" trailer.
+      if (size > MAX_RESPONSE_BYTES + 4) finish(new Error("response too large"));
+      else chunks.push(chunk);
+    });
+    child.on("close", code => {
+      const output = Buffer.concat(chunks).toString("utf8");
+      if (code !== 0 || !/\n[1-5]\d{2}$/.test(output)) finish(new Error("request failed"));
+      else finish(null, { status: Number(output.slice(-3)), body: output.slice(0, -4) });
+    });
+    // curl may exit before consuming stdin; the close handler reports the outcome.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input);
+  });
+}
+
+/**
+ * Read a fetch response body, cancelling the stream once it exceeds MAX_RESPONSE_BYTES.
+ * Rejects with "response too large" or "response could not be read".
+ * @param {Response} response
+ * @returns {Promise<string>}
+ */
+async function readBoundedBody(response) {
+  if (!response.body) throw new Error("response could not be read");
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > MAX_RESPONSE_BYTES) break;
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    throw new Error("response could not be read", { cause: error });
+  }
+  if (size > MAX_RESPONSE_BYTES) throw new Error("response too large");
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 /** @param {unknown} value @param {string} monitor @param {string} setting */
 function validateEndpoint(value, monitor, setting) {
@@ -109,66 +193,33 @@ function configuration(env) {
 
 async function exchange(url, body) {
   if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.ALL_PROXY || process.env.all_proxy) {
-    // curl honors NO_PROXY and reads credentials only from stdin. Never load curlrc or follow redirects.
-    const result = childProcess.spawnSync(
-      "curl",
-      [
-        "--disable",
-        "--silent",
-        "--show-error",
-        "--proto",
-        "=https",
-        "--max-time",
-        "30",
-        "--max-filesize",
-        "65536",
-        "--request",
-        "POST",
-        "--header",
-        "Content-Type: application/x-www-form-urlencoded",
-        "--data-binary",
-        "@-",
-        "--write-out",
-        "\n%{http_code}",
-        "--",
-        url,
-      ],
-      {
-        input: body.toString(),
-        encoding: "utf8",
-        maxBuffer: 65536 + 4,
-        timeout: 31_000,
-      }
-    );
-    if (result.error || result.status !== 0 || !/\n[1-5]\d{2}$/.test(result.stdout || "")) throw failure("Entra request failed; check connectivity and proxy settings");
-    const status = Number(result.stdout.slice(-3));
-    if (status < 200 || status >= 300) throw failure(`Entra returned HTTP ${status}`);
-    const responseBody = result.stdout.slice(0, -4);
-    if (Buffer.byteLength(responseBody) > 65536) throw failure("Entra response exceeded the size limit");
-    return responseBody;
+    // Never load curlrc or follow redirects; the assertion is sent on stdin only.
+    let result;
+    try {
+      result = await curlRequest(url, ["--request", "POST", "--header", "Content-Type: application/x-www-form-urlencoded", "--data-binary", "@-"], body.toString());
+    } catch (error) {
+      if (error instanceof Error && error.message === "response too large") throw failure("Entra response exceeded the size limit");
+      throw failure("Entra request failed; check connectivity and proxy settings");
+    }
+    if (result.status < 200 || result.status >= 300) throw failure(`Entra returned HTTP ${result.status}`);
+    if (Buffer.byteLength(result.body) > MAX_RESPONSE_BYTES) throw failure("Entra response exceeded the size limit");
+    return result.body;
   }
   let response;
   try {
-    response = await fetch(url, { method: "POST", body, redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(30_000) });
+    response = await fetch(url, { method: "POST", body, redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch {
     throw failure("Entra request failed; check connectivity and proxy settings");
   }
   if (response.redirected) throw failure("Entra redirect refused");
   if (!response.ok) throw failure(`Entra returned HTTP ${Number.isInteger(response.status) && response.status >= 100 && response.status <= 599 ? response.status : "error"}`);
   if (!response.body) throw failure("Entra response body is missing");
-  const chunks = [];
-  let size = 0;
   try {
-    for await (const chunk of response.body) {
-      size += chunk.length;
-      if (size > 65536) throw failure("Entra response exceeded the size limit");
-      chunks.push(chunk);
-    }
+    return await readBoundedBody(response);
   } catch (error) {
-    if (size > 65536) throw failure("Entra response exceeded the size limit");
+    if (error instanceof Error && error.message === "response too large") throw failure("Entra response exceeded the size limit");
     throw failure("Entra response could not be read");
   }
-  return Buffer.concat(chunks).toString("utf8");
 }
 
 /**
@@ -225,5 +276,5 @@ async function main() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { main, exchange, configuration, requestAccessToken, validToken, failure };
+  module.exports = { main, exchange, configuration, requestAccessToken, validToken, failure, curlRequest, readBoundedBody, MAX_RESPONSE_BYTES };
 }

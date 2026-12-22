@@ -1578,10 +1578,12 @@ async function sendOTLPSpan(
     return { "Content-Type": contentType, ...parsed };
   };
   let headers = buildHeaders(extraHeaders);
+  let retryWithRefreshedToken = false;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0) {
+    if (attempt > 0 && !retryWithRefreshedToken) {
       await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)));
     }
+    retryWithRefreshedToken = false;
     try {
       const response = hasProxyConfigured(endpoint)
         ? sendOTLPViaCurl(url, headers, sanitizedBody, !rejectRedirects, Math.min(timeoutMs, 15000))
@@ -1617,7 +1619,8 @@ async function sendOTLPSpan(
         if (refreshed.headers !== auth.headers) {
           auth = refreshed;
           headers = buildHeaders(parseOTLPHeaders(auth.headers));
-          // Retry immediately with the new token without consuming a retry attempt.
+          // Retry immediately with the new token: no backoff and no retry attempt consumed.
+          retryWithRefreshedToken = true;
           attempt--;
           continue;
         }

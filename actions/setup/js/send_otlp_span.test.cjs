@@ -957,6 +957,54 @@ describe("sendOTLPSpan", () => {
     expect(options.input).toBe(JSON.stringify({ resourceSpans: [] }));
   });
 
+  it.each(["%0A", "%0D", "%0D%0A"])("rejects a header value with an encoded line break (%s) before creating a header file or spawning curl", async encoded => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    const mkdtempSpy = vi.spyOn(fs, "mkdtempSync");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+
+    await expect(sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: `Authorization=Bearer secret${encoded}X-Injected: evil`, maxRetries: 0 })).resolves.toBe(false);
+
+    expect(spawnSyncSpy).not.toHaveBeenCalled();
+    expect(mkdtempSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("secret");
+  });
+
+  it("does not spawn curl when the private header directory cannot be created", async () => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    vi.spyOn(fs, "mkdtempSync").mockImplementation(() => {
+      throw new Error("EACCES");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+
+    await expect(sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token", maxRetries: 0 })).resolves.toBe(false);
+    expect(spawnSyncSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps the export result when the header directory cannot be removed", async () => {
+    process.env.HTTPS_PROXY = "http://proxy.internal:3128";
+    /** @type {string} */
+    let headerFile = "";
+    spawnSyncSpy.mockImplementation((_command, args) => {
+      headerFile = args[args.indexOf("--header") + 1].slice(1);
+      return { error: undefined, status: 0, stdout: "200", stderr: "" };
+    });
+    const rmSpy = vi.spyOn(fs, "rmSync").mockImplementationOnce(() => {
+      throw new Error("EBUSY");
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token", maxRetries: 0 });
+      expect(spawnSyncSpy).toHaveBeenCalledOnce();
+      expect(warnSpy.mock.calls.flat().join("\n")).toContain("failed to remove OTLP header directory");
+      expect(warnSpy.mock.calls.flat().join("\n")).not.toContain("secret-token");
+    } finally {
+      rmSpy.mockRestore();
+      if (headerFile) fs.rmSync(path.dirname(headerFile), { recursive: true, force: true });
+    }
+  });
+
   it("warns (does not throw) when server returns non-2xx status on all retries", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 400, statusText: "Bad Request" });
     vi.stubGlobal("fetch", mockFetch);

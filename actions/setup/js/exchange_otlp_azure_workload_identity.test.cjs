@@ -2,10 +2,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import childProcess from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { PassThrough } from "node:stream";
 import { createHash } from "node:crypto";
 
-const { main, exchange } = createRequire(import.meta.url)("./exchange_otlp_azure_workload_identity.cjs");
+const { main, exchange, curlRequest, readBoundedBody } = createRequire(import.meta.url)("./exchange_otlp_azure_workload_identity.cjs");
+
+/**
+ * Fake async curl child: records stdin and emits stdout, then close with the given status.
+ * @param {{ status?: number, stdout?: string, hang?: boolean }} result
+ */
+function fakeCurl({ status = 0, stdout = "", hang = false } = {}) {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough(), kill: vi.fn(), input: "" });
+  child.stdin.on("data", chunk => (child.input += chunk));
+  if (!hang) {
+    child.stdout.on("end", () => child.emit("close", status));
+    setImmediate(() => child.stdout.end(stdout));
+  }
+  return child;
+}
 const coreMock = { getIDToken: vi.fn(), setSecret: vi.fn(), setOutput: vi.fn() };
 const tenant = "00000000-0000-0000-0000-000000000001";
 const client = "00000000-0000-0000-0000-000000000002";
@@ -158,7 +173,8 @@ describe("Azure Monitor workload identity exchange", () => {
   it.each(["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"])("uses curl with %s and preserves NO_PROXY without exposing assertions in arguments", async key => {
     vi.stubEnv(key, "******proxy.example:3128");
     vi.stubEnv("NO_PROXY", ".microsoftonline.com");
-    const spawn = vi.spyOn(childProcess, "spawnSync").mockReturnValue({ status: 0, stdout: '{"access_token":"access-token","token_type":"Bearer"}\n200', stderr: "" });
+    const child = fakeCurl({ stdout: '{"access_token":"access-token","token_type":"Bearer"}\n200' });
+    const spawn = vi.spyOn(childProcess, "spawn").mockReturnValue(child);
     await expect(main()).resolves.toBe("access-token");
     expect(fetch).not.toHaveBeenCalled();
     const [command, args, options] = spawn.mock.calls[0];
@@ -169,24 +185,66 @@ describe("Azure Monitor workload identity exchange", () => {
     expect(args).toContain("--data-binary");
     expect(JSON.stringify(args)).not.toContain("oidc-assertion");
     expect(JSON.stringify(args)).not.toContain("proxy-secret");
-    expect(options.input).toContain("client_assertion=oidc-assertion");
+    expect(child.input).toContain("client_assertion=oidc-assertion");
     expect(options.env).toBeUndefined();
     expect(process.env.NO_PROXY).toBe(".microsoftonline.com");
   });
 
   it.each([
-    [{ status: 0, stdout: "secret provider detail\n302", stderr: "" }, "HTTP 302"],
-    [{ status: 0, stdout: "secret provider detail\n401", stderr: "" }, "HTTP 401"],
-    [{ status: 63, stdout: "", stderr: "proxy-secret" }, "request failed"],
-    [{ status: 0, stdout: `${"x".repeat(65537)}\n200`, stderr: "" }, "size limit"],
-    [{ status: 0, stdout: "{\n200", stderr: "" }, "valid JSON"],
+    [{ status: 0, stdout: "secret provider detail\n302" }, "HTTP 302"],
+    [{ status: 0, stdout: "secret provider detail\n401" }, "HTTP 401"],
+    [{ status: 63, stdout: "proxy-secret" }, "request failed"],
+    [{ status: 0, stdout: `${"x".repeat(65537)}\n200` }, "size limit"],
+    [{ status: 0, stdout: "{\n200" }, "valid JSON"],
   ])("fails safely for proxy response %#", async (result, reason) => {
     vi.stubEnv("HTTPS_PROXY", "http://proxy.example");
-    vi.spyOn(childProcess, "spawnSync").mockReturnValue(result);
+    vi.spyOn(childProcess, "spawn").mockReturnValue(fakeCurl(result));
     const error = await main().catch(error => error);
     expect(error.message).toContain(reason);
     expect(error.message).not.toMatch(/proxy-secret|provider detail|oidc-assertion/);
     expect(coreMock.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("bounds a stalled proxy request without blocking the event loop", async () => {
+    vi.useFakeTimers();
+    try {
+      const child = fakeCurl({ hang: true });
+      vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+      let settled = false;
+      const request = curlRequest("https://login.microsoftonline.com/", [], "secret-input").finally(() => (settled = true));
+      request.catch(() => {});
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_001);
+      await expect(request).rejects.toThrow("request failed");
+      expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops reading proxy output that exceeds the size limit", async () => {
+    const child = fakeCurl({ hang: true });
+    vi.spyOn(childProcess, "spawn").mockReturnValue(child);
+    const request = curlRequest("https://login.microsoftonline.com/", [], "");
+    child.stdout.write(Buffer.alloc(65541));
+    await expect(request).rejects.toThrow("response too large");
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+  });
+
+  it("cancels an oversized fetch body instead of buffering it", async () => {
+    const cancel = vi.fn();
+    let pulls = 0;
+    const body = new ReadableStream({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new Uint8Array(16384));
+      },
+      cancel,
+    });
+    await expect(readBoundedBody(new Response(body))).rejects.toThrow("response too large");
+    expect(cancel).toHaveBeenCalled();
+    expect(pulls).toBeLessThan(10);
   });
 
   it("uses a real proxy CONNECT for Entra without sending the assertion to the proxy", async () => {

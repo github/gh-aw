@@ -2,6 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import childProcess from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const refresh = require("./otlp_azure_token_refresh.cjs");
@@ -22,11 +25,11 @@ function stubMetadata(expiresOnSeconds, token = "initial-token") {
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 
-function stubNetwork({ entraStatus = 200, freshTokens = ["fresh-token"] } = {}) {
+function stubNetwork({ entraStatus = 200, freshTokens = ["fresh-token"], oidcBody = "" } = {}) {
   let issued = 0;
   const fetchMock = vi.fn(async (url, options = {}) => {
     const target = String(url);
-    if (target.startsWith("https://token.actions.example/")) return json({ value: "oidc-assertion" });
+    if (target.startsWith("https://token.actions.example/")) return oidcBody ? new Response(oidcBody) : json({ value: "oidc-assertion" });
     if (target.startsWith("https://login.microsoftonline.com/")) {
       if (entraStatus !== 200) return json({ error: "invalid_client" }, entraStatus);
       const token = freshTokens[Math.min(issued++, freshTokens.length - 1)];
@@ -36,6 +39,15 @@ function stubNetwork({ entraStatus = 200, freshTokens = ["fresh-token"] } = {}) 
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+/** Fake async curl child that records stdin and replies with stdout. */
+function fakeCurl(stdout) {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stdin: new PassThrough(), kill: vi.fn(), input: "" });
+  child.stdin.on("data", chunk => (child.input += chunk));
+  child.stdout.on("end", () => child.emit("close", 0));
+  setImmediate(() => child.stdout.end(stdout));
+  return child;
 }
 
 const callsTo = (fetchMock, prefix) => fetchMock.mock.calls.filter(([url]) => String(url).startsWith(prefix));
@@ -150,9 +162,36 @@ describe("Azure Monitor OTLP token refresh", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("replaces only the managed Authorization value, including percent-encoded tokens", async () => {
+    stubMetadata(nowSeconds() - 10, "initial.token");
+    stubNetwork();
+    const raw = "X-Copy=initial.token,Authorization=Bearer%20initial%2Etoken";
+    const { headers } = await refresh.resolveOTLPAuthorizationHeaders(raw);
+    expect(headers).toBe("X-Copy=initial.token,Authorization=Bearer%20fresh-token");
+    const { parseOTLPHeaders } = require("./otlp_header_helpers.cjs");
+    expect(parseOTLPHeaders(headers)).toEqual({ "X-Copy": "initial.token", Authorization: "Bearer fresh-token" });
+  });
+
+  it("refreshes through a proxy with asynchronous curl and keeps credentials out of argv", async () => {
+    stubMetadata(nowSeconds() - 10);
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.example:3128");
+    vi.stubGlobal("fetch", vi.fn());
+    const children = [fakeCurl('{"value":"oidc-assertion"}\n200'), fakeCurl('{"access_token":"fresh-token","token_type":"Bearer","expires_in":3600}\n200')];
+    const spawn = vi.spyOn(childProcess, "spawn").mockImplementation(() => children[spawn.mock.calls.length - 1]);
+    const spawnSync = vi.spyOn(childProcess, "spawnSync");
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("fresh-token"));
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(spawn.mock.calls)).not.toMatch(/request-token|oidc-assertion/);
+    expect(children[0].input).toBe("Authorization: Bearer request-token\n");
+    expect(children[1].input).toContain("client_assertion=oidc-assertion");
+  });
+
   it.each([
     ["the OIDC request environment is missing", () => vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_URL", ""), {}],
     ["Entra rejects the assertion", () => {}, { entraStatus: 400 }],
+    ["the OIDC response exceeds the size limit", () => {}, { oidcBody: "x".repeat(70000) }],
   ])("fails open with a single warning when %s", async (_name, arrange, network) => {
     stubMetadata(nowSeconds() - 10);
     arrange();
@@ -182,6 +221,27 @@ describe("Azure Monitor OTLP token refresh", () => {
     );
     expect(await sendOTLPSpan(endpoint, { resourceSpans: [] }, { skipJSONL: true, headersOverride: header("initial-token"), baseDelayMs: 0 })).toBe(true);
     expect(authorizations).toEqual(["Bearer initial-token", "Bearer fresh-token"]);
+  });
+
+  it("retries after HTTP 401 without another backoff when an earlier attempt failed", async () => {
+    stubMetadata(nowSeconds() + 3600);
+    const network = stubNetwork();
+    const statuses = [503, 401, 200];
+    /** @type {string[]} */
+    const authorizations = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, options) => {
+        if (!String(url).startsWith("https://example.region.")) return network(url, options);
+        authorizations.push(options.headers.Authorization);
+        return new Response("", { status: statuses.shift() });
+      })
+    );
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    expect(await sendOTLPSpan(endpoint, { resourceSpans: [] }, { skipJSONL: true, headersOverride: header("initial-token"), baseDelayMs: 7 })).toBe(true);
+    expect(authorizations).toEqual(["Bearer initial-token", "Bearer initial-token", "Bearer fresh-token"]);
+    // Only the 503 backs off; the refreshed-token retry is immediate.
+    expect(setTimeoutSpy.mock.calls.map(([, delay]) => delay).filter(delay => delay === 7 || delay === 14)).toEqual([7]);
   });
 
   it.each([

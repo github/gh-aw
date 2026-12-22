@@ -335,9 +335,13 @@ the bounded model are described below.
   provider exchange. Concurrent refresh requests MUST be single-flight per
   process, and a failed refresh MUST be subject to a 30-second cooldown.
   After an HTTP 401, the exporter MUST perform at most one forced refresh and
-  retry the affected export once. Refresh metadata MUST be applied only when
+  retry the affected export once, without repeating a retry backoff already
+  applied. Refresh metadata MUST be applied only when
   the current bearer token matches the recorded hash of the gh-aw-minted token;
-  user-supplied `Authorization` headers MUST remain untouched. If refresh or
+  only the matching `Authorization` value is replaced, and other headers and
+  user-supplied `Authorization` headers MUST remain untouched. Refresh network
+  requests MUST be asynchronous, time-bounded, and limited to 64 KiB responses.
+  If refresh or
   retry recovery fails, the exporter MUST retain the current token, emit at
   most one warning without secrets, drop the affected export, and continue the
   functional job. It MUST NOT fall back to unauthenticated export, reuse a

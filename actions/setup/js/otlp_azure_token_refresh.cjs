@@ -19,7 +19,6 @@
  * is dropped instead of failing the workflow. Tokens are never logged.
  */
 
-const childProcess = require("child_process");
 const crypto = require("crypto");
 const { maskSecret } = require("./actions_secret_masking.cjs");
 const { parseOTLPHeaders } = require("./otlp_header_helpers.cjs");
@@ -30,7 +29,6 @@ const { parseOTLPHeaders } = require("./otlp_header_helpers.cjs");
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
 // Matches the Azure.Core (.NET) token refresh retry delay.
 const FAILURE_COOLDOWN_MS = 30 * 1000;
-const MAX_RESPONSE_BYTES = 65536;
 const BEARER = /^\s*bearer\s+([A-Za-z0-9._~+/-]+=*)\s*$/i;
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 
@@ -84,6 +82,35 @@ function bearerToken(rawHeaders) {
   return "";
 }
 
+/**
+ * Replace the bearer token only in Authorization pairs whose decoded value carries
+ * `current`, re-serializing just those pairs. Other headers are left byte-for-byte.
+ * @param {string} rawHeaders
+ * @param {string} current - decoded token to replace
+ * @param {string} next - replacement token (bearer token characters only)
+ * @returns {string}
+ */
+function replaceBearerToken(rawHeaders, current, next) {
+  return rawHeaders
+    .split(",")
+    .map(pair => {
+      const eqIdx = pair.indexOf("=");
+      if (eqIdx <= 0) return pair;
+      try {
+        const key = decodeURIComponent(pair.slice(0, eqIdx)).trim();
+        if (key.toLowerCase() !== "authorization") return pair;
+        if (decodeURIComponent(pair.slice(eqIdx + 1)).match(BEARER)?.[1] !== current) return pair;
+      } catch {
+        return pair;
+      }
+      const value = pair.slice(eqIdx + 1);
+      // Keep the configured form when the token appears verbatim; otherwise it was percent-encoded.
+      const verbatim = value.match(/^(\s*bearer\s+)(\S+)(\s*)$/i);
+      return `${pair.slice(0, eqIdx)}=${verbatim?.[2] === current ? `${verbatim[1]}${next}${verbatim[3]}` : `Bearer%20${next}`}`;
+    })
+    .join(",");
+}
+
 /** @param {string} message */
 function warnOnce(message) {
   if (state.warned) return;
@@ -92,20 +119,16 @@ function warnOnce(message) {
 }
 
 /**
- * GET a URL, honoring proxies via curl. Credentials are sent on stdin, never argv.
+ * GET a URL with bounded time and response size, honoring proxies via curl.
+ * Credentials are sent on stdin, never argv. Never blocks the event loop.
  * @param {string} url
  * @param {string} authorization
  * @returns {Promise<{ status: number, body: string }>}
  */
 async function httpGet(url, authorization) {
+  const { curlRequest, readBoundedBody } = require("./exchange_otlp_azure_workload_identity.cjs");
   if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.ALL_PROXY || process.env.all_proxy) {
-    const result = childProcess.spawnSync(
-      "curl",
-      ["--disable", "--silent", "--show-error", "--proto", "=https", "--max-time", "30", "--max-filesize", String(MAX_RESPONSE_BYTES), "--header", "@-", "--header", "Accept: application/json", "--write-out", "\n%{http_code}", "--", url],
-      { input: `Authorization: ${authorization}\n`, encoding: "utf8", maxBuffer: MAX_RESPONSE_BYTES + 4, timeout: 31_000 }
-    );
-    if (result.error || result.status !== 0 || !/\n[1-5]\d{2}$/.test(result.stdout || "")) throw new Error("request failed");
-    return { status: Number(result.stdout.slice(-3)), body: result.stdout.slice(0, -4) };
+    return curlRequest(url, ["--header", "@-", "--header", "Accept: application/json"], `Authorization: ${authorization}\n`);
   }
   let response;
   try {
@@ -113,14 +136,7 @@ async function httpGet(url, authorization) {
   } catch (error) {
     throw new Error("request failed", { cause: error });
   }
-  let body;
-  try {
-    body = await response.text();
-  } catch (error) {
-    throw new Error("failed to read response body", { cause: error });
-  }
-  if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) throw new Error("response too large");
-  return { status: response.status, body };
+  return { status: response.status, body: await readBoundedBody(response) };
 }
 
 /**
@@ -233,7 +249,7 @@ async function resolveOTLPAuthorizationHeaders(rawHeaders, { forceRefresh = fals
     // On 401, refresh unless a concurrent export already replaced the rejected token.
     const needsRefresh = forceRefresh ? state.token === current || stale() : stale();
     if (needsRefresh) await refreshSingleFlight(metadata);
-    const headers = state.token && state.token !== current ? rawHeaders.split(current).join(state.token) : rawHeaders;
+    const headers = state.token && state.token !== current ? replaceBearerToken(rawHeaders, current, state.token) : rawHeaders;
     return { headers, managed: true };
   } catch {
     return unchanged;
