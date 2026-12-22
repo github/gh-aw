@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -133,8 +134,8 @@ func findFirstCheckoutStepIndex(steps stepList) (int, bool) {
 }
 
 func findLastCheckoutStepIndex(steps stepList) (int, bool) {
-	for i := len(steps) - 1; i >= 0; i-- {
-		if uses, _ := steps[i]["uses"].(string); isCheckoutActionReference(uses) {
+	for i, step := range slices.Backward(steps) {
+		if uses, _ := step["uses"].(string); isCheckoutActionReference(uses) {
 			return i, true
 		}
 	}

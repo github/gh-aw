@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestApplyPullRequestStackFilter_DefaultMaxStack(t *testing.T) {
@@ -177,7 +178,7 @@ func TestApplyPullRequestStackFilter_ExistingPreStepsAppended(t *testing.T) {
 	assert.NotContains(t, testSection(t, "steps", workflowData.PreSteps), "Stack position gate")
 	assert.Contains(t, generatedPreSteps(workflowData), "Stack position gate (max-stack: 2)")
 	var generated strings.Builder
-	assert.NoError(t, writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
+	require.NoError(t, writeAgentSection(&generated, workflowData, "pre-steps", workflowData.PreSteps))
 	// Both steps should be present
 	idx1 := strings.Index(generated.String(), "existing-step")
 	idx2 := strings.Index(generated.String(), "Stack position gate")

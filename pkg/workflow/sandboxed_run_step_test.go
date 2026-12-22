@@ -262,7 +262,8 @@ func TestSandboxedInstallerKeepsStartupEnvironmentWithProxy(t *testing.T) {
 	require.Len(t, written, 2)
 	env := written[0]["env"].(map[string]any)
 	for _, key := range sandboxedRunStepHostStartupEnvVarNames {
-		require.Equal(t, "", env[key], key)
+		require.Contains(t, env, key)
+		require.Empty(t, env[key], key)
 	}
 	require.Contains(t, env, "GH_HOST")
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.Steps)
