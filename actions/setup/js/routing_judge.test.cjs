@@ -241,7 +241,7 @@ it.each(["records", "unavailable", "excused", "threat", "no request"])("keeps fa
   getContent
     .mockResolvedValueOnce({ data: { content: JSON.stringify({ v: 3, workflow: "triage", scopes: {} }) } })
     .mockResolvedValueOnce({ data: { content: history.map((row, i) => JSON.stringify({ ...row, number: i + 1, generation: "current" })).join("\n") } });
-  if (mode === "records") stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: mode === "records" ? ["invocation_cap_exceeded"] : [], errorTypes: [], errorCodes: [] } });
   if (mode === "unavailable") fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({ error: { code: "model_not_available" } }) });
   if (mode === "excused" || mode === "threat") fetch.mockResolvedValue({ ok: true, json: async () => ({ model, usage, answers: { routing_environment: { type: "choice", choice: "YES" } } }) });
   await main();
