@@ -262,6 +262,9 @@ func stepType(t types.Type) string {
 func yamlKind(line string) string {
 	if fragment, ok := strings.CutPrefix(line, "%s"); ok {
 		line = strings.TrimLeft(fragment, " ")
+		if strings.HasPrefix(fragment, "        ") && fieldLine.MatchString(line) {
+			return "step"
+		}
 		if jobLine.MatchString(line) {
 			return "job"
 		}
