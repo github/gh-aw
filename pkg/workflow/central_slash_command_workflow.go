@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 )
 
 var centralSlashCommandWorkflowLog = logger.New("workflow:central_slash_command_workflow")

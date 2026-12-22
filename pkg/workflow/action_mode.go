@@ -1,11 +1,11 @@
 package workflow
 
 import (
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"os"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 

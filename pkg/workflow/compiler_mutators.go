@@ -2,12 +2,12 @@ package workflow
 
 import (
 	"context"
-	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"os"
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/ghcli"
 )
 

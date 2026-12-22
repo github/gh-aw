@@ -3,11 +3,12 @@ package actionrefs
 import (
 	"context"
 	"fmt"
+	"path"
+	"strings"
+
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"path"
-	"strings"
 )
 
 var actionRefLog = logger.New("workflow:action_reference")
