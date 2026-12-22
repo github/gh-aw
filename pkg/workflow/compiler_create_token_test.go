@@ -24,7 +24,7 @@ func registerTestFallback(t *testing.T, job *Job, fragment int, value string) {
 
 func TestCreateTokenCrossStepAlias(t *testing.T) {
 	const inputs = "      - uses: example/setup@v1\n        with: &app_inputs\n          client-id: app\n"
-	const mint = "      - id: 'create-token'\n        uses: actions/create-github-app-token@v3\n        with: *app_inputs\n"
+	const mint = "      - &mint\n        id: 'create-token'\n        uses: actions/create-github-app-token@v3\n        with: *app_inputs\n"
 	for _, late := range []bool{false, true} {
 		jobs := NewJobManager()
 		job := &Job{Name: "custom", Steps: []string{inputs}}

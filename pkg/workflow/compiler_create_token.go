@@ -151,6 +151,9 @@ func (p tokenPosition) before(other tokenPosition) bool {
 }
 
 func mintField(node ast.Node, key string) ast.Node {
+	if anchor, ok := node.(*ast.AnchorNode); ok {
+		node = anchor.Value
+	}
 	if mapping, ok := node.(*ast.MappingNode); ok {
 		for _, field := range mapping.Values {
 			if field.Key.GetToken().Value == key {
