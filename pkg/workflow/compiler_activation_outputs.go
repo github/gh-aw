@@ -358,7 +358,7 @@ func (c *compilerInputs) buildActivationEnvironment(ctx *activationJobBuildConte
 				}
 			}
 		}
-		return "environment: " + manualApproval
+		return "environment: " + authorYAMLString(manualApproval)
 	}
 	return c.indentYAMLLines(ctx.data.Environment, "    ")
 }

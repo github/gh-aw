@@ -158,6 +158,18 @@ func buildCacheRestoreKeys(cacheKey, scope string) []string {
 	return keys
 }
 
+func cacheMemoryRestoreYAML(keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	for _, key := range keys {
+		if strings.ContainsAny(key, "\r\n") {
+			return fmt.Sprintf("          restore-keys: %q\n", strings.Join(keys, "\n")+"\n")
+		}
+	}
+	return "          restore-keys: |\n            " + strings.Join(keys, "\n            ") + "\n"
+}
+
 func writeCacheRestoreKeys(builder *strings.Builder, restoreKeys any) {
 	if restoreKeys == nil {
 		return
