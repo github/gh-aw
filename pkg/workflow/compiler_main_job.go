@@ -60,7 +60,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
-	slots := setup.preStepSlots()
+	var slots []jobStepSlot
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
@@ -117,8 +117,8 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,
 		Steps:                    steps,
-		stepSlots:                slots,
 		setup:                    setup.requirements,
+		stepSlots:                append(setup.preStepSlots(), slots...),
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,

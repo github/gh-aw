@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -12,14 +13,19 @@ import (
 
 // wireCreateTokenJobs runs after step insertion so token references stay local to
 // jobs that actually mint them, and only compiler-owned consumers after the mint are rewritten.
-func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
+// Federated mints are recognized by the bundled pin and any pins this build generated.
+func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData, generatedMintPins ...string) error {
 	if privateKeyAppTokenPinErr != nil {
 		return privateKeyAppTokenPinErr
 	}
-	federatedRef, _, _ := strings.Cut(getActionPin(appTokenAction), " ")
+	var federatedRefs []string
+	for _, pin := range append(generatedMintPins, getActionPin(appTokenAction)) {
+		ref, _, _ := strings.Cut(pin, " ")
+		federatedRefs = append(federatedRefs, ref)
+	}
 	for _, job := range jm.ordered {
 		content := strings.Join(job.Steps, "")
-		if !strings.Contains(content, "create-token") && !strings.Contains(content, federatedRef) {
+		if !strings.Contains(content, "create-token") && !slices.ContainsFunc(federatedRefs, func(ref string) bool { return strings.Contains(content, ref) }) {
 			continue
 		}
 		var document yaml.Node
@@ -36,7 +42,7 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
 		lines := strings.SplitAfter(content, "\n")
 		minted := false
 		for _, step := range root.Content {
-			if isFederatedAppTokenMint(step, federatedRef) {
+			if isFederatedAppTokenMint(step, federatedRefs) {
 				if err := validateFederatedAppTokenMint(job, data); err != nil {
 					return err
 				}
@@ -78,9 +84,9 @@ func (jm *JobManager) wireCreateTokenJobs(data *WorkflowData) error {
 	return nil
 }
 
-func isFederatedAppTokenMint(step *yaml.Node, federatedRef string) bool {
+func isFederatedAppTokenMint(step *yaml.Node, federatedRefs []string) bool {
 	uses := artifactMappingValue(step, "uses")
-	if uses == nil || uses.Value != federatedRef {
+	if uses == nil || !slices.Contains(federatedRefs, uses.Value) {
 		return false
 	}
 	with := artifactMappingValue(step, "with")

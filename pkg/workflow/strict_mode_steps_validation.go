@@ -1,7 +1,6 @@
 // This file contains strict mode validation for secrets in custom steps.
 //
-// It validates that secrets expressions are not used in custom steps (pre-steps,
-// steps, pre-agent-steps, and post-steps injected in the agent job). In strict mode, secrets in step-level
+// It checks authored agent steps, including hooks and imports. In strict mode, secrets in step-level
 // env: bindings and with: inputs for uses: action steps are allowed (controlled
 // binding, masked by GitHub Actions), while secrets in other fields (run, etc.)
 // are treated as errors. In non-strict mode a warning is emitted instead.
@@ -19,21 +18,45 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
 )
 
-// validateStepsSecrets checks the "pre-steps", "steps", "pre-agent-steps", and "post-steps" frontmatter sections
-// for secrets expressions (e.g. ${{ secrets.MY_SECRET }}).
-//
-// In strict mode, secrets in step-level env: bindings and with: inputs for
-// uses: action steps are allowed (controlled, masked binding), while secrets
-// in other fields (run, etc.) are errors.
-// In non-strict mode a warning is emitted for all secrets.
-func (c *Compiler) validateStepsSecrets(frontmatter map[string]any) error {
-	strictModeValidationLog.Printf("Validating secrets across steps sections: strictMode=%t", c.effectiveStrictMode())
-	for _, sectionName := range []string{"pre-steps", "steps", "pre-agent-steps", "post-steps"} {
-		if err := c.validateStepsSectionSecrets(frontmatter, sectionName); err != nil {
+// Check merge inputs while the original scripts and import paths are still available.
+func (c *Compiler) validateAgentSteps(main map[string]any, imports *parser.ImportsResult) error {
+	hasToken := workflowEnvHasGHToken(main) || imports != nil && slices.ContainsFunc(imports.Frontmatters, func(imp parser.ImportedFrontmatter) bool {
+		return workflowEnvHasGHToken(imp.Frontmatter)
+	})
+	validate := func(path string, source map[string]any) error {
+		for section, steps := range aw.AgentStepSections(source) {
+			if path != "" {
+				section = path + ": " + section
+			}
+			if err := c.validateStepsSectionSecrets(steps, section); err != nil {
+				return err
+			}
+			if err := c.validateStepShellScriptsSection(steps, section, hasToken); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := validate("", main); err != nil || imports == nil {
+		return err
+	}
+	for _, imp := range imports.Frontmatters {
+		if err := validate(imp.Path, imp.Frontmatter); err != nil {
+			return err
+		}
+	}
+	for _, imp := range imports.YAMLWorkflowImports {
+		source := map[string]any{"jobs": imp.Jobs}
+		if imp.IsCopilotSetupSteps {
+			source["steps"] = imp.SetupSteps
+		}
+		if err := validate(imp.Path, source); err != nil {
 			return err
 		}
 	}
@@ -47,19 +70,7 @@ func (c *Compiler) validateStepsSecrets(frontmatter map[string]any) error {
 // uses: action steps are allowed because they are controlled bindings that are
 // automatically masked by GitHub Actions. Secrets in other step fields (run,
 // etc.) are still treated as errors.
-func (c *Compiler) validateStepsSectionSecrets(frontmatter map[string]any, sectionName string) error {
-	rawValue, exists := frontmatter[sectionName]
-	if !exists {
-		strictModeValidationLog.Printf("No %s section found, skipping secrets validation", sectionName)
-		return nil
-	}
-
-	steps, ok := rawValue.([]any)
-	if !ok {
-		strictModeValidationLog.Printf("%s section is not a list, skipping secrets validation", sectionName)
-		return nil
-	}
-
+func (c *Compiler) validateStepsSectionSecrets(steps []any, sectionName string) error {
 	// Separate secrets found in safe bindings (env: maps, with: maps in uses:
 	// action steps) from secrets found in other fields (unsafe, potential leak).
 	strictModeValidationLog.Printf("Classifying secrets in %s section: %d step(s)", sectionName, len(steps))

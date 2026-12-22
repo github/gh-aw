@@ -37,8 +37,9 @@ func (c *compilation) buildCallWorkflowLaunchAuthorization(in outputJobInputs, d
 	steps = append(steps, gate...)
 	steps = append(steps, c.buildAuthorizationEvidenceUploadStep(data, "authorize-"+callJob.Name)...)
 	job := &Job{
-		setup: setup.requirements,
-		Name:  "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
+		setup:     setup.requirements,
+		stepSlots: setup.preStepSlots(),
+		Name:      "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
 		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     c.buildJobLevelSafeOutputEnvVars(data, in.markdownPath),

@@ -74,7 +74,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 }
 
 func evalsDecisionSteps(c *jobBuilder, data *WorkflowData) []string {
-	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script", data), c.buildEvalsDecisionData(data))
+	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script", data), c.buildEvalsDecisionData(data), "")
 }
 
 func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
@@ -149,6 +149,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			before := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.NotContains(t, before, "Ask the routing judge")
 			assert.NotContains(t, before, "needs.agent.result")
+			assert.Contains(t, before, "name: Parse BinEval results\n        if: always()\n")
 
 			data.ModelPolicy.AdaptiveSetting.Enabled = true
 			data.Document.FrontmatterHash, data.Document.RoutingFrontmatterHash, data.Document.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
@@ -166,8 +167,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			parse := steps[got["Parse BinEval results"]]
 			judge := steps[got["Ask the routing judge"]]
 			assert.Equal(t, "needs.agent.result == 'success'", execute.If)
-			assert.Contains(t, parse.If, "needs.agent.result == 'success'")
-			assert.Contains(t, parse.If, "always()")
+			assert.Equal(t, "needs.agent.result == 'success' && (always())", parse.If)
 			assert.Empty(t, judge.If)
 			assert.Equal(t, "always()", steps[got["Initialize evals execution evidence"]].If)
 			assert.Equal(t, execute.If, steps[got["Prepare evals files"]].If)

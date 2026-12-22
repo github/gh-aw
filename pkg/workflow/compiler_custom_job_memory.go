@@ -79,7 +79,7 @@ func (c *compilation) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName 
 	}
 
 	if cfg.CacheMemory {
-		memoryLines = append(memoryLines, generateCacheMemoryRestoreLines(data)...)
+		memoryLines = append(memoryLines, c.generateCacheMemoryRestoreLines(data)...)
 	}
 	if cfg.DriveMemory {
 		memoryLines = append(memoryLines, c.generateDriveMemoryRestoreLines(data)...)
@@ -129,7 +129,7 @@ func splitGeneratedStepLines(raw string) []string {
 //   - always use actions/cache/restore (never actions/cache, so no auto-save)
 //   - create the cache directory inline with mkdir -p (no script needed)
 //   - omit the git integrity setup step (only relevant for the write path)
-func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
+func (c *compilerInputs) generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 	if data.EffectiveTools().Memory.Cache == nil || len(data.EffectiveTools().Memory.Cache.Caches) == 0 {
 		return nil
 	}
@@ -157,7 +157,7 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 		// Restore step — always read-only in custom jobs.
 		lines = append(lines, fmt.Sprintf("      - name: Restore cache-memory (%s)\n", cache.ID))
 		lines = append(lines, fmt.Sprintf("        id: %s\n", restoreStepID))
-		lines = append(lines, fmt.Sprintf("        uses: %s\n", getActionPin("actions/cache/restore")))
+		lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")))
 		lines = append(lines, "        with:\n")
 		lines = append(lines, fmt.Sprintf("          key: %s\n", cacheKey))
 		lines = append(lines, fmt.Sprintf("          path: %s\n", cacheDir))

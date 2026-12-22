@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/actioncache"
 	"github.com/github/gh-aw/pkg/workflow/permissions"
 
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -131,7 +132,8 @@ func effectiveSideRepoToken(checkout SideRepoTarget) string {
 // maintenance job. The step ID is sideRepoAppTokenStepID so the minted token is
 // referenced via sideRepoAppTokenRef by subsequent steps in the same job.
 func sideRepoAppTokenMintStepYAML(app *GitHubAppConfig, targetRepo string) string {
-	var c Compiler
+	// An empty cache keeps this step on the bundled version, like the rest of the file.
+	c := Compiler{compilerInputs: compilerInputs{actionCache: actioncache.NewActionCache("")}}
 	lines := c.buildGitHubAppTokenMintStepWithMeta(
 		app,
 		permissions.NewFromMap(map[PermissionScope]PermissionLevel{

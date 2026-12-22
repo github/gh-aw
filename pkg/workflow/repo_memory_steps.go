@@ -37,7 +37,7 @@ func generateRepoMemoryArtifactUpload(builder *strings.Builder, data *WorkflowDa
 			fmt.Fprintf(builder, "      - name: Check repo-memory baseline (%s)\n", memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			fmt.Fprintf(builder, "        id: %s\n", checkID)                                  //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			builder.WriteString("        if: always()\n")
-			fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			builder.WriteString("        env:\n")
 			fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", memoryDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			fmt.Fprintf(builder, "          MEMORY_ID: %s\n", memory.ID)  //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -48,8 +48,8 @@ func generateRepoMemoryArtifactUpload(builder *strings.Builder, data *WorkflowDa
 			skipCondition = fmt.Sprintf("steps.%s.outputs.skip != 'true'", checkID)
 		}
 		generateRepoMemorySanitizeFilenamesStep(builder, memory, memoryDir, memoryLabel, skipCondition)
-		filterStepID := generateRepoMemoryFilterFilesStep(builder, memory, memoryDir, memoryLabel, skipCondition)
-		validationStepID := generateRepoMemoryCustomValidationStep(builder, memory, memoryDir, memoryLabel, filterStepID, skipCondition)
+		filterStepID := generateRepoMemoryFilterFilesStep(builder, memory, memoryDir, memoryLabel, skipCondition, pinAction)
+		validationStepID := generateRepoMemoryCustomValidationStep(builder, memory, memoryDir, memoryLabel, filterStepID, skipCondition, pinAction)
 		generateRepoMemoryUploadArtifactStep(builder, repoMemoryUploadStepParams{
 			data:             data,
 			memory:           memory,
@@ -89,7 +89,7 @@ func generateRepoMemorySanitizeFilenamesStep(builder *strings.Builder, memory Re
 // downstream push all see the same effective file set.
 // It returns the step's ID (used to gate subsequent validation/upload steps on its
 // successful outcome), or "" when no filter is configured for this memory.
-func generateRepoMemoryFilterFilesStep(builder *strings.Builder, memory RepoMemoryEntry, memoryDir, memoryLabel, skipCondition string) string {
+func generateRepoMemoryFilterFilesStep(builder *strings.Builder, memory RepoMemoryEntry, memoryDir, memoryLabel, skipCondition string, pinAction func(string) string) string {
 	if len(memory.AllowedExtensions) == 0 && len(memory.FileGlob) == 0 {
 		return ""
 	}
@@ -98,7 +98,7 @@ func generateRepoMemoryFilterFilesStep(builder *strings.Builder, memory RepoMemo
 	fmt.Fprintf(builder, "      - name: Filter %s files (%s)\n", memoryLabel, memory.ID)  //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(builder, "        id: %s\n", filterStepID)                                //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(builder, "        if: always()%s\n", repoMemorySkipClause(skipCondition)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/github-script"))     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/github-script"))        //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
 	fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", memoryDir)                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(builder, "          ALLOWED_EXTENSIONS: '%s'\n", allowedExtsJSON) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -117,7 +117,7 @@ func generateRepoMemoryFilterFilesStep(builder *strings.Builder, memory RepoMemo
 // skipped unless the filter step completed successfully, so a filter failure (e.g. an
 // fs error while removing ineligible files) can never result in the unfiltered directory
 // being validated.
-func generateRepoMemoryCustomValidationStep(builder *strings.Builder, memory RepoMemoryEntry, memoryDir, memoryLabel, filterStepID, skipCondition string) string {
+func generateRepoMemoryCustomValidationStep(builder *strings.Builder, memory RepoMemoryEntry, memoryDir, memoryLabel, filterStepID, skipCondition string, pinAction func(string) string) string {
 	if memory.Validation == nil {
 		return ""
 	}
@@ -129,7 +129,7 @@ func generateRepoMemoryCustomValidationStep(builder *strings.Builder, memory Rep
 	} else {
 		fmt.Fprintf(builder, "        if: always()%s\n", repoMemorySkipClause(skipCondition)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
-	fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(builder, "        uses: %s\n", pinAction("actions/github-script")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
 	fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", memoryDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	fmt.Fprintf(builder, "          MEMORY_ID: %s\n", memory.ID)  //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -274,7 +274,7 @@ func (c *compilation) generateRepoMemorySteps(builder *strings.Builder, data *Wo
 	}
 }
 
-func generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *WorkflowData) {
+func (c *compilerInputs) generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *WorkflowData) {
 	if data.EffectiveTools().Memory.Repo == nil || len(data.EffectiveTools().Memory.Repo.Memories) == 0 {
 		return
 	}
@@ -286,7 +286,7 @@ func generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *W
 
 		memoryDir := constants.TmpRepoMemoryDir + memory.ID
 		fmt.Fprintf(builder, "      - name: Validate repo-memory baseline (%s)\n", memory.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-		fmt.Fprintf(builder, "        uses: %s\n", getActionPin("actions/github-script"))     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(builder, "        uses: %s\n", c.getActionPin("actions/github-script"))   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		builder.WriteString("        env:\n")
 		fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", memoryDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		fmt.Fprintf(builder, "          MEMORY_ID: %s\n", memory.ID)  //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -300,5 +300,5 @@ func generateRepoMemoryBaselineValidationSteps(builder *strings.Builder, data *W
 
 func (c *compilation) generateRepoMemoryStepsForAgent(builder *strings.Builder, data *WorkflowData) {
 	c.generateRepoMemorySteps(builder, data, string(constants.AgentJobName))
-	generateRepoMemoryBaselineValidationSteps(builder, data)
+	c.generateRepoMemoryBaselineValidationSteps(builder, data)
 }

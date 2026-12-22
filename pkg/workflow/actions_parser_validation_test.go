@@ -78,6 +78,65 @@ func TestCompileCustomParallelSteps(t *testing.T) {
 	}
 }
 
+func TestCompileParallelAndSequentialActionsShareSelectedVersion(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler(WithNoEmit(true), WithLint(true))
+	compiler.GetSharedActionCache().Set("actions/checkout", "v999.0.0", sha)
+	path := t.TempDir() + "/test.md"
+	data, err := compiler.ParseWorkflowString(customStepTestWorkflow(`steps:
+  - uses: actions/checkout
+    with:
+      persist-credentials: false
+  - parallel:
+      - parallel:
+          - uses: actions/checkout
+            with:
+              persist-credentials: false
+`), path)
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	count := 0
+	for line := range strings.Lines(lock) {
+		if strings.Contains(line, "uses: actions/checkout@") {
+			require.Contains(t, line, "uses: actions/checkout@"+sha)
+			count++
+		}
+	}
+	require.GreaterOrEqual(t, count, 3, "nested, sequential and generated checkouts must use the selected pin")
+}
+
+func TestCompileStrictImportedParallelShellBindings(t *testing.T) {
+	for _, tc := range []struct{ name, script, bindings, want string }{
+		{"missing token", "gh issue list", "", "shell script validation"},
+		{"inline tool cache", "echo ${{ runner.tool_cache }}", "", "runner.tool_cache"},
+		{"explicit bindings", `gh issue list; echo "$TOOL_CACHE"`, `
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOL_CACHE: ${{ runner.tool_cache }}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeWorkflowFile(t, dir, "shared.md", "---\npre-steps:\n  - parallel:\n      - run: "+tc.script+tc.bindings+"\n---\n")
+			writeWorkflowFile(t, dir, "test.md", customStepTestWorkflow("strict: true\nimports: [shared.md]\n"))
+			path := dir + "/test.md"
+			compiler := NewCompiler(WithNoEmit(true), WithLint(true))
+			data, err := compiler.ParseWorkflowFile(path)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				require.ErrorContains(t, err, "shared.md: pre-steps")
+				return
+			}
+			require.NoError(t, err)
+			lock, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+			require.Contains(t, lock, "GH_TOKEN: ${{ github.token }}")
+			require.Contains(t, lock, "TOOL_CACHE: ${{ runner.tool_cache }}")
+		})
+	}
+}
+
 func TestRejectInvalidCustomParallelStepsAtSource(t *testing.T) {
 	for _, test := range []struct{ name, step, want string }{
 		{"multiple kinds", "run: echo build\n    wait: setup_task", "exactly one"},

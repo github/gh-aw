@@ -124,29 +124,21 @@ func (c *compilation) generateGitHubMCPLockdownDetectionStep(yaml *strings.Build
 	// at runtime with undefined step output errors.
 	githubConfigLog.Print("Generating automatic guard policy determination step for GitHub MCP server")
 
-	// Resolve the latest version of actions/github-script
-	actionRepo := "actions/github-script"
-	actionVersion := string(constants.DefaultGitHubScriptVersion)
-	pinnedAction, err := c.getActionPinWithData(actionRepo, actionVersion, data)
-	if err != nil {
-		githubConfigLog.Printf("Failed to resolve %s@%s: %v", actionRepo, actionVersion, err)
-		if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
-			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
-		} else {
-			// In strict mode, this error would have been returned by getActionPinWithData.
-			// In normal mode, we fall back to using the version tag without pinning.
-			pinnedAction = fmt.Sprintf("%s@%s", actionRepo, actionVersion)
-		}
-	}
-	if pinnedAction == "" && c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
-		return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
-	}
-
 	configuredMinIntegrity, configuredRepos, privateToPublicFlowsAllow := githubLockdownStepConfiguredGuardValues(githubTool)
-
-	// Generate the step using the determine_automatic_lockdown.cjs action
 	stepName := "      - name: Determine automatic lockdown mode for GitHub MCP Server"
+	const actionRepo = "actions/github-script"
+	const actionVersion = string(constants.DefaultGitHubScriptVersion)
+	pinnedAction := c.getActionPin(actionRepo)
+	// Keep explicit mappings for the historical major-version reference.
 	if c.pinServices().hasExactActionPinMapping(actionRepo, actionVersion, data) {
+		mapped, err := c.getActionPinWithData(actionRepo, actionVersion, data)
+		if err != nil {
+			return fmt.Errorf("failed to resolve mapped action %s@%s: %w", actionRepo, actionVersion, err)
+		}
+		if mapped == "" {
+			return fmt.Errorf("failed to resolve mapped action %s@%s: target has no available pin", actionRepo, actionVersion)
+		}
+		pinnedAction = mapped
 		stepName += exactPinMappingMarker
 	}
 	yaml.WriteString(stepName + "\n")

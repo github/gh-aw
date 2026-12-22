@@ -40,7 +40,7 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string, env []string
 	}
 	lines := appendStepEnv([]string{"      - name: Checkout actions folder\n"}, env)
 	lines = append(lines,
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
 		"        with:\n",
 		"          repository: github/gh-aw\n",
 	)
@@ -87,7 +87,7 @@ func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
 	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + getActionPin("actions/checkout") + "\n")
+	step.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
 	step.WriteString("        with:\n")
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")
@@ -140,7 +140,11 @@ func (setup setupResult) preStepSlots() []jobStepSlot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return []jobStepSlot{{name: builtinPreStepsSlot, before: len(setup.steps)}}
+	return preStepsAt(len(setup.steps))
+}
+
+func preStepsAt(before int) []jobStepSlot {
+	return []jobStepSlot{{name: builtinPreStepsSlot, before: before}}
 }
 
 func (job *Job) addSetup(setup setupResult) {
@@ -196,7 +200,7 @@ func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 		lines := appendStepEnv([]string{"      - name: Setup Node.js for gh-aw setup\n"}, setup.stepEnv)
 		lines = append(lines,
 			"        if: runner.environment == 'self-hosted'\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/setup-node")),
+			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/setup-node")),
 			"        with:\n",
 			fmt.Sprintf("          node-version: %s\n", constants.DefaultNodeVersion),
 

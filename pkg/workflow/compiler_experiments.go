@@ -114,7 +114,7 @@ func (c *compilation) generateExperimentCacheSteps(data *WorkflowData) []string 
 	steps = append(steps,
 		"      - name: Restore experiment state\n",
 		"        id: restore-experiment-cache\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/cache/restore")),
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/restore")),
 		"        with:\n",
 		fmt.Sprintf("          key: %s\n", cacheKey),
 		fmt.Sprintf("          restore-keys: %s\n", restoreKey),
@@ -128,7 +128,7 @@ func (c *compilation) generateExperimentCacheSteps(data *WorkflowData) []string 
 		steps = append(steps,
 			"      - name: Save experiment state\n",
 			"        if: always()\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/cache/save")),
+			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/cache/save")),
 			"        with:\n",
 			fmt.Sprintf("          key: %s\n", cacheKey),
 			fmt.Sprintf("          path: %s\n", experimentsCacheDir),
@@ -428,7 +428,7 @@ func (c *compilation) buildPushExperimentsStateJob(data *WorkflowData) (*Job, er
 func (c *compilation) buildPushExperimentsStateSteps(data *WorkflowData) preparedJobSteps {
 	setup := c.buildPushExperimentsStateSetupSteps(data)
 	steps := setup.steps
-	steps = append(steps, buildPushExperimentsStateCheckoutStep())
+	steps = append(steps, c.buildPushExperimentsStateCheckoutStep())
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
 	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
@@ -449,10 +449,10 @@ func (c *compilation) buildPushExperimentsStateSetupSteps(data *WorkflowData) se
 	return c.generateSetupStepForJob(checkout, pushExperimentsStateJobName, data, setupActionRef, SetupActionDestination, false, traceID, parentSpanID, "")
 }
 
-func buildPushExperimentsStateCheckoutStep() string {
+func (c *compilerInputs) buildPushExperimentsStateCheckoutStep() string {
 	var checkoutStep strings.Builder
 	checkoutStep.WriteString("      - name: Checkout repository\n")
-	checkoutStep.WriteString("        uses: " + getActionPin("actions/checkout") + "\n")
+	checkoutStep.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
 	checkoutStep.WriteString("        with:\n")
 	checkoutStep.WriteString("          persist-credentials: false\n")
 	checkoutStep.WriteString("          sparse-checkout: .\n")

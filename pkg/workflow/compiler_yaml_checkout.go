@@ -207,7 +207,7 @@ func (c *compilerInputs) generateRepositoryImportCheckouts(yaml *strings.Builder
 
 		// Generate the checkout step
 		fmt.Fprintf(yaml, "      - name: Checkout repository import %s/%s@%s\n", owner, repo, ref)
-		fmt.Fprintf(yaml, "        uses: %s\n", getActionPin("actions/checkout"))
+		fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/checkout"))
 		yaml.WriteString("        with:\n")
 		fmt.Fprintf(yaml, "          repository: %s/%s\n", owner, repo)
 		fmt.Fprintf(yaml, "          ref: %s\n", ref)
@@ -270,7 +270,7 @@ func (c *compilerInputs) generateLegacyAgentImportCheckout(yaml *strings.Builder
 
 	// Generate the checkout step
 	fmt.Fprintf(yaml, "      - name: Checkout agent import %s/%s@%s\n", owner, repo, ref)
-	fmt.Fprintf(yaml, "        uses: %s\n", getActionPin("actions/checkout"))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/checkout"))
 	yaml.WriteString("        with:\n")
 	fmt.Fprintf(yaml, "          repository: %s/%s\n", owner, repo)
 	fmt.Fprintf(yaml, "          ref: %s\n", ref)
@@ -298,7 +298,7 @@ func (c *compilerInputs) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
 
 	// Step 1: Setup Go for building the CLI
 	yaml.WriteString("      - name: Setup Go for CLI build\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getActionPin("actions/setup-go"))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("actions/setup-go"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          go-version-file: go.mod\n")
 	yaml.WriteString("          cache: true\n")
@@ -322,12 +322,12 @@ func (c *compilerInputs) generateDevModeCLIBuildSteps(yaml *strings.Builder) {
 
 	// Step 3: Setup Docker Buildx
 	yaml.WriteString("      - name: Setup Docker Buildx\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getActionPin("docker/setup-buildx-action"))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("docker/setup-buildx-action"))
 
 	// Step 4: Build Docker image
 	// Use the Dockerfile at the repository root which expects BINARY build arg
 	yaml.WriteString("      - name: Build gh-aw Docker image\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getActionPin("docker/build-push-action"))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getActionPin("docker/build-push-action"))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          context: .\n")
 	yaml.WriteString("          platforms: linux/amd64\n")

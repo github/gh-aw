@@ -74,6 +74,7 @@ func (c *compilation) assembleWorkQueuePreparedAdapterJob(in outputJobInputs, da
 	steps = append(steps, authorizationSteps...)
 	steps = append(steps, rendered...)
 	job.setup = prepared.setup
+	job.stepSlots = prepared.stepSlots
 	job.Steps = c.finishWorkQueuePreparedAdapterSteps(in.order, data, name, steps)
 	if data.SafeOutputs.AuthorizationRequirements[name] != nil {
 		job.Steps = append(job.Steps, c.buildAuthorizationEvidenceUploadStep(data, job.Name)...)
@@ -184,7 +185,7 @@ func (c *compilation) buildWorkQueuePreparedAdapterSetup(engines engineBinding, 
 		Token: workQueueDefaultToken,
 		Env:   env,
 		Step:  "prepare-claim-adapter",
-	}.lines()...), setup: setup.requirements}
+	}.lines()...), setup: setup.requirements, stepSlots: setup.preStepSlots()}
 }
 
 func workQueuePreparedCustomJobSteps(data *WorkflowData, name string, job *Job) []any {

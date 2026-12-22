@@ -75,6 +75,148 @@ func TestBuiltinPreStepsCoverageWithAndWithoutSetup(t *testing.T) {
 	}
 }
 
+func TestBuiltinPreStepsSafeJobActions(t *testing.T) {
+	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
+  jobs:
+    record-note:
+      steps:
+        - run: 'echo "uses: actions/checkout@v4"'
+        - run: echo done
+    prepare-note:
+      steps:
+        - run: 'echo "uses: actions/create-github-app-token@v2"'
+        - uses: actions/checkout@v7.0.1
+        - run: echo done
+    mint-first:
+      steps:
+        - uses: actions/create-github-app-token@v3.5.0
+        - uses: actions/checkout@v7.0.1
+jobs:
+  record_note:
+    needs: [agent]
+    pre-steps: [{name: Prepare, run: echo prepare}]
+  prepare_note:
+    needs: [agent]
+    pre-steps: [{name: Prepare, run: echo prepare}]
+  mint_first:
+    needs: [agent]
+    pre-steps: [{name: Prepare, run: echo prepare}]
+`)
+	for _, tc := range []struct {
+		name, next string
+		fromEnd    int
+	}{
+		{"record_note", "", 1},
+		{"prepare_note", "actions/checkout@", 3},
+		{"mint_first", "actions/create-github-app-token@", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			steps := jobs[tc.name]["steps"].([]any)
+			i := len(steps) - tc.fromEnd
+			require.Equal(t, "Prepare", steps[i].(map[string]any)["name"])
+			if tc.next != "" {
+				require.Contains(t, steps[i+1].(map[string]any)["uses"], tc.next)
+			}
+		})
+	}
+}
+
+func TestBuiltinPreStepsUploads(t *testing.T) {
+	for _, app := range []*GitHubAppConfig{nil, {Owner: "example"}} {
+		c := newJobBuilderCompiler()
+		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{
+			GitHubApp: app, CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
+			UploadCodeCoverage: &UploadCodeCoverageConfig{},
+		}}
+		scan, err := c.buildCodeScanningUploadJob(data)
+		require.NoError(t, err)
+		coverage, err := c.buildUploadCodeCoverageJob(c.outputInputs(""), data, "agent")
+		require.NoError(t, err)
+		for _, job := range []*Job{scan, coverage} {
+			require.NoError(t, c.jobManager.AddJob(job))
+			data.Jobs = map[string]any{job.Name: preStepHook()}
+			require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+			var steps []map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(job.Steps, "")), &steps))
+			if job == scan {
+				require.Equal(t, "Prepare", steps[0]["name"])
+				if app == nil {
+					require.Contains(t, steps[1]["uses"], "actions/checkout@")
+				} else {
+					require.Contains(t, steps[1]["uses"], "actions/create-github-app-token@")
+				}
+			} else if app == nil {
+				require.Equal(t, "Prepare", steps[len(steps)-1]["name"])
+			} else {
+				require.Contains(t, steps[0]["uses"], "actions/download-artifact@")
+				require.Equal(t, "Prepare", steps[1]["name"])
+				require.Contains(t, steps[2]["uses"], "actions/create-github-app-token@")
+			}
+		}
+	}
+}
+
+func preStepHook() map[string]any {
+	return map[string]any{"pre-steps": []any{map[string]any{"name": "Prepare", "run": "echo prepare"}}}
+}
+
+func TestBuiltinPreStepsDryRunCall(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.dryRun = true
+	c := withTestJobs(compiler)
+	data := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}},
+		Jobs:        map[string]any{"call-worker": preStepHook()},
+	}
+	_, err := c.buildCallWorkflowJobs(c.outputInputs(""), data)
+	require.NoError(t, err)
+	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+	job, ok := c.jobManager.GetJob("call-worker")
+	require.True(t, ok)
+	require.Empty(t, job.Uses)
+	require.Equal(t, "${{ !always() }}", job.If)
+	assertStepOrderInSection(t, strings.Join(job.Steps, ""), "Custom job disabled in dry-run", "name: Prepare")
+}
+
+func TestBuiltinPreStepsGeneratedReceivers(t *testing.T) {
+	c := newJobBuilderCompiler()
+	data := &WorkflowData{SafeOutputs: authorizationTestConfig(t, map[string]any{
+		"call-workflow": map[string]any{"workflows": []any{"worker"}, "authorization": authorizationTestAuthority("https://authority.example/a")},
+	})}
+	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
+	_, err := c.buildCallWorkflowJobs(c.outputInputs(""), data)
+	require.NoError(t, err)
+	claim, err := c.buildWorkQueuePreparedAdapterJob(&WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{Steps: []any{map[string]any{"run": "echo claim"}}},
+		Tools:       &ToolsConfig{WorkQueue: workQueueWorkerSlice()},
+	}, "raw_steps", []byte("{}"), false)
+	require.NoError(t, err)
+	require.NoError(t, c.jobManager.AddJob(claim))
+	data.Jobs = map[string]any{
+		claim.Name: preStepHook(), "authorize-call-worker": preStepHook(),
+		"call-worker": preStepHook(), "upload_code_coverage": preStepHook(),
+	}
+	require.NoError(t, c.applyBuiltinJobPreSteps(c.jobManager, data))
+	_, exists := c.jobManager.GetJob("upload_code_coverage")
+	require.False(t, exists)
+	for _, name := range []string{claim.Name, "authorize-call-worker", "call-worker"} {
+		job, ok := c.jobManager.GetJob(name)
+		require.True(t, ok)
+		var b strings.Builder
+		c.jobManager.renderJobTo(&b, job)
+		rendered := lockJobs(t, "jobs:\n"+b.String())[name]
+		if name == "call-worker" {
+			require.NotEmpty(t, rendered["uses"])
+			require.NotContains(t, rendered, "steps")
+			continue
+		}
+		assertStepOrderInSection(t, b.String(), "id: setup", "name: Prepare", "uses: actions/download-artifact")
+	}
+	scheduled := scheduledWorkerData()
+	scheduled.Jobs = map[string]any{workQueueScheduleJobName: preStepHook()}
+	require.ErrorContains(t, c.addWorkQueueScheduleJob(c.jobManager, scheduled), "compiler-owned")
+}
+
 func TestBuiltinJobsPreStepsInsertionOrder(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "builtin-pre-steps")
 
