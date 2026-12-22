@@ -35,7 +35,7 @@ func (v Version) IsValid() bool {
 type ModelName string
 
 // DefaultClaudeCodeVersion is the default version of the Claude Code CLI.
-const DefaultClaudeCodeVersion Version = "2.1.346"
+const DefaultClaudeCodeVersion Version = "2.1.347"
 
 // DefaultCopilotVersion is the default version of the GitHub Copilot CLI.
 //
