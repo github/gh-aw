@@ -10,9 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/actioncache"
+	"github.com/github/gh-aw/pkg/workflow/actionrefs"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
@@ -1681,15 +1683,31 @@ func TestGHESArtifactCompatPinsExist(t *testing.T) {
 	}
 }
 
+func TestUnlockJobWithoutCompiler(t *testing.T) {
+	cache := actioncache.NewActionCache(t.TempDir())
+	sha := strings.Repeat("a", 40)
+	cache.Set("actions/github-script", "v999.0.0", sha)
+	refs := actionrefs.New(actionpins.PinContext{
+		Ctx: t.Context(), Resolver: actioncache.NewOfflineActionResolver(cache),
+	}, cache)
+	job := buildUnlockJob(refs, unlockJobInputs{
+		setup: setupResult{steps: []string{"setup\n"}}, runsOn: "ubuntu-latest", detection: true,
+	})
+	require.Equal(t, "ubuntu-latest", job.RunsOn)
+	require.Contains(t, job.Needs, "detection")
+	require.Equal(t, "setup\n", job.Steps[0])
+	require.Contains(t, strings.Join(job.Steps, ""), "uses: actions/github-script@"+sha+" # v999.0.0")
+}
+
 func TestUnboundActionReferences(t *testing.T) {
-	require.Panics(t, func() { actionReferences{}.cachedPin("actions/checkout") })
-	require.Panics(t, func() { actionReferences{}.strictPin("actions/checkout") })
+	require.Panics(t, func() { actionrefs.References{}.Pin("actions/checkout") })
+	require.Panics(t, func() { actionrefs.References{}.StrictPin("actions/checkout") })
 	c := NewCompiler()
 	c.gitRoot = t.TempDir()
 	build := c.standaloneSteps()
 	require.NotEmpty(t, build.getCachedActionPin("actions/checkout"))
 	build.refs = build.references()
-	build.refs.resolver = nil
+	build.refs.generated = actionrefs.References{}
 	require.Panics(t, func() { build.getCachedActionPin("actions/checkout") })
 	require.Panics(t, func() { _, _ = build.getGeneratedActionPin("actions/checkout", "v4", nil) })
 }
