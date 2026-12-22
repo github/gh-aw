@@ -801,11 +801,11 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			case "custom":
 				data.Steps = steps
 			case "pre":
-				data.PreSteps = steps
+				data.PreSteps = "pre-" + steps
 			case "pre-agent":
-				data.PreAgentSteps = steps
+				data.PreAgentSteps = "pre-agent-" + steps
 			case "post":
-				data.PostSteps = steps
+				data.PostSteps = "post-" + steps
 			case "safe-outputs":
 				data.SafeOutputs = &SafeOutputsConfig{Steps: []any{step}}
 			case "detection":
@@ -815,7 +815,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			case "secret-masking":
 				data.SecretMasking = secretmasking.Config{Steps: []map[string]any{step}}
 			}
-			require.Error(t, validateAuthoredShellCodeEvaluation(data))
+			require.ErrorContains(t, validateAuthoredShellCodeEvaluation(data), "shell code evaluation")
 		})
 	}
 }

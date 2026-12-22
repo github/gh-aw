@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/goccy/go-yaml"
 )
 
 const updateDriveMemoryJobName = string(constants.UpdateDriveMemoryJobName)
@@ -51,26 +50,20 @@ func (access driveAccessByJob) checkSteps(name string, steps []any) {
 
 func authoredDriveAccess(data *WorkflowData) (driveAccessByJob, error) {
 	access := driveAccessByJob{}
-	if data.PreSteps != "" || data.Steps != "" || data.PreAgentSteps != "" {
-		steps, err := data.BeforeAgentSteps()
-		if err != nil {
-			return nil, err
-		}
-		for _, step := range steps {
-			access.check(string(constants.AgentJobName), step.Fields)
-		}
+	steps, err := data.AgentJobSteps()
+	if err != nil {
+		return nil, err
 	}
-	if data.PostSteps != "" {
-		var post map[string][]any
-		if err := yaml.Unmarshal([]byte(data.PostSteps), &post); err != nil {
-			return nil, fmt.Errorf("reading post-steps for drive permissions: %w", err)
-		}
-		access.checkSteps(string(constants.AgentJobName), post["post-steps"])
+	for _, step := range steps {
+		access.check(string(constants.AgentJobName), step.Fields)
 	}
 	for _, step := range data.Triggers.ActivationHooks.Steps {
 		access.check(string(constants.PreActivationJobName), step)
 	}
 	for name, raw := range data.Jobs {
+		if name == "agent" {
+			continue
+		}
 		config, _ := raw.(map[string]any)
 		for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
 			steps, _ := config[field].([]any)
