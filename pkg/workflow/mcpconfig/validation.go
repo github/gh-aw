@@ -16,15 +16,11 @@ var mcpValidationLog = logger.New("workflow:mcp_config_validation")
 
 // ValidationError identifies a field in an authored server declaration.
 type ValidationError struct {
-	validationerror.Payload
-}
-
-func (e *ValidationError) Error() string {
-	return validationerror.FormatFieldError(e.Payload, true)
+	validationerror.FieldError
 }
 
 func newValidationError(field, value, reason, suggestion string) *ValidationError {
-	return &ValidationError{Payload: validationerror.NewPayload(field, value, reason, suggestion)}
+	return &ValidationError{FieldError: validationerror.NewFieldError(field, value, reason, suggestion)}
 }
 
 // ValidateServerNames rejects reserved keys before the compiler processes merged tools.

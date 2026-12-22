@@ -532,7 +532,7 @@ func (e *BaseEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[string]any, er
 // pin services explicitly without storing runtime services on WorkflowData or mutating
 // engine instances.
 type actionPinInstallEngine interface {
-	getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep
+	getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation
 }
 
 type actionPinExecEngine interface {
@@ -552,11 +552,11 @@ type actionPinDurableEngine interface {
 	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices, main *mainLaunch) (*DurableExecutionPlan, error)
 }
 
-func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) installation {
 	if p, ok := engine.(actionPinInstallEngine); ok {
 		return p.getInstallationSteps(workflowData, pins)
 	}
-	return engine.GetInstallationSteps(workflowData)
+	return acceptInstallation(engine.GetInstallationSteps(workflowData))
 }
 
 func renderEngineMCPConfig(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, inputs mcpRenderInputs) error {

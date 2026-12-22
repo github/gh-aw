@@ -148,7 +148,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			}
 
 			require.NoError(t, compiler.addGatewayAdmissionJob(compiler.engineBinding, compiler.jobManager, data))
-			compiler.jobManager.ensureOTLPOIDCJobPermissions(data)
+			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			job, exists := compiler.jobManager.GetJob(gatewayAdmissionJobName)
 			require.True(t, exists)
 			requireSetupParity(t, job)

@@ -310,6 +310,9 @@ func (c *compilerInputs) validateToolConfiguration(engines engineBinding, workfl
 		return err
 	}
 	c.emitGeneralToolWarnings(engines, workflowData, markdownPath)
+	if err := c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath); err != nil {
+		return err
+	}
 	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
 	if err := engines.validateResolvedPlugins(workflowData); err != nil {
 		return err
@@ -525,7 +528,6 @@ func (c *compilerInputs) emitGeneralToolWarnings(engines engineBinding, workflow
 	c.emitSandboxRuntimeWarnings(workflowData, markdownPath)
 	c.warnClaudeCopilotDetectionSettingsOverride(c.applyCompileTimeSamplesPolicy(workflowData), markdownPath)
 	c.emitContextWindowSupportWarning(engines, workflowData)
-	c.emitPlaywrightBrowserInstallWarning(workflowData, markdownPath)
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.AssignToAgent != nil &&
 		workflowData.SafeOutputs.GitHubApp != nil && workflowData.SafeOutputs.AssignToAgent.GitHubToken == "" {
 		c.emitCountedWarning(console.FormatWarningMessageStderr(

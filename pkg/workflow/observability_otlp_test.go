@@ -94,7 +94,7 @@ observability:
 }
 
 func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
-	assert.True(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
+	assert.True(t, resolvedObservability(&WorkflowData{
 		Observability: observability.Resolved{
 			State: observability.StateConfigured,
 			WorkloadIdentity: &observability.WorkloadIdentity{
@@ -102,23 +102,23 @@ func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
 				Audience: "//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/pool/providers/github",
 			},
 		},
-	}))
+	}).HasGitHubOIDCAuth())
 
-	assert.True(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
+	assert.True(t, resolvedObservability(&WorkflowData{
 		Observability: observability.Resolved{
 			State:     observability.StateConfigured,
 			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
 			GitHubApp: &observability.GitHubAppAuth{},
 		},
-	}))
+	}).HasGitHubOIDCAuth())
 
-	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
+	assert.False(t, resolvedObservability(&WorkflowData{
 		Observability: observability.Resolved{
 			State: observability.StateConfigured,
 		},
-	}))
+	}).HasGitHubOIDCAuth())
 
-	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
+	assert.False(t, resolvedObservability(&WorkflowData{
 		Observability: observability.Resolved{
 			State: observability.StateConfigured,
 			GitHubApp: &GitHubAppConfig{
@@ -126,15 +126,15 @@ func TestHasOTLPGitHubOIDCAuth(t *testing.T) {
 				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 			},
 		},
-	}))
+	}).HasGitHubOIDCAuth())
 
-	assert.False(t, hasOTLPGitHubOIDCAuth(&WorkflowData{
+	assert.False(t, resolvedObservability(&WorkflowData{
 		Observability: (observability.Resolved{
 			State:     observability.StateConfigured,
 			Endpoints: []observability.ResolvedEndpoint{{URL: "https://traces.example.com"}},
 			GitHubApp: &observability.GitHubAppAuth{Audience: "collector"},
 		}).DryRun(),
-	}))
+	}).HasGitHubOIDCAuth())
 }
 
 func TestObservabilityGitHubAppCredentials(t *testing.T) {

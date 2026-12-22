@@ -21,11 +21,11 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 // - Not in dev or script mode
 // - action-tag feature is specified (uses remote actions instead)
 func (c *compilerInputs) generateCheckoutActionsFolder(data *WorkflowData) []string {
-	return c.checkoutActionsFolder(getActionTagFromFeatures(data))
+	return c.checkoutActionsFolder(getActionTagFromFeatures(data), nil)
 }
 
 // checkoutActionsFolder emits the actions-folder checkout.
-func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
+func (c *compilerInputs) checkoutActionsFolder(actionTagStr string, env []string) []string {
 	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.GetActionMode(), c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
 	if actionTagStr != "" {
@@ -34,47 +34,26 @@ func (c *compilerInputs) checkoutActionsFolder(actionTagStr string) []string {
 		return nil
 	}
 
-	// Derive a clean git ref from the compiler's version string.
-	// Required so that cross-repo callers checkout github/gh-aw at the correct
-	// commit rather than the default branch, which may be missing JS modules
-	// that were added after the latest tag.
-	ref := versionToGitRef(c.version)
-
-	// Script mode: check out the actions folder to an invocation-private path outside /tmp/gh-aw.
-	if c.GetActionMode().IsScript() {
-		return generateScriptModeActionsCheckout(ref)
+	mode := c.GetActionMode()
+	if !mode.IsScript() && !mode.IsDev() {
+		return nil
 	}
-
-	// Dev mode: checkout actions folder from github/gh-aw so that cross-repo
-	// callers (e.g. event-driven relays) can find the actions/ directory.
-	// Without repository: the runner defaults to the caller's repo, which has
-	// no actions/ directory, causing Setup Scripts to fail immediately.
-	if c.GetActionMode().IsDev() {
-		lines := []string{
-			"      - name: Checkout actions folder\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
-			"        with:\n",
-			"          repository: github/gh-aw\n",
+	lines := appendStepEnv([]string{"      - name: Checkout actions folder\n"}, env)
+	lines = append(lines,
+		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/checkout")),
+		"        with:\n",
+		"          repository: github/gh-aw\n",
+	)
+	if !mode.IsScript() {
+		return append(lines,
 			"          sparse-checkout: |\n",
 			"            actions\n",
 			"          fetch-depth: 1\n",
 			"          clean: false\n",
 			"          persist-credentials: false\n",
-		}
-		return lines
+		)
 	}
-
-	// Release mode or other modes: no checkout needed
-	return nil
-}
-
-func generateScriptModeActionsCheckout(ref string) []string {
-	lines := []string{
-		"      - name: Checkout actions folder\n",
-		fmt.Sprintf("        uses: %s\n", getActionPin("actions/checkout")),
-		"        with:\n",
-		"          repository: github/gh-aw\n",
-	}
+	ref := versionToGitRef(c.version)
 	if ref != "" {
 		lines = append(lines, fmt.Sprintf("          ref: %s\n", ref))
 	}
@@ -108,7 +87,7 @@ func (c *compilerInputs) generateRestoreActionsSetupStep() string {
 	var step strings.Builder
 	step.WriteString("      - name: Restore actions folder\n")
 	step.WriteString("        if: always()\n")
-	step.WriteString("        uses: " + getActionPin("actions/checkout") + "\n")
+	step.WriteString("        uses: " + c.getActionPin("actions/checkout") + "\n")
 	step.WriteString("        with:\n")
 	step.WriteString("          repository: github/gh-aw\n")
 	step.WriteString("          sparse-checkout: |\n")
@@ -161,7 +140,11 @@ func (setup setupResult) preStepSlots() []jobStepSlot {
 	if len(setup.steps) == 0 {
 		return nil
 	}
-	return []jobStepSlot{{name: builtinPreStepsSlot, before: len(setup.steps)}}
+	return preStepsAt(len(setup.steps))
+}
+
+func preStepsAt(before int) []jobStepSlot {
+	return []jobStepSlot{{name: builtinPreStepsSlot, before: before}}
 }
 
 func (job *Job) addSetup(setup setupResult) {
@@ -195,7 +178,15 @@ func (c *compilation) generateBoundSetupStep(engines engineBinding, checkout []s
 	}
 }
 
+func appendStepEnv(lines, env []string) []string {
+	if len(env) == 0 {
+		return lines
+	}
+	return append(append(lines, "        env:\n"), env...)
+}
+
 type setupStep struct {
+	stepEnv                                    []string
 	ref, destination                           string
 	env                                        []string
 	traceID, parentSpanID, otlpAuthTokenStepID string
@@ -206,10 +197,10 @@ type setupStep struct {
 func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 	// Script mode: run the setup.sh script directly
 	if c.GetActionMode().IsScript() {
-		lines := []string{
-			"      - name: Setup Node.js for gh-aw setup\n",
+		lines := appendStepEnv([]string{"      - name: Setup Node.js for gh-aw setup\n"}, setup.stepEnv)
+		lines = append(lines,
 			"        if: runner.environment == 'self-hosted'\n",
-			fmt.Sprintf("        uses: %s\n", getActionPin("actions/setup-node")),
+			fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/setup-node")),
 			"        with:\n",
 			fmt.Sprintf("          node-version: %s\n", constants.DefaultNodeVersion),
 
@@ -218,10 +209,13 @@ func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 			"        run: |\n",
 			"          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/setup.sh\"\n",
 			"        env:\n",
+		)
+		lines = append(lines, setup.stepEnv...)
+		lines = append(lines,
 			fmt.Sprintf("          GH_AW_ACTIONS_SOURCE_DIR: %s\n", scriptModeActionsSourcePath()),
 			fmt.Sprintf("          INPUT_DESTINATION: %s\n", setup.destination),
 			"          INPUT_JOB_NAME: ${{ github.job }}\n",
-		}
+		)
 		lines = append(lines, setup.env...)
 		if setup.traceID != "" {
 			lines = append(lines, fmt.Sprintf("          INPUT_TRACE_ID: %s\n", setup.traceID))
@@ -269,6 +263,7 @@ func (c *compilerInputs) renderSetupStep(setup setupStep) []string {
 		}
 	}
 	setupLines = append(setupLines, "        env:\n")
+	setupLines = append(setupLines, setup.stepEnv...)
 	return append(setupLines, setup.env...)
 }
 

@@ -202,6 +202,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				t.Fatalf("AddJob() error: %v", err)
 			}
 
+			compiler.jobManager.ensureOTLPOIDCJobPermissions()
 			var yamlBuf strings.Builder
 			compiler.jobManager.WriteJobsYAML(&yamlBuf)
 			yamlOutput := yamlBuf.String()

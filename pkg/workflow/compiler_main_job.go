@@ -60,9 +60,18 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		return nil, nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	data = result.data
+	var slots []jobStepSlot
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
 		for i := range checkoutStarts {
 			checkoutStarts[i].fragment = len(steps)
+		}
+		// Checkouts precede routing. Isolate the prepare step so earlier token
+		// wiring cannot shift its late environment entry.
+		if result.routingEnvStart > 0 {
+			steps = append(steps, stepsContent[:result.routingStart])
+			slots = append(slots, jobStepSlot{name: prepareRoutingHistoryStepID, before: len(steps), envStart: result.routingEnvStart})
+			steps = append(steps, stepsContent[result.routingStart:result.routingEnd])
+			stepsContent = stepsContent[result.routingEnd:]
 		}
 		steps = append(steps, stepsContent)
 	}
@@ -109,7 +118,7 @@ func (in jobInputs) buildMainJob(c *compilation, order *StepOrderTracker, data *
 		Env:                      env,
 		Steps:                    steps,
 		setup:                    setup.requirements,
-		stepSlots:                setup.preStepSlots(),
+		stepSlots:                append(setup.preStepSlots(), slots...),
 		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,

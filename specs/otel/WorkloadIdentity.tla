@@ -11,12 +11,13 @@ Jobs == {"exporter", "other"}
 Inputs == [provider : Providers, endpoint : {"valid", "missing", "invalid"},
            policy : {"error", "warn", "ignore"}, exporting : BOOLEAN,
            permission : BOOLEAN, proxy : BOOLEAN, redirect : BOOLEAN, exportRedirect : BOOLEAN,
-           impersonate : BOOLEAN, staticAuth : BOOLEAN,
+           impersonate : BOOLEAN, staticAuth : BOOLEAN, oidcEnv : BOOLEAN,
            cloud : {"public", "usgovernment", "china"}]
 VARIABLES input, pc, outcome, diagnostic, minted, assertionOwner,
           exchangeCount, exchangeFailed, access, accessOwner, expired,
           sent, dropped, destination, auth, leaks, redacted, iamUsed,
-          issuedAudience, exchangeTarget, exchangeScope
+          issuedAudience, exchangeTarget, exchangeScope,
+          refreshes, refreshFailed, forcedRefresh, rejected, sentStale
 
 Audience == IF input.provider = "google" THEN "github-google-provider" ELSE "azure-token-exchange"
 ExchangeTarget == IF input.provider = "google" THEN "google-sts" ELSE input.cloud
@@ -26,10 +27,19 @@ PolicyDiagnostic == CASE input.policy = "error" -> "error"
                          [] input.policy = "warn" -> "warning"
                          [] OTHER -> "none"
 
+\* Only gh-aw-minted Azure tokens in a process with the GitHub OIDC request
+\* environment may refresh. A failed refresh starts the cooldown, which outlasts
+\* the bounded run, so no further refresh (proactive or forced) is attempted.
+RefreshEligible == input.provider = "azure" /\ ~input.staticAuth /\ input.oidcEnv
+RefreshAllowed == (RefreshEligible \/ Mutation = "refresh") /\
+                  (~refreshFailed \/ Mutation = "refresh-unbounded")
+MaxProactiveRefreshes == IF Mutation = "refresh-unbounded" THEN 3 ELSE 1
+
 vars == <<input, pc, outcome, diagnostic, minted, assertionOwner,
           exchangeCount, exchangeFailed, access, accessOwner, expired,
           sent, dropped, destination, auth, leaks, redacted, iamUsed,
-          issuedAudience, exchangeTarget, exchangeScope>>
+          issuedAudience, exchangeTarget, exchangeScope,
+          refreshes, refreshFailed, forcedRefresh, rejected, sentStale>>
 
 Init ==
   /\ input \in Inputs
@@ -40,6 +50,11 @@ Init ==
   /\ destination = "none" /\ auth = "none" /\ leaks = {}
   /\ redacted = TRUE /\ iamUsed = FALSE
   /\ issuedAudience = "none" /\ exchangeTarget = "none" /\ exchangeScope = "none"
+  /\ refreshes = 0 /\ refreshFailed = FALSE /\ forcedRefresh = FALSE
+  /\ rejected = FALSE /\ sentStale = FALSE
+
+\* Variables untouched by the setup, mint, exchange and IAM phases.
+refreshVars == <<refreshes, refreshFailed, forcedRefresh, rejected, sentStale>>
 
 Setup ==
   /\ pc = "setup"
@@ -61,6 +76,7 @@ Setup ==
   /\ UNCHANGED <<input, minted, assertionOwner, exchangeCount, exchangeFailed,
                   access, accessOwner, expired, sent, dropped, destination, auth,
                   leaks, redacted, iamUsed, issuedAudience, exchangeTarget, exchangeScope>>
+  /\ UNCHANGED refreshVars
 
 Mint ==
   /\ pc = "mint"
@@ -77,6 +93,7 @@ Mint ==
   /\ UNCHANGED <<input, exchangeCount, exchangeFailed, access, accessOwner,
                   expired, sent, dropped, destination, auth, leaks, redacted, iamUsed,
                   exchangeTarget, exchangeScope>>
+  /\ UNCHANGED refreshVars
 
 Exchange ==
   /\ pc = "exchange"
@@ -103,6 +120,7 @@ Exchange ==
   /\ exchangeScope' = IF Mutation = "exchange-scope" THEN "wrong" ELSE ExchangeScope
   /\ UNCHANGED <<input, minted, assertionOwner, expired, sent,
                   destination, auth, redacted, iamUsed, issuedAudience>>
+  /\ UNCHANGED refreshVars
 
 Impersonate ==
   /\ pc = "iam"
@@ -121,35 +139,83 @@ Impersonate ==
        /\ dropped' = ~success
   /\ UNCHANGED <<input, minted, assertionOwner, exchangeCount, expired,
                   sent, destination, auth, leaks, redacted, issuedAudience, exchangeTarget, exchangeScope>>
+  /\ UNCHANGED refreshVars
 
+\* The token enters the refresh skew window (or expires) once per bounded run.
 Expire ==
-  /\ pc = "ready" /\ access /\ ~expired
+  /\ pc = "ready" /\ access /\ ~expired /\ refreshes = 0
   /\ expired' = TRUE
   /\ UNCHANGED <<input, pc, outcome, diagnostic, minted, assertionOwner,
                   exchangeCount, exchangeFailed, access, accessOwner,
                   sent, dropped, destination, auth, leaks, redacted, iamUsed,
                   issuedAudience, exchangeTarget, exchangeScope>>
+  /\ UNCHANGED refreshVars
 
+\* The provider rejects a token that has not reached its recorded expiry
+\* (revocation or clock skew); the next export receives HTTP 401.
+Reject ==
+  /\ pc = "ready" /\ access /\ ~rejected /\ refreshes = 0
+  /\ rejected' = TRUE
+  /\ UNCHANGED <<input, pc, outcome, diagnostic, minted, assertionOwner,
+                  exchangeCount, exchangeFailed, access, accessOwner, expired,
+                  sent, dropped, destination, auth, leaks, redacted, iamUsed,
+                  issuedAudience, exchangeTarget, exchangeScope,
+                  refreshes, refreshFailed, forcedRefresh, sentStale>>
+
+\* Proactive refresh before an export: a new GitHub assertion is used solely
+\* for a repeated exchange at the same target and scope.
+Refresh ==
+  /\ pc = "ready" /\ access /\ expired
+  /\ RefreshAllowed /\ refreshes < MaxProactiveRefreshes
+  /\ \E success \in BOOLEAN :
+       /\ refreshes' = refreshes + 1
+       /\ exchangeCount' = exchangeCount + 1
+       /\ refreshFailed' = ~success
+       /\ expired' = (expired /\ ~success)
+       /\ rejected' = (rejected /\ ~success)
+       /\ accessOwner' = IF success /\ Mutation = "refresh-owner" THEN "other" ELSE accessOwner
+  /\ exchangeScope' = IF Mutation = "refresh-scope" THEN "wrong" ELSE exchangeScope
+  /\ UNCHANGED <<input, pc, outcome, diagnostic, minted, assertionOwner,
+                  exchangeFailed, access, sent, dropped, destination, auth, leaks,
+                  redacted, iamUsed, issuedAudience, exchangeTarget,
+                  forcedRefresh, sentStale>>
+
+\* An expired or rejected managed token receives HTTP 401. The exporter then
+\* performs at most one forced refresh and retries once with the new token.
 Export ==
   /\ pc = "ready"
+  /\ \E success \in BOOLEAN :
+     LET initialAuth == IF Mutation = "assertion-export" THEN "assertion"
+                        ELSE IF input.staticAuth /\ Mutation # "replace-static" THEN "static"
+                        ELSE IF access THEN "access" ELSE "none"
+         unauthorized == initialAuth = "access" /\ (expired \/ rejected)
+         forced == unauthorized /\ RefreshAllowed /\ refreshes < 2
+         recovered == forced /\ success
+         failOpen == unauthorized /\ ~recovered /\ Mutation = "refresh-fail-open"
+     IN /\ forcedRefresh' = forced
+        /\ refreshes' = IF forced THEN refreshes + 1 ELSE refreshes
+        /\ exchangeCount' = IF forced THEN exchangeCount + 1 ELSE exchangeCount
+        /\ refreshFailed' = (refreshFailed \/ (forced /\ ~success))
+        /\ expired' = (expired /\ ~recovered)
+        /\ rejected' = (rejected /\ ~recovered)
+        /\ accessOwner' = IF recovered /\ Mutation = "refresh-owner" THEN "other" ELSE accessOwner
+        /\ auth' = IF failOpen THEN "none" ELSE initialAuth
+        /\ sentStale' = (unauthorized /\ ~recovered /\ ~failOpen)
   /\ sent' = TRUE
   /\ destination' = IF Mutation = "endpoint" THEN "unapproved" ELSE "configured"
-  /\ auth' = IF Mutation = "assertion-export" THEN "assertion"
-             ELSE IF input.staticAuth /\ Mutation # "replace-static" THEN "static"
-             ELSE IF access THEN "access" ELSE "none"
-  /\ dropped' = (exchangeFailed \/ input.exportRedirect \/ (expired /\ auth' = "access"))
+  /\ dropped' = (exchangeFailed \/ input.exportRedirect \/ sentStale')
   /\ outcome' = IF dropped' THEN "dropped" ELSE "exported"
   /\ pc' = "done"
   /\ redacted' = (Mutation # "redaction")
   /\ leaks' = leaks \cup
        (IF Mutation = "export-redirect" /\ input.exportRedirect THEN {"auth-redirect"} ELSE {}) \cup
        (IF Mutation = "export-proxy" /\ input.proxy THEN {"auth-proxy"} ELSE {})
-  /\ exchangeCount' = IF Mutation = "refresh" /\ expired THEN 2 ELSE exchangeCount
+  /\ exchangeScope' = IF Mutation = "refresh-scope" /\ forcedRefresh' THEN "wrong" ELSE exchangeScope
   /\ UNCHANGED <<input, diagnostic, minted, assertionOwner, exchangeFailed,
-                  access, accessOwner, expired, iamUsed, issuedAudience, exchangeTarget, exchangeScope>>
+                  access, iamUsed, issuedAudience, exchangeTarget>>
 
 Done == pc = "done" /\ UNCHANGED vars
-Next == Setup \/ Mint \/ Exchange \/ Impersonate \/ Expire \/ Export \/ Done
+Next == Setup \/ Mint \/ Exchange \/ Impersonate \/ Expire \/ Reject \/ Refresh \/ Export \/ Done
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
@@ -157,7 +223,7 @@ TypeOK ==
   /\ outcome \in {"pending", "skipped", "failed", "dropped", "exported"}
   /\ diagnostic \in {"none", "warning", "error"}
   /\ minted \in 0..1 /\ assertionOwner \in Jobs \cup {"none"}
-  /\ exchangeCount \in 0..2 /\ accessOwner \in Jobs \cup {"none"}
+  /\ exchangeCount \in 0..4 /\ refreshes \in 0..3 /\ accessOwner \in Jobs \cup {"none"}
   /\ destination \in {"none", "configured", "unapproved"}
   /\ auth \in {"none", "static", "access", "assertion"}
   /\ issuedAudience \in {"none", "wrong", "github-google-provider", "azure-token-exchange"}
@@ -165,7 +231,8 @@ TypeOK ==
   /\ exchangeScope \in {"none", "wrong", "cloud-platform", "public", "usgovernment", "china"}
   /\ leaks \subseteq {"assertion-redirect", "assertion-proxy", "exporter-header-issuer",
                       "auth-redirect", "auth-proxy"}
-  /\ {exchangeFailed, access, expired, sent, dropped, redacted, iamUsed} \subseteq BOOLEAN
+  /\ {exchangeFailed, access, expired, sent, dropped, redacted, iamUsed,
+      refreshFailed, forcedRefresh, rejected, sentStale} \subseteq BOOLEAN
 
 JobIsolation ==
   /\ minted > 0 => input.exporting /\ input.permission /\ assertionOwner = "exporter"
@@ -183,9 +250,15 @@ NoCredentialLeak == leaks = {} /\ (~sent \/ auth # "assertion") /\ redacted
 FailedExchange == exchangeFailed => ~sent /\ ~access /\ dropped
 ExchangeFailurePolicy ==
   exchangeFailed => outcome = PolicyOutcome /\ diagnostic = PolicyDiagnostic
+\* Refresh is bounded (one proactive plus one forced), limited to eligible
+\* processes, and every refresh is exactly one repeated exchange. An export
+\* that still carries an expired or rejected token is dropped.
 TokenLifetime ==
-  /\ exchangeCount <= 1
-  /\ sent /\ expired /\ auth = "access" => dropped /\ outcome = "dropped"
+  /\ refreshes > 0 => RefreshEligible
+  /\ refreshes <= 2
+  /\ exchangeCount <= 1 + refreshes
+  /\ refreshes > 0 => exchangeCount = 1 + refreshes
+  /\ sentStale => dropped /\ outcome = "dropped"
 Authorization ==
   sent => IF input.staticAuth THEN auth = "static"
           ELSE auth = "access" /\ access /\ accessOwner = "exporter"
@@ -220,6 +293,9 @@ ProbeAbsent ==
     [] Probe = "iam-warn" -> ~(outcome = "skipped" /\ diagnostic = "warning" /\ exchangeFailed /\ iamUsed /\ ~sent)
     [] Probe = "iam-ignore" -> ~(outcome = "skipped" /\ diagnostic = "none" /\ exchangeFailed /\ iamUsed /\ ~sent)
     [] Probe = "expired" -> ~(outcome = "dropped" /\ expired /\ auth = "access")
+    [] Probe = "refresh" -> ~(outcome = "exported" /\ refreshes = 1 /\ ~forcedRefresh /\ ~refreshFailed)
+    [] Probe = "forced-refresh" -> ~(outcome = "exported" /\ forcedRefresh /\ ~expired /\ ~rejected)
+    [] Probe = "refresh-failed" -> ~(outcome = "dropped" /\ refreshFailed /\ sentStale)
     [] Probe = "static-auth" -> ~(outcome = "exported" /\ auth = "static")
     [] Probe = "proxy" -> ~(outcome = "exported" /\ input.proxy)
     [] Probe = "redirect" -> ~(outcome = "failed" /\ exchangeFailed /\ input.redirect)

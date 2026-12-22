@@ -219,13 +219,13 @@ func (e *PiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAct
 // If engine.extensions is configured, additional `pi install <extension>` steps are emitted
 // after the main CLI install step.
 func (e *PiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
-	return e.getInstallationSteps(workflowData, actionPinServices{})
+	return e.getInstallationSteps(workflowData, actionPinServices{}).actions()
 }
 
-func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
+func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) installation {
 	piLog.Printf("Generating installation steps for Pi engine: workflow=%s", workflowData.Name())
 
-	var steps []GitHubActionStep
+	var steps installation
 	if workflowData.EngineConfig() != nil && workflowData.EngineConfig().Command != "" {
 		piLog.Printf("Skipping Pi CLI installation: custom command specified (%s)", workflowData.EngineConfig().Command)
 		steps = buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
@@ -262,8 +262,8 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 			))
 		}
 
-		steps = buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
-		steps = append(steps, GitHubActionStep{
+		steps = buildNpmEngineInstallStepsWithAWF(npmInstallation(npmSteps, true), workflowData, false, pins)
+		steps = steps.appendActions(GitHubActionStep{
 			"      - name: Record Pi package location",
 			"        run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.",
 			`          GH_AW_PI_PACKAGE_ROOT="$(npm root -g)/` + piNpmPackageName + `"`,
@@ -271,7 +271,7 @@ func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinS
 		})
 	}
 
-	return append(steps, e.extensionInstallationSteps(workflowData)...)
+	return steps.appendActions(e.extensionInstallationSteps(workflowData)...)
 }
 
 func (e *PiEngine) extensionInstallationSteps(data *EngineRun) []GitHubActionStep {

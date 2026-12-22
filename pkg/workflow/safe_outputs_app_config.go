@@ -267,12 +267,23 @@ func (c *Compiler) mergeAppFromIncludedConfigs(topSafeOutputs *SafeOutputsConfig
 // ========================================
 
 type appTokenMintOptions struct {
+	prGate                      string
 	replay                      replayGate
 	name, id                    string
 	fallbackRepoExpr            string // Short repository name, not the owner/repo slug.
 	ownerSourceRepository       string
 	conditions                  []string
 	optionalOwner, optionalMint bool
+}
+
+func (opts appTokenMintOptions) checkoutCondition(guard string) string {
+	if opts.prGate == "" {
+		return opts.replay.condition(guard)
+	}
+	if guard == "" {
+		return opts.prGate
+	}
+	return combineGitHubIfExpressions("("+opts.prGate+")", "("+conditions.StripExpressionWrapper(guard)+")")
 }
 
 func (c *compilation) buildGitHubAppTokenMintStepForRepository(jobName string, app *GitHubAppConfig, permissions *Permissions, fallbackRepoExpr string, ownerSourceRepository string) []string {
@@ -356,8 +367,8 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 	if opts.optionalMint && opts.optionalOwner {
 		steps = append(steps, "        continue-on-error: true\n")
 	}
-	if opts.replay != "" && !app.ShouldIgnoreMissingKey() {
-		steps = append(steps, "        if: "+opts.replay.condition(condition)+"\n")
+	if (opts.prGate != "" || opts.replay != "") && !app.ShouldIgnoreMissingKey() {
+		steps = append(steps, "        if: "+opts.checkoutCondition(condition)+"\n")
 		condition = ""
 	}
 	steps = append(steps, fmt.Sprintf("        id: %s\n", opts.id))
@@ -372,12 +383,12 @@ func (c *compilerInputs) renderAppTokenMint(app *GitHubAppConfig, permissions *P
 		} else if guard.Condition != "" {
 			condition = combineGitHubIfExpressions(condition, "("+conditions.StripExpressionWrapper(guard.Condition)+")")
 		}
-		condition = opts.replay.condition(condition)
+		condition = opts.checkoutCondition(condition)
 	}
 	if condition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", condition))
 	}
-	steps = appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
+	steps = c.appendAppTokenInputs(steps, app, owner, opts.fallbackRepoExpr)
 
 	permissionFields := appTokenPermissionFields(app, permissions)
 	keys := sliceutil.SortedKeys(permissionFields)
@@ -574,10 +585,19 @@ func convertPermissionsToAppTokenFields(permissions *Permissions) map[string]str
 // Keep key-based mints fail-closed even in jobs with other OIDC consumers.
 var privateKeyAppTokenPin, privateKeyAppTokenPinErr = actionpins.ResolveActionPin(appTokenAction, privateKeyAppTokenVersion, &actionpins.PinContext{StrictMode: true, EnforcePinned: true})
 
-func appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
+// federatedAppTokenPin stays fixed for a build. wireCreateTokenJobs recognizes these
+// mints by reference, and a cache update between jobs must not hide one from its checks.
+func (c *compilerInputs) federatedAppTokenPin() string {
+	if c.federatedMintPin == "" {
+		c.federatedMintPin = c.getActionPin(appTokenAction)
+	}
+	return c.federatedMintPin
+}
+
+func (c *compilerInputs) appendAppTokenInputs(steps []string, app *GitHubAppConfig, owner, fallbackRepoExpr string) []string {
 	pin := privateKeyAppTokenPin
 	if app.WorkloadFederation {
-		pin = getActionPin(appTokenAction)
+		pin = c.federatedAppTokenPin()
 	}
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", pin))
 	steps = append(steps, "        with:\n")
@@ -609,7 +629,7 @@ func (c *compilerInputs) buildActivationAppTokenMintStep(app *GitHubAppConfig, p
 			steps = append(steps, fmt.Sprintf("        if: %s\n", guard.Condition))
 		}
 	}
-	steps = appendAppTokenInputs(steps, app, app.Owner, "")
+	steps = c.appendAppTokenInputs(steps, app, app.Owner, "")
 
 	// Add permission-* fields automatically computed from job permissions
 	if permissions != nil {

@@ -470,6 +470,7 @@ describe("compact unified session OTLP logs", () => {
   });
 
   it("does not retry authorization failures and still delivers to other vendors", async () => {
+    const exportWarning = vi.spyOn(global.core, "warning").mockImplementation(() => {});
     vi.stubEnv(
       "GH_AW_OTLP_ENDPOINTS",
       JSON.stringify([
@@ -480,7 +481,7 @@ describe("compact unified session OTLP logs", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 403 }).mockResolvedValueOnce({ ok: true, status: 200 });
     await sendSessionLogs({ sessionPath });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining("authorization failed"));
+    expect(exportWarning).toHaveBeenCalledWith(expect.stringContaining("authorization failed"));
   });
 
   it("retries transient failures using the existing OTLP transport", async () => {

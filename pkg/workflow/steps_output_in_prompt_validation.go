@@ -12,16 +12,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/conditions"
-	"github.com/goccy/go-yaml"
 )
 
 var stepsOutputInPromptLog = logger.New("workflow:steps_output_in_prompt_validation")
 
 // validateStepsOutputsNotInPrompt checks that no agent-job step outputs are
 // referenced in the prompt body (MarkdownContent). The prompt is rendered in
-// the activation job; steps defined in the frontmatter steps: / pre-steps: /
-// pre-agent-steps: / post-steps: sections run inside the agent job (after
-// activation) and their outputs are not available at prompt-creation time.
+// the activation job, before any agent-job step or hook runs.
 //
 // Use files (e.g. /tmp/gh-aw/agent/result.txt) to pass data from agent-job
 // steps into the prompt instead of step outputs.
@@ -33,7 +30,10 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	agentStepIDs := extractAgentJobStepIDs(workflowData)
+	agentStepIDs, err := extractAgentJobStepIDs(workflowData)
+	if err != nil {
+		return err
+	}
 	if len(agentStepIDs) == 0 {
 		stepsOutputInPromptLog.Print("No agent-job step IDs found; skipping prompt step-output check")
 		return nil
@@ -46,9 +46,9 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 			continue
 		}
 		stepID := path[1]
-		if _, isAgentStep := agentStepIDs[stepID]; isAgentStep {
+		if location, isAgentStep := agentStepIDs[stepID]; isAgentStep {
 			if _, already := seen[stepID]; !already {
-				offending = append(offending, stepID)
+				offending = append(offending, stepID+" ("+location+")")
 				seen[stepID] = struct{}{}
 			}
 		}
@@ -73,47 +73,16 @@ func validateStepsOutputsNotInPrompt(workflowData *WorkflowData) error {
 	)
 }
 
-// extractAgentJobStepIDs returns the set of step IDs defined across all
-// agent-job step sections: steps:, pre-steps:, pre-agent-steps:, post-steps:.
-func extractAgentJobStepIDs(workflowData *WorkflowData) map[string]struct{} {
-	ids := make(map[string]struct{})
-	for _, stepsYAML := range []string{
-		workflowData.Steps,
-		workflowData.PreSteps,
-		workflowData.PreAgentSteps,
-		workflowData.PostSteps,
-	} {
-		if stepsYAML == "" {
-			continue
-		}
-		addStepIDsFromYAML(stepsYAML, ids)
+func extractAgentJobStepIDs(workflowData *WorkflowData) (map[string]string, error) {
+	steps, err := workflowData.AgentJobSteps()
+	if err != nil {
+		return nil, err
 	}
-	return ids
-}
-
-// addStepIDsFromYAML parses a YAML string that wraps a steps list under a
-// top-level key (e.g. "steps:", "pre-steps:") and collects each step's id.
-func addStepIDsFromYAML(stepsYAML string, ids map[string]struct{}) {
-	var wrapper map[string]any
-	if err := yaml.Unmarshal([]byte(stepsYAML), &wrapper); err != nil {
-		stepsOutputInPromptLog.Printf("Failed to parse steps YAML: %v", err)
-		return
-	}
-	// The root key varies ("steps", "pre-steps", "pre-agent-steps", "post-steps"),
-	// so iterate over all top-level values and look for step lists.
-	for _, value := range wrapper {
-		steps, ok := value.([]any)
-		if !ok {
-			continue
-		}
-		for _, step := range steps {
-			stepMap, ok := step.(map[string]any)
-			if !ok {
-				continue
-			}
-			if id, ok := stepMap["id"].(string); ok && id != "" {
-				ids[id] = struct{}{}
-			}
+	ids := make(map[string]string)
+	for _, step := range steps {
+		if id, ok := step.Fields["id"].(string); ok && id != "" {
+			ids[id] = step.Path
 		}
 	}
+	return ids, nil
 }

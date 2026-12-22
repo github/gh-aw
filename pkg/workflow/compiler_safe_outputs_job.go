@@ -83,10 +83,6 @@ func (c *compilation) assembleConsolidatedSafeOutputsJob(in outputJobInputs, dat
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := safeoutputs.ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
-	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data) {
-		permissions.Set(PermissionIdToken, PermissionWrite)
-	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
 	if buildLedgerRequestCompactionHandlerConfig(data.EffectiveTools().Memory.Ledger) != nil {
 		permissions.Set(PermissionActions, PermissionWrite)

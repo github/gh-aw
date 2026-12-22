@@ -1078,6 +1078,20 @@ in `TestClaudeEngineArgsInjection`.
 
 #### 3. Compiler Architecture
 
+Keep job eligibility separate from step conditions in `evals`. Workflow
+questions alone require agent success. A routing judge alone can also run
+after failure, with pull request eligibility checked on the job. In a shared
+job, pass the success condition to preparation, Decisions and parsing (which
+keeps `always()`), and the pull request condition to the judge. This lets
+eligible failures reach the judge without asking workflow questions. Render
+these conditions with the steps instead of editing finished YAML.
+
+For a value known only after jobs are built, give the generated step its own
+fragment and record a named slot with the environment insertion point.
+Adaptive routing fills that slot after runner timeouts and dependencies are
+final. Never replace a placeholder across the job: authored scripts can
+contain the same text.
+
 Pass GitHub App step options to the token generator instead of editing rendered
 YAML. The mint ID also names the optional runtime owner step (`<id>-owner`);
 coverage can choose its own ID without renaming a repository in the inputs.
@@ -1107,22 +1121,29 @@ For a job built in parts, return `preparedJobSteps` and install both fields
 on the candidate job. Keep masks and downloads outside setup. For example,
 a remote action tag removes the folder checkout, so the agent can use
 `actionsCheckout` instead of generating a second checkout to decide access.
-These facts are not grants. The existing telemetry permission pass still
-matches rendered IDs, including authored steps with the same IDs. Do not
-change that access policy as part of adding a setup operation.
+Set `telemetryOIDC` only for direct GitHub OIDC token mints and workload
+identity exchanges for OTLP. Job completion grants `id-token: write` after
+overrides and before annotation, without matching step IDs. Private-key
+App tokens don't need OIDC. Federated App tokens have a separate grant.
 
 Decode each setting once in its owner. Normalize shorthand there and report
 decode errors rather than falling back to the authored document.
 
 Ordinary checkout and static threat detection share `renderCheckoutAction`,
 not a list of rendered steps. Add ordinary operations such as extra fetches
-in `renderCheckoutStepLines`. Detection uses the validated repository, path
+in `generateCheckoutStepLines`. Detection uses the validated repository, path
 and recorded commit, then restores recorded refs and clears sparse markers
 in `restoreRefs`. It verifies credentials even after failure. Choose labels
 at the call site; never filter generated YAML by step name. Pass the replay
 gate to each producer before rendering. For example, runtime checkout and
 finalization also require successful preparation. Do not splice conditions
 or failure handling into printed steps.
+
+The safe-output job sets one pull request condition on its checkout manager.
+Use it when generating each workspace operation, including runtime checkout
+and the manifest. For example, owner resolution needs only the pull request
+condition, while an optional App token also checks for its credentials.
+Keep push access scoped to the selected destination.
 
 For inline sub-agents the compiler supplies effective roles, provider and
 alias matches, runtime capabilities and image availability for each run.
