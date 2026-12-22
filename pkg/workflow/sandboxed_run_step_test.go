@@ -247,8 +247,7 @@ func TestWriteSandboxedInstallDoesNotChangeMergedSteps(t *testing.T) {
 	data := &WorkflowData{PreSteps: stepList{{"run": "echo hi"}}, SandboxedInstallSection: "pre-steps"}
 	var out strings.Builder
 	require.NoError(t, writeAgentSection(&out, data, "pre-steps", data.PreSteps))
-	install, err := sandboxedRunAWFInstallStep(data)
-	require.NoError(t, err)
+	install := sandboxedRunAWFInstallStep(data)
 	require.True(t, strings.HasPrefix(out.String(), strings.Join(install, "\n")+"\n"))
 	require.Contains(t, out.String(), "echo hi")
 	require.Equal(t, stepList{{"run": "echo hi"}}, data.PreSteps)

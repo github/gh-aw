@@ -232,11 +232,7 @@ func (c *compilation) buildCustomJobAWFInstallSteps(jobName string, data *Workfl
 		// Pass empty trace IDs — custom jobs do not inherit the activation span.
 		setup = c.generateSetupStepForJob(checkout, jobName, data, setupActionRef, SetupActionDestination, false, "", "", "")
 	}
-	install, err := sandboxedRunAWFInstallStep(data)
-	if err != nil {
-		return setupResult{}, nil, err
-	}
-	for _, line := range install {
+	for _, line := range sandboxedRunAWFInstallStep(data) {
 		lines = append(lines, line+"\n")
 	}
 	return setup, lines, nil

@@ -11,7 +11,7 @@ import (
 )
 
 func TestSandboxedRunInstallerClearsShellStartupEnvironment(t *testing.T) {
-	step := generateSandboxedRunAWFInstallationStep("", nil)
+	step := sandboxedRunAWFInstallStep(&WorkflowData{})
 	var parsed []struct {
 		If  string            `yaml:"if"`
 		Env map[string]string `yaml:"env"`

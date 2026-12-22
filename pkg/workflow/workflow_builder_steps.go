@@ -2,8 +2,12 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/model"
 	"github.com/goccy/go-yaml"
 )
 
@@ -68,6 +72,31 @@ func (c *Compiler) prepareAgentSteps(ctx *workflowBuildContext, name string, raw
 	return result, nil
 }
 
+// The main file's section used to lose its final line break before decoding.
+// Only a terminal literal, not a quoted scalar or an imported step, was affected.
+func mainStepFields(raw any) any {
+	switch v := raw.(type) {
+	case []any:
+		if len(v) > 0 {
+			list := slices.Clone(v)
+			list[len(v)-1] = mainStepFields(v[len(v)-1])
+			return list
+		}
+	case map[string]any:
+		if len(v) > 0 {
+			fields := maps.Clone(v)
+			last := slices.Max(slices.Collect(maps.Keys(v)))
+			fields[last] = mainStepFields(v[last])
+			return fields
+		}
+	case string:
+		if !model.NeedsScalarWhitespaceProtection(v) {
+			return strings.TrimSuffix(v, "\n")
+		}
+	}
+	return raw
+}
+
 func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, target *stepList) error {
 	imports := ctx.engineSetup.importsResult
 	var imported stepList
@@ -109,7 +138,7 @@ func (c *Compiler) mergeAgentSection(ctx *workflowBuildContext, name string, tar
 	var main stepList
 	if raw, exists := ctx.frontmatter.Frontmatter[name]; exists {
 		var err error
-		main, err = c.prepareAgentSteps(ctx, name, raw)
+		main, err = c.prepareAgentSteps(ctx, name, mainStepFields(raw))
 		if err != nil {
 			return err
 		}

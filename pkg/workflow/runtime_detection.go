@@ -3,12 +3,14 @@ package workflow
 import (
 	"maps"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/goccy/go-yaml/token"
 )
 
 var runtimeSetupLog = logger.New("workflow:runtime_setup")
@@ -423,9 +425,17 @@ func isCustomImageRunner(runsOn string) bool {
 
 func detectFromCustomSteps(steps stepList, requirements map[string]*RuntimeRequirement, version string) {
 	for _, step := range steps {
-		// Historically only inline run commands participate in runtime detection.
-		if run, ok := step["run"].(string); ok && !strings.Contains(run, "\n") {
-			detectRuntimeFromCommand(run, requirements, version)
+		run, ok := step["run"].(string)
+		if !ok {
+			continue
 		}
+		// Runtime inference historically scanned only the run: line. Quoted
+		// commands stay inline, but literal block payloads did not participate.
+		if token.IsNeedQuoted(run) {
+			run = strconv.Quote(run)
+		} else if strings.ContainsAny(run, "\r\n") {
+			continue
+		}
+		detectRuntimeFromCommand(run, requirements, version)
 	}
 }

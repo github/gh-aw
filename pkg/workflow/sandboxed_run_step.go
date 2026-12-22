@@ -650,7 +650,7 @@ func (s *sandboxedStepExpansion) firstSandboxedSection() string {
 
 // sandboxedRunAWFInstallStep returns the private AWF install step used only by
 // sandboxed run steps in agent and custom jobs.
-func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, error) {
+func sandboxedRunInstaller(workflowData *WorkflowData) *WorkflowStep {
 	firewallConfig := getFirewallConfig(workflowData)
 	version := ""
 	if firewallConfig != nil {
@@ -660,6 +660,24 @@ func sandboxedRunAWFInstallStep(workflowData *WorkflowData) (GitHubActionStep, e
 	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 		installCfg.ChecksumsSHA256 = agentConfig.ChecksumsSHA256
 	}
-	install := generateSandboxedRunAWFInstallationStep(version, installCfg)
-	return install, nil
+	return generateSandboxedRunAWFInstallationStep(version, installCfg)
+}
+
+// Preserve the hand-written layout when the section needs no further rewriting.
+func sandboxedRunAWFInstallStep(data *WorkflowData) GitHubActionStep {
+	install := sandboxedRunInstaller(data)
+	lines := GitHubActionStep{
+		"      - name: " + install.Name,
+		"        if: " + install.If,
+		"        shell: " + install.Shell,
+		"        env:",
+	}
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		lines = append(lines, "          "+name+": ''")
+	}
+	lines = append(lines, "        run: |")
+	for line := range strings.SplitSeq(strings.TrimSuffix(install.Run, "\n"), "\n") {
+		lines = append(lines, "          "+line)
+	}
+	return lines
 }

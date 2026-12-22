@@ -208,9 +208,6 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowDa
 	if len(customSteps) == 0 {
 		return nil
 	}
-	if err := writeSandboxedInstall(yaml, data, "steps"); err != nil {
-		return err
-	}
 	var postLast []GitHubActionStep
 	if restore := restoreAmbientFoldersSteps(data); len(restore) > 0 {
 		postLast = append(postLast, restore)
@@ -219,7 +216,7 @@ func (c *compilerInputs) emitCustomSteps(yaml *strings.Builder, data *WorkflowDa
 		runtimeSetupSteps = nil
 		postLast = nil
 	}
-	return c.writeCustomSteps(yaml, customSteps, runtimeSetupSteps, postLast, isArcDindTopology(data), hasDIFCProxyNeeded(data, customSteps))
+	return c.writeCustomSteps(yaml, customSteps, customStepLayout{data: data, runtimeSteps: runtimeSetupSteps, postLast: postLast, arc: isArcDindTopology(data), proxy: hasDIFCProxyNeeded(data, customSteps)})
 }
 
 // generateActivationArtifactAndCommentMemorySteps emits the activation artifact download and,
@@ -361,27 +358,38 @@ func renderCustomSteps(steps stepList, proxy, sanitized bool) (string, error) {
 	return unquoteUsesWithComments(strings.TrimRight(string(out), "\n")), nil
 }
 
+type customStepLayout struct {
+	data         *WorkflowData
+	runtimeSteps installation
+	postLast     []GitHubActionStep
+	arc, proxy   bool
+}
+
 // Split at checkout boundaries before encoding, so a multiline script cannot
 // be mistaken for a step. Only the final chunk carries the trailing blank line.
-func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, runtimeSteps installation, postLast []GitHubActionStep, arc, proxy bool) error {
-	if proxy {
-		steps = injectProxyEnvIntoCustomSteps(steps)
-	}
+func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, layout customStepLayout) error {
 	steps, warnings := sanitizeCustomSteps(steps)
 	for _, warning := range warnings {
 		c.emitCountedWarning(console.FormatWarningMessage(warning))
+	}
+	if layout.data != nil {
+		rewritten := layout.proxy || len(warnings) > 0 || hasGeneratedCheckoutID(layout.data, "steps", steps)
+		steps = withSandboxedInstall(out, layout.data, "steps", steps, rewritten)
+	}
+	if layout.proxy {
+		steps = injectProxyEnvIntoCustomSteps(steps)
 	}
 	first, found := findFirstCheckoutStepIndex(steps)
 	last, _ := findLastCheckoutStepIndex(steps)
 	start := 0
 	for i := range steps {
-		insertRuntime := found && i == first && len(runtimeSteps) > 0
-		insertPost := found && i == last && len(postLast) > 0
+		insertRuntime := found && i == first && len(layout.runtimeSteps) > 0
+		insertPost := found && i == last && len(layout.postLast) > 0
 		final := i == len(steps)-1
 		if !insertRuntime && !insertPost && !final {
 			continue
 		}
-		text, err := renderCustomSteps(steps[start:i+1], proxy, len(warnings) > 0)
+		text, err := renderCustomSteps(steps[start:i+1], layout.proxy, len(warnings) > 0)
 		if err != nil {
 			return err
 		}
@@ -393,10 +401,10 @@ func (c *compilerInputs) writeCustomSteps(out *strings.Builder, steps stepList, 
 			appendYAMLLine(out, "      ", line, state.update(line))
 		}
 		if insertRuntime {
-			c.emitRuntimeSetupSteps(out, runtimeSteps, arc)
+			c.emitRuntimeSetupSteps(out, layout.runtimeSteps, layout.arc)
 		}
 		if insertPost {
-			agentSteps(postLast).writeTo(out)
+			agentSteps(layout.postLast).writeTo(out)
 		}
 		start = i + 1
 	}
