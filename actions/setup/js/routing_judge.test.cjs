@@ -214,6 +214,7 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
   expect(fetch).not.toHaveBeenCalled();
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "NO", runid: "123", run_attempt: "1" }]);
   expect(rows()[0]).not.toHaveProperty("model");
+  expect(cost()).toBe(0);
   const { events } = require("./unified_session.cjs").collectUnifiedSession({ rootDir: root, warn: core.warning });
   const result = events.find(event => event.type === "eval.result");
   expect(result.data).not.toHaveProperty("model");
@@ -221,6 +222,7 @@ it.each(["invocation_cap_exceeded", "effective_tokens_limit_exceeded", "max_ai_c
 });
 
 it("recognizes a truncated final answer beyond the displayed tail", async () => {
+  stage("agent-errors.jsonl", "{invalid");
   stage(
     "agent-session.jsonl",
     [
@@ -235,6 +237,16 @@ it("recognizes a truncated final answer beyond the displayed tail", async () => 
   expect(fs.readFileSync).not.toHaveBeenCalledWith("/tmp/gh-aw/agent-session.jsonl", "utf8");
   expect(fetch).not.toHaveBeenCalled();
   expect(rows()[0]).toMatchObject({ answer: "NO" });
+});
+
+it("preserves earlier workflow eval accounting when records settle the routing grade", async () => {
+  const evidence = writeEvalsExecutionEvidence("started");
+  recordUsage(usage, model, "github-copilot", "evals");
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["invocation_cap_exceeded"], errorTypes: [], errorCodes: [] } });
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(read("evals/execution.json")).toEqual(evidence);
+  expect(cost()).toBeCloseTo((100 * 0.000002 + 3 * 0.000004) / 0.01, 12);
 });
 
 it("does not infer zero CLI attempts from a lone MCP counter", async () => {

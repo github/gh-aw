@@ -413,8 +413,7 @@ async function main() {
     const question = await buildQuestion();
     if (!question) return;
     const { id, text } = question;
-    let evidence = writeEvalsExecutionEvidence("started");
-    const result = { id, question: text, runid: evidence.run_id, run_attempt: evidence.run_attempt };
+    const result = { id, question: text, runid: process.env.GITHUB_RUN_ID || "unknown", run_attempt: process.env.GITHUB_RUN_ATTEMPT || "" };
     if (question.answer !== undefined) {
       fs.appendFileSync(EVALS_OUTPUT_PATH, JSON.stringify({ ...result, answer: question.answer, timestamp: new Date().toISOString() }) + "\n");
       return;
@@ -425,6 +424,7 @@ async function main() {
     const preferSystemOne = canonicalProviderName(provider) === "copilot";
     let model = preferSystemOne ? SYSTEM_ONE_MODEL : configuredModel;
     let unavailable = false;
+    let evidence = writeEvalsExecutionEvidence("started");
     try {
       const questions = [evalsChoiceQuestion(id, text, fields)];
       const response = preferSystemOne

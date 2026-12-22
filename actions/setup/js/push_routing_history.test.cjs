@@ -2290,7 +2290,8 @@ describe("routing history writer parity between full agent artifact and fallback
 
   const mainRequest = [...readJsonlFile(path.join(fixtures.runDir(fixtures.RUNS.routed.id), PROXY_LOGS, "token-usage.jsonl"), { strict: true })].find(record => !record.purpose && record.model === "gpt-5.6-luna").request_id;
 
-  it.each([false, true])("grades an exit-1 cutoff from the full session unless an outage takes precedence (outage: %s)", async outage => {
+  it.each(["complete", "malformed errors", "outage"])("grades an exit-1 cutoff from the full session unless an outage takes precedence (%s)", async scenario => {
+    const outage = scenario === "outage";
     const pair = "github-copilot/gpt-5.6-luna@max";
     const { fullDir, fullSessionPath, fallbackEvents } = buildParitySessions({
       receipt: ordinaryReceipt(9001, { pair }),
@@ -2303,6 +2304,7 @@ describe("routing history writer parity between full agent artifact and fallback
       upstreamError: outage ? { event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, status: 503 } : undefined,
     });
     if (!outage) expect(sessionEvidence(fallbackEvents).observation).toEqual({ outcome: "skip", reason: "unknown_evidence" });
+    if (scenario === "malformed errors") fs.appendFileSync(path.join(fullDir, "agent-errors.jsonl"), "{invalid\n");
     fs.mkdirSync(path.join(fullDir, "evals"), { recursive: true });
     fs.writeFileSync(path.join(fullDir, "evals/evals.jsonl"), JSON.stringify({ id: "routing_environment", answer: "NO", runid: "9001", run_attempt: 1 }) + "\n");
     const jobResults = JSON.stringify({ agent: { result: "failure" } });

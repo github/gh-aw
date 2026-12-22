@@ -1300,7 +1300,8 @@ function collectUnifiedSession({
     suppressCopilotAuthDiagnostics,
     ...(actualExitCode !== undefined ? { exitCode: actualExitCode } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
-  const contextSourceIncomplete = agentSources.some(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning"));
+  const incompleteAgentSources = new Set(agentSources.filter(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning")));
+  const contextSourceIncomplete = incompleteAgentSources.size > 0;
   for (const source of agentSources) {
     source.events = source.events.filter(event => event.type !== "agent.execution" && !(contextSourceIncomplete && event.type === "context.coverage"));
   }
@@ -1523,7 +1524,8 @@ function collectUnifiedSession({
       const records = verdictSources.find(source => source.path === sourcePath)?.events.map(event => event.data) ?? [];
       return name === SAFE_OUTPUT_REPORT_PATH && claimHandle && records.some(record => record?.claim_handle !== claimHandle) ? [] : records;
     };
-    const truncated = !contextSourceIncomplete && Boolean(detectOutputTokenExhaustion(agentExecutionEvents));
+    const conversations = executionAgentSources.filter(source => source.path !== "agent-errors.jsonl");
+    const truncated = !conversations.some(source => incompleteAgentSources.has(source)) && Boolean(detectOutputTokenExhaustion(conversations.flatMap(source => source.events)));
     const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, truncated, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
