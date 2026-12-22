@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -559,7 +560,9 @@ func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *a
 	}
 
 	ref := actionpins.ResolveLatestActionPin(repo, pinCtx)
-	return actionpins.FormatPinnedActionReference(repo, actioncache.ExtractSHAFromPinnedRef(ref), bundled.Version)
+	// The cache file is not validated on load, so ignore a malformed commit.
+	sha := cmp.Or(actioncache.ExtractSHAFromPinnedRef(ref), bundled.SHA)
+	return actionpins.FormatPinnedActionReference(repo, sha, bundled.Version)
 }
 
 // --------------------------------------------------------------------------
