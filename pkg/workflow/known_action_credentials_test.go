@@ -274,8 +274,8 @@ Test.
 	require.NoError(t, err)
 	lock, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
-	require.True(t, strings.Contains(lock, target), "expected mapped hook")
-	require.True(t, strings.Contains(lock, `GH_AW_CLEAN_AZURE: "true"`), "expected mapped provider cleanup")
+	require.Contains(t, lock, target, "expected mapped hook")
+	require.Contains(t, lock, `GH_AW_CLEAN_AZURE: "true"`, "expected mapped provider cleanup")
 }
 
 func TestKnownActionStepScope(t *testing.T) {
